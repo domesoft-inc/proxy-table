@@ -201,6 +201,8 @@
 .badge.r-sick { color: var(--muted); }
 .badge.r-exiled-with { color: var(--muted); }
 .badge.r-check { color: var(--warn); }
+/* A permanent shown as the card it is a copy of for now. */
+.badge.r-copy { background: var(--pt-surface-3); color: var(--pt-text); font-style: italic; }
 .badge.r-loyalty, .badge.r-defense { font-weight: 700; }
 /* Opponents' cards are small: smaller labels, so the card still shows. */
 .bf.small .badge[class*='r-'] { font-size: 9px; line-height: 11px; padding: 0 2px; }

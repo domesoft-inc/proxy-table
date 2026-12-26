@@ -114,11 +114,30 @@ function tokensOf(slot: Slot, place: number, when: number): Record<string, strin
   };
 }
 
+/** Themes whose colours could not be worked out while this file was loading, each with why. */
+const failed = new Map<string, unknown>();
+/** Whether this theme failed while the themes were loading: the app keeps its ordinary look for it. */
+export const themeFailed = (id: string | undefined): boolean => id !== undefined && failed.has(id);
+
+/**
+ * The colours are worked out as this file loads, for all the themes at once. One that throws must
+ * not stop the file loading: everything that lists the items imports it, so the window would stay blank.
+ */
+function tokensOrNone(id: string, slot: Slot, place: number, when: number): Record<string, string> {
+  try {
+    return tokensOf(slot, place, when);
+  } catch (error) {
+    failed.set(id, error);
+    return {};
+  }
+}
+
 export const THEMES: readonly Theme[] = SLOTS_OF_ONE_TYPE.map((slot) => {
   const [place, when] = where(slot);
   const words = ADJECTIVES[slot.tier]!;
+  const id = `theme-${slot.theme.id}-${slot.tier}-${slot.n}`;
   return {
-    id: `theme-${slot.theme.id}-${slot.tier}-${slot.n}`,
+    id,
     name: `${words[slot.n % words.length]!} ${NAMES[slot.theme.id][place]!}${HOURS[when]}`,
     rarity: slot.rarity,
     blurb: QUALITY[slot.tier]!,
@@ -126,9 +145,10 @@ export const THEMES: readonly Theme[] = SLOTS_OF_ONE_TYPE.map((slot) => {
     tier: slot.tier,
     place,
     when,
-    tokens: tokensOf(slot, place, when),
+    tokens: tokensOrNone(id, slot, place, when),
   };
 });
+if (failed.size > 0) console.error(`${failed.size} of the themes failed while loading and keep the ordinary look: ${[...failed.keys()].join(', ')}.`, failed.values().next().value);
 
 const dataUrl = (svg: string): string => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 

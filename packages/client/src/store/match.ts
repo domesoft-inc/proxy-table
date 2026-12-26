@@ -3,6 +3,7 @@
 import './content/emotes.css';
 import './match.css';
 import { h } from '../ui/dom.js';
+import { escapeLayer } from '../ui/escape.js';
 import { getPref, setPref } from '../prefs.js';
 import { playSound } from './audio.js';
 import { SLOTS, type WheelKind } from '@proxytable/shared';
@@ -96,7 +97,11 @@ export function emotePicker(send: (text: string) => void, now: () => number = Da
     overlay = null;
     hovered = null;
     held = null;
+    layer.set(false);
   };
+  // Escape closes the wheel through the table's one order of open things (ui/escape.ts), so a press
+  // that closes the wheel leaves a panel under it open.
+  const layer = escapeLayer(close);
   const choose = (id: string): void => {
     close();
     if (now() - last < COOLDOWN_MS) return;
@@ -126,6 +131,7 @@ export function emotePicker(send: (text: string) => void, now: () => number = Da
       if (e.target === overlay) close();
     });
     document.body.append(overlay);
+    layer.set(true);
   };
   const button = (kind: WheelKind, icon: string): HTMLElement =>
     h('button.btn.small.emote-toggle', { type: 'button', title: `${WHEEL_LABEL[kind]} wheel (hold ${profile().keys[kind].open.toUpperCase()})`, onclick: () => (overlay ? close() : open(kind)) }, icon);
@@ -133,7 +139,6 @@ export function emotePicker(send: (text: string) => void, now: () => number = Da
 
   const down = (e: KeyboardEvent): void => {
     if (!root.isConnected) return;
-    if (e.key === 'Escape') return close();
     const press = wheelAction(profile(), e);
     if (!press) return;
     e.preventDefault();

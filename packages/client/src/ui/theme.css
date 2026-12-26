@@ -128,11 +128,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 }
 .pt-tip { position: fixed; z-index: 120; max-width: 320px; padding: 5px 9px; font-size: var(--pt-fs-sm); pointer-events: none; }
 
-/* ---- motion: the Animations setting (ui/motion.ts) puts a class on <body>. Off for people who ask
-   the system for less, unless they chose Full in Settings. Minimal keeps only tapping, untapping
-   and highlights moving. ---- */
+/* ---- motion: the Animations setting (ui/motion.ts) puts a class on <body>, and that class alone
+   decides. Minimal keeps only tapping, untapping and highlights moving. The one question to the
+   device is for a page that has no level on <body> yet. ---- */
 @media (prefers-reduced-motion: reduce) {
-  body:not(.pt-motion-full) *, body:not(.pt-motion-full) *::before, body:not(.pt-motion-full) *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  body:not(.pt-motion-full):not(.pt-motion-minimal) *, body:not(.pt-motion-full):not(.pt-motion-minimal) *::before, body:not(.pt-motion-full):not(.pt-motion-minimal) *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
 body.pt-motion-off *, body.pt-motion-off *::before, body.pt-motion-off *::after {
   transition-duration: 0.01ms !important;

@@ -4,6 +4,7 @@ import './opponentHand.css';
 import type { PlayerView } from '@proxytable/shared';
 import { cardBack } from './cardFace.js';
 import { h, setText } from './dom.js';
+import { motionLevel } from './motion.js';
 import { registerTableFeature } from './tableFeatures.js';
 import { MAX_OPPONENTS, opponentsOf } from './viewModel.js';
 
@@ -52,7 +53,7 @@ registerTableFeature(({ opponentArea }) => {
   held = false;
   return {
     update(view: PlayerView, previous: PlayerView | null) {
-      const still = previous === null || held || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+      const still = previous === null || held || motionLevel() !== 'full';
       // A redraw of the same state does not use up the hold.
       if (view !== previous) held = false;
       for (const p of opponentsOf(view).slice(0, MAX_OPPONENTS)) {

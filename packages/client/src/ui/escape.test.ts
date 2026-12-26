@@ -96,6 +96,18 @@ describe('Escape with two things open', () => {
     expect(attaching()).toBe(false);
   });
 
+  it('closes the emote wheel opened over a pile, and leaves the pile for the next press', () => {
+    const t = kept(mountTable());
+    t.root.byTitle("Look at Birch's graveyard").click();
+    t.root.button('😀').click();
+    const wheelOpen = (): boolean => body().elements().some((el) => el.className === 'wh-overlay');
+    expect(wheelOpen()).toBe(true);
+    escape();
+    expect([wheelOpen(), t.panel('pile-viewer').hidden]).toEqual([false, false]);
+    escape();
+    expect(t.panel('pile-viewer').hidden).toBe(true);
+  });
+
   it('keeps a library look open until the server has ended it', () => {
     const t = kept(mountTable());
     t.root.byTitle("Look at Birch's graveyard").click();

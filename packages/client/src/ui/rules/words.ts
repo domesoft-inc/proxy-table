@@ -2,6 +2,7 @@
 // Pure; everything comes from the SeatView and the room's player names.
 import type { CostSymbol } from '@proxytable/shared';
 import type { Answer, CostIR, ObjectView, PaymentPlan, SeatView, Step, Target } from '@proxytable/rules';
+import { shownName } from './adapter.js';
 
 export interface Names {
   /** Player names by seat. */
@@ -62,7 +63,7 @@ export function seatName(names: Names, seat: number): string {
 export function objName(names: Names, id: string | null | undefined): string {
   if (id === null || id === undefined) return 'nothing';
   const obj = names.objects.get(id);
-  if (obj) return obj.def?.name ?? (obj.zone === 'hand' || obj.zone === 'library' ? 'a hidden card' : 'a face-down card');
+  if (obj) return shownName(obj) ?? (obj.zone === 'hand' || obj.zone === 'library' ? 'a hidden card' : 'a face-down card');
   const item = names.stack.find((s) => s.id === id);
   if (item) return item.source ? (item.kind === 'spell' ? item.source.name : 'ability of ' + item.source.name) : item.kind === 'spell' ? 'a face-down spell' : 'an ability';
   return 'a card no longer there';

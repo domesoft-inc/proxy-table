@@ -1,6 +1,6 @@
 // Puts the equipped theme on the app. Card backs are per seat: see ui/cardBacks.ts.
 import { skinCss } from './content/themeSkin.js';
-import { THEMES } from './content/themes.js';
+import { THEMES, themeFailed } from './content/themes.js';
 import { mountScene, SCENE_CSS } from './themeStage.js';
 import { equipped, onWallet } from './wallet.js';
 
@@ -9,7 +9,8 @@ export const backUrl = (svg: string): string => `url("data:image/svg+xml,${encod
 export function cosmeticCss(themeId: string | undefined): string {
   let css = SCENE_CSS;
   const theme = THEMES.find((t) => t.id === themeId);
-  if (theme) {
+  // A theme that failed while the themes were loading has no colours: the ordinary look.
+  if (theme && !themeFailed(theme.id)) {
     const tokens = Object.entries(theme.tokens).map(([k, v]) => `${k}:${v};`).join('');
     css += `:root:root{${tokens}}${skinCss(theme.tier)}`;
   }
@@ -24,7 +25,8 @@ export function startCosmetics(doc: Document = document): void {
   const broken = new Set<string>();
   const apply = (): void => {
     const worn = equipped('theme')[0];
-    const themeId = worn !== undefined && broken.has(worn) ? undefined : worn;
+    // One that failed while loading was reported then, and is not tried.
+    const themeId = worn !== undefined && (broken.has(worn) || themeFailed(worn)) ? undefined : worn;
     try {
       put(themeId);
     } catch (error) {
