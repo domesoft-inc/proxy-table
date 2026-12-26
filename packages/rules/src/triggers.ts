@@ -297,6 +297,8 @@ interface Candidate {
   d: Derived;
   /** seq of the event that put it onto the battlefield in this batch; -1: it was there before. */
   entered: number;
+  /** The batch number of the simultaneous move that put it there (zones.moveObjects), when a move did. */
+  enteredRun?: number;
   /** For an object that left: the seq of its zone event and the batch number of the simultaneous move it belongs to. */
   left: { seq: number; run: number } | null;
   /** A card in a graveyard: only its abilities that trigger from there are looked at (CR 113.6); entered is then when it arrived. */
@@ -718,6 +720,8 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
 /** The sources that may have seen the batch, with their time on the battlefield. */
 function candidates(state: GameState, lib: CardLibrary, events: readonly GameEvent[]): { pool: Candidate[]; runs: Map<number, number> } {
   const entered = new Map<ObjId, number>();
+  /** Permanents that enter together (one zones.moveObjects call) share the event's batch number. */
+  const enteredRun = new Map<ObjId, number>();
   const left = new Map<ObjId, { seq: number; run: number; lki: Derived }>();
   // Objects that leave together (one zones.moveObjects call) share the event's batch number.
   const runs = new Map<number, number>();
@@ -727,15 +731,17 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
       runs.set(e.seq, b.batch);
       left.set(b.old, { seq: e.seq, run: b.batch, lki: b.lki });
     }
-    if (b.k === 'zone' && b.to === 'battlefield' && b.new !== null) entered.set(b.new, e.seq);
+    if (b.k === 'zone' && b.to === 'battlefield' && b.new !== null) { entered.set(b.new, e.seq); enteredRun.set(b.new, b.batch); }
     if (b.k === 'created' && b.zone === 'battlefield') entered.set(b.obj, e.seq);
   }
   const out: Candidate[] = [];
   for (const d of characteristics.allChars(state, lib, 'battlefield')) {
-    out.push({ d, entered: entered.get(d.id) ?? -1, left: null });
+    const run = enteredRun.get(d.id);
+    out.push({ d, entered: entered.get(d.id) ?? -1, left: null, ...(run !== undefined ? { enteredRun: run } : {}) });
   }
   for (const [id, l] of left) {
-    out.push({ d: l.lki, entered: entered.get(id) ?? -1, left: { seq: l.seq, run: l.run } });
+    const run = enteredRun.get(id);
+    out.push({ d: l.lki, entered: entered.get(id) ?? -1, left: { seq: l.seq, run: l.run }, ...(run !== undefined ? { enteredRun: run } : {}) });
   }
   // Cards in graveyards with an ability that triggers from there ("return ~ from your graveyard", CR 113.6).
   const arrived = new Map<ObjId, number>();
@@ -784,7 +790,9 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
     if (c.entered >= e.seq) return false;
     return c.left === null || c.left.run >= runOf(e.seq);
   }
-  if (c.entered > e.seq) return false;
+  // What entered at the same time as it did, it saw enter, whichever of them the move took first (CR 603.6a).
+  const together = e.e.k === 'zone' && e.e.to === 'battlefield' && e.e.from !== 'battlefield' && c.enteredRun !== undefined && e.e.batch === c.enteredRun;
+  if (c.entered > e.seq && !together) return false;
   return c.left === null || c.left.seq > e.seq;
 }
 

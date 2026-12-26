@@ -132,8 +132,11 @@ describe('"Whenever ~ or another Dragon you control enters, create a Treasure to
 
   it('a Dragon that enters at the same time as it is seen too', () => {
     const rally = written('Test Rally', 'Sorcery', '{W}', 'Return all creature cards from your graveyard to the battlefield.');
-    const t = playTable({ hands: [[rally], []], graveyards: [[hunter(), whelp, ogre], []] });
-    t.cast(0, 'Test Rally', both());
-    expect(tokens(t, 'Treasure')).toBe(2);
+    // Whichever of them the move takes first: they enter at once (CR 603.6a).
+    for (const buried of [[hunter(), whelp, ogre], [whelp, ogre, hunter()]]) {
+      const t = playTable({ hands: [[rally], []], graveyards: [buried, []] });
+      t.cast(0, 'Test Rally', both());
+      expect(tokens(t, 'Treasure')).toBe(2);
+    }
   });
 });
