@@ -24,7 +24,8 @@ import { copyBecomesToken } from './copies.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
 import { DASH_TAG, dashedEnters } from './dash.js';
 import { carryToPermanent } from './spellEffects.js';
-import { riotAfterEntering } from './keywordEnters.js';
+import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
+import { putCounters } from './replaceTasks.js';
 
 export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
   // CR 608.2c-m: the instructions are carried out by effects.ts, which keeps its own place.
@@ -140,9 +141,15 @@ function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject):
  * given to the spell was not there yet when the permanent entered and its riot was counted
  * (keywordEnters.ts): the choice is asked once for each instance it has now (CR 702.136a-b), by
  * raising the count still waiting to be asked, or by asking for the first time.
+ * (A quoted "As this creature enters, choose ..." given to a spell is not read, so no choice is owed here.)
  */
 function carryWithRiot(state: GameState, lib: CardLibrary, spell: ObjId, permanent: ObjId): void {
+  const time = (): number => vanishingCounters(chars(state, lib, permanent).abilities.map((a) => a.ir));
+  const had = time();
   carryToPermanent(state, spell, permanent);
+  // Vanishing given to the spell likewise: the permanent entered before it had it, so the time
+  // counters it enters with (CR 702.63a) are put on it now, before anything can see it without them.
+  putCounters(state, lib, permanent, 'time', time() - had);
   const n = chars(state, lib, permanent).abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'riot').length;
   const waiting = state.agenda.find((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'riot' && t.stage === 0 && t.memo.obj === permanent);
   if (waiting === undefined) riotAfterEntering(state, lib, permanent);

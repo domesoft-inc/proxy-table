@@ -181,3 +181,43 @@ describe('riot given to a creature spell: the permanent it becomes is asked riot
     expect(made.map((o) => [o.kind, o.counters]).sort()).toStrictEqual([['card', {}], ['token', { '+1/+1': 1 }]]);
   });
 });
+
+describe('vanishing given to a creature spell: the permanent it becomes enters with its time counters (CR 702.63a, 400.7a)', () => {
+  const hourglass = () => written('Test Hourglass', 'Enchantment', '{R}', 'Whenever you cast a creature spell, it gains "Vanishing 3".');
+  const fader = () => written('Test Fader', 'Creature — Warrior', '{1}{R}', 'Vanishing 2', { pt: '2/2' });
+
+  it('a spell that gained vanishing 3 enters with three time counters; with vanishing 2 printed as well, five', () => {
+    expect(hourglass().extra.map((a) => [a.conf, isAutomatic(a)])).toStrictEqual([['understood', true]]);
+    const given = playTable({ hands: [[ogre], []], battlefield: [[hourglass()], []], libraries: [deck(), deck()] });
+    given.cast(0, 'Buried Ogre');
+    expect(chars(given.sc.state, given.sc.lib, given.sc.id('Buried Ogre')).keywords).toContain('vanishing');
+    expect(given.sc.find('Buried Ogre').counters).toStrictEqual({ time: 3 });
+    const printed = playTable({ hands: [[fader()], []], libraries: [deck(), deck()] });
+    printed.cast(0, 'Test Fader');
+    expect(printed.sc.find('Test Fader').counters).toStrictEqual({ time: 2 });
+    const two = playTable({ hands: [[fader()], []], battlefield: [[hourglass()], []], libraries: [deck(), deck()] });
+    two.cast(0, 'Test Fader');
+    expect(two.sc.find('Test Fader').counters).toStrictEqual({ time: 5 });
+  });
+
+  it('vanishing given to a copy of a creature spell: the token it becomes enters with the counters, the card with none', () => {
+    const mirror = written('Test Mirrorer', 'Enchantment', '{2}{G}', 'Whenever you cast a creature spell, copy that spell.');
+    const wane = written('Test Wane', 'Instant', '{R}', 'Target creature spell gains "Vanishing 3" until end of turn.');
+    expect(wane.extra.map((a) => [a.conf, isAutomatic(a)])).toStrictEqual([['understood', true]]);
+    const t = playTable({ hands: [[ogre, wane], []], battlefield: [[mirror], []], libraries: [deck(), deck()] });
+    t.put(0, 'Buried Ogre');
+    let copy: string | undefined;
+    for (let i = 0; i < 50 && copy === undefined; i++) {
+      const s = t.sc.state;
+      copy = Object.values(s.objects).find((o) => o.kind === 'spellCopy')?.id;
+      if (copy !== undefined) break;
+      const p = s.pending?.prompts[0];
+      if (p) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: p.default });
+      else if (s.turn.priority !== null) t.d.pass(s.turn.priority);
+    }
+    expect(copy).toBeDefined();
+    t.cast(0, 'Test Wane', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: copy as string }]] } : undefined));
+    const made = Object.values(t.sc.state.objects).filter((o) => o.zone === 'battlefield' && t.names([o.id])[0] === 'Buried Ogre');
+    expect(made.map((o) => [o.kind, o.counters]).sort()).toStrictEqual([['card', {}], ['token', { time: 3 }]]);
+  });
+});
