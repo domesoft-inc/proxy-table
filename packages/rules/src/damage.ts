@@ -15,8 +15,8 @@ import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { countersForbidden, lifeLocked, rulesInForce } from './playerRules.js';
 import { protectedFrom } from './rules.js';
-import type { Derived, GameState, ObjId, Seat, Target } from './state.js';
-import { countersOn, findObject, hasType, isCommander, isPlaying } from './state.js';
+import type { Derived, GameObject, GameState, ObjId, Seat, Target } from './state.js';
+import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from './state.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
 export interface Hit { src: Derived; to: Target; n: number;
@@ -144,6 +144,32 @@ function useShields(state: GameState, hits: readonly Hit[], p: ShieldPlan): void
 }
 
 /**
+ * CR 120.10: notes in the turn's log a permanent that is dealt excess damage: more than lethal
+ * damage for a creature (what is already marked on it counts, and 1 is lethal from a source with
+ * deathtouch, CR 120.4a, 702.2c), more than its loyalty for a planeswalker. Called before the hit
+ * is applied; before: what the hits dealt at the same time have dealt it already, and whether one
+ * of their sources had deathtouch.
+ */
+function noteExcess(state: GameState, obj: GameObject, target: Derived, src: Derived, n: number, before: Map<ObjId, number>): void {
+  // The sources that deal damage to it at once are taken together (CR 120.10): what they have dealt
+  // so far with this hit, against what was enough before any of it.
+  const total = (before.get(obj.id) ?? 0) + n;
+  before.set(obj.id, total);
+  const marked = before.get(obj.id + '/marked') ?? obj.damage;
+  before.set(obj.id + '/marked', marked);
+  // CR 702.2c: once a source with deathtouch has dealt it some, 1 was lethal.
+  if (hasDeathtouch(src.keywords)) before.set(obj.id + '/deathtouch', 1);
+  const lethal = hasType(target, 'creature') ? Math.max(0, (target.toughness ?? 0) - marked) : null;
+  const forCreature = lethal === null ? null : before.has(obj.id + '/deathtouch') ? Math.min(lethal, 1) : lethal;
+  const forWalker = hasType(target, 'planeswalker') ? before.get(obj.id + '/loyalty') ?? countersOn(obj, 'loyalty') : null;
+  if (hasType(target, 'planeswalker') && !before.has(obj.id + '/loyalty')) before.set(obj.id + '/loyalty', countersOn(obj, 'loyalty'));
+  const over = (forCreature !== null && total > forCreature) || (forWalker !== null && total > forWalker);
+  if (!over) return;
+  const list = (turnLog(state).excess ??= []);
+  if (!list.some((x) => x.obj === obj.id && x.controller === target.controller)) list.push({ obj: obj.id, controller: target.controller, types: [...target.types] });
+}
+
+/**
  * Deals every hit at once (CR 120.3, 510.2): life, poison, marked damage, -1/-1 counters,
  * loyalty; then lifelink for each source (CR 702.15b). Emits 'damage', 'life' and 'counters'
  * events. combat: this is combat damage (commander damage, CR 903.10a; toxic, CR 702.164c).
@@ -157,6 +183,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   // Shields that are used up, with what the affected players decided about them (CR 615.7, 616.1).
   const shielded = shieldPlan(state, board, byId, hits, combat, picks.slice(changes.used));
   const dealt: number[] = [];
+  /** What the hits before in this list dealt to each permanent, for excess damage (CR 120.10). */
+  const sofar = new Map<ObjId, number>();
   const bySource = new Map<ObjId, { src: Derived; n: number }>();
   // CR 101.2, 119.7, 119.8: the rules about players and counters in force as the damage is dealt.
   const force = rulesInForce(state, lib);
@@ -204,6 +232,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     }
     const obj = findObject(state, hit.to.obj);
     if (!obj || !target) continue;
+    noteExcess(state, obj, target, src, n, sofar);
     emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null });
     if (hasType(target, 'creature')) {
       // CR 702.80a wither, 702.90c infect, 120.3d: -1/-1 counters instead of marked damage.

@@ -22,6 +22,9 @@ import * as zones from './zones.js';
 import { markKicked, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
+import { DASH_TAG, dashedEnters } from './dash.js';
+import { carryToPermanent } from './spellEffects.js';
+import { riotAfterEntering } from './keywordEnters.js';
 
 export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
   // CR 608.2c-m: the instructions are carried out by effects.ts, which keeps its own place.
@@ -132,11 +135,34 @@ function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject):
   return any;
 }
 
+/**
+ * What an effect gave the spell, the permanent has from now on (CR 400.7a, spellEffects.ts). Riot
+ * given to the spell was not there yet when the permanent entered and its riot was counted
+ * (keywordEnters.ts): the choice is asked once for each instance it has now (CR 702.136a-b), by
+ * raising the count still waiting to be asked, or by asking for the first time.
+ */
+function carryWithRiot(state: GameState, lib: CardLibrary, spell: ObjId, permanent: ObjId): void {
+  carryToPermanent(state, spell, permanent);
+  const n = chars(state, lib, permanent).abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'riot').length;
+  const waiting = state.agenda.find((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'riot' && t.stage === 0 && t.memo.obj === permanent);
+  if (waiting === undefined) riotAfterEntering(state, lib, permanent);
+  else if (typeof waiting.memo.left === 'number' && waiting.memo.left < n) waiting.memo = { ...waiting.memo, left: n };
+}
+
 /** The last part of resolving (CR 608.2n, 608.3): where the object goes. */
 function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject): void {
   const id = obj.id;
+  const there = new Set(state.zones.battlefield);
+  // CR 707.10: a copy of a spell has the choices made for it, the dash cost paid among them (copySpellOnStack keeps the way).
+  const dashedCopy = obj.kind === 'spellCopy' && obj.stack?.way?.tag === DASH_TAG;
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).
+    // CR 400.7a: what an effect gave the copy, the token it became keeps (spellEffects.ts).
+    const token = state.zones.battlefield.find((x) => !there.has(x));
+    if (token !== undefined) carryWithRiot(state, lib, id, token);
+    // CR 702.109a: the token is the permanent that spell became: haste, and it leaves at the next end step (dash.ts).
+    const made = token !== undefined && dashedCopy ? findObject(state, token) : undefined;
+    if (made) dashedEnters(state, made);
   } else if (obj.kind === 'ability') {
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).
     zones.moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'resolve'));
@@ -149,6 +175,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const kicked = wasKicked(obj);
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
+    const dashed = obj.stack?.way?.tag === DASH_TAG;
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 712.10: it enters with the face up that was up on the stack.
@@ -158,7 +185,11 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.138c: a permanent "escaped" if the spell it was had been cast for its escape cost.
     if (now && escaped && !(now.designations ?? []).includes('escaped')) now.designations = [...(now.designations ?? []), 'escaped'];
     // CR 702.62a: a creature cast by suspend's last ability has haste (suspend.ts).
+    // CR 400.7a: what an effect gave the spell, the permanent keeps (spellEffects.ts).
+    if (now) carryWithRiot(state, lib, id, now.id);
     if (now && suspended) hasteFromSuspend(state, now);
+    // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
+    if (now && dashed) dashedEnters(state, now);
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
   } else {
     // CR 608.2n: an instant or sorcery is put into its owner's graveyard; CR 702.34a: one cast

@@ -8,6 +8,7 @@ import { newId } from '../rng.js';
 import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
 import { lifeLocked } from '../playerRules.js';
+import type { Derived, ObjId } from '../state.js';
 import { hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, derivedOf, objectsOf, players, playersOfRef, quantity, sourceDerived, whole } from './context.js';
@@ -75,48 +76,77 @@ function askShields(run: Run, hits: readonly Hit[], picks: number[]): Out | null
 export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | null = null): Out {
   const { state, lib, memo } = run;
   let n = whole(quantity(run, step.n));
-  const src = step.from ? derivedOf(run, step.from) : sourceDerived(run);
+  // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
+  const group = step.from?.t === 'each' ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
+  // None of them is there: nothing deals damage, and nothing was dealt "this way" (what an instruction before dealt is forgotten).
+  if (group !== null && group.length === 0 && run.blind == null) { began(run, 'damage'); return 'next'; }
+  const src = group ? group[0] ?? null : step.from ? derivedOf(run, step.from) : sourceDerived(run);
   // "~ deals damage equal to its power" with nothing spoken of before: "its" is the source dealing it.
-  if (n === null && src && typeof step.n === 'object' && 'stat' in step.n && step.n.of.t === 'it') {
-    n = Math.max(0, (step.n.stat === 'manaValue' ? src.manaValue : step.n.stat === 'power' ? src.power : src.toughness) ?? 0);
-  }
+  // With several sources each deals what its own power comes to (CR 608.2h): the amount is worked out for each.
+  // Among several sources "its" is each of them, whatever else was spoken of before (the creature that entered, say).
+  const own = (group !== null || n === null) && typeof step.n === 'object' && 'stat' in step.n && step.n.of.t === 'it' ? step.n.stat : null;
+  const ownOf = (d: Derived): number => Math.max(0, (own === 'manaValue' ? d.manaValue : own === 'power' ? d.power : d.toughness) ?? 0);
+  if (own !== null && src) n = ownOf(src);
   // "Divided as you choose among ...": the shares announced with the targets (CR 601.2d, division.ts).
   const shares = step.divide ? dividedShares(state, lib, run.obj, step.to) : undefined;
   if (shares === null) return MANUAL('Deal the damage, divided as the card says (the engine could not tell how it was divided).');
   if ((n === null && shares === undefined) || !src) return MANUAL('Deal the damage (the engine could not work out the amount or its source).');
   // "Target creature deals damage to itself": with nothing spoken of before, "it" is the creature dealing the damage.
-  const itself = step.from !== undefined && step.to.t === 'it' && memo.them.length === 0 && findObject(state, src.id)?.zone === 'battlefield';
-  const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? [src.id] : objectsOf(run, step.to);
+  // Among several sources each one is that for itself: "each creature deals damage ... to itself" (CR 608.2h).
+  // Said in so many words ("to itself") it is that whatever was spoken of before: the creature that entered is not "itself".
+  const said = step.to.t === 'it' && step.to.itself === true;
+  const itself = step.to.t === 'it' && (said || (step.from !== undefined && memo.them.length === 0)) && findObject(state, src.id)?.zone === 'battlefield';
+  const sources = group ?? [src];
+  // Every source that was dealt its own damage is "them" for the instruction after ("Tap them").
+  const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
   const fixed = step.unpreventable ? { unpreventable: true as const } : {};
   const all = n ?? 0;
-  const hits: Hit[] = shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : [
-    ...objs.map((id) => ({ src, to: { obj: id }, n: all, ...fixed })),
-    ...playersOfRef(run, step.to).map((seat) => ({ src, to: { player: seat }, n: all, ...fixed })),
-  ];
+  const hits: Hit[] = shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
+    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: own !== null ? ownOf(from) : all, ...fixed })),
+    ...playersOfRef(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: own !== null ? ownOf(from) : all, ...fixed })),
+  ]);
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
-  // for a creature (1 from a source with deathtouch, CR 120.4a), the loyalty of a planeswalker; the
-  // greater excess for a permanent that is both.
-  const enough = hits.map((h): number | null => {
-    const o = 'obj' in h.to ? findObject(state, h.to.obj) : undefined;
-    if (!o) return null;
+  // for a creature, the loyalty of a planeswalker, the defense of a battle.
+  const pre = new Map<ObjId, { left: number | null; walker: number | null }>();
+  for (const h of hits) {
+    const o = 'obj' in h.to && !pre.has(h.to.obj) ? findObject(state, h.to.obj) : undefined;
+    if (!o) continue;
     const d = chars(state, lib, o.id);
-    const lethal = hasType(d, 'creature') ? Math.max(0, (d.toughness ?? 0) - o.damage) : null;
-    const forCreature = lethal === null ? null : hasDeathtouch(src.keywords) ? Math.min(lethal, 1) : lethal;
-    const forWalker = hasType(d, 'planeswalker') ? countersOn(o, 'loyalty') : hasType(d, 'battle') ? countersOn(o, 'defense') : null;
-    return forCreature === null ? forWalker : forWalker === null ? forCreature : Math.min(forCreature, forWalker);
-  });
+    pre.set(o.id, {
+      left: hasType(d, 'creature') ? Math.max(0, (d.toughness ?? 0) - o.damage) : null,
+      walker: hasType(d, 'planeswalker') ? countersOn(o, 'loyalty') : hasType(d, 'battle') ? countersOn(o, 'defense') : null,
+    });
+  }
   const picks = shieldPicks(run, answers);
   const asked = askShields(run, hits, picks);
   if (asked) return asked;
   began(run, 'damage');
   const dealt = dealDamage(state, lib, hits, false, picks);
-  // Only damage really dealt counts for "this way" (prevented damage was not dealt, CR 615.6).
+  // Only damage really dealt counts for "this way" (prevented damage was not dealt, CR 615.6). The
+  // sources that hit one permanent at once are taken together (CR 120.10): its excess is what they
+  // dealt beyond what was enough, and 1 is enough once a source with deathtouch has dealt some
+  // (CR 120.4a, 702.2c); the greater excess for a permanent that is both creature and planeswalker.
+  // Each hit is given what it added to that, so that the hits on one permanent add up to its excess.
+  const sums = new Map<ObjId, { n: number; deathtouch: boolean; excess: number }>();
   hits.forEach((h, i) => {
     const n1 = dealt[i] ?? 0;
-    const need = enough[i];
-    if (n1 > 0) resultLog(run).damage.push({ to: h.to, n: n1, excess: need === null || need === undefined ? 0 : Math.max(0, n1 - need) });
+    if (n1 <= 0) return;
+    const was = 'obj' in h.to ? pre.get(h.to.obj) : undefined;
+    let excess = 0;
+    if (was && 'obj' in h.to) {
+      const sum = sums.get(h.to.obj) ?? { n: 0, deathtouch: false, excess: 0 };
+      sum.n += n1;
+      if (hasDeathtouch(h.src.keywords)) sum.deathtouch = true;
+      const lethal = was.left === null ? null : sum.deathtouch ? Math.min(was.left, 1) : was.left;
+      const over = Math.max(0, lethal === null ? 0 : sum.n - lethal, was.walker === null ? 0 : sum.n - was.walker);
+      excess = over - sum.excess;
+      sum.excess = over;
+      sums.set(h.to.obj, sum);
+    }
+    resultLog(run).damage.push({ to: h.to, n: n1, excess });
   });
-  if (objs.length > 0) memo.them = objs;
+  // (Not between the two halves of one sentence whose source is "it": the second half speaks of the same source.)
+  if (objs.length > 0 && !(step.keepIt && step.from?.t === 'it')) memo.them = objs;
   return 'next';
 }
 

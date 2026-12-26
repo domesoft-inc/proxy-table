@@ -217,8 +217,26 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
   return refers ? null : r;
 };
 
+/**
+ * "~ or another Dragon you control enters": one event said of the source and of every other such
+ * object (CR 603.2). It is read as two events of the one ability, the first about the source; what
+ * the event was about ("it") is the object that did it, whichever of them that was.
+ */
+const selfOrAnother = (one: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
+  const head = lit('~ or')(t, i, c);
+  const next = head ? t[head.i] : undefined;
+  if (!head || next?.k !== 'word' || next.w !== 'another') return null;
+  const r = one(t, head.i, c);
+  if (!r || r.v.or || r.v.subject || r.v.oneOrMore || r.v.filter?.other !== true) return null;
+  return { v: { ...r.v, filter: SELF, or: [r.v] }, i: r.i };
+};
+
 /** One event: what trigger.ts reads, or one of the above when it reads further; then "from exile" after "enters". */
 const oneEvent: P<TriggerIR> = (t, i, c) => {
+  const both = selfOrAnother(plainEvent)(t, i, c);
+  return both ?? plainEvent(t, i, c);
+};
+const plainEvent: P<TriggerIR> = (t, i, c) => {
   // (attackYou: grammar/shields.ts, with its own care about "them".)
   const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent);
   // "enchanted player casts a spell", "the monarch draws a card" (designations.ts).

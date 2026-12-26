@@ -94,6 +94,10 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each {R} spent to activate this ability" (spent.ts).
   forEachSpent,
   forEachFlip,
+  // "for each of those cards that are still exiled" (settleExiled.ts keeps it to a delayed trigger after such an exile).
+  map(seq(lit('for each of those cards'), alt(lit('that are still exiled'), lit('still exiled'), lit('that remain exiled'))), () => ({ stillExiled: true as const })),
+  // "for each of that spell's colors" (CR 105.2).
+  map(seq(lit('for each of'), statOwner, word('colors')), ([, of]) => ({ colorsOf: of })),
   map(seq(lit('for each'), filterPhrase), ([, f]) => ({ count: f.f })),
 );
 

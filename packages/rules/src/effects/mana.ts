@@ -3,6 +3,7 @@ import type { Color } from '@proxytable/shared';
 import { makePrompt } from '../agenda.js';
 import { chosenFor } from '../chosen.js';
 import { clone } from '../clone.js';
+import { isLandsMana, landsCouldProduce } from '../couldProduce.js';
 import { emit } from '../events.js';
 import type { StepIR } from '../ir.js';
 import { findDef } from '../library.js';
@@ -30,12 +31,13 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     const colors = new Set<Color>();
     for (const card of Object.values(state.cards)) if (card.commander && card.owner === run.you) for (const c of findDef(run.lib, card.def)?.colorIdentity ?? []) colors.add(c);
     options = COLORS.filter((c) => colors.has(c)).map((c) => [c]);
-  } else options = step.choices.map((c) => [...c] as ManaType[]);
+  } else if (isLandsMana(step.choices)) options = landsCouldProduce(state, run.lib, run.you, step.choices).map((m) => [m]);
+  else options = step.choices.map((c) => [...c] as ManaType[]);
   // No colour to choose from (CR 106.5) or an amount of nothing: no mana, and that is what the text says.
   if (options.length === 0 || n === 0) return 'next';
   const add = (made: ManaType[]): Out => {
     // CR 106.4.
-    addMana(state, run.you, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: true as const } : {}) })));
+    addMana(state, run.you, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));
     emit(state, 'public', { k: 'mana', seat: run.you, source: run.self, added: made });
     return 'next';
   };

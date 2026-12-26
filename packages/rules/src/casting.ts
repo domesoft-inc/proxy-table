@@ -8,6 +8,7 @@
 // The caster keeps turn.priority while casting (CR 117.3c gives it back anyway); nothing else
 // can be started meanwhile because the agenda is not empty.
 import type { CostSymbol } from '@proxytable/shared';
+import { isOfSubtype } from './creatureTypes.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore } from './filterMore.js';
 import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer } from './agenda.js';
@@ -27,6 +28,7 @@ import { manaSources, xManaSources } from './mana.js';
 import { activateForbidden, castForbidden, landDropsFromEffects, playLandForbidden, reductionAims, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
+import { manaSpentTriggers } from './spentRiders.js';
 import { extraLandDrops, untargetable } from './rules.js';
 import type { CardType, CastStage, Derived, GameObject, GameState, ObjId, Seat, Target, Task } from './state.js';
 import {
@@ -41,7 +43,7 @@ import { firstTargets } from './targetChoice.js';
 import { kickerTask, runKicker, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
-import { castWays, castableElsewhere, extraTask, flashPermitted, mayPlayLandFrom, runExtra, runWay, wayCost, wayTask, zonePermits } from './castWays.js';
+import { castWays, castableElsewhere, extraTask, flashPermitted, mayPlayLandFrom, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -549,7 +551,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const card = cardOf(state, obj);
         // CR 903.8: each cast from the command zone raises the tax of that commander.
         if (card && card.commander && st.castFrom === 'command') card.castsFromCommand += 1;
-        emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat });
+        const cast = emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat });
+        // "When that mana is spent to cast ...": what the mana that paid for it carries (spentRiders.ts).
+        manaSpentTriggers(state, lib, obj, seat, cast.seq);
+        // "Once during each of your turns, you may cast ...": that permission is used up (castWays.ts).
+        usePermission(state, st.way);
       } else {
         const source = st.source === null ? undefined : findObject(state, st.source);
         const limited = st.ability?.kind === 'activated' && (st.ability.limit === 'oncePerTurn' || st.ability.loyalty !== undefined);
@@ -901,8 +907,8 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   const lower = (list: readonly string[]): string[] => list.map((s) => s.toLowerCase());
   if (f.types && !f.types.some((x) => d.types.includes(x))) return false;
   if (f.allTypes && !f.allTypes.every((x) => d.types.includes(x))) return false;
-  if (f.allSubtypes && !f.allSubtypes.every((x) => lower(d.subtypes).includes(x.toLowerCase()))) return false;
-  if (f.subtypes && !f.subtypes.some((x) => lower(d.subtypes).includes(x.toLowerCase()))) return false;
+  if (f.allSubtypes && !f.allSubtypes.every((x) => isOfSubtype(d, x))) return false;
+  if (f.subtypes && !f.subtypes.some((x) => isOfSubtype(d, x))) return false;
   if (f.supertypes && !f.supertypes.some((x) => d.supertypes.includes(x))) return false;
   if (f.colors && !f.colors.some((x) => d.colors.includes(x))) return false;
   if (f.colorless && d.colors.length > 0) return false;
@@ -1105,10 +1111,16 @@ export function playableActions(state: GameState, lib: CardLibrary, seat: Seat):
           // Offered when one of the ways it may be cast can be paid (CR 601.2b, 118.9): its mana cost,
           // an alternative cost, or nothing. CR 903.8: the commander tax is added to any of them.
           // CR 601.2f: with the cost changes in force (those that count targets are settled when it is cast).
+          // The other face of a modal double-faced card is looked at as the card turned over: that
+          // is the spell the changes would apply to (CR 712.8b, 712.11b).
+          const asCast = face === card.face ? chars(state, lib, card.id) : chars({ ...state, objects: { ...state.objects, [card.id]: { ...card, face } } }, lib, card.id);
           const payable = waysOf(state, lib, seat, card, face, info).some(({ way }) => {
             const base = wayCost(way, info.manaCost);
-            const mana: CostSymbol[] = costs.changedMana(state, lib, seat, face === card.face ? chars(state, lib, card.id) : null, tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
-            return costs.canPay(state, lib, seat, { mana, parts: base.parts }, card.id);
+            const mana: CostSymbol[] = costs.changedMana(state, lib, seat, asCast, tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
+            // Mana that may only be spent on some spells counts for the card it could pay for (CR 106.6).
+            // Life and the like that a rule in force adds to every such spell count too (those that depend on its targets come with the targets).
+            const parts = [...base.parts, ...costs.changedParts(state, lib, seat, asCast)];
+            return costs.canPayFor(state, lib, seat, { mana, parts }, card.id, face === card.face ? card.id : null, null);
           });
           const asSpell: GameObject = { ...card, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
           if (payable && (face === 'back' || targetsThere(state, lib, seat, asSpell))) {
@@ -1197,13 +1209,18 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const costsOf = ways.map(({ way }) => {
     const base = wayCost(way, info.manaCost);
     const mana = costs.changedMana(state, lib, seat, chars(state, lib, id), tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
-    return { mana, parts: base.parts };
+    return { mana, parts: [...base.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] };
   });
   const [first] = costsOf;
-  if (first && !costsOf.some((cost) => costs.canPay(state, lib, seat, cost, id))) {
+  // A cost that is no mana (CR 118.8, 119.4: life the player does not have) is said by itself: the mana may well be there.
+  const life = first ? first.parts.reduce((sum, part) => sum + (part.k === 'life' && typeof part.n === 'number' ? part.n : 0), 0) : 0;
+  const short = life > playerOf(state, seat).life;
+  if (short) add('Not enough life: it costs ' + life + ' life and you have ' + playerOf(state, seat).life + '.');
+  const manaOnly = (cost: (typeof costsOf)[number]): (typeof costsOf)[number] => (short ? { ...cost, parts: cost.parts.filter((part) => part.k !== 'life') } : cost);
+  if (first && !costsOf.some((cost) => costs.canPay(state, lib, seat, manaOnly(cost), id))) {
     const total = manaValueOf(first.mana);
     // The same amount of any mana at all: if that could be paid, only the colours are missing.
-    if (costs.canPay(state, lib, seat, { mana: [{ kind: 'generic', n: total }], parts: first.parts }, id)) {
+    if (costs.canPay(state, lib, seat, { mana: [{ kind: 'generic', n: total }], parts: manaOnly(first).parts }, id)) {
       add('Wrong colours: you can make enough mana, but not the colours it needs.');
     } else add('Not enough mana: it costs ' + total + ' and you cannot make that much now.');
     if (tax > 0) add('That includes ' + tax + ' commander tax.');
