@@ -122,6 +122,18 @@ describe('several sources that deal damage at once (CR 120.1, 120.10)', () => {
     expect(after(prick)).toStrictEqual([0, 0, 0, 2]);
   });
 
+  it('"each Dragon you control deals 1 damage to itself. Tap them" with no Dragon: "them" is nothing, not the creature that entered', () => {
+    const snare = () => written('Test Snare', 'Enchantment', '{R}', 'Whenever a creature you control enters, each Dragon you control deals 1 damage to itself. Tap them.');
+    expect(snare().extra.map((a) => [a.conf, isAutomatic(a)])).toStrictEqual([['understood', true]]);
+    const none = playTable({ hands: [[beast('Test New', '3/9')], []], battlefield: [[snare()], []], libraries: [deck(), deck()] });
+    none.cast(0, 'Test New');
+    expect([none.sc.find('Test New').damage, none.sc.find('Test New').status.tapped]).toStrictEqual([0, false]);
+    // With a Dragon there, it is dealt the damage and tapped; the creature that entered is neither.
+    const one = playTable({ hands: [[beast('Test New', '3/9')], []], battlefield: [[snare(), whelp('Test Whelp')], []], libraries: [deck(), deck()] });
+    one.cast(0, 'Test New');
+    expect(['Test Whelp', 'Test New'].map((n) => [one.sc.find(n).damage, one.sc.find(n).status.tapped])).toStrictEqual([[1, true], [0, false]]);
+  });
+
   it('"its power" is each source\'s own also when something else was spoken of before: the creature that entered (CR 608.2h)', () => {
     const horn = written('Test Horn', 'Enchantment', '{R}', 'Whenever a creature you control enters, each creature you control deals damage equal to its power to target creature.');
     expect(horn.extra.map((a) => [a.conf, isAutomatic(a)])).toStrictEqual([['understood', true]]);
@@ -129,6 +141,20 @@ describe('several sources that deal damage at once (CR 120.1, 120.10)', () => {
     const dealt = damageOf(t.cast(0, 'Test Three', aimAt(['Test Wall']))).map((e) => [t.names([e.src])[0], e.n]).sort();
     expect(dealt).toStrictEqual([['Test Five', 5], ['Test Three', 3], ['Test Two', 2]]);
     expect(t.sc.find('Test Wall').damage).toBe(10);
+  });
+
+  it('an amount that speaks of "it" in another way is each source\'s own too: "its power plus 1", "the number of +1/+1 counters on it" (CR 608.2h)', () => {
+    const horn = (amount: string) => written('Test Horn', 'Enchantment', '{R}', 'Whenever a creature you control enters, each creature you control deals damage equal to ' + amount + ' to each opponent.');
+    const dealtBy = (amount: string): unknown[] => {
+      expect(horn(amount).extra.map((a) => [a.conf, isAutomatic(a)]), amount).toStrictEqual([['understood', true]]);
+      const t = playTable({ hands: [[beast('Test New', '1/1')], []], battlefield: [[horn(amount), placed(beast('Test Big', '4/4'), { counters: { '+1/+1': 3 } })], []], libraries: [deck(), deck()] });
+      const dealt = damageOf(t.cast(0, 'Test New')).map((e) => [t.names([e.src])[0], e.n]).sort();
+      expect(t.asked.filter((p) => p.body.k === 'resolveByHand')).toStrictEqual([]);
+      return dealt;
+    };
+    expect(dealtBy('its power plus 1')).toStrictEqual([['Test Big', 8], ['Test New', 2]]);
+    // (A source that deals none deals no damage at all: CR 120.8.)
+    expect(dealtBy('the number of +1/+1 counters on it')).toStrictEqual([['Test Big', 3]]);
   });
 
   it('with no source there, no excess damage "was dealt this way": what the mode before dealt is not counted', () => {

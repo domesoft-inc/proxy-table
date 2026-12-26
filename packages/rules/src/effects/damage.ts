@@ -79,7 +79,12 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
   const group = step.from?.t === 'each' ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
   // None of them is there: nothing deals damage, and nothing was dealt "this way" (what an instruction before dealt is forgotten).
-  if (group !== null && group.length === 0 && run.blind == null) { began(run, 'damage'); return 'next'; }
+  if (group !== null && group.length === 0 && run.blind == null) {
+    began(run, 'damage');
+    // "... deals 1 damage to itself. Tap them": with none of them there, "them" is nothing, not what was spoken of before.
+    if (step.to.t === 'it' && step.to.itself === true) memo.them = [];
+    return 'next';
+  }
   const src = group ? group[0] ?? null : step.from ? derivedOf(run, step.from) : sourceDerived(run);
   // "~ deals damage equal to its power" with nothing spoken of before: "its" is the source dealing it.
   // With several sources each deals what its own power comes to (CR 608.2h): the amount is worked out for each.
@@ -87,6 +92,17 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const own = (group !== null || n === null) && typeof step.n === 'object' && 'stat' in step.n && step.n.of.t === 'it' ? step.n.stat : null;
   const ownOf = (d: Derived): number => Math.max(0, (own === 'manaValue' ? d.manaValue : own === 'power' ? d.power : d.toughness) ?? 0);
   if (own !== null && src) n = ownOf(src);
+  // Any other amount that speaks of "it" among several sources ("its power plus 1", "the number of
+  // +1/+1 counters on it"): worked out for each source with "it" as that source (CR 608.2h).
+  const each = own === null && group !== null && typeof step.n === 'object' && JSON.stringify(step.n).includes('"t":"it"') ? new Map<ObjId, number | null>() : null;
+  if (each !== null && group !== null) {
+    const spoken = memo.them;
+    for (const from of group) { memo.them = [from.id]; each.set(from.id, whole(quantity(run, step.n))); }
+    memo.them = spoken;
+    if ([...each.values()].some((x) => x === null)) return MANUAL('Each of them deals its damage (the engine could not work out how much each deals).');
+    n = each.get(group[0]?.id ?? '') ?? 0;
+  }
+  const amountOf = (from: Derived): number => (own !== null ? ownOf(from) : each !== null ? each.get(from.id) ?? 0 : n ?? 0);
   // "Divided as you choose among ...": the shares announced with the targets (CR 601.2d, division.ts).
   const shares = step.divide ? dividedShares(state, lib, run.obj, step.to) : undefined;
   if (shares === null) return MANUAL('Deal the damage, divided as the card says (the engine could not tell how it was divided).');
@@ -100,10 +116,9 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   // Every source that was dealt its own damage is "them" for the instruction after ("Tap them").
   const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
   const fixed = step.unpreventable ? { unpreventable: true as const } : {};
-  const all = n ?? 0;
   const hits: Hit[] = shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
-    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: own !== null ? ownOf(from) : all, ...fixed })),
-    ...playersOfRef(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: own !== null ? ownOf(from) : all, ...fixed })),
+    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: amountOf(from), ...fixed })),
+    ...playersOfRef(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: amountOf(from), ...fixed })),
   ]);
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
   // for a creature, the loyalty of a planeswalker, the defense of a battle.
