@@ -84,6 +84,22 @@ describe('"{2}: Search your library for a Dragon permanent card and put it into 
     expect(t.asked.filter((p) => p.body.k === 'resolveByHand')).toStrictEqual([]);
   });
 
+  it('as a trigger about a Dragon that entered, with nothing to find: it does not become a copy of that Dragon', () => {
+    const herald = () => written('Test Herald', 'Legendary Creature — Dragon Avatar', '{3}',
+      'Whenever another Dragon you control enters, search your library for a Dragon permanent card and put it into your graveyard. If you do, Test Herald becomes a copy of that card until end of turn. Then shuffle.', { pt: '4/4' });
+    expect(herald().extra.map((a) => [a.conf, isAutomatic(a)])).toStrictEqual([['understood', true]]);
+    // An empty library, and a library with no Dragon in it.
+    for (const mine of [[], [ogre(), ...deck('a')]]) {
+      const t = playTable({ hands: [[drake()], []], battlefield: [[herald(), ...lands()], []], libraries: [mine, deck('b')] });
+      const id = t.sc.id('Test Herald');
+      const events = t.cast(0, 'Test Drake');
+      expect(t.sc.find('Test Drake').zone).toBe('battlefield');
+      expect(dById(t, id).name).toBe('Test Herald');
+      expect(shuffles(events)).toBe(1);
+      expect(t.asked.filter((p) => p.body.k === 'resolveByHand')).toStrictEqual([]);
+    }
+  });
+
   it('activated twice before either resolves: both resolve, and the one that resolves last says what it is', () => {
     const t = table();
     const id = t.sc.id('Test Scion');

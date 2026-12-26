@@ -44,7 +44,9 @@ export function becomeCopy(run: Run, step: Extract<StepIR, { op: 'becomeCopy' }>
   const mine = objectsOf(run, step.what).filter((id) => findObject(state, id)?.zone === 'battlefield');
   if (mine.length === 0) return 'next';
   const id = objectsOf(run, step.of).find((x) => findObject(state, x) !== undefined);
-  const model = id !== undefined ? findObject(state, id) : movedCard(run, step);
+  // "If you do" after a search that found nothing: there is no card to copy, and what the ability
+  // was told of before the search (the creature that entered or died) is not "that card".
+  const model = id !== undefined ? findObject(state, id) : step.ifFound ? undefined : movedCard(run, step);
   // What it was to copy has ceased to be: the engine keeps no copiable values of an object that is
   // gone, so the players say what it becomes rather than nothing happening (CR 608.2h).
   if (model === 'lost') return MANUAL('It becomes a copy of something that has left the battlefield (the engine no longer knows what that was): set what it is by hand.');

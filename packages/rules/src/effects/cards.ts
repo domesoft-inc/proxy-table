@@ -224,6 +224,8 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
     if (!answers) {
       const library = scr.lib ? [...zoneList(state, 'library', seat)] : [];
       if (scr.lib && library.length === 0 && other.length === 0) {
+        // Nothing was found: "it" after this is no card, not what was spoken of before the search.
+        memo.them = [];
         shuffles();
         return 'next';
       }
