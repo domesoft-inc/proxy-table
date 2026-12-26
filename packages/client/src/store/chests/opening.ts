@@ -6,6 +6,7 @@ import { preview, type Preview } from '../preview.js';
 import type { Category, StoreItem } from '../types.js';
 import { isCardKind } from '@proxytable/shared';
 import { act } from '../../progress/profile.js';
+import { motionLevel } from '../../ui/motion.js';
 import { itemById } from '../catalog.js';
 import { isEquipped, onWallet, toggle } from '../wallet.js';
 import { drawChest } from './art.js';
@@ -49,7 +50,8 @@ async function held(chest: Chest): Promise<Pull | null> {
 
 /** `from` is where the chest was on screen. With `once` there is no "open another". */
 export function openOverlay(chest: Chest, from: Box, onClosed: () => void, { once = false, draw = held }: { once?: boolean; draw?: (chest: Chest) => Promise<Pull | null> } = {}): Opening {
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The Motion setting decides, as everywhere: anything but Full shows what was won without the show.
+  const calm = motionLevel() !== 'full';
   const before = document.activeElement as HTMLElement | null;
 
   const root = make('div', 'cr-ov');
