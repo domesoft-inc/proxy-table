@@ -83,6 +83,21 @@ describe('"if a creature or planeswalker an opponent controlled was dealt excess
     expect(tokensAtEnd(exact)).toBe(0);
   });
 
+  it('a battle dealt more than its defense counts; exactly its defense does not (CR 120.10)', () => {
+    const watcher = () => written('Test Watcher', 'Creature — Dragon', '{2}', 'At the beginning of your end step, if a battle an opponent controlled was dealt excess damage this turn, create a 4/4 red Dragon creature token with flying.', { pt: '5/5' });
+    expect(watcher().extra.map((a) => [a.conf, isAutomatic(a)])).toStrictEqual([['understood', true]]);
+    const siege = () => placed(written('Test Siege', 'Battle — Siege', '{2}', ''), { counters: { defense: 5 } });
+    const play = (n: number): PlayTable => {
+      const t = playTable({ hands: [[bolt('Test Bolt', n)], []], battlefield: [[watcher()], [siege()]], libraries: [deck(), deck()] });
+      t.cast(0, 'Test Bolt', aimAt(['Test Siege']));
+      return t;
+    };
+    const over = play(6);
+    expect((over.sc.state.turn.log?.excess ?? []).map((x) => x.types)).toStrictEqual([['battle']]);
+    expect(tokensAtEnd(over)).toBe(1);
+    expect(tokensAtEnd(play(5))).toBe(0);
+  });
+
   it('excess damage to your own creature is nothing', () => {
     const t = table([body('Test Pet', '1/1')], [], [bolt('Test Bolt', 3)]);
     t.cast(0, 'Test Bolt', aimAt(['Test Pet']));

@@ -146,7 +146,8 @@ function useShields(state: GameState, hits: readonly Hit[], p: ShieldPlan): void
 /**
  * CR 120.10: notes in the turn's log a permanent that is dealt excess damage: more than lethal
  * damage for a creature (what is already marked on it counts, and 1 is lethal from a source with
- * deathtouch, CR 120.4a, 702.2c), more than its loyalty for a planeswalker. Called before the hit
+ * deathtouch, CR 120.4a, 702.2c), more than its loyalty for a planeswalker, more than its defense
+ * for a battle. Called before the hit
  * is applied; before: what the hits dealt at the same time have dealt it already, and whether one
  * of their sources had deathtouch.
  */
@@ -163,7 +164,10 @@ function noteExcess(state: GameState, obj: GameObject, target: Derived, src: Der
   const forCreature = lethal === null ? null : before.has(obj.id + '/deathtouch') ? Math.min(lethal, 1) : lethal;
   const forWalker = hasType(target, 'planeswalker') ? before.get(obj.id + '/loyalty') ?? countersOn(obj, 'loyalty') : null;
   if (hasType(target, 'planeswalker') && !before.has(obj.id + '/loyalty')) before.set(obj.id + '/loyalty', countersOn(obj, 'loyalty'));
-  const over = (forCreature !== null && total > forCreature) || (forWalker !== null && total > forWalker);
+  // A battle: its defense as it was before any of the damage dealt at this time took counters off (CR 120.3h, 120.10).
+  const forBattle = hasType(target, 'battle') ? before.get(obj.id + '/defense') ?? countersOn(obj, 'defense') : null;
+  if (forBattle !== null) before.set(obj.id + '/defense', forBattle);
+  const over = (forCreature !== null && total > forCreature) || (forWalker !== null && total > forWalker) || (forBattle !== null && total > forBattle);
   if (!over) return;
   const list = (turnLog(state).excess ??= []);
   if (!list.some((x) => x.obj === obj.id && x.controller === target.controller)) list.push({ obj: obj.id, controller: target.controller, types: [...target.types] });
