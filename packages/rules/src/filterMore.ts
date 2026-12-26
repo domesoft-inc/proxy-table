@@ -91,7 +91,11 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   // "with mana value X": only where X is known (an effect that resolves).
   if (f.manaValueX && !(env?.x !== undefined && compare(d.manaValue, f.manaValueX, env.x))) return false;
   // "whose controller was dealt combat damage by ~ this turn": by the turn's log, for who controls it now (CR 510.2).
-  if (f.controllerDamagedBy && !(source !== null && (readTurnLog(state)?.combatDamagedPlayers?.[source]?.includes(d.controller) ?? false))) return false;
+  // A source that has left since is the permanent it last was (CR 608.2h): the log has it by the id it had then.
+  if (f.controllerDamagedBy) {
+    const by = source ?? env?.look?.({ t: 'self' })?.id ?? null;
+    if (!(by !== null && (readTurnLog(state)?.combatDamagedPlayers?.[by]?.includes(d.controller) ?? false))) return false;
+  }
   if (f.colorCount && !compare(d.colors.length, f.colorCount[0], f.colorCount[1])) return false;
   if (f.attached && !hasAttached(state, d.id, f.attached, env, f.attachedBy ? you : undefined)) return false;
   if (f.attachedBy && you === undefined) return false;

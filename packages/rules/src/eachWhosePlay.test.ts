@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import type { Seat } from './state.js';
-import { fight, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, fight, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -69,5 +69,19 @@ describe('each permanent with mana value X whose controller was dealt combat dam
     mana(t, 0, 2);
     t.activate(0, 'Test Steelwyrm', 2, x(2));
     expect(zones(t, 'Third Two')).toStrictEqual(['graveyard']);
+  });
+
+  it('the source destroyed in response: the ability still knows whom it dealt combat damage to (CR 608.2h)', () => {
+    const snuff = written('Test Snuff', 'Instant', '{B}', 'Destroy target creature.');
+    const t = playTable({ hands: [[], [snuff]], battlefield: [[wyrm(), perm('My Two', '{2}')], [perm('Their Two', '{2}'), perm('Their Three', '{3}')]] });
+    fight(t, [['Test Steelwyrm', 1]]);
+    mana(t, 0, 2);
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Steelwyrm'), ability: 2 });
+    while (t.sc.state.pending) { const p = t.sc.state.pending.prompts[0]!; t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: x(2)(p, t) ?? p.default }); }
+    t.d.pass(0);
+    t.sc.state.players[1]!.pool.push({ type: 'B', snow: false, source: null, restriction: null });
+    t.cast(1, 'Test Snuff', aimAt(['Test Steelwyrm']));
+    expect(zones(t, 'Test Steelwyrm', 'Their Two', 'Their Three', 'My Two')).toStrictEqual(['graveyard', 'graveyard', 'battlefield', 'battlefield']);
+    expect(t.asked.filter((p) => p.body.k === 'resolveByHand')).toStrictEqual([]);
   });
 });
