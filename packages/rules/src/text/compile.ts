@@ -57,7 +57,7 @@ import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 
 /** Bumped whenever the same text may compile differently. */
-export const COMPILER_VERSION = 13;
+export const COMPILER_VERSION = 14;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards

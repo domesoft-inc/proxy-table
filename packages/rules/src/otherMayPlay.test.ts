@@ -23,6 +23,15 @@ describe('"its controller may search their library for a basic land card, put th
     expect(explainAbility(a)).toBe('Exile target creature. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle their library.');
   });
 
+  it('a sentence that goes on with an order to "you" is not read as that player\'s: the line goes to the players by hand', () => {
+    const trade = (rest: string) => written('Test Trade', 'Instant', '{W}', 'Exile target creature. Its controller may draw a card' + rest);
+    // (It used to be read with the creature's controller gaining the life.)
+    for (const rest of [', then you gain 3 life.', ' and you gain 3 life.']) expect(trade(rest).extra.map((a) => a.conf), rest).toStrictEqual(['none']);
+    // Their own orders, and a sentence of your own after theirs, still read.
+    expect(trade(', then gain 3 life.').extra[0]).toMatchObject({ conf: 'understood', effect: { steps: [{ op: 'exile' }, { op: 'may', who: 'controllerOfIt', body: { steps: [{ op: 'draw', who: 'controllerOfIt' }, { op: 'gainLife', who: 'controllerOfIt' }] } }] } });
+    expect(trade('. You gain 3 life.').extra[0]).toMatchObject({ conf: 'understood', effect: { steps: [{ op: 'exile' }, { op: 'may', who: 'controllerOfIt', body: { steps: [{ op: 'draw', who: 'controllerOfIt' }] } }, { op: 'gainLife', who: 'you', n: 3 }] } });
+  });
+
   it("the creature's controller is asked, finds a basic land, and it enters tapped under their control; their library is shuffled", () => {
     const t = playTable({ hands: [[path()], []], battlefield: [[], [bear()]], libraries: [deck('My'), deck('Their')] });
     const offered: string[] = [];

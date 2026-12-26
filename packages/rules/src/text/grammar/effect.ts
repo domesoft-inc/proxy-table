@@ -539,7 +539,10 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     // sentence is what that player may do, all of it or none (CR 608.2d; grammar/otherMay.ts).
     const theirs = otherMay(t, i, c);
     if (theirs) {
-      const told = toldTo(chain(text, toks, theirs.i, to, c), theirs.v);
+      // "..., then you gain 3 life": an order said to "you" in so many words is not that player's. Read as
+      // orders to "you" it cannot be told from theirs, so a sentence that names "you" is not read this way.
+      const named = t.slice(theirs.i, to).some((tk) => tk.k === 'word' && tk.w === 'you');
+      const told = named ? null : toldTo(chain(text, toks, theirs.i, to, c), theirs.v);
       if (told) { steps.push({ op: 'may', who: theirs.v, body: { steps: told } }); return steps; }
     }
     const may = at(t, i, alt(lit('you may have'), lit('you may'), word('may')), c);
