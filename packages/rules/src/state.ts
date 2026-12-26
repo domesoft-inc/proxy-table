@@ -1033,11 +1033,17 @@ export function castTaskOf(t: Task): ObjId | null {
  * can finish or cancel. Between two actions of a game there are none. Not part of invariants():
  * inside one action a module may pass through such a state (zones puts the card on the stack,
  * casting.ts then says it is being cast), and unit tests build them by hand.
+ *
+ * One that is on its way out is not counted: a fix took a commander off the stack in the middle
+ * of its cast, the cast has ended (casting.endCast, 'abandoned'), and the card waits on the stack
+ * only for its owner to say whether it goes to the command zone instead (CR 903.9b). The queued
+ * 'move' task that holds that question takes it away as soon as it is answered.
  */
 export function halfCast(state: GameState): ObjId[] {
+  const leaving = new Set(state.agenda.flatMap((t) => (t.k === 'move' && t.req.to !== 'stack' ? [t.req.obj] : [])));
   return state.zones.stack.filter((id) => {
     const st = state.objects[id]?.stack;
-    return st !== null && st !== undefined && (st.kind === 'spell' || st.kind === 'activated') && !st.complete && state.casting?.obj !== id;
+    return st !== null && st !== undefined && (st.kind === 'spell' || st.kind === 'activated') && !st.complete && state.casting?.obj !== id && !leaving.has(id);
   });
 }
 
