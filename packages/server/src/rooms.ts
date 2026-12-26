@@ -218,17 +218,20 @@ export class Room {
 
   /**
    * Nothing to come back for, once nobody is connected: a lobby with no seat taken, a game every
-   * player left on purpose, or a game that is over and owes no away player their result.
+   * player left on purpose, or a game that is over and owes nobody who is not here their result.
+   * That includes a player who left on purpose (conceded) before the end: their seat's result is
+   * held like an away player's, and sent when they take the seat again (sendResult).
    */
   get finished(): boolean {
-    const away = Array.from({ length: this.seats }, (_, seat) => seat).filter((seat) => this.presence(seat) === 'away');
+    const gone = Array.from({ length: this.seats }, (_, seat) => seat).filter((seat) => !this.peers.has(seat));
+    const away = gone.filter((seat) => this.presence(seat) === 'away');
     switch (this.phase) {
       case 'lobby':
         return this.seats === 0;
       case 'playing':
         return away.length === 0;
       case 'over':
-        return !away.some((seat) => this.outcome?.unpaid.has(seat));
+        return !gone.some((seat) => this.outcome?.unpaid.has(seat));
     }
   }
 
