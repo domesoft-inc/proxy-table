@@ -8,9 +8,8 @@
 // counters, no Equipment (CR 707.2). Each is made by the token instruction (effects/tokens.ts),
 // so what changes how many tokens a player creates applies to it (CR 614.1a).
 //
-// A creature that has left the battlefield before this resolves would be copied as it last was
-// (CR 608.2h); the engine keeps no copiable values of an object that is gone, so the token
-// instruction hands that one to the players.
+// A creature that has left the battlefield before this resolves is copied as it last was there
+// (CR 608.2h): the token instruction takes the values kept as it left (GameState.leftValues).
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import type { Answer, Prompt } from '../prompts.js';

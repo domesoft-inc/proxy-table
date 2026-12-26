@@ -9,7 +9,7 @@
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
-import { isCopying } from './copyValues.js';
+import { copiableValuesOf, isCopying } from './copyValues.js';
 import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
@@ -23,7 +23,7 @@ import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './contro
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
-import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, ZoneName } from './state.js';
+import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
 import {
   HIDDEN_ZONES, cardOf, findObject, getObject, makeMoveRequest, makeObject, makeStackData, objectsIn,
   playerOf, stamp, task, zoneList,
@@ -249,6 +249,21 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
   return { k: 'moved', old: old.id, obj: created ? created.id : null, to };
 }
 
+/** The most permanents that have left whose copiable values are kept (GameState.leftValues): the latest ones. */
+const MAX_LEFT_VALUES = 24;
+
+/**
+ * A permanent is about to leave the battlefield: its copiable values are kept by the id it has
+ * there, so that a copy of it made afterwards is of what it last was (CR 608.2h, 707.2).
+ */
+function rememberValues(state: GameState, obj: GameObject, values: CopiableValues): void {
+  const left: Record<ObjId, TokenDef> = { ...(state.leftValues ?? {}) };
+  left[obj.id] = { values: clone(values) as CopiableValues, def: obj.tokenDef ? obj.tokenDef.def : obj.card !== null ? state.cards[obj.card]?.def ?? null : null };
+  const keys = Object.keys(left);
+  for (const k of keys.slice(0, Math.max(0, keys.length - MAX_LEFT_VALUES))) delete left[k];
+  state.leftValues = left;
+}
+
 /** The object's last known information (CR 603.10, 608.2h), taken before it moves. */
 function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   const lki = clone(chars(state, lib, id));
@@ -294,6 +309,8 @@ function moveOne(
   }
   const battleTypes = before?.types.includes('battle') ? [...before.subtypes] : null;
   const spell = obj.zone === 'stack' ? obj.stack : null;
+  const was = obj.zone === 'battlefield' && req.to !== 'battlefield' ? copiableValuesOf(state, lib, obj) : null;
+  if (was !== null) rememberValues(state, obj, was);
   const result = carryOut(state, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
   // What the object had exiled comes back when it leaves the battlefield, and its links are remembered (CR 610.3, 607.2; linked.ts).
   if (obj.linked !== undefined || req.linkTo !== undefined) afterMove(state, lib, obj, req, result, moveObjects);

@@ -88,19 +88,64 @@ describe('"Spells your opponents cast that target this creature cost an addition
     expect(t.sc.find('Test Terror').damage).toBe(1);
   });
 
-  it('a player with less than 3 life cannot pay it: the payment is refused, and the cast is taken back (CR 119.4)', () => {
+  it('a player with less than 3 life is not offered it as a target, and another target costs nothing more (CR 601.2h, 119.4; issue 66)', () => {
     const t = table();
     t.sc.state.players[1]!.life = 2;
+    expect(offered(t, 1, 'Their Bolt')).toBe(true);
+    t.d.act(1, { t: 'cast', obj: t.sc.id('Their Bolt'), face: 'front' });
+    const targets = t.sc.state.pending!.prompts[0]!;
+    if (targets.body.k !== 'targets') throw new Error('not asked for targets');
+    const legal = targets.body.legal[0]!;
+    expect(legal).not.toContainEqual({ obj: t.sc.id('Test Terror') });
+    expect(legal).toContainEqual({ obj: t.sc.id('Test Bear') });
+    expect(legal).toContainEqual({ player: 0 });
+    // Naming it all the same is refused, and nothing is paid.
+    expect(t.d.refuse(1, { t: 'answer', prompt: targets.id, answer: aimAt(['Test Terror'])(targets, t)! })).toMatch(/not a legal target/);
+    t.d.act(1, { t: 'answer', prompt: targets.id, answer: aimAt(['Test Bear'])(targets, t)! });
+    t.settle();
+    expect(t.life(1)).toBe(2);
+    expect(t.sc.find('Test Bear').damage).toBe(1);
+  });
+
+  it('with exactly 3 life it is offered: the life can be paid', () => {
+    const t = table();
+    t.sc.state.players[1]!.life = 3;
+    t.d.act(1, { t: 'cast', obj: t.sc.id('Their Bolt'), face: 'front' });
+    const targets = t.sc.state.pending!.prompts[0]!;
+    expect(targets.body.k === 'targets' ? targets.body.legal[0] : []).toContainEqual({ obj: t.sc.id('Test Terror') });
+  });
+
+  it('a spell that could only target it is not offered to a player who cannot pay the life, and the reason says so', () => {
+    const snare = written('Test Snare', 'Instant', '{R}', 'Test Snare deals 1 damage to target creature with flying.');
+    const t = playTable({ hands: [[], [snare]], battlefield: [[terror(), bear], []], libraries: [deck(), deck()] });
+    advance(t, theirMain);
+    t.sc.state.players[1]!.pool.push({ type: 'R', snow: false, source: null, restriction: null });
+    expect(offered(t, 1, 'Test Snare')).toBe(true);
+    expect(whyNot(t.sc.state, t.sc.lib, 1, t.sc.id('Test Snare'))).toStrictEqual([]);
+    t.sc.state.players[1]!.life = 2;
+    expect(offered(t, 1, 'Test Snare')).toBe(false);
+    expect(whyNot(t.sc.state, t.sc.lib, 1, t.sc.id('Test Snare'))).toStrictEqual(['You cannot pay what it costs more to target the only things it could target.']);
+    // Its controller pays nothing more, whatever their life.
+    const mine = playTable({ hands: [[snare], []], battlefield: [[terror()], []], libraries: [deck(), deck()] });
+    mine.sc.state.players[0]!.life = 1;
+    expect(offered(mine, 0, 'Test Snare')).toBe(true);
+  });
+
+  it('life lost after the target was chosen: the payment is refused, and the cast is taken back (CR 119.4)', () => {
+    const t = table();
     t.d.act(1, { t: 'cast', obj: t.sc.id('Their Bolt'), face: 'front' });
     const targets = t.sc.state.pending!.prompts[0]!;
     t.d.act(1, { t: 'answer', prompt: targets.id, answer: aimAt(['Test Terror'])(targets, t)! });
+    t.sc.state.players[1]!.life = 2;
     const pay = t.sc.state.pending!.prompts[0]!;
     expect(pay.body).toMatchObject({ k: 'pay', cost: { parts: [{ k: 'life', n: 3 }] } });
     // The payment cannot be made: the question is asked again, until the cast is cancelled.
     t.d.act(1, { t: 'answer', prompt: pay.id, answer: pay.default });
     expect(t.sc.state.pending?.prompts[0]?.body.k).toBe('pay');
-    t.d.act(1, { t: 'cancel' });
     expect(t.life(1)).toBe(2);
+    t.d.act(1, { t: 'cancel' });
+    // Everything is as it was before the cast (CR 734.1), which in this test is before the life went.
+    expect(t.life(1)).toBe(40);
     expect(t.sc.find('Test Terror').damage).toBe(0);
     expect(t.sc.find('Their Bolt').zone).toBe('hand');
   });
@@ -132,6 +177,25 @@ describe('a colored-only reduction and hybrid symbols (CR 118.7c, 601.2b)', () =
       expect(offered(t, 0, 'Twin Cat'), cost).toBe(true);
       t.cast(0, 'Twin Cat');
       expect(t.sc.find('Twin Cat').zone, cost).toBe('battlefield');
+    }
+  });
+
+  it('{W} less on {W/U}{W/B}: either symbol may be the one paid with white, so one blue or one black mana pays, in either printed order (issue 75)', () => {
+    const lens = read('Test Lens', 'Enchantment', '{G}', 'Spells you cast cost {W} less to cast. This effect reduces only the amount of colored mana you pay.');
+    for (const cost of ['{W/U}{W/B}', '{W/B}{W/U}']) {
+      for (const mana of ['U', 'B', 'W'] as const) {
+        const t = playTable({ pools: [mana, ''], hands: [[written('Twin Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[lens], []], libraries: [deck(), deck()] });
+        expect(offered(t, 0, 'Twin Cat'), cost + ' with ' + mana).toBe(true);
+        expect(whyNot(t.sc.state, t.sc.lib, 0, t.sc.id('Twin Cat')), cost + ' with ' + mana).toStrictEqual([]);
+        t.cast(0, 'Twin Cat');
+        expect(t.sc.find('Twin Cat').zone, cost + ' with ' + mana).toBe('battlefield');
+        expect(t.sc.state.players[0]!.pool, cost + ' with ' + mana).toHaveLength(0);
+      }
+      // A color neither symbol takes does not pay, and nothing is free.
+      const none = playTable({ pools: ['', ''], hands: [[written('Twin Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[lens], []], libraries: [deck(), deck()] });
+      expect(offered(none, 0, 'Twin Cat'), cost).toBe(false);
+      none.sc.state.players[0]!.pool.push({ type: 'R', snow: false, source: null, restriction: null });
+      expect(offered(none, 0, 'Twin Cat'), cost + ' with R').toBe(false);
     }
   });
 

@@ -194,4 +194,74 @@ describe('changeling (CR 702.73)', () => {
     // It is still every creature type.
     expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Mimic')).keywords).toContain('changeling');
   });
+
+  /** The creatures a spell that says "target Dragon creature" may be aimed at. */
+  const dragons = (t: PlayTable): string[] => {
+    t.d.act(0, { t: 'cast', obj: t.sc.id('Wyrm Bane'), face: 'front' });
+    const body = t.sc.state.pending?.prompts[0]?.body;
+    const legal = body?.k === 'targets' ? t.names((body.legal[0] ?? []).flatMap((x) => ('obj' in x ? [x.obj] : []))) : [];
+    t.d.act(0, { t: 'cancel' });
+    return legal;
+  };
+  const bane = (): CardSpec => read('Wyrm Bane', 'Instant', '{B}', 'Destroy target Dragon creature.');
+  const blank = (): CardSpec => read('Test Blank', 'Instant', '{U}', 'Target creature loses all abilities until end of turn.');
+  const aim = (name: string): Chooser => (p, tt) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: tt.sc.id(name) }]] } : undefined);
+
+  it('a planeswalker type no list knows: a changeling is not "a Zorbo planeswalker" either (issue 65)', () => {
+    const purge = read('Test Purge', 'Instant', '{B}', 'Destroy target Zorbo planeswalker.');
+    const mimic = written('Test Mimic', 'Legendary Planeswalker Creature — Jace Shapeshifter', '{3}', 'Changeling', { pt: '2/2', loyalty: '3' });
+    const zorbo = written('Test Zorbo', 'Legendary Planeswalker — Zorbo', '{3}', '', { loyalty: '3' });
+    const t = playTable({ hands: [[purge], []], battlefield: [[], [placed(mimic, { counters: { loyalty: 3 } }), placed(zorbo, { counters: { loyalty: 3 } })]] });
+    let legal: string[] = [];
+    t.cast(0, 'Test Purge', (p, tt) => { if (p.body.k === 'targets') legal = tt.names((p.body.legal[0] ?? []).flatMap((x) => ('obj' in x ? [x.obj] : []))); return undefined; });
+    expect(legal).toStrictEqual(['Test Zorbo']);
+  });
+
+  it('"loses all abilities" does not take its creature types: they were set first (CR 613.1d, 613.1f; issue 65)', () => {
+    const mimic = written('Test Mimic', 'Creature — Shapeshifter', '{1}{G}', 'Changeling', { pt: '1/1' });
+    const lord = read('Wyrm Lord', 'Enchantment', '{R}', 'Dragon creatures you control get +1/+1.');
+    const t = playTable({ hands: [[blank(), bane()], []], battlefield: [[mimic, ogre, lord], []], libraries: [deck(), deck()] });
+    expect(dragons(t)).toStrictEqual(['Test Mimic']);
+    t.cast(0, 'Test Blank', aim('Test Mimic'));
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Mimic'));
+    expect(d.keywords).not.toContain('changeling');
+    // Still a Dragon, for a spell's target and for "Dragon creatures you control get +1/+1" alike.
+    expect(dragons(t)).toStrictEqual(['Test Mimic']);
+    expect([d.power, d.toughness]).toStrictEqual([2, 2]);
+  });
+
+  it('"becomes a Frog" comes after it and replaces the creature types (CR 613.3, 205.1a)', () => {
+    const mimic = written('Test Mimic', 'Creature — Shapeshifter', '{1}{G}', 'Changeling', { pt: '1/1' });
+    const hex = read('Test Hex', 'Instant', '{U}', 'Target creature becomes a Frog until end of turn.');
+    const t = playTable({ hands: [[hex, bane()], []], battlefield: [[mimic], []], libraries: [deck(), deck()] });
+    t.cast(0, 'Test Hex', aim('Test Mimic'));
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Mimic'));
+    expect(d.subtypes).toStrictEqual(['Frog']);
+    expect(offered(t, 'Wyrm Bane')).toBe(false);
+  });
+
+  it('"gains changeling" and "has changeling" from another card make a creature every creature type, while it has it', () => {
+    const gift = read('Test Gift', 'Instant', '{U}', 'Target creature gains changeling until end of turn.');
+    const mask = read('Test Mask', 'Enchantment', '{1}', 'Creatures you control have changeling.');
+    const t = playTable({ hands: [[gift, blank(), bane()], []], battlefield: [[ogre], []], libraries: [deck(), deck()] });
+    expect(offered(t, 'Wyrm Bane')).toBe(false);
+    t.cast(0, 'Test Gift', aim('Test Ogre'));
+    expect(dragons(t)).toStrictEqual(['Test Ogre']);
+    // Given, not its own: when it loses all abilities afterwards, the gift goes with them.
+    t.cast(0, 'Test Blank', aim('Test Ogre'));
+    expect(offered(t, 'Wyrm Bane')).toBe(false);
+
+    const s = playTable({ hands: [[bane()], []], battlefield: [[ogre, elf, mask], []], libraries: [deck(), deck()] });
+    expect(dragons(s)).toStrictEqual(['Test Ogre', 'Test Elf']);
+  });
+
+  it('a kindred card with changeling is a card of every creature type; a card that is neither creature nor kindred has no creature types (CR 205.3d, 205.3m)', () => {
+    const trick = written('Test Trick', 'Kindred Instant — Shapeshifter', '{U}', 'Changeling\nDraw a card.');
+    const relic = written('Test Relic', 'Artifact', '{2}', 'Changeling');
+    const raise = written('Wyrm Raise', 'Sorcery', '{B}', 'Return target Dragon card from your graveyard to your hand.');
+    const g = playTable({ hands: [[raise], []], graveyards: [[trick, relic, ogre], []] });
+    let legal: string[] = [];
+    g.cast(0, 'Wyrm Raise', (p, tt) => { if (p.body.k === 'targets') legal = tt.names((p.body.legal[0] ?? []).flatMap((x) => ('obj' in x ? [x.obj] : []))); return undefined; });
+    expect(legal).toStrictEqual(['Test Trick']);
+  });
 });

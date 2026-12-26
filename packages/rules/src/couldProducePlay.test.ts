@@ -141,6 +141,37 @@ describe('lands that look at each other', () => {
   });
 });
 
+describe('a land whose mana line is paid by hand (issue 64)', () => {
+  // Lines the reader leaves to the players: the engine does not carry them out, and still has to say what they could make.
+  const rainy = () => written('Rain Field', 'Land', '', '{T}: Add {R} or {G}. Activate only if it is raining.');
+  const hat = () => written('Hat Field', 'Land', '', '{T}: Add one mana of the color of your favourite hat.');
+  const twice = () => written('Dance Hall', 'Land', '', '{1}, {T}: Add {B}{B}, then do a little dance.');
+  const idle = () => written('Idle Field', 'Land', '', '{T}: Do a little dance.');
+  const maker = () => written('Seed Field', 'Land', '', '{G}, {T}: Create a token with "{T}: Add {W}." and do a little dance.');
+
+  it('the lines are by hand', () => {
+    for (const card of [rainy(), hat(), twice(), idle(), maker()]) expect(card.extra.map((a) => a.conf), card.card.name).toStrictEqual(['none']);
+  });
+
+  it('the mana its line names counts, whatever else the line says: not none', () => {
+    const t = playTable({ ...noPool, battlefield: [[orchard()], [rainy()]] });
+    expect(offers(t, 0, 'Borrowed Grove')).toStrictEqual(['G', 'R']);
+    const b = playTable({ ...noPool, battlefield: [[orchard()], [twice()]] });
+    expect(offers(b, 0, 'Borrowed Grove')).toStrictEqual(['B']);
+  });
+
+  it('a line that does not name its mana: the player picks among every colour, or every type', () => {
+    const t = playTable({ ...noPool, battlefield: [[orchard(), pool(), hat()], [hat()]] });
+    expect(offers(t, 0, 'Borrowed Grove')).toStrictEqual(['B', 'G', 'R', 'U', 'W']);
+    expect(offers(t, 0, 'Mirror Pond')).toStrictEqual(['B', 'C', 'G', 'R', 'U', 'W']);
+  });
+
+  it('a by-hand line that adds no mana lends nothing, and neither does mana inside a quoted ability', () => {
+    const t = playTable({ ...noPool, battlefield: [[orchard()], [idle(), maker()]] });
+    expect(offers(t, 0, 'Borrowed Grove')).toStrictEqual(['']);
+  });
+});
+
 describe('paying with it', () => {
   it('the payment taps it for the colour a spell needs', () => {
     const elf = written('Test Elf', 'Creature — Elf', '{G}', '', { pt: '1/1' });

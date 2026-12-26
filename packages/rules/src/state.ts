@@ -198,6 +198,14 @@ export interface Derived {
    * information taken as an object moves has it (zones.ts).
    */
   copied?: true;
+  /**
+   * Whether a permanent is every creature type (changeling, CR 702.73a), as the layers worked it
+   * out, and kept only when that is not what its keywords say: true for one whose changeling was
+   * removed after it had set the types (layer 4 before layer 6: CR 613.1d, 613.1f, 613.6), false
+   * for one whose creature types an effect set afterwards ("becomes a Frog", CR 613.3). Absent
+   * otherwise, and always off the battlefield: creatureTypes.everyCreatureType reads it.
+   */
+  everyCreatureType?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1166,6 +1174,12 @@ export interface GameState {
    * exiled card", CR 603.10a, 607.2a; linked.ts). Absent until one left.
    */
   leftLinks?: Record<ObjId, LinkedObjects>;
+  /**
+   * The copiable values of the permanents that left the battlefield most recently, by the id each
+   * had there: what a copy of one "as it last existed" is made from (CR 608.2h, 707.2; zones.ts).
+   * Face-down permanents are left out. Absent until one left.
+   */
+  leftValues?: Record<ObjId, TokenDef>;
   delayed: DelayedTrigger[];
   /** Triggered, not yet on the stack (CR 603.3). */
   pendingTriggers: PendingTrigger[];
@@ -1466,7 +1480,7 @@ export function hasSupertype(d: { supertypes: Supertype[] }, supertype: Supertyp
   return d.supertypes.includes(supertype);
 }
 /** Case-insensitive, since card text and type lines disagree about capitals. */
-export function hasSubtype(d: { subtypes: string[]; keywords?: readonly string[] }, subtype: string): boolean {
+export function hasSubtype(d: { subtypes: string[]; types?: readonly string[]; keywords?: readonly string[]; everyCreatureType?: boolean }, subtype: string): boolean {
   // (With changeling, every creature type: CR 702.73, creatureTypes.ts.)
   return isOfSubtype(d, subtype);
 }
