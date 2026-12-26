@@ -8,13 +8,26 @@ import { OTHER_SUBTYPES } from './ir.js';
 const SPELL_SUBTYPES: ReadonlySet<string> = new Set(['adventure', 'arcane', 'chorus', 'lesson', 'omen', 'trap']);
 
 /**
+ * The planeswalker types of the printed game (CR 205.3j), lower case: never creature types, so
+ * changeling does not make its object one of them (CR 702.73a). A planeswalker type a homemade set
+ * invents is not known here and is still taken for a creature type.
+ */
+const PLANESWALKER_SUBTYPES: ReadonlySet<string> = new Set([
+  'ajani', 'aminatou', 'angrath', 'arlinn', 'ashiok', 'bahamut', 'basri', 'bolas', 'calix', 'chandra', 'comet', 'dack', 'dakkon', 'daretti',
+  'davriel', 'dihada', 'domri', 'dovin', 'ellywick', 'elminster', 'elspeth', 'estrid', 'freyalise', 'garruk', 'gideon', 'grist', 'guff',
+  'huatli', 'jace', 'jared', 'jaya', 'jeska', 'kaito', 'karn', 'kasmina', 'kaya', 'kiora', 'koth', 'liliana', 'lolth', 'lukka', 'minsc',
+  'mordenkainen', 'nahiri', 'narset', 'niko', 'nissa', 'nixilis', 'oko', 'quintorius', 'ral', 'rowan', 'saheeli', 'samut', 'sarkhan', 'serra',
+  'sivitri', 'sorin', 'szat', 'tamiyo', 'tasha', 'teferi', 'teyo', 'tezzeret', 'tibalt', 'tyvar', 'ugin', 'urza', 'venser', 'vivien', 'vraska',
+  'vronos', 'will', 'windgrace', 'wrenn', 'xenagos', 'yanggu', 'yanling', 'zariel',
+]);
+
+/**
  * Whether a subtype is a creature type: any subtype that is not an artifact, enchantment, land,
- * battle or spell type. (Planeswalker types are an open list of names the engine does not keep; a
- * description that asks for one names the planeswalker card type with it.)
+ * battle, spell or known planeswalker type.
  */
 export function isCreatureType(subtype: string): boolean {
   const s = subtype.toLowerCase();
-  return !OTHER_SUBTYPES.has(s) && !SPELL_SUBTYPES.has(s);
+  return !OTHER_SUBTYPES.has(s) && !SPELL_SUBTYPES.has(s) && !PLANESWALKER_SUBTYPES.has(s);
 }
 
 /**

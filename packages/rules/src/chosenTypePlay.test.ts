@@ -11,7 +11,7 @@ import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import { advance, mainOf } from './testing/advance.js';
 import { playTable, written, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 import { viewFor } from './view.js';
 
@@ -180,5 +180,18 @@ describe('changeling (CR 702.73)', () => {
     let legal: string[] = [];
     g.cast(0, 'Wyrm Raise', (p, tt) => { if (p.body.k === 'targets') legal = tt.names((p.body.legal[0] ?? []).flatMap((x) => ('obj' in x ? [x.obj] : []))); return undefined; });
     expect(legal).toStrictEqual(['Test Mimic']);
+  });
+
+  it('is no planeswalker type: a changeling that is a planeswalker too is not "an Ugin planeswalker" (CR 205.3j, 702.73a)', () => {
+    const purge = read('Test Purge', 'Instant', '{B}', 'Destroy target Ugin planeswalker.');
+    const mimic = written('Test Mimic', 'Legendary Planeswalker Creature — Jace Shapeshifter', '{3}', 'Changeling', { pt: '2/2', loyalty: '3' });
+    const spirit = written('Test Spirit', 'Legendary Planeswalker — Ugin', '{3}', '', { loyalty: '3' });
+    const t = playTable({ hands: [[purge], []], battlefield: [[], [placed(mimic, { counters: { loyalty: 3 } }), placed(spirit, { counters: { loyalty: 3 } })]] });
+    let legal: string[] = [];
+    t.cast(0, 'Test Purge', (p, tt) => { if (p.body.k === 'targets') legal = tt.names((p.body.legal[0] ?? []).flatMap((x) => ('obj' in x ? [x.obj] : []))); return undefined; });
+    expect(legal).toStrictEqual(['Test Spirit']);
+    expect([t.sc.find('Test Mimic').zone, t.sc.find('Test Spirit').zone]).toStrictEqual(['battlefield', 'graveyard']);
+    // It is still every creature type.
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Mimic')).keywords).toContain('changeling');
   });
 });
