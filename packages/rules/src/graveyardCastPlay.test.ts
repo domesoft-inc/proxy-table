@@ -200,6 +200,30 @@ describe('vanishing given to a creature spell: the permanent it becomes enters w
     expect(two.sc.find('Test Fader').counters).toStrictEqual({ time: 5 });
   });
 
+  it('an effect that adds a time counter adds one to all it enters with, printed and given together, not one to each (CR 614.12, 122.6a, 702.63c)', () => {
+    const stretcher = () => written('Test Stretcher', 'Enchantment', '{G}', 'If one or more time counters would be put on a creature you control, that many plus one time counters are put on it instead.');
+    expect(stretcher().extra.map((a) => [a.conf, isAutomatic(a)])).toStrictEqual([['understood', true]]);
+    const printed = playTable({ hands: [[fader()], []], battlefield: [[stretcher()], []], libraries: [deck(), deck()] });
+    printed.cast(0, 'Test Fader');
+    expect(printed.sc.find('Test Fader').counters).toStrictEqual({ time: 3 });
+    const given = playTable({ hands: [[ogre], []], battlefield: [[hourglass(), stretcher()], []], libraries: [deck(), deck()] });
+    given.cast(0, 'Buried Ogre');
+    expect(given.sc.find('Buried Ogre').counters).toStrictEqual({ time: 4 });
+    const two = playTable({ hands: [[fader()], []], battlefield: [[hourglass(), stretcher()], []], libraries: [deck(), deck()] });
+    two.cast(0, 'Test Fader');
+    expect(two.sc.find('Test Fader').counters).toStrictEqual({ time: 6 });
+  });
+
+  it('two effects on the number of time counters: their order is asked once, for all it enters with (CR 616.1)', () => {
+    const stretcher = () => written('Test Stretcher', 'Enchantment', '{G}', 'If one or more time counters would be put on a creature you control, that many plus one time counters are put on it instead.');
+    const doubler = () => written('Test Redoubler', 'Enchantment', '{G}', 'If one or more time counters would be put on a creature you control, twice that many time counters are put on it instead.');
+    const t = playTable({ hands: [[fader()], []], battlefield: [[hourglass(), stretcher(), doubler()], []], libraries: [deck(), deck()] });
+    t.cast(0, 'Test Fader');
+    expect(t.asked.filter((p) => p.body.k === 'replacement')).toHaveLength(1);
+    // Five counters, plus one and doubled in one order or the other.
+    expect([11, 12]).toContain(t.sc.find('Test Fader').counters.time);
+  });
+
   it('vanishing given to a copy of a creature spell: the token it becomes enters with the counters, the card with none', () => {
     const mirror = written('Test Mirrorer', 'Enchantment', '{2}{G}', 'Whenever you cast a creature spell, copy that spell.');
     const wane = written('Test Wane', 'Instant', '{R}', 'Target creature spell gains "Vanishing 3" until end of turn.');

@@ -26,6 +26,7 @@ import { DASH_TAG, dashedEnters } from './dash.js';
 import { carryToPermanent } from './spellEffects.js';
 import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
 import { putCounters } from './replaceTasks.js';
+import { amountPlan, counterEffects } from './replace.js';
 
 export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
   // CR 608.2c-m: the instructions are carried out by effects.ts, which keeps its own place.
@@ -149,7 +150,19 @@ function carryWithRiot(state: GameState, lib: CardLibrary, spell: ObjId, permane
   carryToPermanent(state, spell, permanent);
   // Vanishing given to the spell likewise: the permanent entered before it had it, so the time
   // counters it enters with (CR 702.63a) are put on it now, before anything can see it without them.
-  putCounters(state, lib, permanent, 'time', time() - had);
+  // They are part of the one event of entering with counters (CR 614.12, 122.6a, 702.63c): an
+  // effect on how many are put applies once to the printed and the given ones together.
+  const given = time() - had;
+  const asked = state.agenda.find((t) => t.k === 'custom' && t.name === 'replCounters' && t.memo.obj === permanent && t.memo.kind === 'time');
+  if (given <= 0) { /* nothing was given */ }
+  // Two or more such effects, whose order is being asked about for the printed ones (CR 616.1): the same question settles the sum.
+  else if (asked && typeof asked.memo.n === 'number') asked.memo.n += given;
+  else if (had <= 0) putCounters(state, lib, permanent, 'time', given);
+  else {
+    // What the printed ones became as it entered is on it already: only the rest is added.
+    const entered = amountPlan(counterEffects(state, lib, chars(state, lib, permanent), 'time'), had, { picks: [], used: 0 }).n;
+    putCounters(state, lib, permanent, 'time', had + given, undefined, entered);
+  }
   const n = chars(state, lib, permanent).abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'riot').length;
   const waiting = state.agenda.find((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'riot' && t.stage === 0 && t.memo.obj === permanent);
   if (waiting === undefined) riotAfterEntering(state, lib, permanent);
