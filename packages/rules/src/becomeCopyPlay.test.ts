@@ -8,6 +8,7 @@ import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Derived } from './state.js';
 import { explainAbility } from './text/explain.js';
+import { viewFor } from './view.js';
 import { aimAt, both, pick, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
@@ -64,6 +65,22 @@ describe('"{2}: Search your library for a Dragon permanent card and put it into 
     const after = dById(t, id);
     expect([after.name, after.power, after.toughness]).toStrictEqual(['Test Scion', 4, 4]);
     expect(kinds(after)).toContain('activated');
+  });
+
+  it('the view says so to every seat: the copied name in the reading, the card it is by itself in def, and that it is a copy, until the turn ends', () => {
+    const t = table();
+    const id = t.sc.id('Test Scion');
+    const seenBy = (seat: number | null) => viewFor(t.sc.state, t.sc.lib, seat).battlefield.find((o) => o.id === id)!;
+    expect(seenBy(1).rules).not.toHaveProperty('copy');
+    t.activate(0, 'Test Scion', 1, pick('Test Wyrm'));
+    // A permanent is public, and so is what it is a copy of (CR 707.2): the same for its controller, an opponent and a watcher.
+    for (const seat of [0, 1, null]) {
+      const o = seenBy(seat);
+      expect([o.def?.name, o.rules?.name, o.rules?.copy]).toStrictEqual(['Test Scion', 'Test Wyrm', true]);
+    }
+    endTurn(t);
+    expect([seenBy(1).def?.name, seenBy(1).rules?.name]).toStrictEqual(['Test Scion', 'Test Scion']);
+    expect(seenBy(1).rules).not.toHaveProperty('copy');
   });
 
   it('counters and being tapped are not copied over: they stay', () => {

@@ -408,6 +408,12 @@ export interface ObjectRulesView {
   abilities: { i: number; text: string; conf: Confidence; usable: boolean }[];
   /** Two effects may depend on each other (CR 613.8): "check this". */
   partial: boolean;
+  /**
+   * On the battlefield, while a copy effect gives the permanent its values (CR 707.2, 613.1a):
+   * `name` and the rest here are then the copied ones, and `ObjectView.def` still names the card or
+   * token it is by itself. As public as the permanent. Absent otherwise.
+   */
+  copy?: true;
 }
 
 export interface StackItemView {
