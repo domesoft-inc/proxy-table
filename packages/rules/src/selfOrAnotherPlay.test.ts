@@ -67,3 +67,25 @@ describe('"~ or another Dragon you control enters, it deals X damage"', () => {
     expect(t.life(1)).toBe(39);
   });
 });
+
+describe('"~ or another creature you control dies during your turn or you cast a spell"', () => {
+  const mourner = () => written('Test Mourner', 'Creature — Cleric', '{W}', 'Whenever Test Mourner or another creature you control dies during your turn or you cast a spell, draw a card.', { pt: '1/1' });
+  const lands = (tag: string) => Array.from({ length: 6 }, (_x, i) => written('Spare Land ' + tag + i, 'Land', '', '{T}: Add {C}.'));
+
+  it('"during your turn" is said of the source and of the other creature alike, not of the spell', () => {
+    const a = mourner().extra[0]!;
+    expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+    expect(a).toMatchObject({ when: { ev: 'dies', turn: 'your', or: [{ ev: 'dies', turn: 'your', filter: { other: true } }, { ev: 'cast' }] } });
+    expect((a as { when: { or: { turn?: string }[] } }).when.or[1]!.turn).toBeUndefined();
+  });
+
+  it('another creature of yours dying on an opponent\'s turn draws nothing; on your own turn it draws a card', () => {
+    const theirs = playTable({ turn: { active: 1 }, hands: [[], [snuff()]], battlefield: [[mourner(), bear()], []], libraries: [lands('a'), lands('b')] });
+    theirs.cast(1, 'Test Snuff', aimAt(['Test Bear']));
+    expect([theirs.sc.find('Test Bear').zone, theirs.hand(0).length]).toStrictEqual(['graveyard', 0]);
+    // On your own turn: one card for the spell you cast, one for the creature that died.
+    const yours = playTable({ hands: [[snuff()], []], battlefield: [[mourner(), bear()], []], libraries: [lands('a'), lands('b')] });
+    yours.cast(0, 'Test Snuff', aimAt(['Test Bear']));
+    expect([yours.sc.find('Test Bear').zone, yours.hand(0).length]).toStrictEqual(['graveyard', 2]);
+  });
+});

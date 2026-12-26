@@ -297,7 +297,11 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
     const or = word('or')(t, turn ? turn.i : at, c);
     const next = or ? nextEvent(t, w.i, first.i, or.i, c) : null;
     if (!next) break;
-    if (turn) events[events.length - 1] = { ...(events[events.length - 1] as TriggerIR), turn: turn.v };
+    if (turn) {
+      // Said of the whole event before it: of both halves of "~ or another creature you control dies".
+      const last = events[events.length - 1] as TriggerIR;
+      events[events.length - 1] = { ...last, turn: turn.v, ...(last.or ? { or: last.or.map((e) => ({ ...e, turn: turn.v })) } : {}) };
+    }
     events.push(next.v);
     shared = shared || next.shared === true;
     at = next.i;
