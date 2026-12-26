@@ -3,7 +3,7 @@
 import type { ObjectFilter, TriggerIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, seq, word } from './kit.js';
+import { alt, lit, map, not, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { ordinal } from './condition.js';
 import { bareCardName } from './named.js';
@@ -89,24 +89,47 @@ const targetingEvent: P<TriggerIR> = map(
   ([, , , by, , filter]) => ({ ev: 'becomesTarget' as const, filter, ...(by ? { whose: by } : {}), oneOrMore: true as const }),
 );
 
+/**
+ * Who is attacked, after "attacks" (CR 506.2, 508.1b): the longest wording first, so that "attacks
+ * you or a planeswalker you control" is never read as "attacks you".
+ */
+export const attacked: P<NonNullable<TriggerIR['defender']>> = alt<P<NonNullable<TriggerIR['defender']>>[]>(
+  map(lit('you or a planeswalker you control'), () => 'youOrYours' as const),
+  map(seq(alt(lit('one of your opponents'), lit('an opponent')), lit('or a planeswalker'), alt(lit('an opponent controls'), lit('they control'), lit('that player controls'))), () => 'notYouOrTheirs' as const),
+  map(alt(lit('one of your opponents'), lit('an opponent'), lit('a player other than you'), lit('another player')), () => 'notYou' as const),
+  map(lit('a player'), () => 'player' as const),
+  // (Not "attacks you may ...": a comma left out before "you may".)
+  map(seq(word('you'), not(word('may'))), () => 'you' as const),
+);
+
+/** Whom damage is dealt to, after "deals (combat) damage to" (CR 120.1): the player the event is about. */
+const damaged: P<'your' | 'opponent' | 'each'> = alt(
+  map(word('you'), () => 'your' as const),
+  map(alt(lit('an opponent'), lit('one of your opponents')), () => 'opponent' as const),
+  map(lit('a player'), () => 'each' as const),
+);
+
 /** Events whose subject is the attached permanent or a group; the verbs may be plural. */
 const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(attachedSubject, groupSubject), word('enters', 'enter'), theBattlefield, underYourControl), ([a, , , y]) =>
     (a.subject ? null : { ev: 'enters' as const, ...a, ...(y === undefined || !a.filter ? {} : { filter: withController(a.filter, y) }) })),
   map(seq(alt(attachedSubject, groupSubject), word('dies', 'die')), ([a]) => ({ ev: 'dies' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(attacks|attack) alone')), ([a]) => (a.oneOrMore ? null : { ev: 'attacks' as const, ...a, alone: true as const })),
+  map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), attacked), ([a, , d]) => ({ ev: 'attacks' as const, ...a, defender: d })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack')), ([a]) => ({ ev: 'attacks' as const, ...a })),
   // "blocks alone": the only creature declared as a blocker (CR 506.5).
   map(seq(alt(attachedSubject, groupSubject), lit('(blocks|block) alone')), ([a]) => (a.oneOrMore ? null : { ev: 'blocks' as const, ...a, alone: true as const })),
   map(seq(alt(attachedSubject, groupSubject), word('blocks', 'block')), ([a]) => ({ ev: 'blocks' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(becomes|become) blocked')), ([a]) => ({ ev: 'becomesBlocked' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(becomes|become) tapped')), ([a]) => ({ ev: 'tapped' as const, ...a })),
-  map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) combat damage to a player')), ([a]) => ({ ev: 'dealsDamage' as const, ...a, whose: 'each' as const, combat: true as const })),
-  map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) combat damage to an opponent')), ([a]) => ({ ev: 'dealsDamage' as const, ...a, whose: 'opponent' as const, combat: true as const })),
+  map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) combat damage to'), damaged), ([a, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w, combat: true as const })),
+  map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) damage to'), damaged), ([a, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w })),
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) combat damage')), ([a]) => ({ ev: 'dealsDamage' as const, ...a, combat: true as const })),
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) damage')), ([a]) => ({ ev: 'dealsDamage' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('is dealt damage')), ([a]) => ({ ev: 'dealtDamage' as const, ...a })),
   // "Whenever you attack": one or more creatures you control attack (CR 508.1).
+  // "Whenever you attack a player": once for each player attacked (triggers.ts).
+  map(seq(lit('you attack'), alt(map(lit('a player'), () => 'player' as const), map(alt(lit('an opponent'), lit('one of your opponents')), () => 'notYou' as const))), ([, d]) => ({ ev: 'attacks' as const, filter: { types: ['creature' as const], controller: 'you' as const }, oneOrMore: true as const, defender: d })),
   map(alt(lit('you attack with one or more creatures'), lit('you attack')), () => ({ ev: 'attacks' as const, filter: { types: ['creature' as const], controller: 'you' as const }, oneOrMore: true as const })),
 );
 
@@ -131,11 +154,14 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(word('a', 'an'), filterPhrase, word('dealt'), opt(word('combat')), lit('damage by'), alt(map(lit('~'), () => 'self' as const), map(lit('(equipped|enchanted) creature'), () => 'attached' as const)), lit('this turn dies')),
     ([, f, , combat, , by]) => (f.plural ? null : { ev: 'dies' as const, filter: kindOf(f.f), damagedBy: by, ...(combat ? { damagedInCombat: true as const } : {}) })),
   map(seq(subject, lit('is put into a graveyard from the battlefield')), ([f]) => ({ ev: 'dies' as const, filter: f })),
-  map(seq(subject, lit('is put into your graveyard from the battlefield')), ([f]) => ({ ev: 'dies' as const, filter: f })),
+  // "your graveyard": only a card, or a token, you own (CR 404.2), whoever controlled it. Not "dies": that is any graveyard.
+  map(seq(subject, lit('is put into your graveyard from the battlefield')), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f, whose: 'your' as const, from: ['battlefield' as const] })),
   map(seq(subject, lit('leaves the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f })),
+  map(seq(subject, word('attacks'), attacked), ([f, , d]) => ({ ev: 'attacks' as const, filter: f, defender: d })),
   map(seq(subject, word('attacks')), ([f]) => ({ ev: 'attacks' as const, filter: f })),
   map(seq(subject, word('blocks')), ([f]) => ({ ev: 'blocks' as const, filter: f })),
-  map(seq(subject, lit('deals combat damage to a player')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f, whose: 'each' as const, combat: true as const })),
+  map(seq(subject, lit('deals combat damage to'), damaged), ([f, , w]) => ({ ev: 'dealsDamage' as const, filter: f, whose: w, combat: true as const })),
+  map(seq(subject, lit('deals damage to'), damaged), ([f, , w]) => ({ ev: 'dealsDamage' as const, filter: f, whose: w })),
   // "deals (combat) damage to a creature": what was dealt the damage.
   map(seq(subject, lit('deals'), opt(word('combat')), lit('damage to'), word('a', 'an'), filterPhrase), ([f, , combat, , , v]) => {
     if (v.plural) return null;

@@ -86,8 +86,8 @@ describe('modes without bullets (CR 700.2)', () => {
   it('"Then ..." under modes without bullets is neither a mode nor guessed at', () => {
     const abs = read('Split Lesson', 'Choose one —\nDraw a card.\nYou gain 2 life.\nThen scry 1.', 'Sorcery');
     const steps = abs[0]?.kind === 'spell' ? abs[0].effect.steps : [];
-    expect(steps.map((s) => (s.op === 'modal' ? s.modes.length : s.op))).toStrictEqual([2, 'manual']);
-    expect(abs.map((a) => a.conf)).toStrictEqual(['partial']);
+    expect(steps.map((s) => (s.op === 'modal' ? s.modes.length : s.op))).toStrictEqual(['manual']);
+    expect(abs.map((a) => a.conf)).toStrictEqual(['none']);
   });
 
   it('bullets still work, and a header the reader does not know keeps its modes to itself', () => {

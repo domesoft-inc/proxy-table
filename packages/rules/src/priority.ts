@@ -18,6 +18,7 @@ import { TASK_OWNER } from './contracts.js';
 import * as costs from './costs.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
+import * as mana from './mana.js';
 import * as mulligan from './mulligan.js';
 import * as sba from './sba.js';
 import * as stack from './stack.js';
@@ -164,6 +165,8 @@ function dispatch(state: GameState, lib: CardLibrary, t: Task): void {
     // The custom task is the question about a planeswalker's loyalty (zones.askLoyalty).
     case 'zones': return zones.runTask(state, lib, t as TaskOf<'move'>);
     case 'priority': return runTask(state, lib, t as TaskOf<'loopStopped'>);
+    // The custom task is a mana ability with X in its cost asking for X (mana.ts).
+    case 'mana': return mana.runTask(state, lib, t);
     default: throw new Error('no module runs the task ' + t.k + (t.k === 'custom' ? ' of ' + t.module : ''));
   }
 }

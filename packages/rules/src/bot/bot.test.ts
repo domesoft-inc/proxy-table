@@ -4,11 +4,12 @@
 import { describe, expect, it } from 'vitest';
 import type { SeatView } from '../contracts.js';
 import { apply, defaultAnswer, waitingOn } from '../engine.js';
-import { basic, commander, creature, expectInvariants, scenario, type CardSpec, type Scenario } from '../testing/scenario.js';
+import { dataSpan } from '../ir.js';
+import { basic, commander, creature, expectInvariants, scenario, sorcery, type CardSpec, type Scenario } from '../testing/scenario.js';
 import type { Table } from '../testing/harness.js';
 import { newTable } from '../testing/table.js';
 import { viewFor } from '../view.js';
-import { BOT_LEVELS, byHandRemark, decide, LINES, newMemory, newTalk, refused, remark, type BotLevel } from './index.js';
+import { BOT_LEVELS, decide, LINES, newMemory, newTalk, notDoneRemark, refused, remark, type BotLevel } from './index.js';
 
 /** A small seeded [0, 1) source. */
 function dice(seed: number): () => number {
@@ -104,6 +105,54 @@ describe('a decision', () => {
     return [];
   }
 
+  /** Seat 0 casts the card; the computer player answers what seat 0 is asked, everyone else takes defaults. Returns its answers and the end state. */
+  function castAndAnswer(card: CardSpec, trustPartial = false, moves = 0) {
+    const sc = scenario({ players: 2, hands: [[card], []], pools: ['G', ''], libraries: [Array.from({ length: 9 }, (_, i) => basic('Forest', 'Wood ' + i)), [basic('Forest', 'Far Wood')]], settings: { trustPartial } });
+    let state = sc.state;
+    const answers: unknown[] = [];
+    const step = (seat: number, action: Parameters<typeof apply>[3]): void => {
+      const r = apply(state, sc.lib, seat, action, state.v);
+      if (!r.ok) throw new Error(r.reason);
+      state = r.state;
+    };
+    step(0, { t: 'cast', obj: sc.id(card.card.name), face: 'front' });
+    for (let i = 0; i < 40 && (state.zones.stack.length > 0 || state.pending); i++) {
+      const seat = waitingOn(state)[0]!.seat;
+      const view = viewFor(state, sc.lib, seat);
+      const mine = seat === 0 && view.myPrompt ? decide(view, Object.assign(newMemory(), { stopsSet: true, turn: view.turn.number, moves }), { level: 'steady', own: () => undefined, dice: () => 0.99 }) : null;
+      if (mine?.t === 'answer') answers.push(mine.answer);
+      step(seat, mine ?? defaultAnswer(state, sc.lib, seat)!);
+    }
+    return { answers, state, hand: state.zones.hand[0]!.length };
+  }
+  const draws = (conf: 'understood' | 'partial'): CardSpec => sorcery('Odd Rite', '{G}', { text: 'Draw seven cards.', abilities: [{ kind: 'spell', conf, span: dataSpan('Draw seven cards.'), effect: { steps: [{ op: 'draw', who: 'you', n: 7 }] } }] });
+
+  it('declines a reading the engine doubts, and does not pretend to have carried the card out by hand', () => {
+    const sure = castAndAnswer(draws('understood'));
+    expect(sure.hand).toBe(7);
+    const doubt = castAndAnswer(draws('partial'));
+    expect(doubt.answers.filter((a) => (a as { k: string }).k !== 'pay')).toStrictEqual([{ k: 'confirmReading', apply: false }, { k: 'resolveByHand', done: true }]);
+    expect(doubt.hand).toBe(0);
+    // The engine says that nothing happened (the table's cue to use a fix).
+    expect(doubt.state.events.some((e) => e.e.k === 'noEffect')).toBe(true);
+    // Where the room trusts such readings nobody is asked, and it is carried out.
+    expect(castAndAnswer(draws('partial'), true).hand).toBe(7);
+  });
+
+  it('declines a doubted reading also when it has made too many moves this turn and takes defaults', () => {
+    const tired = castAndAnswer(draws('partial'), false, 500);
+    expect(tired.answers.filter((a) => (a as { k: string }).k !== 'pay')).toStrictEqual([{ k: 'confirmReading', apply: false }, { k: 'resolveByHand', done: true }]);
+    expect(tired.hand).toBe(0);
+  });
+
+  it('answers "done" to a card that is by hand as a whole, and to a part of one, without doing it', () => {
+    const whole = castAndAnswer(sorcery('Odd Rite', '{G}', { text: 'Each player dances.' }));
+    expect(whole.answers.filter((a) => (a as { k: string }).k !== 'pay')).toStrictEqual([{ k: 'resolveByHand', done: true }]);
+    const part = castAndAnswer(sorcery('Odd Rite', '{G}', { text: 'Draw two cards. Each other player dances.', abilities: [{ kind: 'spell', conf: 'partial', span: dataSpan('Draw two cards. Each other player dances.'), effect: { steps: [{ op: 'draw', who: 'you', n: 2 }, { op: 'manual', text: 'Each other player dances.' }] } }] }));
+    expect(part.answers.filter((a) => (a as { k: string }).k !== 'pay')).toStrictEqual([{ k: 'resolveByHand', done: true }]);
+    expect(part.hand).toBe(2);
+  });
+
   it('attacks for the win', () => {
     expect(attack([creature('Oak Bear', '{1}{G}', 2, 2), creature('Elm Bear', '{1}{G}', 2, 2)], [], [20, 4]).sort()).toEqual(['Elm Bear', 'Oak Bear']);
   });
@@ -132,11 +181,25 @@ describe('its remarks', () => {
     expect(remark(null, viewFor(sc.state, sc.lib, 1), newTalk(), { names: ['$&', 'x'], dice: () => 0 })).toContain('$&');
   });
 
-  it('mentions a card done without once, and at most three of them', () => {
-    const talk = newTalk();
-    expect(byHandRemark('Oak Bear', talk, o)).toContain('Oak Bear');
-    expect(byHandRemark('Oak Bear', talk, o)).toBeNull();
-    expect(['A', 'B', 'C'].map((c) => byHandRemark(c, talk, o)).filter(Boolean)).toHaveLength(2);
+  it('says what it did not carry out, every time: the card by name and its words', () => {
+    const line = notDoneRemark('Oak Bear', 'Each other player   draws\nseven cards.');
+    expect(line).toContain('Oak Bear');
+    expect(line).toContain('"Each other player draws seven cards."');
+    expect(notDoneRemark('Oak Bear', 'Each other player draws seven cards.')).toBe(line);
+    expect(notDoneRemark(null, 'Dance.')).toContain('an effect');
+    // "$&" in a name or a text is only that, and a long text still fits a chat message (500).
+    expect(notDoneRemark('$&', "$' $1")).toContain('$&: "$\' $1"');
+    // A name that is itself a slot of the line stays a name, and the line still fits a chat message.
+    const slot = notDoneRemark('{text}', 'x'.repeat(300));
+    expect(slot).toContain('{text}');
+    expect(slot.length).toBeLessThanOrEqual(500);
+    expect(notDoneRemark('{card}', 'Dance.')).toContain('{card}');
+    expect(notDoneRemark('Oak Bear', 'word '.repeat(200)).length).toBeLessThan(500);
+    // A long card name comes out of what is quoted, not on top of it.
+    const long = notDoneRemark('Long Name '.repeat(10), 'word '.repeat(200));
+    expect(long.length).toBeLessThanOrEqual(500);
+    expect(long).toContain('Long Name '.repeat(10));
+    expect(notDoneRemark('N'.repeat(600), 'word '.repeat(200)).length).toBeLessThanOrEqual(500);
   });
 
   it('never depends on its own hand', () => {

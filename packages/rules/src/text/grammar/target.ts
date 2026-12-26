@@ -1,5 +1,6 @@
 // Targets and object references (CR 115). A target phrase is never guessed: when it cannot be
 // read, the clause fails, and compile.ts marks the ability 'none' (docs section 3.1).
+import { enchantedRef, thatRef } from './referents.js';
 import type { ObjectFilter, Ref, TargetReq } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
@@ -56,10 +57,14 @@ function phraseText(t: readonly Token[], from: number, to: number): string {
 export const target: P<Ref> = map(targetReq, (r) => ({ t: 'target' as const, i: 0, req: r }));
 
 /** "it", "that creature", "them": what the trigger or the previous instruction was about. */
-export const itRef: P<Ref> = map(alt(
-  word('it', 'itself', 'them'),
-  seq(word('that', 'those'), word('creature', 'creatures', 'permanent', 'permanents', 'card', 'cards', 'token', 'tokens', 'spell', 'land', 'artifact', 'enchantment', 'player')),
-), () => ({ t: 'it' as const }));
+export const itRef: P<Ref> = alt<P<Ref>[]>(
+  // "that creature": the noun is noted, and settleThat.ts decides which earlier thing it means.
+  thatRef('creature', 'permanent', 'card', 'token', 'spell', 'land', 'artifact', 'enchantment'),
+  map(alt(
+    word('it', 'itself', 'them'),
+    seq(word('that', 'those'), word('creatures', 'permanents', 'cards', 'tokens', 'player')),
+  ), () => ({ t: 'it' as const })),
+);
 
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
 export const eachRef: P<Ref> = map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ t: 'each' as const, filter: f.f }));
@@ -79,7 +84,7 @@ const oneOfThem: P<Ref> = map(seq(lit('one of'), alt(word('them'), seq(word('tho
 /** Any reference to objects an instruction can act on. */
 export const objectRef: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
-  map(lit('enchanted (creature|permanent|land|artifact|planeswalker)'), () => ({ t: 'enchanted' as const })),
+  enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
   target,
   // "each of up to three target creatures": every one of the targets (CR 115.1).

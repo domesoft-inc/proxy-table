@@ -77,18 +77,18 @@ describe('extra phases (CR 500.8)', () => {
     expect(steps(a)).toMatchObject([{ op: 'pay', then: { steps: [{ op: 'untap' }, { op: 'removeFromCombat', what: { t: 'it' } }, { op: 'extraPhase', phases: ['combat'] }] } }]);
     sound(a);
     const b = one('Whenever ~ attacks, you may pay {2}{R}. If you do, untap all attacking creatures. After this phase, there is an additional combat phase.');
-    expect([b.conf, isAutomatic(b)]).toStrictEqual(['partial', false]);
-    expect(steps(b).map((s) => s.op)).toStrictEqual(['pay', 'manual']);
+    expect([b.conf, isAutomatic(b)]).toStrictEqual(['none', false]);
+    expect(steps(b).map((s) => s.op)).toStrictEqual(['manual']);
     const c = one('Whenever ~ attacks, you may sacrifice a creature. If you do, draw a card. Take an extra turn after this one.');
-    expect(c.conf).toBe('partial');
+    expect(c.conf).toBe('none');
     expect(JSON.stringify(c)).not.toContain('extraTurn');
   });
 
   it('after a condition nobody read, or with more phases named than read, the phase is not given by the engine', () => {
     const a = one("Untap all creatures you control. If it's your singing phase, there is an additional combat phase after this phase.", true);
-    expect(a.conf).toBe('partial');
-    // The unread conditional sentence stays whole for the players (CR 608.2c): one by-hand step.
-    expect(steps(a).map((s) => s.op)).toStrictEqual(['untap', 'manual']);
+    expect(a.conf).toBe('none');
+    // The unread conditional sentence stays whole for the players (CR 608.2c): the whole line is one by-hand step.
+    expect(steps(a).map((s) => s.op)).toStrictEqual(['manual']);
     expect(JSON.stringify(a)).not.toContain('extraPhase');
     const b = one("Untap all creatures you control. If it's your singing phase, there is an additional combat phase after this phase, followed by an additional main phase.", true);
     expect(JSON.stringify(b)).not.toContain('extraPhase');

@@ -30,7 +30,7 @@ describe('coverage', () => {
   const r = coverage(cards);
 
   it('counts abilities by confidence, per set and overall', () => {
-    expect([r.cards, r.abilities, r.byConf]).toStrictEqual([5, 6, { understood: 3, partial: 1, none: 2 }]);
+    expect([r.cards, r.abilities, r.byConf]).toStrictEqual([5, 6, { understood: 3, partial: 0, none: 3 }]);
     expect(r.perSet.A?.abilities).toBe(3);
     expect(r.perSet.B?.byConf.none).toBe(2);
     expect([r.cardsFull, r.cardsWithText, r.cardsWithTextFull]).toStrictEqual([3, 4, 2]);
@@ -40,13 +40,13 @@ describe('coverage', () => {
   it('ranks unread shapes and counts grammar features', () => {
     expect(r.unread[0]).toStrictEqual({ shape: 'Hum a tune N times.', n: 2 });
     expect(r.unread).toContainEqual({ shape: '[triggered part] wibble N widgets', n: 1 });
-    expect(r.features['trig:attacks (self)']).toBe(2);
+    expect(r.features['trig:attacks (self)']).toBe(1);
     expect(r.keywordsLearned).toStrictEqual(['gloomstep']);
   });
 
   it('formats as text', () => {
     const text = formatCoverage(r);
-    expect(text).toContain('all: 5 cards, 6 abilities; understood 50.0%, partial 16.7%, none 33.3%');
+    expect(text).toContain('all: 5 cards, 6 abilities; understood 50.0%, partial 0.0%, none 50.0%');
     expect(text).toContain('set A:');
   });
 

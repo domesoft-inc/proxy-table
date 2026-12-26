@@ -2,6 +2,7 @@
 // ("Other Soldiers you control get +1/+1", "Equipped creature gets +2/+0 and has flying"), rule
 // changes ("~ can't block", "~ can't be blocked", CR 613.11) and the enters replacements ("~ enters
 // tapped", "~ enters with two +1/+1 counters on it", CR 614.1c-d).
+import { enchantedRef } from './referents.js';
 import type { AbilityIR, ConditionIR, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { castSpellRules, castStatics } from './casts.js';
@@ -29,7 +30,7 @@ type Affected = { filter: ObjectFilter } | { t: 'self' } | { t: 'enchanted' } | 
 /** Who a static ability changes. */
 export const affected: P<Affected> = alt<P<Affected>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
-  map(lit('enchanted (creature|permanent|land|artifact|planeswalker)'), () => ({ t: 'enchanted' as const })),
+  enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
   map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ filter: f.f })),
   otherThan,

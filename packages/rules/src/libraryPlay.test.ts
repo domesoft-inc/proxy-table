@@ -430,12 +430,12 @@ describe('the reader and the explainer agree', () => {
     expect(compileText(text, { names: ['Tin Sentry'] })[0]?.conf).not.toBe('understood');
   });
 
-  it('"exile X cards from your graveyard" with an X the reader could not follow: asked by hand, never zero', () => {
+  it('"exile X cards from your graveyard" with an X the reader could not follow: the whole line is by hand, never zero', () => {
     const key = written('Test Key', 'Artifact', '{2}', "Whenever you cast a spell, exile X cards from your graveyard. where X is its mana cost. If you can't, you lose 4 life.");
-    expect(readings(key)).toStrictEqual(['partial']);
+    expect(readings(key)).toStrictEqual(['none']);
     const t = playTable({ hands: [[sorcery('Test Ash', '{R}')], []], battlefield: [[key], []], graveyards: [[bear('Test Ant'), bear('Test Bee')], []] });
     t.cast(0, 'Test Ash');
-    expect(JSON.stringify(t.asked.filter((p) => p.body.k === 'resolveByHand'))).toContain('could not work out how many');
+    expect(JSON.stringify(t.asked.filter((p) => p.body.k === 'resolveByHand'))).toContain('exile X cards from your graveyard');
     expect(exiled(t)).toStrictEqual([]);
     expect(zone(t, 'graveyard', 0).sort()).toStrictEqual(['Test Ant', 'Test Ash', 'Test Bee']);
   });

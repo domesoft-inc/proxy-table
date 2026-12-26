@@ -165,7 +165,7 @@ describe('what stays unread (a wrong reading is worse than "by hand")', () => {
 
   it('"wins" or "loses the game" beside words that were not read is not carried out on its own: the whole stays by hand', () => {
     const got = compileText('Sing the song of the tallest creature. Then you lose the game.', { isSpell: true });
-    expect(got.every((a) => a.kind === 'unread')).toBe(true);
+    expect(got.map((a) => a.conf)).toStrictEqual(['none']);
     expect(JSON.stringify(got)).not.toContain('loseGame');
   });
 });

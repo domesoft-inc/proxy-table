@@ -2,7 +2,7 @@
 // the messages it would send a person's screen and nothing else (Room.sendState(its own seat)), and
 // what it does goes through Game.applyMessage like anyone's. How it plays is packages/rules/src/bot;
 // this file only holds its memory, its pace and its chair. docs/COMPUTER-PLAYER.md.
-import { byHandRemark, decide, newMemory, newTalk, refused, remark, type BotLevel, type OwnCard } from '@proxytable/rules/bot';
+import { decide, notDoneRemark, newMemory, newTalk, refused, remark, type BotLevel, type OwnCard } from '@proxytable/rules/bot';
 import type { Action, SeatView } from '@proxytable/rules';
 import type { AnyClientMsg, AnyServerMsg, RulesCard } from '@proxytable/shared';
 import type { TimerId, Timers } from './clock.js';
@@ -136,12 +136,17 @@ export class BotSeat {
     if (!this.quiet) this.say(remark(before, now, this.talk, { names: this.names, dice: this.o.rng }));
   }
 
-  /** It never types a fix, so a card of its own that needs one goes without; that is said even when it is quiet. */
+  /**
+   * It never types a fix, so whatever it is asked to carry out by hand (a part of an effect, or a
+   * whole card the engine did not read) is not carried out. It says so every time, even when it is
+   * quiet, with the card's name and the words, so that the table can do it with a fix: it never
+   * pretends. The words are those of a spell or ability on the stack, which everyone may read.
+   */
   private mention(view: SeatView, action: Action): void {
     const body = view.myPrompt?.body;
-    if (action.t !== 'answer' || body?.k !== 'resolveByHand' || body.obj === null) return;
-    const all = [...view.battlefield, ...view.stack, ...view.command, ...view.exile, ...view.graveyards.flat()] as { id: string; owner?: number; controller?: number; def?: { name: string } | null }[];
-    const card = all.find((x) => x.id === body.obj);
-    if (card?.def && (card.owner ?? card.controller) === view.viewer) this.say(byHandRemark(card.def.name, this.talk, { names: this.names, dice: this.o.rng }));
+    if (action.t !== 'answer' || action.answer.k !== 'resolveByHand' || body?.k !== 'resolveByHand') return;
+    // The spell's card, or the ability's source (StackItemView.source): public, like the words themselves.
+    const item = body.obj === null ? undefined : view.stack.find((x) => x.id === body.obj);
+    this.say(notDoneRemark(item?.source?.name ?? null, body.text));
   }
 }

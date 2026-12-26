@@ -206,6 +206,9 @@ function absorbNameWords(s: string, words: readonly string[]): string {
   return toks.join('').replace(/\s{2,}/g, ' ');
 }
 
+const AS_A_KIND_BEFORE = new Set(['a', 'an', 'each', 'another', 'other', 'target', 'all', 'every', 'any', 'no', 'non', 'one', 'two', 'three', 'four', 'five', 'x', 'more', 'those', 'these', 'chosen']);
+const AS_A_KIND_AFTER = new Set(['creature', 'creatures', 'token', 'tokens', 'card', 'cards', 'spell', 'spells', 'permanent', 'permanents', 'artifact', 'artifacts', 'enchantment', 'enchantments', 'land', 'lands']);
+
 /** Replaces self-references with "~" (CR 201.5): names, "this creature" and the like, pronouns. */
 export function replaceSelf(s: string, names: SelfNames): string {
   let out = s;
@@ -221,7 +224,18 @@ export function replaceSelf(s: string, names: SelfNames): string {
       if (lineStart && src[at + hit.length] === ':') return hit;
       // A line that is nothing but the word is a keyword line, not a sentence about the card.
       const lineEnd = at + hit.length === src.length || src[at + hit.length] === '\n';
-      return lineStart && lineEnd ? hit : '~';
+      if (lineStart && lineEnd) return hit;
+      // A word of the name that is also what things are called ("for each Whelp you control", "a 1/1
+      // red Whelp creature token" on Whelp Tender) is that kind of thing where it stands as one: after
+      // a word that counts or picks, or before the noun it describes. A card names itself bare (CR 201.5).
+      // (The word before is read backward from here: a pattern run over everything before would start again at every letter of a long text.)
+      const spaced = at > 0 && src[at - 1] === ' ';
+      let from = at - 1;
+      if (spaced) while (from > 0 && /[A-Za-z-]/.test(src[from - 1] as string)) from--;
+      const before = spaced ? src.slice(from, at - 1).toLowerCase() : '';
+      const after = /^[ ]([A-Za-z]+)(?:[ ]([A-Za-z]+))?/.exec(src.slice(at + hit.length));
+      if (AS_A_KIND_BEFORE.has(before) || (after && (AS_A_KIND_AFTER.has((after[1] as string).toLowerCase()) || ((after[1] as string).toLowerCase() === 'you' && /^controls?$/i.test(after[2] ?? ''))))) return hit;
+      return '~';
     });
   }
   for (const o of OBJECT_WORDS) out = out.replace(wordRe('this ' + o), '~');

@@ -426,6 +426,11 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
   return planPaymentWith(state, lib, seat, cost, { x, forObj }, extra) !== null;
 }
 
+/** Whether seat could pay this cost for the spell or ability obj on the stack, with this X (casting.ts bounds X by it). */
+export function couldPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, obj: ObjId, x: number): boolean {
+  return canPayFor(state, lib, seat, cost, sourceOf(state, obj), obj, x);
+}
+
 export const canPay: CostsModule['canPay'] = (state, lib, seat, cost, source) => canPayFor(state, lib, seat, cost, source, null, null);
 
 // ---------------------------------------------------------------------------------------------

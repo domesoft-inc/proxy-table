@@ -12,6 +12,7 @@ import type { ManaType, ObjId, Seat, Target, ZoneName } from '../state.js';
 import { STEPS, ZONE_NAMES } from '../state.js';
 import { viewFor } from '../view.js';
 import type { Table } from './harness.js';
+import { apartProblem } from '../targetChoice.js';
 import { token, tokenDefOf } from './scenario.js';
 
 /** A seeded source of choices, separate from the game's own generator. */
@@ -91,12 +92,16 @@ export function randomAnswer(p: Prompt, dice: Dice, brawl = false): Answer {
       const at = dice.int(b.recipients.length);
       return { k: 'assignDamage', amounts: b.recipients.map((_, i) => (i === at ? b.total : 0)) };
     }
-    case 'targets': return { k: 'targets', chosen: b.legal.map((legal) => { const t = dice.one(legal); return t ? [t] : []; }) };
+    case 'targets': {
+      const chosen = b.legal.map((legal) => { const t = dice.one(legal); return t ? [t] : []; });
+      // "another target" (CR 115.3): a random choice that names one thing twice gives way to the default.
+      return apartProblem(b.reqs, chosen) === null ? { k: 'targets', chosen } : p.default;
+    }
     case 'orderTriggers': return { k: 'orderTriggers', order: dice.shuffle(b.items.map((i) => i.id)) };
     case 'commanderToCommand': return { k: 'commanderToCommand', move: dice.chance(0.6) };
     case 'legend': return { k: 'legend', keep: dice.one(b.objs) ?? '' };
     case 'yesNo': return { k: 'yesNo', yes: dice.chance(0.5) };
-    case 'x': return { k: 'x', x: dice.int(4) };
+    case 'x': return { k: 'x', x: Math.min(dice.int(4), b.max ?? 3) };
     case 'chooseObjects': return { k: 'chooseObjects', objs: dice.shuffle(b.from).slice(0, b.min + dice.int(b.max - b.min + 1)) };
     default: return p.default;
   }

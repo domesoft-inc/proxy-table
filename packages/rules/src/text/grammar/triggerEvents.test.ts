@@ -89,7 +89,8 @@ describe('more trigger events (CR 603.2)', () => {
     expect(got?.when.ev).toBe(ev);
     expect(got?.when.or).toBeUndefined();
     expect(got?.rest).toBe(rest);
-    expect(compileText(text).map((a) => a.conf)).toStrictEqual(['partial']);
+    // An event that was not read to its comma never triggers by itself (compile.ts, the rule in finish).
+    expect(compileText(text).map((a) => a.kind)).toStrictEqual(['unread']);
   });
 });
 

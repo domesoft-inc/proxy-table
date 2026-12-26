@@ -92,7 +92,7 @@ describe('left to the players where the engine could not judge them', () => {
   });
 
   it('what the source was in combat with, once it has left the battlefield (CR 506.4)', () => {
-    expect(manual(one('When ~ dies, destroy all creatures blocking or blocked by it.'))).toStrictEqual(['Destroy each creature blocking or blocked by it.']);
+    expect(manual(one('When ~ dies, destroy all creatures blocking or blocked by it.'))).toStrictEqual(['When ~ dies, destroy all creatures blocking or blocked by it.']);
   });
 
   it('what only a permanent has, asked of a card in a graveyard: the words put a counter on it, they do not look for one', () => {

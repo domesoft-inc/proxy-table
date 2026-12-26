@@ -5,6 +5,11 @@
 // can see it, "a face-down card" when it is face down, and "a card" otherwise. It only ever
 // describes public events (events.visibleTo(event, null)); an event only some seats may know
 // about has no line at all.
+//
+// Whose card: several seats can have a card of the same name in sight (the same deck twice, a
+// common token), and "X blocks X" then tells nobody anything. A permanent, a spell or an ability
+// is said with whose it is ("Ann's X", "an ability of Ann's X") when another seat has something
+// of that name where everyone can see it, and the sentence does not already say who acts.
 import { chosenWords, hasChoice, readChosen } from './chosen.js';
 import { emblemText } from './emblems.js';
 import type { FixOp } from './actions.js';
@@ -14,7 +19,8 @@ import { visibleTo } from './events.js';
 import type { CardLibrary } from './library.js';
 import { findDef, printedName } from './library.js';
 import type { GameObject, GameState, LossReason, ObjId, Seat, Step, Target, ZoneName } from './state.js';
-import { findObject } from './state.js';
+import { findObject, isPlayerZone } from './state.js';
+import { controllerOf } from './characteristics.js';
 import { canSee, knownSource } from './view.js';
 
 const STEP_NAMES: Readonly<Record<Step, string>> = {
@@ -34,24 +40,73 @@ function count(n: number, one: string, many: string = one + 's'): string {
   return word + ' ' + (n === 1 ? one : many);
 }
 
-/** The words for an object, as everyone may know it: its name, "a face-down card" or "a card". */
-function nameOf(state: GameState, lib: CardLibrary, id: ObjId): string {
+const FACE_DOWN = 'a face-down card';
+const HIDDEN = 'a card';
+/** The zones whose objects everyone sees: only these are asked whether a name could mean another seat's card. */
+const OPEN_ZONES: readonly ZoneName[] = ['battlefield', 'stack', 'graveyard', 'exile', 'command'];
+
+/**
+ * An object as the log speaks of it: its name as everyone may know it ("a face-down card", "a
+ * card"), and the seat it is spoken of as belonging to when that is public: the controller of a
+ * permanent, a spell or an ability, the owner of a card in a graveyard, in exile or in the command
+ * zone; null when the table does not know which card it is. ability: name is its source's ('' when
+ * that is not known).
+ */
+interface Ref { name: string; seat: Seat | null; ability: boolean }
+
+/** The seat a public object belongs to, as the table sees it. */
+function seatOf(state: GameState, lib: CardLibrary, obj: GameObject): Seat {
+  return obj.zone === 'battlefield' ? controllerOf(state, lib, obj) : obj.zone === 'stack' ? obj.controller : obj.owner;
+}
+
+function refOf(state: GameState, lib: CardLibrary, id: ObjId): Ref {
   const obj = findObject(state, id);
   if (obj) {
-    if (obj.kind === 'ability') {
-      const source = knownSource(state, obj, null);
-      return source && source.name !== '' ? 'an ability of ' + source.name : 'an ability';
+    if (obj.kind === 'ability') return { name: knownSource(state, obj, null)?.name ?? '', seat: obj.controller, ability: true };
+    if (canSee(state, obj, null)) {
+      const name = printedName(state, lib, obj);
+      return name === null ? { name: HIDDEN, seat: null, ability: false } : { name, seat: seatOf(state, lib, obj), ability: false };
     }
-    if (canSee(state, obj, null)) return printedName(state, lib, obj) ?? 'a card';
-    return obj.status.faceDown ? 'a face-down card' : 'a card';
+    const open = obj.zone === 'battlefield' || obj.zone === 'stack';
+    return obj.status.faceDown ? { name: FACE_DOWN, seat: open ? seatOf(state, lib, obj) : null, ability: false } : { name: HIDDEN, seat: null, ability: false };
   }
   // The object has moved on: its public zone change still says what it was (CR 400.7).
   for (let i = state.events.length - 1; i >= 0; i--) {
     const ev = state.events[i] as GameEvent;
-    if (ev.e.k === 'zone' && (ev.e.old === id || ev.e.new === id)) return ev.vis === 'public' ? zoneName(state, lib, ev.e) : 'a card';
+    if (ev.e.k === 'zone' && (ev.e.old === id || ev.e.new === id)) {
+      if (ev.vis !== 'public') break;
+      const name = zoneName(state, lib, ev.e);
+      // An ability's last known name is its source's, which the table may never have seen; who controlled it, everyone saw.
+      if (ev.e.lki.kind === 'ability') return { name: '', seat: ev.e.old === id ? ev.e.lki.controller : null, ability: true };
+      // Whose it was where it left from: its controller's on the battlefield or the stack, else its owner's.
+      const seat = name === HIDDEN ? null : ev.e.old === id && (ev.e.from === 'battlefield' || ev.e.from === 'stack') ? ev.e.lki.controller : ev.e.seat;
+      return { name, seat, ability: false };
+    }
     if (ev.e.k === 'created' && ev.e.obj === id) break;
   }
-  return 'a card';
+  return { name: HIDDEN, seat: null, ability: false };
+}
+
+/**
+ * The names that everyone can see on things of each seat (permanents, spells, cards in graveyards,
+ * in exile and in the command zone), so that a line can say whose card it means when another seat
+ * has one of the same name in sight. Only what is public is counted: a card in a hand or a library,
+ * or one that is face down, never changes how a line is worded.
+ */
+function namesInSight(state: GameState, lib: CardLibrary): Map<string, Set<Seat>> {
+  const seen = new Map<string, Set<Seat>>();
+  for (const zone of OPEN_ZONES) {
+    for (const id of (state.zones[zone] as (ObjId | ObjId[])[]).flat()) {
+      const obj = state.objects[id];
+      if (!obj || obj.kind === 'ability') continue;
+      const name = canSee(state, obj, null) ? printedName(state, lib, obj) : obj.status.faceDown && (zone === 'battlefield' || zone === 'stack') ? FACE_DOWN : null;
+      if (name === null) continue;
+      let seats = seen.get(name);
+      if (!seats) seen.set(name, seats = new Set());
+      seats.add(seatOf(state, lib, obj));
+    }
+  }
+  return seen;
 }
 
 /** The name a public zone change gives its card: the last known name, else the card's own. */
@@ -71,7 +126,28 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
   if (!visibleTo(event, null)) return null;
   const who = (seat: Seat): string => names[seat] ?? 'Seat ' + (seat + 1);
   const whose = (seat: Seat): string => who(seat) + "'s";
-  const obj = (id: ObjId): string => nameOf(state, lib, id);
+  let sight: Map<string, Set<Seat>> | null = null;
+  /** Whether another seat than this one has, in everyone's sight, something of this name. */
+  const shared = (name: string, seat: Seat): boolean => {
+    sight ??= namesInSight(state, lib);
+    const seats = sight.get(name);
+    return seats !== undefined && [...seats].some((s) => s !== seat);
+  };
+  /**
+   * A name, with whose it is in front ("Ann's Test Bear", "Ann's face-down card") when another
+   * seat's card could be meant. said: the seat the sentence already names as the one acting.
+   */
+  const ours = (name: string, seat: Seat | null, said?: Seat): string => {
+    if (seat === null || seat === said || name === HIDDEN || !shared(name, seat)) return name;
+    return name === FACE_DOWN ? whose(seat) + ' face-down card' : whose(seat) + ' ' + name;
+  };
+  const words = (r: Ref, said?: Seat): string => {
+    if (!r.ability) return ours(r.name, r.seat, said);
+    if (r.name !== '') return 'an ability of ' + ours(r.name, r.seat, said);
+    // An ability whose source the table does not know: whose it is, is all there is to say.
+    return r.seat === null || r.seat === said ? 'an ability' : whose(r.seat) + ' ability';
+  };
+  const obj = (id: ObjId, said?: Seat): string => words(refOf(state, lib, id), said);
   const target = (t: Target): string => ('player' in t ? who(t.player) : obj(t.obj));
   const zone = (z: ZoneName, seat: Seat): string => {
     switch (z) {
@@ -84,11 +160,12 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
   };
   const e = event.e;
   // The card that did it, when the table may know it and it is not the thing it happened to.
-  const doer = (to?: ObjId): string | null => {
+  const doerRef = (to?: ObjId): Ref | null => {
     if (event.source === undefined || event.source === to) return null;
-    const name = obj(event.source);
-    return name === 'a card' || name === 'an ability' ? null : name;
+    const r = refOf(state, lib, event.source);
+    return r.name === HIDDEN || (r.ability && r.name === '') ? null : r;
   };
+  const doer = (to?: ObjId): string | null => { const r = doerRef(to); return r === null ? null : words(r); };
   /** "... (Card)." after a sentence that would not say who. */
   const because = (sentence: string, to?: ObjId): string => {
     const name = doer(to);
@@ -96,34 +173,38 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
   };
   const list = (items: readonly string[]): string => (items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1]);
   switch (e.k) {
-    case 'crew': return who(e.seat) + ' crews ' + obj(e.obj) + ' with ' + list(e.crew.map(obj)) + '.';
+    case 'crew': return who(e.seat) + ' crews ' + obj(e.obj, e.seat) + ' with ' + list(e.crew.map((id) => obj(id, e.seat))) + '.';
     case 'zone': {
       // These have their own, better line (cast, play, resolve, countered, the draw count).
       if (e.cause === 'cast' || e.cause === 'play' || e.cause === 'countered' || (e.cause === 'draw' && e.to === 'hand')) return null;
       if (e.from === 'stack' && e.lki.kind === 'ability') return null;
       if (e.cause === 'resolve' && e.from === 'stack') return null;
       const name = zoneName(state, lib, e);
-      const by = doer(e.old) === name ? null : doer(e.old);
+      // Whose it was where it left from (its controller's on the battlefield or the stack), said when another seat's could be meant.
+      const mine = name === HIDDEN || e.lki.kind === 'ability' ? name : ours(name, e.from === 'battlefield' || e.from === 'stack' ? e.lki.controller : e.seat);
+      const cause = doerRef(e.old);
+      const by = cause === null || (!cause.ability && cause.name === name) ? null : words(cause);
       if (by !== null && e.from === 'battlefield' && e.cause !== 'sacrifice' && e.cause !== 'commander') {
-        if (e.cause === 'destroy') return by + ' destroys ' + name + '.';
-        if (e.to === 'exile') return by + ' exiles ' + name + '.';
+        if (e.cause === 'destroy') return by + ' destroys ' + mine + '.';
+        if (e.to === 'exile') return by + ' exiles ' + mine + '.';
         if (e.to === 'hand') return by + ' returns ' + name + ' to ' + zone(e.to, e.seat) + '.';
       }
       switch (e.cause) {
         case 'discard': return who(e.seat) + ' discards ' + name + '.';
         case 'mill': return who(e.seat) + ' mills ' + name + '.';
         case 'sacrifice': return who(e.lki.controller) + ' sacrifices ' + name + '.';
-        case 'destroy': return name + ' is destroyed.';
-        case 'commander': return name + ' goes to the command zone.';
+        case 'destroy': return capital(mine) + ' is destroyed.';
+        case 'commander': return capital(mine) + ' goes to the command zone.';
         default:
           if (e.from === 'battlefield' && e.to === 'graveyard') return because(name + ' is put into ' + zone(e.to, e.seat) + ' from the battlefield.', e.old);
-          return because(name + ' moves from ' + zone(e.from, e.seat) + ' to ' + zone(e.to, e.seat) + (e.new === null ? ' and ceases to exist' : '') + '.', e.old);
+          // (A zone of a player's says whose card it is already.)
+          return because((isPlayerZone(e.from) || isPlayerZone(e.to) ? name : capital(mine)) + ' moves from ' + zone(e.from, e.seat) + ' to ' + zone(e.to, e.seat) + (e.new === null ? ' and ceases to exist' : '') + '.', e.old);
       }
     }
     // On the stack: a copy of a spell (CR 707.10), which is not cast.
-    case 'created': return e.zone === 'stack' ? who(e.controller) + ' copies ' + obj(e.obj) + '.' : because(who(e.controller) + ' creates ' + obj(e.obj) + '.', e.obj);
-    case 'cast': return who(e.controller) + ' casts ' + obj(e.obj) + '.';
-    case 'activate': return who(e.controller) + ' activates ' + obj(e.obj) + '.';
+    case 'created': return e.zone === 'stack' ? who(e.controller) + ' copies ' + obj(e.obj, e.controller) + '.' : because(who(e.controller) + ' creates ' + obj(e.obj, e.controller) + '.', e.obj);
+    case 'cast': return who(e.controller) + ' casts ' + obj(e.obj, e.controller) + '.';
+    case 'activate': return who(e.controller) + ' activates ' + obj(e.obj, e.controller) + '.';
     case 'trigger': return capital(obj(e.obj)) + ' triggers.';
     case 'resolve': return capital(obj(e.obj)) + ' resolves.';
     case 'countered': return capital(obj(e.obj)) + ' is countered.';
@@ -150,11 +231,11 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'block': return capital(obj(e.obj)) + ' blocks ' + obj(e.attacker) + '.';
     case 'prevented': return e.n + ' damage to ' + target(e.to) + ' is prevented.';
     case 'attach': return e.to === null ? capital(obj(e.obj)) + ' becomes unattached.' : because(capital(obj(e.obj)) + ' is attached to ' + target(e.to) + '.', e.obj);
-    case 'control': return who(e.to) + ' gains control of ' + obj(e.obj) + ' from ' + who(e.from) + '.';
+    case 'control': return who(e.to) + ' gains control of ' + obj(e.obj, e.to) + ' from ' + who(e.from) + '.';
     case 'step': return 'Turn ' + e.turn + ' (' + who(e.active) + '): ' + STEP_NAMES[e.step] + '.';
     case 'priority': case 'pass': return null;
     case 'cancelled': return who(e.seat) + ' takes back what they were casting.';
-    case 'landPlayed': return who(e.seat) + ' plays ' + obj(e.obj) + '.';
+    case 'landPlayed': return who(e.seat) + ' plays ' + obj(e.obj, e.seat) + '.';
     case 'mulligan': return e.keep ? who(e.seat) + ' keeps ' + count(e.handSize, 'card') + '.' : who(e.seat) + ' takes a mulligan.';
     case 'lost': return who(e.seat) + ' loses the game ' + LOSS[e.why] + '.';
     case 'left': return who(e.seat) + ' leaves the game.';
@@ -171,10 +252,10 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'divided': return capital(obj(e.obj)) + ' is divided: ' + e.among.map((t, i) => (e.amounts[i] ?? 0) + ' to ' + target(t)).join(', ') + '.';
     case 'coin': return who(e.seat) + ' flips a coin and ' + (e.won ? 'wins' : 'loses') + ' the flip.';
     case 'reveal': {
-      const what = e.to === 'all' ? e.objs.map(obj).join(', ') : count(e.objs.length, 'card');
+      const what = e.to === 'all' ? e.objs.map((id) => refOf(state, lib, id)).map((r) => (r.ability ? 'an ability' : r.name)).join(', ') : count(e.objs.length, 'card');
       return 'Revealed ' + (e.to === 'all' ? 'to everyone' : 'to ' + e.to.map(who).join(' and ')) + ': ' + what + '.';
     }
-    case 'target': return e.targets.length === 0 ? null : capital(obj(e.obj)) + ' targets ' + e.targets.map(target).join(', ') + '.';
+    case 'target': return e.targets.length === 0 ? null : capital(obj(e.obj)) + ' targets ' + e.targets.map((t) => target(t)).join(', ') + '.';
     case 'transform': return capital(obj(e.obj)) + ' transforms.';
     case 'loop': return 'The engine stopped a loop: fix the board by hand, or end the game.';
     // A note written by the engine knows a player only as "Seat 2": the table reads the name.

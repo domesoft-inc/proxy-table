@@ -36,17 +36,17 @@ describe('"you may discard a card. If you do, it deals damage" (CR 608.2c)', () 
 describe('a sentence with a condition the compiler cannot read (CR 608.2c)', () => {
   it('is left whole for the players: nothing after its comma is done by itself', () => {
     const card = elder();
-    expect(readings(card)).toStrictEqual(['partial']);
+    expect(readings(card)).toStrictEqual(['none']);
     const ability = card.extra[0];
     const steps = ability?.kind === 'triggered' ? ability.effect.steps : [];
-    expect(steps.map((s) => s.op)).toStrictEqual(['counters', 'manual']);
-    expect(steps[1]).toMatchObject({ text: 'If this is the second time this ability resolves, put a +1/+1 counter on each creature you control and draw a card instead' });
+    expect(steps.map((s) => s.op)).toStrictEqual(['manual']);
+    expect(steps[0]).toMatchObject({ text: card.card.text });
   });
 
-  it('played: the first time only the one counter is put', () => {
+  it('played: no counter is put by the engine, and the players are shown the line', () => {
     const t = playTable({ players: 2, hands: [[cub()], []], battlefield: [[elder(), ox()], []] });
     t.cast(0, 'Test Cub', aimAt(['Test Ox']));
-    expect(counters(t, 'Test Ox')).toBe(1);
+    expect(counters(t, 'Test Ox')).toBe(0);
     expect(counters(t, 'Test Elder')).toBe(0);
     expect(counters(t, 'Test Cub')).toBe(0);
     expect(t.asked.some((p) => p.body.k === 'resolveByHand')).toBe(true);
