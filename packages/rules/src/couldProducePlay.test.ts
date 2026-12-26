@@ -81,6 +81,18 @@ describe("a colour a land an opponent controls could produce (CR 106.7)", () => 
     expect(offers(some, 0, 'Borrowed Grove')).toStrictEqual(['G']);
   });
 
+  it('a count that compares with the land itself is made with the land in view (CR 106.7)', () => {
+    const TEXT = "{T}: Add {G} for each creature you control with power less than ~'s power.";
+    const walker = () => written('Herd Walker', 'Land Creature — Beast', '', TEXT, { pt: '3/3' });
+    expect(walker().extra[0]).toMatchObject({ kind: 'activated', mana: true, conf: 'understood' });
+    const cub = () => written('Their Cub', 'Creature — Beast', '{1}', '', { pt: '1/1' });
+    const some = playTable({ ...noPool, battlefield: [[orchard()], [walker(), cub()]] });
+    expect(offers(some, 0, 'Borrowed Grove')).toStrictEqual(['G']);
+    // Nothing smaller than it: it would add nothing now.
+    const none = playTable({ ...noPool, battlefield: [[orchard()], [walker()]] });
+    expect(offers(none, 0, 'Borrowed Grove')).toStrictEqual(['']);
+  });
+
   it('in a game of three, any opponent will do', () => {
     const t = playTable({ players: 3, pools: ['', '', ''], battlefield: [[orchard()], [basic('Swamp')], [basic('Plains')]] });
     expect(offers(t, 0, 'Borrowed Grove')).toStrictEqual(['B', 'W']);
