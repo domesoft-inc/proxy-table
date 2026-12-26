@@ -59,8 +59,20 @@ His mat comes the same way (`ownMat`): a picture named `J.A.R.V.I.S. <name>` fro
 ## How he acts
 
 - His actions go through `Game.applyMessage` like anyone's, so the engine checks every one.
-- He never uses a fix. When one of his own cards asks for something to be carried out by hand, he
-  answers "done" without doing it, and says so once for that card: he goes without rather than guess.
+- He never uses a fix, and he never pretends to have carried something out.
+  - A reading the engine itself doubts (`confirmReading`, "Apply" or "Resolve by hand") he declines:
+    the card is then asked by hand as a whole. A room that trusts partly understood readings is not
+    asked, and there the reading is applied as for anyone.
+  - Whatever he is asked to carry out by hand (`resolveByHand`: a whole card or line the engine did not
+    read, or one part of an effect) he answers "done" to without doing it, and each time says so in the
+    chat, which is the table's log, even when he is set to be quiet: the card's name and the words that
+    were not carried out (`notDoneRemark`, sent by `BotSeat.mention`). The people at the table can then
+    do it with a fix if they care. For a card that did nothing at all the engine's own line
+    ("... changes nothing as it resolves") follows too.
+  - What the engine did carry out before a by-hand part stays carried out; only the part in the quote
+    is missing.
+- An X he announces is the most he can pay (the engine gives the maximum with the question); with
+  nothing to pay X with he takes the spell back and does not try it again that turn.
 - After a refusal he does not try that move again that turn. After six in a row the game gives his
   default answer, as the away timer does for a person.
 - He waits a moment before each move (`PACE`). If the table changes in that moment he thinks again.

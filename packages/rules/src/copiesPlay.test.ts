@@ -9,8 +9,9 @@ import type { GameEvent } from './events.js';
 import { describe as logLine } from './log.js';
 import type { Prompt } from './prompts.js';
 import type { GameObject, GameState, Seat } from './state.js';
-import { aimAt, both, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, expectInvariants, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, playTable, say, spellOf, written, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, expectInvariants, sorcery, type CardSpec } from './testing/scenario.js';
+import type { TargetReq } from './ir.js';
 import { viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
@@ -243,6 +244,27 @@ describe('new targets for a copy whose target is gone (CR 707.10c)', () => {
     expect(t.asked.some((p) => p.title === NEW_TARGETS)).toBe(false);
     expect(t.life(1)).toBe(40);
     expect(Object.values(t.sc.state.objects).some((o) => o.kind === 'spellCopy')).toBe(false);
+  });
+});
+
+describe('new targets for a copy when "another target" leaves no full choice (CR 707.10c, 115.3)', () => {
+  const echo = read('Test Echo', 'Instant', '{U}{U}', 'Copy target instant or sorcery spell. You may choose new targets for the copy.');
+  const mineReq: TargetReq = { what: 'object', filter: { types: ['creature'], controller: 'you' }, min: 1, max: 1, text: 'target creature you control' };
+  const anotherReq: TargetReq = { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, apart: true, text: 'another target creature' };
+  const brawl = sorcery('Test Brawl', '{1}', { abilities: [spellOf('Target creature you control fights another target creature.', [{ op: 'fight', a: { t: 'target', i: 0, req: mineReq }, b: { t: 'target', i: 1, req: anotherReq } }])] });
+
+  it('the copy keeps its targets and nobody is asked a question without an answer', () => {
+    const t = playTable({ hands: [[brawl, echo, jab('Test Jab B')], []], battlefield: [[vanilla('Test Bear')], [vanilla('Test Mite', 'Creature — Insect', '{G}', '1/1')]], libraries: [deck(), deck(12, 'b')] });
+    t.put(0, 'Test Brawl', aimAt(['Test Bear'], ['Test Mite']));
+    t.put(0, 'Test Echo', aimAt(['Test Brawl']));
+    t.put(0, 'Test Jab B', aimAt(['Test Mite']));
+    // Test Jab B resolves: one creature is left, which cannot be both targets of the copy.
+    playUntil(t, (s) => s.zones.stack.length === 2 && !s.pending);
+    expect(t.sc.find('Test Mite').zone).toBe('graveyard');
+    t.settle(say(true));
+    expect(t.asked.some((p) => p.title === NEW_TARGETS || p.title === 'deciding about the targets of a copy')).toBe(false);
+    expect(t.sc.state.zones.stack).toStrictEqual([]);
+    expect(t.sc.find('Test Bear')).toMatchObject({ zone: 'battlefield', damage: 0 });
   });
 });
 

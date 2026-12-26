@@ -16,6 +16,7 @@ import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import { isAnswerShape } from './prompts.js';
 import type { GameState, Target } from './state.js';
 import { sameTarget } from './state.js';
+import { apartProblem } from './targetChoice.js';
 
 /** The modules that decide the rules behind a prompt. Looked up at call time, so import cycles cannot matter. */
 function ownerCheckers(): Partial<Record<ModuleName, AnswerChecker>> {
@@ -50,7 +51,8 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
         if (!chosen.every((t) => legal.some((l) => sameTarget(l, t)))) return 'That is not a legal target for ' + req.text + '.';
         if (!noRepeats<Target>(chosen, sameTarget)) return 'Choose each target only once for ' + req.text + '.';
       }
-      return null;
+      // CR 601.2c, 115.3: "another target" is none of the targets before it.
+      return apartProblem(body.reqs, a.chosen);
     }
     case 'modes': {
       const a = answer as AnswerOf<'modes'>;

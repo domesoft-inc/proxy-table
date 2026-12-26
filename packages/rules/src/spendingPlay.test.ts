@@ -67,6 +67,6 @@ describe('mana that may be spent only on some things (CR 106.6)', () => {
 
   it('two different descriptions in one sentence are left to the players', () => {
     const card = written('Test Shrine', 'Land', '', '{T}: Add {C}. Spend this mana only to cast Beast spells or activate abilities of artifacts.');
-    expect(readings(card)).toStrictEqual(['partial']);
+    expect(readings(card)).toStrictEqual(['none']);
   });
 });

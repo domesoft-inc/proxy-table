@@ -1,5 +1,6 @@
 // Counters by name (CR 122.1): the kind a "put ... counter" clause names, and amounts counted in
 // counters ("for each charge counter on ~").
+import { thatRef } from './referents.js';
 import type { Quantity, Ref } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
@@ -33,7 +34,8 @@ export const counterKind: P<string> = (t, i) => {
 /** What holds the counters that are counted. */
 const holder: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
-  map(alt(word('it'), lit('that (creature|permanent)')), () => ({ t: 'it' as const })),
+  map(word('it'), () => ({ t: 'it' as const })),
+  thatRef('creature', 'permanent'),
   map(lit('enchanted (creature|permanent)'), () => ({ t: 'enchanted' as const })),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
 );

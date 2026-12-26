@@ -338,6 +338,20 @@ function targetsChosen(state: GameState, spell: ObjId, source: ObjId | null): bo
   return seat !== undefined && targets.some((list) => list.some((t) => 'player' in t && t.player === seat));
 }
 
+/**
+ * The players chosen for the cost reductions in force that ask a spell to target the chosen player
+ * (CR 601.2f, 614.12): what casting asks before the targets are chosen, to say how large X may be.
+ */
+export function reductionAims(state: GameState, lib: CardLibrary): Seat[] {
+  const out: Seat[] = [];
+  for (const f of rulesInForce(state, lib)) {
+    if (f.rule.k !== 'costChange' || !f.rule.reduce || !f.rule.targetsChosenPlayer) continue;
+    const seat = chosenFor(state, f.source).player;
+    if (seat !== undefined && !out.includes(seat)) out.push(seat);
+  }
+  return out;
+}
+
 /** What changes the cost of a spell: the mana added, the mana taken off, and each change in words for the pay prompt. */
 export interface CostChanges { add: CostSymbol[]; reduce: CostSymbol[]; notes: string[] }
 

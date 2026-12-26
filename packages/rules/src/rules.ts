@@ -5,13 +5,14 @@
 // Static rule changes are read from the permanents on the battlefield each time (CR 604), with
 // their computed abilities, so one that an Aura or an Equipment grants counts; rule changes made
 // by resolved effects are in GameState.ruleEffects.
-import { allChars } from './characteristics.js';
+import { allChars, chars } from './characteristics.js';
 import type { Comparison, CostIR, ObjectFilter, RuleModIR } from './ir.js';
+import { worksIn } from './ir.js';
 import { evasionAllows } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target } from './state.js';
-import { hasType } from './state.js';
+import { hasType, objectsIn } from './state.js';
 import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
 
@@ -29,10 +30,14 @@ export interface RuleBoard {
 export function ruleBoard(state: GameState, lib: CardLibrary, all: Derived[] = allChars(state, lib, 'battlefield')): RuleBoard {
   const mods: RuleBoard['mods'] = [];
   // (Emblems too: their abilities work from the command zone, CR 114.4.)
-  for (const src of [...all, ...emblemChars(state, lib)]) {
+  const there = [...all, ...emblemChars(state, lib)];
+  // CR 113.6, 903: a card in the command zone, for its abilities that say they work from there.
+  const commanders = state.zones.command.length === 0 ? [] : objectsIn(state, 'command').filter((o) => o.kind === 'card').map((o) => chars(state, lib, o.id));
+  for (const src of [...there, ...commanders]) {
+    const where = there.includes(src) ? 'battlefield' : 'command';
     for (const entry of src.abilities) {
       const ir = entry.ir;
-      if (ir.kind !== 'static' || (ir.zone !== undefined && ir.zone !== 'battlefield')) continue;
+      if (ir.kind !== 'static' || !worksIn(ir, where)) continue;
       if (!ir.mods.some((m) => 'rule' in m)) continue;
       // CR 611.3a: a condition the engine cannot tell is left to the players, not guessed.
       if (ir.cond && condition(state, lib, ir.cond, { controller: src.controller, source: src.id }) !== true) continue;

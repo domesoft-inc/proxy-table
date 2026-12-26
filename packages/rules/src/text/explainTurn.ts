@@ -65,6 +65,7 @@ export function nthEventText(w: TriggerIR): string | null {
     return 'Whenever ' + who + ' lose' + s + ' life for the ' + ordinalWord(w.nth) + ' time '
       + (w.turn === 'theirs' ? 'during each of their turns' : w.turn === 'your' ? 'during each of your turns' : 'each turn');
   }
+  if (w.ev === 'gainsLife' && w.nth === 1) return 'Whenever ' + who + ' gain' + s + ' life for the first time each turn';
   return null;
 }
 

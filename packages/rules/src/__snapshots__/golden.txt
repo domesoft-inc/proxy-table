@@ -375,8 +375,8 @@ a spectator sees
 #074 Ash {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 296; views 729377140626e61a 5aa0075bcd01f081 77c8fd4c92153918 1cbdb076d1c56e3f c64a9cb5917df61c
 #075 Elm {"t":"answer","prompt":"pbqjzi0ydk6","answer":{"k":"resolveByHand","done":true}} -> ok
-     | An ability changes nothing as it resolves. If it should have, use a fix.
-     | An ability resolves.
+     | Elm's ability changes nothing as it resolves. If it should have, use a fix.
+     | Elm's ability resolves.
      events 4/4/4/4/4, seq 300; views 94b14c76801d4e12 2c057c8f45f8adc7 9d486e2fde152a02 78870b8cf38a77ca bb5d182bc6776953
 #076 Bog {"t":"cast","obj":"o204v3jwn2o","face":"front"} -> ok
      events 1/1/1/1/1, seq 301; views 755607fafaafacdb 19333cf10e5daf75 176c33fe9d29ff67 2734ddfa0170f47d aa8305bb27aa52f5

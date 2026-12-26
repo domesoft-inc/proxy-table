@@ -26,16 +26,16 @@ describe('what the compiler produces', () => {
     }]);
   });
 
-  it('keeps unread words verbatim as a step for the players, and says so', () => {
+  it('leaves a line with unread words to the players whole, and says which words', () => {
     const [a] = compileText('Whenever ~ attacks, draw a card and wibble a widget.');
-    expect(a?.kind === 'triggered' && a.effect.steps).toStrictEqual([{ op: 'draw', who: 'you', n: 1 }, { op: 'manual', text: 'wibble a widget' }]);
-    expect(a?.why).toBe('not read: wibble a widget');
+    expect(a?.kind === 'triggered' && a.effect.steps).toStrictEqual([{ op: 'manual', text: 'Whenever ~ attacks, draw a card and wibble a widget.' }]);
+    expect(a?.why).toBe('not read: wibble a widget; the whole line is left to the players');
   });
 
   it('never guesses a target: an unread phrase naming a target makes the ability unusable automatically', () => {
     const [a] = compileText('When ~ enters, glorp target creature.');
     expect(a?.conf).toBe('none');
-    expect(a?.why).toBe('target not understood: glorp target creature');
+    expect(a?.why).toBe('target not understood: glorp target creature; the whole line is left to the players');
   });
 
   it('numbers targets in reading order (CR 115.1)', () => {

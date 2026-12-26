@@ -1,6 +1,7 @@
 // Control of permanents (CR 108.4, 613.1b, 701.12): "target opponent gains control of ...",
 // "exchange control of A and B", and the static "You control enchanted creature". The plain "gain
 // control of ..." is in effect.ts and the durations ("until ~ leaves the battlefield") in duration.ts.
+import { enchantedRef } from './referents.js';
 import type { PlayerRef, ReplacementIR, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
@@ -37,8 +38,8 @@ export const controlClauses: P<Steps>[] = [theyGain, exchange];
  * "You control enchanted creature." (CR 613.1b, 303.4e): a static ability in layer 2, as long as
  * the Aura is attached. to is filled in by statics.ts with the Aura's controller of the moment.
  */
-export const controlStatic: P<{ mods: StaticIR[] }> = map(lit('you control enchanted (creature|permanent|land|artifact|planeswalker)'), () =>
-  ({ mods: [{ layer: '2' as const, affected: { t: 'enchanted' as const }, modify: { k: 'control' as const, to: -1 } }] }));
+export const controlStatic: P<{ mods: StaticIR[] }> = map(seq(lit('you control'), enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker')), ([, affected]) =>
+  ({ mods: [{ layer: '2' as const, affected, modify: { k: 'control' as const, to: -1 } }] }));
 
 /**
  * "As ~ enters, choose an opponent, ~ enters under their control." (CR 110.2, 614.12): a

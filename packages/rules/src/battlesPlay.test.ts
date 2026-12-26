@@ -102,6 +102,16 @@ describe('attacking a battle (CR 310.5, 310.9)', () => {
     expect(t.life(1)).toBe(life);
   });
 
+  it('is not an attack on "you or a planeswalker you control" for the battle\'s controller (CR 508.1b, 310.5)', () => {
+    const sentry = written('Test Sentry', 'Enchantment', '{1}{W}', 'Whenever a creature attacks you or a planeswalker you control, you gain 1 life.');
+    const t = playTable({ battlefield: [[soldier('Test Own'), sentry, onBoard(siege())], [soldier('Test Wall', '0/9')]], libraries: libraries() });
+    t.settle((p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat: 1 } : undefined));
+    assault(t, [['Test Own', 'Test Siege']]);
+    expect(protector(t, 'Test Siege')).toBe(1);
+    expect(defense(t, 'Test Siege')).toBe(1);
+    expect(t.life(0)).toBe(40);
+  });
+
   it('lets opponents attack a battle that is not a Siege, which its controller protects', () => {
     const fort = written('Test Fort', 'Battle', '{2}', '', { loyalty: '2' });
     const t = playTable({ battlefield: [[onBoard(fort, 2)], [soldier('Test Guard')]], libraries: libraries(), turn: { active: 1 } });

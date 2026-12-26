@@ -117,7 +117,9 @@ export function coverage(cards: readonly { set: string; card: Card }[], override
     for (const a of abilities) {
       if (a.conf !== 'none') for (const f of featuresOf(a)) report.features[f] = (report.features[f] ?? 0) + 1;
       if (a.conf === 'understood') continue;
-      const parts = a.kind === 'unread' ? [a.text] : manualTexts(a);
+      // A line left to the players whole says in its why which words were not read: those are the shapes worth ranking.
+      const said = (a.why ?? '').split('; ').flatMap((w) => (w.startsWith('not read: ') ? [w.slice(10)] : w.startsWith('target not understood: ') ? [w.slice(23)] : []));
+      const parts = said.length > 0 ? said : a.kind === 'unread' ? [a.text] : manualTexts(a);
       const tag = a.kind === 'unread' ? '' : '[' + a.kind + ' part] ';
       for (const p of parts) {
         const s = tag + shapeOf(p);

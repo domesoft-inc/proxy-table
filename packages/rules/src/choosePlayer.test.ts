@@ -94,8 +94,8 @@ describe('choosing a player as an effect resolves', () => {
     }
   });
 
-  it('where the rest is not understood, only that part is left by hand', () => {
+  it('where the rest is not understood, the whole line is left by hand and nobody is chosen by the engine', () => {
     const [a] = compileText('When ~ dies, choose an opponent. That player gets an emblem of some kind.');
-    expect(a).toMatchObject({ conf: 'partial', effect: { steps: [{ op: 'choosePlayer', from: 'opponent' }, { op: 'manual' }] } });
+    expect(a).toMatchObject({ conf: 'none', effect: { steps: [{ op: 'manual', text: 'When ~ dies, choose an opponent. That player gets an emblem of some kind.' }] } });
   });
 });

@@ -1,0 +1,75 @@
+// Targets chosen for several requirements of one spell or ability (CR 601.2c, 115.3).
+//
+// The same object or player may be chosen for two different instances of the word "target", but
+// not where the text says "another target" or "other target": that requirement is marked apart
+// (TargetReq.apart), and its targets may be none of those chosen for the requirements before it.
+// Within one requirement no target is ever chosen twice (answers.ts).
+import type { TargetReq } from './ir.js';
+import type { Target } from './state.js';
+import { sameTarget } from './state.js';
+
+/** What is wrong with these choices between the requirements; null when nothing is. */
+export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (readonly Target[] | undefined)[]): string | null {
+  for (const [i, req] of reqs.entries()) {
+    if (!req.apart) continue;
+    const before = chosen.slice(0, i).flatMap((list) => list ?? []);
+    if ((chosen[i] ?? []).some((t) => before.some((b) => sameTarget(b, t)))) return 'Choose a different target for ' + req.text + ': it says "another target".';
+  }
+  return null;
+}
+
+/** A search gives up after this many steps (each target tried is one): far more than any text needs. */
+const MAX_TRIES = 20000;
+
+/**
+ * The least each requirement needs (its min), from what is legal for it, with every "another
+ * target" kept apart; the first such choice in the order offered. null when there is none: the
+ * spell or ability then has no legal set of targets (CR 601.2c, 603.3d).
+ *
+ * The order offered can hide a choice behind more tries than the search makes (ten targets taken
+ * before the one thing "another target" could be). So when that search gives up, a second one
+ * takes first the targets that no later "another target" could want; only if that gives up too is
+ * the answer null without there being proof.
+ */
+export function firstTargets(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[]): Target[][] | null {
+  if (reqs.some((req, i) => (legal[i] ?? []).length < req.min)) return null;
+  const plain = reqs.map((req, i) => (legal[i] ?? []).slice(0, req.min));
+  if (!reqs.some((r) => r.apart)) return plain;
+  const found = search(reqs, legal);
+  if (found !== 'gaveUp') return found;
+  // How many later "another target"s could take t: the fewer, the earlier it is tried.
+  const wanted = (t: Target, i: number): number => reqs.reduce((n, r, j) => n + (j > i && r.apart && (legal[j] ?? []).some((l) => sameTarget(l, t)) ? 1 : 0), 0);
+  const sorted = legal.map((list, i) => list.map((t, k) => ({ t, k, n: wanted(t, i) })).sort((a, b) => a.n - b.n || a.k - b.k).map((e) => e.t));
+  const second = search(reqs, sorted);
+  return second === 'gaveUp' ? null : second;
+}
+
+/** One search, each requirement's targets tried in the order given. 'gaveUp': out of steps, nothing proved. */
+function search(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[]): Target[][] | null | 'gaveUp' {
+  let tries = 0;
+  const out: Target[][] = [];
+  const fill = (i: number): boolean => {
+    if (i === reqs.length) return true;
+    const req = reqs[i] as TargetReq;
+    const before = req.apart ? out.flat() : [];
+    const open = (legal[i] ?? []).filter((t) => !before.some((b) => sameTarget(b, t)));
+    if (open.length < req.min) return false;
+    // Every way of taking min of them, in the order given.
+    const take = (from: number, picked: Target[]): boolean => {
+      // Every step counts, not only a finished choice: a choice that cannot be finished is work too.
+      if (++tries > MAX_TRIES) return false;
+      if (picked.length === req.min) {
+        out[i] = picked;
+        if (fill(i + 1)) return true;
+        out.length = i;
+        return false;
+      }
+      // (Stops where what is left of open could no longer make up min.)
+      for (let k = from; open.length - k >= req.min - picked.length && tries <= MAX_TRIES; k++) if (take(k + 1, [...picked, open[k] as Target])) return true;
+      return false;
+    };
+    return take(0, []);
+  };
+  if (fill(0)) return out.map((list) => [...list]);
+  return tries > MAX_TRIES ? 'gaveUp' : null;
+}

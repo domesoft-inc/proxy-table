@@ -118,10 +118,16 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
        * triggers only once each turn"), CR 603.2h. Counted in the turn's log (TurnLog.counts).
        */
       limit?: 'oncePerTurn' | TriggerLimitIR;
-      /** Where it triggers from, like an activated ability's zone (CR 113.6): the battlefield when absent; 'graveyard' for "return ~ from your graveyard" on an event that is not about the card itself. */
-      zone?: ZoneName }
-  /** A static ability (CR 113.3d, 604). zone: where it works; the battlefield when absent. */
-  | { kind: 'static'; mods: StaticIR[]; cond?: ConditionIR; zone?: ZoneName }
+      /** Where it triggers from, like an activated ability's zone (CR 113.6): the battlefield when absent; 'graveyard' for "return ~ from your graveyard" on an event that is not about the card itself; 'command' for a commander's ability that works from the command zone (CR 903). */
+      zone?: ZoneName;
+      /** The zones it works in besides zone: "if ~ is in the command zone or on the battlefield" is zone 'command' with alsoIn ['battlefield'] (worksIn); being an intervening "if", it is looked at again as the ability resolves (stack.ts, CR 603.4). */
+      alsoIn?: ZoneName[] }
+  /**
+   * A static ability (CR 113.3d, 604). zone: where it works; the battlefield when absent. alsoIn: the
+   * zones it works in besides ("As long as ~ is in the command zone or on the battlefield": zone
+   * 'command', alsoIn ['battlefield']; CR 113.6).
+   */
+  | { kind: 'static'; mods: StaticIR[]; cond?: ConditionIR; zone?: ZoneName; alsoIn?: ZoneName[] }
   /** A static ability that makes a replacement effect: enters tapped, with counters, "instead" (CR 614). */
   | { kind: 'replacement'; rep: ReplacementIR }
   /** A deck-building rule the card carries (CR 903.3, 702.124, 100.2a). */
@@ -130,6 +136,11 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
   | { kind: 'unread'; text: string }
 );
 export type AbilityKind = AbilityIR['kind'];
+
+/** Whether an ability that says where it works (zone, alsoIn) works in this zone (CR 113.6); the battlefield when it says nothing. */
+export function worksIn(a: { zone?: ZoneName; alsoIn?: ZoneName[] }, zone: ZoneName): boolean {
+  return (a.zone ?? 'battlefield') === zone || (a.alsoIn !== undefined && a.alsoIn.includes(zone));
+}
 export type AbilityOf<K extends AbilityKind> = Extract<AbilityIR, { kind: K }>;
 
 // ---------------------------------------------------------------------------------------------
@@ -533,10 +544,12 @@ export interface BecomeMod { layer: Layer; modify: Modification }
 export type Ref =
   | { t: 'self' }                              // the source of the ability ("~")
   | { t: 'target'; i: number; req: TargetReq } // the i-th target requirement of the ability
-  | { t: 'it' }                                // what the previous instruction or the trigger event was about
+  /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
+  | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token' }
   | { t: 'bound'; name: string }               // a StackData binding by name
   | { t: 'each'; filter: ObjectFilter }        // every object that matches when the instruction runs
-  | { t: 'enchanted' | 'equipped' }            // what the source is attached to
+  /** What the source is attached to. noun: the card's word for it when that is not "creature" ("enchanted land"), for the explanation; the engine takes whatever it is attached to. */
+  | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
   | { t: 'oneOf'; of: Ref }
   | { t: 'player'; p: PlayerRef }
@@ -835,7 +848,8 @@ export interface TriggerIR {
   /**
    * Only the nth such event of the turn for that player (CR 603.2h): for a cast, their nth spell
    * ("your second spell each turn"); for draws, their nth card ("you draw your first card each
-   * turn"); for losesLife, the nth time they lost life ("loses life for the first time each turn").
+   * turn"); for losesLife, the nth time they lost life ("loses life for the first time each turn");
+   * for gainsLife, 1 only: the first time they gained life.
    */
   nth?: number;
   /** For dies: only a creature dealt damage this turn by the source, or by what the source is attached to. */
@@ -861,8 +875,13 @@ export interface TriggerIR {
   attackers?: [Comparison, number];
   /** "~ and at least two other creatures attack": how many other creatures attack with the subject (CR 508.1). */
   alongside?: [Comparison, number];
-  /** For attacks: the player attacked is the ability's controller, or is another player ("attacks a player other than you", CR 506.2). */
-  defender?: 'you' | 'notYou';
+  /**
+   * For attacks: who is attacked (CR 506.2, 508.1b). you: the ability's controller; notYou: another
+   * player ("a player other than you", "one of your opponents"); player: any player, not a
+   * planeswalker; youOrYours: "you or a planeswalker you control"; notYouOrTheirs: "one of your
+   * opponents or a planeswalker an opponent controls".
+   */
+  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs';
   /** Damage events: only damage that is not combat damage (CR 120.2). */
   noncombat?: true;
   /** For countersPut and counterRemoved: only counters of this kind. */
@@ -1103,6 +1122,13 @@ export interface TargetReq {
   players?: 'any' | 'opponent' | 'you';
   min: number;
   max: number;
+  /**
+   * "another target creature", "up to two other target players", said after an earlier "target" of
+   * the same spell or ability: none of the targets chosen for the requirements before this one
+   * (CR 601.2c, 115.3; targetChoice.ts). Not "another" meaning "other than this permanent": that is
+   * filter.other.
+   */
+  apart?: true;
   /** The phrase as written, for the prompt. */
   text: string;
 }

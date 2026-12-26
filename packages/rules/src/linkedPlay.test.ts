@@ -169,9 +169,9 @@ describe('exile until ~ leaves the battlefield (CR 610.3)', () => {
 
   it('a mass exile that could take the source with it, and the same words on an instant, stay by hand', () => {
     const [mass] = compileText('When ~ enters, exile all creatures until ~ leaves the battlefield.');
-    expect([mass?.conf, mass && isAutomatic(mass)]).toStrictEqual(['partial', false]);
+    expect([mass?.conf, mass && isAutomatic(mass)]).toStrictEqual(['none', false]);
     const [spell] = compileText('Exile target creature until ~ leaves the battlefield.', { isSpell: true });
-    expect(spell?.kind).toBe('unread');
+    expect([spell?.conf, spell && isAutomatic(spell)]).toStrictEqual(['none', false]);
   });
 });
 

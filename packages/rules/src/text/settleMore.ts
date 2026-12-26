@@ -152,7 +152,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     if (ownStat(JSON.parse(own))) return byHand(step);
     if (offBattlefield(JSON.parse(own))) return byHand(step);
     // "Each creature ... gets +X/+X, where X is that creature's power": a different number for each.
-    if ((step.op === 'pump' || step.op === 'counters') && around.eachIt && own.includes('"stat"') && /"of":\{"t":"it"\}/.test(own)) return byHand(step);
+    if ((step.op === 'pump' || step.op === 'counters') && around.eachIt && own.includes('"stat"') && /"of":\{"t":"it"[,}]/.test(own)) return byHand(step);
     const next = { ...(out as unknown as Rec) };
     for (const k of NESTED) {
       const e = next[k];

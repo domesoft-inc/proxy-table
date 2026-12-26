@@ -7,9 +7,10 @@
 //
 // Supported mana abilities (Stage 1): the cost is {T}, {Q}, sacrificing the source, paying
 // life and removing counters from the source; the effect is "add mana" steps with a fixed
-// number. Anything else (a mana cost, "deals damage to you", "for each ...") is reported as
+// number. "Remove X counters from ~: Add X mana" is supported too: activated with priority, it
+// asks for X and for the mana (the xMana task below). Anything else (a mana cost, "deals damage to you", "for each ...") is reported as
 // unsupported and never offered or planned: the players use a fix for it.
-import { manaOfChosen } from './chosen.js';
+import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
 import type { Color } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
@@ -19,7 +20,8 @@ import type { ManaSource, Outcome, Refusal } from './contracts.js';
 import { emit } from './events.js';
 import type { AbilityOf, ObjectFilter, Quantity, SpendRestrictionIR } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
-import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat } from './state.js';
+import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task } from './state.js';
+import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf } from './state.js';
 import { activateForbidden, cantBeSacrificed, lifeLocked } from './playerRules.js';
 import { activationLimitProblem } from './restrictions.js';
@@ -51,11 +53,19 @@ export interface ManaAbilityInfo {
   oncePerTurn: boolean;
   /** null when this module can carry the ability out; otherwise why not. */
   unsupported: string | null;
+  /**
+   * The cost has X (CR 107.3, 605): "Remove X storage counters from ~: Add X mana ...". counters:
+   * the kinds X of which are removed from the source. made: the one instruction that adds X mana,
+   * when the amount is X (options then holds nothing: the mana is asked for once X is known).
+   * Such an ability is activated with priority, not in the middle of a payment: it asks for X.
+   */
+  x?: { counters: string[]; made: { choices: ManaType[][]; combination: boolean } | null };
 }
 
 /** The most mana "in any combination" a mana ability's choices are listed for (35 ways of three among five colors). */
 const MAX_COMBINATION = 3;
 
+const isX = (q: Quantity): boolean => typeof q === 'object' && q !== null && 'x' in q && q.x === true;
 const num = (q: Quantity): number | null => (typeof q === 'number' && Number.isInteger(q) && q >= 0 ? q : null);
 
 /** The colors of the commander identity of a seat's commanders (the mana of "commander identity" abilities). */
@@ -103,6 +113,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     if (part.k === 'sacrifice' && part.what.t === 'self') info.sacrificeSelf = true;
     else if (part.k === 'life' && num(part.n) !== null) info.life += num(part.n) as number;
     else if (part.k === 'removeCounters' && num(part.n) !== null) info.removeCounters.push({ kind: part.kind, n: num(part.n) as number });
+    else if (part.k === 'removeCounters' && isX(part.n) && part.kind !== '*') (info.x ??= { counters: [], made: null }).counters.push(part.kind);
     else bad('its cost has a part the engine cannot pay by itself');
   }
   let options: ManaType[][] = [[]];
@@ -112,10 +123,18 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     // "Add {R} for each charge counter on ~": counted as the ability is activated, before its cost is paid (CR 605.3b, 608.2h).
     const counted = typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(d.counters, step.n.kind) : null;
     const n = num(step.n) ?? counted;
+    if (n === null && isX(step.n) && info.x && info.x.made === null && ir.effect.steps.length === 1) {
+      // "Add X mana": X is the X of the cost (CR 107.3a). What it comes to is asked when X is known.
+      if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
+      if (step.keep) info.keep = true;
+      info.x.made = { choices: stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? manaOfChosen(d) : step.choices, 1), combination: step.combination === true };
+      steps++;
+      continue;
+    }
     if (n === null) { bad('the amount of mana depends on the game'); continue; }
     // More ways than a list of choices can show: the players add it with a fix.
     if (step.combination && n > MAX_COMBINATION) { bad('it adds ' + n + ' mana in any combination'); continue; }
-    if (step.restriction) info.restriction = step.restriction;
+    if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
     if (step.keep) info.keep = true;
     const here = stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? manaOfChosen(d) : step.choices, n, step.combination === true);
     const next = new Map<string, ManaType[]>();
@@ -144,6 +163,8 @@ const compare = (cmp: string, a: number, b: number): boolean =>
 export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: Seat; source?: ObjId | null } = {}): boolean {
   if (f.types && !f.types.some((t) => d.types.includes(t))) return false;
   if (f.subtypes && !f.subtypes.some((s) => d.subtypes.some((x) => x.toLowerCase() === s.toLowerCase()))) return false;
+  if (f.allTypes && !f.allTypes.every((t) => d.types.includes(t))) return false;
+  if (f.allSubtypes && !f.allSubtypes.every((s) => d.subtypes.some((x) => x.toLowerCase() === s.toLowerCase()))) return false;
   if (f.supertypes && !f.supertypes.some((s) => d.supertypes.includes(s))) return false;
   if (f.colors && !f.colors.some((c) => d.colors.includes(c))) return false;
   if (f.colorless && d.colors.length > 0) return false;
@@ -165,8 +186,47 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
   if (f.toughness && (d.toughness === null || !compare(f.toughness[0], d.toughness, f.toughness[1]))) return false;
   if (f.manaValue && !compare(f.manaValue[0], d.manaValue, f.manaValue[1])) return false;
   if (f.nameIsSelf && ctx.source !== undefined && ctx.source !== null && d.id !== ctx.source) return false;
-  if (f.name !== undefined && d.name !== f.name) return false;
+  // A chosen name is the same name however it was typed (as chosen.chosenFits and the other name filters have it).
+  if (f.name !== undefined && d.name.toLowerCase() !== f.name.toLowerCase()) return false;
   return true;
+}
+
+/**
+ * The fields of a description that maySpend can tell of a spell, or of an ability's source, with
+ * nothing but its values. Any other field (one that needs the source, the battlefield or the turn)
+ * is not understood there.
+ */
+const SPEND_FIELDS: ReadonlySet<string> = new Set([
+  'types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'token', 'commander',
+  'keyword', 'power', 'toughness', 'manaValue', 'name',
+]);
+
+/** Whether every field of f (and of what it excludes) is one maySpend can tell. */
+function spendUnderstood(f: ObjectFilter): boolean {
+  for (const [key, value] of Object.entries(f)) {
+    if (value === undefined) continue;
+    if (!SPEND_FIELDS.has(key)) return false;
+  }
+  return f.not === undefined || spendUnderstood(f.not);
+}
+
+/**
+ * A spending restriction as the mana carries it (CR 106.6): "of the chosen type" (color, name) is
+ * what was chosen for the source as the mana was made (CR 607.2d, chosen.ts), written into the
+ * description, so that the mana keeps it when its source leaves or its choice is changed. With no
+ * such choice the field stays, and maySpend then lets the mana pay for nothing it describes.
+ */
+export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrictionIR {
+  if (r.k === 'manual' || r.filter === undefined) return r;
+  const fill = (f: ObjectFilter): ObjectFilter => {
+    const out: ObjectFilter = { ...f };
+    if (out.chosenType && out.subtypes === undefined && c.types !== undefined && c.types.length > 0) { delete out.chosenType; out.subtypes = [...c.types]; }
+    if (out.chosenColor && out.colors === undefined && c.color !== undefined) { delete out.chosenColor; out.colors = [c.color]; }
+    if (out.chosenName && out.name === undefined && c.name !== undefined) { delete out.chosenName; out.name = c.name; }
+    if (out.not) out.not = fill(out.not);
+    return out;
+  };
+  return { ...r, filter: fill(r.filter) };
 }
 
 /** What a payment is for: the object on the stack and the thing it counts as for a restriction. */
@@ -190,7 +250,9 @@ export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
   const r = unit.restriction;
   if (r === null || r.k === 'manual') return true;
   if (target === null) return false;
-  const fits = (filter: ObjectFilter | undefined): boolean => filter === undefined || (target.d !== null && matchesFilter(filter, target.d));
+  // A description with a part that cannot be told here fits nothing: what the engine cannot check must
+  // not let the mana pay for more than its text allows (CR 106.6). The players can add mana with a fix.
+  const fits = (filter: ObjectFilter | undefined): boolean => filter === undefined || (target.d !== null && spendUnderstood(filter) && matchesFilter(filter, target.d));
   if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter);
   if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter);
   // "to cast artifact spells or activate abilities": the abilities may be anything's.
@@ -237,7 +299,16 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
   if (info.sacrificeSelf && cantBeSacrificed(state, lib, id)) return refuse(d.name + " can't be sacrificed.");
   for (const c of info.removeCounters) if ((obj.counters[c.kind] ?? 0) < c.n) return refuse(d.name + ' does not have enough ' + c.kind + ' counters.');
+  if (info.x && xMax(obj, info) < 1) return refuse(d.name + ' has no ' + (info.x.counters[0] ?? '') + ' counters to remove.');
   return { ok: true, obj, d, info };
+}
+
+/** The most X can be for an ability whose cost removes X counters: the counters there are, less those the rest of the cost takes (CR 107.3, 118.3). */
+export function xMax(obj: GameObject, info: ManaAbilityInfo): number {
+  if (!info.x) return 0;
+  const fixed = (kind: string): number => info.removeCounters.filter((c) => c.kind === kind).reduce((a, c) => a + c.n, 0);
+  const share = (kind: string): number => info.x?.counters.filter((k) => k === kind).length ?? 1;
+  return Math.max(0, Math.min(...info.x.counters.map((kind) => Math.floor(((obj.counters[kind] ?? 0) - fixed(kind)) / share(kind)))));
 }
 
 /** The index in info.options a choice names; refuses when it is needed and missing or out of range. */
@@ -269,8 +340,16 @@ export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const checked = checkActivation(state, lib, seat, id, index);
   if (!checked.ok) return checked;
   const { obj, d, info } = checked;
+  if (info.x) return refuse(d.name + ' asks for X: activate it yourself, before you pay.');
   const option = pickOption(info, choice);
   if (typeof option !== 'number') return option;
+  carryOut(state, lib, seat, obj, d, info, index, unitsOf(d, info, option), 0);
+  return { ok: true };
+}
+
+/** Pays the cost of a mana ability and adds its mana (CR 605.3b). x: the X of its cost, 0 when it has none. */
+function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, info: ManaAbilityInfo, index: number, units: ManaUnit[], x: number): void {
+  const id = obj.id;
   // Costs (CR 602.2b, 118.3), then the mana.
   if (info.tap) { obj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); }
   if (info.untap) { obj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }
@@ -281,16 +360,102 @@ export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: 
     playerOf(state, seat).life -= info.life;
     emit(state, 'public', { k: 'life', seat, delta: -info.life, cause: 'payment' });
   }
-  for (const c of info.removeCounters) {
+  for (const c of [...info.removeCounters, ...(x > 0 ? (info.x?.counters ?? []).map((kind) => ({ kind, n: x })) : [])]) {
     const left = (obj.counters[c.kind] ?? 0) - c.n;
     if (left > 0) obj.counters[c.kind] = left; else delete obj.counters[c.kind];
     emit(state, 'public', { k: 'counters', on: { obj: id }, kind: c.kind, delta: -c.n, by: seat });
   }
-  const units = unitsOf(d, info, option);
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
   addMana(state, seat, units);
   emit(state, 'public', { k: 'mana', seat, source: id, added: units.map((u) => u.type), activated: true });
-  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------------------------
+// A mana ability with X in its cost (CR 107.3, 605.3)
+// ---------------------------------------------------------------------------------------------
+
+const X_TASK = 'xMana';
+const sym = (o: readonly ManaType[]): string => o.map((t) => '{' + t + '}').join('');
+
+/**
+ * The task of an X mana ability: asks for X (from 0 to what the cost allows), then for what the
+ * mana is (one of the choices, or for "any combination" how many of each, choice by choice; the
+ * last takes the rest), then pays and adds it at once (CR 605.3b). memo: seat, obj, ability, x
+ * (null until answered) and picked (how many of each choice so far). An odd stage has an answer
+ * to take; run one stage back it asks the same question again (the stage rule, agenda.ts).
+ */
+export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
+  if (t.k !== 'custom' || t.name !== X_TASK) throw new Error('mana: no such task');
+  const memo = { ...t.memo } as { seat: Seat; obj: ObjId; ability: number; x: number | null; picked: number[] };
+  const answer = t.stage % 2 === 1 ? takeAnswers(state).answers[0] : undefined;
+  const checked = checkActivation(state, lib, memo.seat, memo.obj, memo.ability);
+  // The source left or changed while X was being chosen (a fix): nothing is paid, nothing is added.
+  if (!checked.ok || !checked.info.x) return;
+  const { obj, d, info } = checked;
+  const max = xMax(obj, info);
+  const made = info.x?.made ?? null;
+  const picked = [...(memo.picked ?? [])];
+  let x = memo.x;
+  const left = (): number => (x ?? 0) - picked.reduce((a, b) => a + b, 0);
+  // Fewer counters than when X was chosen (a fix): X is what can still be paid, and what was allotted of the
+  // larger X is asked again (CR 107.3a, 118.3), so that no more mana is added than counters are removed.
+  const less = x !== null && x > max;
+  if (less) { x = max; picked.length = 0; }
+  if (answer !== undefined) {
+    const n = answer.k === 'chooseNumber' ? Math.floor(answer.n) : answer.k === 'modes' ? answer.modes[0] ?? 0 : 0;
+    if (x === null) x = Math.max(0, Math.min(max, n));
+    // (An amount answered of the larger X is not kept: the question comes again.)
+    else if (made?.combination) { if (!less) picked.push(Math.max(0, Math.min(left(), n))); }
+    // "X mana of any one color": the choice named is all of it.
+    else if (made) { for (let i = 0; i < made.choices.length; i++) picked[i] = i === Math.max(0, Math.min(made.choices.length - 1, n)) ? x : 0; }
+  }
+  const stage = t.stage % 2 === 1 ? t.stage + 1 : t.stage;
+  const again = (): Task => ({ ...t, stage: stage + 1, memo: { ...memo, x, picked } });
+  if (x === null) {
+    ask(state, makePrompt(state, {
+      seat: memo.seat, for: obj.id, title: 'choosing a value for X',
+      body: { k: 'chooseNumber', min: 0, max, text: d.name + ': how much is X? ' + (d.abilities[memo.ability]?.ir.span.text ?? '') },
+      default: { k: 'chooseNumber', n: max },
+    }), again());
+    return;
+  }
+  x = Math.min(x, max);
+  let produce: ManaType[] = [];
+  if (made && made.choices.length > 0 && x > 0) {
+    const options = made.choices;
+    if (options.length === 1) picked[0] = x;
+    else if (made.combination) {
+      while (picked.length < options.length - 1 && left() === 0) picked.push(0);
+      if (picked.length < options.length - 1) {
+        const i = picked.length;
+        const so = picked.flatMap((k, j) => (k > 0 ? [k + ' ' + sym(options[j] as ManaType[])] : []));
+        ask(state, makePrompt(state, {
+          seat: memo.seat, for: obj.id, title: 'choosing which mana to add',
+          body: {
+            k: 'chooseNumber', min: 0, max: left(),
+            text: 'Adding ' + x + ' mana in any combination' + (so.length > 0 ? ' (so far ' + so.join(', ') + ')' : '') + ': how many of the ' + left() + ' left are ' + sym(options[i] as ManaType[]) + '? Next: ' + options.slice(i + 1).map(sym).join(', ') + '.',
+          },
+          default: { k: 'chooseNumber', n: left() },
+        }), again());
+        return;
+      }
+      if (picked.length < options.length) picked.push(left());
+    } else if (picked.length === 0) {
+      ask(state, makePrompt(state, {
+        seat: memo.seat, for: obj.id, title: 'choosing which mana to add',
+        body: { k: 'modes', min: 1, max: 1, texts: options.map((o) => 'Add ' + Array.from({ length: x ?? 0 }, () => sym(o)).join('')) },
+        default: { k: 'modes', modes: [0] },
+      }), again());
+      return;
+    }
+    produce = options.flatMap((o, j) => Array.from({ length: picked[j] ?? 0 }, () => o).flat());
+  } else if (!made) {
+    // The amount does not depend on X ("Remove X counters: Add {C}"): the one thing it adds.
+    produce = [...(info.options[0] ?? [])];
+  }
+  const snow = d.supertypes.includes('snow');
+  const units: ManaUnit[] = produce.map((type) => ({ type, snow, source: d.id, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}) }));
+  carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, x);
 }
 
 /** Whether seat has a 'pay' prompt open (CR 605.3a). */
@@ -301,6 +466,13 @@ function payingNow(state: GameState, seat: Seat): boolean {
 
 export function activateManaAbility(state: GameState, lib: CardLibrary, seat: Seat, obj: ObjId, ability: number, choice: number | null): Outcome {
   if (state.turn.priority !== seat && !payingNow(state, seat)) return refuse('You can activate a mana ability when you have priority or are paying a cost.');
+  const checked = checkActivation(state, lib, seat, obj, ability);
+  if (checked.ok && checked.info.x) {
+    // CR 107.3a: X is announced as the ability is activated. The question needs the game to itself.
+    if (payingNow(state, seat)) return refuse(checked.d.name + ' asks for X. Cancel, activate it first, then pay with the mana.');
+    pushTask(state, { k: 'custom', module: 'mana', name: X_TASK, stage: 0, memo: { seat, obj, ability, x: null, picked: [] } });
+    return { ok: true };
+  }
   return activateNow(state, lib, seat, obj, ability, choice);
 }
 
@@ -325,6 +497,8 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       const checked = checkActivation(state, lib, seat, d.id, index);
       if (!checked.ok) return;
       const { info } = checked;
+      // An ability that asks for X is not something a payment can tap by itself (xManaSources).
+      if (info.x) return;
       const produces = info.options.filter((o) => o.length > 0);
       if (produces.length === 0) return;
       found.push({
@@ -334,6 +508,20 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
         snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'),
         restriction: info.restriction, tap: info.tap || info.untap, life: info.life,
       });
+    });
+  }
+  return found;
+}
+
+/** The mana abilities with X in their cost that seat could activate now (CR 107.3, 605): offered with priority only. */
+export function xManaSources(state: GameState, lib: CardLibrary, seat: Seat): { source: ObjId; ability: number; text: string }[] {
+  const found: { source: ObjId; ability: number; text: string }[] = [];
+  for (const d of allChars(state, lib, 'battlefield')) {
+    if (d.controller !== seat) continue;
+    d.abilities.forEach((a, index) => {
+      if (a.ir.kind !== 'activated' || !a.ir.mana) return;
+      const checked = checkActivation(state, lib, seat, d.id, index);
+      if (checked.ok && checked.info.x) found.push({ source: d.id, ability: index, text: a.ir.span.text });
     });
   }
   return found;

@@ -54,6 +54,9 @@ function fits(state: GameState, f: ObjectFilter, d: Derived, controller: Seat, s
   return matchBody(state, rest, d, controller, source);
 }
 
+/** Nothing a rule in force could come from: no permanent, and no commander or emblem in the command zone (CR 113.6, 114.4). */
+const nowhere = (state: GameState): boolean => state.zones.battlefield.length === 0 && state.zones.command.length === 0;
+
 /** The top card of a seat's library, or null (CR 401.1). */
 function topCard(state: GameState, seat: Seat): ObjId | null {
   const list = zoneList(state, 'library', seat);
@@ -66,7 +69,7 @@ function topCard(state: GameState, seat: Seat): ObjId | null {
  * controller of the permanent that says so, and for nobody else.
  */
 export function seenTopCards(state: GameState, lib: CardLibrary, seat: Seat | null): ObjId[] {
-  if (seat === null || seat < 0 || seat >= state.seats || state.zones.battlefield.length === 0) return [];
+  if (seat === null || seat < 0 || seat >= state.seats || nowhere(state)) return [];
   const out: ObjId[] = [];
   for (const m of ruleBoard(state, lib).mods) {
     if (m.rule.k !== 'lookAtTop' || m.src.controller !== seat || m.rule.who !== 'you') continue;
@@ -236,14 +239,14 @@ export function mayPlayLandFrom(state: GameState, lib: CardLibrary, seat: Seat, 
 
 /** CR 601.3b: a static ability lets seat cast this spell as though it had flash. */
 export function flashPermitted(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): boolean {
-  if (state.zones.battlefield.length === 0) return false;
+  if (nowhere(state)) return false;
   return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'flashFor' && playerMatches(m.rule.who, m.src.controller, seat) && fits(state, m.rule.spells, d, seat, m.src.id));
 }
 
 /** The cards outside the hand and the command zone that seat might cast or play now (casting.playableActions asks each exactly). */
 export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat): GameObject[] {
   const out: GameObject[] = [];
-  const mods = state.zones.battlefield.length === 0 ? [] : ruleBoard(state, lib).mods.filter((m): m is typeof m & { rule: CastFrom } => m.rule.k === 'castFrom' && playerMatches(m.rule.who, m.src.controller, seat));
+  const mods = nowhere(state) ? [] : ruleBoard(state, lib).mods.filter((m): m is typeof m & { rule: CastFrom } => m.rule.k === 'castFrom' && playerMatches(m.rule.who, m.src.controller, seat));
   const yard = mods.some((m) => m.rule.zone === 'graveyard');
   for (const o of objectsIn(state, 'graveyard', seat)) {
     if (yard || grants(state, seat, o.id).length > 0 || grantedYardKeywords(state, o).length > 0) { out.push(o); continue; }

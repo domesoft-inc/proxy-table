@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTypos, normalizeLine, plainCharacters, selfNames, stripLabel, takeReminders } from './normalize.js';
+import { applyTypos, normalizeLine, plainCharacters, replaceSelf, selfNames, stripLabel, takeReminders } from './normalize.js';
 import { splitAbilities, splitKeywordList } from './split.js';
 import { normalizeText } from './normalize.js';
 import { TYPOS } from './typos.js';
@@ -23,6 +23,21 @@ describe('normalizeLine: self-references become ~ (CR 201.5)', () => {
     expect(norm(text, name)).toBe(expected);
   });
 
+  it('a word of the name that is also a kind of thing stays that kind after a word that counts or picks', () => {
+    expect(norm('Create a 1/1 red Whelp creature token for each Whelp you control.', 'Whelp Tender')).toBe('Create a 1/1 red Whelp creature token for each Whelp you control.');
+    expect(norm('Whenever Whelp attacks, each Whelp gets +1/+0 until end of turn.', 'Whelp Tender')).toBe('Whenever ~ attacks, each Whelp gets +1/+0 until end of turn.');
+    expect(norm('Sacrifice Whelp: Draw a card.', 'Whelp Tender')).toBe('Sacrifice ~: Draw a card.');
+  });
+
+  it('the word before a short name is found without reading the whole text again each time', () => {
+    // As long as a card's text may be; before, each of the 300 names cost a pass over the 2000 letters, many times over.
+    const text = 'x'.repeat(2000) + ':Whelp'.repeat(300);
+    const began = Date.now();
+    const out = replaceSelf(text, selfNames('Whelp Tender'));
+    expect(Date.now() - began).toBeLessThan(250);
+    expect(out).toBe('x'.repeat(2000) + ':~'.repeat(300));
+  });
+
   it('lists exact names, short forms and the name words', () => {
     const n = selfNames('Brindle Fox, Hedge Warden');
     expect(n.exact).toContain('Brindle Fox');
@@ -39,7 +54,8 @@ describe('normalizeLine: wording, typos and punctuation', () => {
     ['{T} Add {G}.', '{T}: Add {G}.'],
     ['{T}Add {W}', '{T}: Add {W}'],
     ['{T}: Add {R} to your mana pool.', '{T}: Add {R}.'],
-    ['When ~ enters draw a card.', 'When ~ enters, draw a card.'],
+    // (A trigger's missing comma is not put in: compile.ts reads on from the event, and keeps the line only when every word reads.)
+    ['When ~ enters draw a card.', 'When ~ enters draw a card.'],
     ['Destroy target creature with converted mana cost 2 or less.', 'Destroy target creature with mana value 2 or less.'],
     ['It gets +1/+1 until the end of turn.', 'It gets +1/+1 until end of turn.'],
     ['Target creature gets +2 +2 until end of turn.', 'Target creature gets +2/+2 until end of turn.'],

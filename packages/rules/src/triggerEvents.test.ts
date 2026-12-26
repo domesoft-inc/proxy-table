@@ -291,9 +291,9 @@ describe('"enters from exile" (CR 603.6a)', () => {
     expect([t.life(0), t.life(1)]).toStrictEqual([42, 38]);
   });
 
-  it('"enters from your hand" is left to the players: a creature cast enters from the stack', () => {
+  it('"enters from your hand" is not read, so the ability never triggers by itself: a creature cast enters from the stack', () => {
     const elder = written('Test Elder', 'Creature — Monk', '{2}{G}', 'Whenever a Bear creature enters the battlefield from your hand, draw a card.', { pt: '2/2' });
-    expect(elder.extra.map((a) => a.conf)).toStrictEqual(['partial']);
+    expect(elder.extra.map((a) => a.kind)).toStrictEqual(['unread']);
   });
 });
 
@@ -404,13 +404,13 @@ describe('several events of one ability (CR 603.2c)', () => {
     expect(triggersOf(fight(idle, [['Their Bear', 0]]))).toBe(0);
   });
 
-  it('a list is not read when the effect speaks of "it": the first event stands alone, the rest is for the players', () => {
+  it('a list is not read when the effect speaks of "it": the event was not read whole, so the ability never triggers by itself', () => {
     const vague = written('Test Vague', 'Creature — Sphinx', '{3}{U}', 'Whenever you cast a spell or a creature you control attacks, put a +1/+1 counter on it.', { pt: '2/2' });
-    expect(vague.extra.map((a) => a.conf)).toStrictEqual(['partial']);
-    expect(vague.extra[0]).toMatchObject({ when: { ev: 'cast' } });
-    expect((vague.extra[0] as { when: { or?: unknown } }).when.or).toBeUndefined();
+    expect(vague.extra.map((a) => a.kind)).toStrictEqual(['unread']);
+    
+    
     const late = written('Test Late', 'Creature — Sphinx', '{3}{U}', 'Whenever you cast a spell or a creature you control attacks during your turn, draw a card.', { pt: '2/2' });
-    expect(late.extra.map((a) => a.conf)).toStrictEqual(['partial']);
+    expect(late.extra.map((a) => a.kind)).toStrictEqual(['unread']);
   });
 });
 

@@ -26,6 +26,7 @@ import type { Prompt } from './prompts.js';
 import type { CopiableValues, GameObject, GameState, Modification, ObjId, Seat, StackData, Target, TokenDef } from './state.js';
 import { cardOf, findObject, makeMoveRequest } from './state.js';
 import * as zones from './zones.js';
+import { apartProblem, firstTargets } from './targetChoice.js';
 
 /** The most copies one instruction makes (docs section 7: nothing the engine does is unbounded). */
 export const MAX_COPIES = 100;
@@ -69,8 +70,8 @@ const same = (a: Target, b: Target): boolean => ('obj' in a ? 'obj' in b && a.ob
  * What "you may choose new targets for the copy" can offer (CR 707.10c): for each target
  * requirement, as many targets as the copy has for it now (the number of targets is not a thing
  * the rule lets change), chosen among what is legal for the copy's controller. null when the copy
- * has no targets, or when a requirement has fewer legal targets than it needs: then every target
- * stays as it is. stale: one or more of its present targets is no longer legal; such a target may
+ * has no targets, when a requirement has fewer legal targets than it needs, or when "another
+ * target" leaves no way to choose them all (CR 115.3): then every target stays as it is. stale: one or more of its present targets is no longer legal; such a target may
  * stay, so the player is asked whether to choose at all before being asked to choose legal ones.
  */
 export function newTargetsOffer(state: GameState, lib: CardLibrary, copy: GameObject): { reqs: TargetReq[]; legal: Target[][]; now: Target[][]; stale: boolean } | null {
@@ -81,6 +82,8 @@ export function newTargetsOffer(state: GameState, lib: CardLibrary, copy: GameOb
   const reqs = announced.map((req, i) => ({ ...req, min: (now[i] as Target[]).length, max: (now[i] as Target[]).length }));
   const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, copy, req)));
   if (reqs.some((req, i) => (legal[i] as Target[]).length < req.min)) return null;
+  // Asked only when there is an answer: a question about targets cannot be taken back here.
+  if (firstTargets(reqs, legal) === null) return null;
   const stale = now.some((list, i) => list.some((t) => !isLegalTarget(state, lib, copy, reqs[i] ?? null, t)));
   return { reqs, legal, now, stale };
 }
@@ -97,7 +100,7 @@ export function newTargetsPrompt(state: GameState, lib: CardLibrary, copy: GameO
   return makePrompt(state, {
     seat: copy.controller, for: copy.id, title: 'choosing new targets for a copy',
     body: { k: 'targets', reqs: offer.reqs, legal: offer.legal },
-    default: { k: 'targets', chosen: keep },
+    default: { k: 'targets', chosen: apartProblem(offer.reqs, keep) === null ? keep : firstTargets(offer.reqs, offer.legal) ?? keep },
   });
 }
 

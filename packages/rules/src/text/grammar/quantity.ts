@@ -1,5 +1,6 @@
 // Quantities: "two", "X", "a", "that many", "for each creature you control", "equal to ~'s power"
 // (CR 107.1, 107.3, 608.2h).
+import { thatRef, thatRefs } from './referents.js';
 import type { Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, map, number, opt, seq, tok, word } from './kit.js';
@@ -24,7 +25,7 @@ export const count: P<Quantity> = alt<P<Quantity>[]>(map(word('a', 'an'), () => 
 const statOwner: P<Ref> = alt<P<Ref>[]>(
   map(lit("~ 's"), () => ({ t: 'self' as const })),
   map(word('its'), () => ({ t: 'it' as const })),
-  map(lit("that (creature's|spell's|card's|permanent's|land's|artifact's|token's)"), () => ({ t: 'it' as const })),
+  thatRefs('creature', 'spell', 'card', 'permanent', 'land', 'artifact', 'token'),
   map(lit("enchanted creature's"), () => ({ t: 'enchanted' as const })),
   map(lit("equipped creature's"), () => ({ t: 'equipped' as const })),
   // What was sacrificed, as it last was (CR 608.2h); compile.ts settles whether that was a cost or the instruction before.
@@ -43,7 +44,8 @@ const stat: P<'power' | 'toughness' | 'manaValue'> = alt(
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters', 'a', 'an', 'cards', 'card'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 const counterHolder: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
-  map(alt(word('it'), lit('that (creature|permanent)')), () => ({ t: 'it' as const })),
+  map(word('it'), () => ({ t: 'it' as const })),
+  thatRef('creature', 'permanent'),
 );
 
 /** A number worked out from the game: "the number of Soldiers you control", "its power", "your life total". */

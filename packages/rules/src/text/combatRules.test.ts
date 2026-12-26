@@ -174,8 +174,8 @@ describe('"This damage can\'t be prevented" (CR 615.12)', () => {
 
   it('is not read when it is unclear which damage is meant, or when no damage came before', () => {
     const a = one("~ deals 2 damage to each creature and each opponent. This damage can't be prevented.", true);
-    expect(a.conf).toBe('partial');
+    expect(a.conf).toBe('none');
     expect(steps(a).filter((s) => s.op === 'damage' && s.unpreventable)).toStrictEqual([]);
-    expect(one("Draw a card. This damage can't be prevented.", true).conf).toBe('partial');
+    expect(one("Draw a card. This damage can't be prevented.", true).conf).toBe('none');
   });
 });

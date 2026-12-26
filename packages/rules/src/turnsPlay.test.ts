@@ -294,7 +294,7 @@ describe('"After this phase, there is an additional combat phase" (CR 500.8, 505
 
   it('an extra turn or phase in a sentence of its own after "If you do" is left to the players', () => {
     const vague = written('Test Sprinter', 'Creature \u{2014} Monk', '{1}{R}', 'Whenever Test Sprinter attacks, you may pay {2}{R}. If you do, untap all attacking creatures. After this phase, there is an additional combat phase.', { pt: '2/2' });
-    expect(vague.extra[0]?.conf).toBe('partial');
+    expect(vague.extra[0]?.conf).toBe('none');
     expect(JSON.stringify(vague.extra[0])).not.toContain('extraPhase');
     expect(JSON.stringify(vague.extra[0])).toContain('After this phase, there is an additional combat phase');
   });

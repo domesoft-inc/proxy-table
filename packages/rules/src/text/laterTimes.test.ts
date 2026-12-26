@@ -41,10 +41,10 @@ describe('activation restrictions (CR 602.5b)', () => {
     '{1}: Draw a card. Activate only during combat or whenever you like.',
   ])('a restriction with words that are not read stays with the players whole: %s', (text) => {
     const a = one(text);
-    expect(a.conf).toBe('partial');
+    expect(a.conf).toBe('none');
     expect(a).not.toHaveProperty('during');
     expect(a).not.toHaveProperty('perTurn');
-    expect(a).toMatchObject({ timing: 'instant', effect: { steps: [{ op: 'draw' }, { op: 'manual' }] } });
+    expect(a).toMatchObject({ timing: 'instant', effect: { steps: [{ op: 'manual', text }] } });
   });
 
   it('who may activate: any player, and an opponent only', () => {
@@ -52,7 +52,7 @@ describe('activation restrictions (CR 602.5b)', () => {
     // The controller may by the rules (CR 602.2), so "any opponent may" makes it every player.
     expect(one("{2}: ~'s controller loses one life, any opponent may activate this ability.")).toMatchObject({ who: 'anyPlayer', conf: 'understood', effect: { steps: [{ op: 'loseLife' }] } });
     expect(one('{2}: You lose 1 life. Only your opponents may activate this ability.')).toMatchObject({ who: 'anyOpponent', conf: 'understood' });
-    expect(one('{2}: You lose 1 life. Any player may activate this ability on a Tuesday.')).toMatchObject({ conf: 'partial' });
+    expect(one('{2}: You lose 1 life. Any player may activate this ability on a Tuesday.')).toMatchObject({ conf: 'none' });
     expect(one('{2}: You lose 1 life. Any player may activate this ability on a Tuesday.')).not.toHaveProperty('who');
   });
 });
@@ -87,8 +87,8 @@ describe('abilities that return their own card from the graveyard (CR 113.6)', (
   });
 
   it('what follows the words that are read is not dropped', () => {
-    expect(one("{1}{B}: Return ~ from your graveyard to the battlefield under an opponent's control.")).toMatchObject({ conf: 'partial' });
-    expect(one('{1}{B}: Return ~ from your graveyard to the top of your library.')).toMatchObject({ conf: 'partial' });
+    expect(one("{1}{B}: Return ~ from your graveyard to the battlefield under an opponent's control.")).toMatchObject({ conf: 'none' });
+    expect(one('{1}{B}: Return ~ from your graveyard to the top of your library.')).toMatchObject({ conf: 'none' });
   });
 });
 
@@ -109,9 +109,9 @@ describe('later times (CR 603.7, 611.2)', () => {
   });
 
   it('"their" with nobody it could plainly be is not guessed', () => {
-    expect(one('Exile all creatures. Its controller may return it to the battlefield under their control at the beginning of their next end step.', true).conf).toBe('partial');
-    expect(one('Draw a card. Its controller may return it to the battlefield under their control at the beginning of their next end step.', true).conf).toBe('partial');
-    expect(one('Exile target creature. Return it to the battlefield under their control at the beginning of their next end step, then dance.', true).conf).toBe('partial');
+    expect(one('Exile all creatures. Its controller may return it to the battlefield under their control at the beginning of their next end step.', true).conf).toBe('none');
+    expect(one('Draw a card. Its controller may return it to the battlefield under their control at the beginning of their next end step.', true).conf).toBe('none');
+    expect(one('Exile target creature. Return it to the battlefield under their control at the beginning of their next end step, then dance.', true).conf).toBe('none');
   });
 
   it('a moment of another player\'s turn, and a trigger that lasts the turn', () => {

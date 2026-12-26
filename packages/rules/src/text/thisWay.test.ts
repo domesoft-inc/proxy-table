@@ -434,8 +434,8 @@ describe('"If ..., Y instead" (CR 608.2c)', () => {
   it('what Y replaces is not plain: the sentence stays by hand, and Y is never done on top of X', () => {
     // Is the discard replaced too? The card does not say.
     const text = 'Draw a card, then discard a card. If you control a Forest, draw two cards instead.';
-    expect(conf(text)).toStrictEqual(['partial']);
-    expect(steps(text)).toMatchObject([{ op: 'draw' }, { op: 'discard' }, { op: 'if', then: { steps: [{ op: 'manual', text: 'draw two cards instead' }] } }]);
+    expect(conf(text)).toStrictEqual(['none']);
+    expect(steps(text)).toStrictEqual([{ op: 'manual', text }]);
     // "Its controller" before the creature is destroyed: not worked out.
     expect(conf('Destroy target creature. If its controller has 10 or less life, exile it instead.')).not.toStrictEqual(['understood']);
   });
@@ -444,23 +444,23 @@ describe('"If ..., Y instead" (CR 608.2c)', () => {
 describe('"this way" with nothing plain to speak of stays by hand', () => {
   it('two instructions could be meant', () => {
     const text = 'Destroy target artifact. Destroy target enchantment. If a permanent was destroyed this way, draw a card.';
-    expect(conf(text)).toStrictEqual(['partial']);
-    expect(steps(text)[2]).toMatchObject({ op: 'if', cond: { c: 'manual' } });
+    expect(conf(text)).toStrictEqual(['none']);
+    expect(steps(text)).toStrictEqual([{ op: 'manual', text }]);
   });
   it('each "this way" after its own instruction is read', () => {
     expect(conf('Destroy target artifact. If it was destroyed this way, draw a card. Destroy target enchantment. If it was destroyed this way, you gain 2 life.')).toStrictEqual(['understood']);
   });
   it('no instruction did such a thing', () => {
-    expect(conf('Draw a card. If a creature was destroyed this way, draw a card.')).toStrictEqual(['partial']);
-    expect(conf('Target creature gets +1/+1 until end of turn. Draw a card for each card discarded this way.')).toStrictEqual(['partial']);
+    expect(conf('Draw a card. If a creature was destroyed this way, draw a card.')).toStrictEqual(['none']);
+    expect(conf('Target creature gets +1/+1 until end of turn. Draw a card for each card discarded this way.')).toStrictEqual(['none']);
   });
   it('"that creature" after an instruction about several', () => {
-    expect(conf('Destroy all creatures. If that creature is destroyed this way, draw a card.')).toStrictEqual(['partial']);
+    expect(conf('Destroy all creatures. If that creature is destroyed this way, draw a card.')).toStrictEqual(['none']);
   });
   it('damage to several: which of them died by it is not followed', () => {
-    expect(conf('Test Storm deals 2 damage to each creature. If a creature dies this way, draw a card.')).toStrictEqual(['partial']);
+    expect(conf('Test Storm deals 2 damage to each creature. If a creature dies this way, draw a card.')).toStrictEqual(['none']);
   });
   it('"if you gained 4 or more life" outside an ability about gaining life', () => {
-    expect(conf('Draw a card. If you gained 4 or more life, draw a card.')).toStrictEqual(['partial']);
+    expect(conf('Draw a card. If you gained 4 or more life, draw a card.')).toStrictEqual(['none']);
   });
 });

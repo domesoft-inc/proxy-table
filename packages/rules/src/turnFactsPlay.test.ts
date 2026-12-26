@@ -225,7 +225,7 @@ describe('"if this is the second time this ability has resolved this turn" (CR 6
 
   it('without "this turn" the words are not read: over which time is not said', () => {
     const vague = written('Test Usher', 'Enchantment', '{2}{G}', 'Whenever another creature you control enters, put a +1/+1 counter on target creature you control. If this is the second time this ability resolves, put a +1/+1 counter on each creature you control and draw a card instead.');
-    expect(readings(vague)).toStrictEqual(['partial']);
+    expect(readings(vague)).toStrictEqual(['none']);
   });
 });
 

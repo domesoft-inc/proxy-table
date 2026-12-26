@@ -53,15 +53,18 @@ function eventText(w: TriggerIR, h: Words): string | null {
       return 'Whenever ' + card(w.oneOrMore === true) + (w.oneOrMore ? ' are' : ' is') + ' exiled' + fromText(w);
     case 'leavesGraveyard': return 'Whenever ' + card(w.oneOrMore === true) + (w.oneOrMore ? ' leave ' : ' leaves ') + (w.whose === 'your' ? 'your graveyard' : w.whose === 'opponent' ? "an opponent's graveyard" : 'a graveyard');
     case 'putIntoGraveyard':
+      // From the battlefield it is a permanent, tokens too (CR 700.4).
+      if (w.from?.[0] === 'battlefield') return (f?.nameIsSelf ? 'When ' : 'Whenever ') + thing + ' is put into ' + (w.whose === 'your' ? 'your graveyard' : w.whose === 'opponent' ? "an opponent's graveyard" : 'a graveyard') + ' from the battlefield';
       return 'Whenever ' + card(w.oneOrMore === true) + (w.oneOrMore ? ' are' : ' is') + ' put into ' + (w.whose === 'your' ? 'your graveyard' : w.whose === 'opponent' ? "an opponent's graveyard" : 'a graveyard') + (w.from ? fromText(w) : ' from anywhere');
     case 'losesLife': return 'Whenever ' + who + ' lose' + s + ' life';
     case 'activates': return 'Whenever ' + who + ' activate' + s + ' an ability' + (f ? ' of ' + thing : '');
     case 'playsLand': return 'Whenever ' + who + ' play' + s + ' a land' + fromText(w);
     case 'attacks': {
       if (w.alongside) return 'Whenever ~ and at least ' + w.alongside[1] + ' other creatures attack';
-      if (!w.attackers && !w.defender) return null;
+      // (An attack told of the attacking creature, "a creature attacks you": explain.ts has the words.)
+      if (!w.attackers && (!w.defender || w.whose === undefined)) return null;
       const { controller: _c, ...kind } = f ?? {};
-      const whom = w.defender === 'you' ? ' you' : w.defender === 'notYou' ? ' a player other than you' : '';
+      const whom = w.defender === 'you' ? ' you' : w.defender === 'notYou' ? ' a player other than you' : w.defender === 'player' ? ' a player' : w.defender === 'youOrYours' ? ' you or a planeswalker you control' : w.defender ? ' one of your opponents or a planeswalker an opponent controls' : '';
       return 'Whenever ' + who + ' attack' + s + whom + (w.attackers ? ' with ' + count(w.attackers) + ' ' + h.filterText(kind, true) : '');
     }
     case 'blocks': {

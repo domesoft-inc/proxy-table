@@ -208,7 +208,7 @@ describe('X, modes and targets (CR 601.2b-c, 107.3, 115)', () => {
   it('asks for X, then for targets among the legal candidates only', () => {
     const t = funded({ hands: [[blast], []], battlefield: [[bear, basic('Forest')], [creature('Their Bear', '{G}', 2, 2), relic]] });
     t.d.act(0, { t: 'cast', obj: t.sc.id('X Blast'), face: 'front' });
-    expect(prompt0(t)).toMatchObject({ seat: 0, title: 'choosing a value for X', body: { k: 'x', max: null }, default: { k: 'x', x: 0 } });
+    expect(prompt0(t)).toMatchObject({ seat: 0, title: 'choosing a value for X', body: { k: 'x', max: 10 }, default: { k: 'x', x: 0 } });
     expectLegalDefault(t);
     answer(t, 0, { k: 'x', x: 3 });
 
@@ -266,7 +266,7 @@ describe('X, modes and targets (CR 601.2b-c, 107.3, 115)', () => {
     t.d.act(0, { t: 'cast', obj: t.sc.id('X Blast'), face: 'front' });
     const before = snapshot(t.sc.state);
     const v = t.sc.state.v;
-    expect(refuseAnswer(t, 0, { k: 'x', x: 1 })).toBe('With that choice there is no legal target, so it cannot be cast.');
+    expect(refuseAnswer(t, 0, { k: 'x', x: 0 })).toBe('With that choice there is no legal target, so it cannot be cast.');
     expect(snapshot(t.sc.state)).toBe(before);
     expect(t.sc.state.v).toBe(v);
     // The way out is to cancel.

@@ -22,7 +22,16 @@ function bare(f: ObjectFilter): ObjectFilter | null {
 }
 const same = (a: ObjectFilter, b: ObjectFilter): boolean => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
+/** "a creature source of the chosen type" is told like "a creature spell of the chosen type": the same words with another noun. */
+const sourceAsSpell = <T>(p: P<T>): P<T> => (t, i, c) => p(t.map((tk) => (tk.k === 'word' && (tk.w === 'source' || tk.w === 'sources') ? { ...tk, w: tk.w === 'source' ? 'spell' : 'spells', raw: tk.w === 'source' ? 'spell' : 'spells' } : tk)), i, c);
+
 export const moreRestrictions: P<SpendRestrictionIR>[] = [
+  // "... to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type".
+  sourceAsSpell(map(seq(HEAD, word('cast'), word('a', 'an'), filterPhrase, opt(word('spell')), word('or'), lit('activate an ability of'), word('a', 'an'), filterPhrase, opt(word('spell'))), ([, , , spells, , , , , sources]): SpendRestrictionIR | null => {
+    const a = bare(spells.f);
+    const b = bare(sources.f);
+    return a && b && !spells.plural && !sources.plural && Object.keys(a).length > 0 && same(a, b) ? { k: 'spellsOrAbilities', filter: a } : null;
+  })),
   // "... to cast artifact spells or activate abilities of artifacts": one description for both.
   map(seq(HEAD, word('cast'), filterPhrase, word('or'), ACTIVATE, word('of'), filterPhrase), ([, , spells, , , , sources]): SpendRestrictionIR | null => {
     const a = bare(spells.f);

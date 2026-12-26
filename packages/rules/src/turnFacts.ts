@@ -109,18 +109,27 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
 /**
  * For "the nth time each turn" (TriggerIR.nth): the event took that player's count for the turn
  * from above the first number up to the second, or null for an event that is not counted so. Read
- * after the event was noted.
+ * after the event was noted. later: the events after this one that the log has counted too (a
+ * resolving effect that asked about the turn counted all it had done, syncTurnLog): they are taken
+ * off again, so that each event keeps its own place in the count.
  */
-export function nthRange(state: GameState, e: GameEvent): [number, number] | null {
+export function nthRange(state: GameState, e: GameEvent, later: readonly GameEvent[] = []): [number, number] | null {
   const b = e.e;
   const log = readTurnLog(state);
+  const after = (each: (x: GameEvent['e']) => number): number => later.reduce((sum, x) => sum + each(x.e), 0);
   if (b.k === 'draw' && b.n > 0) {
-    const now = log?.cardsDrawn?.[b.seat] ?? b.n;
+    const now = (log?.cardsDrawn?.[b.seat] ?? b.n) - after((x) => (x.k === 'draw' && x.seat === b.seat && x.n > 0 ? x.n : 0));
     return [now - b.n, now];
   }
   if (b.k === 'life' && b.delta < 0 && b.cause !== 'fix') {
-    const now = log?.lifeLossTimes?.[b.seat] ?? 1;
+    const now = (log?.lifeLossTimes?.[b.seat] ?? 1) - after((x) => (x.k === 'life' && x.seat === b.seat && x.delta < 0 && x.cause !== 'fix' ? 1 : 0));
     return [now - 1, now];
+  }
+  if (b.k === 'life' && b.delta > 0 && b.cause !== 'fix') {
+    // The log keeps how much life was gained, not how often (CR 119.3): only the first time can be
+    // told, by none having been gained before. A later time is in no range a reader may ask for.
+    const before = (log?.lifeGained[b.seat] ?? b.delta) - b.delta - after((x) => (x.k === 'life' && x.seat === b.seat && x.delta > 0 && x.cause !== 'fix' ? x.delta : 0));
+    return before <= 0 ? [0, 1] : [1, 1];
   }
   return null;
 }

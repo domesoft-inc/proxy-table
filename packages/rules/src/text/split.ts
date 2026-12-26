@@ -32,6 +32,13 @@ export interface Piece {
   plainModes?: true;
   /** A line after the modes that says how many may be chosen ("If ..., you may choose both."). */
   rider?: string;
+  /** On the first of the abilities one printed line was split into: how many they are, and the line's whole text. */
+  parts?: number;
+  whole?: string;
+  /** One of several abilities written on the same printed line: it is shown by its own sentence. */
+  sentence?: true;
+  /** The printed lines under it as they were written (bullets, modes without bullets, a rider): its text has none of them. */
+  under?: string[];
 }
 
 export interface SplitOptions {
@@ -70,6 +77,25 @@ const QUOTE_LINE = /^"[^"]*"\s*(?:[—-]?\s*[A-Z~][\w .'~-]*)?$/;
 // Not "When ... this turn, ...": that sets up a delayed trigger and belongs to the effect before it (CR 603.7b).
 const NEW_TRIGGER = /(?<=[.!])\s+(?=(?:When(?!\s+you\s+do|\s+damage\s+is\s+prevented\s+this\s+way)|Whenever|At the beginning of(?!\s+that\s+turn's\s+end\s+step\b))\b(?![^.,]*\bthis turn,)|~ enters tapped\b)/;
 
+/**
+ * A trigger sentence that speaks of the sentence before it ("When you sacrifice an Aura this way",
+ * "When that mana is spent to cast ...", "When its power becomes 3 this way", "At the beginning of
+ * the next end step"): reflexive or linked (CR 603.7, 603.12), so it is no ability of its own and
+ * stays with its printed line. Only the event, up to its comma, is looked at.
+ */
+const LINKED_SENTENCE = /^(?:when|whenever|at the beginning of)\b[^,.]*?\b(?:this way|this mana|that (?:mana|creature|card|land|permanent|spell|player|token|artifact|enchantment|aura|equipment|turn|many|much)|those|it|its|you do|they do|does|the next|your next|their next)\b/i;
+
+/** The sentences of one line that are abilities of their own: a linked sentence goes on from the one before. */
+function ownSentences(parts: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const p of parts) {
+    // ("Whenever you cast a spell this way" has a reading of its own: only spells cast by the permission before it, grammar/casts.ts.)
+    if (out.length > 0 && LINKED_SENTENCE.test(p) && !/^whenever you cast [^,.]*\bthis way,/i.test(p)) out[out.length - 1] += ' ' + p;
+    else out.push(p);
+  }
+  return out;
+}
+
 /** Lines into abilities. */
 export function splitAbilities(lines: readonly NormLine[], opts: SplitOptions = {}): SplitResult {
   const pieces: Piece[] = [];
@@ -100,6 +126,7 @@ export function splitAbilities(lines: readonly NormLine[], opts: SplitOptions = 
     if (BULLET.test(text) && last) {
       last.modes.push(text.replace(BULLET, ''));
       last.raw += '\n' + l.raw;
+      (last.under ??= []).push(l.raw);
       gathering = null;
       continue;
     }
@@ -107,6 +134,7 @@ export function splitAbilities(lines: readonly NormLine[], opts: SplitOptions = 
     if (last && last.modes.length > 0 && last.rider === undefined && MODE_RIDER.test(text)) {
       last.rider = text;
       last.raw += '\n' + l.raw;
+      (last.under ??= []).push(l.raw);
       gathering = null;
       continue;
     }
@@ -118,6 +146,7 @@ export function splitAbilities(lines: readonly NormLine[], opts: SplitOptions = 
       if (last.modes.length > 0 && continues(text)) {
         last.rider = text;
         last.raw += '\n' + l.raw;
+        (last.under ??= []).push(l.raw);
         gathering = null;
         continue;
       }
@@ -126,6 +155,7 @@ export function splitAbilities(lines: readonly NormLine[], opts: SplitOptions = 
       else last.modes.push(text);
       last.plainModes = true;
       last.raw += '\n' + l.raw;
+      (last.under ??= []).push(l.raw);
       continue;
     }
     if (opts.spell && last && last.modes.length === 0 && !/^as an additional cost\b/i.test(last.text) && continues(text)) {
@@ -141,10 +171,12 @@ export function splitAbilities(lines: readonly NormLine[], opts: SplitOptions = 
       last.reminders.push(...l.reminders);
       continue;
     }
-    const parts = text.split(NEW_TRIGGER).map((p) => p.trim()).filter((p) => p !== '');
+    const parts = ownSentences(text.split(NEW_TRIGGER).map((p) => p.trim()).filter((p) => p !== ''));
     parts.forEach((p, k) => {
       const piece: Piece = { line: l.line, raw: l.raw, text: p, reminders: k === 0 ? [...l.reminders] : [], modes: [], notes: k === 0 ? [...l.notes] : [] };
       if (k === 0 && l.label !== undefined) piece.label = l.label;
+      if (k === 0 && parts.length > 1) { piece.parts = parts.length; piece.whole = text; }
+      if (parts.length > 1) piece.sentence = true;
       pieces.push(piece);
     });
     const made = pieces[pieces.length - 1];

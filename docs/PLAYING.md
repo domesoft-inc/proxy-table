@@ -348,8 +348,11 @@ Good to know:
 
 - He cannot see your hand or your library. He sees what a person in his seat would.
 - It is practice: no XP, no Pizza Rolls, and nothing in your match history.
-- If one of **his** cards needs something done by hand, he goes without it and says so. Your own cards
-  that need a hand work as they always do.
+- He never does anything by hand. When one of **his** cards has a part the game cannot do itself, that
+  part is not done, and he says so in the log each time: which card, and the words that were left
+  out. If you care, do it for him with a fix. When the game is unsure how to read one of his cards,
+  he does not use that reading: the card then counts as one to do by hand. Your own cards that need
+  a hand work as they always do.
 - He needs a Rules table. If the first screen has the button but the room says the server is older,
   whoever hosts needs to update.
 
