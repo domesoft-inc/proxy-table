@@ -20,7 +20,7 @@ import * as costs from './costs.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
 import { emit } from './events.js';
 import { randomModes } from './random.js';
-import type { AbilityIR, AbilityOf, Comparison, Confidence, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
+import type { AbilityIR, AbilityOf, Comparison, Confidence, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, isModalDfc, manaValueOf } from './library.js';
@@ -35,7 +35,7 @@ import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
   permanentsOf, playerOf, sameTarget, task,
 } from './state.js';
-import { effectText } from './text/explain.js';
+import { costText, effectText } from './text/explain.js';
 import { collect, condition } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
@@ -1029,6 +1029,31 @@ export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameOb
 }
 
 /**
+ * What a card itself adds to any way it is cast ("As an additional cost to cast this spell, ...",
+ * CR 601.2b, 118.8), for the question whether it could be paid before it is cast: the mana, and
+ * the parts that can be judged then (life, and things to choose: a sacrifice, a discard). One that
+ * may be declined is left out, and so is one the engine does not read or whose amount is not a
+ * number yet: those are settled as the spell is paid for (costs.totalCost has all of them).
+ */
+function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
+  const mana: CostSymbol[] = [];
+  const parts: CostPart[] = [];
+  for (const a of d.abilities) {
+    if (a.ir.kind !== 'static') continue;
+    for (const m of a.ir.mods) {
+      if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional) continue;
+      mana.push(...clone(m.rule.cost.mana ?? []));
+      for (const part of m.rule.cost.parts) {
+        if (part.k === 'unread' || part.k === 'removeCounters' || typeof part.n !== 'number') continue;
+        if (part.k !== 'life' && part.what.t === 'self') continue;
+        parts.push(clone(part));
+      }
+    }
+  }
+  return { mana, parts };
+}
+
+/**
  * Whether what a spell or ability would need to target is there (CR 601.2c): asked before a cast
  * or an activation is offered, with the object as it would be on the stack. Of a modal effect
  * the modes the default answer takes are looked at, so that what is offered can be carried through.
@@ -1117,10 +1142,12 @@ export function playableActions(state: GameState, lib: CardLibrary, seat: Seat):
           const payable = waysOf(state, lib, seat, card, face, info).some(({ way }) => {
             const base = wayCost(way, info.manaCost);
             // One cost, or each cost a colored-only reduction on hybrid symbols may leave (costs.changedMana): any of them will do.
-            const manas: CostSymbol[][] = costs.changedMana(state, lib, seat, asCast, tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
+            // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
+            const own = ownAdditional(asCast);
+            const manas: CostSymbol[][] = costs.changedMana(state, lib, seat, asCast, [...(base.mana ?? []), ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []);
             // Mana that may only be spent on some spells counts for the card it could pay for (CR 106.6).
             // Life and the like that a rule in force adds to every such spell count too (those that depend on its targets come with the targets).
-            const parts = [...base.parts, ...costs.changedParts(state, lib, seat, asCast)];
+            const parts = [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, asCast)];
             return manas.some((mana) => costs.canPayFor(state, lib, seat, { mana, parts }, card.id, face === card.face ? card.id : null, null));
           });
           const asSpell: GameObject = { ...card, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
@@ -1207,17 +1234,23 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const def = cardOf(state, card);
   const tax = def && card.zone === 'command' ? commanderTax(state, def.key) : 0;
   const ways = waysOf(state, lib, seat, card, 'front', info);
+  const own = ownAdditional(d);
   const costsOf = ways.flatMap(({ way }) => {
     const base = wayCost(way, info.manaCost);
-    const manas = costs.changedMana(state, lib, seat, chars(state, lib, id), tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
-    return manas.map((mana) => ({ mana, parts: [...base.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
+    const manas = costs.changedMana(state, lib, seat, chars(state, lib, id), [...(base.mana ?? []), ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []);
+    return manas.map((mana) => ({ mana, parts: [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
   });
   const [first] = costsOf;
   // A cost that is no mana (CR 118.8, 119.4: life the player does not have) is said by itself: the mana may well be there.
   const life = first ? first.parts.reduce((sum, part) => sum + (part.k === 'life' && typeof part.n === 'number' ? part.n : 0), 0) : 0;
   const short = life > playerOf(state, seat).life;
   if (short) add('Not enough life: it costs ' + life + ' life and you have ' + playerOf(state, seat).life + '.');
-  const manaOnly = (cost: (typeof costsOf)[number]): (typeof costsOf)[number] => (short ? { ...cost, parts: cost.parts.filter((part) => part.k !== 'life') } : cost);
+  // Each other part likewise (a sacrifice, a discard, CR 601.2h): the one that cannot be paid is named.
+  const unpayable = first ? first.parts.filter((part) => part.k !== 'life' && !costs.canPay(state, lib, seat, { parts: [part] }, id)) : [];
+  for (const part of unpayable) add('You cannot pay its other cost: ' + costText({ parts: [part] }) + '.');
+  // What is left is a question of mana: the parts already said are taken out of every way.
+  const said = new Set(unpayable.map((part) => JSON.stringify(part)));
+  const manaOnly = (cost: (typeof costsOf)[number]): (typeof costsOf)[number] => (short || said.size > 0 ? { ...cost, parts: cost.parts.filter((part) => !(short && part.k === 'life') && !said.has(JSON.stringify(part))) } : cost);
   if (first && !costsOf.some((cost) => costs.canPay(state, lib, seat, manaOnly(cost), id))) {
     const total = manaValueOf(first.mana);
     // The same amount of any mana at all: if that could be paid, only the colours are missing.
