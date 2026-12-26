@@ -209,6 +209,35 @@ describe('"you may have ~ become a copy of it until end of turn, except its name
     expect(t.asked.filter((p) => p.body.k === 'resolveByHand')).toHaveLength(1);
     expect(dById(t, id).types).toStrictEqual(['planeswalker']);
   });
+
+  it('a Dragon that had become a copy of something else and was then destroyed: its own card is not what it was, so the players do it by hand (CR 608.2h, 707.2)', () => {
+    const mirror = () => written('Test Mirrorwing', 'Creature — Dragon', '{2}{U}', '{1}: Test Mirrorwing becomes a copy of target creature until end of turn.', { pt: '2/2' });
+    const t = playTable({ hands: [[mirror()], [snuff()]], battlefield: [[placed(sarkhan(), { counters: { loyalty: 5 } }), ogre()], []], libraries: [deck('a'), deck('b')] });
+    const id = t.sc.id('Test Flamecaller');
+    const answer = (choose: Chooser = () => undefined): void => {
+      while (t.sc.state.pending) { const p = t.sc.state.pending.prompts[0]!; t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: choose(p, t) ?? p.default }); }
+    };
+    /** Both players pass once: what is on top of the stack resolves. */
+    const resolveTop = (): void => { t.d.pass(t.sc.state.turn.priority!); if (!t.sc.state.pending) t.d.pass(t.sc.state.turn.priority!); answer(); };
+    t.d.act(0, { t: 'cast', obj: t.sc.id('Test Mirrorwing'), face: 'front' });
+    answer();
+    resolveTop();
+    // The trigger waits on the stack; in response the Dragon becomes a copy of the Ogre.
+    const dragon = t.sc.id('Test Mirrorwing');
+    t.d.act(0, { t: 'activate', obj: dragon, ability: 0 });
+    answer(aimAt(['Test Ogre']));
+    resolveTop();
+    expect([t.sc.state.zones.stack.length, dById(t, dragon).name]).toStrictEqual([1, 'Test Ogre']);
+    t.d.pass(0);
+    t.d.act(1, { t: 'cast', obj: t.sc.id('Test Snuff'), face: 'front' });
+    answer((p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: dragon }]] } : undefined));
+    resolveTop();
+    expect(t.sc.find('Test Mirrorwing').zone).toBe('graveyard');
+    t.settle(say(true));
+    // Not a copy of the printed Mirrorwing: it was an Ogre as it left.
+    expect(t.asked.filter((p) => p.body.k === 'resolveByHand')).toHaveLength(1);
+    expect(dById(t, id).types).toStrictEqual(['planeswalker']);
+  });
 });
 
 describe('"~ becomes a copy of target creature until end of turn. It gains haste until end of turn."', () => {

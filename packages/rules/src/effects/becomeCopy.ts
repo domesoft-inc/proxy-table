@@ -15,8 +15,9 @@ import { MANUAL, addEffect, objectsOf } from './context.js';
 
 /**
  * What "it" was, when it has changed zones since: the card it is now, whose face says what it was
- * (CR 608.2h). 'lost': it was there and is nothing now (a token that left, CR 111.7), so what it was
- * is not known any more.
+ * (CR 608.2h). 'lost': it was there and is nothing now (a token that left, CR 111.7), or it was
+ * not what its card says as it left (it was a copy of something else, or showed its other face:
+ * CR 707.2, 712.8), so what it was is not known any more.
  */
 function movedCard(run: Run, step: Extract<StepIR, { op: 'becomeCopy' }>): GameObject | 'lost' | undefined {
   const b = step.of.t === 'it' ? run.st.bindings.it : undefined;
@@ -24,7 +25,16 @@ function movedCard(run: Run, step: Extract<StepIR, { op: 'becomeCopy' }>): GameO
   if (gone === undefined) return undefined;
   for (let i = run.state.events.length - 1; i >= 0; i--) {
     const e = run.state.events[i]?.e;
-    if (e && e.k === 'zone' && e.old === gone) return e.new === null ? 'lost' : findObject(run.state, e.new) ?? 'lost';
+    if (e && e.k === 'zone' && e.old === gone) {
+      const now = e.new === null ? undefined : findObject(run.state, e.new);
+      if (!now) return 'lost';
+      // The engine keeps no copiable values of an object that is gone (CR 608.2h), only how it looked:
+      // a name or mana cost that is not the card's own says its values were another's (only copying
+      // and the other face change those), and the card's own must not stand in for them.
+      const own = copiableValuesOf(run.state, run.lib, now);
+      if (own !== null && (own.name !== e.lki.name || JSON.stringify(own.manaCost) !== JSON.stringify(e.lki.manaCost))) return 'lost';
+      return now;
+    }
   }
   return undefined;
 }
