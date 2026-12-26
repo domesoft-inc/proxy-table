@@ -8,7 +8,8 @@ import { allChars } from './characteristics.js';
 import { manaOfChosen } from './chosen.js';
 import { identity } from './commander.js';
 import { countersOf } from './filterMore.js';
-import type { LandsMana } from './ir.js';
+import { matchesObjectFilter } from './layers.js';
+import type { LandsMana, Quantity } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameState, ManaType, Seat } from './state.js';
 import { COLORS, MANA_TYPES } from './state.js';
@@ -18,8 +19,24 @@ export function isLandsMana(choices: unknown): choices is LandsMana {
   return typeof choices === 'object' && choices !== null && !Array.isArray(choices) && 'lands' in choices;
 }
 
+/**
+ * How much mana an ability of d would add now, where that can be told without a resolving effect:
+ * a number, the counters on the land itself, or permanents counted on the battlefield ("for each
+ * creature you control"). null: the engine cannot tell here.
+ */
+function amountNow(state: GameState, lib: CardLibrary, d: Derived, board: readonly Derived[], q: Quantity): number | null {
+  if (typeof q === 'number') return q;
+  if ('countersOn' in q) return q.countersOn.t === 'self' ? countersOf(d.counters, q.kind) : null;
+  if ('count' in q) {
+    const f = q.count;
+    if ((f.zone ?? 'battlefield') !== 'battlefield' || f.controller === 'defendingPlayer' || f.controller === 'thatPlayer') return null;
+    return board.filter((o) => matchesObjectFilter(state, f, o, d.controller, d.id, { lib, all: board })).length;
+  }
+  return null;
+}
+
 /** What one land's mana abilities would add, given what every land is known to make so far. */
-function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly Derived[], known: Readonly<Record<string, ManaType[]>>): ManaType[] {
+function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly Derived[], known: Readonly<Record<string, ManaType[]>>, board: readonly Derived[]): ManaType[] {
   const out = new Set<ManaType>();
   for (const entry of d.abilities) {
     const ir = entry.ir;
@@ -27,9 +44,10 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
     if (ir.kind !== 'activated' || !ir.mana) continue;
     for (const step of ir.effect.steps) {
       if (step.op !== 'addMana') continue;
-      // "Add {G} for each charge counter on ~" with no counter on it would add nothing now (CR 106.7),
-      // as would an amount of none; an amount the engine cannot tell is taken to be some.
-      const n = typeof step.n === 'number' ? step.n : typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(d.counters, step.n.kind) : null;
+      // "Add {G} for each charge counter on ~" with no counter on it, or "for each creature you
+      // control" with none, would add nothing now (CR 106.7), as would an amount of none; an amount
+      // the engine cannot tell is taken to be some.
+      const n = amountNow(state, lib, d, board, step.n);
       if (n !== null && n <= 0) continue;
       const c = step.choices;
       if (c === 'anyColor') for (const m of COLORS) out.add(m);
@@ -53,14 +71,15 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
  * for of 'type'. In the order W, U, B, R, G, C; empty when there is none (CR 106.5).
  */
 export function landsCouldProduce(state: GameState, lib: CardLibrary, seat: Seat, spec: LandsMana): ManaType[] {
-  const lands = allChars(state, lib, 'battlefield').filter((d) => d.types.includes('land'));
+  const board = allChars(state, lib, 'battlefield');
+  const lands = board.filter((d) => d.types.includes('land'));
   let known: Record<string, ManaType[]> = {};
   // Each round can only add; six types and a handful of lands end it soon.
   for (let round = 0; round <= lands.length * MANA_TYPES.length; round++) {
     const next: Record<string, ManaType[]> = {};
     let changed = false;
     for (const d of lands) {
-      next[d.id] = ofLand(state, lib, d, lands, known);
+      next[d.id] = ofLand(state, lib, d, lands, known, board);
       if ((next[d.id] as ManaType[]).length !== (known[d.id] ?? []).length) changed = true;
     }
     known = next;

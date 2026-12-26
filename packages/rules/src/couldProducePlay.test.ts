@@ -72,6 +72,15 @@ describe("a colour a land an opponent controls could produce (CR 106.7)", () => 
     }
   });
 
+  it('a land that adds mana for each creature its controller has makes none with no creature (CR 106.7)', () => {
+    const herd = () => written('Herd Field', 'Land', '', '{T}: Add {G} for each creature you control.');
+    expect(herd().extra[0]).toMatchObject({ kind: 'activated', mana: true, conf: 'understood' });
+    const none = playTable({ ...noPool, battlefield: [[orchard(), written('Own Beast', 'Creature — Beast', '{2}', '', { pt: '2/2' })], [herd()]] });
+    expect(offers(none, 0, 'Borrowed Grove')).toStrictEqual(['']);
+    const some = playTable({ ...noPool, battlefield: [[orchard()], [herd(), written('Their Beast', 'Creature — Beast', '{2}', '', { pt: '2/2' })]] });
+    expect(offers(some, 0, 'Borrowed Grove')).toStrictEqual(['G']);
+  });
+
   it('in a game of three, any opponent will do', () => {
     const t = playTable({ players: 3, pools: ['', '', ''], battlefield: [[orchard()], [basic('Swamp')], [basic('Plains')]] });
     expect(offers(t, 0, 'Borrowed Grove')).toStrictEqual(['B', 'W']);
