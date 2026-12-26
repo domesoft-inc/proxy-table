@@ -135,6 +135,25 @@ describe('a colored-only reduction and hybrid symbols (CR 118.7c, 601.2b)', () =
     }
   });
 
+  it('{W} less on {W/U}{W/B}: either symbol may be the one paid with white, so one blue or one black mana pays, in either printed order (issue 75)', () => {
+    const lens = read('Test Lens', 'Enchantment', '{G}', 'Spells you cast cost {W} less to cast. This effect reduces only the amount of colored mana you pay.');
+    for (const cost of ['{W/U}{W/B}', '{W/B}{W/U}']) {
+      for (const mana of ['U', 'B', 'W'] as const) {
+        const t = playTable({ pools: [mana, ''], hands: [[written('Twin Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[lens], []], libraries: [deck(), deck()] });
+        expect(offered(t, 0, 'Twin Cat'), cost + ' with ' + mana).toBe(true);
+        expect(whyNot(t.sc.state, t.sc.lib, 0, t.sc.id('Twin Cat')), cost + ' with ' + mana).toStrictEqual([]);
+        t.cast(0, 'Twin Cat');
+        expect(t.sc.find('Twin Cat').zone, cost + ' with ' + mana).toBe('battlefield');
+        expect(t.sc.state.players[0]!.pool, cost + ' with ' + mana).toHaveLength(0);
+      }
+      // A color neither symbol takes does not pay, and nothing is free.
+      const none = playTable({ pools: ['', ''], hands: [[written('Twin Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[lens], []], libraries: [deck(), deck()] });
+      expect(offered(none, 0, 'Twin Cat'), cost).toBe(false);
+      none.sc.state.players[0]!.pool.push({ type: 'R', snow: false, source: null, restriction: null });
+      expect(offered(none, 0, 'Twin Cat'), cost + ' with R').toBe(false);
+    }
+  });
+
   it('a color that fits no symbol takes nothing off: {W}{U} less leaves {B/R} of {W/B}{B/R}', () => {
     const t = playTable({ pools: ['', ''], hands: [[written('Odd Cat', 'Creature — Cat', '{W/B}{B/R}', '', { pt: '1/1' })], []], battlefield: [[prism], []], libraries: [deck(), deck()] });
     expect(offered(t, 0, 'Odd Cat')).toBe(false);

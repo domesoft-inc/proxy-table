@@ -1116,11 +1116,12 @@ export function playableActions(state: GameState, lib: CardLibrary, seat: Seat):
           const asCast = face === card.face ? chars(state, lib, card.id) : chars({ ...state, objects: { ...state.objects, [card.id]: { ...card, face } } }, lib, card.id);
           const payable = waysOf(state, lib, seat, card, face, info).some(({ way }) => {
             const base = wayCost(way, info.manaCost);
-            const mana: CostSymbol[] = costs.changedMana(state, lib, seat, asCast, tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
+            // One cost, or each cost a colored-only reduction on hybrid symbols may leave (costs.changedMana): any of them will do.
+            const manas: CostSymbol[][] = costs.changedMana(state, lib, seat, asCast, tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
             // Mana that may only be spent on some spells counts for the card it could pay for (CR 106.6).
             // Life and the like that a rule in force adds to every such spell count too (those that depend on its targets come with the targets).
             const parts = [...base.parts, ...costs.changedParts(state, lib, seat, asCast)];
-            return costs.canPayFor(state, lib, seat, { mana, parts }, card.id, face === card.face ? card.id : null, null);
+            return manas.some((mana) => costs.canPayFor(state, lib, seat, { mana, parts }, card.id, face === card.face ? card.id : null, null));
           });
           const asSpell: GameObject = { ...card, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
           if (payable && (face === 'back' || targetsThere(state, lib, seat, asSpell))) {
@@ -1206,10 +1207,10 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const def = cardOf(state, card);
   const tax = def && card.zone === 'command' ? commanderTax(state, def.key) : 0;
   const ways = waysOf(state, lib, seat, card, 'front', info);
-  const costsOf = ways.map(({ way }) => {
+  const costsOf = ways.flatMap(({ way }) => {
     const base = wayCost(way, info.manaCost);
-    const mana = costs.changedMana(state, lib, seat, chars(state, lib, id), tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
-    return { mana, parts: [...base.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] };
+    const manas = costs.changedMana(state, lib, seat, chars(state, lib, id), tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
+    return manas.map((mana) => ({ mana, parts: [...base.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
   });
   const [first] = costsOf;
   // A cost that is no mana (CR 118.8, 119.4: life the player does not have) is said by itself: the mana may well be there.
