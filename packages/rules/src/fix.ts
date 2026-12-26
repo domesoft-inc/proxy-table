@@ -483,6 +483,10 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
   switch (op.op) {
     case 'move': {
       const from = findObject(state, op.obj)?.zone ?? null;
+      // The spell being cast is taken off the stack: its cast is over now, as for 'removeStackItem'
+      // (stack.removeFromStack), also when the move itself waits for a commander's owner
+      // (CR 903.9b). Otherwise its caster would go on paying for a spell that is then taken away.
+      if (from === 'stack' && op.to !== 'stack' && state.casting?.obj === op.obj) endCast(state, 'abandoned');
       const result = moveObject(state, lib, makeMoveRequest(op.obj, op.to, 'fix', { pos: op.pos, controller: op.controller, tapped: op.tapped }));
       if (result.k === 'moved' && result.obj !== null && result.to === 'stack') {
         // Put on the stack by hand: a spell nobody cast through the rules, resolved by hand (docs 2.6).

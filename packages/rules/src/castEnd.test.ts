@@ -3,11 +3,12 @@
 // stack, no queued sub-step, no question, and the game goes on (CR 601.2, 608.2g, 734.1).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { defaultAnswer } from './engine.js';
+import { clone } from './clone.js';
+import { defaultAnswer, waitingOn } from './engine.js';
 import type { Prompt } from './prompts.js';
-import { invariants, type Seat } from './state.js';
+import { halfCast, invariants, makeMoveRequest, task, type Seat, type ZoneName } from './state.js';
 import { playTable, written, type PlayTable } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { basic, commander, type CardSpec } from './testing/scenario.js';
 
 const forest = (name: string): CardSpec => basic('Forest', name);
 const vanilla = (name: string): CardSpec => written(name, 'Creature — Beast', '{1}{G}', '', { pt: '2/2' });
@@ -138,6 +139,64 @@ describe('the spell or ability being cast is taken away', () => {
     t.d.act(1, { t: 'fix', op: { op: 'move', obj: t.sc.state.casting!.obj, to: 'graveyard', pos: 'top', controller: null, tapped: false } });
     expect(t.sc.find(name).zone).toBe('graveyard');
     expectNoCast(t);
+  });
+
+  // CR 903.9b: a commander that would go to a hand or library waits where it is for its owner's
+  // choice. Its cast ends when the fix is made, not when the choice is: nothing is paid meanwhile.
+  describe.each(['removeStackItem', 'move'] as const)('a commander taken off the stack by "%s" while it is being cast', (how) => {
+    const start = (to: ZoneName): PlayTable => {
+      const t = playTable({ command: [[commander('Test Chief', '{2}{R}', 3, 3)], []], libraries: [[forest('Low Forest')], [forest('Their Forest')]] });
+      t.d.act(0, { t: 'cast', obj: t.sc.id('Test Chief'), face: 'front' });
+      expect(open(t)?.body.k).toBe('pay');
+      const obj = t.sc.state.casting!.obj;
+      t.d.act(1, { t: 'fix', op: how === 'move' ? { op: 'move', obj, to, pos: 'top', controller: null, tapped: false } : { op: 'removeStackItem', obj, to } });
+      return t;
+    };
+
+    it.each([['hand', true], ['hand', false], ['library', true], ['library', false]] as const)('to the %s (command zone instead: %s): the cast is over at once and only its owner is asked', (to, toCommand) => {
+      const t = start(to);
+      const s = t.sc.state;
+      const pool = s.players[0]!.pool.length;
+      // The cast has ended: nothing to pay, nothing to cancel, and the one question is the owner's.
+      expect(s.casting).toBeNull();
+      expect(s.agenda.filter((x) => x.k === 'cast' || x.k === 'pay')).toStrictEqual([]);
+      expect(s.pending?.prompts.map((p) => [p.seat, p.body.k])).toStrictEqual([[0, 'commanderToCommand']]);
+      expect(t.d.refuse(0, { t: 'cancel' })).toMatch(/not casting/);
+      t.d.act(0, { t: 'answer', prompt: open(t)!.id, answer: { k: 'commanderToCommand', move: toCommand } });
+      expect(t.sc.state.zones.stack).toStrictEqual([]);
+      expect(t.sc.find('Test Chief').zone).toBe(toCommand ? 'command' : to);
+      // It was never cast: nothing was spent and the commander tax has not grown (CR 903.8).
+      expect(t.sc.state.players[0]!.pool.length).toBe(pool);
+      expect(Object.values(t.sc.state.cards).find((c) => c.commander)?.castsFromCommand).toBe(0);
+      expectNoCast(t);
+    });
+
+    it('and the table can go on correcting while its owner is asked', () => {
+      const t = start('hand');
+      t.d.act(1, { t: 'fix', op: { op: 'setStep', step: 'end', active: null } });
+      const chief = t.sc.state.zones.stack[0]!;
+      t.d.act(1, { t: 'fix', op: { op: 'removeStackItem', obj: chief, to: 'exile' } });
+      expect(t.sc.state.zones.stack).toStrictEqual([]);
+      t.settle();
+      expect(t.sc.state.casting).toBeNull();
+      expect(invariants(t.sc.state, t.sc.lib)).toStrictEqual([]);
+      expect(waitingOn(t.sc.state).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('a spell left on the stack half cast with nothing to take it away is still reported (state.halfCast)', () => {
+    const t = playTable({ command: [[commander('Test Chief', '{2}{R}', 3, 3)], []], libraries: [[forest('Low Forest')], [forest('Their Forest')]] });
+    t.d.act(0, { t: 'cast', obj: t.sc.id('Test Chief'), face: 'front' });
+    const s = clone(t.sc.state);
+    const obj = s.casting!.obj;
+    expect(halfCast(s)).toStrictEqual([]);
+    s.casting = null;
+    expect(halfCast(s)).toStrictEqual([obj]);
+    // A queued move that takes it off the stack is what makes the difference, not one to the stack.
+    s.agenda.push(task({ k: 'move', req: makeMoveRequest(obj, 'stack', 'fix') }));
+    expect(halfCast(s)).toStrictEqual([obj]);
+    s.agenda.push(task({ k: 'move', req: makeMoveRequest(obj, 'hand', 'fix') }));
+    expect(halfCast(s)).toStrictEqual([]);
   });
 
   it('an ability taken off the stack while it is being activated', () => {
