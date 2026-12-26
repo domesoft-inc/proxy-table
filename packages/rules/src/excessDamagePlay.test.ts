@@ -98,6 +98,24 @@ describe('"if a creature or planeswalker an opponent controlled was dealt excess
     expect(tokensAtEnd(play(5))).toBe(0);
   });
 
+  it('a creature dealt excess damage again after it became an artifact too counts as an artifact', () => {
+    const smith = () => written('Test Smith', 'Creature — Dragon', '{2}', 'At the beginning of your end step, if an artifact an opponent controlled was dealt excess damage this turn, create a 4/4 red Dragon creature token with flying.', { pt: '5/5' });
+    const forge = () => written('Test Forge', 'Instant', '{U}', 'Target creature becomes an artifact in addition to its other types until end of turn.');
+    expect([...smith().extra, ...forge().extra].map((a) => [a.conf, isAutomatic(a)])).toStrictEqual([['understood', true], ['understood', true]]);
+    const play = (again: boolean): PlayTable => {
+      const t = playTable({ hands: [[bolt('Test Spark', 3), forge(), bolt('Test Bolt', 3)], []], battlefield: [[smith()], [body('Test Rock', '2/2', 'Indestructible')]], libraries: [deck(), deck()] });
+      t.cast(0, 'Test Spark', aimAt(['Test Rock']));
+      t.cast(0, 'Test Forge', aimAt(['Test Rock']));
+      if (again) t.cast(0, 'Test Bolt', aimAt(['Test Rock']));
+      return t;
+    };
+    const twice = play(true);
+    expect(twice.sc.state.turn.log?.excess).toHaveLength(1);
+    expect(tokensAtEnd(twice)).toBe(1);
+    // Only dealt excess damage before it was an artifact: no artifact was dealt any.
+    expect(tokensAtEnd(play(false))).toBe(0);
+  });
+
   it('excess damage to your own creature is nothing', () => {
     const t = table([body('Test Pet', '1/1')], [], [bolt('Test Bolt', 3)]);
     t.cast(0, 'Test Bolt', aimAt(['Test Pet']));

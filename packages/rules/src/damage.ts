@@ -170,7 +170,11 @@ function noteExcess(state: GameState, obj: GameObject, target: Derived, src: Der
   const over = (forCreature !== null && total > forCreature) || (forWalker !== null && total > forWalker) || (forBattle !== null && total > forBattle);
   if (!over) return;
   const list = (turnLog(state).excess ??= []);
-  if (!list.some((x) => x.obj === obj.id && x.controller === target.controller)) list.push({ obj: obj.id, controller: target.controller, types: [...target.types] });
+  // One entry for a permanent and who controlled it. Dealt excess damage again as something more (a
+  // creature that has become an artifact too), it is remembered as each of the types it was then.
+  const noted = list.find((x) => x.obj === obj.id && x.controller === target.controller);
+  if (!noted) list.push({ obj: obj.id, controller: target.controller, types: [...target.types] });
+  else for (const t of target.types) if (!noted.types.includes(t)) noted.types.push(t);
 }
 
 /**
