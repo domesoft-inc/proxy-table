@@ -8,7 +8,7 @@
 // The caster keeps turn.priority while casting (CR 117.3c gives it back anyway); nothing else
 // can be started meanwhile because the agenda is not empty.
 import type { CostSymbol } from '@proxytable/shared';
-import { isOfSubtype } from './creatureTypes.js';
+import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore } from './filterMore.js';
 import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer } from './agenda.js';
@@ -939,8 +939,8 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   const lower = (list: readonly string[]): string[] => list.map((s) => s.toLowerCase());
   if (f.types && !f.types.some((x) => d.types.includes(x))) return false;
   if (f.allTypes && !f.allTypes.every((x) => d.types.includes(x))) return false;
-  if (f.allSubtypes && !f.allSubtypes.every((x) => isOfSubtype(d, x))) return false;
-  if (f.subtypes && !f.subtypes.some((x) => isOfSubtype(d, x))) return false;
+  if (f.allSubtypes && !f.allSubtypes.every((x) => isOfSubtype(d, x, askedTypes(f)))) return false;
+  if (f.subtypes && !f.subtypes.some((x) => isOfSubtype(d, x, askedTypes(f)))) return false;
   if (f.supertypes && !f.supertypes.some((x) => d.supertypes.includes(x))) return false;
   if (f.colors && !f.colors.some((x) => d.colors.includes(x))) return false;
   if (f.colorless && d.colors.length > 0) return false;

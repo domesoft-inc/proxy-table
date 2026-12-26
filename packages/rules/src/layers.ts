@@ -576,6 +576,11 @@ function runLayers(
         if (given.length > 0) { d.abilities = [...d.abilities, ...given]; d.keywords = keywordsOf(d.abilities); }
       }
     }
+    if (layer === '4') {
+      // CR 604.3, 613.3: changeling is a characteristic-defining ability, applied first in the layer
+      // of types. From here on what the permanent's abilities become does not undo it (CR 613.6).
+      for (const d of bf) d.everyCreatureType = d.keywords.includes('changeling');
+    }
     let list: readonly Prepared[] = plan?.lists[index] ?? [];
     const extra = granted.filter((p) => p.e.layer === layer);
     if (extra.length > 0) list = [...list, ...extra].sort(byTimestamp);
@@ -587,12 +592,20 @@ function runLayers(
         const m = p.e.modify;
         if (m.k === 'removeAbilities' && d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule.startsWith('counter:') && (m.which === 'all' || (a.ir.kind === 'keyword' && m.which.includes(a.ir.kw))))) d.partial = true;
         applyMod(p.e, d, pass.retype);
+        // "Becomes a Frog" comes after the characteristic-defining ability and replaces the creature types (CR 613.3, 205.1a).
+        if (m.k === 'setTypes' && m.subtypes) d.everyCreatureType = false;
         if (loop) d.partial = true;
       }
     };
     if (plan?.ordered[index] || (extra.length > 0 && list.some((p) => p.reads !== 0))) orderLayer(pass, list, index, apply);
     else for (const p of list) apply(p, false);
     afterLayer(layer, bf, pass.retype);
+    if (layer === '6') {
+      // Changeling a permanent was given ("gains changeling", a keyword counter) and still has makes it every creature type as well.
+      for (const d of bf) {
+        if (d.abilities.some((a) => a.origin.k !== 'printed' && a.ir.kind === 'keyword' && a.ir.kw === 'changeling')) d.everyCreatureType = true;
+      }
+    }
     if (layer === '6' && plan) granted = applyGranted(state, lib, bf, plan);
   }
 
@@ -608,6 +621,8 @@ function runLayers(
     }
     // CR 306.5b-c: a planeswalker's loyalty is the loyalty counters on it.
     d.loyalty = d.types.includes('planeswalker') ? d.counters['loyalty'] ?? 0 : null;
+    // Kept only when it is not what the keywords say (Derived.everyCreatureType).
+    if (d.everyCreatureType === d.keywords.includes('changeling')) delete d.everyCreatureType;
   }
 }
 
