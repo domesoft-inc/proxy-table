@@ -48,6 +48,16 @@ export const moreRestrictions: P<SpendRestrictionIR>[] = [
     const b = bare(sources.f);
     return b && Object.keys(b).length > 0 ? { k: 'abilities', filter: b } : null;
   }),
+  // "... to cast a Dragon spell or an Omen spell": two kinds of spell said one by one; read when one list can hold both.
+  map(seq(HEAD, word('cast'), word('a', 'an'), filterPhrase, opt(word('spell')), word('or'), word('a', 'an'), filterPhrase, opt(word('spell'))), ([, , , one, , , , two]): SpendRestrictionIR | null => {
+    const a = bare(one.f);
+    const b = bare(two.f);
+    if (!a || !b || one.plural || two.plural) return null;
+    const ka = Object.keys(a);
+    const key = ka[0];
+    if (ka.length !== 1 || Object.keys(b).length !== 1 || (key !== 'types' && key !== 'subtypes') || b[key] === undefined) return null;
+    return { k: 'spells', filter: { [key]: [...(a[key] as string[]), ...(b[key] as string[])] } as ObjectFilter };
+  }),
   // "... to cast a creature spell": said of one spell, meant of each.
   map(seq(HEAD, word('cast'), word('a', 'an'), filterPhrase, opt(word('spell'))), ([, , , spell]): SpendRestrictionIR | null => {
     const a = bare(spell.f);

@@ -97,5 +97,10 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
   if (or?.length === 1 && land && first.ev === 'cast' && land.ev === 'playsLand' && first.from && !first.filter && JSON.stringify([first.whose, first.from, first.fromWhose]) === JSON.stringify([land.whose, land.from, land.fromWhose])) {
     return one(land).replace(/ a land\b/, ' a card');
   }
+  // "~ or another Dragon you control enters": one event said of the source and of every other such object.
+  if (or?.length === 1 && land && first.filter?.nameIsSelf && land.filter?.other && JSON.stringify({ ...land, filter: first.filter }) === JSON.stringify(first)) {
+    const other = one(land);
+    if (other.includes(' another ')) return other.replace(' another ', ' ~ or another ');
+  }
   return [one(first), ...(or ?? []).map((e) => one(e).replace(/^When(?:ever)? /, ''))].join(' or ');
 }

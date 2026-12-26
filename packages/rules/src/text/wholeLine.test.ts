@@ -179,7 +179,7 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
 
 describe('class 3: a sentence that speaks of the one before it stays with its line', () => {
   it('a rider on a mana ability is not dropped: the line is by hand', () => {
-    const text = '{T}: Add {G}. When that mana is spent to cast a creature spell, scry 1.';
+    const text = '{T}: Add {G}. When that mana is spent to cast a creature spell, it gains haste until end of turn.';
     byHand(one(text), text);
   });
 
@@ -224,7 +224,7 @@ describe('the guard: an ability with unread words has no automatic instruction',
     ['At the beginning of your upkeep, frobnicate. Then draw a card.'],
     ['At the beginning of your end step, create a 1/1 white Soldier creature token, where X is the number of frobs.'],
     ['{T}: Add {G}. Spend this mana only to frobnicate.'],
-    ['{T}: Add {G}. When that mana is spent to cast a creature spell, scry 1.'],
+    ['{T}: Add {G}. When that mana is spent to cast a creature spell, it gains haste until end of turn.'],
     ['{1}: ~ gets +1/+0 until end of turn. When its power becomes 3 this way, draw a card.'],
     ['{2}, {T}: Destroy target creature. Its controller frobnicates.'],
     ['{2}, {T}, Frobnicate: Destroy target creature.'],
@@ -268,5 +268,38 @@ describe('the guard: an ability with unread words has no automatic instruction',
     const nested: AbilityIR = { kind: 'spell', conf: 'partial', span, effect: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'draw', who: 'you', n: 1 }] }, ifYouDo: { steps: [{ op: 'manual', text: 'frobnicate' }] } }] } };
     const cond: AbilityIR = { kind: 'triggered', conf: 'partial', span, when: { ev: 'enters', filter: { nameIsSelf: true } }, optional: false, ifCond: { c: 'manual', text: 'you frobnicated' }, effect: { steps: [{ op: 'manual', text: span.text }] } };
     expect([mixed, whole, nested, cond].map(readWholeOrByHand)).toStrictEqual([false, true, false, false]);
+  });
+});
+
+describe('a quoted ability is judged as the line it is, not as words of the ability that hands it out (CR 113.3)', () => {
+  const ENTERS = '"When this creature enters, if you cast it, draw a card."';
+  it.each([
+    ['Creatures you control have ' + ENTERS, {}],
+    ['Create a 1/1 white Soldier creature token with ' + ENTERS, { isSpell: true }],
+    ['Target creature gains ' + ENTERS + ' until end of turn.', { isSpell: true }],
+  ] as const)('"if you cast it" in the quoted trigger: %s', (text, opts) => {
+    const a = one(text, opts);
+    expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+    expect(JSON.stringify(a)).toContain('"ifCond":{"c":"youCast"}');
+  });
+
+  it('said where it is not read, in the quotes or outside them, the line is by hand', () => {
+    const quoted = one('Creatures you control have "Whenever this creature attacks, if you cast it, draw a card."');
+    expect([quoted.conf, isAutomatic(quoted)]).toStrictEqual(['none', false]);
+    expect(one('Whenever ~ attacks, if you cast it, create a 1/1 white Soldier creature token with ' + ENTERS).conf).toBe('none');
+  });
+});
+
+describe('what is said back keeps the number before "for each"', () => {
+  it('"draw two cards for each ...", "put two +1/+1 counters ... for each ...", and one as "a card", "a counter"', () => {
+    const back = (text: string): string => explainAbility(one(text, { isSpell: true }));
+    expect(back('Draw two cards for each creature you control.')).toBe('Draw two cards for each creature you control.');
+    expect(back('Draw a card for each creature you control.')).toBe('Draw a card for each creature you control.');
+    expect(back('Put two +1/+1 counters on target creature for each creature you control.')).toBe('Put two +1/+1 counters on target creature for each creature you control.');
+    expect(back('Put a +1/+1 counter on target creature for each creature you control.')).toBe('Put a +1/+1 counter on target creature for each creature you control.');
+    expect(back('Exile the top two cards of your library. You may play them this turn. At the beginning of the next end step, draw two cards for each of those cards that are still exiled.'))
+      .toContain('Draw two cards for each of those cards that are still exiled');
+    expect(back('Exile the top two cards of your library. You may play them this turn. At the beginning of the next end step, put two +1/+1 counters on target creature for each of those cards that are still exiled.'))
+      .toContain('Put two +1/+1 counters on target creature for each of those cards that are still exiled');
   });
 });

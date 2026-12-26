@@ -1,0 +1,68 @@
+// "Draw that many cards": "that many" must be a number the engine has when the instruction is
+// carried out. It has one from the trigger event (damage dealt, life gained or lost, counters put,
+// the creatures of "one or more ... attack": triggers.ts binds 'amount') or from a die rolled or a
+// number chosen earlier in the same effect (effects/chance.ts). Anywhere else the words are not
+// read, and the line is left to the players.
+import type { EffectIR, StepIR, TriggerIR } from '../ir.js';
+import { ownWords } from './settleCast.js';
+import type { AbilityBody } from './templates/table.js';
+
+/** Trigger events whose facts carry an amount. */
+function carriesAmount(w: TriggerIR): boolean {
+  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true);
+}
+
+/** A delayed trigger's own event (CR 603.7): the same, but for attackers, which only a printed trigger counts. */
+const laterCarries = (w: TriggerIR): boolean => [w, ...(w.or ?? [])].every((x) => x.ev !== 'attacks' && carriesAmount(x));
+
+const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
+
+/**
+ * Whether these steps use "that many" in any way before one of them, at their own level, has rolled a die or had a number chosen.
+ * Not in an ability they hand to something else (CR 113.3): that one is read on its own, with its own event.
+ */
+function usesBeforeMaking(steps: readonly StepIR[]): boolean {
+  for (const s of steps) {
+    if (s.op === 'roll' || s.op === 'chooseValue') return false;
+    if (ownWords(s).includes('"bound":"amount"')) return true;
+  }
+  return false;
+}
+
+/** null when a "draw that many" of this ability has no number to stand on. */
+export function settleAmount(body: AbilityBody): AbilityBody | null {
+  if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
+  if (!JSON.stringify(body.effect).includes('"bound":"amount"')) return body;
+  const fromEvent = body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].every(carriesAmount);
+  let ok = true;
+  /** Returns whether a number has been made by the end of these steps. */
+  const visit = (steps: readonly StepIR[], had: boolean): boolean => {
+    let have = had;
+    for (const s of steps) {
+      if (s.op === 'draw' && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
+      if (s.op === 'roll' || s.op === 'chooseValue') have = true;
+      // A delayed trigger has its own event (CR 603.7): "that many" in it is that event's number or none.
+      if (s.op === 'delayed') {
+        // Without one, its body may still make its own before the words: a die rolled, a number chosen.
+        if (!laterCarries(s.when) && usesBeforeMaking(s.body.steps)) ok = false;
+        visit(s.body.steps, laterCarries(s.when));
+        continue;
+      }
+      const rec = s as unknown as Record<string, unknown>;
+      // A reflexive "when you do" keeps the number the effect had (CR 603.12; effects/flow.ts hands it on).
+      // "You may roll a d6. If you do, draw that many cards": what the player chose to do is done first
+      // (effects/choices.ts), so its number is there for "if you do" and for "when you do"; never for "if you don't".
+      let done = have;
+      for (const key of INNER) {
+        const inner = rec[key] as EffectIR | undefined;
+        if (!inner) continue;
+        const after = visit(inner.steps, (key === 'ifYouDo' || key === 'whenYouDo') && s.op === 'may' ? done : have);
+        if (key === 'body') done = after;
+      }
+      if (s.op === 'modal') for (const m of s.modes) visit(m.steps, have);
+    }
+    return have;
+  };
+  visit(body.effect.steps, fromEvent);
+  return ok ? body : null;
+}

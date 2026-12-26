@@ -3,7 +3,7 @@
 // "two mana of any one color", "one mana of any color in your commander's color identity", plus an
 // amount ("{G} for each Elf you control") and a spending restriction.
 import type { ManaChoice } from '@proxytable/shared';
-import type { ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from '../../ir.js';
+import type { LandsMana, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase } from './filter.js';
@@ -29,13 +29,24 @@ const orSep = alt(seq(punct(','), word('or')), seq(punct(','), word('and/or')), 
 /** "{R}{W}, {W}{U}, or {U}{R}": choices of what one activation makes. */
 const choiceList: P<ManaChoice[]> = map(seq(opt(word('one', 'a', 'an')), many(group, orSep, 1), opt(word('mana'))), ([, cs]) => cs);
 
-type AddBody = { choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor'; n: Quantity; combination?: true };
+type AddBody = { choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana; n: Quantity; combination?: true };
 
 const colorWord = alt(word('color'), word('colour'));
 /** "one mana of the chosen color": the colour chosen as the permanent entered (CR 614.12). */
 const chosenColor: P<AddBody> = map(seq(opt(word('one', 'a')), lit('mana of the chosen'), colorWord), () => ({ choices: 'chosenColor' as const, n: 1 }));
 
+/** "one mana of any color that a land an opponent controls could produce", "of any type that a land you control could produce" (CR 106.7). */
+const whoseLands = alt(
+  map(alt(lit('a land an opponent controls'), lit('lands an opponent controls'), lit('lands your opponents control')), () => 'opponent' as const),
+  map(alt(lit('a land you control'), lit('lands you control')), () => 'you' as const),
+);
+const landsMana: P<AddBody> = map(
+  seq(opt(word('one', 'a')), lit('mana of any'), alt(map(colorWord, () => 'color' as const), map(word('type'), () => 'type' as const)), word('that'), whoseLands, lit('could produce')),
+  ([, , of, , lands]) => ({ choices: { lands, of }, n: 1 }),
+);
+
 const anyColor: P<AddBody> = alt<P<AddBody>[]>(
+  landsMana,
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, lit("in your commander's color identity")), () => ({ choices: 'commanderIdentity' as const, n: 1 })),
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, lit("in your commander's colour identity")), () => ({ choices: 'commanderIdentity' as const, n: 1 })),
   map(seq(number, lit('mana of any one'), colorWord), ([n]) => ({ choices: 'anyColor' as const, n })),

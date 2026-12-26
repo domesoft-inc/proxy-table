@@ -129,6 +129,9 @@ export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
   map(seq(asLongAs, punct(','), parts), ([cond, , mods]) => ({ mods, cond })),
   map(seq(parts, alt(lit('while you control ~'), lit('as long as you control ~'))), ([mods]) => ({ mods })),
   map(seq(parts, asLongAs), ([mods, cond]) => ({ mods, cond })),
+  // "Your opponents can't cast spells during your turn": the rule holds while it is that turn.
+  map(seq(parts, lit('during your turn')), ([mods]) => ({ mods, cond: { c: 'yourTurn' as const } })),
+  map(seq(parts, alt(lit("during each opponent's turn"), lit("during your opponents' turns"), lit("during an opponent's turn"), lit("during each other player's turn"))), ([mods]) => ({ mods, cond: { c: 'not' as const, cond: { c: 'yourTurn' as const } } })),
   map(parts, (mods) => ({ mods })),
 );
 
@@ -165,7 +168,7 @@ const perEach: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 type Change = Omit<Rule<'costChange'>, 'k'>;
-type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer'>;
+type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf'>;
 
 const casters: P<Group> = alt<P<Group>[]>(
   map(lit('you cast'), () => 'you' as const),
@@ -177,13 +180,18 @@ const nthCountable = (f: ObjectFilter): boolean => ['{}', '{"types":["creature"]
 
 /** "Spells you cast", "Dragon spells your opponents cast", "spells" (everyone's). */
 const castSpells: P<Subject> = alt<P<Subject>[]>(
-  map(seq(filterPhrase, casters), ([f, who]) => (f.plural && (f.f.zone === 'stack' || f.f.zone === undefined) && f.f.controller === undefined ? { spells: withoutZone(f.f), who } : null)),
+  // "Creature spells you cast of the chosen type": the choice said after who casts them (CR 614.12; text/enterChoice.ts).
+  map(seq(filterPhrase, casters, opt(seq(lit('of the chosen'), opt(word('creature')), word('type')))), ([f, who, chosen]) =>
+    (f.plural && (f.f.zone === 'stack' || f.f.zone === undefined) && f.f.controller === undefined && !(chosen && f.f.chosenType)
+      ? { spells: withoutZone(chosen ? { ...f.f, chosenType: true } : f.f), who } : null)),
   map(spells, (f) => ({ spells: f, who: 'eachPlayer' as const })),
 );
 const subject: P<Subject> = alt<P<Subject>[]>(
   map(self, () => ({ spells: {}, who: 'you' as const, self: true as const })),
   // "Spells you cast that target the chosen player" (CR 614.12; text/enterChoice.ts keeps it to cards that make the choice).
   map(seq(castSpells, alt(lit('that target the chosen player'), lit('that target the chosen opponent'))), ([s]) => ({ ...s, targetsChosenPlayer: true as const })),
+  // "Spells your opponents cast that target ~" (CR 601.2c).
+  map(seq(castSpells, lit('that target ~')), ([s]) => ({ ...s, targetsSelf: true as const })),
   // "The first spell you cast each turn", "your first spell (you cast) each turn".
   map(seq(alt(lit('the first'), lit('your first')), filterPhrase, opt(lit('you cast')), lit('each turn')), ([, f]) => {
     if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;
@@ -194,7 +202,7 @@ const subject: P<Subject> = alt<P<Subject>[]>(
 );
 
 /** "{2} less to cast for each ...", "X less to cast, where X is ...": the amount and what it counts. */
-const change: P<Pick<Change, 'delta' | 'reduce' | 'per'>> = map(
+const manaChange: P<Pick<Change, 'delta' | 'reduce' | 'per'>> = map(
   seq(howMuch, word('less', 'more'), opt(lit('to cast')), opt(alt(map(perEach, (q) => ({ q, x: false })), map(whereX, (q) => ({ q, x: true }))))),
   ([amount, dir, , counted]) => {
     // X needs its "where X is ..."; a written amount takes "for each ..." only.
@@ -205,10 +213,19 @@ const change: P<Pick<Change, 'delta' | 'reduce' | 'per'>> = map(
   },
 );
 
+const change: P<Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>> = alt<P<Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>>[]>(
+  // "cost an additional 3 life to cast" (CR 118.8).
+  map(seq(lit('an additional'), number, lit('life to cast')), ([, n]) => (n > 0 ? { delta: [], reduce: false, life: n } : null)),
+  manaChange,
+);
+
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
-export const costChangeStatic: P<PlayerRuleRead> = map(seq(subject, word('cost', 'costs'), change), ([s, , ch]) => {
+export const costChangeStatic: P<PlayerRuleRead> = map(seq(subject, word('cost', 'costs'), change,
+  opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay')))), ([s, , ch, colored]) => {
   if (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per && !s.self) return null;
-  return { mods: [rule({ k: 'costChange', ...s, ...ch })] };
+  // Said of a reduction written in colored mana alone.
+  if (colored && !(ch.reduce && ch.per === undefined && ch.life === undefined && ch.delta.every((d) => d.kind === 'color'))) return null;
+  return { mods: [rule({ k: 'costChange', ...s, ...ch, ...(colored ? { coloredOnly: true as const } : {}) })] };
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -224,8 +241,8 @@ const cantSteps = (s: { who: PlayerRef; cants: Cant[] }, dur: Duration): StepIR[
   // A rule for a while needs a time that ends (CR 611.2a).
   (dur === 'permanent' ? null : s.cants.map((c) => ruleStep(s.who, { k: 'playerCant', who: s.who, ...c }, dur)));
 
-const costStep = (s: Subject, ch: Pick<Change, 'delta' | 'reduce' | 'per'>): StepIR[] | null =>
-  (s.self || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
+const costStep = (s: Subject, ch: Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>): StepIR[] | null =>
+  (s.self || s.targetsSelf || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
     : [ruleStep(s.who, { k: 'costChange', ...s, ...ch }, 'untilEOT')]);
 
 /** One instruction: "that player loses the game", "players can't gain life this turn", "spells you cast this turn cost {1} less to cast". */

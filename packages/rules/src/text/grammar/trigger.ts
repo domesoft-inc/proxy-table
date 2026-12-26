@@ -236,14 +236,28 @@ const whoseStep: P<'your' | 'each' | 'opponent'> = alt(
 
 /** "the beginning of your upkeep", "the beginning of combat on your turn", "the end of combat". */
 const stepEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  // "the beginning of each of your main phases": the precombat one and each postcombat one (CR 505.1a).
+  map(lit('the beginning of each of your main phases'), () => ({ ev: 'step' as const, step: 'main1' as const, whose: 'your' as const, or: [{ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const }] })),
   map(seq(lit('the beginning of'), whoseStep, stepName), ([, w, s]) => ({ ev: 'step' as const, step: s, whose: w })),
   map(alt(lit('the beginning of combat on your turn'), lit('the beginning of your combat on your turn')), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'your' as const })),
   map(lit('the beginning of each combat'), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),
   map(lit('the end of combat'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'each' as const })),
 );
 
+/**
+ * "~ or another Dragon you control enters", "~ or another creature you control dies": the event of
+ * the permanent itself or of another object that fits, as two events of one ability (CR 603.2).
+ */
+const selfOrAnother: P<TriggerIR> = (t, i, c) => {
+  const head = lit('~ or')(t, i, c);
+  const rest = head ? objectEvent(t, head.i, c) : null;
+  if (!rest || rest.v.or !== undefined || rest.v.filter?.other !== true) return null;
+  const { filter: _filter, ...event } = rest.v;
+  return { v: { ...event, filter: SELF, or: [rest.v] } as TriggerIR, i: rest.i };
+};
+
 /** One event after "when" or "whenever"; grammar/triggerEvents.ts adds more events and lists of them. */
-export const knownEvent: P<TriggerIR> = alt(targetingEvent, aboutEvent, objectEvent, playerEvent);
+export const knownEvent: P<TriggerIR> = alt(targetingEvent, aboutEvent, selfOrAnother, objectEvent, playerEvent);
 
 /** The whole trigger: "When/Whenever <event>" or "At <step>", without the comma. */
 export const trigger: P<TriggerIR> = alt<P<TriggerIR>[]>(

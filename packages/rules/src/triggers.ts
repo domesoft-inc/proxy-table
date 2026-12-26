@@ -14,6 +14,7 @@
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers } from './replace.js';
 import { hasBlessing } from './blessing.js';
+import { castBy } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
 import { monarchOf, monarchTriggers } from './monarch.js';
@@ -275,6 +276,11 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
     case 'escaped': return ctx.source === null ? null : (findObject(state, ctx.source)?.designations ?? []).includes('escaped');
+    case 'youCast': {
+      if (ctx.source === null) return null;
+      const by = castBy(state, ctx.source);
+      return by === null ? null : by === ctx.controller;
+    }
     // CR 726.1, 702.131c: designations of the controller.
     case 'designated': return c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
@@ -291,6 +297,8 @@ interface Candidate {
   d: Derived;
   /** seq of the event that put it onto the battlefield in this batch; -1: it was there before. */
   entered: number;
+  /** The batch number of the simultaneous move that put it there (zones.moveObjects), when a move did. */
+  enteredRun?: number;
   /** For an object that left: the seq of its zone event and the batch number of the simultaneous move it belongs to. */
   left: { seq: number; run: number } | null;
   /** A card in a graveyard: only its abilities that trigger from there are looked at (CR 113.6); entered is then when it arrived. */
@@ -381,6 +389,11 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
       return;
     }
     case 'damage': {
+      if ('player' in b.to && b.combat) {
+        // "whose controller was dealt combat damage by ~ this turn" (filterMore.ts).
+        const seats = ((turnLog(state).combatDamagedPlayers ??= {})[b.src] ??= []);
+        if (!seats.includes(b.to.player)) seats.push(b.to.player);
+      }
       if (!('obj' in b.to)) return;
       const log = turnLog(state);
       const by = (log.damagedBy[b.to.obj] ??= []);
@@ -471,6 +484,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // A battle attacked (CR 310.5) is neither a player nor a planeswalker: nobody's.
       const hit = f && 'obj' in b.target ? find(b.target.obj) : null;
       if (f && 'obj' in b.target) f.attackedOf = hit && hasType(hit, 'planeswalker') ? hit.controller : null;
+      // CR 508.5: the defending player is then the controller of that planeswalker, also once the creature has left combat.
+      if (f && hit && hasType(hit, 'planeswalker')) f.bindings.defender = { player: hit.controller };
       return f ? [f] : [];
     }
     case 'block': {
@@ -705,6 +720,8 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
 /** The sources that may have seen the batch, with their time on the battlefield. */
 function candidates(state: GameState, lib: CardLibrary, events: readonly GameEvent[]): { pool: Candidate[]; runs: Map<number, number> } {
   const entered = new Map<ObjId, number>();
+  /** Permanents that enter together (one zones.moveObjects call) share the event's batch number. */
+  const enteredRun = new Map<ObjId, number>();
   const left = new Map<ObjId, { seq: number; run: number; lki: Derived }>();
   // Objects that leave together (one zones.moveObjects call) share the event's batch number.
   const runs = new Map<number, number>();
@@ -714,15 +731,17 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
       runs.set(e.seq, b.batch);
       left.set(b.old, { seq: e.seq, run: b.batch, lki: b.lki });
     }
-    if (b.k === 'zone' && b.to === 'battlefield' && b.new !== null) entered.set(b.new, e.seq);
+    if (b.k === 'zone' && b.to === 'battlefield' && b.new !== null) { entered.set(b.new, e.seq); enteredRun.set(b.new, b.batch); }
     if (b.k === 'created' && b.zone === 'battlefield') entered.set(b.obj, e.seq);
   }
   const out: Candidate[] = [];
   for (const d of characteristics.allChars(state, lib, 'battlefield')) {
-    out.push({ d, entered: entered.get(d.id) ?? -1, left: null });
+    const run = enteredRun.get(d.id);
+    out.push({ d, entered: entered.get(d.id) ?? -1, left: null, ...(run !== undefined ? { enteredRun: run } : {}) });
   }
   for (const [id, l] of left) {
-    out.push({ d: l.lki, entered: entered.get(id) ?? -1, left: { seq: l.seq, run: l.run } });
+    const run = enteredRun.get(id);
+    out.push({ d: l.lki, entered: entered.get(id) ?? -1, left: { seq: l.seq, run: l.run }, ...(run !== undefined ? { enteredRun: run } : {}) });
   }
   // Cards in graveyards with an ability that triggers from there ("return ~ from your graveyard", CR 113.6).
   const arrived = new Map<ObjId, number>();
@@ -771,7 +790,9 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
     if (c.entered >= e.seq) return false;
     return c.left === null || c.left.run >= runOf(e.seq);
   }
-  if (c.entered > e.seq) return false;
+  // What entered at the same time as it did, it saw enter, whichever of them the move took first (CR 603.6a).
+  const together = e.e.k === 'zone' && e.e.to === 'battlefield' && e.e.from !== 'battlefield' && c.enteredRun !== undefined && e.e.batch === c.enteredRun;
+  if (c.entered > e.seq && !together) return false;
   return c.left === null || c.left.seq > e.seq;
 }
 
@@ -825,6 +846,17 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, board) : 0);
     for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
     added += times;
+  };
+
+  /** How many of this declaration's attackers fit a "one or more ... attack" trigger (per attacked player when it triggers for each). */
+  const declaredTogether = (when: TriggerIR, fact: Fact, ctx: Ctx): number => {
+    const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours';
+    let n = 0;
+    for (const x of events) {
+      if (x.e.k !== 'attack') continue;
+      for (const f of factsOf(x, find, around)) if (f.ev === 'attacks' && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) n += 1;
+    }
+    return n;
   };
 
   for (const [at, e] of events.entries()) {
@@ -922,6 +954,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               bindings: {
                 // "Whenever an opponent attacks ..., they ...": that player is the one attacking.
                 ...(when.ev === 'attacks' && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
+                // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
+                // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
+                ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),
                 ...castBindings(when.opposing && fact.opposing ? { ...fact, bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : fact, ir),
                 // The player the intervening "if" spoke of, not the one whose step it is.
                 ...thatPlayer,

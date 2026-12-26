@@ -9,6 +9,7 @@
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
+import { isCopying } from './copyValues.js';
 import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
@@ -17,6 +18,7 @@ import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replace
 import { deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
+import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal.js';
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
@@ -249,7 +251,11 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
 
 /** The object's last known information (CR 603.10, 608.2h), taken before it moves. */
 function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
-  return clone(chars(state, lib, id));
+  const lki = clone(chars(state, lib, id));
+  // The engine keeps no copiable values of an object that is gone; that they were another's is kept (CR 707.2).
+  const obj = findObject(state, id);
+  if (obj && isCopying(state, obj)) lki.copied = true;
+  return lki;
 }
 
 function moveOne(
@@ -300,6 +306,8 @@ function moveOne(
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') riotAfterEntering(state, lib, result.obj);
   // "As ~ enters, choose an opponent. ~ enters under their control" (control.ts), the same way.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') entersUnderAfterEntering(state, lib, result.obj);
+  // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless ..." (enterReveal.ts), likewise.
+  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') revealAfterEntering(state, lib, result.obj, entering.reveal);
   // CR 614.12: "As ~ enters, choose ..." (enterChoice.ts), likewise.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') chooseAfterEntering(state, lib, result.obj);
   // Counters it entered with whose number two or more effects change: its controller is asked about their order now.
@@ -415,6 +423,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
     for (const l of entering.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.n);
     if (v.types.includes('battle')) chooseProtector(state, lib, obj.id);
     riotAfterEntering(state, lib, obj.id);
+    revealAfterEntering(state, lib, obj.id, entering.reveal);
     entersUnderAfterEntering(state, lib, obj.id);
     chooseAfterEntering(state, lib, obj.id);
     // CR 508.4: put onto the battlefield attacking; it was never declared, so no 'attack' event.
@@ -569,6 +578,7 @@ function memoOf(t: Task): MoveMemo | null {
 export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if (isReplaceTask(t as Task)) return runReplaceTask(state, lib, t as Task, resumeDraw);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterChoice') return runEnterChoice(state, lib, t as Task);
+  if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTER_REVEAL) return runEnterReveal(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTERS_UNDER) return runEntersUnder(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
   if ((t as Task).k === 'custom') return (t as Task & { name?: string }).name === 'riot' ? runRiot(state, lib, t as Task) : runLoyalty(state, lib, t as Task);
