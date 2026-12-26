@@ -44,6 +44,8 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
       ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f })),
     map(seq(howMany, word('target'), word('another', 'other'), filterPhrase),
       ([n, , , f]) => req('object', n.min, n.max, { filter: sortFilter({ ...f.f, other: true }) })),
+    // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).
+    map(seq(howMany, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
   );
   const r = body(t, i, c);
   if (!r) return null;
@@ -101,6 +103,8 @@ export const objectRef: P<Ref> = alt<P<Ref>[]>(
 /** An object or a player that damage can be dealt to (CR 120.1). */
 export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   target,
+  // "to each of up to two target creatures": every one of the targets gets the amount (CR 120.1).
+  map(seq(lit('each of'), target), ([, r]) => r),
   map(lit('each opponent'), () => ({ t: 'player' as const, p: 'eachOpponent' as const })),
   // "each other opponent": every opponent but the player the event was about (compile.ts keeps it to events that name one).
   map(lit('each other opponent'), () => ({ t: 'player' as const, p: 'eachOtherOpponent' as const })),

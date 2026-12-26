@@ -1,0 +1,52 @@
+// "~ becomes a copy of that card until end of turn", "you may have ~ become a copy of it until end
+// of turn, except its name is ~ and it's legendary in addition to its other types" (CR 707.2,
+// 707.9, 613.1a). The permanent that becomes the copy is the source itself or one the effect
+// names; what it copies is one object. The exceptions are those of a token copy (copies.ts) and
+// two more: "its name is ~" and "it's legendary in addition to its other types". Each is read
+// whole or the instruction is not read.
+//
+// "If you do, ~ becomes a copy of that card ..." straight after a search for one card: the copy is
+// of the card found, and with no card found nothing is copied (effects/becomeCopy.ts), which is
+// what "if you do" says.
+import type { Ref, StepIR } from '../../ir.js';
+import type { Modification } from '../../state.js';
+import { exception } from './copies.js';
+import { alt, lit, many, map, opt, punct, seq, word, type P } from './kit.js';
+import { objectRef } from './target.js';
+
+type Steps = StepIR[];
+type Copy = Extract<StepIR, { op: 'becomeCopy' }>;
+
+/** One exception: a Modification, or 'name' for "its name is ~". */
+const oneException: P<Modification | 'name'> = alt<P<Modification | 'name'>[]>(
+  map(alt(lit('its name is ~'), lit("it's named ~"), lit('it is named ~')), () => 'name' as const),
+  map(alt(lit("it's legendary in addition to its other types"), lit('it is legendary in addition to its other types')),
+    (): Modification => ({ k: 'addTypes', supertypes: ['legendary'], types: [], subtypes: [] })),
+  exception,
+);
+const exceptions = seq(opt(punct(',')), word('except'), many(oneException, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1));
+const untilEot = alt(lit('until end of turn'), lit('this turn'));
+
+const becomes: P<Copy> = map(
+  seq(opt(seq(untilEot, punct(','))), objectRef, word('becomes', 'become'), lit('a copy of'), objectRef, opt(untilEot), opt(exceptions)),
+  ([lead, what, , , of, tail, except]): Copy | null => {
+    // One permanent and one thing to copy; never a group ("each creature becomes a copy of ...").
+    const one = (r: Ref): boolean => r.t === 'self' || r.t === 'it' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1 && r.req.what === 'object');
+    if (!one(what) || !one(of) || (what.t === of.t && what.t !== 'target')) return null;
+    if (lead !== undefined && tail !== undefined) return null;
+    const said = except ? except[2] : [];
+    if (said.filter((x) => x === 'name').length > 1) return null;
+    const mods = said.filter((x): x is Modification => x !== 'name');
+    return {
+      op: 'becomeCopy', what, of, dur: lead !== undefined || tail !== undefined ? 'untilEOT' : 'permanent',
+      ...(said.includes('name') ? { keepName: true as const } : {}), ...(mods.length > 0 ? { except: { mods } } : {}),
+    };
+  });
+
+export const becomeCopyClauses: P<Steps>[] = [map(becomes, (s): Steps => [s])];
+
+/** "If you do, ~ becomes a copy of that card until end of turn": the whole sentence after "if you do,". */
+export const copyIfFound: P<Steps> = map(seq(lit('if you do'), opt(punct(',')), becomes), ([, , s]): Steps | null => (s.of.t === 'it' ? [{ ...s, ifFound: true }] : null));
+
+/** Whether the instruction before is a search for one card, whose finding "if you do" then speaks of. */
+export const foundOne = (before: StepIR | undefined): boolean => before !== undefined && before.op === 'search' && before.n === 1 && !before.anyNumber && !before.split;

@@ -16,6 +16,7 @@
 //  - Who "you" is for a static ability is its permanent's base controller, corrected for
 //    stored control effects that name the permanent (CR 613.1b).
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
+import { isOfSubtype } from './creatureTypes.js';
 import { worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, findDef, manaValueOf, printedValues } from './library.js';
@@ -52,8 +53,8 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   const subs = v.subtypes.map((s) => s.toLowerCase());
   if (f.types && !f.types.some((t) => v.types.includes(t))) return false;
   if (f.allTypes && !f.allTypes.every((t) => v.types.includes(t))) return false;
-  if (f.subtypes && !f.subtypes.some((s) => subs.includes(s.toLowerCase()))) return false;
-  if (f.allSubtypes && !f.allSubtypes.every((s) => subs.includes(s.toLowerCase()))) return false;
+  if (f.subtypes && !f.subtypes.some((s) => isOfSubtype(v, s))) return false;
+  if (f.allSubtypes && !f.allSubtypes.every((s) => isOfSubtype(v, s))) return false;
   if (f.supertypes && !f.supertypes.some((s) => v.supertypes.includes(s))) return false;
   if (f.colors && !f.colors.some((c) => v.colors.includes(c))) return false;
   if (f.colorless && v.colors.length > 0) return false;
@@ -205,6 +206,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
+    case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
     case 'designated': return c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     case 'manual': return null;
   }

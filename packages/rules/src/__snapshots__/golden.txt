@@ -753,7 +753,7 @@ a spectator sees
      | Turn 10 (Bog): end step.
      events 3/3/3/3/3, seq 508; views 7aa65030994aea68 c5bc38ca200d5d3d 8692e4ca2a10fc77 4dab994d6a44e875 7db83bab18058326
 
-==== after 150 accepted actions: state 6a9febfa55cea77a ====
+==== after 150 accepted actions: state b620c27bfa8346f7 ====
 Ash sees
   turn 10 (Bog), end, priority Dawn; waiting on Dawn has priority
   stack (top first): -

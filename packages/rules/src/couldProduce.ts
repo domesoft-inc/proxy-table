@@ -1,0 +1,70 @@
+// Mana "that a land an opponent controls could produce" (CR 106.7): the colours, or the types, of
+// mana the lands of some players could make. Only what their mana abilities would add counts: not
+// their costs, not whether they are tapped or could be activated now, not how much they make, and
+// not what the mana may be spent on. A land whose own mana depends on other lands the same way
+// makes what those could, so the answer is worked out for all lands together until nothing changes:
+// two such lands with nothing else between them make nothing.
+import { allChars } from './characteristics.js';
+import { manaOfChosen } from './chosen.js';
+import { identity } from './commander.js';
+import type { LandsMana } from './ir.js';
+import type { CardLibrary } from './library.js';
+import type { Derived, GameState, ManaType, Seat } from './state.js';
+import { COLORS, MANA_TYPES } from './state.js';
+
+/** Whether choices of an addMana step is the "that a land ... could produce" form. */
+export function isLandsMana(choices: unknown): choices is LandsMana {
+  return typeof choices === 'object' && choices !== null && !Array.isArray(choices) && 'lands' in choices;
+}
+
+/** What one land's mana abilities would add, given what every land is known to make so far. */
+function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly Derived[], known: Readonly<Record<string, ManaType[]>>): ManaType[] {
+  const out = new Set<ManaType>();
+  for (const entry of d.abilities) {
+    const ir = entry.ir;
+    // Activated mana abilities (CR 605.1a); what a by-hand line would make is not known to the engine.
+    if (ir.kind !== 'activated' || !ir.mana) continue;
+    for (const step of ir.effect.steps) {
+      if (step.op !== 'addMana') continue;
+      const c = step.choices;
+      if (c === 'anyColor') for (const m of COLORS) out.add(m);
+      else if (c === 'chosenColor') for (const g of manaOfChosen(d)) for (const m of g) out.add(m as ManaType);
+      else if (c === 'commanderIdentity') {
+        for (const m of identity(lib, Object.values(state.cards).filter((card) => card.commander && card.owner === d.controller).map((card) => card.def))) out.add(m);
+      } else if (isLandsMana(c)) {
+        for (const other of lands) {
+          if ((c.lands === 'you') !== (other.controller === d.controller)) continue;
+          for (const m of known[other.id] ?? []) if (c.of === 'type' || m !== 'C') out.add(m);
+        }
+      } else for (const g of c) for (const m of g) out.add(m as ManaType);
+    }
+  }
+  return MANA_TYPES.filter((m) => out.has(m));
+}
+
+/**
+ * The mana a land that seat controls (lands 'you') or that an opponent of seat controls could
+ * produce: colours only for of 'color' (colourless is a type, not a colour: CR 106.1b), every type
+ * for of 'type'. In the order W, U, B, R, G, C; empty when there is none (CR 106.5).
+ */
+export function landsCouldProduce(state: GameState, lib: CardLibrary, seat: Seat, spec: LandsMana): ManaType[] {
+  const lands = allChars(state, lib, 'battlefield').filter((d) => d.types.includes('land'));
+  let known: Record<string, ManaType[]> = {};
+  // Each round can only add; six types and a handful of lands end it soon.
+  for (let round = 0; round <= lands.length * MANA_TYPES.length; round++) {
+    const next: Record<string, ManaType[]> = {};
+    let changed = false;
+    for (const d of lands) {
+      next[d.id] = ofLand(state, lib, d, lands, known);
+      if ((next[d.id] as ManaType[]).length !== (known[d.id] ?? []).length) changed = true;
+    }
+    known = next;
+    if (!changed) break;
+  }
+  const out = new Set<ManaType>();
+  for (const d of lands) {
+    if ((spec.lands === 'you') !== (d.controller === seat)) continue;
+    for (const m of known[d.id] ?? []) if (spec.of === 'type' || m !== 'C') out.add(m);
+  }
+  return MANA_TYPES.filter((m) => out.has(m));
+}

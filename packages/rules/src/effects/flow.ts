@@ -13,7 +13,7 @@ import { manaSpent, spentFrom } from '../spent.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, derivedOf, describe, filterEnv, players, quantity, sourceDerived, whole } from './context.js';
+import { MANUAL, THOSE, askFor, derivedOf, describe, filterEnv, players, quantity, sourceDerived, whole } from './context.js';
 import { isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
@@ -94,6 +94,11 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   const bindings = clone(run.st.bindings);
   if (memo.them[0] !== undefined) bindings.it = { obj: memo.them[0] };
+  // "... for each of those cards that are still exiled": the cards the instruction before exiled, each by its id there (CR 603.7c, 400.7).
+  if (JSON.stringify(step.body).includes('"stillExiled"')) {
+    for (const name of Object.keys(bindings)) if (THOSE.test(name)) delete bindings[name];
+    memo.them.forEach((id, i) => { bindings['those' + i] = { obj: id }; });
+  }
   if (when.of !== undefined) {
     // "At the beginning of its controller's next end step": who that is, is settled now (CR 603.7c),
     // by the permanent as it last was on the battlefield (CR 608.2h); that player is "that player" in the body.

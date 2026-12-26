@@ -179,7 +179,7 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
 
 describe('class 3: a sentence that speaks of the one before it stays with its line', () => {
   it('a rider on a mana ability is not dropped: the line is by hand', () => {
-    const text = '{T}: Add {G}. When that mana is spent to cast a creature spell, scry 1.';
+    const text = '{T}: Add {G}. When that mana is spent to cast a creature spell, it gains haste until end of turn.';
     byHand(one(text), text);
   });
 
@@ -224,7 +224,7 @@ describe('the guard: an ability with unread words has no automatic instruction',
     ['At the beginning of your upkeep, frobnicate. Then draw a card.'],
     ['At the beginning of your end step, create a 1/1 white Soldier creature token, where X is the number of frobs.'],
     ['{T}: Add {G}. Spend this mana only to frobnicate.'],
-    ['{T}: Add {G}. When that mana is spent to cast a creature spell, scry 1.'],
+    ['{T}: Add {G}. When that mana is spent to cast a creature spell, it gains haste until end of turn.'],
     ['{1}: ~ gets +1/+0 until end of turn. When its power becomes 3 this way, draw a card.'],
     ['{2}, {T}: Destroy target creature. Its controller frobnicates.'],
     ['{2}, {T}, Frobnicate: Destroy target creature.'],

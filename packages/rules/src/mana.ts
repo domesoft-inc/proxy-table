@@ -11,6 +11,8 @@
 // asks for X and for the mana (the xMana task below). Anything else (a mana cost, "deals damage to you", "for each ...") is reported as
 // unsupported and never offered or planned: the players use a fix for it.
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
+import { isOfSubtype } from './creatureTypes.js';
+import { isLandsMana, landsCouldProduce } from './couldProduce.js';
 import type { Color } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
@@ -18,7 +20,7 @@ import { clone } from './clone.js';
 import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
 import { emit } from './events.js';
-import type { AbilityOf, ObjectFilter, Quantity, SpendRestrictionIR } from './ir.js';
+import type { AbilityOf, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task } from './state.js';
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
@@ -50,6 +52,8 @@ export interface ManaAbilityInfo {
   restriction: SpendRestrictionIR | null;
   /** The mana stays in the pool as steps and phases end, until end of turn (CR 500.5). */
   keep?: true;
+  /** What the mana does when it is spent on a spell (spentRiders.ts). */
+  whenSpent?: ManaSpentIR;
   oncePerTurn: boolean;
   /** null when this module can carry the ability out; otherwise why not. */
   unsupported: string | null;
@@ -75,7 +79,9 @@ function identityColors(state: GameState, lib: CardLibrary, seat: Seat): Color[]
 }
 
 /** The ways one addMana step can come out. Any color means one color, n times (CR 106.8 aside). */
-function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, choices: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity', n: number, combination = false): ManaType[][] {
+function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | LandsMana, n: number, combination = false): ManaType[][] {
+  // What the lands could produce is a list of single mana like any other (CR 106.7); none is no mana (CR 106.5).
+  const choices: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' = isLandsMana(said) ? landsCouldProduce(state, lib, seat, said).map((m) => [m]) : said;
   if (combination) {
     // "n mana in any combination": every multiset of n among the choices (CR 106.1).
     const each: ManaType[][] = choices === 'anyColor' ? COLORS.map((c) => [c]) : choices === 'commanderIdentity' ? identityColors(state, lib, seat).map((c) => [c]) : choices.map((c) => [...c] as ManaType[]);
@@ -127,6 +133,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
       // "Add X mana": X is the X of the cost (CR 107.3a). What it comes to is asked when X is known.
       if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
       if (step.keep) info.keep = true;
+      if (step.whenSpent) info.whenSpent = step.whenSpent;
       info.x.made = { choices: stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? manaOfChosen(d) : step.choices, 1), combination: step.combination === true };
       steps++;
       continue;
@@ -136,6 +143,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     if (step.combination && n > MAX_COMBINATION) { bad('it adds ' + n + ' mana in any combination'); continue; }
     if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
     if (step.keep) info.keep = true;
+    if (step.whenSpent) info.whenSpent = step.whenSpent;
     const here = stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? manaOfChosen(d) : step.choices, n, step.combination === true);
     const next = new Map<string, ManaType[]>();
     for (const a of options) for (const b of here) next.set([...a, ...b].join(','), [...a, ...b]);
@@ -162,9 +170,9 @@ const compare = (cmp: string, a: number, b: number): boolean =>
  */
 export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: Seat; source?: ObjId | null } = {}): boolean {
   if (f.types && !f.types.some((t) => d.types.includes(t))) return false;
-  if (f.subtypes && !f.subtypes.some((s) => d.subtypes.some((x) => x.toLowerCase() === s.toLowerCase()))) return false;
+  if (f.subtypes && !f.subtypes.some((s) => isOfSubtype(d, s))) return false;
   if (f.allTypes && !f.allTypes.every((t) => d.types.includes(t))) return false;
-  if (f.allSubtypes && !f.allSubtypes.every((s) => d.subtypes.some((x) => x.toLowerCase() === s.toLowerCase()))) return false;
+  if (f.allSubtypes && !f.allSubtypes.every((s) => isOfSubtype(d, s))) return false;
   if (f.supertypes && !f.supertypes.some((s) => d.supertypes.includes(s))) return false;
   if (f.colors && !f.colors.some((c) => d.colors.includes(c))) return false;
   if (f.colorless && d.colors.length > 0) return false;
@@ -329,6 +337,7 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
   const snow = d.supertypes.includes('snow');
   return (info.options[option] as ManaType[]).map((type) => ({
     type, snow, source: d.id, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}),
+    ...(info.whenSpent ? { whenSpent: clone(info.whenSpent) } : {}),
   }));
 }
 
@@ -454,7 +463,7 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
     produce = [...(info.options[0] ?? [])];
   }
   const snow = d.supertypes.includes('snow');
-  const units: ManaUnit[] = produce.map((type) => ({ type, snow, source: d.id, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}) }));
+  const units: ManaUnit[] = produce.map((type) => ({ type, snow, source: d.id, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}), ...(info.whenSpent ? { whenSpent: clone(info.whenSpent) } : {}) }));
   carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, x);
 }
 
@@ -537,7 +546,7 @@ export function manaSources(state: GameState, lib: CardLibrary, seat: Seat): Man
 
 export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]): void {
   const pool = playerOf(state, seat).pool;
-  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: true as const } : {}) });
+  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: true as const } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
 export function emptyPools(state: GameState, all = true): void {

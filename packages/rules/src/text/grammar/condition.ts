@@ -244,6 +244,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   thisTurn,
   kickedCondition,
   lazy(() => escapedCondition),
+  // "When ~ enters, if you cast it" (settleCast.ts keeps it to that).
+  map(lit('you cast it'), () => ({ c: 'youCast' as const })),
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
 );

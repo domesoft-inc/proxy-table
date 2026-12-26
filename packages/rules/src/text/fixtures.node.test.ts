@@ -31,7 +31,7 @@ function plainChoices(a: AbilityIR, identity: readonly Color[]): ManaChoice[] | 
   if (s.choices === 'chosenColor') return null;
   if (s.choices === 'anyColor') return COLORS.map((c) => times([c]));
   if (s.choices === 'commanderIdentity') return identity.map((c) => times([c]));
-  return s.choices.map(times);
+  return Array.isArray(s.choices) ? s.choices.map(times) : null;
 }
 
 describe('the compiler over the shared fixtures', () => {

@@ -75,7 +75,11 @@ function askShields(run: Run, hits: readonly Hit[], picks: number[]): Out | null
 export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | null = null): Out {
   const { state, lib, memo } = run;
   let n = whole(quantity(run, step.n));
-  const src = step.from ? derivedOf(run, step.from) : sourceDerived(run);
+  // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
+  const group = step.from?.t === 'each' ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
+  // None of them is there: nothing deals damage.
+  if (group !== null && group.length === 0 && run.blind == null) return 'next';
+  const src = group ? group[0] ?? null : step.from ? derivedOf(run, step.from) : sourceDerived(run);
   // "~ deals damage equal to its power" with nothing spoken of before: "its" is the source dealing it.
   if (n === null && src && typeof step.n === 'object' && 'stat' in step.n && step.n.of.t === 'it') {
     n = Math.max(0, (step.n.stat === 'manaValue' ? src.manaValue : step.n.stat === 'power' ? src.power : src.toughness) ?? 0);
@@ -89,20 +93,25 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? [src.id] : objectsOf(run, step.to);
   const fixed = step.unpreventable ? { unpreventable: true as const } : {};
   const all = n ?? 0;
-  const hits: Hit[] = shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : [
-    ...objs.map((id) => ({ src, to: { obj: id }, n: all, ...fixed })),
-    ...playersOfRef(run, step.to).map((seat) => ({ src, to: { player: seat }, n: all, ...fixed })),
-  ];
+  const sources = group ?? [src];
+  const hits: Hit[] = shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
+    ...objs.map((id) => ({ src: from, to: { obj: id }, n: all, ...fixed })),
+    ...playersOfRef(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: all, ...fixed })),
+  ]);
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
   // for a creature (1 from a source with deathtouch, CR 120.4a), the loyalty of a planeswalker; the
   // greater excess for a permanent that is both.
+  // (Several sources hitting one permanent at once: what the hits before in the list deal counts first.)
+  const before: Record<string, number> = {};
   const enough = hits.map((h): number | null => {
     const o = 'obj' in h.to ? findObject(state, h.to.obj) : undefined;
     if (!o) return null;
     const d = chars(state, lib, o.id);
-    const lethal = hasType(d, 'creature') ? Math.max(0, (d.toughness ?? 0) - o.damage) : null;
-    const forCreature = lethal === null ? null : hasDeathtouch(src.keywords) ? Math.min(lethal, 1) : lethal;
-    const forWalker = hasType(d, 'planeswalker') ? countersOn(o, 'loyalty') : hasType(d, 'battle') ? countersOn(o, 'defense') : null;
+    const sofar = before[o.id] ?? 0;
+    before[o.id] = sofar + h.n;
+    const lethal = hasType(d, 'creature') ? Math.max(0, (d.toughness ?? 0) - o.damage - sofar) : null;
+    const forCreature = lethal === null ? null : hasDeathtouch(h.src.keywords) ? Math.min(lethal, 1) : lethal;
+    const forWalker = hasType(d, 'planeswalker') ? Math.max(0, countersOn(o, 'loyalty') - sofar) : hasType(d, 'battle') ? Math.max(0, countersOn(o, 'defense') - sofar) : null;
     return forCreature === null ? forWalker : forWalker === null ? forCreature : Math.min(forCreature, forWalker);
   });
   const picks = shieldPicks(run, answers);

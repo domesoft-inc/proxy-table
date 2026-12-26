@@ -299,6 +299,10 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       return fact.as === 'blocked' ? blocked : fact.as === 'blocker' ? blocker : blocked || blocker;
     }
     case 'resolved': return null;
+    // CR 120.10: noted by damage.ts as the damage was dealt, with who controlled the permanent then.
+    case 'excessDamage':
+      return (readTurnLog(state)?.excess ?? []).some((x) => (fact.types === undefined || fact.types.some((t) => x.types.includes(t)))
+        && (fact.controller === undefined || (x.controller === env.controller) === (fact.controller === 'you')));
   }
 }
 

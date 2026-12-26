@@ -32,7 +32,9 @@ export type QStep = StepIR | { op: '_reflexive'; effect: EffectIR; text: string 
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
   /** The end of the turn, or of the combat phase, put off until the effect's other instructions are done (effects/turns.ts). */
-  | { op: '_endTurn'; combat: boolean };
+  | { op: '_endTurn'; combat: boolean }
+  /** Myriad (effects/myriad.ts): one token attacking what was chosen, then the delayed trigger that exiles the tokens made. */
+  | { op: '_myriadToken'; attacks: Target } | { op: '_myriadExile' };
 
 export interface Memo {
   obj: ObjId | null;
@@ -235,9 +237,14 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const id = run.memo.them.find((x) => findObject(state, x) !== undefined);
       if (id !== undefined) {
         const o = getObject(state, id);
-        return alive([who === 'ownerOfIt' ? o.owner : controllerOf(state, run.lib, o)]);
+        // What an earlier instruction took off the battlefield had the controller it last had there (CR 608.2h).
+        const left = who === 'controllerOfIt' && o.zone !== 'battlefield' && o.zone !== 'stack' ? leftAs(state, id) : null;
+        return alive([who === 'ownerOfIt' ? o.owner : left ? left.controller : controllerOf(state, run.lib, o)]);
       }
       const lki = run.st.bindings.itLki;
+      // The owner of what was just shuffled into a library, where it is a new object (effects/shuffleInto.ts).
+      const owner = run.st.bindings[IT_OWNER];
+      if (who === 'ownerOfIt' && owner && 'player' in owner) return alive([owner.player]);
       return lki && 'lki' in lki ? alive([who === 'ownerOfIt' ? lki.lki.owner : lki.lki.controller]) : [];
     }
   }
@@ -267,11 +274,23 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
   const past = ref.t === 'self' ? run.st.sourceLki : ref.t === 'it' && itLki && 'lki' in itLki ? itLki.lki : null;
   if (past && (!here || here.zone !== 'battlefield')) return past;
   if (id !== undefined) return chars(run.state, run.lib, id);
+  // "It" entered and has left again before this resolved: it is spoken of as it last was on the battlefield (CR 113.7a, 608.2h).
+  if (ref.t === 'it' && !past) {
+    const gone = run.memo.them.find((x) => findObject(run.state, x) === undefined);
+    const was = gone === undefined ? null : leftAs(run.state, gone) ?? lastSeen(run.state, gone);
+    if (was) return was;
+  }
   return past;
 }
 
 /** The binding name of what was sacrificed as a cost (the reader's "the sacrificed creature's power"). */
 export const SACRIFICED = 'sacrificed';
+
+/** The bindings that name "those cards" for a delayed trigger: those0, those1, ... */
+export const THOSE = /^those\d+$/;
+
+/** The binding that names the owner of a permanent an instruction shuffled into its owner's library. */
+export const IT_OWNER = 'itOwner';
 
 /**
  * A permanent as it last was on the battlefield, by the id it had there or the id of what it
@@ -284,6 +303,15 @@ export function leftAs(state: GameState, id: ObjId, since = -1): Derived | null 
     if (!ev || ev.seq <= since) break;
     const b = ev.e;
     if (b.k === 'zone' && b.from === 'battlefield' && (b.old === id || b.new === id)) return b.lki;
+  }
+  return null;
+}
+
+/** An object that changed zones, as it last was where it left (a spell that left the stack, CR 608.2h), from the event of its leaving. */
+export function lastSeen(state: GameState, id: ObjId): Derived | null {
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const b = state.events[i]?.e;
+    if (b && b.k === 'zone' && b.old === id) return b.lki;
   }
   return null;
 }
@@ -308,7 +336,7 @@ function lastSacrificed(state: GameState, seat: Seat): Derived | null {
 
 /** What a filter may ask about the game around an object while an instruction runs (filterMore.ts). */
 export function filterEnv(run: Run): FilterEnv {
-  return { lib: run.lib, look: (ref) => derivedOf(run, ref) };
+  return { lib: run.lib, look: (ref) => derivedOf(run, ref), ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
 }
 
 /** A number, worked out now (CR 608.2h); null when the engine cannot tell. */
@@ -343,6 +371,15 @@ export function quantity(run: Run, q: Quantity): number | null {
     const d = derivedOf(run, q.of);
     if (!d) return null;
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
+  }
+  if ('stillExiled' in q) {
+    // The cards the delayed trigger was told of (effects/flow.ts), by the ids they have had in exile all along (CR 400.7).
+    return Object.entries(run.st.bindings).filter(([name, b]) => THOSE.test(name) && 'obj' in b && findObject(run.state, b.obj)?.zone === 'exile').length;
+  }
+  if ('colorsOf' in q) {
+    // CR 105.2; a spell that has left the stack is counted as it last was there (CR 608.2h).
+    const d = derivedOf(run, q.colorsOf);
+    return d ? d.colors.length : null;
   }
   if ('lifeOf' in q) {
     const seat = players(run, q.lifeOf)[0];
@@ -406,7 +443,7 @@ export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: Mo
   return zones.moveObjects(run.state, run.lib, reqs).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj] : []));
 }
 
-export const topOf = (state: GameState, seat: Seat, n: number): ObjId[] => zoneList(state, 'library', seat).slice(-n).reverse();
+export const topOf = (state: GameState, seat: Seat, n: number): ObjId[] => (n <= 0 ? [] : zoneList(state, 'library', seat).slice(-n).reverse());
 
 /** Lets a seat see cards it is looking at (CR 701.20e), and says so, which also makes the action final. */
 export function showTo(state: GameState, ids: readonly ObjId[], to: Seat[] | 'all'): void {
@@ -430,7 +467,7 @@ export function describe(e: EffectIR): string {
     draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life',
     damage: 'deal damage', destroy: 'destroy', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
-    grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', search: 'search a library', shuffle: 'shuffle', addMana: 'add mana',
+    grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
     modal: 'choose a mode', choosePlayer: 'choose a player', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',

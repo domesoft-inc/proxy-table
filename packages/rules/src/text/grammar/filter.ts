@@ -49,6 +49,8 @@ const adjective: P<Adj> = tok((tk) => {
 
 /** One noun: a card type, a subtype, "permanent", "spell", "card", with "token"/"card"/"spell" after. */
 interface Noun { types: CardType[]; subtypes: string[]; allTypes?: CardType[]; allSubtypes?: string[]; zone?: ZoneName; token?: true; plural: boolean;
+  /** "Dragon creature card or Ugin planeswalker card": whole alternatives, each a subtype with its card type. */
+  anyOf?: ObjectFilter[];
   /** "permanent card": a card that is no instant and no sorcery (CR 110.4a), wherever it is. */
   permanentCard?: true }
 
@@ -137,6 +139,11 @@ const nounGroup: P<Noun> = map(many(noun, nounJoin, 1), (input) => {
   const sameShape = ns.every((n) => n.types.length === first.types.length && n.subtypes.length === first.subtypes.length
     && n.zone === first.zone && n.token === first.token);
   if (!sameShape) return null;
+  // "Dragon creature card or Ugin planeswalker card": each a subtype of its own card type, so the
+  // two lists cannot say it; either whole description fits (anyOf).
+  if (first.types.length === 1 && first.subtypes.length === 1) {
+    return { ...first, types: [], subtypes: [], plural: ns.some((n) => n.plural), anyOf: ns.map((n) => ({ types: [n.types[0] as CardType], subtypes: [n.subtypes[0] as string] })) };
+  }
   if (first.types.length === 1 && first.subtypes.length === 0) {
     return { ...first, types: ns.map((n) => n.types[0] as CardType), plural: ns.some((n) => n.plural) };
   }
@@ -253,6 +260,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
   if (n.subtypes.length > 0) f.subtypes = n.subtypes;
   if (n.allTypes) f.allTypes = n.allTypes;
   if (n.allSubtypes) f.allSubtypes = n.allSubtypes;
+  if (n.anyOf) f.anyOf = n.anyOf;
   if (n.token) {
     if (f.token === false) return null;
     f.token = true;

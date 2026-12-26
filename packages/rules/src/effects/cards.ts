@@ -2,7 +2,8 @@
 // 701.22-701.25).
 import { insteadOfScry } from './replace.js';
 import { makePrompt } from '../agenda.js';
-import { allChars } from '../characteristics.js';
+import { allChars, chars } from '../characteristics.js';
+import { laterDuration } from '../later.js';
 import type { StepIR } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
@@ -49,7 +50,8 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   if (n === null || seat === undefined) return MANUAL('Exile the cards from the top of the library; they may be played for the time the card says.');
   const moved = moveAll(run, topOf(state, seat, n), 'exile', 'effect');
   // What the permission says beyond "play them", and whose ability gave it ("a spell cast this way"): castWays.ts.
-  grantCast(state, moved, seat, step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
+  // "Until your next end step": this turn's while it is still to come (later.ts, CR 611.2a).
+  grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
   memo.them = moved;
   return 'next';
 }
@@ -206,8 +208,17 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   const ownName = step.filter.name === '~' ? sourceDerived(run)?.name : undefined;
   if (step.filter.name === '~' && ownName === undefined) return MANUAL('Search for the cards with the same name as this one (the engine no longer knows that name).');
   const wanted = ownName === undefined ? step.filter : { ...step.filter, name: ownName };
+  // "not named ~": no card with the name the source has, or last had (CR 201.2, 608.2h).
+  const barred = step.notSelfName ? sourceDerived(run)?.name.toLowerCase() : undefined;
+  if (step.notSelfName && barred === undefined) return MANUAL('Search for the cards with another name than this one (the engine no longer knows that name).');
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
-    .filter((d) => d.owner === seat && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self)).map((d) => d.id));
+    .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self)).map((d) => d.id));
+  /** "that each have different names" (CR 201.2a): of cards with one name only the first chosen is found. */
+  const oneOfEach = (ids: ObjId[]): ObjId[] => {
+    if (!step.differentNames) return ids;
+    const seen = new Set<string>();
+    return ids.filter((id) => { const name = chars(state, lib, id).name.toLowerCase(); if (seen.has(name)) return false; seen.add(name); return true; });
+  };
   if (scr.found === undefined) {
     if (!answers) {
       const library = scr.lib ? [...zoneList(state, 'library', seat)] : [];
@@ -219,15 +230,15 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
       // are described by a quality nobody else can check.
       showTo(state, library, [seat]);
       const from = fits();
-      const max = Math.min(n, from.length);
+      const max = Math.min(n, oneOfEach(from).length);
       return askFor(run, makePrompt(state, {
         seat, title: scr.lib ? 'searching their library' : 'searching', private: true,
-        body: { k: 'chooseObjects', from, min: 0, max, text: 'Choose ' + (step.anyNumber ? 'any number' : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library.' : '.') },
+        body: { k: 'chooseObjects', from, min: 0, max, text: 'Choose ' + (step.anyNumber ? 'any number' : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + (step.differentNames ? ', each with a different name.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}) },
         default: { k: 'chooseObjects', objs: [] },
       }));
     }
     const from = fits();
-    scr.found = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, n);
+    scr.found = oneOfEach([...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id))).slice(0, n);
     answers = null;
   }
   const found = scr.found.filter((id) => findObject(state, id) !== undefined);
@@ -283,6 +294,8 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
 export function dropShuffle(run: Run): void {
   const next = run.memo.q[1];
   if (next && next.op === 'shuffle') run.memo.q.splice(1, 1);
+  // "Search ... If you do, ~ becomes a copy of that card until end of turn. Then shuffle.": that shuffle too.
+  else if (next && next.op === 'becomeCopy' && run.memo.q[2]?.op === 'shuffle') run.memo.q.splice(2, 1);
 }
 
 export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Answer[] | null): Out {

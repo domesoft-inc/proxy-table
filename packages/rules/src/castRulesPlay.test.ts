@@ -1,0 +1,123 @@
+// Rules about casting from invented card text (CR 101.2, 601.2f, 118.8):
+//  - "Your opponents can't cast spells during your turn.";
+//  - "Spells your opponents cast that target this creature cost an additional 3 life to cast.";
+//  - a colored-only reduction as the spell is really paid for.
+import { describe, expect, it } from 'vitest';
+import { isAutomatic } from './effects.js';
+import { legalActions } from './engine.js';
+import type { GameState, Seat } from './state.js';
+import { advance } from './testing/advance.js';
+import { aimAt, playTable, written, type PlayTable } from './testing/play.js';
+import { basic, type CardSpec } from './testing/scenario.js';
+import { explainAbility } from './text/explain.js';
+
+const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
+  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
+  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name).toStrictEqual(card.extra.map(() => ['understood', true]));
+  return card;
+};
+const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
+const offered = (t: PlayTable, seat: Seat, name: string): boolean => legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id(name));
+const bolt = (name: string): CardSpec => written(name, 'Instant', '{R}', name + ' deals 1 damage to any target.');
+
+describe('"Your opponents can\'t cast spells during your turn."', () => {
+  const lord = (): CardSpec => read('Test Elder', 'Legendary Creature — Elder Dragon', '{4}{G}{W}', 'This spell can\'t be countered.\nFlying, lifelink\nYour opponents can\'t cast spells during your turn.', '5/7');
+
+  it('says the line back', () => {
+    expect(explainAbility(lord().extra[3]!)).toBe("Your opponents can't cast spells as long as it's your turn.");
+  });
+
+  it('on its controller\'s turn an opponent with priority is offered no spell, and its controller is', () => {
+    const t = playTable({ hands: [[bolt('My Bolt')], [bolt('Their Bolt')]], battlefield: [[lord()], []], libraries: [deck(), deck()] });
+    expect(offered(t, 0, 'My Bolt')).toBe(true);
+    t.put(0, 'My Bolt', aimAt([1]));
+    t.d.pass(0);
+    // Seat 1 has priority with a spell on the stack, and red mana floating.
+    expect(t.sc.state.turn.priority).toBe(1);
+    expect(offered(t, 1, 'Their Bolt')).toBe(false);
+    expect(t.d.refuse(1, { t: 'cast', obj: t.sc.id('Their Bolt'), face: 'front' })).not.toBe('');
+  });
+
+  it('on the opponent\'s own turn they cast as usual', () => {
+    const t = playTable({ hands: [[], [bolt('Their Bolt')]], battlefield: [[lord()], []], libraries: [deck(), deck()] });
+    const theirMain = (s: GameState): boolean => s.turn.active === 1 && s.turn.step === 'main1' && s.turn.priority === 1 && !s.pending && s.zones.stack.length === 0;
+    advance(t, theirMain);
+    t.sc.state.players[1]!.pool.push({ type: 'R', snow: false, source: null, restriction: null });
+    expect(offered(t, 1, 'Their Bolt')).toBe(true);
+  });
+
+  it('without the Dragon the opponent may answer on that turn', () => {
+    const t = playTable({ hands: [[bolt('My Bolt')], [bolt('Their Bolt')]] });
+    t.put(0, 'My Bolt', aimAt([1]));
+    t.d.pass(0);
+    expect(offered(t, 1, 'Their Bolt')).toBe(true);
+  });
+});
+
+describe('"Spells your opponents cast that target this creature cost an additional 3 life to cast."', () => {
+  const terror = (): CardSpec => read('Test Terror', 'Creature — Dragon', '{3}{R}{R}', 'Flying\nSpells your opponents cast that target this creature cost an additional 3 life to cast.', '5/4');
+  const bear = written('Test Bear', 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
+  const theirMain = (s: GameState): boolean => s.turn.active === 1 && s.turn.step === 'main1' && s.turn.priority === 1 && !s.pending && s.zones.stack.length === 0;
+  const table = (): PlayTable => {
+    const t = playTable({ hands: [[bolt('My Bolt')], [bolt('Their Bolt'), bolt('Other Bolt')]], battlefield: [[terror(), bear], []], libraries: [deck(), deck()] });
+    advance(t, theirMain);
+    for (const c of 'RR') t.sc.state.players[1]!.pool.push({ type: c as 'R', snow: false, source: null, restriction: null });
+    return t;
+  };
+
+  it('says the line back', () => {
+    expect(explainAbility(terror().extra[1]!)).toBe('Spells your opponents cast that target ~ cost an additional 3 life to cast.');
+  });
+
+  it('an opponent\'s spell that targets it costs 3 life more; one that targets something else does not', () => {
+    const t = table();
+    let said: string[] = [];
+    t.cast(1, 'Their Bolt', (p, tt) => { if (p.body.k === 'pay') said = p.body.changes ?? []; return aimAt(['Test Terror'])(p, tt); });
+    expect(said).toStrictEqual(['3 life more (Test Terror)']);
+    expect(t.life(1)).toBe(37);
+    expect(t.sc.find('Test Terror').damage).toBe(1);
+    t.cast(1, 'Other Bolt', aimAt(['Test Bear']));
+    expect(t.life(1)).toBe(37);
+  });
+
+  it('its controller\'s own spell that targets it costs nothing more', () => {
+    const t = playTable({ hands: [[bolt('My Bolt')], []], battlefield: [[terror()], []] });
+    t.cast(0, 'My Bolt', aimAt(['Test Terror']));
+    expect(t.life(0)).toBe(40);
+    expect(t.sc.find('Test Terror').damage).toBe(1);
+  });
+
+  it('a player with less than 3 life cannot pay it: the payment is refused, and the cast is taken back (CR 119.4)', () => {
+    const t = table();
+    t.sc.state.players[1]!.life = 2;
+    t.d.act(1, { t: 'cast', obj: t.sc.id('Their Bolt'), face: 'front' });
+    const targets = t.sc.state.pending!.prompts[0]!;
+    t.d.act(1, { t: 'answer', prompt: targets.id, answer: aimAt(['Test Terror'])(targets, t)! });
+    const pay = t.sc.state.pending!.prompts[0]!;
+    expect(pay.body).toMatchObject({ k: 'pay', cost: { parts: [{ k: 'life', n: 3 }] } });
+    // The payment cannot be made: the question is asked again, until the cast is cancelled.
+    t.d.act(1, { t: 'answer', prompt: pay.id, answer: pay.default });
+    expect(t.sc.state.pending?.prompts[0]?.body.k).toBe('pay');
+    t.d.act(1, { t: 'cancel' });
+    expect(t.life(1)).toBe(2);
+    expect(t.sc.find('Test Terror').damage).toBe(0);
+    expect(t.sc.find('Their Bolt').zone).toBe('hand');
+  });
+});
+
+describe('a colored-only reduction when the spell is paid for (CR 118.7c, 601.2f)', () => {
+  const shifter = read('Vast Shifter', 'Legendary Creature — Shapeshifter', '{7}', 'Changeling (This card is every creature type.)\nAs Vast Shifter enters, choose a creature type.\nSpells of the chosen type you cast cost {W}{U}{B}{R}{G} less to cast. This effect reduces only the amount of colored mana you pay.', '6/6');
+  const big = written('Big Elf', 'Creature — Elf', '{4}{R}{W}{W}', '', { pt: '5/5' });
+
+  it('{4}{R}{W}{W} is paid with {4}{W}, and the payment says why', () => {
+    const t = playTable({ pools: ['WWWWWWW', ''], hands: [[shifter, big], []], libraries: [deck(), deck()] });
+    t.cast(0, 'Vast Shifter', (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'Elf' } : undefined));
+    t.sc.state.players[0]!.pool = [];
+    for (const c of 'GGGGW') t.sc.state.players[0]!.pool.push({ type: c as 'G', snow: false, source: null, restriction: null });
+    let said: string[] = [];
+    t.cast(0, 'Big Elf', (p) => { if (p.body.k === 'pay') said = p.body.changes ?? []; return undefined; });
+    expect(said).toStrictEqual(['{W}{U}{B}{R}{G} less, colored mana only (Vast Shifter)']);
+    expect(t.sc.find('Big Elf').zone).toBe('battlefield');
+    expect(t.sc.state.players[0]!.pool).toHaveLength(0);
+  });
+});

@@ -18,6 +18,7 @@
 // whether the card is face up or face down (CR 406.3); which card a face-down one is stays with
 // view.ts canSee.
 import type { MoveResult } from './contracts.js';
+import { isOfSubtype } from './creatureTypes.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
@@ -122,8 +123,8 @@ export function linkedCount(state: GameState, lib: CardLibrary | undefined, sour
     const subs = v.subtypes.map((s) => s.toLowerCase());
     if (f.types && !f.types.some((t) => v.types.includes(t))) continue;
     if (f.allTypes && !f.allTypes.every((t) => v.types.includes(t))) continue;
-    if (f.subtypes && !f.subtypes.some((s) => subs.includes(s.toLowerCase()))) continue;
-    if (f.allSubtypes && !f.allSubtypes.every((s) => subs.includes(s.toLowerCase()))) continue;
+    if (f.subtypes && !f.subtypes.some((s) => isOfSubtype(v, s))) continue;
+    if (f.allSubtypes && !f.allSubtypes.every((s) => isOfSubtype(v, s))) continue;
     if (f.supertypes && !f.supertypes.some((s) => v.supertypes.includes(s))) continue;
     if (f.colors && !f.colors.some((c) => v.colors.includes(c))) continue;
     if (f.colorless && v.colors.length > 0) continue;

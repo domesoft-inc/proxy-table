@@ -36,6 +36,9 @@ import { RULES_WORDS } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
+import { settleAmount } from './settleAmount.js';
+import { settleCast } from './settleCast.js';
+import { settleExiled } from './settleExiled.js';
 import { settleChance } from './settleChance.js';
 import { settleTurns } from './settleTurns.js';
 import type { KeywordRead } from './grammar/keyword.js';
@@ -54,7 +57,7 @@ import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 
 /** Bumped whenever the same text may compile differently. */
-export const COMPILER_VERSION = 6;
+export const COMPILER_VERSION = 8;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -183,9 +186,9 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'multikicker', 'suspend', 'convoke',
   'escape', 'spectacle', 'ascend', 'fading', 'bushido', 'afflict', 'annihilator',
   'banding', 'flanking', 'evolve', 'extort', 'dethrone',
-  'mentor', 'training', 'myriad', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'dash', 'echo', 'emerge', 'entwine', 'evoke',
+  'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'echo', 'emerge', 'entwine', 'evoke',
   'madness', 'morph', 'overload', 'prowl', 'replicate', 'retrace', 'splice', 'surge', 'transmute', 'unearth', 'buyback',
-  'champion', 'changeling', 'delve', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
+  'champion', 'delve', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
   'encore', 'enlist', 'foretell', 'haunt', 'hideaway', 'improvise', 'jump-start', 'living weapon', 'modular', 'mutate',
   'outlast', 'phasing', 'poisonous', 'rebound', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second', 'sunburst',
   'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
@@ -333,7 +336,7 @@ function numberEffect(effect: EffectIR): EffectIR {
   // "Another target creature" after an earlier target of the same effect: not what was chosen for
   // those (CR 115.3, TargetReq.apart). With no target before it, "another" is "other than this permanent".
   const apart = (req: TargetReq): TargetReq => {
-    if (next === 0 || req.filter?.other !== true || !/\b(?:another|other) target\b|\btarget (?:another|other)\b/i.test(req.text)) return req;
+    if (next === 0 || req.filter?.other !== true || !/\b(?:another|other) targets?\b|\btarget (?:another|other)\b/i.test(req.text)) return req;
     const { other: _o, ...filter } = req.filter;
     return { ...req, filter, apart: true };
   };
@@ -423,7 +426,9 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {
     const w = body.when;
-    if ([w, ...(w.or ?? [])].every((e) => NAMES_A_PLAYER.includes(e.ev) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined) || namesPlayer(e))) return body;
+    if ([w, ...(w.or ?? [])].every((e) => NAMES_A_PLAYER.includes(e.ev) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined)
+      // "... becomes the target of a spell or ability an opponent controls, ... that player ...": who controls what targets it (CR 115.1).
+      || (e.ev === 'becomesTarget' && e.whose !== undefined) || namesPlayer(e))) return body;
   }
   // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
   const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
@@ -592,7 +597,7 @@ function finish(unsettled: AbilityBody, span: Span, extraWhy?: string, loose = f
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const more = settleDesignations(settleMore(settleThatPlayer(unsettled), span.text));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
-  const chance = more === null ? null : settleChance(more);
+  const chance = more === null ? null : settleAmount(more) === null || settleCast(more) === null || settleExiled(more) === null ? null : settleChance(more);
   // "Spent to cast it" only where "it" is surely the ability's own source (grammar/spent.ts).
   // And "it becomes" right after the ability spoke of its own source is that source (grammar/become.ts).
   // An extra turn or phase in a sentence of its own after "If you do, ..." (settleTurns.ts).
@@ -758,6 +763,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   }
   const toks = lex(text);
   if (toks.length === 0) return null;
+  // "Choose a Background" (CR 702.124k): a rule of deck construction, with nothing to do during play.
+  if (/^choose a background\.?$/i.test(text.trim())) return { bodies: [{ kind: 'deckRule', rule: 'chooseBackground' }] };
   // Rules about casting the card itself (additional costs, CR 601.2b; "can't be countered"): read
   // whole or not at all, so a cost is never mistaken for an effect.
   const casting = whole(spellRule)(toks, 0, c);
@@ -1177,6 +1184,8 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const rewritten = new Set<number>();
   /** The piece before, when it gave exactly one triggered or activated ability (the last of abilities). */
   let open: Piece | null = null;
+  /** On an instant or sorcery: the piece before, when it gave exactly one instruction list read whole. */
+  let openSpell: Piece | null = null;
   for (const p of pieces) {
     const lo = over?.lines?.[String(p.line)];
     // A line the override rewrites is read once, however many abilities the printed line held.
@@ -1204,13 +1213,28 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
           continue;
         }
       }
+      // On an instant or sorcery the lines are followed in order as one text (CR 608.2c). A line
+      // "If ..., ... instead" that reads as nothing alone changes the instruction on the line above:
+      // the two are read as one text, and kept only when that reads whole.
+      if (f.isSpell && !lo && openSpell && made.length === 1 && made[0] && (made[0].kind === 'unread' || made[0].conf === 'none') && p.modes.length === 0 && /^if\b.*\binstead\.?$/i.test(p.text.trim())) {
+        const both: Piece = { ...openSpell, text: openSpell.text.replace(/[.;,]?\s*$/, '.') + ' ' + p.text, raw: openSpell.raw + '\n' + p.raw, reminders: [...openSpell.reminders, ...p.reminders], notes: [] };
+        const joined = compilePiece(both, f);
+        const one = joined.length === 1 ? joined[0] : undefined;
+        if (one && one.kind === 'spell' && one.conf === 'understood' && readWholeOrByHand(one)) {
+          abilities[abilities.length - 1] = one;
+          openSpell = null;
+          continue;
+        }
+      }
       abilities.push(...made);
       const only = made.length === 1 ? made[0] : undefined;
+      openSpell = f.isSpell && !lo && only && only.kind === 'spell' && only.conf === 'understood' && p.modes.length === 0 ? p : null;
       open = !lo && only && (only.kind === 'triggered' || only.kind === 'activated') && p.modes.length === 0 ? p : null;
     } catch (e) {
       // The compiler must never take a card down with it: anything unexpected is read by hand.
       abilities.push(unread(p.text, spanOf(p), 'compiler error: ' + (e instanceof Error ? e.message : String(e))));
       open = null;
+      openSpell = null;
     }
   }
   // What speaks of a choice made as the card enters is kept only where that choice is made and followed (enterChoice.ts).

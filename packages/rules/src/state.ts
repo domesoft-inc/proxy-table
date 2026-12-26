@@ -13,6 +13,7 @@
 //  - Hand, library and graveyard always belong to the object's owner (CR 400.3), so a zone is
 //    named by a ZoneName alone and the seat comes from GameObject.owner.
 import type { Color, CostSymbol } from '@proxytable/shared';
+import { isOfSubtype } from './creatureTypes.js';
 import { findNonJson } from './clone.js';
 import type { GameEvent } from './events.js';
 import type {
@@ -30,6 +31,7 @@ import type {
   SkipWhat,
   SpendRestrictionIR,
   TriggerIR,
+  ManaSpentIR,
 } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import type { PromptGroup } from './prompts.js';
@@ -387,6 +389,8 @@ export interface CastWay {
   less?: CostSymbol[];
   /** The object whose ability or effect lets the card be cast from where it was ("a spell cast this way"). */
   via?: ObjId;
+  /** The permission is good for one spell a turn ("once during each of your turns"): casting by it uses it up (castWays.usePermission). */
+  once?: true;
   /** A few words for the question that asks which way, the pay prompt and the log; '' when there is nothing to say. */
   label: string;
 }
@@ -404,6 +408,8 @@ export interface ManaUnit {
   restriction: SpendRestrictionIR | null;
   /** Stays in the pool as steps and phases end, until the turn does (CR 500.5). */
   keep?: true;
+  /** "When that mana is spent to cast ...": the delayed trigger this unit carries (spentRiders.ts). */
+  whenSpent?: ManaSpentIR;
 }
 
 /**
@@ -601,6 +607,10 @@ export interface TurnLog {
   damagedBy: Record<ObjId, ObjId[]>;
   /** The same for combat damage only (CR 510.2); absent until combat damage is dealt to an object. */
   combatDamagedBy?: Record<ObjId, ObjId[]>;
+  /** For each object that dealt combat damage to players this turn, those players (CR 510.2); absent until it happens. */
+  combatDamagedPlayers?: Record<ObjId, Seat[]>;
+  /** The permanents whose "once during each of your turns, you may cast ..." was used this turn (castWays.ts). */
+  castPermissionsUsed?: ObjId[];
   // What turnFacts.ts keeps besides; each is absent until it first happens in the turn.
   /** Cards each seat drew (CR 121.1). */
   cardsDrawn?: number[];
@@ -619,6 +629,8 @@ export interface TurnLog {
   blocks?: Record<ObjId, ObjId[]>;
   /** The same for the latest combat only: started again as a combat begins (CR 506.1), for what a creature that has left "was blocking or blocked by". */
   combatBlocks?: Record<ObjId, ObjId[]>;
+  /** Each permanent dealt excess damage this turn (CR 120.10), as it was then: who controlled it and its card types. */
+  excess?: { obj: ObjId; controller: Seat; types: CardType[] }[];
   /**
    * What is counted for the turn about one permanent's ability, by "<object id>:<key>": how often a
    * limited triggered ability triggered (CR 603.2h), how often an ability resolved, which modes
@@ -1440,9 +1452,9 @@ export function hasSupertype(d: { supertypes: Supertype[] }, supertype: Supertyp
   return d.supertypes.includes(supertype);
 }
 /** Case-insensitive, since card text and type lines disagree about capitals. */
-export function hasSubtype(d: { subtypes: string[] }, subtype: string): boolean {
-  const want = subtype.toLowerCase();
-  return d.subtypes.some((s) => s.toLowerCase() === want);
+export function hasSubtype(d: { subtypes: string[]; keywords?: readonly string[] }, subtype: string): boolean {
+  // (With changeling, every creature type: CR 702.73, creatureTypes.ts.)
+  return isOfSubtype(d, subtype);
 }
 /** Counters of a kind on an object; 0 when none. */
 export function countersOn(obj: { counters: Record<string, number> }, kind: string): number {

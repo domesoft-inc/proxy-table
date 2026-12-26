@@ -1,0 +1,31 @@
+// "The owner of target permanent shuffles it into their library, then reveals the top card of
+// their library. If it's a permanent card, they put it onto the battlefield." (CR 701.24, 701.20):
+//  - the first clause, alone or going on with ", then reveals the top card of their library"
+//    (that owner reveals: PlayerRef ownerOfIt);
+//  - "they put it onto the battlefield" of a card a player revealed from their own library: it
+//    enters under its owner's control, who is that player.
+import type { StepIR } from '../../ir.js';
+import { alt, lit, map, opt, punct, seq, word, type P } from './kit.js';
+import { target } from './target.js';
+
+type Steps = StepIR[];
+
+const into: P<Steps> = map(
+  seq(lit('the owner of'), target, word('shuffles'), word('it'), lit('into their library'),
+    opt(seq(opt(punct(',')), opt(word('then')), word('reveals'), lit('the top card of their library')))),
+  ([, what, , , , reveals]): Steps | null => {
+    // One permanent: "it".
+    if (what.t !== 'target' || what.req.max !== 1 || what.req.what !== 'object') return null;
+    return [{ op: 'shuffleInto', what }, ...(reveals ? [{ op: 'look' as const, who: 'ownerOfIt' as const, zone: 'library' as const, n: 1, reveal: true as const }] : [])];
+  });
+
+const revealedTheirs = lit('reveals the top card of their library');
+const theyPutWords: P<Steps> = map(seq(word('they'), word('put'), word('it'), lit('onto the battlefield'), opt(word('tapped'))),
+  ([, , , , tapped]): Steps => [{ op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'owner', ...(tapped ? { tapped: true as const } : {}) }]);
+/** Only after a player revealed the top card of their own library earlier in the effect: "they" own "it". */
+const theyPut: P<Steps> = (t, i, c) => {
+  for (let j = 0; j < i; j++) if (revealedTheirs(t, j, c)) return theyPutWords(t, i, c);
+  return null;
+};
+
+export const shuffleIntoClauses: P<Steps>[] = [alt(into, theyPut)];

@@ -1,6 +1,7 @@
 // Changing a permanent where it is: tap, untap, pump, grant, gain control, goad, rule changes,
 // transform, attach (CR 613, 701.3, 701.15, 701.27).
 import { makePrompt } from '../agenda.js';
+import { isSpellOnStack } from '../spellEffects.js';
 import { chars, controllerOf } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { removeFromCombat } from '../combat.js';
@@ -63,7 +64,8 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   // Permanents; and cards in a graveyard for the keywords that work there ("each creature card in
   // your graveyard gains escape", "gains flashback": CR 702.34a, 702.138a; castWays.ts reads them).
   const castFromYard = step.abilities.length > 0 && step.abilities.every((a) => a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape'));
-  const ids = objectsOf(run, step.what).filter((id) => { const zone = getObject(state, id).zone; return zone === 'battlefield' || (castFromYard && zone === 'graveyard'); });
+  // And a permanent spell on the stack: the permanent it becomes keeps what it was given (CR 400.7a; spellEffects.ts).
+  const ids = objectsOf(run, step.what).filter((id) => { const zone = getObject(state, id).zone; return zone === 'battlefield' || (castFromYard && zone === 'graveyard') || isSpellOnStack(state, id); });
   let abilities = step.abilities;
   if (step.oneOf && abilities.length > 1) {
     // "Gains your choice of flying, vigilance, or lifelink" (CR 608.2d): chosen now, in front of everyone.

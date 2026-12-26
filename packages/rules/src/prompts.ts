@@ -84,7 +84,9 @@ export type PromptBody =
   /** Choose between min and max of these objects: discard, sacrifice, search. */
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string;
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */
-      totalPower?: number }
+      totalPower?: number;
+      /** "that each have different names": the search keeps one card of each name chosen (effects/cards.ts). */
+      differentNames?: true }
   | { k: 'choosePlayer'; options: Seat[]; text: string }
   | { k: 'chooseColor'; options: Color[]; text: string }
   | { k: 'chooseNumber'; min: number; max: number; text: string }

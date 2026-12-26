@@ -14,6 +14,7 @@
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers } from './replace.js';
 import { hasBlessing } from './blessing.js';
+import { castBy } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
 import { monarchOf, monarchTriggers } from './monarch.js';
@@ -275,6 +276,11 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
     case 'escaped': return ctx.source === null ? null : (findObject(state, ctx.source)?.designations ?? []).includes('escaped');
+    case 'youCast': {
+      if (ctx.source === null) return null;
+      const by = castBy(state, ctx.source);
+      return by === null ? null : by === ctx.controller;
+    }
     // CR 726.1, 702.131c: designations of the controller.
     case 'designated': return c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
@@ -381,6 +387,11 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
       return;
     }
     case 'damage': {
+      if ('player' in b.to && b.combat) {
+        // "whose controller was dealt combat damage by ~ this turn" (filterMore.ts).
+        const seats = ((turnLog(state).combatDamagedPlayers ??= {})[b.src] ??= []);
+        if (!seats.includes(b.to.player)) seats.push(b.to.player);
+      }
       if (!('obj' in b.to)) return;
       const log = turnLog(state);
       const by = (log.damagedBy[b.to.obj] ??= []);
@@ -826,6 +837,17 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     added += times;
   };
 
+  /** How many of this declaration's attackers fit a "one or more ... attack" trigger (per attacked player when it triggers for each). */
+  const declaredTogether = (when: TriggerIR, fact: Fact, ctx: Ctx): number => {
+    const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours';
+    let n = 0;
+    for (const x of events) {
+      if (x.e.k !== 'attack') continue;
+      for (const f of factsOf(x, find, around)) if (f.ev === 'attacks' && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) n += 1;
+    }
+    return n;
+  };
+
   for (const [at, e] of events.entries()) {
     // (A resolving effect that asked about the turn has counted some of them already: syncTurnLog.)
     const counted = readTurnLog(state)?.noted ?? 0;
@@ -921,6 +943,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               bindings: {
                 // "Whenever an opponent attacks ..., they ...": that player is the one attacking.
                 ...(when.ev === 'attacks' && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
+                // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
+                // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
+                ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),
                 ...castBindings(when.opposing && fact.opposing ? { ...fact, bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : fact, ir),
                 // The player the intervening "if" spoke of, not the one whose step it is.
                 ...thatPlayer,
