@@ -176,7 +176,7 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   memo.scr = scr;
   const shuffles = (): void => {
     zones.shuffleLibrary(state, lib, seat);
-    dropShuffle(run);
+    dropShuffle(run, seat);
   };
   // CR 701.23, 101.2: a player who can't search libraries finds nothing there; the shuffle still happens.
   const forbidden = where.includes('library') && searchForbidden(state, lib, seat);
@@ -293,12 +293,22 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   return 'next';
 }
 
-/** Drops a "shuffle" that directly follows a search: the search has already shuffled. */
-export function dropShuffle(run: Run): void {
+/**
+ * Drops a "shuffle" that directly follows a search: the search has already shuffled the library of
+ * the player who searched (seat). A shuffle that is other players' too ("then each player
+ * shuffles") stays for them (CR 701.24).
+ */
+export function dropShuffle(run: Run, seat: Seat): void {
   const next = run.memo.q[1];
-  if (next && next.op === 'shuffle') run.memo.q.splice(1, 1);
   // "Search ... If you do, ~ becomes a copy of that card until end of turn. Then shuffle.": that shuffle too.
-  else if (next && next.op === 'becomeCopy' && run.memo.q[2]?.op === 'shuffle') run.memo.q.splice(2, 1);
+  const at = next && next.op === 'shuffle' ? 1 : next && next.op === 'becomeCopy' && run.memo.q[2]?.op === 'shuffle' ? 2 : -1;
+  const step = run.memo.q[at];
+  if (!step || step.op !== 'shuffle') return;
+  const all = players(run, step.who);
+  if (!all.includes(seat)) return;
+  const others = all.filter((s) => s !== seat);
+  if (others.length === 0) run.memo.q.splice(at, 1);
+  else run.memo.q.splice(at, 1, { op: '_shuffleLibraries', seats: others });
 }
 
 export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Answer[] | null): Out {

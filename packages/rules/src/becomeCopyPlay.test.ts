@@ -100,6 +100,15 @@ describe('"{2}: Search your library for a Dragon permanent card and put it into 
     }
   });
 
+  it('"Then each player shuffles" after a search: the searcher shuffles once, and every other player still shuffles (CR 701.24)', () => {
+    const call = () => written('Test Call', 'Sorcery', '{G}', 'Search your library for a creature card and put it into your graveyard. Then each player shuffles.');
+    expect(call().extra.map((a) => [a.conf, isAutomatic(a)])).toStrictEqual([['understood', true]]);
+    const t = playTable({ players: 3, hands: [[call()], [], []], libraries: [[ogre(), ...deck('a')], deck('b'), deck('c')] });
+    const events = t.cast(0, 'Test Call', pick('Test Ogre'));
+    expect(t.sc.find('Test Ogre').zone).toBe('graveyard');
+    expect(events.flatMap((e) => (e.e.k === 'shuffle' ? [e.e.seat] : [])).sort()).toStrictEqual([0, 1, 2]);
+  });
+
   it('activated twice before either resolves: both resolve, and the one that resolves last says what it is', () => {
     const t = table();
     const id = t.sc.id('Test Scion');
