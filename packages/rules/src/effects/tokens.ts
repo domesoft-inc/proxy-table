@@ -35,11 +35,19 @@ function statOf(run: Run, q: Quantity | undefined): StatValue | null {
 function tokenDefOf(run: Run, spec: TokenSpec): TokenDef | null {
   const { state, lib } = run;
   if (spec.copyOf) {
-    const id = objectsOf(run, spec.copyOf)[0];
+    // "~" whose permanent is gone is still the object the ability came from (run.self is then null).
+    const id = objectsOf(run, spec.copyOf)[0] ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
     const o = id === undefined ? undefined : findObject(state, id);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
     const values = o ? copiableValuesOf(state, lib, o) : null;
-    if (!o || !values) return null;
+    if (!o) {
+      // It has left the battlefield: the copy is of what it last was there (CR 608.2h; zones.ts keeps those values).
+      const was = id === undefined ? undefined : state.leftValues?.[id];
+      if (!was) return null;
+      const made = spec.except ? withExceptions(was.values, spec.except.mods) : (clone(was.values) as CopiableValues);
+      return made === null ? null : { values: made, def: was.def };
+    }
+    if (!values) return null;
     // "except it isn't legendary", "except it's a 1/1" (CR 707.9): part of what the token is (copies.ts).
     const made = spec.except ? withExceptions(values, spec.except.mods) : (clone(values) as CopiableValues);
     if (made === null) return null;

@@ -1166,6 +1166,12 @@ export interface GameState {
    * exiled card", CR 603.10a, 607.2a; linked.ts). Absent until one left.
    */
   leftLinks?: Record<ObjId, LinkedObjects>;
+  /**
+   * The copiable values of the permanents that left the battlefield most recently, by the id each
+   * had there: what a copy of one "as it last existed" is made from (CR 608.2h, 707.2; zones.ts).
+   * Face-down permanents are left out. Absent until one left.
+   */
+  leftValues?: Record<ObjId, TokenDef>;
   delayed: DelayedTrigger[];
   /** Triggered, not yet on the stack (CR 603.3). */
   pendingTriggers: PendingTrigger[];
