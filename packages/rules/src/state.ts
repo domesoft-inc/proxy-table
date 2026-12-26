@@ -192,6 +192,12 @@ export interface Derived {
   partial: boolean;
   /** What was chosen for it as it entered (GameObject.chosen), so last known information has it (CR 608.2h); absent when nothing was. */
   chosen?: Record<string, Json>;
+  /**
+   * Set when its copiable values were not its own card's at that moment: a copy effect applied to it
+   * (CR 707.2, 613.1a). The values themselves are not kept; absent otherwise. Only last known
+   * information taken as an object moves has it (zones.ts).
+   */
+  copied?: true;
 }
 
 // ---------------------------------------------------------------------------------------------

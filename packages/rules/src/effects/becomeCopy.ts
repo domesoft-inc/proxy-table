@@ -28,9 +28,13 @@ function movedCard(run: Run, step: Extract<StepIR, { op: 'becomeCopy' }>): GameO
     if (e && e.k === 'zone' && e.old === gone) {
       const now = e.new === null ? undefined : findObject(run.state, e.new);
       if (!now) return 'lost';
-      // The engine keeps no copiable values of an object that is gone (CR 608.2h), only how it looked:
-      // a name or mana cost that is not the card's own says its values were another's (only copying
-      // and the other face change those), and the card's own must not stand in for them.
+      // The engine keeps no copiable values of an object that is gone (CR 608.2h), only that they
+      // were not its card's own as it left: a copy effect applied to it (zones.ts notes that, also
+      // for a copy that kept its own name and happened to cost the same, CR 707.9b), it was face
+      // down (CR 708.2) or it showed another face than its card shows now (CR 712.8). The card's
+      // own values must not stand in for them.
+      if (e.lki.copied === true || e.lki.faceDown || e.lki.face !== now.face) return 'lost';
+      // And whatever else made its name or mana cost another's: only copiable values hold those.
       const own = copiableValuesOf(run.state, run.lib, now);
       if (own !== null && (own.name !== e.lki.name || JSON.stringify(own.manaCost) !== JSON.stringify(e.lki.manaCost))) return 'lost';
       return now;

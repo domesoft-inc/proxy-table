@@ -9,6 +9,7 @@
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
+import { isCopying } from './copyValues.js';
 import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
@@ -250,7 +251,11 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
 
 /** The object's last known information (CR 603.10, 608.2h), taken before it moves. */
 function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
-  return clone(chars(state, lib, id));
+  const lki = clone(chars(state, lib, id));
+  // The engine keeps no copiable values of an object that is gone; that they were another's is kept (CR 707.2).
+  const obj = findObject(state, id);
+  if (obj && isCopying(state, obj)) lki.copied = true;
+  return lki;
 }
 
 function moveOne(
