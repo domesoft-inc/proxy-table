@@ -18,6 +18,13 @@ const STILL_AT = 900;
 /** How long an attack's line is aimed before it strikes. */
 const AIM_MS = 700;
 const AIM_MAX_MS = 4000;
+/**
+ * Borders and auras are painted at most this often, whatever the screen's own rate: each is a few
+ * hundred canvas calls a card, and a look goes on every copy of a card.
+ */
+export const PAINT_MS = 1000 / 30;
+/** How many dressed cards move at once; those past it are drawn and stand still until one leaves. */
+export const MOVING_AT_ONCE = 16;
 
 interface Worn {
   look: Look;
@@ -27,6 +34,8 @@ interface Worn {
   /** The card size the effects were made for; '' before they are made. */
   size: string;
   t: number;
+  /** Has been drawn at least once since its effects were made. */
+  painted: boolean;
   running: { id: string; effect: FrameEffect; canvases: HTMLCanvasElement[]; under: CanvasRenderingContext2D; over: CanvasRenderingContext2D }[];
 }
 
@@ -63,6 +72,11 @@ interface Passing {
 const passing = new Set<Passing>();
 let ticking = false;
 let last = 0;
+/** Time since the dressed cards were last painted, and whether they are to be looked at this frame whatever it is. */
+let owed = 0;
+let due = true;
+/** Whether any dressed card still needs frames: one that moves, or one not on the screen yet. */
+let wearing = false;
 
 function canvas(width: number, height: number, className: string): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
   const el = document.createElement('canvas');
@@ -107,6 +121,7 @@ function make(el: HTMLElement, entry: Worn): void {
   unmake(entry);
   entry.size = `${el.clientWidth}x${el.clientHeight}`;
   entry.t = 0;
+  entry.painted = false;
   // The aura first, so the border is drawn over it.
   for (const item of [AURAS.find((a) => a.id === entry.look.aura), FRAMES.find((f) => f.id === entry.look.border)]) {
     if (!item || broken.has(item.id)) continue;
@@ -123,6 +138,7 @@ function make(el: HTMLElement, entry: Worn): void {
 
 function paint(entry: Worn, dt: number): void {
   entry.t += dt;
+  entry.painted = true;
   for (const { id, effect, under, over } of entry.running) {
     if (broken.has(id)) continue;
     clear(under);
@@ -140,15 +156,19 @@ const onScreen = (el: HTMLElement): boolean => {
   return r.bottom > -100 && r.right > -100 && r.top < window.innerHeight + 100 && r.left < window.innerWidth + 100;
 };
 
-function tick(now: number): void {
-  const dt = Math.max(0, Math.min(50, now - last));
-  last = now;
+/**
+ * Looks at every dressed card: makes what is new or resized, and paints those that move. With a
+ * `dt` below zero it is not time to paint yet, and only what has never been drawn is.
+ */
+function paintWorn(dt: number): void {
   let busy = false;
+  let unmade = false;
+  let movingNow = 0;
   for (const [el, entry] of worn) {
     if (!el.isConnected) {
       // A tile is dressed before it is put on the screen; one that has left it is dropped.
       if (entry.shown) worn.delete(el);
-      else busy = true;
+      else busy = unmade = true;
       continue;
     }
     entry.shown = true;
@@ -157,12 +177,32 @@ function tick(now: number): void {
       make(el, entry);
       if (entry.still) paint(entry, STILL_AT);
     }
+    if (entry.size === '') unmade = true;
     if (entry.still) busy ||= entry.size === '';
     else {
       busy = true;
-      if (entry.size && onScreen(el)) paint(entry, dt);
+      if (!entry.size || !onScreen(el)) continue;
+      // The first few in the order they were dressed move. One past them is drawn once, or stays
+      // as it was last drawn, and moves again when there is room.
+      if (movingNow < MOVING_AT_ONCE) {
+        movingNow++;
+        if (dt >= 0 || !entry.painted) paint(entry, Math.max(0, dt));
+      } else if (!entry.painted) paint(entry, STILL_AT);
     }
   }
+  wearing = busy;
+  // Something with no size yet is looked at again on the very next frame.
+  due = unmade;
+}
+
+function tick(now: number): void {
+  const dt = Math.max(0, Math.min(50, now - last));
+  last = now;
+  owed += dt;
+  // The frame's own time is rounded by the browser, so a frame a hair early still counts.
+  const paintNow = owed >= PAINT_MS - 2;
+  if (due || paintNow) paintWorn(paintNow ? Math.min(50, owed) : -1);
+  if (paintNow) owed = 0;
   for (const run of passing) {
     let going = false;
     try {
@@ -174,13 +214,14 @@ function tick(now: number): void {
     passing.delete(run);
     for (const c of run.canvases) c.remove();
   }
-  if (busy || passing.size) requestAnimationFrame(tick);
+  if (wearing || passing.size) requestAnimationFrame(tick);
   else ticking = false;
 }
 
 function wake(): void {
   if (ticking || typeof requestAnimationFrame !== 'function') return;
   ticking = true;
+  due = true;
   last = performance.now();
   requestAnimationFrame(tick);
 }
@@ -199,7 +240,8 @@ export function dress(el: HTMLElement, look: Look | undefined, { still = false }
   const flat = still || !moving();
   if (before && before.still === flat && before.look.border === look!.border && before.look.aura === look!.aura) return wake();
   if (before) unmake(before);
-  worn.set(el, { look: look!, still: flat, shown: before?.shown ?? false, size: '', t: 0, running: [] });
+  worn.set(el, { look: look!, still: flat, shown: before?.shown ?? false, size: '', t: 0, painted: false, running: [] });
+  due = true;
   wake();
 }
 

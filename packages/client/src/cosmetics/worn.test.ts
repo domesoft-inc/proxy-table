@@ -30,8 +30,9 @@ let now = 0;
 let worn: typeof import('./worn.js');
 const errors = vi.fn();
 
-const frame = (): void => {
-  now += 16;
+/** One frame of the screen; by default one long enough that dressed cards are painted in it. */
+const frame = (ms = 40): void => {
+  now += ms;
   for (const fn of frames.splice(0)) fn(now);
 };
 const canvases = (el: FakeElement): number => el.elements().filter((c) => c.tagName === 'canvas').length;
@@ -53,6 +54,8 @@ beforeEach(async () => {
   globals.document.createElement = (tag: string) => Object.assign(new FakeElement(tag), { getContext: () => fakeCanvas().ctx });
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
   vi.stubGlobal('requestAnimationFrame', (fn: (now: number) => void) => frames.push(fn));
+  now = 0;
+  vi.stubGlobal('performance', { now: () => now });
   vi.spyOn(console, 'error').mockImplementation(errors);
   vi.resetModules();
   worn = await import('./worn.js');
@@ -135,5 +138,63 @@ describe('a cosmetic that throws', () => {
     expect(body.childNodes).toHaveLength(2);
     expect(drawn['frame-b']).toBeGreaterThan(2);
     expect(errors).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('how often dressed cards are painted', () => {
+  it('paints a border thirty times a second on a screen that shows sixty or more', () => {
+    for (const [hz, frameMs] of [[60, 1000 / 60], [144, 1000 / 144]] as const) {
+      const el = card();
+      worn.dress(asElement(el), { border: 'frame-a' });
+      frame(frameMs);
+      const before = drawn['frame-a']!;
+      for (let i = 0; i < hz; i++) frame(frameMs);
+      const inOneSecond = drawn['frame-a']! - before;
+      expect(inOneSecond).toBeGreaterThanOrEqual(28);
+      expect(inOneSecond).toBeLessThanOrEqual(31);
+      el.remove();
+      frame();
+    }
+  });
+
+  it('draws a card the moment it is dressed, between two paintings', () => {
+    const first = card();
+    worn.dress(asElement(first), { border: 'frame-a' });
+    frame();
+    const second = card();
+    worn.dress(asElement(second), { border: 'frame-b' });
+    const before = drawn['frame-a']!;
+    frame(5);
+    expect(canvases(second)).toBe(2);
+    expect(drawn['frame-b']).toBe(1);
+    expect(drawn['frame-a']).toBe(before);
+  });
+
+  it('moves only so many cards at once, draws the rest once, and moves one of them when there is room', () => {
+    const extra = 5;
+    const cards = Array.from({ length: worn.MOVING_AT_ONCE + extra }, card);
+    for (const el of cards) worn.dress(asElement(el), { border: 'frame-a' });
+    frame();
+    // Every card has its picture.
+    expect(cards.map(canvases).every((n) => n === 2)).toBe(true);
+    expect(drawn['frame-a']).toBe(cards.length);
+    frame();
+    frame();
+    expect(drawn['frame-a']).toBe(cards.length + 2 * worn.MOVING_AT_ONCE);
+    // Most of the moving ones leave: all that are left fit, and all of them move.
+    for (const el of cards.slice(0, worn.MOVING_AT_ONCE - 1)) el.remove();
+    frame();
+    const before = drawn['frame-a']!;
+    frame();
+    expect(drawn['frame-a']).toBe(before + extra + 1);
+  });
+
+  it('asks for no more frames once nothing moves', () => {
+    const el = card();
+    worn.dress(asElement(el), { border: 'frame-a' }, { still: true });
+    frame();
+    frame();
+    expect(frames).toHaveLength(0);
+    expect(drawn['frame-a']).toBe(1);
   });
 });
