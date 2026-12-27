@@ -9,6 +9,7 @@ import { compileCard, compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { aimAt, both, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { quantity } from './triggers.js';
 import { eventsFor, viewFor } from './view.js';
 
 const understood = (c: CardSpec, text: string): CardSpec => {
@@ -382,5 +383,30 @@ describe('the cards of a melded permanent, one by one', () => {
     const t = melded(false, false, [warden]);
     t.cast(0, 'Test Murder', aimAt(['Test Crown 2']));
     expect(on(t).sort()).toStrictEqual(['Test Crown 1', 'Test Warden', 'Vane 1']);
+  });
+});
+
+describe('more of what X can be as the targets are chosen', () => {
+  const most = (t: PlayTable): number[] => t.asked.flatMap((p) => (p.body.k === 'targets' ? p.body.reqs.map((r) => r.max) : []));
+  it('the power of the creature that entered', () => {
+    const herald = card('Test Herald', 'Enchantment', '{G}', 'Whenever a creature enters under your control, put a +1/+1 counter on each of up to X target creatures, where X is its power.');
+    const t = playTable({ battlefield: [[herald, drake, relic]], hands: [[bear]] });
+    t.cast(0, 'Test Bear', aimAt(['Test Drake']));
+    expect([most(t), of(t, 'Test Drake').power]).toStrictEqual([[2], 5]);
+  });
+  it('the creature cards in a graveyard', () => {
+    const rite = card('Test Rite', 'Sorcery', '{G}', 'Put a +1/+1 counter on each of up to X target creatures, where X is the number of creature cards in your graveyard.');
+    const t = playTable({ battlefield: [[bear, drake]], hands: [[rite, murder]] });
+    t.cast(0, 'Test Murder', aimAt(['Test Bear']));
+    t.cast(0, 'Test Rite', aimAt(['Test Drake']));
+    expect([most(t).at(-1), of(t, 'Test Drake').power]).toStrictEqual([1, 5]);
+  });
+  it('a greatest power below zero is that number, and none is zero', () => {
+    const q = { total: 'power', of: { types: ['creature'] }, greatest: true } as const;
+    const weak = card('Test Weakling', 'Creature — Human', '{W}', '', '-1/3');
+    for (const [mine, n] of [[[weak], -1], [[relic], 0]] as const) {
+      const t = playTable({ battlefield: [[...mine]] });
+      expect(quantity(t.sc.state, t.sc.lib, q as never, { controller: 0, source: null })).toBe(n);
+    }
   });
 });

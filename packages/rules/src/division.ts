@@ -13,7 +13,7 @@ import type { Quantity, Ref, StepIR, TargetReq } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { GameObject, GameState, StackData, Target } from './state.js';
-import { quantity } from './triggers.js';
+import { itOf, quantity } from './triggers.js';
 
 type Divided = Extract<StepIR, { op: 'damage' | 'counters' }> & { divide: true };
 
@@ -52,9 +52,10 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   const d = st ? dividedStep(steps, st.modes) : null;
   const total = d && st ? totalOf(st, d.step.n) : null;
   // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one the engine can't tell is left to the player.
+  const itLki = st?.bindings.itLki;
   const upTo = (req: TargetReq): TargetReq => {
     if (req.upTo === undefined || !st) return req;
-    const n = totalOf(st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib });
+    const n = totalOf(st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
     const { upTo: _u, ...rest } = req;
     return { ...rest, max: Math.min(req.max, n === null ? req.max : Math.max(0, Math.floor(n))) };
   };

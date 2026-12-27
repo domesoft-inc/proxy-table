@@ -156,7 +156,7 @@ function whoseOk(whose: TriggerIR['whose'], player: Seat, ctx: Ctx): boolean {
 /** A number, or null when it cannot be worked out at trigger time. */
 export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): number | null {
   if (typeof q === 'number') return q;
-  if ('count' in q) return battlefieldMatching(state, lib, q.count, ctx);
+  if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   if ('times' in q) {
     const n = quantity(state, lib, q.of, ctx);
@@ -169,7 +169,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('total' in q) {
     if (q.of.controller === 'defendingPlayer' || q.of.controller === 'thatPlayer' || q.of.controller === 'controllerOfIt') return null;
     const each = characteristics.allChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx, lib)).map((d) => d[q.total] ?? 0);
-    return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
+    return q.greatest ? (each.length === 0 ? 0 : Math.max(...each)) : each.reduce((a, b) => a + b, 0);
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('happened' in q) return happened(state, q.happened, q.who, ctx.controller);
@@ -190,8 +190,9 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   return null;
 }
 
-function battlefieldMatching(state: GameState, lib: CardLibrary, f: ObjectFilter, ctx: Ctx): number {
-  return characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, f, d, ctx, lib)).length;
+/** How many objects match, in the zone the filter names or on the battlefield. */
+function zoneMatching(state: GameState, lib: CardLibrary, f: ObjectFilter, ctx: Ctx): number {
+  return characteristics.allChars(state, lib, f.zone ?? 'battlefield').filter((d) => matchesFilter(state, f, d, ctx, lib)).length;
 }
 
 /** What the source is attached to ("equipped creature", "enchanted creature"), if it is on the battlefield; null when nothing. */
@@ -221,7 +222,7 @@ function factEnv(state: GameState, lib: CardLibrary, ctx: Ctx): import('./turnFa
 export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ctx: Ctx): boolean | null {
   switch (c.c) {
     case 'controls': {
-      const n = battlefieldMatching(state, lib, { ...c.filter, controller: c.filter.controller ?? 'you' }, ctx);
+      const n = zoneMatching(state, lib, { ...c.filter, controller: c.filter.controller ?? 'you' }, ctx);
       return c.n ? compare(n, c.n[0], c.n[1]) : n >= 1;
     }
     case 'compare': {
