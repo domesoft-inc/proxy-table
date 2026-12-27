@@ -344,6 +344,12 @@ describe('the player of an "otherwise" sentence', () => {
   });
 });
 
+describe('explaining a cloak that may be done', () => {
+  it('says who does it', () => {
+    expect(compileText('When ~ enters, you may cloak the top card of your library.').map(explainAbility).join(' ')).toContain('you may cloak the top card of your library');
+  });
+});
+
 describe('explaining the words of power', () => {
   it('names them for several counters and for life', () => {
     const say = (text: string): string => compileText(text).map(explainAbility).join(' ');
