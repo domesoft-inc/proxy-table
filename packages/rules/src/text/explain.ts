@@ -669,7 +669,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       const top = (s.reveal ? 'reveal the top ' : 'look at the top ') + cardsText(s.n) + ' of your library';
       const where = s.to === 'hand' ? ' into your hand' : ' onto the battlefield';
-      const pick = s.filter && Object.keys(s.filter).length === 0 ? 'you may put one of them' + where
+      const any = s.filter !== undefined && Object.keys(s.filter).length === 0;
+      const pick = any && s.take === 1 && !s.revealTaken ? 'you may put one of them' + where
+        : any ? (s.take === 1 ? 'you may reveal a card from among them and put it' : 'reveal any number of cards from among them and put them') + where
         : !s.filter ? 'put ' + (s.take === 1 ? 'one of them' : amountText(s.take) + ' of them') + where
         : s.take !== 1 ? 'reveal any number of ' + filterText(s.filter).replace(/ ?card$/, '') + ' cards from among them and put them' + where
         : s.reveal || s.revealTaken ? 'you may reveal ' + aFilter(s.filter) + ' card from among them and put it' + where

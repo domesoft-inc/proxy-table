@@ -3,6 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { ruleBoard, blockLimit, protectedDefenders } from './rules.js';
+import type { AbilityIR } from './ir.js';
+import { compileText } from './text/compile.js';
+import { explainAbility } from './text/explain.js';
 import { aimAt, fight, pick, playTable, readings, written, type PlayTable } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 
@@ -107,5 +110,12 @@ describe('reading and saying again', () => {
   it('a token may carry a quoted "becomes the target ..., counter that spell or ability"', () => {
     const c = card('Test Decoy', 'Sorcery', '{W}', 'Create a 1/1 white Bird creature token with "Whenever this creature becomes the target of a spell or ability an opponent controls, counter that spell or ability."');
     expect(JSON.stringify(c.extra)).toContain('targeter');
+  });
+
+  it('taking any number of cards from the top keeps the number and the reveal', () => {
+    const text = 'Look at the top three cards of your library. Reveal any number of cards from among them and put them into your hand and the rest on the bottom of your library.';
+    const read = (s: string): string => JSON.stringify(compileText(s, { isSpell: true } as never).map((a: AbilityIR) => ('effect' in a ? a.effect : a)));
+    const said = compileText(text, { isSpell: true } as never).map((a: AbilityIR) => explainAbility(a)).join(' ');
+    expect(read(said)).toBe(read(text));
   });
 });
