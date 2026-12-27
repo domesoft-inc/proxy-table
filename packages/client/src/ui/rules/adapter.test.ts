@@ -78,6 +78,20 @@ describe('a token and the card database', () => {
     expect(asked).toEqual(['https://api.scryfall.com/cards/ttst/1?format=image&version=normal']);
   });
 
+  it('a token that became a copy of a token is the entry of what it is now, never of what it was made as', () => {
+    // Made as the 3/3 green Beast, whatever it copies.
+    const copying = (name: string, rules: Parameters<typeof objRules>[1]): ObjectView => ({ ...token('Beast', { made: made('3/3', ['G'], ['Beast']) }), rules: objRules(name, { token: true, copy: true, ...rules }) });
+    const shown = (o: ObjectView): string | undefined => cardOf(o, { tokenEntry: tokenEntries(index) }).ref?.name;
+    const beast = (pt: [number, number]) => ({ subtypes: ['Beast'], colors: ['G' as const], pt, basePt: pt });
+    // Another Beast just like it: the same entry as before.
+    expect(shown(copying('Beast', beast([3, 3])))).toBe('Beast Token');
+    // The 4/4 Beast, and a Bird: their entries.
+    expect(shown(copying('Beast', beast([4, 4])))).toBe('Beast Token ');
+    expect(shown(copying('Bird', { subtypes: ['Bird'], colors: ['W'], pt: [1, 1], basePt: [1, 1], abilities: [{ i: 0, text: 'Flying', conf: 'understood', usable: false }] }))).toBe('Bird Token');
+    // A Beast no entry describes: drawn from what the engine reads, under its name.
+    expect(shown(copying('Beast', beast([2, 2])))).toBe('Beast');
+  });
+
   it('abilities compare as lists, whatever the layout', () => {
     expect(abilityKey(['Flying, haste'])).toEqual(abilityKey(['haste', 'Flying']));
     expect(abilityKey(['Flying\nHaste'])).toEqual(['flying', 'haste']);
@@ -122,7 +136,7 @@ describe('cardOf', () => {
 
     it('a token that became a copy is not shown as its own token entry', () => {
       const token = copying({ kind: 'token' });
-      expect(cardOf(token, { tokenEntry: () => 'Spirit Token' })).toMatchObject({ token: true, ref: { name: 'Copper Warden' } });
+      expect(cardOf(token, { tokenEntry: (o) => (o.def?.name === 'Dawn Recruit' ? 'Spirit Token' : null) })).toMatchObject({ token: true, ref: { name: 'Copper Warden' } });
     });
 
     it('is not a copy when nothing says so: an ordinary card, one in another zone, one face down, one the viewer may not know', () => {
