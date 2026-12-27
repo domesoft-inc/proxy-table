@@ -884,6 +884,9 @@ export interface CombatRuleEffect {
   objs: ObjId[];
   /** Instead of objs: whatever fits when it is asked (CR 611.2c, an effect that changes no characteristic). */
   match?: import('./ir.js').ObjectFilter;
+  /** With duration 'whileSource': the permanent it ends with; youControl: and only while the effect's controller controls that. */
+  source?: ObjId;
+  youControl?: true;
   /** With match: only what this player controls ("creatures that player controls"). */
   matchSeat?: Seat;
   controller: Seat;

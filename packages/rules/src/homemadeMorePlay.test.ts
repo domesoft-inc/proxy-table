@@ -49,4 +49,16 @@ describe('combat rules of resolved effects (CR 611.2)', () => {
     const kept = (n: string): number[] => [...protectedDefenders(t.sc.state, board(t), of(t, n)).players];
     expect([kept('Test Bear'), kept('Other Bear')]).toStrictEqual([[0], []]);
   });
+
+  it('"until ~ leaves the battlefield" ends with the permanent that says it', () => {
+    const idol = card('Test Idol', 'Artifact', '{1}', "{T}: Creatures your opponents control can't attack you until Test Idol leaves the battlefield.");
+    const smash = card('Test Smash', 'Instant', '{R}', 'Destroy target artifact.');
+    const t = playTable({ battlefield: [[idol], [bear]], hands: [[smash]] });
+    const kept = (): number => protectedDefenders(t.sc.state, board(t), of(t, 'Test Bear')).players.size;
+    t.activate(0, 'Test Idol', 0);
+    t.settle();
+    const during = kept();
+    t.cast(0, 'Test Smash', aimAt(['Test Idol']));
+    expect([during, kept()]).toStrictEqual([1, 0]);
+  });
 });
