@@ -1,7 +1,7 @@
 // "When ~ enters, if you cast it, search your library for up to five Dragon cards not named ~ that
 // each have different names, reveal them, put them into your hand, then shuffle" (CR 603.4, 601.2,
 // 701.23, 201.2a): only a permanent that was cast triggers; none of the cards found has its name;
-// no two of them have the same name.
+// no two of them have the same name, and an answer that names two such cards is refused.
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import type { GameEvent } from './events.js';
@@ -21,11 +21,13 @@ const library = (): CardSpec[] => [
 const castGod = (t: PlayTable, choose?: Chooser): GameEvent[] => [...t.d.act(0, { t: 'cast', obj: t.hand(0)[0] as string, face: 'front' }).events, ...t.settle(choose)];
 const onBattlefield = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
 const handNames = (t: PlayTable): string[] => t.names(t.hand(0)).sort();
-/** Answers the search with every card offered that has one of these names (two of them when two are offered), and notes what was offered. */
+/** Answers the search with one card offered of each of these names, and notes what was offered. */
 const find = (names: string[], offered: string[] = []): Chooser => (prompt, t) => {
   if (prompt.body.k !== 'chooseObjects') return undefined;
-  offered.push(...t.names(prompt.body.from).sort());
-  return { k: 'chooseObjects', objs: prompt.body.from.filter((id) => names.includes(t.names([id])[0] as string)).slice(0, prompt.body.max) };
+  const body = prompt.body;
+  offered.push(...t.names(body.from).sort());
+  const one = names.flatMap((name) => body.from.find((id) => t.names([id])[0] === name) ?? []);
+  return { k: 'chooseObjects', objs: one.slice(0, body.max) };
 };
 
 describe('"when ~ enters, if you cast it, search for up to five Dragon cards not named ~ that each have different names"', () => {
@@ -49,9 +51,23 @@ describe('"when ~ enters, if you cast it, search for up to five Dragon cards not
     expect(events.filter((e) => e.e.k === 'reveal' && e.vis === 'public').length).toBeGreaterThan(0);
   });
 
-  it('two cards with one name chosen: only one of them is found', () => {
+  it('two cards with one name chosen: the answer is refused and the question stays, until every card chosen has another name', () => {
     const t = playTable({ hands: [[god()], []], libraries: [library(), []] });
-    castGod(t, find(['Test Wyrm', 'Test Drake A']));
+    const refused: string[] = [];
+    castGod(t, (prompt, table) => {
+      if (prompt.body.k !== 'chooseObjects') return undefined;
+      const body = prompt.body;
+      expect(body.differentNames).toBe(true);
+      // Both Test Wyrms and a Test Drake A: within the five allowed, and every one of them offered.
+      const twice = body.from.filter((id) => ['Test Wyrm', 'Test Drake A'].includes(table.names([id])[0] as string));
+      expect(table.names(twice).sort()).toStrictEqual(['Test Drake A', 'Test Wyrm', 'Test Wyrm']);
+      refused.push(table.d.refuse(0, { t: 'answer', prompt: prompt.id, answer: { k: 'chooseObjects', objs: twice } }));
+      // Nothing has moved and the same question is still open.
+      expect(handNames(table)).toStrictEqual([]);
+      expect(table.sc.state.pending?.prompts.map((p) => p.id)).toContain(prompt.id);
+      return find(['Test Wyrm', 'Test Drake A'])(prompt, table);
+    });
+    expect(refused).toStrictEqual(['Two of those have the same name: choose cards that each have a different name.']);
     expect(handNames(t)).toStrictEqual(['Test Drake A', 'Test Wyrm']);
   });
 

@@ -3,10 +3,11 @@
 import { TIERS } from '../cosmetics/rarity.js';
 import { FLAVOURS } from '../cosmetics/packs/themes.js';
 import { ATTACKS, AURAS, BORDERS, ENTRANCES } from '../set/index.js';
+// Only what the themes are called: the themes themselves are fetched when one is worn or looked at.
+import { THEME_LIST } from '../set/uiThemeList.js';
 import { BACKS } from './content/backs.js';
 import { EMOTES } from './content/emotes.js';
 import { SOUNDS } from './content/sounds.js';
-import { THEMES } from './content/themes.js';
 import { condense } from './rarities.js';
 import type { Category, Rarity, StoreItem } from './types.js';
 
@@ -44,7 +45,7 @@ export const ITEMS: readonly StoreItem[] = [
   ...tag('attack', ATTACKS),
   ...tag('emote', EMOTES),
   ...tag('sound', themed(SOUNDS, 200, (n) => Math.floor(n / 50))),
-  ...tag('theme', THEMES),
+  ...tag('theme', THEME_LIST),
   ...tag('back', themed(BACKS, 100, (n) => n % 4)),
 ];
 

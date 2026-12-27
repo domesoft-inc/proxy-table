@@ -2,7 +2,7 @@
 // free an abandoned lobby seat and delete a room nobody has been connected to for a while. No
 // sockets here: a Peer is anything that can be sent a ServerMsg.
 import { createHash } from 'node:crypto';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary } from '@proxytable/shared';
 import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
@@ -40,16 +40,24 @@ export type Presence = 'here' | 'away' | 'left' | 'bot';
 type CountedResult = GameResult & { seconds: number };
 
 /**
- * Where the counted result of the game stands with its players, as one value:
+ * Where the counted result of the game stands with its players, as one value. It is the only record
+ * of it on the server: the rules host says what verdict the game has now and keeps nothing of what
+ * was handed out, and Room.settle alone moves this on.
  *  - none: the game has no result, or one that counts for nobody. A game whose ending the players
- *    took back is here again, and its next ending is a new result that names the old one.
+ *    took back is here again; `replaced` are the ids of the results handed out for it before,
+ *    oldest first, for its next ending to name.
  *  - owed: it ended, and the players of the `unpaid` seats (never empty) have not been sent theirs.
  *  - settled: every seat's player has been sent theirs. It is kept for a player who comes back.
+ * `verdict` is the game's verdict the result was counted for (Game.verdict).
+ *
+ * Undo and "undo the verdict" are never refused for the result's sake, settled or not: the manual
+ * way out must stay open. They move this back to none, and the next ending is a new result that
+ * supersedes every one before it; each player's app takes back or puts right what it was paid.
  */
 type Settlement =
-  | { k: 'none' }
-  | { k: 'owed'; result: CountedResult; unpaid: Set<number> }
-  | { k: 'settled'; result: CountedResult };
+  | { k: 'none'; replaced: string[] }
+  | { k: 'owed'; verdict: string; result: CountedResult; unpaid: Set<number> }
+  | { k: 'settled'; verdict: string; result: CountedResult };
 
 /** The kinds of Settlement. */
 export type ResultState = Settlement['k'];
@@ -78,8 +86,6 @@ export class Room {
   private readonly left = new Set<number>();
   /** When the game was first seen started, for how long it took. */
   private startedAt: number | undefined;
-  /** When the last connection left (set by RoomRegistry.release). */
-  emptySince = 0;
   /** The registry has dropped the room (dispose). */
   private discarded = false;
 
@@ -99,7 +105,7 @@ export class Room {
   /** Called when the lobby countdown has freed a seat (the registry sets it). */
   onSeatFreed: () => void = () => {};
   /** The finished game's result and who is still owed it. Seats never move once a game has started. */
-  private settlement: Settlement = { k: 'none' };
+  private settlement: Settlement = { k: 'none', replaced: [] };
 
   constructor(
     readonly code: string,
@@ -207,7 +213,7 @@ export class Room {
       giveUp: (v) => {
         const seat = this.seatOf(bot);
         // Its seat counts as connected, so nobody can answer for it: a table left waiting on it is told why.
-        if (!this.game.rulesTimeout(seat, v, true) && !this.game.over) {
+        if (!this.game.rulesTimeout(seat, v, true) && this.phase !== 'over') {
           this.game.note(`${this.game.roster()[seat]?.name ?? BOT_NAME} is stuck: the game accepts nothing it tries and has no default answer for it. Move the game on with a fix.`);
         }
         this.broadcast();
@@ -225,6 +231,11 @@ export class Room {
   private giveBotMat(seat: number): void {
     const id = PLAYMAT_PRESETS[seat % PLAYMAT_PRESETS.length]!;
     this.playmats.give(seat, { kind: 'preset', id, fit: 'cover' });
+  }
+
+  /** Since when nobody has been connected, for telling which empty game has been empty longest; 0 while somebody is. */
+  get emptySince(): number {
+    return this.nobodySince ?? 0;
   }
 
   /** The game has been started. */
@@ -250,15 +261,14 @@ export class Room {
    * held like an away player's, and sent when they take the seat again (sendResult).
    */
   get finished(): boolean {
-    const gone = Array.from({ length: this.seats }, (_, seat) => seat).filter((seat) => !this.peers.has(seat));
-    const away = gone.filter((seat) => this.presence(seat) === 'away');
+    const presences = Array.from({ length: this.seats }, (_, seat) => this.presence(seat));
     switch (this.phase) {
       case 'lobby':
         return this.seats === 0;
       case 'playing':
-        return away.length === 0;
+        return !presences.includes('away');
       case 'over':
-        return !gone.some((seat) => this.owes(seat));
+        return !presences.some((presence, seat) => (presence === 'away' || presence === 'left') && this.owes(seat));
       case 'discarded':
         return true;
     }
@@ -330,7 +340,7 @@ export class Room {
   /** A `playmat` message that names a seat: the host's, for a computer player before the start. */
   layBotMat(host: PlaymatPeer, from: number, m: Record<string, unknown>): { error: string; abuse: boolean } | null {
     const seat = m.seat as number;
-    if (from !== 0 || this.started || !(this.peers.get(seat) instanceof BotSeat)) return { error: 'There is no computer player there to lay a playmat for.', abuse: false };
+    if (from !== 0 || this.started || this.presence(seat) !== 'bot') return { error: 'There is no computer player there to lay a playmat for.', abuse: false };
     return this.playmats.place(seat, host, m.mat);
   }
 
@@ -361,7 +371,7 @@ export class Room {
     this.backs.removeSeat(seat);
     this.pov.removeSeat(seat);
     // A computer player is its host's guest: it is never left to be the host itself.
-    if (this.peers.get(0) instanceof BotSeat) this.free(0);
+    if (this.presence(0) === 'bot') this.free(0);
     return true;
   }
 
@@ -443,15 +453,32 @@ export class Room {
     this.pov.sync();
     this.syncRulesClock();
     this.onChange();
-    // The players took the ending back: its result is nobody's any more.
-    if (this.phase !== 'over') this.settlement = { k: 'none' };
-    const result = this.game.takeResult();
-    // A game needs two players to count for anyone, and one with a computer player in it is practice.
-    if (result && result.seats.length >= 2 && this.bots.length === 0) {
-      const seconds = Math.round((this.now() - (this.startedAt ?? this.now())) / 1000);
-      this.settlement = { k: 'owed', result: { ...result, seconds }, unpaid: new Set(result.seats.map((s) => s.seat)) };
-      for (const [seat, peer] of this.peers) this.sendResult(seat, peer);
+    this.settle();
+  }
+
+  /**
+   * Brings the result state in line with the game's verdict; every change to the game ends here
+   * (broadcast), and nothing else starts or takes back a result. A verdict the players took back
+   * or changed (undo, a fix) ends the result that was counted for it, paid or not; a verdict the
+   * state has no result for is a new one, owed to every seat, which names all it replaces.
+   */
+  private settle(): void {
+    const was = this.settlement;
+    const verdict = this.game.verdict;
+    if ((was.k === 'none' ? null : was.verdict) === verdict) return;
+    // Every earlier ending, not only the last: a player who was away for two corrections was paid for an older one.
+    const replaced = was.k === 'none' ? was.replaced : [...(was.result.replaces ?? []), was.result.gameId];
+    // One with a computer player in it is practice, and a game needs two players to count for anyone.
+    const count = verdict !== null && this.bots.length === 0 ? this.game.count() : null;
+    if (verdict === null || !count || count.seats.length < 2) {
+      if (was.k !== 'none') this.settlement = { k: 'none', replaced };
+      return;
     }
+    const seconds = Math.round((this.now() - (this.startedAt ?? this.now())) / 1000);
+    const supersedes = replaced.at(-1);
+    const result: CountedResult = { ...count, gameId: randomUUID(), ...(supersedes === undefined ? {} : { supersedes, replaces: replaced }), seconds };
+    this.settlement = { k: 'owed', verdict, result, unpaid: new Set(count.seats.map((s) => s.seat)) };
+    for (const [seat, peer] of this.peers) this.sendResult(seat, peer);
   }
 
   /** One player rings another's bell: everyone connected hears of it, at most once per wait per player. */
@@ -478,7 +505,7 @@ export class Room {
     // Still owed when it did not go out: the room is kept for them, and they are told on coming back.
     if (sent === false || settlement.k !== 'owed') return;
     settlement.unpaid.delete(seat);
-    if (settlement.unpaid.size === 0) this.settlement = { k: 'settled', result };
+    if (settlement.unpaid.size === 0) this.settlement = { k: 'settled', verdict: settlement.verdict, result };
   }
 
   /**
@@ -512,7 +539,7 @@ export class Room {
     this.rulesClock.sync(
       this.game.rulesWaiting(),
       this.connected > 0,
-      (seat) => this.peers.has(seat),
+      (seat) => this.presence(seat) === 'here' || this.presence(seat) === 'bot',
       (seat) => this.awaySince.get(seat),
     );
   }
@@ -630,7 +657,6 @@ export class RoomRegistry {
     // Nobody is left to see the pictures; whoever comes back sends their own again. A computer player cannot.
     room.playmats.clear(room.botSeats);
     this.cancelIdle(room);
-    room.emptySince = (this.opts.now ?? Date.now)();
     const ttlMs = room.phase === 'lobby' ? this.opts.unstartedTtlMs : room.seats <= 1 ? (this.opts.soloTtlMs ?? this.opts.ttlMs) : this.opts.ttlMs;
     room.idleTimer = this.timers.setTimeout(() => {
       room.idleTimer = undefined;

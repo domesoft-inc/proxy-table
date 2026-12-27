@@ -209,16 +209,37 @@ async function play(step: Step, board: Board): Promise<void> {
   }
 }
 
-/** Plays the steps one combat blow at a time, first strikes first. */
+/** How long after one step starts the next one does: short enough that a wide combat keeps up with the game, long enough to see the order. */
+export const STAGGER_MS = 120;
+
+/**
+ * Starts the steps in order, each a little after the one before, and ends when the last blow has
+ * landed. Blows overlap, except those of one card: its lunges move the same element, so each waits
+ * for the one before it.
+ */
+export async function stagger(steps: readonly Step[], start: (step: Step) => Promise<void>, wait: (ms: number) => Promise<void>): Promise<void> {
+  const lunging = new Map<string, Promise<void>>();
+  const blows: Promise<void>[] = [];
+  const go = (step: Step): Promise<void> => Promise.resolve().then(() => start(step)).catch(() => undefined);
+  for (const [i, step] of steps.entries()) {
+    if (i > 0) await wait(STAGGER_MS);
+    if (step.fx !== 'strike' && step.fx !== 'trample') {
+      void go(step);
+      continue;
+    }
+    const before = lunging.get(step.src);
+    const done = before ? before.then(() => go(step)) : go(step);
+    lunging.set(step.src, done);
+    blows.push(done);
+  }
+  await Promise.all(blows);
+}
+
+/** Plays the steps of a combat overlapping, first strikes first. */
 export async function perform(steps: readonly Step[], board: Board): Promise<void> {
   if (motionLevel() !== 'full') return;
   const first = (s: Step): boolean => s.fx === 'strike' && s.ids.includes('firstStrike');
-  for (const step of [...steps].sort((a, b) => Number(first(b)) - Number(first(a)))) {
-    // A card's lunges wait for each other; everything else may overlap.
-    const done = play(step, board).catch(() => undefined);
-    if (step.fx === 'strike' || step.fx === 'trample') await done;
-    else await act.wait(120);
-  }
+  await stagger([...steps].sort((a, b) => Number(first(b)) - Number(first(a))), (step) => play(step, board), act.wait);
 }
 
 /** A card has just arrived on the battlefield. Call after it is in the page. */

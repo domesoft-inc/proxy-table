@@ -546,7 +546,16 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   const giving = /sacrifice|discard|(?:on|to) the bottom|into (?:your|their) graveyard|return [^.]* you control|tap (?:an|two|any)/.test(about) || (/exile/.test(about) && seen.every((o) => o.owner === t.me && o.zone !== 'library'));
   const theirs = seen.length > 0 && seen.every((o) => o.zone === 'battlefield' && o.controller !== t.me);
   const n = giving && !theirs ? b.min : b.max;
-  const order = [...b.from].sort((x, y) => (giving && !theirs ? worth(x) - worth(y) : worth(y) - worth(x)));
+  const ranked = [...b.from].sort((x, y) => (giving && !theirs ? worth(x) - worth(y) : worth(y) - worth(x)));
+  // "that each have different names" (CR 201.2a): the best card of each name, or the answer is refused.
+  const named = new Set<string>();
+  const order = !b.differentNames ? ranked : ranked.filter((id) => {
+    const called = find(t, id)?.def?.name.toLowerCase();
+    if (called === undefined) return false;
+    if (named.has(called)) return false;
+    named.add(called);
+    return true;
+  });
   return { k: 'chooseObjects', objs: order.slice(0, Math.max(b.min, Math.min(n, b.from.length))) };
 }
 
