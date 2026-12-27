@@ -148,10 +148,12 @@ describe('a land whose mana line is paid by hand (issue 64)', () => {
   const twice = () => written('Dance Hall', 'Land', '', '{1}, {T}: Add {B}{B}, then do a little dance.');
   const idle = () => written('Idle Field', 'Land', '', '{T}: Do a little dance.');
   const maker = () => written('Seed Field', 'Land', '', '{G}, {T}: Create a token with "{T}: Add {W}." and do a little dance.');
+  const payer = () => written('Dance Flat', 'Land', '', '{T}: Add {C}, then you may pay {G} to do a little dance.');
+  const gainer = () => written('Dance Moor', 'Land', '', '{T}: Add {B} or {R} and you may pay {G} to do a little dance.');
   const giver = () => written('Rain Hall', 'Land', '', 'Creatures you control have "{T}: Add {W}." as long as it is raining.');
 
   it('the lines are by hand', () => {
-    for (const card of [rainy(), hat(), twice(), idle(), maker(), giver()]) expect(card.extra.map((a) => a.conf), card.card.name).toStrictEqual(['none']);
+    for (const card of [rainy(), hat(), twice(), idle(), maker(), giver(), payer(), gainer()]) expect(card.extra.map((a) => a.conf), card.card.name).toStrictEqual(['none']);
   });
 
   it('the mana its line names counts, whatever else the line says: not none', () => {
@@ -170,6 +172,13 @@ describe('a land whose mana line is paid by hand (issue 64)', () => {
   it('a by-hand line that adds no mana lends nothing, and neither does mana inside a quoted ability', () => {
     const t = playTable({ ...noPool, battlefield: [[orchard()], [idle(), maker()]] });
     expect(offers(t, 0, 'Borrowed Grove')).toStrictEqual(['']);
+  });
+
+  it('mana the line asks for after it has added its own is a payment, not what the land makes', () => {
+    const t = playTable({ ...noPool, battlefield: [[pool(), payer()], []] });
+    expect(offers(t, 0, 'Mirror Pond')).toStrictEqual(['C']);
+    const s = playTable({ ...noPool, battlefield: [[orchard()], [gainer()]] });
+    expect(offers(s, 0, 'Borrowed Grove')).toStrictEqual(['B', 'R']);
   });
 
   it('a line with no cost of its own that gives a mana ability to other things is no mana line of the land (CR 602.1a)', () => {

@@ -49,7 +49,7 @@ function amountNow(state: GameState, lib: CardLibrary, d: Derived, board: readon
 /**
  * What a mana line the players carry out by hand could add, from its words; null when the line is
  * not such a line. Only a line that is a cost, a colon and then "Add ..." is taken for one (CR
- * 602.1a, 605.1a): the mana symbols of that sentence, "any color" and "any type" are what it
+ * 602.1a, 605.1a): the mana symbols that sentence adds, "any color" and "any type" are what it
  * names. A sentence that names none of those ("mana of the chosen color") could be anything: every
  * type, for the player to pick from. Its cost and its conditions do not matter (CR 106.7).
  */
@@ -71,9 +71,14 @@ function byHand(ir: AbilityIR): ManaType[] | null {
   }
   const said = colon < 0 ? null : /^\s*add\b([^.]*)/i.exec(text.slice(colon + 1));
   if (!said) return null;
-  const sentence = said[1] ?? '';
+  // What is added is said first: the symbols right after "Add" ("{R} or {G}", "{B}{B}"), and what
+  // the sentence goes on to do is no part of it ("..., then you may pay {G}": that is a payment).
+  // With no symbol there, the words up to such a continuation are read instead.
+  const whole = said[1] ?? '';
+  const first = /^(?:\s|,|\bor\b|\band\b|\{[^}]*\})*/i.exec(whole)?.[0] ?? '';
+  const sentence = whole.split(/\b(?:then|pays?|spend|if|unless|when|whenever)\b/i)[0] ?? '';
   const out = new Set<ManaType>();
-  for (const symbol of sentence.matchAll(/\{([^}]*)\}/g)) {
+  for (const symbol of (first.includes('{') ? first : sentence).matchAll(/\{([^}]*)\}/g)) {
     for (const half of (symbol[1] ?? '').toUpperCase().split('/')) if ((MANA_TYPES as readonly string[]).includes(half)) out.add(half as ManaType);
   }
   if (/\bany\b[^.]*\bcolou?rs?\b/i.test(sentence)) for (const m of COLORS) out.add(m);
