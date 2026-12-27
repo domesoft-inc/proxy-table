@@ -366,6 +366,34 @@ describe('a finished rules game in its room', () => {
     expect(results(back)).toEqual([expect.objectContaining({ gameId: third.gameId, supersedes: second, replaces: [first, second] })]);
   });
 
+  it('holds the result as one state: none, owed while a seat has not been sent it, settled, and none again when the ending is taken back', () => {
+    const { room, ann, bob, end } = started();
+    expect(room.result).toBe('none');
+    // Bob is away at the end: Ann has hers, he is owed his.
+    drop(room, bob);
+    end();
+    expect(room.result).toBe('owed');
+    // A connection that cannot be sent to settles nothing.
+    const closing = Object.assign(peer(), { send: () => false });
+    room.attach(1, closing);
+    room.sendResult(1, closing);
+    expect(room.result).toBe('owed');
+    const back = peer();
+    room.attach(1, back);
+    room.sendResult(1, back);
+    expect(room.result).toBe('settled');
+    // Settled stays settled, and whoever comes back is told again.
+    const again = peer();
+    room.attach(1, again);
+    room.sendResult(1, again);
+    expect(again.of('gameResult' as never)).toHaveLength(1);
+    expect(room.result).toBe('settled');
+    act(room, ann, { t: 'undo' });
+    expect(room.result).toBe('none');
+    end();
+    expect(room.result).toBe('settled');
+  });
+
   it('still owes a player the result that could not be sent on a closing connection', () => {
     const { reg, room, ann, bob, end } = started();
     // Bob's connection is on its way out: nothing can be sent on it, and the room has not heard yet.

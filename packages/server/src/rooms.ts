@@ -34,14 +34,22 @@ export type RoomPhase = 'lobby' | 'playing' | 'over';
  */
 export type Presence = 'here' | 'away' | 'left' | 'bot';
 
+type CountedResult = GameResult & { seconds: number };
+
 /**
- * The counted result of the game as it last ended, and the seats whose player has not been sent
- * theirs yet. Null while the game has no result, or one that counts for nobody.
+ * Where the counted result of the game stands with its players, as one value:
+ *  - none: the game has no result, or one that counts for nobody. A game whose ending the players
+ *    took back is here again, and its next ending is a new result that names the old one.
+ *  - owed: it ended, and the players of the `unpaid` seats (never empty) have not been sent theirs.
+ *  - settled: every seat's player has been sent theirs. It is kept for a player who comes back.
  */
-interface Outcome {
-  result: GameResult & { seconds: number };
-  unpaid: Set<number>;
-}
+type Settlement =
+  | { k: 'none' }
+  | { k: 'owed'; result: CountedResult; unpaid: Set<number> }
+  | { k: 'settled'; result: CountedResult };
+
+/** The kinds of Settlement. */
+export type ResultState = Settlement['k'];
 
 /** How long a player waits between two rings of the bell. */
 export const DING_COOLDOWN_MS = 5_000;
@@ -85,8 +93,8 @@ export class Room {
   onChange: () => void = () => {};
   /** Called when the lobby countdown has freed a seat (the registry sets it). */
   onSeatFreed: () => void = () => {};
-  /** The finished game, for seats that come back. Seats never move once a game has started. */
-  private outcome: Outcome | null = null;
+  /** The finished game's result and who is still owed it. Seats never move once a game has started. */
+  private settlement: Settlement = { k: 'none' };
 
   constructor(
     readonly code: string,
@@ -233,8 +241,18 @@ export class Room {
       case 'playing':
         return away.length === 0;
       case 'over':
-        return !gone.some((seat) => this.outcome?.unpaid.has(seat));
+        return !gone.some((seat) => this.owes(seat));
     }
+  }
+
+  /** Whether the game's result is none, owed to somebody, or settled with every seat. */
+  get result(): ResultState {
+    return this.settlement.k;
+  }
+
+  /** The seat's player has not been sent the result of the game that ended. */
+  private owes(seat: number): boolean {
+    return this.settlement.k === 'owed' && this.settlement.unpaid.has(seat);
   }
 
   /** The seat's player leaves a started game on purpose; taking the seat again undoes it. */
@@ -398,12 +416,12 @@ export class Room {
     this.syncRulesClock();
     this.onChange();
     // The players took the ending back: its result is nobody's any more.
-    if (this.phase !== 'over') this.outcome = null;
+    if (this.phase !== 'over') this.settlement = { k: 'none' };
     const result = this.game.takeResult();
     // A game needs two players to count for anyone, and one with a computer player in it is practice.
     if (result && result.seats.length >= 2 && this.bots.length === 0) {
       const seconds = Math.round((this.now() - (this.startedAt ?? this.now())) / 1000);
-      this.outcome = { result: { ...result, seconds }, unpaid: new Set(result.seats.map((s) => s.seat)) };
+      this.settlement = { k: 'owed', result: { ...result, seconds }, unpaid: new Set(result.seats.map((s) => s.seat)) };
       for (const [seat, peer] of this.peers) this.sendResult(seat, peer);
     }
   }
@@ -420,8 +438,9 @@ export class Room {
 
   /** Tells the seat's connection what that seat, and no other, did in the finished game. */
   sendResult(seat: number, peer: Peer): void {
-    if (!this.outcome) return;
-    const { result, unpaid } = this.outcome;
+    const settlement = this.settlement;
+    if (settlement.k === 'none') return;
+    const { result } = settlement;
     const own = result.seats.find((s) => s.seat === seat);
     if (!own) return;
     const { gameId, seconds, supersedes, replaces } = result;
@@ -429,7 +448,9 @@ export class Room {
     const { stats, mvp, won, draw, players, place, deck } = own;
     const sent = peer.send({ t: 'gameResult', gameId, ...(supersedes === undefined ? {} : { supersedes }), ...(replaces === undefined ? {} : { replaces }), table, seconds, stats, mvp, won, draw, players, place, deck });
     // Still owed when it did not go out: the room is kept for them, and they are told on coming back.
-    if (sent !== false) unpaid.delete(seat);
+    if (sent === false || settlement.k !== 'owed') return;
+    settlement.unpaid.delete(seat);
+    if (settlement.unpaid.size === 0) this.settlement = { k: 'settled', result };
   }
 
   /**
