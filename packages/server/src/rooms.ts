@@ -2,7 +2,7 @@
 // free an abandoned lobby seat and delete a room nobody has been connected to for a while. No
 // sockets here: a Peer is anything that can be sent a ServerMsg.
 import { createHash } from 'node:crypto';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary } from '@proxytable/shared';
 import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
@@ -40,16 +40,24 @@ export type Presence = 'here' | 'away' | 'left' | 'bot';
 type CountedResult = GameResult & { seconds: number };
 
 /**
- * Where the counted result of the game stands with its players, as one value:
+ * Where the counted result of the game stands with its players, as one value. It is the only record
+ * of it on the server: the rules host says what verdict the game has now and keeps nothing of what
+ * was handed out, and Room.settle alone moves this on.
  *  - none: the game has no result, or one that counts for nobody. A game whose ending the players
- *    took back is here again, and its next ending is a new result that names the old one.
+ *    took back is here again; `replaced` are the ids of the results handed out for it before,
+ *    oldest first, for its next ending to name.
  *  - owed: it ended, and the players of the `unpaid` seats (never empty) have not been sent theirs.
  *  - settled: every seat's player has been sent theirs. It is kept for a player who comes back.
+ * `verdict` is the game's verdict the result was counted for (Game.verdict).
+ *
+ * Undo and "undo the verdict" are never refused for the result's sake, settled or not: the manual
+ * way out must stay open. They move this back to none, and the next ending is a new result that
+ * supersedes every one before it; each player's app takes back or puts right what it was paid.
  */
 type Settlement =
-  | { k: 'none' }
-  | { k: 'owed'; result: CountedResult; unpaid: Set<number> }
-  | { k: 'settled'; result: CountedResult };
+  | { k: 'none'; replaced: string[] }
+  | { k: 'owed'; verdict: string; result: CountedResult; unpaid: Set<number> }
+  | { k: 'settled'; verdict: string; result: CountedResult };
 
 /** The kinds of Settlement. */
 export type ResultState = Settlement['k'];
@@ -99,7 +107,7 @@ export class Room {
   /** Called when the lobby countdown has freed a seat (the registry sets it). */
   onSeatFreed: () => void = () => {};
   /** The finished game's result and who is still owed it. Seats never move once a game has started. */
-  private settlement: Settlement = { k: 'none' };
+  private settlement: Settlement = { k: 'none', replaced: [] };
 
   constructor(
     readonly code: string,
@@ -439,15 +447,32 @@ export class Room {
     this.pov.sync();
     this.syncRulesClock();
     this.onChange();
-    // The players took the ending back: its result is nobody's any more.
-    if (this.phase !== 'over') this.settlement = { k: 'none' };
-    const result = this.game.takeResult();
-    // A game needs two players to count for anyone, and one with a computer player in it is practice.
-    if (result && result.seats.length >= 2 && this.bots.length === 0) {
-      const seconds = Math.round((this.now() - (this.startedAt ?? this.now())) / 1000);
-      this.settlement = { k: 'owed', result: { ...result, seconds }, unpaid: new Set(result.seats.map((s) => s.seat)) };
-      for (const [seat, peer] of this.peers) this.sendResult(seat, peer);
+    this.settle();
+  }
+
+  /**
+   * Brings the result state in line with the game's verdict; every change to the game ends here
+   * (broadcast), and nothing else starts or takes back a result. A verdict the players took back
+   * or changed (undo, a fix) ends the result that was counted for it, paid or not; a verdict the
+   * state has no result for is a new one, owed to every seat, which names all it replaces.
+   */
+  private settle(): void {
+    const was = this.settlement;
+    const verdict = this.game.verdict;
+    if ((was.k === 'none' ? null : was.verdict) === verdict) return;
+    // Every earlier ending, not only the last: a player who was away for two corrections was paid for an older one.
+    const replaced = was.k === 'none' ? was.replaced : [...(was.result.replaces ?? []), was.result.gameId];
+    // One with a computer player in it is practice, and a game needs two players to count for anyone.
+    const count = verdict !== null && this.bots.length === 0 ? this.game.count() : null;
+    if (verdict === null || !count || count.seats.length < 2) {
+      if (was.k !== 'none') this.settlement = { k: 'none', replaced };
+      return;
     }
+    const seconds = Math.round((this.now() - (this.startedAt ?? this.now())) / 1000);
+    const supersedes = replaced.at(-1);
+    const result: CountedResult = { ...count, gameId: randomUUID(), ...(supersedes === undefined ? {} : { supersedes, replaces: replaced }), seconds };
+    this.settlement = { k: 'owed', verdict, result, unpaid: new Set(count.seats.map((s) => s.seat)) };
+    for (const [seat, peer] of this.peers) this.sendResult(seat, peer);
   }
 
   /** One player rings another's bell: everyone connected hears of it, at most once per wait per player. */
@@ -474,7 +499,7 @@ export class Room {
     // Still owed when it did not go out: the room is kept for them, and they are told on coming back.
     if (sent === false || settlement.k !== 'owed') return;
     settlement.unpaid.delete(seat);
-    if (settlement.unpaid.size === 0) this.settlement = { k: 'settled', result };
+    if (settlement.unpaid.size === 0) this.settlement = { k: 'settled', verdict: settlement.verdict, result };
   }
 
   /**

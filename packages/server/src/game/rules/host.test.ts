@@ -264,6 +264,30 @@ describe('a finished rules game in its room', () => {
     return { reg, clock, room, ann, bob, end };
   }
 
+  it('starts and ends a game without crypto.randomUUID, which a page served over plain http does not have', () => {
+    // The demo runs this host in the page (client demo/localRulesRoom.ts); only the server's room makes ids.
+    const uuid = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(() => {
+      throw new TypeError('crypto.randomUUID is not a function');
+    });
+    try {
+      const game = rulesGame();
+      for (const [s, name] of ['Ann', 'Bob'].entries()) {
+        game.join(name);
+        game.applyMessage(s, { t: 'rulesCards', cards: rulesCards('S' + s), reset: true } as never);
+        game.applyMessage(s, rulesDeck('S' + s));
+      }
+      game.applyMessage(0, { t: 'start' });
+      const view = lastView(game.standing(0));
+      expect(view).not.toBeNull();
+      expect(errorsOf(game.takeAllMessages(0))).toEqual([]);
+      game.applyMessage(0, { t: 'rules', action: { t: 'fix', op: { op: 'endGame', winners: [1] } }, v: view!.v } as never);
+      expect(game.over).toBe(true);
+      expect(lastView(game.standing(0))!.result).toEqual({ winners: [1], draw: false });
+    } finally {
+      uuid.mockRestore();
+    }
+  });
+
   it('is unlisted at once, listed again when the verdict is undone, and discarded when the last player goes', () => {
     const { reg, room, ann, bob, end } = started();
     expect(room.phase).toBe('playing');
@@ -344,6 +368,19 @@ describe('a finished rules game in its room', () => {
     room.attach(1, back);
     room.sendResult(1, back);
     expect(back.of('gameResult' as never)).toEqual([expect.objectContaining({ won: true, supersedes: first })]);
+  });
+
+  it('replaces the result when a fix changes the verdict of a game that stays over', () => {
+    const { room, ann, bob, end } = started();
+    const results = (p: typeof ann) => p.of('gameResult' as never) as unknown as { gameId: string; won: boolean; supersedes?: string }[];
+    end();
+    expect(room.result).toBe('settled');
+    const first = results(ann)[0]!.gameId;
+    act(room, bob, { t: 'rules', action: { t: 'fix', op: { op: 'endGame', winners: [1] } }, v: lastView(bob.got)!.v } as never);
+    expect(room.phase).toBe('over');
+    expect([results(ann), results(bob)].map((r) => r.map((x) => x.won))).toEqual([[true, false], [false, true]]);
+    for (const p of [ann, bob]) expect(results(p)[1]).toMatchObject({ gameId: expect.not.stringMatching(first), supersedes: first });
+    expect(room.result).toBe('settled');
   });
 
   it('names every earlier ending when the game is corrected more than once, for a player who saw only the first', () => {
