@@ -51,9 +51,11 @@ export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived): 
 }
 
 /** CR 708.8: turned face up it is the same permanent, now with its own characteristics; it did not enter. */
-export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject): void {
+export function turnUp(state: GameState, obj: GameObject): void {
   if (obj.zone !== 'battlefield' || !obj.status.faceDown) return;
   obj.status.faceDown = false;
   obj.designations = (obj.designations ?? []).filter((x) => x !== CLOAKED);
-  emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' turns a cloaked card face up: ' + (printedValues(state, lib, obj)?.name ?? 'a card') + '.' });
+  emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' turns a cloaked card face up.' });
+  // Everyone knows the card now, which also makes the action final (engine.ts isFinal).
+  emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
 }

@@ -91,7 +91,7 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
   zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
   if (state.casting?.obj === obj.id) endCast(state, 'finished');
   if (special.k === 'turnUp') {
-    if (card) turnUp(state, lib, card);
+    if (card) turnUp(state, card);
   } else if (card && card.zone === 'hand') {
     const n = special.n;
     const exiled = exileWithTime(state, lib, card.id, n, seat);

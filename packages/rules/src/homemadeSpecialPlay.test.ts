@@ -61,6 +61,8 @@ describe('cloak (CR 701.58)', () => {
     while (t.sc.state.pending) t.settle();
     const d = chars(t.sc.state, t.sc.lib, id);
     expect([d.name, d.power, d.keywords, t.sc.state.zones.stack.length]).toStrictEqual(['Test Drake', 4, [], 0]);
+    // It was shown to everyone, which the server takes as final: no undo.
+    expect(t.sc.state.events.some((e) => e.e.k === 'reveal' && e.e.to === 'all' && e.e.objs.includes(id))).toBe(true);
   });
 
   it('another card cannot be turned up, and enters as nothing but a 2/2', () => {
