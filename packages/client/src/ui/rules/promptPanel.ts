@@ -169,7 +169,7 @@ function foot(c: Ctx): HTMLElement {
 }
 
 /** A mana symbol as a round pip. */
-const pip = (text: string, colour: string, cls = ''): HTMLElement => h('span.pip', { class: cls, dataset: { c: colour } }, text);
+const pip = (text: string, colour: string, cls = ''): HTMLElement => h('span.pip', { class: `pip-${colour} ${cls}`, dataset: { c: colour } }, text);
 
 function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLElement | null)[] {
   const { names, rules } = c;

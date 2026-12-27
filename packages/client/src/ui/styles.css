@@ -361,14 +361,15 @@ section.me { position: relative; display: flex; flex-direction: column; min-heig
 .art-name { display: none; }
 
 .mana-cost { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 1px; }
+.sym-text .pip { vertical-align: text-bottom; margin: 0 0.05em; white-space: nowrap; }
 .pip { display: inline-flex; align-items: center; justify-content: center; min-width: 1.35em; height: 1.35em; padding: 0 0.15em; border-radius: 1em; background: #c9c3b6; color: #15120d; font-size: 0.85em; font-weight: 800; font-style: normal; box-shadow: 0 1px 0 #0006; }
-.pip[data-c='W'], .pip-toggle[data-c='W'] { background: #f4edd0; }
-.pip[data-c='U'], .pip-toggle[data-c='U'] { background: #86bdea; }
-.pip[data-c='B'], .pip-toggle[data-c='B'] { background: #9d93a6; }
-.pip[data-c='R'], .pip-toggle[data-c='R'] { background: #ec8b73; }
-.pip[data-c='G'], .pip-toggle[data-c='G'] { background: #85c795; }
-.pip[data-c='C'], .pip-toggle[data-c='C'] { background: #d3cfc8; }
-.pip[data-c='H'] { background: linear-gradient(135deg, #e6d9a8 50%, #9fb4c9 50%); }
+.pip[data-c='W'], .pip.pip-W, .pip-toggle[data-c='W'] { background: #f4edd0; }
+.pip[data-c='U'], .pip.pip-U, .pip-toggle[data-c='U'] { background: #86bdea; }
+.pip[data-c='B'], .pip.pip-B, .pip-toggle[data-c='B'] { background: #9d93a6; }
+.pip[data-c='R'], .pip.pip-R, .pip-toggle[data-c='R'] { background: #ec8b73; }
+.pip[data-c='G'], .pip.pip-G, .pip-toggle[data-c='G'] { background: #85c795; }
+.pip[data-c='C'], .pip.pip-C, .pip-toggle[data-c='C'] { background: #d3cfc8; }
+.pip[data-c='H'], .pip.pip-H { background: linear-gradient(135deg, #e6d9a8 50%, #9fb4c9 50%); }
 
 /* ---- turn bar: docked bottom right, one large button ---- */
 .turnbar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 8px; }
@@ -436,6 +437,8 @@ body.pt-motion-off .ghost-cursor, body.pt-motion-minimal .ghost-cursor { transit
 .pov-dragged { opacity: 0.4; }
 .ghost-cursor.near-bottom .ghost-preview { top: -218px; }
 .ghost-cursor.near-right .ghost-preview { left: -158px; }
+/* Across the table: a dot where they point, since an arrow drawn for one's own side reads wrongly there. */
+.ghost-cursor.across .ghost-arrow { width: 12px; height: 12px; border-radius: 50%; clip-path: none; transform: translate(-50%, -50%); }
 @keyframes ghost-look { from { opacity: 0; } }
 .pov-slot:empty { display: none; }
 .pov-choice[aria-pressed='true'] { background: var(--pt-accent); color: #14101f; }
@@ -521,6 +524,52 @@ body.pt-motion-off .ghost-cursor, body.pt-motion-minimal .ghost-cursor { transit
 .token-results { display: flex; flex-direction: column; min-height: 0; overflow: auto; padding: 6px; }
 .token-item { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; background: none; border: 0; border-radius: var(--pt-radius-sm); text-align: left; cursor: pointer; }
 .token-item:hover { background: var(--pt-surface-2); }
+/* ---- the zone windows (library, graveyard, exile, command): the pop-up's finish, each zone in its own
+   colour with its emblem. --popup-alpha is the opacity chosen in Settings.
+   A UI theme redraws frames, buttons and fields (themeSkin.ts): what it redraws is inside :where() here,
+   so that the theme's rule is the stronger one (themeFriendly.node.test.ts). ---- */
+.pile-viewer, .look-panel { --zone: var(--pt-gold); --emblem: '♛'; }
+.pile-viewer { width: min(1040px, calc(100% - 32px)); margin-inline: auto; }
+.zone-library { --zone: var(--pt-accent-2); --emblem: '❖'; }
+.zone-graveyard { --zone: #b79bd9; --emblem: '☠'; }
+.zone-exile { --zone: #7fd6b4; --emblem: '✦'; }
+.zone-battlefield { --zone: var(--pt-accent); --emblem: '⚔'; }
+:where(.pile-viewer, .look-panel) .float-panel {
+  border: 1px solid color-mix(in srgb, var(--zone) 75%, transparent); border-radius: 18px; overflow: hidden;
+  background-color: color-mix(in srgb, var(--pt-surface) var(--popup-alpha, 94%), transparent);
+  background-image:
+    radial-gradient(90% 55% at 50% 0%, color-mix(in srgb, var(--zone) 20%, transparent), transparent 75%),
+    linear-gradient(180deg, #ffffff0a, transparent);
+  box-shadow: inset 0 1px 0 #ffffff1f, 0 0 0 4px rgb(8 10 16 / 45%), 0 0 0 5px color-mix(in srgb, var(--zone) 40%, transparent), 0 30px 80px #000d, 0 0 50px color-mix(in srgb, var(--zone) 25%, transparent);
+}
+.pile-viewer .float-head, .look-panel .float-head { gap: 12px; padding: 12px 16px; background: none; border-radius: 0; border-bottom: 0; font-size: var(--pt-fs-xl); letter-spacing: 0.02em; text-shadow: 0 0 18px color-mix(in srgb, var(--zone) 55%, transparent); position: relative; }
+.pile-viewer .float-head::before, .look-panel .float-head::before { content: var(--emblem); flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--zone); color: var(--zone); background: radial-gradient(circle, color-mix(in srgb, var(--zone) 30%, transparent), transparent 75%); font-size: 20px; box-shadow: 0 0 14px color-mix(in srgb, var(--zone) 40%, transparent); }
+.pile-viewer .float-head::after, .look-panel .float-head::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--zone) 70%, transparent) 30%, color-mix(in srgb, var(--zone) 70%, transparent) 70%, transparent); }
+.pile-viewer .viewer-count { padding: 2px 10px; border: 1px solid color-mix(in srgb, var(--zone) 50%, transparent); border-radius: 999px; color: var(--zone); background: color-mix(in srgb, var(--zone) 12%, transparent); text-shadow: none; font-variant-numeric: tabular-nums; }
+.pile-viewer .float-close { width: 30px; height: 30px; padding: 0; font-size: var(--pt-fs-md); text-shadow: none; }
+:where(.pile-viewer) .float-close { border-radius: 50%; }
+:where(.pile-viewer) .float-close:hover:not(:disabled) { background: var(--pt-danger-strong); border-color: var(--pt-danger); color: #fff; }
+.pile-viewer .float-panel > .search, .look-panel .float-panel > .search { align-self: center; width: min(420px, calc(100% - 32px)); max-width: none; margin: 10px 0 0; padding: 7px 16px; text-align: center; }
+:where(.pile-viewer, .look-panel) input[type='search'] { border-radius: 999px; }
+:where(.pile-viewer, .look-panel) input[type='search']:focus-visible { border-color: var(--zone); box-shadow: 0 0 14px color-mix(in srgb, var(--zone) 40%, transparent); outline: none; }
+/* The cards lie on a sunken tray. */
+.pile-viewer .card-grid, .look-panel .card-grid { margin: 12px 14px; padding: 16px 12px; border: 1px solid color-mix(in srgb, var(--zone) 22%, transparent); border-radius: calc(var(--pt-radius) * 1.5); background: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--zone) 8%, transparent), transparent), rgb(5 7 12 / 45%); box-shadow: inset 0 3px 14px #0008; }
+.pile-viewer .viewer-grid { justify-content: center; grid-template-columns: repeat(auto-fit, var(--card-w)); }
+.pile-viewer .card-grid > .card:hover { translate: 0 -5px; box-shadow: 0 10px 22px #000b, 0 0 16px color-mix(in srgb, var(--zone) 60%, transparent); }
+.pile-viewer .card-grid > .card { transition: translate 0.12s, box-shadow 0.12s; }
+.pile-viewer .float-panel > .muted.pad:not(.hint) { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 12px 14px 16px; padding: 28px; border: 1px dashed color-mix(in srgb, var(--zone) 35%, transparent); border-radius: calc(var(--pt-radius) * 1.5); }
+.pile-viewer .float-panel > .muted.pad:not(.hint)::before { content: var(--emblem); font-size: 40px; color: var(--zone); opacity: 0.45; }
+.pile-viewer .hint { padding: 0 16px 12px; text-align: center; }
+.look-panel .card-grid { justify-content: center; }
+.look-panel .look-tile { gap: 6px; padding: 8px; border: 1px solid transparent; border-radius: calc(var(--pt-radius) * 1.5); transition: translate 0.12s, border-color 0.12s, background 0.12s; }
+.look-panel .look-tile:hover { translate: 0 -3px; border-color: color-mix(in srgb, var(--zone) 55%, transparent); background: color-mix(in srgb, var(--zone) 10%, transparent); }
+.look-panel .look-pos { padding: 0 9px; border: 1px solid color-mix(in srgb, var(--zone) 40%, transparent); border-radius: 999px; color: var(--zone); font-weight: 700; }
+.look-panel .look-btns { gap: 4px; }
+.look-panel .look-btns .mini { padding-block: 4px; }
+:where(.look-panel .look-btns) .mini { border-radius: var(--pt-radius); }
+:where(.look-panel .look-btns) .mini:hover:not(:disabled) { border-color: var(--zone); background: color-mix(in srgb, var(--zone) 28%, var(--pt-surface-2)); }
+.look-panel .float-actions { gap: 8px; padding: 10px 16px; border-top-color: color-mix(in srgb, var(--zone) 30%, transparent); background: rgb(5 7 12 / 30%); }
+.look-panel .float-actions .btn { padding: 6px 16px; font-size: var(--pt-fs-md); }
 .reveal-banner { top: 6px; left: 50%; transform: translateX(-50%); z-index: 1; display: flex; align-items: center; gap: 8px; max-width: 90%; padding: 5px 10px; background: var(--pt-surface-2); border: 1px solid var(--pt-accent-2); border-radius: var(--pt-radius); box-shadow: var(--pt-shadow); }
 
 /* ---- pop-up menus ---- */
@@ -603,3 +652,18 @@ input[type='text'].room-code-input { width: 8ch; text-transform: uppercase; lett
 .opp[data-fall='gone'] { opacity: 0 !important; scale: 0.9; transition: opacity 1.3s ease-in 0.15s, scale 1.5s ease-in; }
 @keyframes pt-struck { 0%, 100% { translate: 0; } 15% { translate: -10px 2px; filter: brightness(2); } 30% { translate: 9px -2px; } 45% { translate: -7px 1px; } 60% { translate: 5px; } 80% { translate: -2px; } }
 @keyframes pt-banner { from { opacity: 0; scale: 2.4; } }
+
+/* A card is keeping this player in the game at 0 life or less. An emoji, so it reads under any theme. */
+.life-shield {
+  margin-left: 0.2em;
+  font-size: 0.7em;
+  vertical-align: middle;
+  cursor: help;
+}
+.life-shield[hidden] {
+  display: none;
+}
+/* The number below the table is large, and so is its shield. */
+.life .life-shield {
+  font-size: 24px;
+}

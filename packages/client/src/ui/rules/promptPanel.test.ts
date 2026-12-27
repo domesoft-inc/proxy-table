@@ -277,7 +277,7 @@ describe('the question panel', () => {
   it('the pay window says what changed the cost (a cost change in force), and nothing when nothing did', () => {
     const cost = { mana: [{ kind: 'generic', n: 1 }] as never, parts: [] };
     const changed = panel(prompt({ k: 'pay', cost, plan: PLAN, changes: ['{1} less (Thrift Engine)', '{2} more (Toll Gate)'] }, { k: 'pay', plan: PLAN }));
-    expect(changed.root.find('changes', (el) => el.className.includes('r-pay-changes')).textContent).toBe('Changed{1} less (Thrift Engine); {2} more (Toll Gate)');
+    expect(changed.root.find('changes', (el) => el.className.includes('r-pay-changes')).textContent).toBe('Changed1 less (Thrift Engine); 2 more (Toll Gate)');
     const plain = panel(prompt({ k: 'pay', cost, plan: PLAN }, { k: 'pay', plan: PLAN }));
     expect(plain.root.elements().some((el) => el.className.includes('r-pay-changes'))).toBe(false);
   });
@@ -420,11 +420,11 @@ describe('costs and requirements of combat in the prompts (CR 508.1g, 509.1c-d)'
 
   it('an attacker that costs something says so on its chip, and one that must block or costs something on its row', () => {
     const a = panel(prompt({ k: 'attackers', options: [{ id: 'a1', targets: [{ player: 1 }], costs: [two] }, { id: 'a2', targets: [{ player: 1 }] }], must: [] }, { k: 'attackers', attacks: [] }));
-    expect(chips(a.root, 'Dawn Recruit (costs {2})')).toHaveLength(1);
+    expect(chips(a.root, 'Dawn Recruit (costs 2)')).toHaveLength(1);
     expect(chips(a.root, 'Dawn Recruit')).toHaveLength(1);
     const b = panel(prompt({ k: 'blockers', options: [{ id: 'a1', canBlock: ['b1'], maxBlocks: 1, must: true }, { id: 'a2', canBlock: ['b1'], maxBlocks: 1, cost: two }] }, { k: 'blockers', blocks: [] }));
     expect(b.root.textContent).toContain('Dawn Recruit (must block)');
-    expect(b.root.textContent).toContain('Dawn Recruit (costs {2})');
+    expect(b.root.textContent).toContain('Dawn Recruit (costs 2)');
   });
 
   it('the cost of a declaration can be refused: the declaration is taken back; the big button pays the plan', () => {

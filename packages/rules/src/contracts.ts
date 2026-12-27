@@ -328,6 +328,11 @@ export interface PlayerView {
   commanderTax?: Record<CardKey, number>;
   mulligans: number;
   kept: boolean;
+  /**
+   * At 0 life or less and still in the game because of this card (CR 101.2 over CR 704.5a): its
+   * name, for the shield by the life total. Public. Absent otherwise.
+   */
+  keptAliveBy?: string;
   /** This player is the monarch (CR 726.1). Public. Absent when not. */
   monarch?: true;
   /** This player has the city's blessing (CR 702.131c). Public. Absent when not. */

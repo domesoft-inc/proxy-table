@@ -124,6 +124,32 @@ describe('watching from a side', () => {
     expect(ghostNames()).toEqual([]);
   });
 
+  it('starts on the first player even when a computer player\'s hand is open: that side has the mouse and menus', async () => {
+    const feed = socket();
+    feed.onopen?.();
+    feed.receive({ t: 'roomList', rooms: [{ ...ROOM }], now: 0 });
+    root.button('Watch').click();
+    await vi.advanceTimersByTimeAsync(0);
+    const ws = socket();
+    ws.onopen?.();
+    ws.receive({ t: 'spectator', room: 'QWER' });
+    ws.receive({ t: 'room', id: 'QWER', name: "Bea's room", mode: 'manual', spectators: 1, bots: [{ seat: 1, level: 'steady', quiet: false, open: true }] });
+    ws.receive({ t: 'state', view: makeView({ seat: -1, players }) });
+    expect(followed(ws)).toEqual([0]);
+  });
+
+  it('drops its own enlarged card while the player has a menu open, so the menu is not covered', async () => {
+    const ws = await watch(false);
+    choose('Ann');
+    ws.receive({ t: 'pov', seat: 0, shared: true, hand: [cardView('Plains', { iid: 'h1' })], objects: [] });
+    ws.receive(cursors({ seat: 0, zone: 'hand', iid: 'h1', index: 0 }));
+    expect(all('ghost-preview')[0]!.hidden).toBe(false);
+    ws.receive({ t: 'mirror', seat: 0, panels: [{ x: 0, y: 0, w: 0.2, h: 0.2, node: { t: 'div', c: 'menu' } }] });
+    expect(all('ghost-preview')[0]!.hidden).toBe(true);
+    ws.receive({ t: 'mirror', seat: 0, panels: [{ x: 0, y: 0, w: 0.2, h: 0.2, node: { t: 'div', c: 'rail-tabs' } }] });
+    expect(all('ghost-preview')[0]!.hidden).toBe(false);
+  });
+
   it('shows only the followed player\'s cursor until every cursor is asked for', async () => {
     const ws = await watch(false);
     choose('Whole table');
@@ -137,6 +163,20 @@ describe('watching from a side', () => {
     expect(ghostNames()).toEqual(['Ann', 'Bea']);
     tick('Show all player cursors');
     expect(ghostNames()).toEqual([]);
+  });
+
+  it('draws a player across the table as a dot, and no other', async () => {
+    const ws = await watch(false);
+    tick('Show all player cursors');
+    choose('Ann');
+    ws.receive(cursors({ seat: 0, zone: 'library' }, { seat: 1, zone: 'library' }));
+    const across = (): string[] => all('ghost-cursor').filter((g) => g.classList.contains('across')).map((g) => g.textContent);
+    expect(across()).toEqual(['Bea']);
+    choose('Bea');
+    expect(across()).toEqual(['Ann']);
+    // Over the whole table nobody has a side of their own.
+    choose('Whole table');
+    expect(across()).toEqual([]);
   });
 
   it('switches side when a player\'s name is clicked', async () => {
@@ -190,6 +230,22 @@ describe('watching from a side', () => {
     expect(followed(ws)).toEqual([1]);
   });
 
+
+  it('places the mirrored windows again when the watcher resizes, with nothing new from the server', async () => {
+    const resized: (() => void)[] = [];
+    Object.assign(window, { addEventListener: (type: string, heard: () => void) => void (type === 'resize' && resized.push(heard)), removeEventListener: () => {} });
+    vi.stubGlobal('innerWidth', 1280);
+    vi.stubGlobal('innerHeight', 800);
+    const ws = await watch(false);
+    choose('Ann');
+    ws.receive({ t: 'mirror', seat: 0, panels: [{ x: 0, y: 0, w: 0.5, h: 0.5, vw: 1280, vh: 800, node: { g: 'div', c: 'menu' } }] });
+    const window_ = (): FakeElement => all('mirror-layer')[0]!.childNodes[0] as FakeElement;
+    expect(window_().style['transform']).toBe('scale(1)');
+    vi.stubGlobal('innerWidth', 640);
+    vi.stubGlobal('innerHeight', 400);
+    for (const heard of resized) heard();
+    expect(window_().style['transform']).toBe('scale(0.5)');
+  });
 
   it('turns a card preview upward when the cursor is low on the screen', async () => {
     vi.stubGlobal('innerHeight', 200);

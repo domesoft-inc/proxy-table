@@ -281,7 +281,6 @@ shown or hidden, and your hand says **Watchers can see your hand** while somebod
 can watch a room without a name, so an opponent who opens a second window could read your hand while
 it is ticked. Watchers can always see where your mouse is on the table and which table card it
 is on, but not which card in your hand unless the box is ticked.
-is on, but not which card in your hand unless the box is ticked.
 
 **When a player is out** (no life, 10 poison, or 21 damage from one commander; in a rules game, when
 the game says so) their side of the table is struck through in red with their name, then slowly
@@ -348,7 +347,8 @@ In the waiting room the host has a **Computer player** box:
 - **Plays:** **Gentle** misses things and takes his time; **Steady** plays as well as he can.
 - **Makes remarks:** untick it if you would rather he kept quiet.
 - **Watchers see his hand:** on unless the host unticks it. Anyone who presses **Watch** on the room
-  sits behind him: they see the table from his side, with the cards in his hand. It never shows them
+  can sit behind him: they press his name under **View** and see the table from his side, with the
+  cards in his hand. It never shows them
   anyone else's hand. His plate says **Open hand**, so the whole table knows. Untick it when it
   matters: a player could watch in a second window.
 - **Add another computer player** seats one of his colleagues as well (Veronica,

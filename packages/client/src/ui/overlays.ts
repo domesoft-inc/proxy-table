@@ -55,6 +55,8 @@ export class Overlays {
   readonly element = h('div.overlays');
   private pile: { seat: number; zone: PublicZone } | null = null;
   private readonly pileEl = h('div.pile-viewer');
+  /** The frame inside it, marked with the zone it shows: each has its own colour and emblem (styles.css). */
+  private readonly pileFrame: HTMLElement;
   private readonly pileTitle = h('span');
   private readonly pileCount = h('span.viewer-count');
   private readonly pileFilter = h('input.search.viewer-filter', { type: 'search', placeholder: 'Filter by name or type', ariaLabel: 'Filter these cards by name or type' });
@@ -75,7 +77,7 @@ export class Overlays {
   private lookWasOpen = false;
   private lookIds: string[] = [];
   /** In a rules game the game decides when a look ends: the cards the viewer hid the panel on. */
-  private lookDismissed = '';
+  private lookDismissed = new Set<string>();
   private readonly revealEl = h('div.reveal-banner');
   private readonly revealText = h('span');
   /** The cards the viewer closed the banner on; it comes back when the set of revealed cards changes. */
@@ -116,8 +118,11 @@ export class Overlays {
     );
     this.element.append(this.revealEl, this.lookEl, this.pileEl, this.tokenEl);
     // Built once: state updates change the contents, never the filter input, so typing is not interrupted.
-    this.lookEl.append(panel(this.lookTitle, null, this.lookFilter, this.lookGrid, this.lookActions));
-    this.pileEl.append(panel(h('span.viewer-title', null, this.pileTitle, this.pileCount), () => this.closePile(), this.pileFilter, this.pileEmpty, this.pileGrid, this.pileHint));
+    const lookFrame = panel(this.lookTitle, null, this.lookFilter, this.lookGrid, this.lookActions);
+    lookFrame.classList.add('zone-library');
+    this.lookEl.append(lookFrame);
+    this.pileFrame = panel(h('span.viewer-title', null, this.pileTitle, this.pileCount), () => this.closePile(), this.pileFilter, this.pileEmpty, this.pileGrid, this.pileHint);
+    this.pileEl.append(this.pileFrame);
     this.pileFilter.addEventListener('input', () => this.renderPile());
     this.revealEl.hidden = this.lookEl.hidden = this.pileEl.hidden = this.tokenEl.hidden = true;
     this.lookFilter.addEventListener('input', () => this.renderLook());
@@ -141,11 +146,12 @@ export class Overlays {
 
   /**
    * Ends a look. At a manual table the server ends it; in a rules game the look lasts as long as
-   * the game shows the cards (a search, a by-hand look), so the panel is only hidden until they change.
+   * the game shows the cards (a search, a by-hand look), so the panel is only hidden until a card shows
+   * that was not there. Cards stay known until a shuffle, so ones leaving (a draw) is no news.
    */
   private closeLook(): void {
     if (!this.ui().rules) return this.ui().send({ t: 'closeLook' });
-    this.lookDismissed = this.lookIds.join(',');
+    this.lookDismissed = new Set(this.lookIds);
     this.render();
   }
 
@@ -157,7 +163,7 @@ export class Overlays {
     this.lookFilter.value = '';
     // Asking again brings a hidden panel back. In a rules game the cards stay known to the viewer,
     // so asking for the same ones may change nothing in the view and no redraw would follow.
-    this.lookDismissed = '';
+    this.lookDismissed.clear();
     if (this.ui().view.looking.length > 0) this.renderLook();
   }
 
@@ -197,6 +203,7 @@ export class Overlays {
     const key = `${target.seat}:${target.zone}`;
     if (key !== this.pileKey) this.pileFilter.value = '';
     this.pileKey = key;
+    for (const zone of Object.keys(ZONE_NAME)) this.pileFrame.classList.toggle(`zone-${zone}`, zone === target.zone);
     const cards = [...p.zones[target.zone]].reverse(); // newest first
     const shown = filterCards(cards, ui.index, this.pileFilter.value);
     // Someone watching a rules game sees a player's seat from below: its piles are that player's.
@@ -223,6 +230,7 @@ export class Overlays {
       this.lookTiles.clear();
       this.lookFilter.value = '';
       this.lookIds = [];
+      this.lookDismissed.clear();
       // A look that was just requested has not arrived yet, so only forget a finished one.
       if (this.lookWasOpen) this.searching = null;
       this.lookWasOpen = false;
@@ -234,7 +242,7 @@ export class Overlays {
     this.lookIds = ids;
     const rulesGame = Boolean(ui.rules);
     this.lookEl.classList.toggle('rules-look', rulesGame);
-    if (rulesGame && ids.join(',') === this.lookDismissed) {
+    if (rulesGame && ids.every((id) => this.lookDismissed.has(id))) {
       this.lookEl.hidden = true;
       return;
     }

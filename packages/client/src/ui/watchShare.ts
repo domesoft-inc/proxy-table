@@ -134,6 +134,21 @@ function handLine(): (seen: boolean) => void {
   };
 }
 
+/**
+ * Where the mouse was last, to say again what is under it: scrolling and redrawing move things under
+ * a mouse that has not moved, and watchers place the pointer by the thing it is on.
+ */
+export function stillMouse(doc: Pick<Document, 'elementFromPoint'>, say: (target: Element | null, x: number, y: number) => void) {
+  let last: { x: number; y: number } | null = null;
+  return {
+    at: (x: number, y: number): void => void (last = { x, y }),
+    left: (): void => void (last = null),
+    again: (): void => {
+      if (last) say(doc.elementFromPoint(last.x, last.y), last.x, last.y);
+    },
+  };
+}
+
 const inPage = typeof document !== 'undefined' && typeof document.addEventListener === 'function';
 const share = createWatchShare(Date.now, inPage ? handLine() : undefined);
 onServerMessage(share.onServerMessage);
@@ -144,11 +159,18 @@ if (inPage) {
   /** The card picked up, by id, from the press or the start of a drag until it is let go. */
   let held: string | null = null;
   const idOf = (target: EventTarget | null): string | null => (target as Element | null)?.closest?.<HTMLElement>('[data-iid]')?.dataset.iid ?? null;
-  const at = (e: MouseEvent, drag: string | null): void => {
-    const target = e.target as Element | null;
-    const aim = (isSharing() ? aimInWindow(document, target, e.clientX, e.clientY) : null) ?? aimAt(target, e.clientX, e.clientY);
-    share.point(aim && drag !== null ? { ...aim, drag } : aim);
+  let dragged: string | null = null;
+  const say = (target: Element | null, x: number, y: number): void => {
+    const aim = (isSharing() ? aimInWindow(document, target, x, y) : null) ?? aimAt(target, x, y);
+    share.point(aim && dragged !== null ? { ...aim, drag: dragged } : aim);
   };
+  const mouse = stillMouse(document, say);
+  const at = (e: MouseEvent, drag: string | null): void => {
+    dragged = drag;
+    mouse.at(e.clientX, e.clientY);
+    say(e.target as Element | null, e.clientX, e.clientY);
+  };
+  document.addEventListener('scroll', mouse.again, true);
   document.addEventListener('mousedown', (e) => void (held = idOf(e.target)), true);
   // A drag followed by hand (Shift held, cards.ts) has its own copy of the card on the page.
   document.addEventListener('mousemove', (e) => at(e, held !== null && document.querySelector('.drag-ghost') ? held : null));
@@ -170,18 +192,25 @@ if (inPage) {
     at(e, null);
   }, true);
   // Gone from the window altogether.
-  document.addEventListener('mouseout', (e) => void (e.relatedTarget === null && share.point(null)));
-  watchWindows();
+  document.addEventListener('mouseout', (e) => {
+    if (e.relatedTarget !== null) return;
+    mouse.left();
+    share.point(null);
+  });
+  watchWindows(mouse.again);
 }
 
 /** Tells watchers what is open, a moment after anything on the page changes. */
-function watchWindows(): void {
+function watchWindows(redrawn: () => void): void {
   if (typeof MutationObserver !== 'function' || !document.body) return;
   let due: ReturnType<typeof setTimeout> | undefined;
   const look = (): void => {
     due ??= setTimeout(() => {
       due = undefined;
-      if (share.mirroring()) share.mirror(capture(document, { width: window.innerWidth, height: window.innerHeight }));
+      if (!share.mirroring()) return;
+      share.mirror(capture(document, { width: window.innerWidth, height: window.innerHeight }));
+      // What they are now shown is numbered afresh.
+      redrawn();
     }, MIRROR_MS);
   };
   new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });

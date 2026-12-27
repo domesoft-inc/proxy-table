@@ -103,7 +103,11 @@ class Table {
   private readonly ghostLayer = new GhostLayer();
   private readonly mirrorLayer = new MirrorLayer();
   private readonly pageElement: HTMLElement;
-  private readonly reghost = (): void => this.showGhosts(this.ctx.ghosts ?? []);
+  // The mirrored windows are placed in pixels, and first: the pointers are drawn over them.
+  private readonly reghost = (): void => {
+    this.showMirror(this.ctx.mirror ?? []);
+    this.showGhosts(this.ctx.ghosts ?? []);
+  };
   private readonly turnBar: { element: HTMLElement; render(): void };
   private readonly titleEl = h('span.room-title');
   private readonly rail: Rail;
