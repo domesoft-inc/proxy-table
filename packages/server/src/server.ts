@@ -249,7 +249,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     now,
     maxRooms: opts.maxRooms ?? 500,
     seatGraceMs: opts.seatGraceMs ?? 60_000,
-    makeGame: (mode) => new Game({ rng, mode, rulesHost: (g) => new RulesRoom(g) }),
+    makeGame: (mode) => new Game({ rng, mode, rulesHost: (g) => new RulesRoom(g, now) }),
     playmatBudget: new PlaymatBudget(opts.maxPlaymatBytes, opts.maxPlaymatBytesPerRoom),
     rng,
     timers,

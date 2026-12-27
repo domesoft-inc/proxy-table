@@ -315,6 +315,51 @@ describe('RoomRegistry dead rooms', () => {
     expect(reg.get('KEPT')).toBe(kept.room);
   });
 
+  it('has one phase, and each seat one presence, from which alone it is discardable or not', () => {
+    const { reg } = registry();
+    const { room, peers } = open(reg, 'GAME', 2);
+    expect([room.phase, room.presence(0), room.presence(1), room.discardable]).toEqual(['lobby', 'here', 'here', false]);
+    start(room);
+    expect(room.phase).toBe('playing');
+    // One only dropped: there is somebody to come back, so the room waits for them.
+    drop(room, peers[0]!);
+    expect([room.presence(0), room.discardable]).toEqual(['away', false]);
+    room.markLeft(1);
+    drop(room, peers[1]!);
+    expect([room.presence(0), room.presence(1), room.discardable]).toEqual(['away', 'left', false]);
+    reg.release(room);
+    expect(reg.get('GAME')).toBe(room);
+    // Back, and gone on purpose this time: nobody is left to come back.
+    const back = peer();
+    room.attach(0, back);
+    reg.activate(room);
+    expect([room.presence(0), room.discardable]).toEqual(['here', false]);
+    room.markLeft(0);
+    drop(room, back);
+    expect([room.presence(0), room.phase, room.discardable]).toEqual(['left', 'playing', true]);
+    reg.release(room);
+    expect(reg.get('GAME')).toBeUndefined();
+    expect(room.phase).toBe('discarded');
+  });
+
+  it('marks as discarded a room dropped by its countdown, by the room limit or with the server', () => {
+    const { reg, clock } = registry({ maxRooms: 2 });
+    const idle = open(reg, 'IDLE');
+    emptyOut(reg, idle);
+    // An empty lobby with a seat still held is not discardable at once: it has its countdown.
+    expect([idle.room.phase, idle.room.discardable]).toEqual(['lobby', false]);
+    clock.advance(2 * MIN);
+    expect(idle.room.phase).toBe('discarded');
+
+    const old = open(reg, 'OLDR');
+    emptyOut(reg, old);
+    const kept = open(reg, 'KEPT');
+    expect(reg.create('NEWR')).not.toBeNull();
+    expect([old.room.phase, kept.room.phase]).toEqual(['discarded', 'lobby']);
+    reg.dispose();
+    expect(kept.room.phase).toBe('discarded');
+  });
+
   it('forgets that a seat left once its player is back', () => {
     const { reg } = registry();
     const { room, peers } = open(reg, 'GAME', 2);

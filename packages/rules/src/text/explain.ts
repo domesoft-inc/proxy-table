@@ -625,7 +625,12 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.filter.zone === 'hand') {
         const { zone: _z, ...f } = s.filter;
         const what = Object.keys(f).length === 0 ? '' : filterText(f, s.n !== 1).replace(/ cards?$/, '') + ' ';
-        return one('choose ' + (s.n === 1 ? article(what + 'card') : amountText(s.n) + ' ' + what + 'cards') + ' from your hand');
+        const chosen = (s.n === 1 ? article(what + 'card') : amountText(s.n) + ' ' + what + 'cards') + ' from your hand';
+        // Chosen and put there are one instruction on the card (CR 608.2d), said as the card says it.
+        const lead = 'return it to the battlefield';
+        const moved = next?.op === 'move' && next.to === 'battlefield' && next.what.t === 'it' && !next.from && !next.pick ? stepWords(next).text : '';
+        if (moved.startsWith(lead)) return { text: 'put ' + chosen + ' onto the battlefield' + moved.slice(lead.length), used: 2 };
+        return one('choose ' + chosen);
       }
       return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' choose ' : ' chooses ') + (s.upTo ? 'up to ' + countText(s.n) + ' ' + filterText(s.filter, s.n !== 1) : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true)) + (s.who === 'you' ? ' you control' : ' they control'));
     }
@@ -713,6 +718,16 @@ function modalHead(s: Extract<StepIR, { op: 'modal' }>): string {
     : s.min === 1 && s.max === 2 && n === 2 ? 'one or both' : s.min === 1 && s.max === n ? 'one or more' : 'any number';
   if (s.costs) return 'choose ' + how + ' and pay the additional cost.' + (s.freeIf ? ' If ' + conditionText(s.freeIf) + ', cast it without paying the additional cost.' : '');
   return 'choose ' + how + (s.random ? ' at random' : '') + (s.unchosenThisTurn ? " that hasn't been chosen this turn" : '') + ' —';
+}
+
+/**
+ * When a static ability holds, after what it does. A rule about what players can do says "during
+ * your turn" as cards do (CR 101.2); a permanent's own characteristics hold "as long as it's your turn".
+ */
+function whileText(a: Extract<AbilityIR, { kind: 'static' }>): string {
+  if (!a.cond) return '';
+  if (a.cond.c === 'yourTurn' && a.mods.length > 0 && a.mods.every((m) => 'rule' in m)) return ' during your turn';
+  return ' as long as ' + conditionText(a.cond);
 }
 
 /** Steps in one sentence, joined by ", then". */
@@ -1291,8 +1306,8 @@ export function explainAbility(a: AbilityIR): string {
       pendingX = outer;
       const body = x === null ? said : said + ', where X is ' + quantityText(x);
       if (a.zone === 'stack') return 'As long as ~ is on the stack, ' + body.charAt(0).toLowerCase() + body.slice(1) + '.';
-      if (a.zone === 'command' && a.alsoIn?.includes('battlefield')) return 'As long as ~ is in the command zone or on the battlefield, ' + body.charAt(0).toLowerCase() + body.slice(1) + (a.cond ? ' as long as ' + conditionText(a.cond) : '') + '.';
-      return (a.cond ? body + ' as long as ' + conditionText(a.cond) : body) + '.';
+      if (a.zone === 'command' && a.alsoIn?.includes('battlefield')) return 'As long as ~ is in the command zone or on the battlefield, ' + body.charAt(0).toLowerCase() + body.slice(1) + whileText(a) + '.';
+      return body + whileText(a) + '.';
     }
     case 'replacement': return replacementText(a.rep) + '.';
     case 'deckRule': return a.rule === 'partnerWith' ? 'Partner with ' + (a.arg ?? '') : a.rule === 'chooseBackground' ? 'Choose a Background' : a.rule;

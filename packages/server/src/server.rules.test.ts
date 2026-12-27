@@ -124,6 +124,21 @@ describe('a rules room over WebSockets', () => {
     expect(a!.view.log.at(-1)).toBe(lines.at(-1));
   });
 
+  it('times the longest turn by the server\'s clock, not the machine\'s', async () => {
+    let now = 3_000_000;
+    const server = await boot({ ...fast(), now: () => now });
+    const [a, b] = await rulesRoom(server, 2);
+    await start([a!, b!]);
+    await playUntil([a!, b!], inMain);
+    const active = rv(a!).view.turn.active;
+    // The first turn began at the clock's time, and ends with the game 90 seconds on.
+    now += 90_000;
+    expect(await act([a!, b!], 1 - active, { t: 'concede' })).toBeNull();
+    const c = [a!, b!][active]!;
+    await c.until(() => c.of('gameResult').length > 0, 'the result');
+    expect(c.of('gameResult')[0]!.stats.longestTurn).toBe(90);
+  });
+
   it('plays a few turns with four seats', async () => {
     const server = await boot(fast());
     const cs = await rulesRoom(server, 4, 'QUAD');

@@ -16,4 +16,42 @@ describe('a cancelled cast', () => {
     }
     expect((host.game as { counts: ReturnType<typeof newCount>[] }).counts[0]!.stats.spells).toBe(0);
   });
+
+  it('puts back nothing from an earlier cast when one begins and is cancelled inside a single action', () => {
+    const g = rulesGame();
+    const host = (g as unknown as { g: { rules: unknown } }).g.rules as { game: unknown; commit(r: unknown, undoBy: null): void; send(e: unknown): void };
+    const state = { casting: null, v: 1 };
+    host.game = { state, lib: {}, undo: null, counts: [newCount()], result: 'taken' };
+    const game = host.game as { counts: ReturnType<typeof newCount>[]; beforeCast?: unknown };
+    host.send = () => void game.counts[0]!.stats.spells++;
+    // A cast that is made: what it counted stays, and its snapshot goes with it.
+    host.commit({ state: { casting: { seat: 0 }, v: 2 }, events: [] }, null);
+    expect(game.beforeCast).toBeDefined();
+    host.commit({ state, events: [] }, null);
+    expect(game.beforeCast).toBeUndefined();
+    host.commit({ state, events: [] }, null);
+    expect(game.counts[0]!.stats.spells).toBe(3);
+    // No cast was in progress before or after this action: there is no start of a cast to go back to.
+    host.commit({ state, events: [{ e: { k: 'cancelled' } }] }, null);
+    expect(game.counts[0]!.stats.spells).toBe(4);
+  });
+
+  it('keeps the start of a cast with the step an undo goes back to', () => {
+    const g = rulesGame();
+    const host = (g as unknown as { g: { rules: unknown } }).g.rules as { game: unknown; commit(r: unknown, undoBy: number | null): void; send(e: unknown): void; undo(seat: number): void };
+    const state = { casting: null, v: 1 };
+    const paying = { casting: { seat: 0 }, v: 2 };
+    host.game = { state, lib: {}, undo: null, counts: [newCount(), newCount()], result: 'taken' };
+    const game = host.game as { state: { casting: unknown }; counts: ReturnType<typeof newCount>[]; beforeCast?: unknown };
+    host.send = () => void game.counts[0]!.stats.spells++;
+    host.commit({ state: paying, events: [] }, 0);
+    // The cast is made, then its last step is undone: the cast is in progress again.
+    host.commit({ state: { casting: null, v: 3 }, events: [] }, 0);
+    expect(game.beforeCast).toBeUndefined();
+    host.undo(0);
+    expect(game.state.casting).toEqual({ seat: 0 });
+    expect(game.counts[0]!.stats.spells).toBe(1);
+    host.commit({ state, events: [{ e: { k: 'cancelled' } }] }, 0);
+    expect(game.counts[0]!.stats.spells).toBe(0);
+  });
 });

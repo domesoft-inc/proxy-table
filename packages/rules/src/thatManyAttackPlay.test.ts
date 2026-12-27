@@ -26,7 +26,7 @@ describe('"whenever one or more Dragons you control attack, draw that many cards
   it('reads whole', () => {
     const a = elder().extra[1]!;
     expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
-    expect(explainAbility(a)).toBe('Whenever one or more Dragons you control attack, draw that many cards. You may choose a permanent card from your hand, then return it to the battlefield.');
+    expect(explainAbility(a)).toBe('Whenever one or more Dragons you control attack, draw that many cards. You may put a permanent card from your hand onto the battlefield.');
   });
 
   it('three Dragons attacking two players are one trigger that draws three; the Ogre is not counted; one permanent card may be put onto the battlefield', () => {
