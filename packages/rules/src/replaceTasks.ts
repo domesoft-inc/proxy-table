@@ -5,19 +5,19 @@
 // checked, because the agenda runs first (as zones.askLoyalty).
 //
 // The task is a 'custom' task of the zones module named 'replCounters', 'replLife' or
-// 'replDraw'; its memo holds the event and the picks so far (replace.ts replays them).
-import { ask, takeAnswers } from './agenda.js';
+// 'replDraw', or 'replUntap' for "you may untap a permanent instead"; its memo holds the event and the picks so far (replace.ts replays them).
+import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { changeCounters } from './effects/counters.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { lifeLocked } from './playerRules.js';
 import type { OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, drawEffects, lifeGainEffects, markUsed, orderPrompt } from './replace.js';
+import { amountPlan, counterEffects, drawEffects, lifeGainEffects, markUsed, orderPrompt, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
-import { findObject, isPlaying } from './state.js';
+import { findObject, isPlaying, untapOrUnstun } from './state.js';
 
-const NAMES: readonly string[] = ['replCounters', 'replLife', 'replDraw'];
+const NAMES: readonly string[] = ['replCounters', 'replLife', 'replDraw', 'replUntap'];
 export const isReplaceTask = (t: Task): boolean => t.k === 'custom' && NAMES.includes(t.name);
 
 const picksOf = (t: Task): number[] => (Array.isArray(t.memo.picks) ? (t.memo.picks as Json[]).filter((x): x is number => typeof x === 'number') : []);
@@ -29,7 +29,7 @@ function start(state: GameState, lib: CardLibrary, t: Task, draw: DrawOn): void 
 }
 
 /** How zones goes on with a draw once the order is known (zones.ts hands itself in, so that this file does not import it). */
-export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[]) => void;
+export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure?: boolean) => void;
 
 /**
  * Puts n counters of a kind on a permanent as an effect or a rule says (CR 122.6), after "twice
@@ -84,9 +84,41 @@ export function deferDraw(state: GameState, lib: CardLibrary, seat: Seat, left: 
   start(state, lib, { k: 'custom', module: 'zones', name: 'replDraw', stage: 0, memo: { seat, left, picks: [] } }, draw);
 }
 
+/** A draw of left cards whose first may be a permanent untapped instead (CR 121.6, 614.1a): the player is asked, then the rest goes on. */
+export function askUntapInstead(state: GameState, lib: CardLibrary, seat: Seat, left: number, draw: DrawOn): void {
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replUntap', stage: 0, memo: { seat, left } }, draw);
+}
+
+function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { k: 'custom' }>, seat: Seat, draw: DrawOn): void {
+  const left = typeof t.memo.left === 'number' ? t.memo.left : 0;
+  if (left <= 0) return;
+  const from = untapInstead(state, lib, seat);
+  const a = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
+  if (a === undefined && from.length > 0) {
+    ask(state, makePrompt(state, {
+      seat, title: 'drawing a card or untapping a permanent instead',
+      body: { k: 'chooseObjects', from, min: 0, max: 1, text: 'Choose a permanent to untap instead of drawing a card, or none to draw it.' },
+      default: { k: 'chooseObjects', objs: [] },
+    }), { ...t, stage: t.stage + 1 });
+    return;
+  }
+  const id = a?.k === 'chooseObjects' ? a.objs[0] : undefined;
+  const chosen = id === undefined || !from.includes(id) ? undefined : findObject(state, id);
+  if (!chosen) { draw(state, lib, seat, left, [], true); return; }
+  // CR 122.1d: a stun counter goes instead of untapping.
+  if (untapOrUnstun(chosen)) emit(state, 'public', { k: 'untap', obj: chosen.id });
+  else emit(state, 'public', { k: 'counters', on: { obj: chosen.id }, kind: 'stun', delta: -1 });
+  if (left > 1) draw(state, lib, seat, left - 1, []);
+}
+
 /** The task: takes the answer that came, then asks the next question or carries the event out (the stage rule, agenda.ts). */
 export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw: DrawOn): void {
   if (t.k !== 'custom') return;
+  if (t.name === 'replUntap') {
+    if (typeof t.memo.seat === 'number' && isPlaying(state, t.memo.seat)) runUntapInstead(state, lib, t, t.memo.seat, draw);
+    else if (t.stage >= 1 && state.pending) takeAnswers(state);
+    return;
+  }
   const picks = picksOf(t);
   if (t.stage >= 1 && state.pending) {
     const a = takeAnswers(state).answers[0];

@@ -187,6 +187,8 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
   if (f.counters && !((n: number) => (f.counters?.n ? ({ '<': n < f.counters.n[1], '<=': n <= f.counters.n[1], '=': n === f.counters.n[1], '>=': n >= f.counters.n[1], '>': n > f.counters.n[1], '!=': n !== f.counters.n[1] })[f.counters.n[0]] : n >= 1))(countersOf(d.counters, f.counters.kind))) return false;
   if (f.damaged && d.damage <= 0) return false;
   if (f.not && matchesFilter(f.not, d, ctx)) return false;
+  // "Zombies and/or artifacts": one of the descriptions fits.
+  if (f.anyOf && !f.anyOf.some((g) => matchesFilter(g, d, ctx))) return false;
   if (f.controller && ctx.controller !== undefined && f.controller !== 'any') {
     if ((f.controller === 'you') !== (d.controller === ctx.controller)) return false;
   }
@@ -307,7 +309,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   }
   if (info.life > playerOf(state, seat).life) return refuse('You do not have enough life.');
   // CR 602.5, 605.1a, 101.2: rules in force about activating, paying life (CR 119.8) and sacrificing (CR 614.17b).
-  const banned = activateForbidden(state, lib, seat, d);
+  const banned = activateForbidden(state, lib, seat, d, true);
   if (banned !== null) return refuse(banned);
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
   if (info.sacrificeSelf && cantBeSacrificed(state, lib, id)) return refuse(d.name + " can't be sacrificed.");

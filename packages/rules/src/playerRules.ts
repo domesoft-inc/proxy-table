@@ -68,7 +68,10 @@ function names(f: InForce, who: string, seat: Seat): boolean {
 function cants(state: GameState, lib: CardLibrary, seat: Seat, what: Rule<'playerCant'>['what'], force: InForce[] = rulesInForce(state, lib)): { f: InForce; rule: Rule<'playerCant'> }[] {
   const out: { f: InForce; rule: Rule<'playerCant'> }[] = [];
   for (const f of force) {
-    if (f.rule.k === 'playerCant' && f.rule.what === what && names(f, f.rule.who, seat)) out.push({ f, rule: f.rule });
+    if (f.rule.k !== 'playerCant' || f.rule.what !== what || !names(f, f.rule.who, seat)) continue;
+    // "... during their main phases" (CR 505.1).
+    if (f.rule.during === 'ownMain' && !(state.turn.active === seat && (state.turn.step === 'main1' || state.turn.step === 'main2'))) continue;
+    out.push({ f, rule: f.rule });
   }
   return out;
 }
@@ -128,11 +131,12 @@ export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d:
   return null;
 }
 
-/** Why a rule stops the seat from activating an ability of this source (mana abilities too, CR 602.5, 605.1a), or null. */
-export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived): string | null {
+/** Why a rule stops the seat from activating an ability of this source, or null. mana: it is a mana ability, which is an activated ability too (CR 602.5, 605.1a). */
+export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived, mana = false): string | null {
   // CR 701.35a: a detained permanent's activated abilities can't be activated (a rule a resolved effect made, state.ruleEffects).
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
+    if (mana && rule.exceptMana) continue;
     if (fits(state, rule.filter, source, f)) return says(f) + ' says you can\'t activate that.';
   }
   return null;
@@ -246,6 +250,23 @@ export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId):
   if (!obj || obj.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
   return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'beSacrificed' && affects(state, f, f.rule, d));
+}
+
+/** Whether a rule says this object can't be put onto the battlefield under that player's control from the zone it is in (CR 614.17a). */
+export function enterForbidden(state: GameState, lib: CardLibrary, obj: GameObject, under: Seat): boolean {
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === 'enter');
+  if (force.length === 0) return false;
+  const d = { ...chars(state, lib, obj.id), controller: under };
+  return force.some((f) => f.rule.k === 'objectCant' && (f.rule.from === undefined || f.rule.from.includes(obj.zone)) && affects(state, f, f.rule, d));
+}
+
+/** Whether a rule says this Equipment can't become unattached from the permanent it is on, which is still on the battlefield (CR 101.2, 701.3). */
+export function heldOn(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
+  const to = obj.attachedTo;
+  if (!to || !('obj' in to) || findObject(state, to.obj)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, obj.id);
+  if (!d.abilities.some((a) => a.ir.kind === 'static')) return false;
+  return rulesInForce(state, lib).some((f) => f.rule.k === 'objectCant' && f.rule.what === 'becomeUnattached' && affects(state, f, f.rule, d));
 }
 
 /** Whether a rule of another object says this spell can't be countered ("spells can't be countered", CR 101.2). */

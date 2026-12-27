@@ -979,7 +979,7 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   if (hasMore(f) && !matchesMore(state, f, d, source, env, (g) => matchesFilter(state, d, { ...g, zone: g.zone ?? d.zone }, you, source, env), you)) return false;
   if (f.controller === 'you' && d.controller !== you) return false;
   if (f.controller === 'opponent' && d.controller === you) return false;
-  if (f.controller === 'defendingPlayer' || f.controller === 'thatPlayer') return false;
+  if (f.controller === 'defendingPlayer' || f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') return false;
   if (f.tapped !== undefined && d.tapped !== f.tapped) return false;
   if (f.other && d.id === source) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
@@ -1014,6 +1014,8 @@ export function spokenPlayer(state: GameState, obj: GameObject, who: 'defendingP
 function targetEnv(state: GameState, lib: CardLibrary, obj: GameObject): FilterEnv {
   return {
     lib,
+    // "target Dragon card with mana value X or less": X is announced before targets are chosen (CR 601.2b-c).
+    ...(typeof obj.stack?.x === 'number' ? { x: obj.stack.x } : {}),
     look: (ref) => {
       if (ref.t === 'self') return sourceDerivedOf(state, lib, obj);
       if (ref.t === 'enchanted' || ref.t === 'equipped') {

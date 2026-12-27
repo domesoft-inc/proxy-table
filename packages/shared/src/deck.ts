@@ -93,6 +93,8 @@ function zoneFromName(name: string | undefined, enclosing: DeckZone): DeckZone {
     case 'side':
       return 'side';
     case 'commander':
+    case 'commanders':
+    case 'command zone':
       return 'commander';
     case 'tokens':
       return 'tokens';

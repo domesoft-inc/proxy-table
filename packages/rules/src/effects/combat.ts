@@ -8,6 +8,16 @@ import { durationOf, objectsOf } from './context.js';
 
 export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   const { state, memo } = run;
+  // "Creatures without flying can't attack you this turn" changes no characteristic, so it is not
+  // fixed on the creatures there are now: whatever fits as attackers are declared (CR 611.2c).
+  if (step.rule.k === 'cantAttackYou' && step.what.t === 'each') {
+    const all = state.combatRules ?? (state.combatRules = []);
+    all.push({
+      id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: { k: 'cantAttackYou' }, objs: [], match: JSON.parse(JSON.stringify(step.what.filter)) as NonNullable<CombatRuleEffect['match']>,
+      controller: run.you, duration: durationOf(run, step.dur), createdTurn: state.turn.number, ...(step.thisCombat ? { combat: true as const } : {}),
+    });
+    return 'next';
+  }
   // CR 611.2c: the objects are fixed as the effect begins.
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   // "blocks it this combat if able": the creature meant as the effect resolves ("it" is still what

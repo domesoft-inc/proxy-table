@@ -9,7 +9,7 @@ import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { GameState, Seat } from './state.js';
 import { aimAt, both, fight, pick, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
@@ -240,8 +240,11 @@ describe('connive (CR 701.50)', () => {
     expect(t.sc.state.ruleEffects).toMatchObject([{ rule: 'cantBeBlocked', objs: [t.sc.id('Test Bear')] }]);
   });
 
-  it('"As long as ..., it has": "it" is the card only when the condition spoke of the card', () => {
-    expect(written('Test Mantle', 'Enchantment — Aura', '{1}{G}', 'Enchant permanent\nAs long as enchanted permanent is a creature, it gets +2/+2.').extra.map((a) => a.conf)).toStrictEqual(['understood', 'none']);
+  it('"As long as enchanted permanent is ..., it gets": "it" is the enchanted permanent, not the card', () => {
+    const mantle = written('Test Mantle', 'Enchantment — Aura', '{1}{G}', 'Enchant permanent\nAs long as enchanted permanent is a creature, it gets +2/+2.');
+    expect(mantle.extra.map((a) => a.conf)).toStrictEqual(['understood', 'understood']);
+    const t = playTable({ battlefield: [[vanilla('Test Bear', '2/2'), vanilla('Test Ox', '2/2'), placed(mantle, { attachedTo: 'Test Bear' })], []] });
+    expect(['Test Bear', 'Test Ox'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).power)).toStrictEqual([4, 2]);
   });
 
   it('who draws is not guessed: "target creature connives" stays by hand', () => {

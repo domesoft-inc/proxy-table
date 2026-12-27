@@ -19,7 +19,7 @@ import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Leaving } from './multiplayer.js';
 import { eliminatePlayers } from './multiplayer.js';
-import { cantLose } from './playerRules.js';
+import { cantLose, heldOn } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import { protectedFrom } from './rules.js';
 import type { Derived, GameObject, GameState, MoveCause, MoveRequest, ObjId, Seat, Task, TaskOf, ZoneName } from './state.js';
@@ -172,7 +172,8 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     const attach = attachmentLegal(state, d, byId);
     if (attach && !attach.legal) {
       if (attach.leaves) move(d.id, 'graveyard', 'sba', attach.rule);
-      else found.unattach.push({ obj: d.id, rule: attach.rule });
+      // "~ can't become unattached unless equipped creature leaves the battlefield" (CR 101.2).
+      else if (!heldOn(state, lib, obj)) found.unattach.push({ obj: d.id, rule: attach.rule });
     }
 
     // CR 714.4: a Saga whose last chapter has been reached is sacrificed, once none of its chapter

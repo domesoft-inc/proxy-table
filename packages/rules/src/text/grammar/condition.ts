@@ -222,6 +222,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).
   map(seq(lit('you control'), aOrN, word('or'), aOrN), ([, a, , b]) => ({ c: 'any' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   map(seq(lit('you control'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n })),
+  // "you have five or more creatures": permanents, never cards in a zone.
+  map(seq(lit('you have'), atLeast, filterPhrase), ([, n, f]) => (f.f.types && f.f.zone === undefined && f.f.controller === undefined ? { c: 'controls' as const, filter: f.f, n } : null)),
   map(seq(lit('you control no'), filterPhrase), ([, f]) => ({ c: 'not' as const, cond: { c: 'controls' as const, filter: f.f } })),
   map(seq(alt(lit("you don't control"), lit('you do not control')), word('a', 'an', 'any'), filterPhrase), ([, , f]) => ({ c: 'not' as const, cond: { c: 'controls' as const, filter: f.f } })),
   map(seq(lit('you control'), word('a', 'an'), filterPhrase), ([, , f]) => ({ c: 'controls' as const, filter: f.f })),
@@ -230,6 +232,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('an opponent controls'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'controls' as const, filter: theirs(f.f), n })),
   map(seq(lit('an opponent controls'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural ? null : { c: 'controls' as const, filter: theirs(f.f) })),
   map(lit("it's your turn"), () => ({ c: 'yourTurn' as const })),
+  map(lit("it's your main phase"), () => ({ c: 'mainPhase' as const, whose: 'your' as const })),
   map(lit('it is your turn'), () => ({ c: 'yourTurn' as const })),
   map(lit("it's not your turn"), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),
   map(lit('it is not your turn'), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),

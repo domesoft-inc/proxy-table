@@ -30,10 +30,13 @@ const statOwner: P<Ref> = alt<P<Ref>[]>(
   map(lit("equipped creature's"), () => ({ t: 'equipped' as const })),
   // What was sacrificed, as it last was (CR 608.2h); compile.ts settles whether that was a cost or the instruction before.
   map(lit("the sacrificed (creature's|artifact's|permanent's|land's|enchantment's|token's)"), () => ({ t: 'bound' as const, name: SACRIFICED })),
+  // What the instruction before tapped.
+  map(lit("the tapped (creature's|permanent's|artifact's|land's)"), () => ({ t: 'bound' as const, name: TAPPED })),
 );
 /** Placeholder binding names the reader settles before an ability leaves compile.ts (settleMore.ts). */
 export const SACRIFICED = 'sacrificed';
 export const DIFFERENCE = 'difference';
+export const TAPPED = 'tapped';
 
 const stat: P<'power' | 'toughness' | 'manaValue'> = alt(
   map(word('power'), () => 'power' as const),
@@ -81,8 +84,9 @@ export const quantityPhrase: P<Quantity> = map(seq(plainQuantity, opt(seq(word('
 /** "equal to ~'s power", "equal to the number of Soldiers you control", "equal to your life total". */
 export const equalTo: P<Quantity> = map(seq(lit('equal to'), quantityPhrase), ([, q]) => q);
 
-/** ", where X is the number of lands you control": X defined after its use (CR 107.3). */
-export const whereX: P<Quantity> = map(seq(opt(tok((tk) => (tk.k === 'punct' && tk.p === ',' ? true : null))), word('where', 'were'), word('x'), word('is', 'was'), opt(lit('equal to')), quantityPhrase), ([, , , , , q]) => q);
+/** ", where X is the number of lands you control": a letter defined after its use (CR 107.3); Y the same way. */
+export const whereLetter: P<{ letter: string; q: Quantity }> = map(seq(opt(tok((tk) => (tk.k === 'punct' && tk.p === ',' ? true : null))), word('where', 'were'), word('x', 'y'), word('is', 'was'), opt(lit('equal to')), quantityPhrase), ([, , letter, , , q]) => ({ letter, q }));
+export const whereX: P<Quantity> = map(whereLetter, (w) => (w.letter === 'x' ? w.q : null));
 
 /** "for each artifact you control": a count that multiplies the amount before it. */
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(

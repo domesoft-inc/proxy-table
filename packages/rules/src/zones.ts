@@ -14,8 +14,8 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving } from './replace.js';
-import { deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
+import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, untapInstead } from './replace.js';
+import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
 import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal.js';
@@ -32,6 +32,7 @@ import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import { canSee } from './view.js';
 import { afterMove } from './linked.js';
+import { enterForbidden } from './playerRules.js';
 
 // ---------------------------------------------------------------------------------------------
 // Ids
@@ -288,6 +289,11 @@ function moveOne(
       return { k: 'deferred' };
     }
   }
+  // CR 101.2, 614.17a: what can't enter from there stays where it is. A fix places it all the same.
+  if (req.to === 'battlefield' && obj.zone !== 'battlefield' && obj.zone !== 'stack' && req.cause !== 'fix' && enterForbidden(state, lib, obj, req.controller ?? obj.owner)) {
+    emit(state, 'public', { k: 'note', text: "A card can't enter the battlefield from there now: it stays where it is." });
+    return { k: 'gone' };
+  }
   // CR 614: where it goes instead, and how it enters. Two or more effects on where it goes: its controller says which first (CR 616.1).
   const leaving = replaceLeaving(state, lib, obj, req);
   if ('ask' in leaving) {
@@ -508,14 +514,19 @@ export function createSpellCopy(state: GameState, init: { values: CopiableValues
  * 614.11): those are drawn without the same effects applying again (CR 614.5). Two or more
  * effects on one draw: the player is asked about their order (CR 616.1), and the rest of the draw
  * waits for the answer like a commander's. picks: the answers for the first card; plain: cards to
- * draw first that were already replaced.
+ * draw first that were already replaced; sure: the player chose to draw the first card rather than
+ * untap a permanent instead (asked once for each draw, CR 614.5).
  */
-function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: readonly number[] = [], plain = 0): ObjId[] {
+function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: readonly number[] = [], plain = 0, sure = false): ObjId[] {
   const drawn: ObjId[] = [];
   const player = playerOf(state, seat);
   let owed = Math.max(0, plain);
   for (let i = 0; i < n || owed > 0;) {
     if (owed === 0) {
+      if (!(sure && i === 0) && untapInstead(state, lib, seat).length > 0) {
+        askUntapInstead(state, lib, seat, n - i, resumeDraw);
+        break;
+      }
       const count = drawCount(state, lib, seat, i === 0 ? picks : []);
       if ('ask' in count) {
         deferDraw(state, lib, seat, n - i, resumeDraw);
@@ -541,8 +552,8 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
 }
 
 /** The rest of a draw that waited for the order of the effects on it (replaceTasks.ts), with one public event for what was drawn. */
-function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[]): void {
-  const more = drawCards(state, lib, seat, n, picks).length;
+function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure = false): void {
+  const more = drawCards(state, lib, seat, n, picks, 0, sure).length;
   if (more > 0) emit(state, 'public', { k: 'draw', seat, n: more });
 }
 

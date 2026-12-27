@@ -65,7 +65,10 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
   const { state, memo } = run;
   const n = whole(quantity(run, step.n));
   if (n === null) return MANUAL('Discard the cards (the engine could not work out how many).');
-  const seats = players(run, step.who, step.whoRef);
+  const spared = step.op === 'discard' ? step.unlessControls : undefined;
+  // "... unless they control a Plains": judged for each of them as the instruction is carried out (CR 608.2c).
+  const seats = players(run, step.who, step.whoRef)
+    .filter((seat) => spared === undefined || !allChars(state, run.lib, 'battlefield').some((d) => d.controller === seat && matchBody(state, { ...spared, controller: 'any' }, d, seat, run.self)));
   // "Discard a black card": only the cards of the hand that fit.
   const only = step.op === 'discard' ? step.filter : undefined;
   const handOf = (seat: Seat): ObjId[] => (only === undefined ? [...zoneList(state, 'hand', seat)]

@@ -18,7 +18,7 @@ import { counterKind, forEachCounter } from './counterWords.js';
 import { duration } from './duration.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
-import { forEach, whereX } from './quantity.js';
+import { forEach, whereLetter } from './quantity.js';
 import { affected } from './static.js';
 
 type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
@@ -56,7 +56,7 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(seq(word('get'), counterKind, word('counters')), ([, kind]) => ({ what: 'getCounters' as const, counterKind: kind })),
   map(seq(lit('cast more than'), number, word('spell', 'spells'), lit('each turn')), ([, n]) => ({ what: 'cast' as const, limitPerTurn: n })),
   map(seq(word('cast'), spells), ([, f]) => withFilter('cast', f)),
-  map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && f.f.zone === undefined ? withFilter('activate', f.f) : null)),
+  map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? withFilter('activate', withoutZone(f.f)) : null)),
   map(lit('activate abilities'), () => ({ what: 'activate' as const })),
   map(lit('play lands from graveyards'), () => ({ what: 'playLand' as const, from: ['graveyard' as const] })),
   map(lit('play lands'), () => ({ what: 'playLand' as const })),
@@ -66,7 +66,12 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(lit('be the (target|targets) of spells or abilities your opponents control'), () => ({ what: 'beTargeted' as const, by: 'opponents' as const })),
   map(lit('be the (target|targets) of spells or abilities'), () => ({ what: 'beTargeted' as const, by: 'anyone' as const })),
 );
-const cants: P<Cant[]> = many(cantOne, word('or', 'and'), 1);
+/** ... "during their main phases", "unless they're mana abilities" (CR 505.1, 605.1). */
+const cantWhen: P<Cant> = map(seq(cantOne, opt(alt(lit('during their main phases'), lit('during their own main phases'), lit('during their main phase'))), opt(alt(lit("unless they're mana abilities"), lit('unless they are mana abilities')))),
+  ([one, main, mana]): Cant | null => ((main || mana) && one.limitPerTurn !== undefined) || (mana && one.what !== 'activate') ? null
+    : { ...one, ...(main ? { during: 'ownMain' as const } : {}), ...(mana ? { exceptMana: true as const } : {}) });
+// ("Can't cast spells and can't activate abilities" says "can't" of each.)
+const cants: P<Cant[]> = many(cantWhen, seq(word('or', 'and'), opt(CANT)), 1);
 
 /** "<players> can't <this> or <that>", once for a group or (in an effect) any player an instruction can name. */
 const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[] }> => alt<P<{ who: W; cants: Cant[] }>[]>(
@@ -99,8 +104,15 @@ const targetedBy: P<NonNullable<Rule<'objectCant'>['by']>> = alt<P<NonNullable<R
   }),
 );
 
+const cardZone: P<ZoneName> = alt<P<ZoneName>[]>(map(word('library', 'libraries'), () => 'library' as const), map(word('hand', 'hands'), () => 'hand' as const), map(word('graveyard', 'graveyards'), () => 'graveyard' as const), map(word('exile'), () => 'exile' as const));
+/** "Creatures your opponents control can't enter the battlefield from their libraries, hands, or graveyards" (CR 614.17a). */
+const cantEnter: P<StaticIR[]> = map(seq(filterPhrase, CANT, word('enter'), opt(lit('the battlefield')), word('from'), opt(word('their')), many(cardZone, seq(opt(punct(',')), opt(word('or', 'and'))), 1)), ([f, , , , , , from]) =>
+  (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? [rule({ k: 'objectCant', affected: { filter: withoutZone(f.f) }, what: 'enter', from })] : null));
+
 /** Rules about objects: what they are about comes first. */
 const objectRule: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
+  lazy(() => cantEnter),
+  map(seq(lit('~'), CANT, lit('become unattached unless equipped creature leaves the battlefield')), () => [rule({ k: 'objectCant', affected: { t: 'self' }, what: 'becomeUnattached' })]),
   map(seq(lazy(() => affected), CANT, lit('be sacrificed')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'beSacrificed' })]),
   map(seq(lazy(() => affected), CANT, word('get'), counterKind, word('counters')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
   map(seq(lazy(() => affected), CANT, lit('have counters put on (it|them)')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters' })]),
@@ -139,11 +151,11 @@ export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
 // Cost changes (CR 601.2f, 118.7)
 // ---------------------------------------------------------------------------------------------
 
-/** How much: "{1}{G}", "1", "1 generic mana", or X (then "where X is ..." must follow). */
-const howMuch: P<{ delta: CostSymbol[]; x: boolean }> = alt<P<{ delta: CostSymbol[]; x: boolean }>[]>(
-  map(manaRun, (m) => (m.length === 0 || m.some((s) => s.kind === 'x') ? null : { delta: m, x: false })),
-  map(seq(number, opt(lit('generic mana'))), ([n]) => (n > 0 ? { delta: [{ kind: 'generic' as const, n }], x: false } : null)),
-  map(word('x'), () => ({ delta: [{ kind: 'generic' as const, n: 1 }], x: true })),
+/** How much: "{1}{G}", "1", "1 generic mana", or a letter, "X" or "{Y}" (then "where X is ..." must follow). */
+const howMuch: P<{ delta: CostSymbol[]; x: string | null }> = alt<P<{ delta: CostSymbol[]; x: string | null }>[]>(
+  map(manaRun, (m) => (m.length === 0 || m.some((s) => s.kind === 'x') ? null : { delta: m, x: null })),
+  map(seq(number, opt(lit('generic mana'))), ([n]) => (n > 0 ? { delta: [{ kind: 'generic' as const, n }], x: null } : null)),
+  map(alt(word('x'), tok((tk) => (tk.k === 'sym' && (tk.s === 'X' || tk.s === 'Y') ? tk.s.toLowerCase() : null))), (x) => ({ delta: [{ kind: 'generic' as const, n: 1 }], x })),
 );
 
 /** Amounts the engine can count as a cost is worked out (playerRules.ts counted). */
@@ -203,10 +215,10 @@ const subject: P<Subject> = alt<P<Subject>[]>(
 
 /** "{2} less to cast for each ...", "X less to cast, where X is ...": the amount and what it counts. */
 const manaChange: P<Pick<Change, 'delta' | 'reduce' | 'per'>> = map(
-  seq(howMuch, word('less', 'more'), opt(lit('to cast')), opt(alt(map(perEach, (q) => ({ q, x: false })), map(whereX, (q) => ({ q, x: true }))))),
+  seq(howMuch, word('less', 'more'), opt(lit('to cast')), opt(alt<P<{ q: Quantity; letter: string | null }>[]>(map(perEach, (q) => ({ q, letter: null })), whereLetter))),
   ([amount, dir, , counted]) => {
     // X needs its "where X is ..."; a written amount takes "for each ..." only.
-    if (amount.x !== (counted?.x ?? false)) return null;
+    if (amount.x !== (counted?.letter ?? null)) return null;
     const per = counted?.q;
     if (per !== undefined && !countable(per)) return null;
     return per === undefined ? { delta: amount.delta, reduce: dir === 'less' } : { delta: amount.delta, reduce: dir === 'less', per };
@@ -241,7 +253,13 @@ const cantSteps = (s: { who: PlayerRef; cants: Cant[] }, dur: Duration): StepIR[
   // A rule for a while needs a time that ends (CR 611.2a).
   (dur === 'permanent' ? null : s.cants.map((c) => ruleStep(s.who, { k: 'playerCant', who: s.who, ...c }, dur)));
 
-const costStep = (s: Subject, ch: Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>): StepIR[] | null =>
+/** "Creature spells its controller casts": in an instruction, the spells of any one player it can name. */
+const theirSpells: P<Omit<Subject, 'who'> & { who: PlayerRef }> = alt<P<Omit<Subject, 'who'> & { who: PlayerRef }>[]>(
+  // (First: "creature spells" alone would be everybody's.)
+  map(seq(filterPhrase, player, word('casts')), ([f, who]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && who !== 'you' ? { spells: withoutZone(f.f), who } : null)),
+  castSpells,
+);
+const costStep = (s: Omit<Subject, 'who'> & { who: PlayerRef }, ch: Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>): StepIR[] | null =>
   (s.self || s.targetsSelf || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
     : [ruleStep(s.who, { k: 'costChange', ...s, ...ch }, 'untilEOT')]);
 
@@ -251,9 +269,11 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(player, word('win', 'wins'), lit('the game')), ([who]) => [{ op: 'winGame' as const, who }]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),
-  map(seq(castSpells, thisTurn, word('cost', 'costs'), change), ([s, , , ch]) => costStep(s, ch)),
-  map(seq(castSpells, word('cost', 'costs'), change, thisTurn), ([s, , ch]) => costStep(s, ch)),
-  map(seq(thisTurn, punct(','), castSpells, word('cost', 'costs'), change), ([, , s, , ch]) => costStep(s, ch)),
+  // "Until end of turn, creatures your opponents control can't enter from ..."
+  map(seq(thisTurn, punct(','), cantEnter), ([, , mods]) => mods.flatMap((m) => ('rule' in m && m.rule.k === 'objectCant' ? [ruleStep('you', m.rule, 'untilEOT')] : []))),
+  map(seq(theirSpells, thisTurn, word('cost', 'costs'), change), ([s, , , ch]) => costStep(s, ch)),
+  map(seq(theirSpells, word('cost', 'costs'), change, thisTurn), ([s, , ch]) => costStep(s, ch)),
+  map(seq(thisTurn, punct(','), theirSpells, word('cost', 'costs'), change), ([, , s, , ch]) => costStep(s, ch)),
 );
 
 /**

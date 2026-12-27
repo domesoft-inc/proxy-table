@@ -71,6 +71,10 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
     out.players.add(m.src.controller);
     if (r.planeswalkers) out.planeswalkers.add(m.src.controller);
   }
+  // The same from resolved effects, for the player who made them ("... can't attack you this turn").
+  for (const e of state.combatRules ?? []) {
+    if (e.rule.k === 'cantAttackYou' && (e.objs.includes(d.id) || (e.match !== undefined && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all })))) out.players.add(e.controller);
+  }
   return out;
 }
 
@@ -224,6 +228,10 @@ export function blockLimit(state: GameState, rb: RuleBoard, d: Derived): number 
   for (const m of staticRulesOn(state, rb, 'extraBlocks', d)) {
     if (m.rule.n === null) return null;
     n += m.rule.n;
+  }
+  for (const e of combatRulesOn(state, 'extraBlocks', d.id)) {
+    if (e.rule.n === null) return null;
+    n += e.rule.n;
   }
   return n;
 }

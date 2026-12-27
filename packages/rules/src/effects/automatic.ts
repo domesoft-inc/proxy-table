@@ -27,11 +27,11 @@ const PT_LAYERS: readonly string[] = ['7a', '7b', '7c', '7d'];
 /**
  * Whether the engine applies a replacement effect itself (replace.ts): the event and what happens
  * instead must be a pair it carries out, with numbers it can work out. "You may ... instead" is
- * never applied: nobody is asked whether they want it.
+ * applied only where somebody is asked: untapping instead of drawing (replaceTasks.ts).
  */
 export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested: (abs: readonly import('../ir.js').AbilityIR[]) => boolean = () => true): boolean {
   const a = rep.apply;
-  if (rep.optional) return false;
+  if (rep.optional) return rep.event === 'draw' && a.k === 'untapInstead';
   const fixed = a.k === 'change' && typeof a.by === 'number';
   switch (rep.event) {
     case 'enter': return a.k === 'entersTapped' || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self');

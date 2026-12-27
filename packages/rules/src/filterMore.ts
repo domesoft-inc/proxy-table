@@ -34,7 +34,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 export function hasMore(f: ObjectFilter): boolean {
   return f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.attackedThisTurn !== undefined
-    || f.manaValueX !== undefined || f.controllerDamagedBy !== undefined
+    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.controllerDamagedBy !== undefined
     || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
@@ -111,6 +111,11 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const mine = d[stat];
     const theirs = other ? other[f.powerVs.ofStat ?? stat] : null;
     if (mine === null || theirs === null || theirs === undefined || !compare(mine, f.powerVs.cmp, theirs)) return false;
+  }
+  if (f.dealtDamageTo) {
+    // The log has both by the ids they had on the battlefield (CR 120.3, 608.2h).
+    const hurt = look(f.dealtDamageTo)?.id;
+    if (hurt === undefined || !(readTurnLog(state)?.damagedBy[hurt] ?? []).includes(d.id)) return false;
   }
   if (f.notRef) {
     const other = f.notRef.t === 'self' && !env?.look ? (source === null ? undefined : { id: source }) : look(f.notRef);

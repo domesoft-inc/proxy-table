@@ -13,7 +13,7 @@ import { manaSpent, spentFrom } from '../spent.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, THOSE, askFor, derivedOf, describe, filterEnv, players, quantity, sourceDerived, whole } from './context.js';
+import { MANUAL, THOSE, askFor, derivedOf, describe, filterEnv, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
 import { isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
@@ -86,6 +86,11 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     // (CR 603.7c), by the id it has on the battlefield; nothing damaged, nothing to wait for.
     when.objs = damagedObjects(run).filter((id) => state.objects[id]?.zone === 'battlefield');
     if (when.objs.length === 0) return 'next';
+  }
+  if (step.watch === 'object' && step.on) {
+    // "When that creature dies this turn", "when it becomes tapped this turn": that permanent as it is now (CR 603.7c, 400.7).
+    when.objs = objectsOf(run, step.on).filter((id) => state.objects[id]?.zone === 'battlefield');
+    if (when.objs.length === 0) return run.blind === null ? 'next' : MANUAL(describe(step.body) + ' (later; the engine could not tell what to watch)');
   }
   if (step.watch === 'shield') {
     // "When damage is prevented this way": only the shield the instruction before made (CR 615.13); none made, nothing to wait for.

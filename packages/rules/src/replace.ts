@@ -210,6 +210,14 @@ export function drawEffects(state: GameState, lib: CardLibrary, seat: Seat): App
   return effectsOn(state, lib, 'draw').filter((c) => c.rep.apply.k === 'change' && seatFits(state, lib, c, seat));
 }
 
+/** The tapped permanents this player may untap instead of drawing a card (CR 121.6, 614.1a); only a tapped one can be untapped (CR 701.26b). */
+export function untapInstead(state: GameState, lib: CardLibrary, seat: Seat): ObjId[] {
+  const offers = effectsOn(state, lib, 'draw').filter((c) => c.rep.apply.k === 'untapInstead' && seatFits(state, lib, c, seat));
+  if (offers.length === 0) return [];
+  return allChars(state, lib, 'battlefield')
+    .filter((d) => d.tapped && offers.some((c) => c.rep.apply.k === 'untapInstead' && matchBody(state, c.rep.apply.filter, d, c.controller, c.source))).map((d) => d.id);
+}
+
 /** The effects that replace this player's scry with something else (CR 701.22, 614.1a). */
 export function scryEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
   return effectsOn(state, lib, 'scry').filter((c) => c.rep.apply.k === 'instead' && seatFits(state, lib, c, seat));

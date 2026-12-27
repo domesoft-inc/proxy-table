@@ -11,7 +11,7 @@ import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { COLOR_WORDS, subtypeWord } from './vocab.js';
 import type { Color } from '@proxytable/shared';
 import { manaRun } from './cost.js';
-import { asLongAs, condition } from './condition.js';
+import { asLongAs, condition, unless } from './condition.js';
 import { cost } from './cost.js';
 import { granted } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -29,7 +29,17 @@ import { revealOrTapped } from './revealLand.js';
 type Affected = { filter: ObjectFilter } | { t: 'self' } | { t: 'enchanted' } | { t: 'equipped' };
 
 /** Who a static ability changes. */
+/** "Equipment you control": the word is its own plural, so what follows tells ("an Equipment" has its article). */
+const manyEquipment: P<Affected> = (t, i, c) => {
+  const first = t[i];
+  if (first?.k !== 'word' || first.w !== 'equipment') return null;
+  const f = filterPhrase(t, i, c);
+  const next = f ? t[f.i] : undefined;
+  return f && next?.k === 'word' && ['have', 'get', 'are', 'gain', 'lose', "can't"].includes(next.w) ? { v: { filter: f.v.f }, i: f.i } : null;
+};
+
 export const affected: P<Affected> = alt<P<Affected>[]>(
+  manyEquipment,
   map(lit('~'), () => ({ t: 'self' as const })),
   enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
@@ -132,11 +142,11 @@ const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
     const rest = affectedChanges(t, cond.i, c);
     if (rest) return !rest.v.cond ? { v: { mods: rest.v.mods, cond: cond.v[0] }, i: rest.i } : null;
     // "As long as ~ is renowned, it has double strike": after the condition "it" is the card itself.
-    // Only when the condition spoke of the card itself: after "enchanted permanent is a creature" it is that permanent.
+    // After "as long as enchanted creature is a Warrior" it is that creature.
     const k = cond.v[0];
-    if (k.c !== 'is' || k.what.t !== 'self') return null;
+    if (k.c !== 'is' || (k.what.t !== 'self' && k.what.t !== 'enchanted' && k.what.t !== 'equipped')) return null;
     const it = word('it')(t, cond.i, c);
-    const ch = it ? changes({ t: 'self' })(t, it.i, c) : null;
+    const ch = it ? changes({ t: k.what.t })(t, it.i, c) : null;
     return ch ? { v: { mods: ch.v, cond: cond.v[0] }, i: ch.i } : null;
   },
 );
@@ -162,7 +172,11 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   ...castStatics,   // "as though they had flash", "look at the top card of your library any time" (grammar/casts.ts)
 );
 
-export const staticAbility: P<StaticRead> = longest(alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+/** "~ isn't a creature unless you control two or more Dragons" (CR 205.1b, 611.3a). */
+const notCreature: P<StaticRead> = map(seq(lit("~ isn't a creature"), unless), ([, cond]) =>
+  ({ mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }], cond }));
+
+export const staticAbility: P<StaticRead> = longest(notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

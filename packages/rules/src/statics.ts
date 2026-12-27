@@ -61,7 +61,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.controller === 'you' && p.controller !== you) return false;
   if (f.controller === 'opponent' && p.controller === you) return false;
   // "That player" is somebody only inside a 'forPlayer' condition, which looks at each player in turn.
-  if (f.controller === 'defendingPlayer' || (f.controller === 'thatPlayer' && (that === undefined || p.controller !== that))) return false;
+  if (f.controller === 'defendingPlayer' || f.controller === 'controllerOfIt' || (f.controller === 'thatPlayer' && (that === undefined || p.controller !== that))) return false;
   if (f.tapped !== undefined && p.obj.status.tapped !== f.tapped) return false;
   if (f.other && p.obj.id === source) return false;
   if (f.nameIsSelf && p.obj.id !== source) return false;
@@ -146,6 +146,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return a === null || b === null ? null : cmp(a, c.cmp, b);
     }
     case 'yourTurn': return state.turn.active === you;
+    case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
     case 'not': {
       const v = conditionPrinted(state, c.cond, all, you, source, that, self);
       return v === null ? null : !v;

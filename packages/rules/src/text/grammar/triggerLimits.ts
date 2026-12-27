@@ -76,6 +76,9 @@ export const nthEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whose, word('gain', 'gains'), lit('life for the first time'), everyTurn), ([w]) => ({ ev: 'gainsLife' as const, whose: w, nth: 1 })),
 );
 
+/** "for the second time each turn": which time it must be. */
+export const nthTime: P<number> = map(seq(lit('for the'), ordinal, word('time'), everyTurn), ([, n]) => n);
+
 const UNCHOSEN = /^choose one that (?:hasn't|has not|hasn’t) been chosen this turn\s*[—:-]?\s*$/i;
 
 /**

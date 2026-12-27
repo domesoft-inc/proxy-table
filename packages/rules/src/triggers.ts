@@ -42,7 +42,7 @@ import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { wasKicked } from './kicker.js';
-import { factPlayers, limitLeft, noteMore, noteTriggered, nthRange, turnFact } from './turnFacts.js';
+import { factPlayers, limitLeft, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 
 // ---------------------------------------------------------------------------------------------
 // Matching
@@ -93,7 +93,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   if (f.controller === 'opponent' && d.controller === ctx.controller) return false;
   // Only a spell or ability on the stack knows who "defending player" and "that player" are; a
   // 'forPlayer' condition says who "that player" is while it looks at each player.
-  if (f.controller === 'defendingPlayer' || (f.controller === 'thatPlayer' && (ctx.that === undefined || d.controller !== ctx.that))) return false;
+  if (f.controller === 'defendingPlayer' || f.controller === 'controllerOfIt' || (f.controller === 'thatPlayer' && (ctx.that === undefined || d.controller !== ctx.that))) return false;
   if (f.tapped !== undefined && d.tapped !== f.tapped) return false;
   if (f.other && d.id === ctx.source) return false;
   if (f.nameIsSelf && d.id !== ctx.source) return false;
@@ -218,6 +218,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return a === null || b === null ? null : compare(a, c.cmp, b);
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
+    case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'not': {
       const v = condition(state, lib, c.cond, ctx);
       return v === null ? null : !v;
@@ -327,8 +328,13 @@ interface Fact {
   before?: number;
   /** For a draw and a loss of life: the event took that player's count for the turn from above the first number up to the second (turnFacts.ts). */
   nthRange?: [number, number];
+  /** For becoming a target: what was targeted; and how often each player's spells and abilities had targeted it this turn, this time included. */
+  target?: Target;
+  targetedBy?: number[];
   /** For a death: the object's id on the battlefield, as the turn's log knows it. */
   was?: ObjId;
+  /** For a death: it was sacrificed (CR 701.21a). */
+  sacrificed?: true;
   /** For a chapter: the lore counters went from above the first number up to the second (CR 714.2b). */
   lore?: [number, number];
   /** For a block: the creature on the other side, the attacker for "blocks" and the blocker for "becomes blocked". */
@@ -451,7 +457,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         if (b.new !== null) it.it = { obj: b.new };
         const leave = { ...base, subject: b.lki, player: b.lki.controller, looksBack: true, bindings: it, was: b.old };
         out.push({ ...leave, ev: 'leaves' });
-        if (b.to === 'graveyard') out.push({ ...leave, ev: 'dies' });
+        if (b.to === 'graveyard') out.push({ ...leave, ev: 'dies', ...(b.cause === 'sacrifice' ? { sacrificed: true as const } : {}) });
         // CR 701.21a: a sacrifice; "that player" is who sacrificed it.
         if (b.cause === 'sacrifice') out.push({ ...leave, ev: 'sacrificed', bindings: { ...it, player: { player: b.lki.controller } } });
       }
@@ -527,10 +533,14 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // CR 603.2, 702.21a: each permanent that becomes a target, with what targets it.
       const out: Fact[] = [];
       for (const t of b.targets) {
-        if (!('obj' in t)) continue;
+        // A player who becomes a target has no object: only an ability that says "you" asks (TriggerIR.you).
+        if (!('obj' in t)) {
+          out.push({ ...base, ev: 'becomesTarget', subject: null, player: b.controller, target: t, bindings: { targeter: { obj: b.obj }, player: { player: b.controller } } });
+          continue;
+        }
         const subject = find(t.obj);
         // "that player" is who controls the spell or ability that targets.
-        if (subject) out.push({ ...base, ev: 'becomesTarget', subject, player: b.controller, bindings: { it: { obj: t.obj }, targeter: { obj: b.obj }, player: { player: b.controller } } });
+        if (subject) out.push({ ...base, ev: 'becomesTarget', subject, player: b.controller, target: t, bindings: { it: { obj: t.obj }, targeter: { obj: b.obj }, player: { player: b.controller } } });
       }
       return out;
     }
@@ -654,7 +664,10 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.whose !== undefined) {
     if (fact.player === null || !whoseOk(when.whose, fact.player, ctx)) return false;
   }
-  if (when.filter) {
+  // "You or a creature you control becomes the target ...": the ability's controller fits by "you", a permanent by the filter.
+  const onPlayer = fact.target && 'player' in fact.target ? fact.target.player : null;
+  if (when.ev === 'becomesTarget' && (onPlayer !== null ? !when.you || onPlayer !== ctx.controller : when.you === 'only')) return false;
+  if (when.filter && onPlayer === null) {
     if (!fact.subject || !matchesFilter(state, when.filter, fact.subject, ctx)) return false;
   }
   if (when.victim) {
@@ -665,11 +678,19 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     if (!fact.subject || fact.subject.id !== ctx.source || !(when.chapters ?? []).some((n) => n > from && n <= to)) return false;
   }
   // CR 603.2h: the nth spell; the nth card drawn or loss of life, which one event may pass (three cards drawn at once).
-  if (when.nth !== undefined && !(fact.nthRange ? when.nth > fact.nthRange[0] && when.nth <= fact.nthRange[1] : fact.nth === when.nth)) return false;
+  if (when.ev === 'becomesTarget' && when.nth !== undefined) {
+    const n = (fact.targetedBy ?? []).reduce((sum, k, seat) => sum + (when.whose === undefined || whoseOk(when.whose, seat, ctx) ? k : 0), 0);
+    if (n !== when.nth) return false;
+  } else if (when.nth !== undefined && !(fact.nthRange ? when.nth > fact.nthRange[0] && when.nth <= fact.nthRange[1] : fact.nth === when.nth)) return false;
   // A delayed trigger about particular permanents ("if that creature dies this way", CR 603.7c).
-  if (when.objs && (fact.was === undefined || !when.objs.includes(fact.was))) return false;
+  // What only happens to a permanent that stays ("becomes tapped") has no "was": its own id.
+  if (when.objs) {
+    const id = fact.was ?? fact.subject?.id;
+    if (id === undefined || !when.objs.includes(id)) return false;
+  }
   // A delayed trigger for one player's step ("at the beginning of its controller's next end step", CR 603.7).
   if (when.seat !== undefined && fact.player !== when.seat) return false;
+  if (when.unsacrificed && fact.sacrificed) return false;
   if (when.damagedBy) {
     // "a creature dealt damage by ~ this turn dies": the turn's log knows who damaged what.
     let by: ObjId | null = ctx.source;
@@ -867,10 +888,12 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
       noteMore(state, e, find);
     }
     // Of those counted already, the ones after this event are not part of its count (CR 603.2h).
-    const range = nthRange(state, e, e.seq < counted ? events.slice(at + 1).filter((x) => x.seq < counted) : []);
+    const later = e.seq < counted ? events.slice(at + 1).filter((x) => x.seq < counted) : [];
+    const range = nthRange(state, e, later);
     for (const fact of factsOf(e, find, around)) {
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.nth = readTurnLog(state)?.spells[e.e.controller] ?? 1;
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.before = Math.max(0, (readTurnLog(state)?.spells ?? []).reduce((a, b) => a + b, 0) - 1);
+      if (fact.target) fact.targetedBy = timesTargeted(state, fact.target, later);
       if (range && (fact.ev === 'draws' || fact.ev === 'losesLife' || fact.ev === 'gainsLife')) fact.nthRange = range;
       // Triggered abilities of objects (CR 603.2, 603.6, 603.10).
       for (const c of pool) {

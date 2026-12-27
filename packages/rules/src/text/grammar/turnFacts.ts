@@ -52,6 +52,8 @@ const deed: P<{ cond: ConditionIR; fresh: boolean }> = alt<P<{ cond: ConditionIR
   map(seq(lit('dealt damage to'), alt(lit('an opponent'), seq(opt(word('your')), word('opponents'))), opt(thisTurn)), () => ({ cond: did('damageToOpponents', 'you'), fresh: true })),
   map(seq(word('cast'), atLeast, spellKind, opt(thisTurn)), ([, n, what]) => ({ cond: did(what, 'you', n), fresh: false })),
   map(seq(word('cast'), word('a', 'an'), spellKind, opt(thisTurn)), ([, , what]) => ({ cond: did(what, 'you'), fresh: false })),
+  // "Another": besides the spell that says so, which was cast this turn too (compile.ts keeps it to spells).
+  map(seq(lit('cast another spell'), thisTurn), () => ({ cond: did('spell', 'you', ['>=', 2]), fresh: true })),
   map(seq(lit('gained life'), opt(thisTurn)), () => ({ cond: did('lifeGained', 'you'), fresh: false })),
   map(seq(word('gained'), atLeast, word('life'), opt(thisTurn)), ([, n]) => ({ cond: did('lifeGained', 'you', n), fresh: false })),
   map(seq(lit('lost life'), opt(thisTurn)), () => ({ cond: did('lifeLost', 'you'), fresh: false })),
@@ -106,6 +108,8 @@ const dealtDamage: P<ConditionIR> = map(seq(dealer, word('dealt'), opt(word('com
 /** "~ was blocking or blocked this turn", "~ blocked this turn", "~ was blocked this turn" (CR 509.1). */
 const inCombat: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~'), alt(lit('was blocking or blocked'), lit('blocked or was blocked'), lit('was blocking or was blocked')), thisTurn), () => fact({ k: 'inCombat', what: SELF })),
+  // "if it was blocking or blocked": on "When ~ dies" the same permanent (settleMore.ts settles who "it" is).
+  map(seq(word('it'), alt(lit('was blocking or blocked'), lit('blocked or was blocked'), lit('was blocking or was blocked')), thisTurn), () => fact({ k: 'inCombat', what: IT })),
   map(seq(lit('~ was blocked'), thisTurn), () => fact({ k: 'inCombat', what: SELF, as: 'blocked' })),
   map(seq(lit('~ blocked'), thisTurn), () => fact({ k: 'inCombat', what: SELF, as: 'blocker' })),
 );

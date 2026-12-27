@@ -137,6 +137,20 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
         if (dur === null || (!paid.each && !single(what))) return null;
         return [step(what, k === 'both' ? { k: 'attackCost', cost: paid.cost, alsoBlock: true } : { k, cost: paid.cost }, dur)];
       }),
+    // CR 509.1a: "can block an additional creature this turn", "each combat" with the duration said first.
+    map(seq(lit('can block an additional'), word('creature'), opt(lit('each combat')), opt(duration)), ([, , , d]) => {
+      const dur = one(d);
+      return dur === null ? null : [step(what, { k: 'extraBlocks', n: 1 }, dur)];
+    }),
+    map(seq(lit('can block any number of creatures'), opt(duration)), ([, d]) => {
+      const dur = one(d);
+      return dur === null ? null : [step(what, { k: 'extraBlocks', n: null }, dur)];
+    }),
+    // CR 508.1c: the player who made the effect, not their planeswalkers.
+    map(seq(lit("can't attack you"), opt(duration)), ([, d]) => {
+      const dur = one(d);
+      return dur === null ? null : [step(what, { k: 'cantAttackYou' }, dur)];
+    }),
     // CR 509.1h.
     map(lit('becomes blocked'), () => (lead === undefined ? [{ op: 'becomeBlocked' as const, what }] : null)),
   );

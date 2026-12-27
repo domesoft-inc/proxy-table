@@ -89,9 +89,16 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('with'), counterItem, word('or'), keywordName), ([, counters, , kw]): Part => ({ anyOf: [{ counters }, { keyword: kw as KeywordId }] })),
   map(seq(word('with'), keywordName, word('or'), counterItem), ([, kw, , counters]): Part => ({ anyOf: [{ keyword: kw as KeywordId }, { counters }] })),
   map(seq(word('with'), counterItem), ([, counters]): Part => ({ counters })),
+  // "with mana value X or less": the X announced for the spell or ability (CR 107.3a); settleMore.ts keeps it to those that have one.
+  map(seq(lit('with mana value x'), opt(seq(word('or'), word('less', 'greater')))), ([, more]): Part => ({ manaValueX: more === undefined ? '=' : more[1] === 'less' ? '<=' : '>=' })),
+  // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).
+  map(seq(lit('that entered'), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ enteredThisTurn: true })),
+  map(seq(alt(lit("that didn't enter"), lit('that did not enter')), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ not: { enteredThisTurn: true } })),
   // "with three or more different colors" (CR 105.2).
   map(seq(word('with'), number, lit('or more'), opt(word('different')), word('colors')), ([, n]): Part => ({ colorCount: ['>=', n] })),
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), word('exactly'), number, word('colors', 'color')), ([, , n]): Part => ({ colorCount: ['=', n] })),
+  // "that dealt damage to it this turn" (CR 120.3).
+  map(seq(lit('that dealt damage to'), other, lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
   // "blocking or blocked by ~" (CR 509.1g).
   map(seq(lit('blocking or blocked by'), other), ([, ref]): Part => ({ inCombatWith: ref })),
   // "with power greater than ~'s power", "with toughness less than its power".

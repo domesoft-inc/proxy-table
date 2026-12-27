@@ -351,6 +351,13 @@ describe('"if ~ was blocking or blocked this turn, destroy all creatures blockin
     expect(kinds(t)).not.toContain('resolveByHand');
   });
 
+  it('"it" for the card itself is the same creature', () => {
+    const pyre = card('Test Pyre', 'Creature — Human', '{W}', 'When Test Pyre dies, destroy all creatures blocking or blocked by it.', '1/1');
+    const t = playTable({ battlefield: [[pyre], [ox, bear]] });
+    fight(t, [['Test Pyre', 1]], [['Test Ox', 'Test Pyre']]);
+    expect([t.sc.find('Test Ox').zone, t.sc.find('Test Bear').zone]).toStrictEqual(['graveyard', 'battlefield']);
+  });
+
   it('it blocked and died: the attacker it blocked is destroyed', () => {
     const t = playTable({ battlefield: [[ox, bear], [martyr]] });
     fight(t, [['Test Ox', 1], ['Test Bear', 1]], [['Test Martyr', 'Test Ox']]);

@@ -9,13 +9,14 @@
 // trigger here is what compile.ts reads; it falls back to trigger.ts, so whatever that file read is
 // read the same. A list is read only when every event in it reads whole; otherwise the first event
 // alone is the trigger and the rest stays in the text for the players, as before.
-import type { Comparison, ObjectFilter, TriggerIR } from '../../ir.js';
+import type { Comparison, ObjectFilter, Ref, TriggerIR } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, Res } from './kit.js';
 import { alt, lit, longest, map, number, opt, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { attackYou } from './shields.js';
+import { thatRef } from './referents.js';
 import { nthEvent } from './triggerLimits.js';
 import { becomesMonarchEvent, namedPlayerEvent, namedPlayerStep } from './designations.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -114,6 +115,7 @@ const cards: P<{ kind: ObjectFilter; group: boolean; card: boolean }> = (t, i, c
  * CR 406: "a card is exiled from a graveyard"; "a creature you control is exiled" is a permanent
  * leaving the battlefield for exile (CR 603.10a looks back). A token is no card.
  */
+const attachedExile: P<TriggerIR> = map(seq(attachedSubject, lit('is exiled')), ([a]) => ({ ev: 'exiled' as const, ...a, from: ['battlefield' as ZoneName] }));
 const exileEvent: P<TriggerIR> = map(seq(alt(map(lit('~'), () => ({ kind: SELF, group: false, card: false })), cards), alt(lit('is exiled'), lit('are exiled')), opt(fromZone)), ([s, , z]) => {
   if (s.card && !z) return { ev: 'exiled' as const, ...group(s.group), filter: sortFilter({ ...s.kind, token: false }) };
   if (!s.card && z) return null;
@@ -195,7 +197,7 @@ const noncombatEvent: P<TriggerIR> = map(
   ([a, , w]) => ({ ev: 'dealsDamage' as const, ...a, noncombat: true as const, ...(w ? { whose: w } : {}) }),
 );
 
-const allMore: P<TriggerIR> = alt(sacrificeEvent, discardEvent, counterEvent, exileEvent, graveyardEvent, lifeEvent, activateEvent, playEvent, combatEvent, noncombatEvent);
+const allMore: P<TriggerIR> = alt(sacrificeEvent, discardEvent, counterEvent, exileEvent, attachedExile, graveyardEvent, lifeEvent, activateEvent, playEvent, combatEvent, noncombatEvent);
 
 /** Words that speak of the things of a group event ("sacrifice one or more Foods ... exile them"). */
 const OF_THE_GROUP: ReadonlySet<string> = new Set(['it', 'its', "it's", 'itself', 'them', 'those', 'that']);
@@ -308,7 +310,9 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
   }
   if (events.length === 1) return alone;
   if (duringTurn(t, at, c)) return alone;
-  if (t.slice(at).some((tk) => tk.k === 'word' && REFERS.has(tk.w))) return alone;
+  // (Of the one permanent the source is attached to, whichever way it left, "it" is that permanent.)
+  const same = shared && events.every((e) => e.subject === 'attached' && (e.ev === 'dies' || e.ev === 'exiled'));
+  if (!same && t.slice(at).some((tk) => tk.k === 'word' && REFERS.has(tk.w))) return alone;
   const [a, b] = events;
   // "you attack or block with three or more creatures": the number is said of both.
   if (events.length === 2 && shared && a && b && a.ev === 'attacks' && a.oneOrMore && !a.attackers && !a.whose && b.ev === 'blocks' && b.attackers) events[0] = { ...a, whose: 'your', attackers: b.attackers };
@@ -321,6 +325,16 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
  * lasts until the turn ends (CR 603.7b).
  */
 export const delayedThisTurn: P<TriggerIR> = map(seq(word('when', 'whenever'), oneEvent, lit('this turn')), ([, e]) => (e.or ? null : e));
+
+/**
+ * "When that creature dies this turn, ...", "When it becomes tapped this turn, ...": one permanent the
+ * instructions before spoke of is watched until the turn ends (CR 603.7b-c). on: what is meant.
+ */
+export const watchedThisTurn: P<{ when: TriggerIR; on: Ref }> = map(
+  seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent', 'planeswalker', 'artifact', 'land', 'token'), map(word('it'), () => ({ t: 'it' as const }))),
+    alt(map(word('dies'), () => 'dies' as const), map(lit('becomes tapped'), () => 'tapped' as const)), lit('this turn')),
+  ([, on, ev]) => ({ when: { ev }, on }),
+);
 
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
