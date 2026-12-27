@@ -287,3 +287,18 @@ describe('partner (CR 702.124)', () => {
     expect(placed(bear, {}).spec).toBe(bear);
   });
 });
+
+describe('equip (CR 702.6, 301.5)', () => {
+  // Written without the Equipment subtype, as hand-made cards sometimes are.
+  it('an Artifact with an equip ability and no Equipment subtype is played as an Equipment, and stays on', () => {
+    const shoes = written('Test Boots', 'Artifact', '{2}', 'Equipped creature gets +1/+1.\nEquip {1}');
+    expect(readings(shoes)).toStrictEqual(['understood', 'understood']);
+    const t = playTable({ battlefield: [[shoes, bear], []] });
+    const equip = chars(t.sc.state, t.sc.lib, t.sc.id('Test Boots')).abilities.findIndex((a) => a.ir.kind === 'activated');
+    const events = t.activate(0, 'Test Boots', equip, aimAt(['Test Bear']));
+    expect(t.sc.find('Test Boots').attachedTo).toStrictEqual({ obj: t.sc.id('Test Bear') });
+    expect(kinds(events, 'attach')).toHaveLength(1);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Boots')).subtypes).toContain('Equipment');
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Bear')).power).toBe(3);
+  });
+});
