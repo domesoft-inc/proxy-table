@@ -16,8 +16,9 @@ import { createSeatStore } from './net/seatStore.js';
 import { startCosmetics } from './store/apply.js';
 import { hasStoreKey, itemEntry } from '@proxytable/shared';
 import { browserBacking, onProfile, openProfile, payGameSaved, profile, profileState, type ProfileBacking } from './progress/profile.js';
-import { button, make, xpBar } from './progress/ui.js';
-import { deckEditorOpener, openHistoryLayer, openHubLayer, openInventoryLayer, showScoreboardLater, storeOpener } from './screens.js';
+import { button, challengeBoard, make, xpBar } from './progress/ui.js';
+import './progress/profileSettings.js';
+import { deckEditorOpener, openHistoryLayer, openInventoryLayer, showScoreboardLater, storeOpener } from './screens.js';
 import { loadFromFolder } from './ui/folderScreen.js';
 import { enterLobby } from './ui/lobby.js';
 import { Overrides } from './ui/overrides.js';
@@ -50,6 +51,7 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
       });
     },
     onChange: (fn: () => void) => void onProfile(fn),
+    board: (): HTMLElement => challengeBoard(true),
     card(): HTMLElement {
       const card = make('section', 'pg-card pg-head');
       const purse = make('b');
@@ -68,7 +70,6 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
         xpBar(),
         purse,
         button('ptl-btn', 'Inventory', () => openInventoryLayer(openShop, openDeckEditor)),
-        button('ptl-btn', 'XP & Challenges', openHubLayer),
         button('ptl-btn', 'Match History', openHistoryLayer),
         note,
       );
@@ -105,7 +106,7 @@ export async function startApp(root: HTMLElement): Promise<void> {
   // Demo and fixtures exist only on the dev server; production builds leave them out.
   if (demo) {
     const { startDemo } = await import('./demo/demo.js');
-    startDemo(root, { lobby: params.get('demo') === 'lobby', rules: params.get('demo') === 'rules' });
+    startDemo(root, { lobby: params.get('demo') === 'lobby', rules: params.get('demo') === 'rules', playtest: params.get('demo') === 'playtest', duel: params.get('demo') === 'duel' });
     return;
   }
   if (fixtures) {

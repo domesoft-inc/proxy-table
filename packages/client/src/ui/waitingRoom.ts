@@ -1,9 +1,10 @@
 // The room before the game starts: its name and kind, who is seated (and who is host) and who has
 // a deck, how many are watching, the game settings, your deck, and Start.
-import { LIMITS, type BotInfo, type BotMsg, type GameSettings, type PlayerView } from '@proxytable/shared';
+import { LIMITS, type BotInfo, type BotMsg, type CardRef, type GameSettings, type PlayerView } from '@proxytable/shared';
+import { imageUrl } from '../data/imageResolver.js';
+import { cardArt, cardBack, ImageCache } from './cardFace.js';
 import type { CardIndex } from '../data/cardIndex.js';
 import { createBotPanel, type BotMatMsg } from './botPanel.js';
-import { cardBack } from './cardFace.js';
 import { DeckPicker } from './deckPicker.js';
 import { h, setChildren, setText } from './dom.js';
 import { brand, heading } from './lobbyKit.js';
@@ -54,7 +55,7 @@ export interface WaitingRoom {
 }
 
 /** One seat as a plate: initial, name, badges, deck state, connection and commanders. */
-export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo): HTMLElement {
+export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (ref: CardRef) => HTMLElement): HTMLElement {
   const badges = [
     bot ? h('span.ptl-tag.bot', { title: 'Played by the computer' }, 'Computer') : null,
     // Everyone at the table is told: an opponent could be watching in a second window.
@@ -80,6 +81,10 @@ export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo): HTMLElem
       ),
       row.commanders.length > 0 ? h('span.ptl-plate-cmdr', { title: row.commanders.join(' & ') }, row.commanders.join(' & ')) : null,
     ),
+    // The commanders' cards, so the table sees them before the game; pointing at one enlarges it.
+    art && row.commanderRefs.length > 0
+      ? h('span.ptl-cmdr-cards', null, ...row.commanderRefs.map((ref) => h('span.ptl-cmdr-card', { tabindex: '0', title: ref.name }, art(ref))))
+      : null,
     // The player's own card back (cardBacks.ts paints it), where everyone sees it before the game.
     h('span.ptl-back', { 'aria-hidden': 'true' }, cardBack()),
     h('span.ptl-seat-no', { title: `Seat ${row.seat + 1}` }, String(row.seat + 1)),
@@ -88,6 +93,8 @@ export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo): HTMLElem
 
 export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
   const { index, page, deck } = options;
+  const images = new ImageCache((ref) => imageUrl(index, ref));
+  const art = (ref: CardRef): HTMLElement => cardArt(ref, index.findCard(ref), images);
   const joining = h('p.ptl-alert.info.ptl-joining', null, options.entering);
   const seats = h('ul.ptl-plates');
   const seatCount = h('span.ptl-head-note');
@@ -198,7 +205,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       const rows = seatRows(view);
       const open = Math.max(0, LIMITS.maxPlayers - rows.length);
       setChildren(seats, [
-        ...rows.map((row) => seatPlate(row, rulesRoom, info?.bots?.find((b) => b.seat === row.seat))),
+        ...rows.map((row) => seatPlate(row, rulesRoom, info?.bots?.find((b) => b.seat === row.seat), art)),
         ...Array.from({ length: open }, () => h('li.ptl-plate.open', null, h('span.ptl-avatar', { 'aria-hidden': 'true' }), h('span.ptl-plate-body', null, h('span.ptl-dim', null, 'Open seat')))),
       ]);
       setText(seatCount, `${rows.length} of ${LIMITS.maxPlayers} seats`);

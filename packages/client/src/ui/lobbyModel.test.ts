@@ -157,8 +157,8 @@ describe('the waiting room', () => {
 
   it('lists who is seated, who is you, who is here and who has a deck', () => {
     expect(seatRows(room([['Ann', true], ['Bob', false, false]], 1))).toEqual([
-      { seat: 0, name: 'Ann', you: false, note: 'Deck ready', ready: true, offline: false, host: true, commanders: [] },
-      { seat: 1, name: 'Bob', you: true, note: 'Choosing a deck · disconnected', ready: false, offline: true, host: false, commanders: [] },
+      { seat: 0, name: 'Ann', you: false, note: 'Deck ready', ready: true, offline: false, host: true, commanders: [], commanderRefs: [] },
+      { seat: 1, name: 'Bob', you: true, note: 'Choosing a deck · disconnected', ready: false, offline: true, host: false, commanders: [], commanderRefs: [] },
     ]);
   });
 

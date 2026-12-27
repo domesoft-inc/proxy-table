@@ -63,7 +63,8 @@ export const turnHandlers = {
     if ('refused' in result) throw new Refused(result.refused);
     const own = player(g, seat).zones.battlefield.find((c) => c.iid === m.iid);
     if (own) own.attacking = result.to;
-    log(g, own ? `${name(g, seat)} attacks ${name(g, result.to)} with ${label(g, own, 'battlefield')}` : `${name(g, seat)} declares an attack on ${name(g, result.to)}`);
+    const at = `${name(g, result.to)} (at ${player(g, result.to).life} life)`;
+    log(g, own ? `${name(g, seat)} attacks ${at} with ${label(g, own, 'battlefield')}` : `${name(g, seat)} declares an attack on ${at}`);
     // The effect is said only of a card everyone can already see.
     const card = own && !own.faceDown ? own : undefined;
     broadcastCue(g, { t: 'cue', cue: 'attack', from: seat, to: result.to, ...(card ? { iid: card.iid } : {}) });

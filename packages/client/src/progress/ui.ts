@@ -222,10 +222,12 @@ export function rewards(): HTMLElement {
   return root;
 }
 
-export function challengeBoard(): HTMLElement {
+/** `hideLocked`: not there at all until it is unlocked, as on the main menu. */
+export function challengeBoard(hideLocked = false): HTMLElement {
   const root = make('section', 'pg-card');
   const draw = (): void => {
     const p = profile();
+    root.hidden = hideLocked && p.level < BOARD_LEVEL;
     const { left, resetsAt } = refreshesLeft(p);
     const head = make('div', 'pg-head');
     head.append(make('h2', '', 'Challenge board'));
@@ -321,6 +323,6 @@ export function backupCard(): HTMLElement {
   );
   say();
   const off = onProfile(() => (root.isConnected ? say() : off()));
-  root.append(make('h2', '', 'Your profile'), make('p', 'pg-dim', 'It is kept on this computer only. A backup carries it to another one.'), row, message);
+  root.append(make('p', 'pg-dim', 'It is kept on this computer only. A backup carries it to another one.'), row, message);
   return root;
 }

@@ -47,8 +47,8 @@ export class ChatPanel {
   private readonly input = h('input.chat-input', { type: 'text', placeholder: 'Say something…', maxLength: LIMITS.maxChat });
   private shown: readonly string[] = [];
   /** Rules rooms: show every step and mana line (otherwise one heading per turn). */
-  private everyStep = false;
-  private shownSteps = false;
+  private everyStep = true;
+  private shownSteps = true;
   private lines: { key: string; el: HTMLElement }[] = [];
   /** The pointer is on a card name: the log holds still under it. */
   private pointing = false;
@@ -56,7 +56,7 @@ export class ChatPanel {
   private heard = false;
   /** Lets go of what listens beyond the panel. */
   readonly destroy: () => void;
-  private readonly stepsBox = h('input', { type: 'checkbox' });
+  private readonly stepsBox = h('input', { type: 'checkbox', checked: true });
   private readonly stepsToggle = h('label.log-steps', { title: 'Show a line for every step of every turn and every land tapped for mana' }, this.stepsBox, ' Every step');
 
   constructor(private readonly ui: () => Ui) {

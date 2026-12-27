@@ -112,14 +112,6 @@ export function openInventoryLayer(onShop: () => void, onDeckEditor: () => void)
   });
 }
 
-export function openHubLayer(): void {
-  const layer = layerOf('store-layer');
-  openLayer(layer, async () => {
-    const { openHub } = await import('./progress/hub.js');
-    return () => openHub(layer, () => layer.remove());
-  });
-}
-
 export function openHistoryLayer(): void {
   const layer = layerOf('store-layer');
   openLayer(layer, async () => {

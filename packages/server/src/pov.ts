@@ -1,7 +1,7 @@
 // What watchers are told beyond the public table. A watcher follows one seat and is sent that
 // player's hand, only while the player allows it. Every watcher is sent where each player points,
 // naming a card only if that watcher may see it. Players are sent none of this.
-import { AIM_ZONES, LIMITS, type Aim, type AnyServerMsg } from '@proxytable/shared';
+import { AIM_ZONES, LIMITS, MIRROR_LIMITS, type Aim, type AnyServerMsg, type MirrorPanel } from '@proxytable/shared';
 import type { Game } from './game.js';
 import type { Peer } from './rooms.js';
 import { closeGap } from './seatShift.js';
@@ -10,14 +10,16 @@ import { closeGap } from './seatShift.js';
 export function parseAim(value: unknown): Aim | null | undefined {
   if (value === null) return null;
   if (typeof value !== 'object') return undefined;
-  const { seat, zone, iid, index, x, y } = value as Record<string, unknown>;
+  const { seat, zone, iid, index, panel, drag, x, y } = value as Record<string, unknown>;
   const int = (n: unknown, max: number): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < max;
   const where = AIM_ZONES.find((z) => z === zone);
   if (!int(seat, LIMITS.maxPlayers) || where === undefined || !Number.isFinite(x) || !Number.isFinite(y)) return undefined;
   if (iid !== undefined && !(typeof iid === 'string' && iid.length <= 64)) return undefined;
   if (index !== undefined && !int(index, LIMITS.maxDeckSize)) return undefined;
+  if (panel !== undefined && !int(panel, MIRROR_LIMITS.panels)) return undefined;
+  if (drag !== undefined && !(typeof drag === 'string' && drag.length <= 64)) return undefined;
   const within = (n: unknown): number => Math.min(1, Math.max(0, n as number));
-  return { seat, zone: where, ...(iid === undefined ? {} : { iid }), ...(index === undefined ? {} : { index }), x: within(x), y: within(y) };
+  return { seat, zone: where, ...(iid === undefined ? {} : { iid }), ...(index === undefined ? {} : { index }), ...(panel === undefined ? {} : { panel }), ...(drag === undefined ? {} : { drag }), x: within(x), y: within(y) };
 }
 
 export class RoomPov {
@@ -28,6 +30,8 @@ export class RoomPov {
   /** Seats the log last said show their hand. It outlives a lost connection, so a reload is not announced again. */
   private readonly announced = new Map<number, true>();
   private readonly pointing = new Map<number, Aim>();
+  /** What each sharing player has open. */
+  private readonly open = new Map<number, MirrorPanel[]>();
   /** Watchers who have been sent a cursor, and so must be told when there is none. */
   private readonly told = new WeakSet<Peer>();
 
@@ -44,6 +48,7 @@ export class RoomPov {
     else {
       this.following.set(peer, seat);
       this.sendTo(peer, seat);
+      this.sendMirror(peer, seat);
     }
     this.sendCursors();
   }
@@ -55,14 +60,33 @@ export class RoomPov {
    */
   share(seat: number, on: boolean): boolean {
     if (on) this.allowed.set(seat, true);
-    else this.allowed.delete(seat);
+    else {
+      this.allowed.delete(seat);
+      this.open.delete(seat);
+    }
     this.sync();
+    this.mirrorTo(seat);
     const name = this.game.roster()[seat]?.name;
     if (name === undefined || this.announced.has(seat) === on) return false;
     if (on) this.announced.set(seat, true);
     else this.announced.delete(seat);
     this.game.note(name + (on ? ' shows their hand to watchers' : ' no longer shows their hand to watchers'));
     return true;
+  }
+
+  /** The player's open windows. Kept and passed on only while the player shares. */
+  mirror(seat: number, panels: MirrorPanel[]): void {
+    if (!this.allowed.has(seat)) return;
+    this.open.set(seat, panels);
+    this.mirrorTo(seat);
+  }
+
+  private mirrorTo(seat: number): void {
+    for (const [peer, followed] of this.following) if (followed === seat && this.spectators.has(peer)) this.sendMirror(peer, seat);
+  }
+
+  private sendMirror(peer: Peer, seat: number): void {
+    this.send(peer, { t: 'mirror', seat, panels: this.open.get(seat) ?? [] });
   }
 
   point(seat: number, aim: Aim | null): void {
@@ -75,12 +99,14 @@ export class RoomPov {
   reset(seat: number): void {
     this.allowed.delete(seat);
     this.pointing.delete(seat);
+    this.open.delete(seat);
   }
 
   removeSeat(seat: number): void {
     closeGap(this.allowed, seat);
     closeGap(this.announced, seat);
     closeGap(this.pointing, seat);
+    closeGap(this.open, seat);
   }
 
   /** Brings every watcher up to date. */
@@ -95,7 +121,7 @@ export class RoomPov {
   private sendCursors(): void {
     if (this.spectators.size === 0) return;
     const all = [...this.pointing];
-    const shown = all.some(([, aim]) => aim.iid !== undefined) ? this.game.shownIds() : new Set<string>();
+    const shown = all.some(([, aim]) => aim.iid !== undefined || aim.drag) ? this.game.shownIds() : new Set<string>();
     for (const peer of this.spectators) {
       const followed = this.following.get(peer);
       const cursors = all.map(([seat, aim]) => ({ seat, aim: this.seenBy(seat, aim, followed, shown) }));
@@ -107,11 +133,19 @@ export class RoomPov {
 
   /** The aim as a watcher following `followed` may have it: without the card's id unless they may see the card. */
   private seenBy(seat: number, aim: Aim, followed: number | undefined, shown: ReadonlySet<string>): Aim {
-    const { iid, ...place } = aim;
-    if (iid === undefined || shown.has(iid)) return aim;
-    if (followed !== seat || !this.allowed.has(seat)) return place;
-    const { hand, objects } = this.game.handOf(seat);
-    return hand.some((c) => c.iid === iid) || objects.some((o) => o.id === iid) ? aim : place;
+    const { iid, drag, ...place } = aim;
+    const may = (id: string): boolean => {
+      if (shown.has(id)) return true;
+      if (followed !== seat || !this.allowed.has(seat)) return false;
+      const { hand, objects } = this.game.handOf(seat);
+      return hand.some((c) => c.iid === id) || objects.some((o) => o.id === id);
+    };
+    return {
+      ...place,
+      ...(iid !== undefined && may(iid) ? { iid } : {}),
+      // A dragged card is seen to move even when which one it is stays private.
+      ...(drag === undefined ? {} : { drag: drag && may(drag) ? drag : '' }),
+    };
   }
 
   private sendTo(peer: Peer, seat: number): void {

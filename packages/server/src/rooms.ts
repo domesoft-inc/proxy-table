@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { randomInt } from 'node:crypto';
 import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS } from '@proxytable/shared';
+import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import type { Game } from './game.js';
 import type { GameResult, ResultPlayer } from './game/rulesApi.js';
@@ -213,7 +213,14 @@ export class Room {
     this.attach(joined.seat, bot);
     // Its hand is open to watchers from the start; the host can close it (the 'set' above).
     this.pov.share(joined.seat, bot.open);
+    this.giveBotMat(joined.seat);
     return null;
+  }
+
+  /** One of the built-in mats, a different one for each seat. */
+  private giveBotMat(seat: number): void {
+    const id = PLAYMAT_PRESETS[seat % PLAYMAT_PRESETS.length]!;
+    this.playmats.give(seat, { kind: 'preset', id, fit: 'cover' });
   }
 
   /** The game has been started. */

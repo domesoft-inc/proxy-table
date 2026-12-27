@@ -1,3 +1,4 @@
+import { isKnownMessageType } from './rulesTypes.js';
 import type { CardRef, ClientMsg, PlayerSummary, PlayerView, ServerMsg } from '@proxytable/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeConnection } from '../testing/netKit.js';
@@ -244,5 +245,11 @@ describe('watching a room', () => {
     fake.receive({ t: 'spectator', room: 'ABCD' } as unknown as ServerMsg);
     off();
     expect(heard).toEqual(['spectator']);
+  });
+});
+
+describe('what a watcher is sent', () => {
+  it('is not dropped as a message from a newer server', () => {
+    for (const t of ['pov', 'cursors', 'mirror']) expect(isKnownMessageType(t)).toBe(true);
   });
 });

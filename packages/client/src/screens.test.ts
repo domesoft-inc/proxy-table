@@ -30,7 +30,6 @@ function mockScreens(): void {
   vi.doMock('./ui/deckEditor/index.js', screen('deck editor', () => ({ openDeckEditor: (_: unknown, deps: { onClose: () => void }) => void opened.push({ screen: 'deck editor', close: deps.onClose }) })));
   vi.doMock('./store/store.js', screen('store', () => ({ openStore: (_: unknown, o: { onClose: () => void; show: string }) => void opened.push({ screen: `store ${o.show}`, close: o.onClose }) })));
   vi.doMock('./store/inventory.js', screen('inventory', () => ({ openInventory: (_: unknown, o: { onClose: () => void }) => void opened.push({ screen: 'inventory', close: o.onClose }) })));
-  vi.doMock('./progress/hub.js', screen('hub', () => ({ openHub: (_: unknown, close: () => void) => void opened.push({ screen: 'hub', close }) })));
   vi.doMock('./progress/history.js', screen('history', () => ({ openHistory: (_: unknown, close: () => void) => void opened.push({ screen: 'history', close }) })));
   vi.doMock('./progress/scoreboard.js', screen('scoreboard', () => ({ showScoreboard: (_: unknown, done: () => void) => void opened.push({ screen: 'scoreboard', close: done }) })));
   vi.doMock('./progress/mvpCard.js', screen('mvp card', () => ({ mvpCard: () => () => null })));
@@ -100,12 +99,11 @@ describe('the screens over the home screen', () => {
     expect(body.childNodes).toHaveLength(1);
   });
 
-  it('open the Inventory, the hub and the history, each closing its own layer', async () => {
+  it('open the Inventory and the history, each closing its own layer', async () => {
     screens.openInventoryLayer(() => {}, () => {});
-    screens.openHubLayer();
     screens.openHistoryLayer();
-    await vi.waitFor(() => expect(opened.map((o) => o.screen).sort()).toEqual(['history', 'hub', 'inventory']));
-    expect(body.childNodes).toHaveLength(3);
+    await vi.waitFor(() => expect(opened.map((o) => o.screen).sort()).toEqual(['history', 'inventory']));
+    expect(body.childNodes).toHaveLength(2);
     for (const o of opened) o.close!();
     expect(body.childNodes).toHaveLength(0);
   });
@@ -149,7 +147,6 @@ describe('the screens over the home screen', () => {
   it.each<[string, () => void]>([
     ['deck editor', () => screens.deckEditorOpener(() => index)()],
     ['inventory', () => screens.openInventoryLayer(() => {}, () => {})],
-    ['hub', () => screens.openHubLayer()],
     ['history', () => screens.openHistoryLayer()],
   ])('close on Escape while the code of the %s is on its way, and only then', async (name, open) => {
     const arrive = hold(name);
@@ -171,8 +168,8 @@ describe('the screens over the home screen', () => {
   });
 
   it('close on Escape after the code could not be fetched, even when it fails after the player closed the layer', async () => {
-    broken.add('hub');
-    screens.openHubLayer();
+    broken.add('inventory');
+    screens.openInventoryLayer(() => {}, () => {});
     await vi.waitFor(() => expect(errors).toHaveBeenCalledTimes(1));
     escape();
     expect(body.childNodes).toHaveLength(0);

@@ -295,6 +295,8 @@ export interface SeatRow {
   host: boolean;
   /** The commanders the seat's deck names (public information). */
   commanders: string[];
+  /** The same commanders, to show their cards. */
+  commanderRefs: CardRef[];
 }
 
 export function seatRows(view: PlayerView): SeatRow[] {
@@ -307,6 +309,7 @@ export function seatRows(view: PlayerView): SeatRow[] {
     offline: !p.connected,
     host: p.seat === 0,
     commanders: (p.commanders ?? []).map((c) => c.name),
+    commanderRefs: [...(p.commanders ?? [])],
   }));
 }
 

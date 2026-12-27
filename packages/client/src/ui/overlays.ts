@@ -155,6 +155,10 @@ export class Overlays {
     if (msg.t !== 'look') return;
     this.searching = msg.n === 'all';
     this.lookFilter.value = '';
+    // Asking again brings a hidden panel back. In a rules game the cards stay known to the viewer,
+    // so asking for the same ones may change nothing in the view and no redraw would follow.
+    this.lookDismissed = '';
+    if (this.ui().view.looking.length > 0) this.renderLook();
   }
 
   openPile(seat: number, zone: PublicZone): void {

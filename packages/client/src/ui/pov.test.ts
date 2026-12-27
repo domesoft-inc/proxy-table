@@ -82,15 +82,15 @@ const tick = (label: string): void => {
 };
 
 describe('watching from a side', () => {
-  it('offers every player, follows the one chosen and can go back to the whole table', async () => {
+  it('starts on the first player, follows the one chosen and can show the whole table', async () => {
     const ws = await watch(false);
     expect(all('pov-choice').map((b) => b.textContent)).toEqual(['Whole table', 'Ann', 'Bea']);
-    expect(followed(ws)).toEqual([]);
+    expect(followed(ws)).toEqual([0]);
     choose('Bea');
-    expect(followed(ws)).toEqual([1]);
+    expect(followed(ws)).toEqual([0, 1]);
     expect(strip()).toContain('Bea keeps their hand private');
     choose('Whole table');
-    expect(followed(ws)).toEqual([1, null]);
+    expect(followed(ws)).toEqual([0, 1, null]);
     expect(strip()).not.toContain('keeps their hand private');
   });
 
@@ -98,6 +98,7 @@ describe('watching from a side', () => {
     const ws = await watch(false);
     ws.receive({ t: 'state', view: makeView({ seat: -1, players, turn: { number: 1, activeSeat: 0, phase: 'Main1' } }) });
     const main = all('table')[0]!;
+    choose('Whole table');
     expect(main.classList.contains('watching')).toBe(true);
     choose('Ann');
     expect(main.classList.contains('watching')).toBe(false);
@@ -125,6 +126,7 @@ describe('watching from a side', () => {
 
   it('shows only the followed player\'s cursor until every cursor is asked for', async () => {
     const ws = await watch(false);
+    choose('Whole table');
     ws.receive(cursors({ seat: 0, zone: 'library' }, { seat: 1, zone: 'library' }));
     expect(ghostNames()).toEqual([]);
     choose('Bea');
@@ -141,24 +143,24 @@ describe('watching from a side', () => {
     const ws = await watch(false);
     const names = (): FakeElement[] => root.elements().filter((el) => el.classList.contains('pick-seat') && el.textContent.includes('Bea'));
     names()[0]!.click();
-    expect(followed(ws)).toEqual([1]);
+    expect(followed(ws)).toEqual([0, 1]);
   });
 
   it('follows the active turn when asked, a picked player holding until the next one', async () => {
     const ws = await watch(false);
     const turn = (number: number, activeSeat: number): void => ws.receive({ t: 'state', view: makeView({ seat: -1, players, turn: { number, activeSeat, phase: 'Main1' } }) });
     turn(1, 1);
-    expect(followed(ws)).toEqual([]);
+    expect(followed(ws)).toEqual([0]);
     tick('Auto-follow active turn');
-    expect(followed(ws)).toEqual([1]);
+    expect(followed(ws)).toEqual([0, 1]);
     turn(2, 0);
-    expect(followed(ws)).toEqual([1, 0]);
+    expect(followed(ws)).toEqual([0, 1, 0]);
     choose('Bea');
     turn(2, 0);
-    expect(followed(ws)).toEqual([1, 0, 1]);
+    expect(followed(ws)).toEqual([0, 1, 0, 1]);
     turn(3, 1);
     turn(4, 0);
-    expect(followed(ws)).toEqual([1, 0, 1, 0]);
+    expect(followed(ws)).toEqual([0, 1, 0, 1, 0]);
   });
 
   it('leaves a watcher nothing to work the table with', async () => {
@@ -211,65 +213,38 @@ describe('being watched', () => {
   const sent: unknown[] = [];
   const send = (m: unknown): boolean => (sent.push(m), true);
   const room = (spectators: number) => ({ t: 'room' as const, id: 'QWER', name: 'x', mode: 'manual' as const, spectators });
-  beforeEach(() => (sent.length = 0));
+  beforeEach(() => {
+    sent.length = 0;
+    setPref(SHARE_PREF, undefined);
+  });
 
-  it('says whether the hand may be seen: no until the player ticks it', () => {
+  it('lets watchers see the hand unless the player unticks it', () => {
     const share = createWatchShare();
     share.onServerMessage({ t: 'seat', seatKey: 'k', seat: 0, room: 'QWER' }, send);
-    expect(sent).toEqual([{ t: 'share', on: false }]);
-    setSharing(true);
-    expect(sent.at(-1)).toEqual({ t: 'share', on: true });
+    expect(sent).toEqual([{ t: 'share', on: true }]);
     setSharing(false);
     expect(sent.at(-1)).toEqual({ t: 'share', on: false });
+    setSharing(true);
+    expect(sent.at(-1)).toEqual({ t: 'share', on: true });
     share.destroy();
   });
 
-  it('shares for the room it was ticked in and no later one', () => {
+  it('stays unticked in the next room, until ticked again', () => {
     const share = createWatchShare();
     const sit = (id: string): unknown => {
       share.onServerMessage({ t: 'seat', seatKey: 'k', seat: 0, room: id }, send);
       return sent.at(-1);
     };
     sit('QWER');
-    setSharing(true);
-    // A reload of the same room goes on sharing; the next room starts private.
-    expect(sit('QWER')).toEqual({ t: 'share', on: true });
+    setSharing(false);
+    expect(sit('QWER')).toEqual({ t: 'share', on: false });
     expect(sit('ASDF')).toEqual({ t: 'share', on: false });
-    // What an older version saved for good is no room at all.
-    setPref(SHARE_PREF, true);
-    expect(sent.at(-1)).toEqual({ t: 'share', on: false });
-    expect(sit('ZXCV')).toEqual({ t: 'share', on: false });
-    share.destroy();
-  });
-
-  it('asks again in another room that was given the same code', () => {
-    const share = createWatchShare();
-    const sit = (seatKey: string): unknown => {
-      share.onServerMessage({ t: 'seat', seatKey, seat: 0, room: 'QWER' }, send);
-      return sent.at(-1);
-    };
-    sit('first');
     setSharing(true);
-    // The first room has closed and its code was handed out again: the seat there is another seat.
-    expect(sit('second')).toEqual({ t: 'share', on: false });
-    // Back in the seat it was ticked for, as after a reload.
-    expect(sit('first')).toEqual({ t: 'share', on: true });
+    expect(sit('ZXCV')).toEqual({ t: 'share', on: true });
     share.destroy();
   });
 
-  it('keeps nothing of the seat key in what it saves', () => {
-    const saved = new Map<string, string>();
-    vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v), removeItem: (k: string) => void saved.delete(k) });
-    const share = createWatchShare();
-    share.onServerMessage({ t: 'seat', seatKey: '0f8fad5b-d9cb-469f-a165-70867728950e', seat: 0, room: 'QWER' }, send);
-    setSharing(true);
-    const text = [...saved.values()].join(' ');
-    expect(text).not.toBe('');
-    for (const part of ['0f8fad5b', 'd9cb', '469f', 'a165', '70867728950e']) expect(text).not.toContain(part);
-    share.destroy();
-  });
-
-  it('stops sharing when another window has ticked it for its own room', () => {
+  it('stops sharing when another window has unticked it', () => {
     const saved = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v), removeItem: (k: string) => void saved.delete(k) });
     const shown: boolean[] = [];
@@ -279,7 +254,7 @@ describe('being watched', () => {
     setSharing(true);
     expect([sent.at(-1), shown.at(-1)]).toEqual([{ t: 'share', on: true }, true]);
     // The other window writes the one saved setting; this one is not told.
-    for (const key of saved.keys()) saved.set(key, JSON.stringify('another window, another seat'));
+    for (const key of saved.keys()) saved.set(key, 'false');
     share.onServerMessage(room(1), send);
     // The line is gone from the hand only because the server was told to stop.
     expect([sent.at(-1), shown.at(-1)]).toEqual([{ t: 'share', on: false }, false]);
@@ -307,14 +282,15 @@ describe('being watched', () => {
     const shown: boolean[] = [];
     const share = createWatchShare(Date.now, (seen) => void (shown.at(-1) === seen || shown.push(seen)));
     share.onServerMessage({ t: 'seat', seatKey: 'k', seat: 0, room: 'QWER' }, send);
-    share.onServerMessage(room(1), send);
     expect(shown).toEqual([false]);
-    setSharing(true);
+    share.onServerMessage(room(1), send);
     expect(shown).toEqual([false, true]);
+    setSharing(false);
+    setSharing(true);
     share.onServerMessage(room(0), send);
     share.onServerMessage(room(2), send);
     setSharing(false);
-    expect(shown).toEqual([false, true, false, true, false]);
+    expect(shown).toEqual([false, true, false, true, false, true, false]);
     share.destroy();
   });
 

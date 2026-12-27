@@ -9,7 +9,7 @@ import { emptyZones, settings, type GameState, type SeatInfo } from './state.js'
 
 export type JoinResult = { seat: number; seatKey: string } | { error: string };
 
-const LOG_KEEP = 200;
+const LOG_KEEP = 500;
 /** A longer log line is cut short. */
 const LOG_LINE_MAX = 600;
 
@@ -130,7 +130,7 @@ export function log(g: GameState, line: string): void {
 }
 
 /** Most messages kept for spectators between two takes (a game nobody drains, such as the demo's). */
-const PUBLIC_KEEP = 100;
+const PUBLIC_KEEP = 500;
 
 /** A message every seat is sent alike also goes to whoever watches a manual room (a rules room has its own). */
 function forSpectators(g: GameState, message: AnyServerMsg): void {

@@ -2,7 +2,7 @@
 // the seat has the chosen deck. The deck travels as card names, set codes and collector numbers
 // only, and only while the game has not started, so rejoining can never disturb a game.
 import { profile, type GameResultMsg } from '../progress/profile.js';
-import { lookOf, type CursorsMsg, type Look, type PovMsg } from '@proxytable/shared';
+import { lookOf, type CursorsMsg, type MirrorMsg, type Look, type PovMsg } from '@proxytable/shared';
 import type { BotInfo, CardRef, PlayerView, RulesCard, RulesServerMsg, ServerMsg } from '@proxytable/shared';
 import type { SeatView } from '@proxytable/rules';
 import { chunkCards } from './rulesCards.js';
@@ -92,6 +92,9 @@ export interface RoomClient {
   readonly pov: PovMsg | null;
   /** Where the players' mice are (watchers only). They move often, so they have their own listener. */
   readonly cursors: CursorsMsg['cursors'];
+  /** What the followed player has open; null before any is sent. */
+  readonly mirror: MirrorMsg | null;
+  /** Pointers or the mirrored windows changed. */
   onCursors(cb: () => void): () => void;
   /** Follows a seat (null: none). Saying the same again sends nothing. */
   follow(seat: number | null): void;
@@ -112,6 +115,7 @@ export function createRoomClient(
   let info: RoomInfo | null = null;
   let pov: PovMsg | null = null;
   let cursors: CursorsMsg['cursors'] = [];
+  let mirror: MirrorMsg | null = null;
   const cursorListeners = new Set<() => void>();
   /** What the server was last told on this connection. */
   let following: number | null = null;
@@ -180,6 +184,7 @@ export function createRoomClient(
         following = null;
         pov = null;
         cursors = [];
+        mirror = null;
         // Add-ons (playmats) start from this where a player would get a seat.
         emitServerMessage(message as unknown as ServerMsg, (m) => conn.send(m));
       }
@@ -199,6 +204,10 @@ export function createRoomClient(
     else if (message.t === 'error') failed(message.text);
     else if (message.t === 'cursors') {
       cursors = message.cursors;
+      for (const cb of cursorListeners) cb();
+      return;
+    } else if (message.t === 'mirror') {
+      mirror = message;
       for (const cb of cursorListeners) cb();
       return;
     } else if (message.t === 'pov') {
@@ -227,6 +236,9 @@ export function createRoomClient(
     get cursors() {
       return cursors;
     },
+    get mirror() {
+      return mirror;
+    },
     onCursors(cb) {
       cursorListeners.add(cb);
       return () => void cursorListeners.delete(cb);
@@ -235,6 +247,7 @@ export function createRoomClient(
       if (seat === following || !conn.send({ t: 'pov', seat })) return;
       following = seat;
       pov = null;
+      mirror = null;
     },
     get info() {
       return info;

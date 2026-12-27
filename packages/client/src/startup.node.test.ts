@@ -97,12 +97,12 @@ describe('what is loaded when the app starts', () => {
     expect(probe('async function f() { await load(); }\nconst g = async () => { await load(); };\nvoid f();')).toBe(false);
   });
 
-  it('leaves the deck editor, the Store, the Inventory, the hub, the history and the scoreboard for when they are opened', () => {
-    const later = ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'store/chests/view.ts', 'progress/hub.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts'];
+  it('leaves the deck editor, the Store, the Inventory, the history and the scoreboard for when they are opened', () => {
+    const later = ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'store/chests/view.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts'];
     expect(names(atStart).filter((f) => later.includes(f) || f.startsWith('ui/deckEditor/'))).toEqual([]);
     // Each of them is still found from screens.ts, which fetches it.
     const screens = readFileSync(resolve(src, 'screens.ts'), 'utf8');
-    for (const file of ['ui/deckEditor/index', 'store/store', 'store/inventory', 'progress/hub', 'progress/history', 'progress/scoreboard', 'progress/mvpCard']) {
+    for (const file of ['ui/deckEditor/index', 'store/store', 'store/inventory', 'progress/history', 'progress/scoreboard', 'progress/mvpCard']) {
       expect(screens).toContain(`import('./${file}.js')`);
       expect(existsSync(resolve(src, `${file}.ts`))).toBe(true);
     }
@@ -115,7 +115,7 @@ describe('what is loaded when the app starts', () => {
   it('never waits at the top of a file, so two chunks cannot wait for each other', () => {
     const all = new Set(atStart);
     // What a screen brings with it is loaded while the first chunk may still be asked for more.
-    for (const later of ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'progress/hub.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts']) {
+    for (const later of ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts']) {
       for (const file of loadedWith(resolve(src, later))) all.add(file);
     }
     expect(names([...all].filter((file) => readFile(file).waitsAtTop))).toEqual([]);

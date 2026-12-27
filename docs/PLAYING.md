@@ -243,11 +243,14 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
    see "2 watching" at the top.
 
    At the top of the side panel a watcher can choose **View**: press a player's name there, or on the
-   table, to see the table from their side. On a free table **Whole table** goes back. You see that
-   player's hand only if they allow it (below). A see-through pointer with their name shows where
+   table, to see the table from their side; you start on the first player's side. On a free table
+   **Whole table** shows nobody's side. You see that player's hand, and the menus and windows they
+   open, unless they turn that off (below). A see-through pointer with their name shows where
    their mouse is, and the card they point at is lit up and shown large beside it.
 
-   Two boxes under **Spectator controls**:
+   Boxes under **Spectator controls**:
+   - **Show their menus and windows:** on unless you untick it.
+   - **Large card preview:** shows the card they point at as large as your own. On unless unticked.
    - **Show all player cursors:** everyone's pointer at once, not only the player you are watching.
      On **Whole table** tick this to see any pointers.
    - **Auto-follow active turn:** the view moves to whoever's turn it is as each turn starts. Pick
@@ -255,7 +258,8 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
 
    Reloading the page brings you back to the same room and side.
 5. In the waiting room, pick your deck. Each player has a plate that shows **Deck chosen** or
-   **Choosing a deck…**, whether they are connected, and their commander; the line beside
+   **Choosing a deck…**, whether they are connected, and their commander's card (point at it to see
+   it larger); the line beside
    **Start game** says whom it is waiting for. The top of the waiting room names the room and its host.
    If the host leaves before the start, the next player becomes the host.
 6. In the waiting room anyone can change the **game settings**, and everyone sees them:
@@ -268,13 +272,21 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
    can take a seat after the start (they can still watch). The room stays in the list as
    **In progress**. You can start alone to try things out.
 
-**Letting watchers see your hand.** It is off unless you turn it on, once you are in the room:
-**Settings**, **Board**, **Watchers**, then tick **Let watchers see my hand in this room**. Untick it
-to hide your hand again at once. The log tells the table when you turn it on or off, your hand says
-**Watchers can see your hand** while somebody is watching, and in your next room it is off again.
-Anyone can watch a room without a name, so an opponent who opens a second window could read your hand
-while it is ticked. Watchers can always see where your mouse is on the table and which table card it
+**What watchers see of your hand.** Watchers see your hand, your side panel (log, card, keywords and
+chat box) and the windows you open, with your mouse over them, the cards you drag and the cards you
+enlarge, including a search of your library. It is on from the start. To stop it, untick **Let
+watchers see my hand, side panel and open windows** under **Settings**, **Board**, **Watchers**; it
+takes effect at once and stays off until you tick it again. The log tells the table when a hand is
+shown or hidden, and your hand says **Watchers can see your hand** while somebody is watching. Anyone
+can watch a room without a name, so an opponent who opens a second window could read your hand while
+it is ticked. Watchers can always see where your mouse is on the table and which table card it
 is on, but not which card in your hand unless the box is ticked.
+is on, but not which card in your hand unless the box is ticked.
+
+**When a player is out** (no life, 10 poison, or 21 damage from one commander; in a rules game, when
+the game says so) their side of the table is struck through in red with their name, then slowly
+closes while the others grow into its place. Press their
+**Out:** label at the top of the board to look at their cards again.
 
 **Leave room** (in a game: **Leave**) always brings you back to the list of rooms.
 
@@ -320,7 +332,8 @@ a **Rules table** with him in the second seat. He brings his own deck. Pick your
 game**.
 
 **Only two or three of you tonight?** Open a **Rules table** as usual, let your friends join, and press
-**Play against J.A.R.V.I.S.** in the waiting room before the start. He takes the empty seat.
+**Play against J.A.R.V.I.S.** in the waiting room before the start. He takes the empty seat. He lays out one of the built-in playmats, and anyone watching can see his
+hand unless the host closes it.
 
 In the waiting room the host has a **Computer player** box:
 
@@ -360,8 +373,10 @@ Good to know:
 
 Your level, XP, win streak, Pizza Rolls, challenges, chests and everything you have bought are your
 **profile**. It is saved on your own computer. There is nothing to sign in to: open the app and it is
-there. The main screen shows your level and Pizza Rolls, and you can use the Store, your
-**Inventory** and your chests whether or not anybody is hosting.
+there. Under the list of rooms the main screen shows your level and Pizza Rolls, with your
+**Inventory** and **Match History**. Your chests are in the Inventory, on its **Chests** tab. Once
+you unlock the challenge board it appears down the right side of the main screen. You can use the
+Store, the Inventory and your chests whether or not anybody is hosting.
 
 **When a rules game ends** you get your own results screen. Scroll down to see all of it, then press
 **Continue**.
@@ -385,7 +400,7 @@ answering during it. A free table has no end and no rules to count with, so it h
   how long it took and what you earned. A free table never ends by itself, so it is not listed.
 - **Stay until the game ends.** If you close the app or leave before it is over and do not come back,
   that game does not count for you.
-- **Back it up now and then:** **XP & Challenges** > **Back up my profile**. If your computer dies, or
+- **Back it up now and then:** **Settings** > **Profile** > **Back up my profile**. If your computer dies, or
   you move to a new one, use **Restore a backup** there.
 - **Uninstalling:** if you tick "delete application data", your profile is deleted too. Back it up
   first.
@@ -594,14 +609,17 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   choices opens a small menu at the card. Lands on your battlefield glow when they can make mana: click
   to tap them. Identical lands sit in one pile: a click taps one of them, **Shift-click taps the whole
   pile**.
-- **Paying.** When you cast a spell, the dock shows the cost as mana symbols (the ones your floating mana
+- **Paying.** When you cast a spell, a box in the middle of the board shows the cost as mana symbols (the ones your floating mana
   already covers are faded), and the lands the game would tap are marked **Auto** on the table.
   Press **Pay** to let it tap them. Or click lands yourself: each click taps one and its mana floats; a
   click on the land you tapped last takes that tap back. **Pay from my pool** pays with exactly the mana
   that is floating. **Cancel** takes the spell back.
-- **Questions** (targets, attackers, blockers, choices) appear in the dock, just above the big button.
+- **Questions** (keeping your hand, targets, attackers, blockers, paying, choices) appear in a box in
+  the middle of the board. Drag its title to move it off cards you want to click. To see more of the
+  table through it, lower **Pop-up opacity** under **Settings**, **Board**, **Pop-ups**. Point at a card's
+  name in the box and its picture follows your mouse.
   The cards and players you can pick glow on the table and everything else dims: click them, or use the
-  names in the dock. Numbered answers can also be picked with the number keys.
+  names in the box. Numbered answers can also be picked with the number keys.
 - **Attacking.** Click the creatures that attack; **Attack with everything** (or **B**) picks them all.
   With more than one opponent, the first opponent is marked **⚔ attacking here** from the start, and the
   dock's **Aimed at** row shows the same name in red. To attack someone else, click their name plate (or
@@ -662,8 +680,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 - **A step you choose by hand stays put.** Your skip settings do not pass it: the game waits until you
   press **Move to Next Step**. Going back to before combat
   lets your creatures attack again; damage already dealt stays.
-- The log folds the steps of each turn under a heading ("Turn 5 · Ann"). Tick **Every step** above the
-  log to see every step, every land tapped and every card that left the game.
+- The log folds the steps of each turn under a heading ("Turn 5 · Ann"). Untick **Every step** above
+  the log to hide the routine steps, land taps and cards that left the game.
 - If the game refuses something (for example a second land dragged onto the battlefield in one turn), a
   red note over the top of your hand says why. **Do it anyway** (when it is offered) does it anyway
   (everyone sees that in the log); **Fix by hand…** opens the fix window. The note goes away by itself
@@ -699,7 +717,7 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 - If a player disconnects and the game waits for them, **Answer for …** gives their usual answer so the
   game can go on. They press **Rejoin** on the room in the list to come back.
 - **Watch** in the list of rooms lets someone follow a rules game without a seat; they see a hand only
-  if its player allows it (see **Let watchers see my hand**). The
+  if its player allows it (see **What watchers see of your hand**). The
   dock then only says whom the game is waiting for: there is nothing to press, and a watcher is never
   called with a sound or a flashing tab.
 

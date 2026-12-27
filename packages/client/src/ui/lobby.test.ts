@@ -582,6 +582,8 @@ describe('in a room', () => {
     ws.receive({ t: 'room', id: 'QWER', name: "Bea's room", mode: 'manual', spectators: 1 });
     ws.receive({ t: 'state', view: makeView({ seat: -1, players: [playerSummary(0, {}, { name: 'Bea' }), playerSummary(1, {}, { name: 'Cy' })] }) });
     expect(root.find('title', (el) => el.className === 'room-title').textContent).toBe("Watching Bea's room · 1 watching");
+    // It starts on the first player's side; the whole table is one click away.
+    root.button('Whole table').click();
     expect(root.find('table', (el) => el.tagName === 'main').className).toContain('watching');
     // Both players are drawn as the others at the table; nobody is "you".
     expect(root.elements().filter((el) => el.tagName === 'section' && el.className.includes('opp ')).map((el) => el.dataset.seat)).toEqual(['0', '1']);

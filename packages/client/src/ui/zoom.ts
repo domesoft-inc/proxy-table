@@ -3,6 +3,7 @@
 // own battlefield card that turns it over on the table, elsewhere it only changes this panel.
 import type { Card, CardRef, CardView, Zone } from '@proxytable/shared';
 import { cardArt, cardBack } from './cardFace.js';
+import { setCardInfo } from './cards.js';
 import { h, manaCostEl, setChildren, setText } from './dom.js';
 import { keywordsIn } from './keywords.js';
 import { getPref, setPref } from '../prefs.js';
@@ -167,6 +168,7 @@ export class ZoomPanel {
     if (card.ref === null) {
       this.change = undefined;
       setChildren(this.art, [cardBack()]);
+      setCardInfo(this.art, { card, zone, mine: false });
       setChildren(this.info, [h('h3', null, 'Face-down card'), h('p.muted', null, 'Its owner knows what it is.')]);
       setChildren(this.element, [this.art, this.info]);
       return;
@@ -192,6 +194,8 @@ export class ZoomPanel {
     const action = change ? this.turnOverButton : other ? this.flipButton : null;
 
     setChildren(this.art, [cardArt(ref, data, ui.images)]);
+    // Says which card is drawn, for a watcher's copy of this panel (mirror.ts).
+    setCardInfo(this.art, { card: { ...card, ref }, zone, mine: false });
     setChildren(this.info, [
       h('div.zoom-title', null, h('h3', null, data?.name ?? ref.name), data?.manaCost ? manaCostEl(data.manaCost) : null),
       h('div.zoom-type', null, data?.typeLine ?? 'Not in your card database'),

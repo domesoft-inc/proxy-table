@@ -1,3 +1,4 @@
+import type { MirrorPanel } from './mirror.js';
 import type { Look } from './progress/catalog.js';
 import type { DeckProfile } from './progress/challenges.js';
 import type { Mvp } from './progress/mvp.js';
@@ -144,6 +145,11 @@ export type ClientMsg =
   | { t: 'share'; on: boolean }
   /** Where the player's mouse is, sent only while somebody watches; null: nowhere on the table. */
   | { t: 'point'; aim: Aim | null }
+  /**
+   * The windows a player has open now (mirror.ts), sent only while somebody watches and the player
+   * lets watchers see their hand. An empty list: none.
+   */
+  | { t: 'mirror'; panels: MirrorPanel[] }
   /** A watcher follows a seat; null: none. */
   | { t: 'pov'; seat: number | null };
 
@@ -329,8 +335,15 @@ export interface PovMsg {
   objects: { id: string }[];
 }
 
+/** Sent to a watcher: what the followed player has open, while that player shares. */
+export interface MirrorMsg {
+  t: 'mirror';
+  seat: number;
+  panels: MirrorPanel[];
+}
+
 /** The places on the table a pointer can be over (see Aim). */
-export const AIM_ZONES = ['battlefield', 'hand', 'library', 'graveyard', 'exile', 'command', 'plate', 'stack', 'table'] as const;
+export const AIM_ZONES = ['battlefield', 'hand', 'library', 'graveyard', 'exile', 'command', 'plate', 'stack', 'table', 'panel'] as const;
 export type AimZone = (typeof AIM_ZONES)[number];
 
 /**
@@ -338,6 +351,8 @@ export type AimZone = (typeof AIM_ZONES)[number];
  * lands on the same thing however a watcher's screen is laid out.
  */
 export interface Aim {
+  /** Zone 'panel': which of the player's open windows (mirror.ts); `index` is then the choice in it. */
+  panel?: number;
   /** Whose part of the table. */
   seat: number;
   zone: AimZone;
@@ -345,6 +360,8 @@ export interface Aim {
   iid?: string;
   /** In a hand: which card from the left. */
   index?: number;
+  /** A card they are dragging, by id; '' when the watcher may not be told which. */
+  drag?: string;
   /** 0 to 1 across the card, or across the zone when there is no card. On a battlefield y 0 is the far edge, towards the opponents. */
   x: number;
   y: number;
@@ -360,6 +377,7 @@ export type ServerMsg =
   | GameResultMsg
   | PovMsg
   | CursorsMsg
+  | MirrorMsg
   | { t: 'state'; view: PlayerView }
   | { t: 'log'; text: string }
   | { t: 'error'; text: string; /** 'outdated': the client is older than the server and must update. */ code?: 'outdated' }

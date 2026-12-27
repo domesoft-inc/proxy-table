@@ -1,0 +1,302 @@
+// Spectator parity: the player's page describes the windows it has open (capture), and a watcher's
+// page draws them again in the same places (MirrorLayer). The copy takes no clicks. The player's
+// mouse over a window is said as "this window, this choice" (aimInWindow), so that it lands on the
+// same button however the two screens differ, and the copy lights up as the original does.
+import './mirror.css';
+import { LIMITS, MIRROR_LIMITS, MIRROR_TAGS, type CardRef, type Aim, type CardView, type MirrorNode, type MirrorPanel } from '@proxytable/shared';
+import { cardInfo, setCardInfo } from './cards.js';
+import { h, setChildren } from './dom.js';
+import type { Place } from './aim.js';
+
+/** Everything that opens over or beside the table for a player. */
+// The bottom-right buttons (.turn-dock) are no window, but a watcher has none of them to see the
+// player's mouse on.
+export const MIRRORED = '.rail-tabs, .rail-body, .turn-dock, .hover-preview, .menu, .pt-confirm, .look-panel, .pile-viewer, .token-picker, .fix-panel, .r-prompt, .attach-note, .r-refusal';
+
+/** What in a window can be pointed at one by one. */
+const CHOICES = 'button, label, li, input, select, p, .card, .log-line, .log-card';
+
+/**
+ * The parts of the side panel. A watcher's own lie lower (the spectator controls are above them),
+ * so their copies are put over the watcher's, not where the player has them.
+ */
+const SIDE = ['rail-tabs', 'rail-body', 'turn-dock'] as const;
+type Side = (typeof SIDE)[number];
+const sideOf = (node: MirrorNode): Side | undefined => SIDE.find((c) => node.c?.split(' ').includes(c));
+
+const scrolls = (el: Element): boolean => el.scrollHeight > el.clientHeight + 1 && globalThis.getComputedStyle?.(el).overflowY !== 'visible';
+
+/** Scrolled out of sight inside its window: the player cannot see it, so it is not described. */
+function clipped(el: Element, window: Element | null): boolean {
+  for (let at = el.parentElement; at && at !== window?.parentElement; at = at.parentElement) {
+    if (!scrolls(at)) continue;
+    const own = el.getBoundingClientRect();
+    const box = at.getBoundingClientRect();
+    if (own.bottom <= box.top || own.top >= box.bottom) return true;
+  }
+  return false;
+}
+
+/**
+ * A window's choices, in order: the same list on the player's window and on its copy. `own`: on the
+ * player's, where what is scrolled out of sight does not count, as the copy does not have it.
+ */
+export const choicesIn = (panel: Element, own = true): Element[] =>
+  Array.from(panel.querySelectorAll(CHOICES)).filter((el) => !el.closest('[hidden]') && el.closest(MIRRORED) === panel && !el.parentElement?.closest('.card') && !(own && clipped(el, panel)));
+
+/** The windows that are open, in the order they are described. */
+function openPanels(doc: Pick<Document, 'querySelectorAll'>): { el: HTMLElement; box: DOMRect }[] {
+  return Array.from(doc.querySelectorAll<HTMLElement>(MIRRORED))
+    .filter((el) => !el.closest('[hidden]') && !el.closest('.mirror-layer'))
+    .map((el) => ({ el, box: el.getBoundingClientRect() }))
+    .filter(({ box }) => box.width > 0 && box.height > 0)
+    .slice(0, MIRROR_LIMITS.panels);
+}
+
+/** The mouse over one of the open windows; null when it is over none. */
+export function aimInWindow(doc: Pick<Document, 'querySelectorAll'>, target: Element | null, x: number, y: number): Aim | null {
+  if (!target?.closest?.(MIRRORED)) return null;
+  const panels = openPanels(doc);
+  // The last that holds it: a pop-up comes after the block it sits in.
+  const panel = panels.reduce((found, p, i) => (p.el.contains(target) ? i : found), -1);
+  if (panel < 0) return null;
+  const choices = choicesIn(panels[panel]!.el);
+  // The innermost choice under the pointer.
+  let index = -1;
+  for (let at: Element | null = target; at && index < 0; at = at.parentElement) index = choices.indexOf(at);
+  if (index >= LIMITS.maxDeckSize) index = -1;
+  const box = (index < 0 ? panels[panel]!.el : choices[index]!).getBoundingClientRect();
+  const within = (n: number): number => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
+  return { seat: 0, zone: 'panel', panel, ...(index < 0 ? {} : { index }), x: within((x - box.left) / box.width), y: within((y - box.top) / box.height) };
+}
+
+let hoverCopied = false;
+
+/** Every :hover style of the page, repeated for `.mirror-hover`, which a copy wears where the player points. */
+function copyHoverStyles(): void {
+  if (hoverCopied || !document.styleSheets || !document.head) return;
+  hoverCopied = true;
+  const out: string[] = [];
+  const walk = (rules: CSSRuleList): void => {
+    for (const rule of Array.from(rules)) {
+      const { selectorText, style, cssRules, media } = rule as CSSStyleRule & { cssRules?: CSSRuleList; media?: MediaList };
+      if (selectorText?.includes(':hover')) {
+        const selectors = selectorText.split(/,(?![^(]*\))/).filter((s) => s.includes(':hover') && !s.includes(':not(:hover'));
+        if (selectors.length > 0) out.push(`${selectors.join(',').replace(/:hover/g, '.mirror-hover')} { ${style.cssText} }`);
+      }
+      if (cssRules?.length && (!media || window.matchMedia?.(media.mediaText).matches)) walk(cssRules);
+    }
+  };
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      walk(sheet.cssRules);
+    } catch {
+      // A sheet from elsewhere may not be read.
+    }
+  }
+  const sheet = document.createElement('style');
+  sheet.textContent = out.join('\n');
+  document.head.append(sheet);
+}
+
+/** The element's description, or null for something not worth sending. `left` counts down the nodes. */
+function describeElement(el: HTMLElement, depth: number, left: { nodes: number }): MirrorNode | null {
+  if (el.hidden || depth > MIRROR_LIMITS.depth || left.nodes <= 0) return null;
+  const tag = el.tagName.toLowerCase();
+  const g = MIRROR_TAGS.includes(tag) ? tag : tag === 'img' || tag === 'svg' || tag === 'canvas' || tag === 'option' ? null : 'div';
+  if (g === null) return null;
+  left.nodes -= 1;
+  const out: MirrorNode = { g };
+  const classes = (typeof el.className === 'string' ? el.className : '').replace(/[^\w -]/g, '').slice(0, 200);
+  if (classes) out.c = classes;
+  // A card's name in the log stands for its card, but is words on the screen.
+  const info = el.classList?.contains('log-card') ? undefined : cardInfo(el);
+  if (info) {
+    const ref = info.card.faceDown ? null : info.card.ref;
+    out.card = ref ? { name: ref.name, set: ref.set, num: ref.num } : null;
+    return out;
+  }
+  if (tag === 'input') {
+    const input = el as HTMLInputElement;
+    if (input.type === 'checkbox' || input.type === 'radio') {
+      if (input.checked) out.on = true;
+    } else out.v = String(input.value ?? '').slice(0, MIRROR_LIMITS.text);
+    return out;
+  }
+  if (tag === 'select') {
+    out.v = String((el as HTMLSelectElement).value ?? '').slice(0, MIRROR_LIMITS.text);
+    return out;
+  }
+  if (el.getAttribute?.('aria-pressed') === 'true') out.on = true;
+  if ((el as HTMLButtonElement).disabled === true) out.off = true;
+  if (el.getAttribute?.('aria-expanded') === 'true') out.open = true;
+  if (el.dataset?.key) out.key = el.dataset.key.slice(0, 8);
+  if (el.dataset?.n) out.n = el.dataset.n.slice(0, 8);
+  const children: MirrorNode[] = [];
+  for (const child of Array.from(el.childNodes) as ChildNode[]) {
+    if ('tagName' in child && child.tagName) {
+      // A pop-up inside the buttons' block is described on its own.
+      if ((child as HTMLElement).matches?.(MIRRORED)) continue;
+      if (clipped(child as HTMLElement, el)) continue;
+      const described = describeElement(child as HTMLElement, depth + 1, left);
+      if (described) children.push(described);
+    } else {
+      const words = child.textContent ?? '';
+      if (words && left.nodes > 0) {
+        left.nodes -= 1;
+        children.push({ g: 'span', x: words.slice(0, MIRROR_LIMITS.text) });
+      }
+    }
+  }
+  if (el.scrollTop > 0 && scrolls(el)) {
+    const first = (Array.from(el.children) as HTMLElement[]).find((child) => !child.hidden && !clipped(child, el));
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) out.end = true;
+    else if (first) out.s = Math.min(5000, Math.max(0, Math.round(el.getBoundingClientRect().top - first.getBoundingClientRect().top)));
+  }
+  if (children.length > 0) out.k = children;
+  else if (el.childNodes.length === 0 && el.textContent) out.x = el.textContent.slice(0, MIRROR_LIMITS.text);
+  return out;
+}
+
+/** What is open in `doc` now. */
+export function capture(doc: Pick<Document, 'querySelectorAll'>, view: { width: number; height: number }): MirrorPanel[] {
+  const panels: MirrorPanel[] = [];
+  const left = { nodes: MIRROR_LIMITS.nodes };
+  const share = (n: number, of: number): number => (of > 0 ? Math.min(1, Math.max(0, n / of)) : 0);
+  for (const { el, box } of openPanels(doc)) {
+    const node = describeElement(el, 0, left);
+    if (node) panels.push({ x: share(box.left, view.width), y: share(box.top, view.height), w: share(box.width, view.width), h: share(box.height, view.height), node });
+  }
+  // Inside the server's message limit: a very long list is cut rather than the lot lost.
+  while (panels.length > 0 && JSON.stringify(panels).length > MIRROR_LIMITS.chars) {
+    if (!cutLongest(panels)) panels.pop();
+  }
+  return panels;
+}
+
+/** Halves the longest run of children; false when nothing is long enough to cut. */
+function cutLongest(panels: readonly MirrorPanel[]): boolean {
+  let longest: MirrorNode | null = null;
+  const walk = (n: MirrorNode): void => {
+    if (n.k && n.k.length > (longest?.k?.length ?? 3)) longest = n;
+    n.k?.forEach(walk);
+  };
+  panels.forEach((p) => walk(p.node));
+  const found = longest as MirrorNode | null;
+  if (!found?.k) return false;
+  found.k = found.k.slice(0, Math.floor(found.k.length / 2));
+  return true;
+}
+
+/** Draws one card of a mirrored window. */
+export type MirrorArt = (ref: CardRef | null) => HTMLElement;
+
+function build(node: MirrorNode, art: MirrorArt): HTMLElement {
+  const el = document.createElement(MIRROR_TAGS.includes(node.g) ? node.g : 'div');
+  if (node.c) el.className = node.c;
+  if (node.card !== undefined) {
+    setChildren(el, [art(node.card)]);
+    if (node.card) setCardInfo(el, { card: { iid: `mirror:${node.card.name}`, ref: node.card, faceDown: false } as CardView, zone: 'battlefield', mine: false });
+    return el;
+  }
+  if (node.g === 'input') {
+    const input = el as HTMLInputElement;
+    if (node.v === undefined) {
+      input.type = 'checkbox';
+      input.checked = node.on === true;
+    } else input.value = node.v;
+    input.disabled = true;
+    return el;
+  }
+  if (node.g === 'select') {
+    el.append(node.v ?? '');
+    return el;
+  }
+  if (node.g === 'button') {
+    (el as HTMLButtonElement).type = 'button';
+    el.setAttribute('tabindex', '-1');
+    if (node.off) (el as HTMLButtonElement).disabled = true;
+  }
+  if (node.key) el.dataset.key = node.key;
+  if (node.n) el.dataset.n = node.n;
+  if (node.on) el.setAttribute('aria-pressed', 'true');
+  if (node.open) el.setAttribute('aria-expanded', 'true');
+  if (node.end) el.dataset.scroll = 'end';
+  else if (node.s !== undefined) el.dataset.scroll = String(node.s);
+  if (node.k) setChildren(el, node.k.map((child) => build(child, art)));
+  else if (node.x !== undefined) el.textContent = node.x;
+  return el;
+}
+
+export class MirrorLayer {
+  readonly element = h('div.mirror-layer', { ariaHidden: 'true' });
+  private shown = '';
+
+  private lit: Element[] = [];
+
+  /** Nothing is pointed at. */
+  unpoint(): void {
+    for (const el of this.lit) el.classList.remove('mirror-hover');
+    this.lit = [];
+  }
+
+  /** Where on the copies the player's pointer is, lighting up what it is over. */
+  point(aim: Aim): Place | null {
+    const item = this.element.children?.[aim.panel ?? -1];
+    // The first child says whose window it is.
+    const panel = item?.children[1];
+    if (!item || !panel) return null;
+    const over = (aim.index === undefined ? panel : choicesIn(panel, false)[aim.index]) as HTMLElement | undefined;
+    if (!over) return null;
+    copyHoverStyles();
+    over.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    for (let at: Element | null = over; at && at !== item; at = at.parentElement) {
+      at.classList.add('mirror-hover');
+      this.lit.push(at);
+    }
+    const box = over.getBoundingClientRect();
+    return { x: box.left + aim.x * box.width, y: box.top + aim.y * box.height, el: over };
+  }
+
+  show(panels: readonly MirrorPanel[], whose: string, art: MirrorArt): void {
+    const key = panels.length === 0 ? '' : JSON.stringify([whose, panels]);
+    // The watcher's own window may have changed even when the player's has not.
+    if (key === this.shown) return this.place(panels);
+    this.shown = key;
+    setChildren(
+      this.element,
+      panels.map((p) => {
+        const item = h('div.mirror-item', null, h('span.mirror-whose', null, `${whose}'s screen`), build(p.node, art));
+        const side = sideOf(p.node);
+        if (side) item.dataset.side = side;
+        Object.assign(item.style, { left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: `${p.w * 100}%`, maxHeight: `${p.h * 100}%` });
+        return item;
+      }),
+    );
+    this.place(panels);
+    for (const el of Array.from(this.element.querySelectorAll?.<HTMLElement>('[data-scroll]') ?? [])) {
+      el.scrollTop = el.dataset.scroll === 'end' ? el.scrollHeight : Number(el.dataset.scroll);
+    }
+  }
+
+  /** Puts the copies of the side panel over the watcher's own; the buttons keep the player's height. */
+  private place(panels: readonly MirrorPanel[]): void {
+    const own = (side: Side): DOMRect | undefined => globalThis.document?.querySelector?.(`aside.side .${side}`)?.getBoundingClientRect();
+    const height = globalThis.innerHeight || 0;
+    const dock = panels.find((p) => sideOf(p.node) === 'turn-dock');
+    const under = own('turn-dock');
+    const dockTop = dock && under ? under.bottom - dock.h * height : undefined;
+    panels.forEach((p, i) => {
+      const side = sideOf(p.node);
+      const item = this.element.children?.[i] as HTMLElement | undefined;
+      if (!side || !item) return;
+      const box = own(side);
+      // Folded away on this screen: nowhere to put it.
+      item.style.display = box && box.width > 0 ? '' : 'none';
+      if (!box) return;
+      const top = side === 'turn-dock' && dockTop !== undefined ? dockTop : box.top;
+      const bottom = side === 'rail-body' && dockTop !== undefined ? dockTop : side === 'turn-dock' ? box.bottom : box.top + box.height;
+      Object.assign(item.style, { left: `${box.left}px`, top: `${top}px`, width: `${box.width}px`, height: `${Math.max(0, bottom - top)}px`, maxHeight: 'none' });
+    });
+  }
+}

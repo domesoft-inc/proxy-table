@@ -6,11 +6,54 @@
 import type { Answer, Prompt, StackItemView } from '@proxytable/rules';
 import { h } from '../dom.js';
 import type { Ui } from '../uiTypes.js';
+import { hidePeek, peekCards } from './cardPeek.js';
 import type { RulesController } from './controller.js';
 import { rangeText, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
 import { costPips } from './pay.js';
 import { answerText, costText, forYou, objName, planText, sameTarget, seatName, targetName, type Names } from './words.js';
+
+/** Kinds answered by a button of their own; every other question also needs the big button's answer. */
+const ANSWERS_ITSELF = new Set(['mulligan', 'yesNo']);
+
+/** The dock's big button and Cancel, repeated in the pop-up so the answer is given where the question is. */
+function popupActions(c: Ctx): HTMLElement | null {
+  const primary = c.rules.primaryAction();
+  const confirm = primary && primary.action.t === 'answer' && !ANSWERS_ITSELF.has(c.prompt.body.k)
+    ? btn(primary.label, (el) => c.rules.primary({ el }), 'accent r-confirm')
+    : null;
+  const cancel = c.rules.view?.myActions.some((a) => a.action.t === 'cancel')
+    ? btn('Cancel', (el) => c.rules.act({ t: 'cancel' }, { el }))
+    : null;
+  return confirm || cancel ? h('div.r-prompt-actions.r-popup-actions', null, confirm, cancel) : null;
+}
+
+/** Where the pop-up was dragged to, off centre; it stays there for the questions that follow. */
+const moved = { x: 0, y: 0 };
+
+/** Dragging the title moves the pop-up, to reach the cards behind it. */
+function draggable(panel: HTMLElement, handle: HTMLElement): void {
+  const place = (): void => {
+    if (panel.style) panel.style.translate = `${moved.x}px ${moved.y}px`;
+  };
+  place();
+  handle.addEventListener('pointerdown', (e: PointerEvent) => {
+    const from = { x: e.clientX - moved.x, y: e.clientY - moved.y };
+    handle.setPointerCapture?.(e.pointerId);
+    const move = (m: PointerEvent): void => {
+      // Never so far that the title cannot be reached again.
+      moved.x = Math.max(-window.innerWidth / 2 + 60, Math.min(window.innerWidth / 2 - 60, m.clientX - from.x));
+      moved.y = Math.max(-window.innerHeight / 3, Math.min(window.innerHeight / 2 - 40, m.clientY - from.y));
+      place();
+    };
+    const up = (): void => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+  });
+}
 
 const COLOR_NAME: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 const ZONE_WORDS: Record<string, string> = { graveyard: 'your graveyard', exile: 'exile', hand: 'your hand', library: 'your library', battlefield: 'the battlefield', stack: 'the stack', command: 'the command zone' };
@@ -412,7 +455,10 @@ export function renderPrompt(ui: Ui, redraw: () => void): HTMLElement | null {
   const rules = ui.rules;
   const prompt = rules?.view?.myPrompt ?? null;
   const draft = rules?.draft ?? null;
-  if (!rules || !prompt || !draft) return null;
+  if (!rules || !prompt || !draft) {
+    hidePeek();
+    return null;
+  }
   const names = rules.names;
   const c: Ctx = {
     ui,
@@ -428,12 +474,17 @@ export function renderPrompt(ui: Ui, redraw: () => void): HTMLElement | null {
     soft: () => rules.touch(),
     key: 1,
   };
-  return h(
+  const head = h('div.r-prompt-head', { title: 'Drag to move this out of the way' }, h('span.r-prompt-title', null, titleFor(prompt)), prompt.for ? h('span.r-prompt-for', null, objName(names, prompt.for)) : null);
+  const panel = h(
     'section.r-prompt',
     { dataset: { kind: prompt.body.k } },
-    h('div.r-prompt-head', null, h('span.r-prompt-title', null, titleFor(prompt)), prompt.for ? h('span.r-prompt-for', null, objName(names, prompt.for)) : null),
+    head,
     h('div.r-prompt-body', null, ...body(c)),
+    popupActions(c),
   );
+  draggable(panel, head);
+  peekCards(panel, ui, names);
+  return panel;
 }
 
 function titleFor(prompt: Prompt): string {

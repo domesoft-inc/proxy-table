@@ -29,7 +29,7 @@ export interface ProfileState {
   unreadable: boolean;
 }
 
-const UNREADABLE = 'Your saved profile could not be read. It has been left exactly as it is, and nothing is being saved. Restart to try again, or restore a backup under XP & Challenges.';
+const UNREADABLE = 'Your saved profile could not be read. It has been left exactly as it is, and nothing is being saved. Restart to try again, or restore a backup in Settings, under Profile.';
 const UNSAVED = 'Your profile could not be saved just now. It is kept while the app is open, and saving is tried again at the next change.';
 
 const TEST_KEY = 'profile.test';

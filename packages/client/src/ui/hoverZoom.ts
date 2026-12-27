@@ -6,7 +6,7 @@
 import './hoverZoom.css';
 import type { CardView } from '@proxytable/shared';
 import { cardArt, cardBack } from './cardFace.js';
-import { cardInfo } from './cards.js';
+import { cardInfo, setCardInfo } from './cards.js';
 import { cardSize, CARD_SIZE_PREF } from './cardSize.js';
 import { h } from './dom.js';
 import { getPref, onPref, setPref } from '../prefs.js';
@@ -114,11 +114,10 @@ export function takeTooltips(card: HTMLElement): () => void {
  */
 export function buildPreview(ui: Pick<Ui, 'index' | 'images'>, card: CardView, size: { width: number; height: number }): HTMLElement {
   const face = card.ref === null ? cardBack() : cardArt(card.ref, lookup(ui.index, card), ui.images);
-  const el = h(
-    'div.hover-preview',
-    { style: { width: `${size.width}px` } },
-    h('div.card.hover-card', { style: { width: `${size.width}px`, height: `${size.height}px` } }, face),
-  );
+  const big = h('div.card.hover-card', { style: { width: `${size.width}px`, height: `${size.height}px` } }, face);
+  // Says which card this is, for a watcher's copy of it (mirror.ts).
+  setCardInfo(big, { card, zone: 'battlefield', mine: false });
+  const el = h('div.hover-preview', { style: { width: `${size.width}px` } }, big);
   el.setAttribute('aria-hidden', 'true');
   return el;
 }

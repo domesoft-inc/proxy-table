@@ -47,29 +47,28 @@ describe('the same card on two seats', () => {
     expect(lines).toContain("Bea's Test Bear blocks Ann's Test Bear.");
     expect(lines).toContain("Ann's Test Bear deals 2 combat damage to Bea's Test Bear.");
     expect(lines).toContain("Bea's Test Bear deals 2 combat damage to Ann's Test Bear.");
-    expect(lines).toContain("Ann's Test Bear is destroyed.");
-    expect(lines).toContain("Bea's Test Bear is destroyed.");
+    expect(lines).toContain("Ann's Test Bear is destroyed (from the battlefield to Ann's graveyard).");
+    expect(lines).toContain("Bea's Test Bear is destroyed (from the battlefield to Bea's graveyard).");
     expect(lines.filter((l) => /(^|[^s] )Test Bear (attacks|blocks|deals)/.test(l))).toStrictEqual([]);
   });
 
   it('a trigger, its resolution and what it did say whose', () => {
     const t = playTable({ battlefield: [[bear('Whenever ~ attacks, you gain 1 life.')], [bear('Whenever ~ attacks, you gain 1 life.')]] });
     const lines = (combat(t, [of(t, 'Test Bear', 0)], []));
-    expect(lines).toContain("An ability of Ann's Test Bear triggers.");
-    expect(lines).toContain("Ann gains 1 life (Ann's Test Bear).");
+    expect(lines).toContain("Ann's Test Bear triggers: “Whenever ~ attacks, you gain 1 life.”");
+    expect(lines).toContain("Ann gains 1 life from Ann's Test Bear (now 41).");
     // Once it has left the stack the table is told whose ability it was.
-    expect(lines).toContain("Ann's ability resolves.");
+    expect(lines).toContain("Ann's Test Bear ability resolves: “Whenever ~ attacks, you gain 1 life.”");
   });
 
-  it('a spell and its target: the caster is said once, the other seat\'s card by its controller', () => {
+  it('a spell and its target: the other seat\'s card is said by its controller', () => {
     const murder = () => written('Test Murder', 'Instant', '{B}', 'Destroy target creature.');
     const t = playTable({ hands: [[murder()], []], battlefield: [[bear()], [bear()]] });
     const theirs = of(t, 'Test Bear', 1);
     const lines = said(t, t.cast(0, 'Test Murder', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: theirs }]] } : undefined)));
-    expect(lines).toContain('Ann casts Test Murder.');
-    expect(lines).toContain("Test Murder targets Bea's Test Bear.");
-    expect(lines).toContain("Test Murder destroys Bea's Test Bear.");
-    expect(lines).toContain('Test Murder resolves.');
+    expect(lines).toContain("Ann casts Test Murder from their hand, targeting Bea's Test Bear: “Destroy target creature.”");
+    expect(lines).toContain("Test Murder destroys Bea's Test Bear (from the battlefield to Bea's graveyard).");
+    expect(lines).toContain("Test Murder resolves, targeting Bea's Test Bear: “Destroy target creature.”");
   });
 
   it('tokens of the same name are told apart, and a player\'s own action names the player only', () => {

@@ -175,7 +175,11 @@
 @keyframes ptl-pulse { 50% { opacity: 0.55; } }
 
 /* ---- 2. home: your name, Create room, the room list ---- */
-.ptl .ptl-home-main { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.ptl .ptl-home-body { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 16px; }
+.ptl .ptl-home-main { flex: 1 1 520px; max-width: 980px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+/* The challenge board; nothing of it shows, and no room is kept, while it is locked. */
+.ptl .ptl-home-side { flex: 0 1 340px; min-width: 0; }
+.ptl .ptl-home-side:has(> [hidden]) { display: none; }
 .ptl .ptl-field { display: flex; flex-direction: column; gap: 6px; }
 .ptl .ptl-field > label { font-size: 13px; font-weight: 650; color: var(--pt-text-dim, #9ba5b7); }
 .ptl input[type='text'].name-input { max-width: 360px; font-size: 15px; }
@@ -555,3 +559,9 @@ main.table.watching ~ aside.side .phases { pointer-events: none; }
 .ptl .ptl-host-address { flex: 1 1 100%; font: inherit; padding: 6px 8px; }
 .ptl .ptl-server-card summary { cursor: pointer; color: var(--ptl-muted, inherit); }
 .ptl .ptl-server-own { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin: 8px 0; }
+
+/* A seat's commander cards: small in the plate, large while pointed at. */
+.ptl .ptl-plate:has(.ptl-cmdr-cards) { flex-wrap: wrap; }
+.ptl .ptl-cmdr-cards { display: flex; gap: 6px; order: 1; flex-basis: 100%; padding-left: 56px; }
+.ptl .ptl-cmdr-card { position: relative; display: block; width: 56px; aspect-ratio: 63 / 88; border-radius: 5px; transform-origin: center; transition: scale 0.12s ease-out; cursor: zoom-in; }
+.ptl .ptl-cmdr-card:hover, .ptl .ptl-cmdr-card:focus-visible { z-index: 30; scale: 3.8; outline: none; box-shadow: 0 6px 20px #000c; }

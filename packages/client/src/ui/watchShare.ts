@@ -1,53 +1,29 @@
-// The player's side of being watched: whether watchers may see the hand (off until ticked in
-// Settings, for the seat the player holds and no later one), a line on the hand while they can, and
-// where the player's mouse is on the table, sent only while somebody is watching.
+// The player's side of being watched: whether watchers may see the hand and the open windows (on
+// until unticked in Settings), a line on the hand while they can, and where the player's mouse is,
+// sent only while somebody is watching.
 //
 // The server is always told what this window believes: the line on the hand follows what the server
 // was last told, so it is never gone while watchers may still see the hand.
 import './watchShare.css';
-import type { Aim, ClientMsg, ServerMsg } from '@proxytable/shared';
+import type { Aim, ClientMsg, MirrorPanel, ServerMsg } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
 import { getPref, onPref, setPref } from '../prefs.js';
 import { h } from './dom.js';
 import { aimAt } from './aim.js';
+import { aimInWindow, capture } from './mirror.js';
 import { registerSettingsSection } from './settingsDialog.js';
 
-/**
- * Holds a mark of the seat the box was ticked in, not a yes or no: so a reload of that room still
- * shares, and the next room starts with the hand private again, even one that was given the same
- * code. (A plain `true` or a room's code, saved by an older version, is no seat.)
- */
-export const SHARE_PREF = 'watch.share';
+/** A new name from the old 'watch.share', so that everyone starts sharing, whatever was saved before. */
+export const SHARE_PREF = 'watch.hand';
 /** At most one pointing message in this long: well inside the server's limit. */
 const GAP_MS = 100;
+/** The open windows are described at most this often. */
+const MIRROR_MS = 200;
 
-/**
- * A short number made of the text, from which the text cannot be had back. The seat key is a secret
- * kept only in this tab; this is what stands for it in the saved setting, which every window can read.
- */
-function digest(text: string): string {
-  let a = 0xdeadbeef;
-  let b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 2654435761);
-    b = Math.imul(b ^ c, 1597334677);
-  }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
-}
-
-/**
- * The mark of the seat this page holds; null before the first. A seat's key is the server's own for
- * that seat of that room, and a reload is given the same one again: no other room has it.
- */
-let seat: string | null = null;
-
-export const isSharing = (): boolean => seat !== null && getPref(SHARE_PREF, '') === seat;
-/** Ticks or unticks it for the seat the player holds. */
+export const isSharing = (): boolean => getPref<unknown>(SHARE_PREF, true) !== false;
+/** Ticks or unticks it. It stays as chosen, in this room and the next. */
 export function setSharing(on: boolean): void {
-  setPref(SHARE_PREF, on && seat !== null ? seat : undefined);
+  setPref(SHARE_PREF, on);
 }
 
 /** show: called with whether watchers can see the hand right now (it is shared, and somebody watches). */
@@ -60,6 +36,8 @@ export function createWatchShare(now: () => number = Date.now, show: (seen: bool
   let told = 'null';
   let toldAt = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The open windows last sent, as text. */
+  let mirrored = '[]';
 
   function flush(): void {
     clearTimeout(timer);
@@ -95,9 +73,9 @@ export function createWatchShare(now: () => number = Date.now, show: (seen: bool
     onServerMessage(message: ServerMsg | { t: 'spectator' }, sender: (m: ClientMsg) => boolean): void {
       if (message.t === 'seat') {
         send = sender;
-        seat = 'seat:' + digest(`${message.room ?? ''}/${message.seatKey}`);
         watchers = 0;
         told = 'null';
+        mirrored = '[]';
         // The server starts every sitting-down with the hand private, so it is told afresh.
         sentOn = null;
         check();
@@ -107,7 +85,10 @@ export function createWatchShare(now: () => number = Date.now, show: (seen: bool
         check();
       } else if (message.t === 'room') {
         // A new watcher has not been told where the pointer is.
-        if (message.spectators > watchers) told = 'null';
+        if (message.spectators > watchers) {
+          told = 'null';
+          mirrored = '[]';
+        }
         watchers = message.spectators;
         flush();
         check();
@@ -117,6 +98,13 @@ export function createWatchShare(now: () => number = Date.now, show: (seen: bool
     point(aim: Aim | null): void {
       wanted = JSON.stringify(aim);
       flush();
+    },
+    /** Whether anybody is there to show the open windows to. */
+    mirroring: (): boolean => send !== null && watchers > 0 && isSharing(),
+    mirror(panels: MirrorPanel[]): void {
+      const text = JSON.stringify(panels);
+      if (text === mirrored || !send?.({ t: 'mirror', panels })) return;
+      mirrored = text;
     },
     destroy(): void {
       clearTimeout(timer);
@@ -153,9 +141,54 @@ onServerMessage(share.onServerMessage);
 if (inPage) {
   // Another window changed the saved setting: this one is told by the browser, and tells the server.
   if (typeof globalThis.addEventListener === 'function') globalThis.addEventListener('storage', () => share.check());
-  document.addEventListener('mousemove', (e) => share.point(aimAt(e.target as Element | null, e.clientX, e.clientY)));
+  /** The card picked up, by id, from the press or the start of a drag until it is let go. */
+  let held: string | null = null;
+  const idOf = (target: EventTarget | null): string | null => (target as Element | null)?.closest?.<HTMLElement>('[data-iid]')?.dataset.iid ?? null;
+  const at = (e: MouseEvent, drag: string | null): void => {
+    const target = e.target as Element | null;
+    const aim = (isSharing() ? aimInWindow(document, target, e.clientX, e.clientY) : null) ?? aimAt(target, e.clientX, e.clientY);
+    share.point(aim && drag !== null ? { ...aim, drag } : aim);
+  };
+  document.addEventListener('mousedown', (e) => void (held = idOf(e.target)), true);
+  // A drag followed by hand (Shift held, cards.ts) has its own copy of the card on the page.
+  document.addEventListener('mousemove', (e) => at(e, held !== null && document.querySelector('.drag-ghost') ? held : null));
+  // Let go: said at once, not at the next move.
+  document.addEventListener('mouseup', (e) => {
+    if (held !== null && document.querySelector('.drag-ghost')) at(e, null);
+    held = null;
+  }, true);
+  // The browser's own drag sends no mouse moves: its place comes with these instead.
+  let carrying = false;
+  document.addEventListener('dragstart', (e) => {
+    held = idOf(e.target);
+    carrying = held !== null;
+  }, true);
+  document.addEventListener('dragover', (e) => void (carrying && at(e, held)), true);
+  for (const type of ['dragend', 'drop'] as const) document.addEventListener(type, (e) => {
+    if (!carrying) return;
+    carrying = false;
+    at(e, null);
+  }, true);
   // Gone from the window altogether.
   document.addEventListener('mouseout', (e) => void (e.relatedTarget === null && share.point(null)));
+  watchWindows();
+}
+
+/** Tells watchers what is open, a moment after anything on the page changes. */
+function watchWindows(): void {
+  if (typeof MutationObserver !== 'function' || !document.body) return;
+  let due: ReturnType<typeof setTimeout> | undefined;
+  const look = (): void => {
+    due ??= setTimeout(() => {
+      due = undefined;
+      if (share.mirroring()) share.mirror(capture(document, { width: window.innerWidth, height: window.innerHeight }));
+    }, MIRROR_MS);
+  };
+  new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  document.addEventListener('input', look, true);
+  document.addEventListener('scroll', look, true);
+  // A watcher who arrives while a window is already open: nothing on the page need change.
+  setInterval(look, 2000);
 }
 
 registerSettingsSection({
@@ -166,11 +199,11 @@ registerSettingsSection({
   render(body) {
     // The box shows what is saved now, so the server is brought to the same.
     share.check();
-    const box = h('input', { type: 'checkbox', checked: isSharing(), disabled: seat === null });
+    const box = h('input', { type: 'checkbox', checked: isSharing() });
     box.addEventListener('change', () => setSharing(box.checked));
     body.append(
-      h('label.check', null, box, 'Let watchers see my hand in this room'),
-      h('p.muted', null, 'Anyone can watch a room, an opponent with a second window included. Watchers can always see where your mouse is on the table and which table card it is on; with this ticked, your hand too. It is for the room you are in: the log tells the table, your hand says so while somebody is watching, and in your next room it is off again.'),
+      h('label.check', null, box, 'Let watchers see my hand, side panel and open windows'),
+      h('p.muted', null, 'Anyone can watch a room, an opponent with a second window included. Watchers can always see where your mouse is on the table and which table card it is on; with this ticked (it is, unless you turn it off), your hand and the windows you open too, a library search included. The log tells the table, and your hand says so while somebody is watching.'),
     );
   },
 });

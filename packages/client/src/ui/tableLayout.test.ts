@@ -319,3 +319,31 @@ describe('the fanned hand', () => {
     expect(cardsIn(hand).map((el) => el.dataset.iid)).toEqual(t.hand().map((c) => c.iid));
   });
 });
+
+describe('a player who is out', () => {
+  const table = (...extra: Parameters<typeof playerSummary>[2][]) => {
+    const t = mountTable({ draw: false });
+    t.draw(makeView({ players: [playerSummary(0), ...extra.map((e, i) => playerSummary(i + 1, {}, e))] }));
+    return { t, row: one(t.root, 'opponents') };
+  };
+
+  it('gives up their mat to the others, and gets it back from their chip', () => {
+    const outs: Parameters<typeof playerSummary>[2][] = [{ life: 0 }, { counters: { poison: 10 } }, { counters: { 'cmdr:0': 21 } }];
+    for (const gone of outs) {
+      const { t, row } = table({}, gone, {});
+      expect(all(row, 'opp').length).toBe(2);
+      expect(row.dataset.count).toBe('2');
+      expect(one(t.root, 'table').dataset.seats).toBe('3');
+      one(row, 'opp-out-chip').click();
+      expect(all(row, 'opp').length).toBe(3);
+      one(row, 'opp-out-chip').click();
+      expect(all(row, 'opp').length).toBe(2);
+    }
+  });
+
+  it('keeps the mats when nobody else would be left on them', () => {
+    const { row } = table({ life: -3 });
+    expect(all(row, 'opp').length).toBe(1);
+    expect(all(row, 'opp-out-chip').length).toBe(0);
+  });
+});

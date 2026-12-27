@@ -161,7 +161,7 @@ function xpPanel(r: Receipt, still: boolean): HTMLElement {
     if (up.storeKey) note('Level 1: Store Key unlocked, plus a Rare Chest', '🔑');
     else note(`Level ${up.level}${up.draft ? ': pick 1 of 3 chests' : ''}`, '⬆');
   }
-  if (r.levels.some((l) => l.draft || l.chest)) root.append(make('p', 'sb-dim', 'Your chests are waiting under XP & Challenges on the main screen.'));
+  if (r.levels.some((l) => l.draft || l.chest)) root.append(make('p', 'sb-dim', 'Your chests are waiting in your Inventory on the main screen.'));
   return root;
 }
 

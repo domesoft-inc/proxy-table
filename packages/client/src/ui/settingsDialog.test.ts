@@ -24,10 +24,10 @@ describe('the Settings window', () => {
 
   it('groups the settings into Gameplay, Board, and Display and Sound', () => {
     expect(sectionsIn('gameplay').map((s) => s.id)).toEqual(['rules-stops']);
-    expect(sectionsIn('board').map((s) => s.id)).toEqual(['card-size', 'hover-zoom', 'motion', 'cardEffects', 'bigPlays', 'layout', 'playmat', 'watchers']);
+    expect(sectionsIn('board').map((s) => s.id)).toEqual(['card-size', 'hover-zoom', 'motion', 'cardEffects', 'bigPlays', 'layout', 'popups', 'playmat', 'watchers']);
     expect(sectionsIn('display').map((s) => s.id)).toEqual(['fullscreen', 'audio', 'button-sound']);
     openSettings('board');
-    expect(sectionIds('board')).toEqual(['card-size', 'hover-zoom', 'motion', 'cardEffects', 'bigPlays', 'layout', 'playmat', 'watchers']);
+    expect(sectionIds('board')).toEqual(['card-size', 'hover-zoom', 'motion', 'cardEffects', 'bigPlays', 'layout', 'popups', 'playmat', 'watchers']);
     expect(sectionIds('display')).toEqual(['fullscreen', 'audio', 'button-sound']);
   });
 
@@ -42,6 +42,8 @@ describe('the Settings window', () => {
     expect(panel('display').hidden).toBe(false);
     expect(tab('Display and Sound').tabIndex).toBe(0);
     expect(tab('Board').tabIndex).toBe(-1);
+    list.dispatch('keydown', { key: 'ArrowRight' });
+    expect(panel('profile').hidden).toBe(false);
     list.dispatch('keydown', { key: 'ArrowRight' });
     expect(panel('gameplay').hidden).toBe(false); // wraps around
     tab('Display and Sound').click();

@@ -80,7 +80,13 @@ export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null,
   const out: GameEvent[] = [];
   for (const ev of events) {
     if (!visibleTo(ev, viewer)) continue;
-    out.push(hidden.size === 0 ? ev : (scrub(ev, hidden, null) as GameEvent));
+    // `was` is the log's own note of the moment; clients are sent the lines made from it instead.
+    let sent = ev;
+    if (ev.was) {
+      sent = { ...ev };
+      delete sent.was;
+    }
+    out.push(hidden.size === 0 ? sent : (scrub(sent, hidden, null) as GameEvent));
   }
   return out;
 }

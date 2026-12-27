@@ -3,7 +3,7 @@
 // and fan-out of per-seat views.
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { LIMITS, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { LIMITS, parseMirror, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
 import { compareVersions, outdatedText, versionFromProtocols } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import { Game } from './game.js';
@@ -121,6 +121,7 @@ const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
   create: true,
   share: true,
   point: true,
+  mirror: true,
   ding: true,
   pov: true,
   rooms: true,
@@ -333,7 +334,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         return room.pov.follow(conn, seat as number | null);
       }
       // Sent by a player's page before it knew it was watching: nothing to do with them here.
-      return type === 'back' || type === 'share' || type === 'point' || type === 'ding' ? undefined : reply(conn, 'Spectators can only watch.');
+      return type === 'back' || type === 'share' || type === 'point' || type === 'mirror' || type === 'ding' ? undefined : reply(conn, 'Spectators can only watch.');
     }
     if (type === 'leave') return leave(conn, room);
     if (type === 'pov') return; // only a watcher follows a player
@@ -343,6 +344,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       // A change is written in the log for the table to see.
       if (room.pov.share(room.seatOf(conn), on)) room.broadcast();
       return;
+    }
+    if (type === 'mirror') {
+      const panels = parseMirror((msg as { panels?: unknown }).panels);
+      return panels === undefined ? abuse(conn, 'Malformed message.') : room.pov.mirror(room.seatOf(conn), panels);
     }
     if (type === 'point') {
       const aim = parseAim((msg as { aim?: unknown }).aim);

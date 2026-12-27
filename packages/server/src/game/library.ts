@@ -20,7 +20,7 @@ export function draw(g: GameState, seat: number, n: number): void {
   const p = player(g, seat);
   const drawn = drawQuiet(g, p, n);
   if (drawn < n) log(g, `${name(g, seat)} tries to draw from an empty library`);
-  if (drawn > 0) log(g, `${name(g, seat)} draws ${drawn === 1 ? 'a card' : `${drawn} cards`}`);
+  if (drawn > 0) log(g, `${name(g, seat)} draws ${drawn === 1 ? 'a card' : `${drawn} cards`} (hand: ${p.zones.hand.length}, library: ${p.zones.library.length})`);
 }
 
 export function drawQuiet(g: GameState, p: PlayerState, n: number): number {
@@ -86,7 +86,7 @@ export const libraryHandlers = {
     log(
       g,
       m.n === 'all'
-        ? `${name(g, seat)} searches their library`
+        ? `${name(g, seat)} searches their library (${size} cards)`
         : `${name(g, seat)} looks at the top ${n === 1 ? 'card' : `${n} cards`} of their library`,
     );
     return true;

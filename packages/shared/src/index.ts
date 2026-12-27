@@ -27,6 +27,7 @@ export type {
   Aim,
   AimZone,
   CursorsMsg,
+  MirrorMsg,
   ResultPlayer,
   PublicZone,
   RoomSummary,
@@ -57,3 +58,4 @@ export { colorIdentityOf } from './colorIdentity.js';
 export type { Playmat, PlaymatFit, PlaymatPreset } from './playmat.js';
 export { isPlaymatImage, parsePlaymat, PLAYMAT_LIMITS, PLAYMAT_PRESETS } from './playmat.js';
 export * from './progress/index.js';
+export * from './mirror.js';

@@ -39,7 +39,15 @@ async function demoImages(ref: CardRef): Promise<string | null> {
   return hue === undefined ? null : picture(ref.name, hue);
 }
 
-export function startDemo(root: HTMLElement, options: { lobby?: boolean; rules?: boolean } = {}): void {
+export function startDemo(root: HTMLElement, options: { lobby?: boolean; rules?: boolean; playtest?: boolean; duel?: boolean } = {}): void {
+  if (options.duel) {
+    void import('./duel.js').then(({ startDuel }) => startDuel(root, demoImages));
+    return;
+  }
+  if (options.playtest) {
+    void import('./playtest.js').then(({ startPlaytest }) => startPlaytest(root, demoImages));
+    return;
+  }
   if (options.rules) {
     void import('./rulesDemo.js').then(({ startRulesDemo }) => startRulesDemo(root, demoImages));
     return;
