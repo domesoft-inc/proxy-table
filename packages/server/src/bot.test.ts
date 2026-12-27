@@ -56,14 +56,14 @@ function table(seed = 1): { reg: RoomRegistry; clock: ManualClock; room: Room; a
 }
 
 /** Ann with a deck, a computer player with its own, and the game started. */
-function started(seed = 1, level = 'steady', open = false): ReturnType<typeof table> {
+function started(seed = 1, level = 'steady', open = true): ReturnType<typeof table> {
   const t = table(seed);
   t.ann.do(cards('S0'));
   t.ann.do(rulesDeck('S0'));
   expect(t.ann.bot({ op: 'add', level })).toBeNull();
   expect(t.ann.bot({ op: 'give', seat: 1, msg: cards('S1') })).toBeNull();
   expect(t.ann.bot({ op: 'give', seat: 1, msg: rulesDeck('S1') })).toBeNull();
-  if (open) expect(t.ann.bot({ op: 'set', seat: 1, open })).toBeNull();
+  if (!open) expect(t.ann.bot({ op: 'set', seat: 1, open })).toBeNull();
   t.ann.do({ t: 'start' });
   return t;
 }
@@ -131,16 +131,16 @@ describe('seating the computer player', () => {
     expect(ann.bot({ op: 'add', level: 'wild' })).toBe('Unknown level.');
     expect(ann.bot({ op: 'add', level: 'gentle' })).toBeNull();
     expect(room.game.roster().map((s) => s.name)).toEqual(['Ann', 'Bob', BOT_NAME]);
-    expect(bob.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'gentle', quiet: false, open: false }]);
+    expect(bob.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'gentle', quiet: false, open: true }]);
     expect(ann.bot({ op: 'set', seat: 2, level: 'steady', quiet: true })).toBeNull();
-    expect(bob.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'steady', quiet: true, open: false }]);
+    expect(bob.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'steady', quiet: true, open: true }]);
     expect(ann.bot({ op: 'set', seat: 1, level: 'gentle' })).toMatch(/no computer player in that seat/);
     expect(ann.bot({ op: 'remove', seat: 1 })).toMatch(/no computer player/);
     expect(ann.bot({ op: 'add' })).toBeNull();
     expect(COLLEAGUES).toContain(room.game.roster().at(-1)!.name);
     expect(ann.bot({ op: 'add' })).toBe('The room is full.');
     expect(ann.bot({ op: 'remove', seat: 2 })).toBeNull();
-    expect(ann.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'steady', quiet: false, open: false }]);
+    expect(ann.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'steady', quiet: false, open: true }]);
 
     const manual = reg.create('FREE', 'manual')!;
     const cat = new Person(manual, 'Cat');
@@ -171,12 +171,13 @@ describe('seating the computer player', () => {
     expect(room.game.join(BOT_NAME)).toHaveProperty('error');
   });
 
-  it('shows its hand to watchers when the host says so, and nobody else\'s to anyone', () => {
-    const { room, ann } = started();
+  it('shows its hand to watchers unless the host says not to, and nobody else\'s to anyone', () => {
+    const { room, ann } = started(1, 'steady', false);
     const watcher = spectate(room);
     room.pov.follow(watcher, 1);
     expect(watcher.of('pov').at(-1)).toMatchObject({ seat: 1, shared: false, hand: [], objects: [] });
-    const second = started(1, 'steady', true);
+    // Nothing said by the host: open.
+    const second = started();
     const w2 = spectate(second.room);
     second.room.pov.follow(w2, 1);
     expect(w2.of('pov').at(-1)).toMatchObject({ seat: 1, shared: true });

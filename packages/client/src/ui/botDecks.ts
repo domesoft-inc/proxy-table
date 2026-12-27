@@ -1,7 +1,7 @@
 // The deck J.A.R.V.I.S. sits down with when nobody chooses one for him: one of his own from the deck
 // folder if there are any (deckPrefix), a preconstructed deck now and then, and otherwise a new one that
 // he builds from this player's card library. docs/COMPUTER-PLAYER.md.
-import type { Card, DeckEntry, DeckList, Playmat, PlaymatPreset } from '@proxytable/shared';
+import { PLAYMAT_PRESETS, type Card, type DeckEntry, type DeckList, type Playmat } from '@proxytable/shared';
 import type { CardIndex } from '../data/cardIndex.js';
 import { encodePlaymat } from '../playmat/encode.js';
 import { selectDeck, summarizeDeck, type DeckSelection } from './lobbyModel.js';
@@ -86,16 +86,14 @@ export async function ownDeck({ who, index, dice, recent, passed = [] }: OwnDeck
   return { selection: selectionOf(name, [...counts].map(([card, count]) => ({ card, count })), [b.commander], index), about: `a new deck of ${whose} own, led by ${name}${b.theme ? ` (${b.theme})` : ''}`, key: name };
 }
 
-const PLAIN_MATS: readonly PlaymatPreset[] = ['nebula', 'ocean', 'slate'];
-
-/** A mat: a picture in the `playmats` folder whose name starts with this player's, when there is one, else a built-in one. */
+/** A mat: a picture in the `playmats` folder whose name starts with this player's, when there is one, else any of the built-in ones. */
 export async function ownMat(who: string, index: Pick<CardIndex, 'listPlaymats'>, dice: () => number, encode: (picture: Blob) => Promise<string> = encodePlaymat): Promise<Playmat> {
   const any = <T>(from: readonly T[]): T | undefined => from[Math.min(from.length - 1, Math.floor(dice() * from.length))];
   const mine = await (index.listPlaymats?.() ?? Promise.resolve([])).catch(() => []);
   const picture = any(mine.filter((m) => m.name.startsWith(`${who} `)));
   // A picture that cannot be read costs him his mat, not his game.
   const data = picture && (await picture.read().then(encode).catch(() => null));
-  return data ? { kind: 'image', data, fit: 'cover' } : { kind: 'preset', id: any(PLAIN_MATS)!, fit: 'cover' };
+  return data ? { kind: 'image', data, fit: 'cover' } : { kind: 'preset', id: any(PLAYMAT_PRESETS)!, fit: 'cover' };
 }
 
 const KEY = 'proxytable:bot-recent';

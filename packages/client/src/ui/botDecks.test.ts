@@ -1,6 +1,6 @@
 // The deck the computer player brings: built from the library, a precon, or one of his own files.
 import { describe, expect, it } from 'vitest';
-import type { Card } from '@proxytable/shared';
+import { PLAYMAT_PRESETS, type Card } from '@proxytable/shared';
 import { brew, PRECONS, preconCards } from '@proxytable/rules/bot/decks';
 import { deckIndex, SOLDIERS } from '../testing/tableKit.js';
 import { deckPrefix, ownDeck, ownMat, type OwnDeckDeps } from './botDecks.js';
@@ -77,6 +77,13 @@ describe('his mat', () => {
 
   it('is a built-in one when there is no picture, or a broken one', async () => {
     expect(await ownMat(WHO, {}, dice(0))).toMatchObject({ kind: 'preset' });
+    // Any of the built-in ones, by the dice.
+    const got = new Set<string>();
+    for (let i = 0; i < PLAYMAT_PRESETS.length; i++) {
+      const mat = await ownMat(WHO, {}, dice(0, (i + 0.5) / PLAYMAT_PRESETS.length));
+      if (mat.kind === 'preset') got.add(mat.id);
+    }
+    expect([...got].sort()).toEqual([...PLAYMAT_PRESETS].sort());
     expect(await ownMat(WHO, pictures('J.A.R.V.I.S. 1'), dice(0, 0), () => Promise.reject(new Error('damaged')))).toMatchObject({ kind: 'preset' });
   });
 });

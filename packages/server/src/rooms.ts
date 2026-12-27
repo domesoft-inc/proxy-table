@@ -198,6 +198,8 @@ export class Room {
       company: () => this.connected > 0,
     });
     this.attach(joined.seat, bot);
+    // Its hand is open to watchers from the start; the host can close it (the 'set' above).
+    this.pov.share(joined.seat, bot.open);
     return null;
   }
 
