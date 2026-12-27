@@ -173,7 +173,7 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.controller === 'you' && d.controller !== controller) return false;
   if (f.controller === 'opponent' && d.controller === controller) return false;
   // Only a spell or ability on the stack knows who "defending player" and "that player" are (casting.ts, effects.ts).
-  if (f.controller === 'defendingPlayer' || f.controller === 'thatPlayer') return false;
+  if (f.controller === 'defendingPlayer' || f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') return false;
   if (f.tapped !== undefined && d.tapped !== f.tapped) return false;
   if (f.other && d.id === source) return false;
   if (f.nameIsSelf && d.id !== source) return false;
@@ -233,6 +233,7 @@ function writesOf(m: Modification): number {
     case 'removeAbilities': return ABILITIES;
     case 'setPT': return (m.power !== null ? POWER : 0) | (m.toughness !== null ? TOUGHNESS : 0);
     case 'addPT':
+    case 'noIncrease':
     case 'switchPT': return POWER | TOUGHNESS;
   }
 }
@@ -320,7 +321,7 @@ function number_(q: Quantity, d: Derived): number {
   return 0;
 }
 
-function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>): void {
+function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>, held: Set<ObjId> = new Set()): void {
   const m = e.modify;
   switch (m.k) {
     case 'copy': setCopiable(d, m.values); break;
@@ -362,10 +363,14 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       if (m.power !== null) d.power = number_(m.power, d);
       if (m.toughness !== null) d.toughness = number_(m.toughness, d);
       break;
-    case 'addPT':
-      d.power = (d.power ?? 0) + number_(m.power, d);
-      d.toughness = (d.toughness ?? 0) + number_(m.toughness, d);
+    case 'addPT': {
+      // "Can't have its power or toughness increased": an effect that came later only takes away.
+      const [p, t] = [number_(m.power, d), number_(m.toughness, d)];
+      d.power = (d.power ?? 0) + (held.has(d.id) ? Math.min(0, p) : p);
+      d.toughness = (d.toughness ?? 0) + (held.has(d.id) ? Math.min(0, t) : t);
       break;
+    }
+    case 'noIncrease': held.add(d.id); break;
     case 'switchPT': {
       const p = d.power;
       d.power = d.toughness;
@@ -564,14 +569,19 @@ function runLayers(
     d.everyCreatureType = typedBy4.get(d) === true || d.abilities.some((a) => a.origin.k !== 'printed' && a.ir.kind === 'keyword' && a.ir.kw === 'changeling');
   };
 
+  const held = new Set<ObjId>();
+  const noGrowth = (plan?.lists[LAYERS.indexOf('7c')] ?? []).filter((p) => p.e.modify.k === 'noIncrease');
   for (const [index, layer] of LAYERS.entries()) {
     if (layer === '7c') {
       for (const d of bf) {
-        for (const [kind, n] of Object.entries(d.counters)) {
+        for (const [kind, all] of Object.entries(d.counters)) {
           const m = PT_COUNTER.exec(kind);
           if (m) {
-            d.power = (d.power ?? 0) + n * Number(m[1]);
-            d.toughness = (d.toughness ?? 0) + n * Number(m[2]);
+            // Under "can't have its power or toughness increased", counters put on it since then add nothing.
+            const kept = noGrowth.filter((p) => 'locked' in p.e.affected && p.e.affected.locked.includes(d.id)).map((p) => (p.e.modify.k === 'noIncrease' ? p.e.modify.counters?.[kind] ?? 0 : 0));
+            const change = (by: number): number => (by > 0 ? Math.min(all, ...kept) : all) * by;
+            d.power = (d.power ?? 0) + change(Number(m[1]));
+            d.toughness = (d.toughness ?? 0) + change(Number(m[2]));
           }
         }
       }
@@ -600,7 +610,7 @@ function runLayers(
         // (CR 613.7): which came first is not kept, so the permanent says "check this".
         const m = p.e.modify;
         if (m.k === 'removeAbilities' && d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule.startsWith('counter:') && (m.which === 'all' || (a.ir.kind === 'keyword' && m.which.includes(a.ir.kw))))) d.partial = true;
-        applyMod(p.e, d, pass.retype);
+        applyMod(p.e, d, pass.retype, held);
         // "Becomes a Frog" comes after the characteristic-defining ability and replaces the creature types (CR 613.3, 205.1a).
         if (m.k === 'setTypes' && m.subtypes) d.everyCreatureType = false;
         // Said after each effect of layer 6, not once at its end: the next effect there may ask

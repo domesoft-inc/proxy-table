@@ -639,6 +639,8 @@ export interface TurnLog {
   /** For each object that dealt damage to players this turn, those players; and the same for combat damage only (CR 510.2). */
   dealtToPlayers?: Record<ObjId, Seat[]>;
   combatDealtToPlayers?: Record<ObjId, Seat[]>;
+  /** How often each permanent (its id) and player ("p" and the seat) became a target this turn, by the seat that controls the spell or ability (CR 115.1). */
+  targeted?: Record<string, number[]>;
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */
@@ -743,6 +745,8 @@ export type Modification =
   | { k: 'removeAbilities'; which: 'all' | KeywordId[] }                             // 6
   | { k: 'setPT'; power: Quantity | null; toughness: Quantity | null }               // 7a when from a CDA, else 7b
   | { k: 'addPT'; power: Quantity; toughness: Quantity }                             // 7c
+  /** "can't have its power or toughness increased": what 7c would add from then on is left out; counters: those it had as the effect began. */
+  | { k: 'noIncrease'; counters?: Record<string, number> }                           // 7c
   | { k: 'switchPT' };                                                               // 7d
 
 /** How long a continuous or replacement effect lasts (CR 611.2). */
@@ -878,6 +882,13 @@ export interface CombatRuleEffect {
   id: string;
   rule: Exclude<import('./ir.js').CombatRuleIR, { k: 'mustBlock' }> | { k: 'mustBlock'; whom: ObjId | null };
   objs: ObjId[];
+  /** Instead of objs: whatever fits when it is asked (CR 611.2c, an effect that changes no characteristic). */
+  match?: import('./ir.js').ObjectFilter;
+  /** With duration 'whileSource': the permanent it ends with; youControl: and only while the effect's controller controls that. */
+  source?: ObjId;
+  youControl?: true;
+  /** With match: only what this player controls ("creatures that player controls"). */
+  matchSeat?: Seat;
   controller: Seat;
   duration: EffectDuration;
   createdTurn: number;
@@ -904,6 +915,10 @@ export interface PreventionShield {
   seats?: Seat[];
   /** With seats: and damage to the permanents those players control ("to you and/or permanents you control"). */
   withPermanents?: true;
+  /** Only damage from a source that fits, for the player who made the shield ("by sources you don't control"). */
+  sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
+  /** "this combat": gone when the combat phase ends. */
+  thisCombat?: true;
 }
 
 /** A delayed triggered ability (CR 603.7). */

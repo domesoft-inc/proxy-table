@@ -3,11 +3,12 @@
 import type { ObjectFilter, TriggerIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, map, not, opt, seq, word } from './kit.js';
+import { alt, lit, map, not, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { ordinal } from './condition.js';
 import { bareCardName } from './named.js';
 import { linkedSubject } from './linked.js';
+import { nthTime } from './triggerLimits.js';
 import { KNOWN_SUBTYPES } from './vocab.js';
 
 const SELF: ObjectFilter = { nameIsSelf: true };
@@ -66,6 +67,8 @@ function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
       if (tk?.k !== 'word') continue;
       const next = t[k + 1];
       if (tk.w === 'that' && next?.k === 'word' && THAT_NOUNS.includes(next.w)) break;
+      // "Return ~ to its owner's hand": the owner of the permanent just named, nobody else's.
+      if (tk.w === 'its' && t[k - 2]?.k === 'self' && next?.k === 'word' && next.w === "owner's") continue;
       if (IT_WORDS.includes(tk.w)) return null;
     }
     return r;
@@ -148,6 +151,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, alt(lit('becomes untapped'), word('untaps'))), ([f]) => ({ ev: 'untapped' as const, filter: f })),
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
   map(seq(subject, word('enters'), theBattlefield, underYourControl), ([f, , , y]) => ({ ev: 'enters' as const, filter: withController(f, y) })),
+  map(seq(subject, word('dies'), punct(','), lit("if it wasn't sacrificed")), ([f]) => ({ ev: 'dies' as const, filter: f, unsacrificed: true as const })),
   map(seq(subject, word('dies')), ([f]) => ({ ev: 'dies' as const, filter: f })),
   // "a creature dealt damage by ~ this turn dies" (CR 603.10a looks back at the turn).
   // "dealt combat damage by": only the damage of the combat damage step counts (CR 510.2).
@@ -175,7 +179,11 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('deals damage')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f })),
   map(seq(subject, lit('is dealt damage')), ([f]) => ({ ev: 'dealtDamage' as const, filter: f })),
   // "... of a spell or ability an opponent controls": whose is who controls what targets it.
-  map(seq(subject, lit('becomes the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy)), ([f, , , , by]) => ({ ev: 'becomesTarget' as const, filter: f, ...(by ? { whose: by } : {}) })),
+  map(seq(subject, lit('becomes the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([f, , , , by, nth]) =>
+    ({ ev: 'becomesTarget' as const, filter: f, ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
+  // "You become the target", "you or a creature you control becomes the target" (CR 115.1).
+  map(seq(word('you'), opt(seq(word('or'), subject)), word('become', 'becomes'), lit('the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([, or, , , , , by, nth]) =>
+    ({ ev: 'becomesTarget' as const, you: or ? 'also' as const : 'only' as const, ...(or ? { filter: or[1] } : {}), ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
   map(seq(subject, lit('becomes tapped')), ([f]) => ({ ev: 'tapped' as const, filter: f })),
 );
 

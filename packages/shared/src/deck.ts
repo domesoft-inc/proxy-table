@@ -93,6 +93,8 @@ function zoneFromName(name: string | undefined, enclosing: DeckZone): DeckZone {
     case 'side':
       return 'side';
     case 'commander':
+    case 'commanders':
+    case 'command zone':
       return 'commander';
     case 'tokens':
       return 'tokens';
@@ -102,6 +104,9 @@ function zoneFromName(name: string | undefined, enclosing: DeckZone): DeckZone {
       return enclosing;
   }
 }
+
+/** Whether a group of this name is the commander's. */
+export const isCommanderZone = (name: string | undefined): boolean => zoneFromName(name, 'main') === 'commander';
 
 const STANDARD_ZONES: ReadonlySet<string> = new Set(['main', 'side', 'tokens', 'maybeboard']);
 
@@ -121,7 +126,10 @@ function collectEntries(nodes: OrderedNode[], zone: DeckZone, entries: DeckEntry
     if (tag === 'zone') {
       const zoneName = attrOf(node, 'name');
       const own = zoneName !== undefined && zoneName.trim() !== '' && !STANDARD_ZONES.has(zoneName.trim().toLowerCase());
-      collectEntries(childrenOf(node, 'zone'), zoneFromName(zoneName, zone), entries, own ? zoneName : undefined);
+      const into = zoneFromName(zoneName, zone);
+      // A group inside the commander's stays the commander's: it goes by that name, or saving would lose what it is.
+      const kept = own && into === 'commander' && !isCommanderZone(zoneName) ? customZone : zoneName;
+      collectEntries(childrenOf(node, 'zone'), into, entries, own ? kept : undefined);
     } else if (tag === 'card') {
       const name = attrOf(node, 'name') ?? '';
       const count = countOf(attrOf(node, 'number'));

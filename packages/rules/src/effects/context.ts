@@ -160,7 +160,7 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
  * without the word and the seat it means, or null when nobody is meant right now.
  */
 export function spokenOf(run: Run, f: ObjectFilter): { filter: ObjectFilter; seat?: Seat } | null {
-  if (f.controller !== 'defendingPlayer' && f.controller !== 'thatPlayer') return { filter: f };
+  if (f.controller !== 'defendingPlayer' && f.controller !== 'thatPlayer' && f.controller !== 'controllerOfIt') return { filter: f };
   const seat = players(run, f.controller)[0];
   if (seat === undefined) return null;
   const { controller: _c, ...rest } = f;

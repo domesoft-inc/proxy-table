@@ -1,5 +1,6 @@
 // Life, damage, fights and prevention (CR 119, 120, 615, 701.14).
 import { chars } from '../characteristics.js';
+import { clone } from '../clone.js';
 import type { Hit } from '../damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from '../damage.js';
 import type { Answer } from '../prompts.js';
@@ -188,7 +189,11 @@ export function prevent(run: Run, step: StepOf<'prevent'>): Out {
   // CR 615.1: lasts for this turn; shields of earlier turns are dropped as a new one is made.
   const objs = step.what ? objectsOf(run, step.what) : null;
   if (objs !== null && objs.length === 0) return 'next';
-  state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), { turn: state.turn.number, combat: step.combat === true, objs, side: step.side ?? 'both' }];
+  state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
+    turn: state.turn.number, combat: step.combat === true, objs, side: step.side ?? 'both',
+    ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
+    ...(step.thisCombat ? { thisCombat: true as const } : {}),
+  }];
   // After "creatures other than target creature", "it" is that creature.
   const left = step.what?.t === 'each' ? step.what.filter.notRef : undefined;
   if (left) memo.them = objectsOf(run, left);

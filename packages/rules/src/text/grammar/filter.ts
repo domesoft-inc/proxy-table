@@ -103,7 +103,8 @@ const noun: P<Noun> = (t, i, c) => {
 };
 
 /** "or", commas, and "and" between plurals ("artifacts and enchantments you control" is their union). */
-const orJoin = alt(seq(punct(','), word('or')), seq(punct(','), word('and/or')), seq(punct(','), word('and')), word('or'), word('and/or'), word('and'), punct(','));
+const andOr = seq(word('and'), punct('/'), word('or'));   // the lexer gives "and/or" as three tokens
+const orJoin = alt(seq(punct(','), word('or')), seq(punct(','), andOr), andOr, seq(punct(','), word('and')), word('or'), word('and'), punct(','));
 
 /**
  * "a Wizard, Dragon or a Knight card": an article before the last of a list of three or more adds
@@ -135,6 +136,14 @@ const nounGroup: P<Noun> = map(many(noun, nounJoin, 1), (input) => {
   if (lastNoun.types.length === 1 && lastNoun.subtypes.length === 1 && ns.slice(0, -1).every((n) => n.types.length === 0 && n.subtypes.length === 1)) {
     const last = ns[ns.length - 1] as Noun;
     return { ...last, subtypes: ns.map((n) => n.subtypes[0] as string), plural: ns.some((n) => n.plural) };
+  }
+  // "Dragon creature or planeswalker": what stands before the first card type is said of each, as "legendary" is.
+  if (first.types.length === 1 && first.subtypes.length === 1 && ns.slice(1).every((n) => n.types.length === 1 && n.subtypes.length === 0 && n.token === first.token)) {
+    return { ...first, types: ns.map((n) => n.types[0] as CardType), plural: ns.some((n) => n.plural) };
+  }
+  // "Zombies and/or artifacts": a subtype or a card type, each a whole description (anyOf).
+  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && n.zone === undefined && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && ns.every((n) => n.plural)) {
+    return { types: [], subtypes: [], plural: true, anyOf: ns.map((n) => (n.types.length > 0 ? { types: n.types } : { subtypes: n.subtypes })) };
   }
   const sameShape = ns.every((n) => n.types.length === first.types.length && n.subtypes.length === first.subtypes.length
     && n.zone === first.zone && n.token === first.token);
@@ -292,7 +301,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
-    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'powerVs', 'notRef', 'anyOf', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];
   return out as ObjectFilter;

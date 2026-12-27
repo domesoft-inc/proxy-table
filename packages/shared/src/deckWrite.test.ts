@@ -12,6 +12,14 @@ describe('writeCod', () => {
     expect(writeCod(parseCod(text))).toBe(text);
   });
 
+  it('keeps a commander in a group of its own a commander, and a sideboard group a sideboard group', () => {
+    const nested = parseCod('<cockatrice_deck version="1"><zone name="main"><zone name="Command Zone"><zone name="Partners"><card number="1" name="Boss"/></zone></zone></zone></cockatrice_deck>');
+    expect(parseCod(writeCod(nested)).entries.map((e) => [e.name, e.zone])).toEqual([['Boss', 'commander']]);
+    const side: DeckList = { name: 'T', format: '', entries: [entry('Spare', { zone: 'side', customZone: 'Commanders' })] };
+    expect(parseCod(writeCod(side)).entries.map((e) => [e.name, e.zone])).toEqual([['Spare', 'side']]);
+    expect(parseCod(writeCod(side))).toEqual(canonicalDeck(side));
+  });
+
   it('reads back what it wrote: name, format, banner card, comments, tags, zones, set, number and uuid', () => {
     const deck = parseCod(fixture('editor-deck.cod'));
     expect(deck.comments).toBe('Invented deck for the writer tests.\nSecond line with a "quote" and <angle> brackets.');

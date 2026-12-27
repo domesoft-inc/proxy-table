@@ -54,7 +54,7 @@ function costsSaid(reminder: string, c: ParseCtx): CostIR[] {
 }
 
 const BLOCKERS: ObjectFilter = { types: ['creature'], blocking: true, inCombatWith: { t: 'self' } };
-const BLOCKED_BY_SOME = /^Whenever ~ becomes blocked by one or more creatures, exile those creatures with (\w+) time counters? on them\. If they (?:don['’]t|do not) have suspend, they gain suspend\.?$/i;
+const BLOCKED_BY_SOME = /^Whenever ~ becomes blocked by one or more creatures, exile (?:those creatures with (\w+) time counters? on them|each creature blocking ~ with (\w+) time counters? on it)\. (?:If they (?:don['’]t|do not) have suspend, they|Those cards) gain suspend\.?$/i;
 
 export type SuspendRead = { keyword: KeywordRead } | { triggered: Omit<AbilityOf<'triggered'>, 'conf' | 'span'> };
 
@@ -79,7 +79,7 @@ export function readSuspend(text: string, reminders: readonly string[], c: Parse
   }
   const m = BLOCKED_BY_SOME.exec(line);
   if (m) {
-    const n = whole(atLeastOne)(lex(m[1] as string), 0, c)?.v;
+    const n = whole(atLeastOne)(lex((m[1] ?? m[2]) as string), 0, c)?.v;
     if (n === undefined) return null;
     return { triggered: {
       kind: 'triggered', when: { ev: 'becomesBlocked', filter: { nameIsSelf: true } }, optional: false,

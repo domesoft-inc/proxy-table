@@ -73,7 +73,7 @@ export interface Settled { body: Body; unclear: string | null }
 
 /** Decides every "that <noun>" of an effect whose targets are numbered, and takes the nouns off. */
 export function settleThat(body: Body): Settled {
-  const b = body as Body & { effect?: EffectIR; when?: { ev: string; filter?: { nameIsSelf?: true } } };
+  const b = body as Body & { effect?: EffectIR; when?: { ev: string; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
   if (!b.effect || !JSON.stringify(b.effect).includes('"noun":')) return { body, unclear: null };
   let unclear: string | null = null;
 
@@ -152,8 +152,10 @@ export function settleThat(body: Body): Settled {
   };
 
   const start: State = { cur: null, seen: [] };
-  if (b.when && b.when.filter && b.when.filter.nameIsSelf !== true) {
-    const event: Ante = { ref: { t: 'bound', name: 'it' }, kinds: kindsOfFilter(b.when.filter as never, b.when.ev === 'cast' ? 'stack' : 'battlefield') };
+  // "Whenever ~ blocks a creature": the event's "it" is the creature on the other side (triggers.ts).
+  const about = b.when?.opposing ?? b.when?.filter;
+  if (b.when && about && about.nameIsSelf !== true) {
+    const event: Ante = { ref: { t: 'bound', name: 'it' }, kinds: kindsOfFilter(about as never, b.when.ev === 'cast' ? 'stack' : 'battlefield') };
     start.cur = event;
     start.seen.push(event);
   }

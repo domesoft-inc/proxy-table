@@ -101,6 +101,13 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
     const next = Math.max(0, cur + delta);
     applied = next - cur;
     if (next === 0) delete obj.counters[kind]; else obj.counters[kind] = next;
+    // "Can't have its power or toughness increased" counts the counters there were as it began, as long as they are there (layers.ts).
+    if (applied < 0) {
+      for (const e of state.effects) {
+        const had = e.modify.k === 'noIncrease' && 'locked' in e.affected && e.affected.locked.includes(obj.id) ? e.modify.counters : undefined;
+        if (had && (had[kind] ?? 0) > next) had[kind] = next;
+      }
+    }
   }
   if (applied !== 0) emit(state, 'public', { k: 'counters', on: clone(on), kind, delta: applied, ...(by === undefined ? {} : { by }) });
 }

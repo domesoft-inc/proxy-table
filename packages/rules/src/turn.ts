@@ -163,7 +163,7 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
       // CR 506.4, 511.3: everything is removed from combat as the combat phase ends.
       t.combat = null;
       // "this combat" rules of resolved effects end with it (CR 611.2a).
-      keepCombatRules(state, (e) => !e.combat);
+      endThisCombat(state);
       leavePhase(state, lib, 'main2');
       return;
     default: {
@@ -357,7 +357,7 @@ export function endTheTurn(state: GameState, lib: CardLibrary): void {
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && d.turn <= t.number);
   emptyPools(state, false);
   t.combat = null;
-  keepCombatRules(state, (e) => !e.combat);
+  endThisCombat(state);
   dropExtraPhases(state);
   t.extraCleanup = false;
   enterStep(state, 'cleanup');
@@ -375,7 +375,7 @@ export function endTheCombat(state: GameState, lib: CardLibrary): void {
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && phaseOf(d.untilStep) === 'combat' && d.turn <= t.number);
   emptyPools(state, false);
   t.combat = null;
-  keepCombatRules(state, (e) => !e.combat);
+  endThisCombat(state);
   leavePhase(state, lib, 'main2');
 }
 
@@ -387,6 +387,12 @@ function endNextTurnEffects(state: GameState, seat: Seat): void {
   state.ruleEffects = state.ruleEffects.filter((e) => !(e.duration === 'untilYourNextTurn' && e.controller === seat));
   if (state.playerRules) state.playerRules = state.playerRules.filter((e) => !(e.duration === 'untilYourNextTurn' && e.controller === seat));
   keepCombatRules(state, (e) => !(e.duration === 'untilYourNextTurn' && e.controller === seat));
+}
+
+/** "This combat" ends with the combat phase (CR 611.2a): the combat rules and the prevention effects said for it. */
+export function endThisCombat(state: GameState): void {
+  keepCombatRules(state, (e) => !e.combat);
+  if (state.shields?.some((s) => s.thisCombat)) state.shields = state.shields.filter((s) => !s.thisCombat);
 }
 
 /** Keeps the combat rules of resolved effects that still hold; the list goes when it is empty. */

@@ -52,6 +52,10 @@ export const comesBackLater: P<Steps> = alt<P<Steps>[]>(
     (t1 && t2 ? null : comeBack(step, t1 !== undefined || t2 !== undefined, true))),
 );
 
+/** The same with the moment first: "At the beginning of its controller's next end step, that player may return it to the battlefield under their control." */
+export const comesBackThen: P<Steps> = map(seq(whenTheirs, punct(','), alt(lit('that player'), lit('that opponent'), word('they')), word('may'), word('return'), itRef,
+  lit('to the battlefield'), opt(word('tapped')), underTheirs), ([step, , , , , , , tapped]) => comeBack(step, tapped !== undefined, true));
+
 /** Whether "it" after this instruction is one permanent that was just exiled, so "its controller" is one player. */
 export function exiledOne(last: StepIR | undefined): boolean {
   return last !== undefined && last.op === 'exile' && last.what.t === 'target' && last.what.req.max === 1 && last.what.req.what === 'object'

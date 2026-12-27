@@ -49,6 +49,11 @@ describe('parseCod', () => {
     expect(parsed(body)).toEqual([['A', 'main', 1], ['B', 'commander', 1], ['C', 'tokens', 1], ['D', 'side', 1], ['E', 'maybe', 1], ['F', 'main', 1]]);
   });
 
+  it('takes a group called "Command Zone" or "Commanders" for the commander\'s', () => {
+    const body = '<zone name="main"><zone name="Command Zone"><card number="1" name="Boss"/></zone><zone name="Commanders"><card number="1" name="Partner"/></zone></zone>';
+    expect(parsed(body)).toEqual([['Boss', 'commander', 1], ['Partner', 'commander', 1]]);
+  });
+
   it('reads a zone nested inside another zone, as in a real Commander deck file', () => {
     const body = '<zone name="main"><card number="1" name="A"/><zone name="Commander"><card number="1" name="Boss"/></zone><card number="2" name="C"/></zone>';
     expect(parsed(body)).toEqual([['A', 'main', 1], ['Boss', 'commander', 1], ['C', 'main', 2]]);

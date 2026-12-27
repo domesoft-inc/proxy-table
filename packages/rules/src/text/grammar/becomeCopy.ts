@@ -10,7 +10,7 @@
 // what "if you do" says.
 import type { Ref, StepIR } from '../../ir.js';
 import type { Modification } from '../../state.js';
-import { exception } from './copies.js';
+import { exception, sizeException } from './copies.js';
 import { alt, lit, many, map, opt, punct, seq, word, type P } from './kit.js';
 import { objectRef } from './target.js';
 
@@ -23,6 +23,7 @@ const oneException: P<Modification | 'name'> = alt<P<Modification | 'name'>[]>(
   map(alt(lit("it's legendary in addition to its other types"), lit('it is legendary in addition to its other types')),
     (): Modification => ({ k: 'addTypes', supertypes: ['legendary'], types: [], subtypes: [] })),
   exception,
+  sizeException,
 );
 const exceptions = seq(opt(punct(',')), word('except'), many(oneException, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1));
 const untilEot = alt(lit('until end of turn'), lit('this turn'));

@@ -31,6 +31,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
     out.push(f.colorCount[0] === '>=' ? 'with ' + f.colorCount[1] + ' or more colors' : "that's exactly " + f.colorCount[1] + ' colors');
   }
   if (f.inCombatWith) out.push('blocking or blocked by ' + refText(f.inCombatWith));
+  if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
   if (f.powerVs) {
     const stat = f.powerVs.stat ?? 'power';
     const of = f.powerVs.of;
@@ -39,6 +40,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   }
   if (f.notRef) out.push('other than ' + refText(f.notRef));
   if (f.enteredThisTurn) out.push('that entered this turn');
+  if (f.not?.enteredThisTurn) out.push("that didn't enter this turn");
   // (grammar/eachWhose.ts reads these two back.)
   if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');
   if (f.controllerDamagedBy) out.push('whose controller was dealt combat damage by ~ this turn');

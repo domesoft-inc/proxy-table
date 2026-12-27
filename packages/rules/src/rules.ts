@@ -12,7 +12,7 @@ import { evasionAllows } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target } from './state.js';
-import { hasType, objectsIn } from './state.js';
+import { findObject, hasType, objectsIn } from './state.js';
 import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
 
@@ -71,6 +71,8 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
     out.players.add(m.src.controller);
     if (r.planeswalkers) out.planeswalkers.add(m.src.controller);
   }
+  // The same from resolved effects, for the player who made them ("... can't attack you this turn").
+  for (const e of combatRulesFor(state, rb, 'cantAttackYou', d)) out.players.add(e.controller);
   return out;
 }
 
@@ -196,9 +198,23 @@ function keptOut(
 type WithK<T, K> = T extends { k: infer TK } ? (K extends TK ? T : never) : never;
 type CombatRuleOf<K extends CombatRuleEffect['rule']['k']> = CombatRuleEffect & { rule: WithK<CombatRuleEffect['rule'], K> };
 
+/** Whether a combat rule tied to its source still has it (CR 611.2b). */
+function hasSource(state: GameState, e: CombatRuleEffect): boolean {
+  if (e.source === undefined) return true;
+  const src = findObject(state, e.source);
+  // (Who controls it is control.ts' to watch: losing it ends the rule for good.)
+  return src !== undefined && src.zone === 'battlefield';
+}
+
+/** The same, with those that hold for whatever fits when it is asked (CR 611.2c). */
+export function combatRulesFor<K extends CombatRuleEffect['rule']['k']>(state: GameState, rb: RuleBoard, k: K, d: Derived): CombatRuleOf<K>[] {
+  return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && hasSource(state, e)
+    && (e.objs.includes(d.id) || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
+}
+
 /** The combat rules of one kind that resolved effects made about an object and that still hold. */
 export function combatRulesOn<K extends CombatRuleEffect['rule']['k']>(state: GameState, k: K, id: ObjId): CombatRuleOf<K>[] {
-  return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && e.objs.includes(id));
+  return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && hasSource(state, e) && e.objs.includes(id));
 }
 
 type StaticOf<K extends RuleModIR['k']> = { rule: WithK<RuleModIR, K>; src: Derived };
@@ -224,6 +240,10 @@ export function blockLimit(state: GameState, rb: RuleBoard, d: Derived): number 
   for (const m of staticRulesOn(state, rb, 'extraBlocks', d)) {
     if (m.rule.n === null) return null;
     n += m.rule.n;
+  }
+  for (const e of combatRulesFor(state, rb, 'extraBlocks', d)) {
+    if (e.rule.n === null) return null;
+    n += e.rule.n;
   }
   return n;
 }

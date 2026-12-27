@@ -91,8 +91,9 @@ describe('left to the players where the engine could not judge them', () => {
     expect(manual(one('Whenever one or more creatures you control die, return one of them to your hand.'))).toHaveLength(1);
   });
 
-  it('what the source was in combat with, once it has left the battlefield (CR 506.4)', () => {
-    expect(manual(one('When ~ dies, destroy all creatures blocking or blocked by it.'))).toStrictEqual(['When ~ dies, destroy all creatures blocking or blocked by it.']);
+  it('what another creature was in combat with, once it has left the battlefield (CR 506.4); of the source the turn log knows', () => {
+    expect(isAutomatic(one('When ~ dies, destroy all creatures blocking or blocked by it.'))).toBe(true);
+    expect(manual(one('Whenever another creature dies, destroy all creatures blocking or blocked by it.'))).toHaveLength(1);
   });
 
   it('what only a permanent has, asked of a card in a graveyard: the words put a counter on it, they do not look for one', () => {
@@ -111,9 +112,8 @@ describe('left to the players where the engine could not judge them', () => {
     expect(isAutomatic(one('Protection from creatures with +1/+1 counters on them'))).toBe(true);
   });
 
-  it('a list of trigger events: what the source was in combat with is not known if one of them is its leaving', () => {
-    // Read as two abilities: the attack is carried out, the death is by hand.
-    expect(compileText('Whenever ~ attacks or dies, destroy all creatures blocking or blocked by it.').map(isAutomatic)).toStrictEqual([true, false]);
+  it('a list of trigger events: what the source was in combat with is known as it left, not of an exile', () => {
+    expect(compileText('Whenever ~ attacks or dies, destroy all creatures blocking or blocked by it.').map(isAutomatic)).toStrictEqual([true, true]);
     expect(compileText('Whenever ~ dies or is put into exile, destroy all creatures blocking or blocked by it.').some(isAutomatic)).toBe(false);
   });
 

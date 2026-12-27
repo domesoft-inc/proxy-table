@@ -7,7 +7,7 @@
 import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
-import type { AbilityIR, CompiledCard, CompiledFace, Confidence, CostIR, CostPart, EffectIR, PlayerRef, Ref, Span, StepIR, TargetReq } from '../ir.js';
+import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, EffectIR, PlayerRef, Ref, Span, StepIR, TargetReq } from '../ir.js';
 import { minConfidence } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
@@ -21,7 +21,7 @@ import { normalizeLine, normalizeText, stripLabel } from './normalize.js';
 import type { Piece } from './split.js';
 import { BULLET, MODE_HEADER, continues, splitAbilities, splitKeywordList } from './split.js';
 import type { TypoRule } from './typos.js';
-import type { ParseCtx } from './grammar/kit.js';
+import type { P, ParseCtx } from './grammar/kit.js';
 import { alt, end, lit, many, map, opt, punct, seq, whole, word } from './grammar/kit.js';
 import { cost as wholeCost, costPart, buildCost } from './grammar/cost.js';
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
@@ -57,7 +57,7 @@ import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 
 /** Bumped whenever the same text may compile differently. */
-export const COMPILER_VERSION = 16;
+export const COMPILER_VERSION = 17;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -92,9 +92,13 @@ function poolNames(book: KeywordBook | undefined): readonly string[] {
   return lastNames.list;
 }
 
-/** The names of these cards (CR 201.2), for CompileOptions.names. */
+/** "token named Brass Shard": the name a card gives the token it makes (CR 111.4). */
+const TOKEN_NAMED = /\btokens? named ([A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*)/g;
+
+/** The names of these cards and of the tokens they say they make (CR 201.2, 111.4), for CompileOptions.names. */
 export function learnNames(cards: readonly Card[]): string[] {
-  return [...new Set(cards.map((c) => c.name.trim()).filter((n) => n !== '' && !n.includes('\n')))].sort();
+  const made = cards.flatMap((c) => [...c.text.matchAll(TOKEN_NAMED)].map((m) => m[1] as string));
+  return [...new Set([...cards.map((c) => c.name.trim()), ...made].filter((n) => n !== '' && !n.includes('\n')))].sort();
 }
 
 /** The subtypes on the type lines of these cards (CR 205.3), for CompileOptions.subtypes. */
@@ -391,7 +395,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'removeFromCombat': case 'suspend': case 'shuffleInto': return { ...s, what: ref(s.what) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
       case 'modal': return { ...s, modes: s.modes.map(steps) };
-      case 'delayed': return { ...s, body: later(s.body) as EffectIR };
+      case 'delayed': return { ...s, ...(s.on ? { on: ref(s.on) } : {}), body: later(s.body) as EffectIR };
       default: return s;
     }
   };
@@ -462,6 +466,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         if (!st.named && own.includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
+          // "Tap target creature an opponent controls. Creatures that player controls ...": the controller of that creature.
+          else if (st.prev && aboutTheirs(st.prev) && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;
           else if (plain && theirs && st.prev === undefined) out = { ...s, who: 'controllerOfIt' } as StepIR;
           else out = { op: 'manual', text: cap(effectText({ steps: [s] })) };
         }
@@ -474,6 +480,28 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
     return out;
   });
   return { ...body, effect: { steps: fix(body.effect.steps) } } as AbilityBody;
+}
+/** An instruction about one target permanent that an opponent controls: afterwards "it" is that permanent. */
+const aboutTheirs = (s: StepIR): boolean => 'what' in s && typeof s.what === 'object' && s.what.t === 'target' && s.what.req.what === 'object' && s.what.req.max === 1 && s.what.req.filter?.controller === 'opponent';
+
+/**
+ * "Whenever ~ becomes the target of a spell or ability, counter it": what is countered is that
+ * spell or ability (CR 701.6a), never the permanent. null when "that spell or ability" is said
+ * where no event has one.
+ */
+function settleTargeter(body: AbilityBody): AbilityBody | null {
+  if (!('effect' in body) || !JSON.stringify(body.effect).includes('"op":"counter"')) return body;
+  const known = body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].every((w) => w.ev === 'becomesTarget');
+  // (A quoted ability is settled by itself.)
+  if (!known) return JSON.stringify(body.effect, (k, v: unknown) => (k === 'abilities' ? undefined : v)).includes('"name":"targeter"') ? null : body;
+  const fix = (x: unknown): unknown => {
+    if (typeof x !== 'object' || x === null) return x;
+    if (Array.isArray(x)) return x.map(fix);
+    const rec = x as Record<string, unknown>;
+    if (rec.op === 'counter' && (rec.what as Ref).t === 'it') return { ...rec, what: { t: 'bound', name: 'targeter' } };
+    return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, k === 'abilities' ? v : fix(v)]));
+  };
+  return { ...body, effect: fix(body.effect) as EffectIR } as AbilityBody;
 }
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -597,12 +625,16 @@ export function readWholeOrByHand(a: AbilityIR): boolean {
 
 function finish(unsettled: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
-  const more = settleDesignations(settleMore(settleThatPlayer(unsettled), span.text));
+  const aimed = settleTargeter(unsettled);
+  if (aimed === null) return unread(span.text, span, 'which spell or ability is meant');
+  const more = settleDesignations(settleMore(settleThatPlayer(aimed), span.text));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const chance = more === null ? null : settleAmount(more) === null || settleCast(more) === null || settleExiled(more) === null ? null : settleChance(more);
   // "Spent to cast it" only where "it" is surely the ability's own source (grammar/spent.ts).
   // And "it becomes" right after the ability spoke of its own source is that source (grammar/become.ts).
   // An extra turn or phase in a sentence of its own after "If you do, ..." (settleTurns.ts).
+  // "If you've cast another spell this turn" counts the spell that says it; of a permanent that was not cast nobody could say.
+  if (unsettled.kind !== 'spell' && /\bcast another spell this turn\b/i.test(span.text)) return unread(span.text, span, '"another spell" is read only on an instant or sorcery');
   const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
@@ -743,13 +775,15 @@ function readActivated(text: string, toks: readonly Token[], colon: number, c: P
 }
 
 /** "... during your turn": the event counts only then; read as the condition "if it's your turn" (CR 603.4). */
-const duringTurn = alt(
+const duringTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(alt(lit('during your main phase'), lit('during your main phases'), lit('during one of your main phases')), () => ({ c: 'mainPhase' as const, whose: 'your' as const })),
   map(lit('during your turn'), () => ({ c: 'yourTurn' as const })),
   map(alt(lit("during an opponent's turn"), lit("during each opponent's turn"), lit("during your opponents' turns")), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),
 );
 const triggerHead = map(seq(alt(thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(punct(',')), opt(seq(ifCond, opt(punct(','))))), ([when, during, comma, cond]) => {
-  if (during && cond) return null;
-  return [when, comma, during ? [during, undefined] as [typeof during, undefined] : cond] as const;
+  // "... during your main phase, if you control ..., ...": both must hold.
+  const both = during && cond ? [{ c: 'all' as const, conds: [during, cond[0]] }, undefined] as [ConditionIR, undefined] : null;
+  return [when, comma, both ?? (during ? [during, undefined] as [ConditionIR, undefined] : cond)] as const;
 });
 
 /** Reads one ability's text (no reminder text) into IR bodies. Never throws. */

@@ -30,7 +30,7 @@ import { findObject, objectsIn, opponentsOf, stamp } from './state.js';
 import { staticControl } from './statics.js';
 
 /** Whether the source of a "for as long as you control ~" effect is still a permanent its controller controls (CR 611.2b). */
-function stillControlled(state: GameState, lib: CardLibrary, e: ContinuousEffect): boolean {
+function stillControlled(state: GameState, lib: CardLibrary, e: Pick<ContinuousEffect, 'source' | 'controller'>): boolean {
   const source = e.source === null ? undefined : findObject(state, e.source);
   return source !== undefined && source.zone === 'battlefield' && controllerOf(state, lib, source) === e.controller;
 }
@@ -47,6 +47,11 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
     const before = state.effects.length;
     state.effects = state.effects.filter((e) => !e.youControl || stillControlled(state, lib, e));
     again = state.effects.length < before;
+  }
+  // The same for the combat rules of resolved effects; one that ended does not come back with the source.
+  if (state.combatRules?.some((e) => e.youControl)) {
+    const left = state.combatRules.filter((e) => !e.youControl || stillControlled(state, lib, { source: e.source ?? null, controller: e.controller }));
+    if (left.length > 0) state.combatRules = left; else delete state.combatRules;
   }
   const stored = state.effects.some((e) => e.layer === '2');
   const held = state.zones.battlefield.some((id) => state.objects[id]?.heldBy !== undefined);

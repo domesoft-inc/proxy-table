@@ -1,13 +1,33 @@
 // Combat rules made by a resolving effect, and an attacker made blocked (CR 508.1c-h, 509.1b-h, 611.2).
 import { emit } from '../events.js';
+import type { Duration } from '../ir.js';
 import { newId } from '../rng.js';
 import type { CombatRuleEffect } from '../state.js';
 import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { durationOf, objectsOf } from './context.js';
+import { durationOf, objectsOf, spokenOf } from './context.js';
+
+/** The source an effect lasts with ("until ~ leaves the battlefield", "for as long as you control ~", CR 611.2b). */
+const tiedTo = (run: Run, dur: Duration): Pick<CombatRuleEffect, 'source' | 'youControl'> => (run.self === null || (dur !== 'whileSource' && dur !== 'whileYouControlSource') ? {}
+  : { source: run.self, ...(dur === 'whileYouControlSource' ? { youControl: true as const } : {}) });
 
 export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   const { state, memo } = run;
+  // "Creatures without flying can't attack you this turn" and "creatures you control can block an
+  // additional creature this turn" change no characteristic, so it is not
+  // fixed on the creatures there are now: whatever fits as attackers are declared (CR 611.2c).
+  if ((step.rule.k === 'cantAttackYou' || step.rule.k === 'extraBlocks') && step.what.t === 'each') {
+    // "That player" is known only now: the seat is kept beside the description.
+    const seen = spokenOf(run, step.what.filter);
+    if (seen === null) { run.blind = 'whose creatures are meant'; return 'next'; }
+    const all = state.combatRules ?? (state.combatRules = []);
+    all.push({
+      id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: { ...step.rule }, objs: [], ...tiedTo(run, step.dur), match: JSON.parse(JSON.stringify(seen.filter)) as NonNullable<CombatRuleEffect['match']>,
+      ...(seen.seat !== undefined ? { matchSeat: seen.seat } : {}),
+      controller: run.you, duration: durationOf(run, step.dur), createdTurn: state.turn.number, ...(step.thisCombat ? { combat: true as const } : {}),
+    });
+    return 'next';
+  }
   // CR 611.2c: the objects are fixed as the effect begins.
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   // "blocks it this combat if able": the creature meant as the effect resolves ("it" is still what
@@ -29,7 +49,7 @@ export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   const all = state.combatRules ?? (state.combatRules = []);
   const add = (r: CombatRuleEffect['rule']): void => {
     all.push({
-      id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: r, objs: [...ids], controller: run.you,
+      id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: r, objs: [...ids], ...tiedTo(run, step.dur), controller: run.you,
       duration: durationOf(run, step.dur), createdTurn: state.turn.number, ...(step.thisCombat ? { combat: true as const } : {}),
     });
   };

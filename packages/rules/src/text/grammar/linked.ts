@@ -75,8 +75,10 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
     // chosen as the effect resolves (CR 608.2d), under your control unless it says otherwise (CR 110.2a).
     map(seq(word('put', 'return'), word('a', 'an'), t.filterPhrase, opt(mvX), opt(withIt), alt(lit('onto the battlefield'), lit('to the battlefield')), t.how), ([, , f, mv, w, , h]): Steps | null => {
       if (f.plural || (f.f.linkedTo !== 'exiled' && w === undefined)) return null;
-      const { zone: _z, linkedTo: _l, ...only } = f.f;
-      const what: Ref = { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}), ...(mv !== undefined ? { mvX: mv } : {}) };
+      // (The description itself may have taken "with mana value X or less".)
+      const { zone: _z, linkedTo: _l, manaValueX: x, ...only } = f.f;
+      const mvx = mv ?? x;
+      const what: Ref = { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}), ...(mvx !== undefined ? { mvX: mvx } : {}) };
       return [{
         op: 'move', what, to: 'battlefield', ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}),
         under: h.under ?? 'you', ...(h.counters ? { counters: h.counters } : {}), ...(h.attacking ? { attacking: true as const } : {}), pick: { n: 1 },

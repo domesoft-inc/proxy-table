@@ -25,7 +25,7 @@ import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, isModalDfc, manaValueOf } from './library.js';
 import { manaSources, xManaSources } from './mana.js';
-import { activateForbidden, castForbidden, landDropsFromEffects, playLandForbidden, reductionAims, rulesInForce, targetForbidden } from './playerRules.js';
+import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects, playLandForbidden, reductionAims, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
@@ -207,6 +207,8 @@ export function playLandProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   const player = state.players[seat];
   // CR 305.2: compare the lands played this turn with the number allowed.
   if (!player || player.landsPlayed >= player.landDrops + extraLandDrops(state, lib, seat) + landDropsFromEffects(state, seat)) return 'You have already played a land this turn.';
+  // CR 614.17a: what can't enter from there can't be played from there.
+  if (enterForbidden(state, lib, obj, seat)) return info.name + " can't enter the battlefield from there now.";
   return playLandForbidden(state, lib, seat, obj.zone);
 }
 
@@ -979,7 +981,7 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   if (hasMore(f) && !matchesMore(state, f, d, source, env, (g) => matchesFilter(state, d, { ...g, zone: g.zone ?? d.zone }, you, source, env), you)) return false;
   if (f.controller === 'you' && d.controller !== you) return false;
   if (f.controller === 'opponent' && d.controller === you) return false;
-  if (f.controller === 'defendingPlayer' || f.controller === 'thatPlayer') return false;
+  if (f.controller === 'defendingPlayer' || f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') return false;
   if (f.tapped !== undefined && d.tapped !== f.tapped) return false;
   if (f.other && d.id === source) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
@@ -1014,6 +1016,8 @@ export function spokenPlayer(state: GameState, obj: GameObject, who: 'defendingP
 function targetEnv(state: GameState, lib: CardLibrary, obj: GameObject): FilterEnv {
   return {
     lib,
+    // "target Dragon card with mana value X or less": X is announced before targets are chosen (CR 601.2b-c).
+    ...(typeof obj.stack?.x === 'number' ? { x: obj.stack.x } : {}),
     look: (ref) => {
       if (ref.t === 'self') return sourceDerivedOf(state, lib, obj);
       if (ref.t === 'enchanted' || ref.t === 'equipped') {

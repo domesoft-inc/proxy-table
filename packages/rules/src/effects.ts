@@ -111,6 +111,10 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     // "One of them": the pick first, then the instruction about what was picked (effects/pick.ts).
     const split = answers === null ? splitOneOf(step) : null;
     if (split) { memo.q.splice(0, 1, ...split); continue; }
+    if (step.op === 'if' && step.cond.c === 'couldNot' && typeof memo.pre === 'number') {
+      memo.did = fingerprint(state, obj.id) !== memo.pre;
+      memo.pre = null;
+    }
     const below = state.agenda.length;
     run.blind = null;
     // "If you can't, ..." next (ConditionIR couldNot): whether this instruction changes anything is kept for it.
@@ -126,8 +130,12 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     if (out === 'asked') return;
     if (watched) {
       // An instruction that became others (a choice, a part by hand) is not judged here: the controller says.
-      memo.did = out === 'next' && run.blind === null && findObject(state, obj.id) ? fingerprint(state, obj.id) !== memo.pre : null;
-      memo.pre = null;
+      const judged = out === 'next' && run.blind === null && findObject(state, obj.id) !== undefined;
+      // Its work may still wait for an answer (the order of two effects on the counters, CR 616.1):
+      // memo.pre stays, and the "if" compares with it once that is done.
+      const waits = judged && state.pending !== null;
+      memo.did = judged && !waits ? fingerprint(state, obj.id) !== memo.pre : null;
+      if (!waits) memo.pre = null;
     }
     // The instruction speaks of someone or something the engine could not find out (not: found
     // nothing): it is never skipped in silence, the controller does it by hand.

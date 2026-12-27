@@ -17,8 +17,8 @@
 //  - "If a triggered ability of a creature you control triggers, that ability triggers an
 //    additional time" (CR 603.2d; not a replacement effect by the rules, but read here).
 //
-// Every wording is read whole or not at all. "You may ... instead" and an "instead" with a target
-// are not read: nobody but a spell or ability on the stack can target (CR 115.1).
+// Every wording is read whole or not at all. "You may ... instead" (but for untapping a permanent
+// instead of drawing) and an "instead" with a target are not read: nobody but a spell or ability on the stack can target (CR 115.1).
 import type { Duration, EventFilter, ObjectFilter, ReplacementIR, ReplacementOutcome, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
@@ -138,6 +138,10 @@ const cardDrawn: P<Rep> = map(seq(lit('if you would draw a card'), comma, opt(wo
   // Each of those cards is a draw the other such effects still apply to (CR 614.5, 616.1e): n times as many, not n - 1 more.
   (n < 2 ? null : { event: 'draw', match: { player: 'you' }, apply: { k: 'change', by: 0, times: n } }));
 
+/** "If you would draw a card, you may untap a permanent instead" (CR 121.6): the player is asked for each draw (replaceTasks.ts). */
+const untapNotDraw: P<Rep> = map(seq(lit('if you would draw a card'), comma, lit('you may untap'), word('a', 'an'), filterPhrase, word('instead')), ([, , , , f]): Rep | null =>
+  (f.plural || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null : { event: 'draw', match: { player: 'you' }, apply: { k: 'untapInstead', filter: f.f }, optional: true }));
+
 const loses = (n: number): ReplacementOutcome => ({ k: 'instead', effect: { steps: [{ op: 'loseLife', who: 'thatPlayer', n }] } });
 const wouldScry: P<Rep> = alt<P<Rep>[]>(
   map(seq(word('if', 'whenever'), lit("enchanted creature's controller would scry"), comma,
@@ -151,7 +155,7 @@ const triggersAgain: P<Rep> = map(seq(lit('if a triggered ability of'), selfOr(a
   ({ event: 'triggerFires', match: { source }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, tokensCreated, countersPut, wouldDeal, lifeGained, cardDrawn, wouldScry, triggersAgain), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, tokensCreated, countersPut, wouldDeal, lifeGained, cardDrawn, untapNotDraw, wouldScry, triggersAgain), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

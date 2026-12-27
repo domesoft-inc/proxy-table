@@ -8,6 +8,7 @@
 // The element and attribute names, their order and the layout (four-space indent, as Qt's XML writer
 // formats it) follow those files. Pure string logic, browser-safe.
 import type { DeckEntry, DeckList, DeckZone } from './deck.js';
+import { isCommanderZone } from './deck.js';
 
 /** Cockatrice's top-level zones in the order they are written, with the name each carries in the file. */
 const BOARDS: readonly [DeckZone, string][] = [
@@ -24,7 +25,9 @@ export const COMMANDER_ZONE_NAME = 'Commander';
 const boardOf = (entry: DeckEntry): DeckZone => (entry.zone === 'commander' ? 'main' : entry.zone);
 
 /** The deck's own zone an entry is nested in, if any. */
-const nestedIn = (entry: DeckEntry): string | undefined => (entry.zone === 'commander' ? (entry.customZone ?? COMMANDER_ZONE_NAME) : entry.customZone);
+const nestedIn = (entry: DeckEntry): string | undefined => (entry.zone === 'commander' ? (isCommanderZone(entry.customZone) ? entry.customZone : COMMANDER_ZONE_NAME)
+  // Another board's group with the commander zone's name would be read back as the commander's.
+  : isCommanderZone(entry.customZone) ? entry.customZone + ' group' : entry.customZone);
 
 /** Characters XML 1.0 cannot carry at all. */
 const dropUnwritable = (text: string): string => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');

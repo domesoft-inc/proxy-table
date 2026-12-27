@@ -9,7 +9,7 @@
 // what the log knows by its old id is no longer about it.
 import type { GameEvent } from './events.js';
 import type { AbilityIR, ObjectFilter, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
-import type { Derived, GameState, ObjId, Seat, StackData } from './state.js';
+import type { Derived, GameState, ObjId, Seat, StackData, Target } from './state.js';
 import { findObject, readTurnLog, turnLog } from './state.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -43,6 +43,15 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       if (b.cause === 'fix' || b.delta >= 0 || !inRange(b.seat)) return;
       const list = (turnLog(state).lifeLossTimes ??= zeros());
       list[b.seat] = (list[b.seat] ?? 0) + 1;
+      return;
+    }
+    case 'target': {
+      if (!inRange(b.controller)) return;
+      const all = (turnLog(state).targeted ??= {});
+      for (const key of targetKeys(b.targets)) {
+        const mine = (all[key] ??= zeros());
+        mine[b.controller] = (mine[b.controller] ?? 0) + 1;
+      }
       return;
     }
     case 'zone': {
@@ -104,6 +113,21 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     }
     default:
   }
+}
+
+/** What a target event is about, each once however often the spell or ability names it: the log's keys. */
+const targetKeys = (targets: readonly Target[]): string[] => [...new Set(targets.map(targetKey))];
+export const targetKey = (t: Target): string => ('player' in t ? 'p' + t.player : t.obj);
+
+/**
+ * How often each player's spells and abilities had targeted this permanent or player this turn,
+ * this event included. later: as in nthRange, the events after this one that were counted already.
+ */
+export function timesTargeted(state: GameState, t: Target, later: readonly GameEvent[] = []): number[] {
+  const key = targetKey(t);
+  const now = [...(readTurnLog(state)?.targeted?.[key] ?? [])];
+  for (const x of later) if (x.e.k === 'target' && targetKeys(x.e.targets).includes(key)) now[x.e.controller] = (now[x.e.controller] ?? 0) - 1;
+  return now;
 }
 
 /**

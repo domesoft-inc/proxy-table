@@ -18,7 +18,7 @@
 import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js';
 import type { CardType, Modification } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, many, map, not, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount } from './quantity.js';
 import { objectRef, target } from './target.js';
@@ -164,15 +164,31 @@ export const exception: P<Modification> = alt<P<Modification>[]>(
     lit("it isn't legendary"), lit('it is not legendary'), lit("it's not legendary"), lit("the token isn't legendary"), lit('the token is not legendary'),
     lit("they aren't legendary"), lit('they are not legendary'), lit("they're not legendary"), lit("the tokens aren't legendary"), lit('the tokens are not legendary'),
   ), (): Modification => ({ k: 'removeTypes', supertypes: ['legendary'], types: [], subtypes: [] })),
-  map(seq(is, opt(word('a', 'an')), ptNumbers), ([, , [p, tg]]): Modification => ({ k: 'setPT', power: p, toughness: tg })),
   map(seq(is, opt(word('a', 'an')), moreTypes, alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types'))), ([, , ts]): Modification =>
     ({ k: 'addTypes', supertypes: [], types: ts.types, subtypes: ts.subtypes })),
   map(seq(opt(word('it', 'they')), word('has', 'have', 'gains', 'gain'), lazy(() => granted)), ([, , abilities]): Modification => ({ k: 'addAbilities', abilities: abilities as AbilityIR[] })),
 );
 
+/** "it's a 1/1" and nothing more: for the permanent that becomes a copy (becomeCopy.ts). */
+export const sizeException: P<Modification> = map(seq(is, opt(word('a', 'an')), ptNumbers), ([, , [p, tg]]): Modification => ({ k: 'setPT', power: p, toughness: tg }));
+
+/**
+ * "it's a 3/3", or "it's a 3/3 Dragon with flying and devoid": the subtypes said take the place of
+ * the creature types it copies, its card types stay (CR 205.1a, 707.9b).
+ */
+const numbered: P<Modification[]> = map(
+  seq(is, opt(word('a', 'an')), ptNumbers, opt(seq(moreTypes, not(lit('in addition')))), opt(seq(word('with'), lazy(() => granted)))),
+  ([, , [p, tg], ts, w]): Modification[] | null => (ts && ts[0].types.some((x) => x !== 'creature') ? null : [
+    { k: 'setPT', power: p, toughness: tg },
+    ...(ts && ts[0].subtypes.length > 0 ? [{ k: 'setTypes' as const, supertypes: null, types: null, subtypes: ts[0].subtypes, creatureTypes: true as const }] : []),
+    ...(w ? [{ k: 'addAbilities' as const, abilities: w[1] as AbilityIR[] }] : []),
+  ]),
+);
+const exceptions: P<Modification[]> = map(many(alt<P<Modification[]>[]>(numbered, map(exception, (m) => [m])), alt(seq(punct(','), word('and')), word('and'), punct(',')), 1), (l) => l.flat());
+
 /** "create a token that's a copy of target creature, except it isn't legendary and it's a 1/1". */
 const tokenCopy: P<Steps> = map(
-  seq(word('create', 'creates'), copyHead, objectRef, opt(seq(opt(punct(',')), word('except'), many(exception, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1)))),
+  seq(word('create', 'creates'), copyHead, objectRef, opt(seq(opt(punct(',')), word('except'), exceptions))),
   ([, n, of, except]): Steps => [{
     op: 'token', n,
     spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: of, ...(except ? { except: { mods: except[2] } } : {}) },
@@ -191,7 +207,7 @@ const tokenCopy: P<Steps> = map(
  * the spell.) The filter is read whole or the line is not read.
  */
 export const spellsHaveCascade: P<{ kind: 'triggered'; when: TriggerIR; optional: false; effect: { steps: StepIR[] } }> = map(
-  seq(filterPhrase, lit('you cast'), word('have', 'has', 'gain', 'gains'), word('cascade')),
+  seq(filterPhrase, lit('you cast'), word('have', 'has', 'gain', 'gains'), word('cascade'), opt(lit('while ~ is on the battlefield'))),
   ([f]) => {
     if (f.f.zone !== 'stack' || !f.plural) return null;
     const filter: ObjectFilter = { ...f.f };

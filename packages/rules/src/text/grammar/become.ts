@@ -159,6 +159,8 @@ const hasBase: P<BecomeMod[]> = alt(
   map(seq(word('has', 'have'), lit('base power'), number), ([, , n]) => setPT(n, null)),
   map(seq(word('has', 'have'), lit('base toughness'), number), ([, , n]) => setPT(null, n)),
 );
+/** "can't have its power or toughness increased": nothing adds to them in layer 7c from then on. */
+const noGrowth: P<BecomeMod[]> = map(lit("can't have (its|their) power or toughness increased"), () => [{ layer: '7c' as const, modify: { k: 'noIncrease' as const } }]);
 /** "and gains flying", said with something else of the same objects (alone it is effect.ts's own grant). */
 const gainsKeywords: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'has', 'have'), keywordList), ([, ks]) => [gains(ks)]);
 const setColor = (verb: P<string>): P<BecomeMod[]> =>
@@ -167,7 +169,7 @@ const toSpec = (verb: P<string>, still: boolean): P<BecomeMod[]> => map(seq(verb
 
 /** One thing said of the objects, after their name: "loses all abilities", "becomes a 3/3 Elk creature", "has base power and toughness 1/1". */
 const part = (still: boolean): P<BecomeMod[]> => longest(
-  losesAll, losesKeywords, hasBase, toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
+  losesAll, losesKeywords, noGrowth, hasBase, toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
 );
 /** A sentence that only gives keywords is a grant (StepIR grant), not a become. */
 const notOnlyGains = (mods: BecomeMod[]): BecomeMod[] | null => (mods.every((m) => m.modify.k === 'addAbilities') ? null : mods);
@@ -249,6 +251,12 @@ const butItIs: P<Steps> = map(seq(opt(word('but')), itRef, word('is', 'are'), sp
   return mods === null ? null : [become(what, mods, undefined)];
 });
 
+/** "It's a black Zombie in addition to its other colors and types.": the same in a sentence of its own. */
+const itsA: P<Steps> = map(seq(word("it's"), spec), ([, s]) => {
+  const mods = s.keeps === null ? null : specMods(s, false);
+  return mods === null ? null : [become({ t: 'it' }, mods, undefined)];
+});
+
 /** "and it's goaded" (CR 701.15), after what was said of the same permanent. */
 const itsGoaded: P<Steps> = map(seq(alt(lit("it's"), lit('it is')), word('goaded')), (): Steps => [{ op: 'goad', what: { t: 'it' } }]);
 
@@ -288,7 +296,7 @@ export function settleBecome<T extends { kind: string }>(body: T | null): T | nu
   return steps === null ? body : ({ ...body, effect: { ...b.effect, steps } } as T);
 }
 
-export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsGoaded];
+export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, itsGoaded];
 
 /** "~ becomes a 2/2 red and white Clown creature until end of turn. It's still a land.": two sentences, one instruction. */
 export const becomeAcross: P<Steps> = map(seq(said(true), punct('.'), stillA), ([steps]) => steps);

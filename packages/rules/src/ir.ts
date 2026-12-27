@@ -220,6 +220,8 @@ export type StepIR =
    * or 'targetOpponent' for the reader).
    */
   | { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil'; who: PlayerRef; whoRef?: Ref; n: Quantity;
+      /** For discard: "unless they control a Plains": a player who controls such a permanent discards nothing (CR 608.2c). */
+      unlessControls?: ObjectFilter;
       /** On discard only, "discard a black card": only cards that fit may be discarded (CR 701.9). */
       filter?: ObjectFilter;
       /** On discard only, "discards a card at random" (CR 701.9b): the game's generator picks, nobody chooses. */
@@ -373,7 +375,11 @@ export type StepIR =
       /** Damage that would be dealt to these players ("to you"); what may name player targets too ("any target"). */
       player?: PlayerRef;
       /** With player: "to you and/or permanents you control", one shield for the player and everything they control. */
-      andPermanents?: true }
+      andPermanents?: true;
+      /** "by sources you don't control", "by creatures with power 3 or less": only damage from such a source, judged as it is dealt (CR 609.7b). */
+      sources?: ObjectFilter;
+      /** "this combat": it ends with the combat phase, not with the turn (CR 611.2a). */
+      thisCombat?: true }
   /**
    * "Flip a coin. If you win the flip, ... If you lose the flip, ...": the controller flips (CR 705).
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding
@@ -517,7 +523,9 @@ export type StepIR =
        * The trigger watches only the permanents the damage instruction before it dealt damage to ("if that creature dies this way", CR 603.7c),
        * or ('shield') only the prevention shield the instruction before it made ("when damage is prevented this way", CR 615.13).
        */
-      watch?: 'damaged' | 'shield';
+      watch?: 'damaged' | 'shield' | 'object';
+      /** With watch 'object': "when that creature dies this turn", "when it becomes tapped this turn": only that permanent is watched (CR 603.7c). */
+      on?: Ref;
       /** How long it waits: this turn, or ('check') only until state-based actions are next checked, which is when damage destroys (CR 704.5g, 120.6). Absent: until it triggers once. */
       dur?: 'untilEOT' | 'check' }                                    // CR 603.7
   | { op: 'attach'; what: Ref; to: Ref }                                                  // CR 701.3
@@ -655,7 +663,9 @@ export interface ObjectFilter {
    * creature defending player controls", "... that player controls"). They can only be told on
    * the stack; anywhere else such a filter matches nothing.
    */
-  controller?: 'you' | 'opponent' | 'any' | 'defendingPlayer' | 'thatPlayer';
+  controller?: 'you' | 'opponent' | 'any' | 'defendingPlayer' | 'thatPlayer'
+    /** "that player" after an instruction about a permanent an opponent controls: its controller (compile.ts settleThatPlayer). */
+    | 'controllerOfIt';
   tapped?: boolean;
   /** "another": not the source itself. */
   other?: true;
@@ -695,6 +705,8 @@ export interface ObjectFilter {
    * (power when absent) against a stat of what of names (the same stat when ofStat is absent), CR 208.
    */
   powerVs?: { cmp: Comparison; of: Ref; stat?: 'power' | 'toughness'; ofStat?: 'power' | 'toughness' };
+  /** "a creature that dealt damage to it this turn": by the turn's log, to the permanent the reference names, as it last was (CR 120.3, 608.2h). */
+  dealtDamageTo?: Ref;
   /** "each other creature", "creatures other than target creature": not the object the reference names. */
   notRef?: Ref;
   /** "with a +1/+1 counter on it or haste": besides every other field, at least one of these must hold. */
@@ -797,6 +809,8 @@ export type ConditionIR =
   | { c: 'controls'; filter: ObjectFilter; n?: [Comparison, number] }     // "if you control ..." (at least one when n is absent)
   | { c: 'compare'; a: Quantity; cmp: Comparison; b: Quantity }
   | { c: 'yourTurn' }
+  /** "during your main phase": either main phase of your turn (CR 505.1). */
+  | { c: 'mainPhase'; whose?: 'your' }
   | { c: 'not'; cond: ConditionIR }
   | { c: 'all' | 'any'; conds: ConditionIR[] }
   /** What a reference names fits a description: "if it's an Equipment", "if that creature has flying", "as long as ~ is tapped". */
@@ -911,13 +925,18 @@ export interface TriggerIR {
    * Only the nth such event of the turn for that player (CR 603.2h): for a cast, their nth spell
    * ("your second spell each turn"); for draws, their nth card ("you draw your first card each
    * turn"); for losesLife, the nth time they lost life ("loses life for the first time each turn");
-   * for gainsLife, 1 only: the first time they gained life.
+   * for gainsLife, 1 only: the first time they gained life; for becomesTarget, the nth time this
+   * turn that a spell or ability of such a player (whose) targets that same permanent or player.
    */
   nth?: number;
+  /** For becomesTarget: "you or a creature you control becomes the target" (also), "you become the target" (only), CR 115.1. */
+  you?: 'also' | 'only';
   /** For dies: only a creature dealt damage this turn by the source, or by what the source is attached to. */
   damagedBy?: 'self' | 'attached';
   /** With damagedBy: only combat damage counts ("a creature dealt combat damage by ~ this turn dies", CR 510.2). */
   damagedInCombat?: true;
+  /** For dies: only when it was not sacrificed ("When ~ dies, if it wasn't sacrificed, ...", CR 603.4, 701.21a). */
+  unsacrificed?: true;
   /** The event is about the permanent the source is attached to ("equipped creature", "enchanted creature"). */
   subject?: 'attached';
   /**
@@ -1041,14 +1060,21 @@ export type RuleModIR =
       what: 'gainLife' | 'drawCards' | 'search' | 'getCounters' | 'cast' | 'activate' | 'playLand' | 'loseGame' | 'winGame' | 'beTargeted' | 'gainControl'
         /** "You can't become the monarch" (CR 726.1, 101.2). */
         | 'becomeMonarch';
-      filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[]; by?: 'opponents' | 'anyone'; owned?: true }
+      filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[]; by?: 'opponents' | 'anyone'; owned?: true;
+      /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
+      during?: 'ownMain';
+      /** For activate: "... unless they're mana abilities" (CR 605.1). */
+      exceptMana?: true }
   /**
    * Something that can't happen to objects (CR 101.2, 614.17): they can't be sacrificed, can't get
    * counters (of counterKind, any kind when absent), can't be the target of spells (by.spells) or
    * of anything (by absent) opponents control, can't be countered (affected are then spells).
+   * enter: can't be put onto the battlefield from the zones of from (CR 614.17a: they stay where
+   * they are). becomeUnattached: an Equipment stays on what it is attached to while that is on the
+   * battlefield (CR 101.2 before 701.3 and 704.5n).
    */
-  | { k: 'objectCant'; affected: { filter: ObjectFilter } | Ref; what: 'beSacrificed' | 'getCounters' | 'beTargeted' | 'beCountered';
-      counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone' } }
+  | { k: 'objectCant'; affected: { filter: ObjectFilter } | Ref; what: 'beSacrificed' | 'getCounters' | 'beTargeted' | 'beCountered' | 'enter' | 'becomeUnattached';
+      from?: ZoneName[]; counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone' } }
   /**
    * "Your life total can't change" (CR 119.7, 119.8). only: just gains or just losses.
    * exceptCombatDamage: combat damage still takes life ("can't be reduced by sources other than combat damage").
@@ -1089,20 +1115,25 @@ export type RuleModIR =
 export type SkipWhat = 'turn' | 'untap' | 'upkeep' | 'draw' | 'combat';
 
 /** The rule changes that are about players; a resolving effect can make one for a while (StepIR playerRule). */
-export type PlayerRuleIR = Extract<RuleModIR, { k: 'playerCant' | 'lifeCantChange' | 'extraLandDrops' | 'costChange' }>;
+export type PlayerRuleIR = Extract<RuleModIR, { k: 'playerCant' | 'objectCant' | 'lifeCantChange' | 'extraLandDrops' | 'costChange' }>;
 /**
  * The combat rules a resolving effect can make for a while (StepIR combatRule), said of the
  * objects the instruction names:
  *  - cantBeBlockedBy: as the static rule of the same name (CR 509.1b);
  *  - mustBlock: it blocks if able (CR 509.1c); whom: that creature in particular ("blocks ~ this combat if able");
  *  - lure: every creature able to block it does so (CR 509.1c);
+ *  - extraBlocks: it can block that many more creatures, null any number (CR 509.1a);
+ *  - cantAttackYou: it can't attack the player who made the effect; said of a described group it holds
+ *    for whatever fits as attackers are declared (CR 508.1c, 611.2c: no characteristic is changed);
  *  - attackCost, blockCost: it can't attack, or block, unless its controller pays cost for it (CR 508.1g, 509.1d).
  */
 export type CombatRuleIR =
   | { k: 'cantBeBlockedBy'; by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison }
   | { k: 'mustBlock'; whom?: Ref }
   | { k: 'lure' }
-  | { k: 'attackCost' | 'blockCost'; cost: CostIR; /** "can't attack or block unless ...": the same cost to block as well. */ alsoBlock?: true };
+  | { k: 'attackCost' | 'blockCost'; cost: CostIR; /** "can't attack or block unless ...": the same cost to block as well. */ alsoBlock?: true }
+  | { k: 'extraBlocks'; n: number | null }
+  | { k: 'cantAttackYou' };
 
 /**
  * "One mana of any color that a land an opponent controls could produce", "of any type that a land
@@ -1174,6 +1205,8 @@ export type ReplacementOutcome =
   | { k: 'chooseAsEnters'; of: 'color' | 'creatureType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[] }
   /** "If it would die, instead return it to the battlefield tapped": it comes back as a new object and never was in a graveyard (CR 614.6, 400.7). */
   | { k: 'returnInstead'; tapped?: true; counters?: { kind: string; n: number } }
+  /** "If you would draw a card, you may untap a permanent instead" (CR 121.6, 614.1a): asked for each draw while a tapped permanent fits filter. */
+  | { k: 'untapInstead'; filter: ObjectFilter }
   /** Tokens: "those tokens plus an additional 1/1 Soldier token" (CR 111.1, 614.1a). */
   | { k: 'also'; token: TokenSpec; n: Quantity }
   /** "would scry, that player instead loses 2 life": these instructions take the event's place; "that player" is the player of the event. */

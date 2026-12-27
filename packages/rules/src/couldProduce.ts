@@ -37,7 +37,7 @@ function amountNow(state: GameState, lib: CardLibrary, d: Derived, board: readon
   if ('countersOn' in q) return q.countersOn.t === 'self' ? countersOf(d.counters, q.kind) : null;
   if ('count' in q) {
     const f = q.count;
-    if ((f.zone ?? 'battlefield') !== 'battlefield' || f.controller === 'defendingPlayer' || f.controller === 'thatPlayer') return null;
+    if ((f.zone ?? 'battlefield') !== 'battlefield' || f.controller === 'defendingPlayer' || f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') return null;
     // A filter that speaks of the land itself ("with power less than ~'s power") is judged with the
     // land in view; one that speaks of anything else has nothing to stand on here.
     if (/"t":"(?!self")/.test(JSON.stringify(f))) return null;
