@@ -199,6 +199,23 @@ describe('a colored-only reduction and hybrid symbols (CR 118.7c, 601.2b)', () =
     }
   });
 
+  it('as many symbols come off as can, however many ways there are to take them: eight of eight, in either printed order (CR 118.7c)', () => {
+    const wide = read('Wide Prism', 'Enchantment', '{G}', 'Spells you cast cost {W}{W}{W}{W}{U}{U}{U}{U} less to cast. This effect reduces only the amount of colored mana you pay.');
+    for (const cost of ['{W/U}{W/U}{W/U}{W/U}{W/B}{W/B}{W/B}{W/B}', '{W/B}{W/B}{W/B}{W/B}{W/U}{W/U}{W/U}{W/U}', '{W/U}{W/B}{W/U}{W/B}{W/U}{W/B}{W/U}{W/B}']) {
+      const t = playTable({ pools: ['', ''], hands: [[written('Wide Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[wide], []], libraries: [deck(), deck()] });
+      expect(offered(t, 0, 'Wide Cat'), cost).toBe(true);
+      expect(whyNot(t.sc.state, t.sc.lib, 0, t.sc.id('Wide Cat')), cost).toStrictEqual([]);
+      t.cast(0, 'Wide Cat');
+      expect(t.sc.find('Wide Cat').zone, cost).toBe('battlefield');
+    }
+    // One symbol more than the reduction takes is still to be paid.
+    const nine = '{W/U}{W/U}{W/U}{W/U}{W/B}{W/B}{W/B}{W/B}{W/B}';
+    const t = playTable({ pools: ['', ''], hands: [[written('Wide Cat', 'Creature — Cat', nine, '', { pt: '1/1' })], []], battlefield: [[wide], []], libraries: [deck(), deck()] });
+    expect(offered(t, 0, 'Wide Cat')).toBe(false);
+    t.sc.state.players[0]!.pool.push({ type: 'B', snow: false, source: null, restriction: null });
+    expect(offered(t, 0, 'Wide Cat')).toBe(true);
+  });
+
   it('a color that fits no symbol takes nothing off: {W}{U} less leaves {B/R} of {W/B}{B/R}', () => {
     const t = playTable({ pools: ['', ''], hands: [[written('Odd Cat', 'Creature — Cat', '{W/B}{B/R}', '', { pt: '1/1' })], []], battlefield: [[prism], []], libraries: [deck(), deck()] });
     expect(offered(t, 0, 'Odd Cat')).toBe(false);
