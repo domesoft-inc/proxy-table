@@ -66,6 +66,24 @@ describe('combat rules of resolved effects (CR 611.2)', () => {
   });
 });
 
+describe('"for as long as you control ~" on a combat rule (CR 611.2b)', () => {
+  it('ends when another player takes the source, and does not come back with it', () => {
+    const idol = card('Test Idol', 'Artifact', '{1}', "{T}: Creatures your opponents control can't attack you for as long as you control Test Idol.");
+    const take = card('Test Take', 'Instant', '{U}', 'Gain control of target artifact.');
+    const t = playTable({ battlefield: [[idol], [bear]], hands: [[again(take, 'Take Back')], [take]] });
+    const kept = (): number => protectedDefenders(t.sc.state, board(t), of(t, 'Test Bear')).players.size;
+    t.activate(0, 'Test Idol', 0);
+    t.settle();
+    const seen = [kept()];
+    t.d.act(0, { t: 'pass' });
+    t.cast(1, 'Test Take', aimAt(['Test Idol']));
+    seen.push(kept());
+    t.cast(0, 'Take Back', aimAt(['Test Idol']));
+    seen.push(kept());
+    expect(seen).toStrictEqual([1, 0, 0]);
+  });
+});
+
 describe('"can\'t have its power or toughness increased" and counters (CR 101.2, 613.4c)', () => {
   const curb = card('Test Curb', 'Sorcery', '{B}', "Target creature can't have its power or toughness increased.");
   const put = (kind: string): CardSpec => card('Test Mark', 'Sorcery', '{B}', 'Put a ' + kind + ' counter on target creature.');

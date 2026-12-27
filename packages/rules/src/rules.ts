@@ -202,7 +202,8 @@ type CombatRuleOf<K extends CombatRuleEffect['rule']['k']> = CombatRuleEffect & 
 function hasSource(state: GameState, e: CombatRuleEffect): boolean {
   if (e.source === undefined) return true;
   const src = findObject(state, e.source);
-  return src !== undefined && src.zone === 'battlefield' && (!e.youControl || src.controller === e.controller);
+  // (Who controls it is control.ts' to watch: losing it ends the rule for good.)
+  return src !== undefined && src.zone === 'battlefield';
 }
 
 /** The same, with those that hold for whatever fits when it is asked (CR 611.2c). */
