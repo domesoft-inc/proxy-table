@@ -8,7 +8,7 @@ import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameState, Seat } from './state.js';
 import { advance } from './testing/advance.js';
-import { aimAt, playTable, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, written, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -164,6 +164,32 @@ describe('"Spells your opponents cast that target this creature cost an addition
     expect(t.life(1)).toBe(40);
     expect(t.sc.find('Test Terror').damage).toBe(0);
     expect(t.sc.find('Their Bolt').zone).toBe('hand');
+  });
+});
+
+describe('a target that costs more with another target that costs less (CR 601.2c, 601.2f)', () => {
+  const rival = read('Marked Rival', 'Artifact', '{2}', 'As Marked Rival enters the battlefield, choose a player.\nSpells you cast that target the chosen player cost {1} less to cast.');
+  const thorn = read('Test Thorn', 'Creature — Plant', '{1}{G}', 'Spells your opponents cast that target this creature cost {1} more to cast.', '2/2');
+  const jab = read('Twin Jab', 'Instant', '{R}', 'Twin Jab deals 1 damage to target creature and 1 damage to target player.');
+  const red = { type: 'R' as const, snow: false, source: null, restriction: null };
+
+  it('the creature is offered when the spell can also target the player who makes it cost that much less: {R} pays for both', () => {
+    const t = playTable({ hands: [[rival, jab], []], battlefield: [[], [thorn]], libraries: [deck(), deck()] });
+    t.cast(0, 'Marked Rival', (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat: 1 } : undefined));
+    t.sc.state.players[0]!.pool = [{ ...red }];
+    expect(offered(t, 0, 'Twin Jab')).toBe(true);
+    expect(whyNot(t.sc.state, t.sc.lib, 0, t.sc.id('Twin Jab'))).toStrictEqual([]);
+    let said: string[] = [];
+    t.cast(0, 'Twin Jab', both(aimAt(['Test Thorn'], [1]), (p) => { if (p.body.k === 'pay') said = p.body.changes ?? []; return undefined; }));
+    expect(said).toHaveLength(2);
+    expect([t.sc.find('Test Thorn').damage, t.life(1), t.sc.state.players[0]!.pool.length]).toStrictEqual([1, 39, 0]);
+  });
+
+  it('with no such reduction the creature costs {1} more than the caster has, and the spell that could only target it is not offered', () => {
+    const t = playTable({ pools: ['R', ''], hands: [[jab], []], battlefield: [[], [thorn]], libraries: [deck(), deck()] });
+    expect(offered(t, 0, 'Twin Jab')).toBe(false);
+    t.sc.state.players[0]!.pool.push({ ...red });
+    expect(offered(t, 0, 'Twin Jab')).toBe(true);
   });
 });
 
