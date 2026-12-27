@@ -201,7 +201,7 @@ type CombatRuleOf<K extends CombatRuleEffect['rule']['k']> = CombatRuleEffect & 
 /** The same, with those that hold for whatever fits when it is asked (CR 611.2c). */
 export function combatRulesFor<K extends CombatRuleEffect['rule']['k']>(state: GameState, rb: RuleBoard, k: K, d: Derived): CombatRuleOf<K>[] {
   return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k
-    && (e.objs.includes(d.id) || (e.match !== undefined && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
+    && (e.objs.includes(d.id) || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
 }
 
 /** The combat rules of one kind that resolved effects made about an object and that still hold. */

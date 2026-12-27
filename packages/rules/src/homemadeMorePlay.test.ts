@@ -2,8 +2,8 @@
 // invented cards written as text, compiled, and carried out by engine.apply.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { ruleBoard, blockLimit } from './rules.js';
-import { fight, playTable, readings, written, type PlayTable } from './testing/play.js';
+import { ruleBoard, blockLimit, protectedDefenders } from './rules.js';
+import { aimAt, fight, playTable, readings, written, type PlayTable } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 
 const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
@@ -40,5 +40,13 @@ describe('combat rules of resolved effects (CR 611.2)', () => {
     t.cast(0, 'Test Rampart');
     t.cast(0, 'Test Bear');
     expect(['First Bear', 'Test Bear', 'Their Bear'].map((n) => blockLimit(t.sc.state, board(t), of(t, n)))).toStrictEqual([2, 2, 1]);
+  });
+
+  it('"creatures that player controls can\'t attack you" speaks of the player targeted', () => {
+    const truce = card('Test Truce', 'Sorcery', '{W}', "Target player draws a card. Creatures that player controls can't attack you this turn.");
+    const t = playTable({ players: 3, battlefield: [[], [bear], [again(bear, 'Other Bear')]], hands: [[truce]], libraries: [filler, filler, filler] });
+    t.cast(0, 'Test Truce', aimAt([1]));
+    const kept = (n: string): number[] => [...protectedDefenders(t.sc.state, board(t), of(t, n)).players];
+    expect([kept('Test Bear'), kept('Other Bear')]).toStrictEqual([[0], []]);
   });
 });

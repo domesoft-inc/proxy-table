@@ -4,7 +4,7 @@ import { newId } from '../rng.js';
 import type { CombatRuleEffect } from '../state.js';
 import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { durationOf, objectsOf } from './context.js';
+import { durationOf, objectsOf, spokenOf } from './context.js';
 
 export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   const { state, memo } = run;
@@ -12,9 +12,13 @@ export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   // additional creature this turn" change no characteristic, so it is not
   // fixed on the creatures there are now: whatever fits as attackers are declared (CR 611.2c).
   if ((step.rule.k === 'cantAttackYou' || step.rule.k === 'extraBlocks') && step.what.t === 'each') {
+    // "That player" is known only now: the seat is kept beside the description.
+    const seen = spokenOf(run, step.what.filter);
+    if (seen === null) { run.blind = 'whose creatures are meant'; return 'next'; }
     const all = state.combatRules ?? (state.combatRules = []);
     all.push({
-      id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: { ...step.rule }, objs: [], match: JSON.parse(JSON.stringify(step.what.filter)) as NonNullable<CombatRuleEffect['match']>,
+      id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: { ...step.rule }, objs: [], match: JSON.parse(JSON.stringify(seen.filter)) as NonNullable<CombatRuleEffect['match']>,
+      ...(seen.seat !== undefined ? { matchSeat: seen.seat } : {}),
       controller: run.you, duration: durationOf(run, step.dur), createdTurn: state.turn.number, ...(step.thisCombat ? { combat: true as const } : {}),
     });
     return 'next';

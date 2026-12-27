@@ -884,6 +884,8 @@ export interface CombatRuleEffect {
   objs: ObjId[];
   /** Instead of objs: whatever fits when it is asked (CR 611.2c, an effect that changes no characteristic). */
   match?: import('./ir.js').ObjectFilter;
+  /** With match: only what this player controls ("creatures that player controls"). */
+  matchSeat?: Seat;
   controller: Seat;
   duration: EffectDuration;
   createdTurn: number;
