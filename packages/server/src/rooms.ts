@@ -86,8 +86,6 @@ export class Room {
   private readonly left = new Set<number>();
   /** When the game was first seen started, for how long it took. */
   private startedAt: number | undefined;
-  /** When the last connection left (set by RoomRegistry.release). */
-  emptySince = 0;
   /** The registry has dropped the room (dispose). */
   private discarded = false;
 
@@ -211,7 +209,7 @@ export class Room {
       giveUp: (v) => {
         const seat = this.seatOf(bot);
         // Its seat counts as connected, so nobody can answer for it: a table left waiting on it is told why.
-        if (!this.game.rulesTimeout(seat, v, true) && !this.game.over) {
+        if (!this.game.rulesTimeout(seat, v, true) && this.phase !== 'over') {
           this.game.note(`${this.game.roster()[seat]?.name ?? BOT_NAME} is stuck: the game accepts nothing it tries and has no default answer for it. Move the game on with a fix.`);
         }
         this.broadcast();
@@ -229,6 +227,11 @@ export class Room {
   private giveBotMat(seat: number): void {
     const id = PLAYMAT_PRESETS[seat % PLAYMAT_PRESETS.length]!;
     this.playmats.give(seat, { kind: 'preset', id, fit: 'cover' });
+  }
+
+  /** Since when nobody has been connected, for telling which empty game has been empty longest; 0 while somebody is. */
+  get emptySince(): number {
+    return this.nobodySince ?? 0;
   }
 
   /** The game has been started. */
@@ -254,15 +257,14 @@ export class Room {
    * held like an away player's, and sent when they take the seat again (sendResult).
    */
   get finished(): boolean {
-    const gone = Array.from({ length: this.seats }, (_, seat) => seat).filter((seat) => !this.peers.has(seat));
-    const away = gone.filter((seat) => this.presence(seat) === 'away');
+    const presences = Array.from({ length: this.seats }, (_, seat) => this.presence(seat));
     switch (this.phase) {
       case 'lobby':
         return this.seats === 0;
       case 'playing':
-        return away.length === 0;
+        return !presences.includes('away');
       case 'over':
-        return !gone.some((seat) => this.owes(seat));
+        return !presences.some((presence, seat) => (presence === 'away' || presence === 'left') && this.owes(seat));
       case 'discarded':
         return true;
     }
@@ -334,7 +336,7 @@ export class Room {
   /** A `playmat` message that names a seat: the host's, for a computer player before the start. */
   layBotMat(host: PlaymatPeer, from: number, m: Record<string, unknown>): { error: string; abuse: boolean } | null {
     const seat = m.seat as number;
-    if (from !== 0 || this.started || !(this.peers.get(seat) instanceof BotSeat)) return { error: 'There is no computer player there to lay a playmat for.', abuse: false };
+    if (from !== 0 || this.started || this.presence(seat) !== 'bot') return { error: 'There is no computer player there to lay a playmat for.', abuse: false };
     return this.playmats.place(seat, host, m.mat);
   }
 
@@ -365,7 +367,7 @@ export class Room {
     this.backs.removeSeat(seat);
     this.pov.removeSeat(seat);
     // A computer player is its host's guest: it is never left to be the host itself.
-    if (this.peers.get(0) instanceof BotSeat) this.free(0);
+    if (this.presence(0) === 'bot') this.free(0);
     return true;
   }
 
@@ -533,7 +535,7 @@ export class Room {
     this.rulesClock.sync(
       this.game.rulesWaiting(),
       this.connected > 0,
-      (seat) => this.peers.has(seat),
+      (seat) => this.presence(seat) === 'here' || this.presence(seat) === 'bot',
       (seat) => this.awaySince.get(seat),
     );
   }
@@ -651,7 +653,6 @@ export class RoomRegistry {
     // Nobody is left to see the pictures; whoever comes back sends their own again. A computer player cannot.
     room.playmats.clear(room.botSeats);
     this.cancelIdle(room);
-    room.emptySince = (this.opts.now ?? Date.now)();
     const ttlMs = room.phase === 'lobby' ? this.opts.unstartedTtlMs : room.seats <= 1 ? (this.opts.soloTtlMs ?? this.opts.ttlMs) : this.opts.ttlMs;
     room.idleTimer = this.timers.setTimeout(() => {
       room.idleTimer = undefined;
