@@ -29,7 +29,7 @@ function start(state: GameState, lib: CardLibrary, t: Task, draw: DrawOn): void 
 }
 
 /** How zones goes on with a draw once the order is known (zones.ts hands itself in, so that this file does not import it). */
-export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure?: boolean) => void;
+export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure?: boolean, plain?: number) => void;
 
 /**
  * Puts n counters of a kind on a permanent as an effect or a rule says (CR 122.6), after "twice
@@ -84,14 +84,15 @@ export function deferDraw(state: GameState, lib: CardLibrary, seat: Seat, left: 
   start(state, lib, { k: 'custom', module: 'zones', name: 'replDraw', stage: 0, memo: { seat, left, picks: [] } }, draw);
 }
 
-/** A draw of left cards whose first may be a permanent untapped instead (CR 121.6, 614.1a): the player is asked, then the rest goes on. */
-export function askUntapInstead(state: GameState, lib: CardLibrary, seat: Seat, left: number, draw: DrawOn): void {
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replUntap', stage: 0, memo: { seat, left } }, draw);
+/** A draw of left cards, after plain ones another effect already made of a draw, whose first may be a permanent untapped instead (CR 121.6, 614.1a): the player is asked, then the rest goes on. */
+export function askUntapInstead(state: GameState, lib: CardLibrary, seat: Seat, left: number, plain: number, draw: DrawOn): void {
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replUntap', stage: 0, memo: { seat, left, plain } }, draw);
 }
 
 function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { k: 'custom' }>, seat: Seat, draw: DrawOn): void {
   const left = typeof t.memo.left === 'number' ? t.memo.left : 0;
-  if (left <= 0) return;
+  const plain = typeof t.memo.plain === 'number' ? t.memo.plain : 0;
+  if (left + plain <= 0) return;
   const from = untapInstead(state, lib, seat);
   const a = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
   if (a === undefined && from.length > 0) {
@@ -104,11 +105,11 @@ function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { 
   }
   const id = a?.k === 'chooseObjects' ? a.objs[0] : undefined;
   const chosen = id === undefined || !from.includes(id) ? undefined : findObject(state, id);
-  if (!chosen) { draw(state, lib, seat, left, [], true); return; }
+  if (!chosen) { draw(state, lib, seat, left, [], true, plain); return; }
   // CR 122.1d: a stun counter goes instead of untapping.
   if (untapOrUnstun(chosen)) emit(state, 'public', { k: 'untap', obj: chosen.id });
   else emit(state, 'public', { k: 'counters', on: { obj: chosen.id }, kind: 'stun', delta: -1 });
-  if (left > 1) draw(state, lib, seat, left - 1, []);
+  if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1); } else if (left > 1) draw(state, lib, seat, left - 1, []);
 }
 
 /** The task: takes the answer that came, then asks the next question or carries the event out (the stage rule, agenda.ts). */

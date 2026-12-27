@@ -515,16 +515,19 @@ export function createSpellCopy(state: GameState, init: { values: CopiableValues
  * effects on one draw: the player is asked about their order (CR 616.1), and the rest of the draw
  * waits for the answer like a commander's. picks: the answers for the first card; plain: cards to
  * draw first that were already replaced; sure: the player chose to draw the first card rather than
- * untap a permanent instead (asked once for each draw, CR 614.5).
+ * untap a permanent instead (asked once for each draw, and for each card one draw became, CR 614.5).
  */
 function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: readonly number[] = [], plain = 0, sure = false): ObjId[] {
   const drawn: ObjId[] = [];
   const player = playerOf(state, seat);
   let owed = Math.max(0, plain);
+  // One draw made into several: each of those may still be a permanent untapped instead (CR 616.1f).
+  let several = owed > 0;
+  let settled = sure;
   for (let i = 0; i < n || owed > 0;) {
     if (owed === 0) {
-      if (!(sure && i === 0) && untapInstead(state, lib, seat).length > 0) {
-        askUntapInstead(state, lib, seat, n - i, resumeDraw);
+      if (!settled && untapInstead(state, lib, seat).length > 0) {
+        askUntapInstead(state, lib, seat, n - i, 0, resumeDraw);
         break;
       }
       const count = drawCount(state, lib, seat, i === 0 ? picks : []);
@@ -534,8 +537,15 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
       }
       owed = count.n;
       i += 1;
-      if (owed === 0) continue;
+      several = owed > 1;
+      if (several) settled = false;
+      if (owed === 0) { settled = false; continue; }
     }
+    if (several && !settled && untapInstead(state, lib, seat).length > 0) {
+      askUntapInstead(state, lib, seat, n - i, owed, resumeDraw);
+      break;
+    }
+    settled = false;
     const library = zoneList(state, 'library', seat);
     const top = library[library.length - 1];
     if (top === undefined) {
@@ -552,8 +562,8 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
 }
 
 /** The rest of a draw that waited for the order of the effects on it (replaceTasks.ts), with one public event for what was drawn. */
-function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure = false): void {
-  const more = drawCards(state, lib, seat, n, picks, 0, sure).length;
+function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure = false, plain = 0): void {
+  const more = drawCards(state, lib, seat, n, picks, plain, sure).length;
   if (more > 0) emit(state, 'public', { k: 'draw', seat, n: more });
 }
 

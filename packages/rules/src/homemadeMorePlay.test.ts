@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { ruleBoard, blockLimit, protectedDefenders } from './rules.js';
-import { aimAt, fight, playTable, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, fight, pick, playTable, readings, written, type PlayTable } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 
 const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
@@ -93,5 +93,12 @@ describe('untapping instead of drawing, with other effects on the draw (CR 616.1
     const t = playTable({ battlefield: [[pace, twice, again(twice, 'Second Twice'), placed(relic, { tapped: true })]], hands: [[insight]], libraries: [filler] });
     t.cast(0, 'Test Insight');
     expect(t.hand(0).length).toBe(4);
+  });
+
+  it('of the two cards one draw became, one can be a permanent untapped', () => {
+    const t = playTable({ battlefield: [[pace, twice, placed(relic, { tapped: true })]], hands: [[insight]], libraries: [filler] });
+    let asked = 0;
+    t.cast(0, 'Test Insight', (p, x) => (p.body.k === 'chooseObjects' && ++asked === 2 ? pick('Test Relic')(p, x) : undefined));
+    expect([t.hand(0).length, t.sc.find('Test Relic').status.tapped]).toStrictEqual([1, false]);
   });
 });
