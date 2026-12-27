@@ -310,7 +310,7 @@ li[data-conf='none'] > .r-conf { color: var(--bad); }
   background-color: color-mix(in srgb, var(--pt-surface) var(--popup-alpha, 94%), transparent);
   background-image:
     radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--pt-gold) 18%, transparent), transparent 70%),
-    linear-gradient(180deg, color-mix(in srgb, var(--pt-surface-2) var(--popup-alpha, 94%), transparent), color-mix(in srgb, var(--pt-surface) var(--popup-alpha, 94%), transparent));
+    linear-gradient(180deg, #ffffff0a, transparent);
   box-shadow: inset 0 1px 0 #ffffff1f, 0 0 0 4px rgb(8 10 16 / 45%), 0 0 0 5px color-mix(in srgb, var(--pt-gold) 40%, transparent), 0 30px 80px #000d, 0 0 60px color-mix(in srgb, var(--pt-gold) 28%, transparent);
 }
 .r-prompt .r-prompt-head { flex-direction: column; align-items: center; gap: 4px; }

@@ -42,6 +42,11 @@ describe('the pop-ups and zone windows under a UI theme', () => {
     expect(shorthand.map((r) => r.selector)).toEqual([]);
   });
 
+  it('take the chosen opacity once: a picture that had it too would add to the colour under it', () => {
+    const doubled = [read('./styles.css'), read('./rules/rules.css')].flatMap((css) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /background-color:[^;]*--popup-alpha/.test(body!) && /background-image:[^;]*--popup-alpha/.test(body!)).map(([, selector]) => selector!.trim()));
+    expect(doubled).toEqual([]);
+  });
+
   it('let the theme shape the buttons and filter box inside the zone windows', () => {
     const inside = rules.filter((r) => /pile-viewer|look-panel/.test(r.selector) && /\.mini\b|\.btn\b|\.float-close\b|input|\.search\b/.test(subject(r.selector)));
     // A theme's button rule weighs one class and one element; its field rule, one attribute and two.
