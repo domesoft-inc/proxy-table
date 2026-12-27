@@ -210,6 +210,16 @@ describe('the music of a game', () => {
     expect(layers()).toMatchObject({ [CALM]: 0, [TENSE]: 0, [SKY]: 1, [SKY + 1]: 0.7 });
   });
 
+  it('cuts the swell short when the way up is turned back', async () => {
+    const { music, context, sources, made } = setup();
+    music.play('game');
+    await made();
+    music.mix({ level: 0, heart: false, heaven: true });
+    context.currentTime = 0.5;
+    music.mix(calm);
+    expect(sources.find((s) => s.buffer!.length === ASCEND)!.stopped).toBe(true);
+  });
+
   it('comes back to earth from the first bar too, with no swell', async () => {
     const { music, context, sources, made, layers } = setup();
     music.play('game');

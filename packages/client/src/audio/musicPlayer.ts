@@ -77,6 +77,8 @@ interface Playing {
   /** Whether the heavenly song is the one playing. */
   heaven: boolean;
   ascend: AudioBuffer | null;
+  /** The swell while it is sounding, to be cut short if the way up is turned back. */
+  swell: AudioBufferSourceNode | null;
 }
 
 export interface Music {
@@ -153,12 +155,15 @@ export function createMusic({ context, build, pick = Math.random }: MusicDeps): 
    */
   const crossOver = (ctx: AudioContext, on: Playing, to: Mood): void => {
     on.heaven = to.heaven;
+    on.swell?.stop();
+    on.swell = null;
     on.since = ctx.currentTime + (to.heaven ? ASCEND_S : DESCEND_S);
     if (to.heaven && on.ascend) {
       const swell = ctx.createBufferSource();
       swell.buffer = on.ascend;
       swell.connect(on.fade);
       swell.start(ctx.currentTime);
+      on.swell = swell;
     }
     for (const [layer, voice] of on.voices) {
       if (layer === 'heart') continue;
@@ -221,7 +226,7 @@ export function createMusic({ context, build, pick = Math.random }: MusicDeps): 
     fade.gain.value = 0;
     ramp(ctx, fade.gain, 1, FADE_S);
     fade.connect(volume);
-    playing = { fade, since: ctx.currentTime, voices: new Map(), heaven: false, ascend: null };
+    playing = { fade, since: ctx.currentTime, voices: new Map(), heaven: false, ascend: null, swell: null };
     for (const [track, buffer] of buffers) addVoice(ctx, playing, track, buffer, heard(track, playable(playing)));
   };
 
@@ -299,6 +304,7 @@ export function createMusic({ context, build, pick = Math.random }: MusicDeps): 
 }
 
 // A worker of its own: a track takes seconds to make, and the table's sounds must not wait for it.
+// Without one it goes without: a song takes many seconds to make, and the page would stand still.
 const buildInWorker = createBuilder();
 const music = createMusic({ context: audioContext, build: (track) => buildInWorker({ kind: 'music', track }) });
 
