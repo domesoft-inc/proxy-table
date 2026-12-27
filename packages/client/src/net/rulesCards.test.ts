@@ -11,6 +11,8 @@ describe('cards a text names', () => {
   it('are those the database has, the longest name first, in the deck or not', () => {
     expect(namedCards('Search your library for a card named Beacon Keeper, reveal it.', byName)).toEqual(['Beacon Keeper']);
     expect(namedCards('Spells you cast named Captain Ilsa Vane cost {2} less to cast.', byName)).toEqual(['Captain Ilsa Vane']);
+    const stray = new Map([['Beacon Keeper  ', { ...byName.get('Beacon Keeper')!, name: 'Beacon Keeper  ' }]]);
+    expect(namedCards('Search your library for a card named Beacon Keeper, reveal it.', stray)).toEqual(['Beacon Keeper']);
     expect(namedCards('Whenever a creature named Nobody At All enters, draw a card.', byName)).toEqual([]);
   });
 });

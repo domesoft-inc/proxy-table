@@ -47,12 +47,17 @@ export function toRulesCard(card: Card, extra: { name?: string; transform?: stri
  */
 export function namedCards(text: string, byName: ReadonlyMap<string, Card>): string[] {
   const out = new Set<string>();
+  if (!/\bnamed\s/.test(text)) return [];
+  // Card files have names with stray spaces around them: found by the trimmed name after an exact miss, as a deck's are.
+  const loose = new Map<string, Card>();
+  for (const [key, card] of byName) if (key !== key.trim() && !loose.has(key.trim())) loose.set(key.trim(), card);
+  const find = (name: string): Card | undefined => byName.get(name) ?? loose.get(name);
   for (const m of text.matchAll(/\bnamed\s+/g)) {
     const words = text.slice(m.index + m[0].length, m.index + m[0].length + MAX_LINE).split(/\s+/).slice(0, 12);
     for (let n = words.length; n > 0; n--) {
       const said = words.slice(0, n).join(' ');
-      const hit = byName.get(said) ?? byName.get(said.replace(/[^\p{L}\p{N}]+$/u, ''));
-      if (hit) { out.add(clip(hit.name, MAX_LINE)); break; }
+      const hit = find(said) ?? find(said.replace(/[^\p{L}\p{N}]+$/u, ''));
+      if (hit) { out.add(clip(hit.name.trim(), MAX_LINE)); break; }
     }
   }
   return [...out].slice(0, MAX_RELATED);
