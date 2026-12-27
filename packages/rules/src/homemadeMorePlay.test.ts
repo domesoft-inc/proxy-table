@@ -148,7 +148,9 @@ describe('"If you do" (CR 608.2c)', () => {
     const more = card('Test More', 'Enchantment', '{G}', 'If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.');
     const double = card('Test Double', 'Enchantment', '{G}', 'If one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on it instead.');
     const t = playTable({ battlefield: [[bear, more, double]], hands: [[grow]], libraries: [filler] });
-    t.cast(0, 'Test Grow', both(aimAt(['Test Bear']), say(false)));
+    t.cast(0, 'Test Grow', aimAt(['Test Bear']));
+    // Judged by what happened: nobody is asked whether it did.
+    expect(t.asked.map((p) => p.body.k)).not.toContain('yesNo');
     expect(t.sc.find('Test Bear').counters['+1/+1']).toBeGreaterThan(2);
     expect(t.hand(0).length).toBe(1);
   });
