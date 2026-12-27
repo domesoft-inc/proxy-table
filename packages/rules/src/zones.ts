@@ -319,13 +319,16 @@ function moveOne(
   const spell = obj.zone === 'stack' ? obj.stack : null;
   const was = obj.zone === 'battlefield' && req.to !== 'battlefield' ? copiableValuesOf(state, lib, obj) : null;
   if (was !== null) rememberValues(state, obj, was);
-  const result = carryOut(state, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
+  const result: MoveResult = carryOut(state, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
   // CR 712.21: the other cards a melded permanent stood for go where it goes.
-  if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && result.to !== 'exile' && result.to !== 'battlefield') {
-    for (const key of obj.melded) {
-      const part = findObject(state, state.cards[key]?.obj ?? '');
-      if (part?.zone === 'exile') carryOut(state, makeMoveRequest(part.id, result.to, req.cause, { pos: req.pos }), lastKnown(state, lib, part.id), batch, batchNo);
+  if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && result.to !== 'battlefield') {
+    const also: ObjId[] = [];
+    for (const id of obj.melded) {
+      if (findObject(state, id)?.zone !== 'exile') continue;
+      const part = carryOut(state, makeMoveRequest(id, result.to, req.cause, { pos: req.pos, faceDown: req.faceDown }), lastKnown(state, lib, id), batch, batchNo);
+      if (part.k === 'moved' && part.obj !== null) also.push(part.obj);
     }
+    if (also.length > 0) result.also = also;
   }
   // What the object had exiled comes back when it leaves the battlefield, and its links are remembered (CR 610.3, 607.2; linked.ts).
   if (obj.linked !== undefined || req.linkTo !== undefined) afterMove(state, lib, obj, req, result, moveObjects);

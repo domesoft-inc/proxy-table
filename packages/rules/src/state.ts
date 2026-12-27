@@ -303,8 +303,8 @@ export interface GameObject {
    * 702.33d-e). Absent when it has none.
    */
   designations?: string[];
-  /** A melded permanent (CR 712.4): the other cards it stands for, which wait in exile and go where it goes (CR 712.21; meld.ts). */
-  melded?: CardKey[];
+  /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
+  melded?: ObjId[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
   linked?: LinkedObjects;
 }

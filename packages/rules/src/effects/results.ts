@@ -102,7 +102,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
     if (!b || was === undefined) return;
     if (r.k === 'moved') {
       log.objs.push({ of, was, lki: b.lki, now: r.obj, to: r.to, at: log.seq });
-      if (r.obj !== null) arrived.push(r.obj);
+      if (r.obj !== null) arrived.push(r.obj, ...(r.also ?? []));
     } else if (r.k === 'deferred') log.objs.push({ of, was, lki: b.lki, now: null, to: null, card: b.card, at: log.seq });
   });
   return arrived;

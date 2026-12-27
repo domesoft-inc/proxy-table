@@ -51,7 +51,7 @@ export function meld(run: Run, step: StepOf<'meld'>): Out {
   const made = zones.moveObject(state, lib, makeMoveRequest(front.id, 'battlefield', 'effect', { controller: run.you, face: 'back' }));
   if (made.k !== 'moved' || made.obj === null || made.to !== 'battlefield') return 'next';
   const whole = getObject(state, made.obj);
-  whole.melded = cards.slice(1).filter((c) => c !== null);
+  whole.melded = now.slice(1).map((o) => o!.id);
   memo.them = [whole.id];
   emit(state, 'public', { k: 'note', text: 'Seat ' + (run.you + 1) + ' melds ' + cards.length + ' cards into ' + (printedName(state, lib, whole) ?? 'one permanent') + '.' });
   return 'next';

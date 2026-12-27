@@ -189,3 +189,34 @@ describe('a condition at the end of what "otherwise" does (CR 608.2c)', () => {
     }
   });
 });
+
+describe('the cards of a melded permanent (CR 712.21)', () => {
+  const back = card('Test Crown 2', 'Legendary Artifact', '', '');
+  const crown = among(['Vane 1', 'Test Crown 1'], written('Test Crown 1', 'Artifact', '{1}', 'At the beginning of your end step, if you both own and control Vane and this artifact, exile them, then meld them into Test Crown.', { back }));
+  const jail = card('Test Jail', 'Enchantment', '{W}', 'When Test Jail enters, exile target artifact until Test Jail leaves the battlefield.');
+  const melded = (): PlayTable => {
+    const t = playTable({ battlefield: [[crown, again(relic, 'Vane 1')]], hands: [[jail, murder]] });
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'end', active: 0 } });
+    t.settle();
+    expect(on(t)).toStrictEqual(['Test Crown 2']);
+    return t;
+  };
+  const move = (t: PlayTable, name: string, to: 'graveyard' | 'exile'): void => { t.d.act(0, { t: 'fix', op: { op: 'move', obj: t.sc.id(name), to, pos: 'top', controller: null, tapped: false } }); };
+
+  it('are all exiled until the source leaves, and all come back front face up', () => {
+    const t = melded();
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'main1', active: 0 } });
+    t.cast(0, 'Test Jail', aimAt(['Test Crown 2']));
+    expect(on(t)).toStrictEqual(['Test Jail']);
+    t.cast(0, 'Test Murder', aimAt(['Test Jail']));
+    expect(on(t).sort()).toStrictEqual(['Test Crown 1', 'Vane 1']);
+  });
+
+  it('do not go along when they were moved meanwhile: they are other objects (CR 400.7)', () => {
+    const t = melded();
+    move(t, 'Vane 1', 'graveyard');
+    move(t, 'Vane 1', 'exile');
+    move(t, 'Test Crown 2', 'graveyard');
+    expect(t.names(t.sc.state.zones.exile)).toStrictEqual(['Vane 1']);
+  });
+});
