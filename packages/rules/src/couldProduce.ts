@@ -58,7 +58,17 @@ function byHand(ir: AbilityIR): ManaType[] | null {
   if (ir.kind === 'unread') text = ir.text;
   else if (ir.kind === 'activated' && !ir.mana && ir.effect.steps.length > 0 && ir.effect.steps.every((s) => s.op === 'manual')) text = ir.span.text;
   else return null;
-  const colon = text.indexOf(':');
+  // The colon between its cost and its effect: one inside quotation marks belongs to an ability the
+  // line gives to something else ('Creatures you control have "{T}: Add {W}."'), which is not the land's.
+  let colon = -1;
+  let quoted = false;
+  for (let i = 0; i < text.length && colon < 0; i++) {
+    const ch = text[i];
+    if (ch === '"') quoted = !quoted;
+    else if (ch === '“') quoted = true;
+    else if (ch === '”') quoted = false;
+    else if (ch === ':' && !quoted) colon = i;
+  }
   const said = colon < 0 ? null : /^\s*add\b([^.]*)/i.exec(text.slice(colon + 1));
   if (!said) return null;
   const sentence = said[1] ?? '';
