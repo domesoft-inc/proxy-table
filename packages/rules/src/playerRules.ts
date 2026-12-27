@@ -294,6 +294,12 @@ export function cantLose(state: GameState, lib: CardLibrary, seat: Seat): boolea
   return cants(state, lib, seat, 'loseGame').length > 0;
 }
 
+/** What is keeping the seat from losing the game, by name, for the table to show; null when nothing is. */
+export function loseStoppedBy(state: GameState, lib: CardLibrary, seat: Seat): string | null {
+  const held = cants(state, lib, seat, 'loseGame')[0];
+  return held ? says(held.f) : null;
+}
+
 /** Whether a rule says the seat can't win the game by an effect (being the last player left always wins, CR 104.2a). */
 export function cantWin(state: GameState, lib: CardLibrary, seat: Seat): boolean {
   return cants(state, lib, seat, 'winGame').length > 0;

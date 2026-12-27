@@ -206,6 +206,10 @@ export class Room {
       timers: this.timers,
       rng: this.rng,
       act,
+      point: (aim) => {
+        const seat = this.seatOf(bot);
+        if (seat >= 0) this.pov.point(seat, aim && { seat, ...aim });
+      },
       giveUp: (v) => {
         const seat = this.seatOf(bot);
         // Its seat counts as connected, so nobody can answer for it: a table left waiting on it is told why.

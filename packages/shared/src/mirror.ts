@@ -35,6 +35,10 @@ export interface MirrorPanel {
   y: number;
   w: number;
   h: number;
+  /** The player's window in pixels, and how wide their cards are drawn: the copy is laid out alike. */
+  vw?: number;
+  vh?: number;
+  card?: number;
   node: MirrorNode;
 }
 
@@ -130,10 +134,16 @@ export function parseMirror(value: unknown): MirrorPanel[] | undefined {
   const fraction = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
   for (const item of value) {
     if (typeof item !== 'object' || item === null) return undefined;
-    const { x, y, w, h, node: root } = item as Record<string, unknown>;
+    const { x, y, w, h, vw, vh, card, node: root } = item as Record<string, unknown>;
     const clean = node(root, 0);
     if (!fraction(x) || !fraction(y) || !fraction(w) || !fraction(h) || !clean) return undefined;
-    panels.push({ x, y, w, h, node: clean });
+    const panel: MirrorPanel = { x, y, w, h, node: clean };
+    for (const [name, size] of [['vw', vw], ['vh', vh], ['card', card]] as const) {
+      if (size === undefined) continue;
+      if (typeof size !== 'number' || !Number.isFinite(size) || size < 1 || size > 20_000) return undefined;
+      panel[name] = size;
+    }
+    panels.push(panel);
   }
   return panels;
 }
