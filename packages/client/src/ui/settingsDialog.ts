@@ -1,5 +1,6 @@
 // The Settings window. Features register a section in one of four tabs (Gameplay, Board, Display
-// and Sound, Profile); the window draws each tab's sections in order. Arrow keys move between the tabs.
+// and Sound, Profile), listed down the side; the window draws each tab's sections in order, each in a
+// card, and takes the tab's colour. Arrow keys move between the tabs.
 import './settingsDialog.css';
 import { h } from './dom.js';
 
@@ -50,6 +51,7 @@ export function openSettings(group: SettingsGroup = lastGroup): void {
   const cleanups: (() => void)[] = [];
   const tabs = new Map<SettingsGroup, HTMLButtonElement>();
   const panels = new Map<SettingsGroup, HTMLElement>();
+  const frame = h('div.settings-panel', { role: 'dialog', ariaLabel: 'Settings', ariaModal: 'true' });
   const select = (id: SettingsGroup, focus = false): void => {
     lastGroup = id;
     for (const { id: other } of SETTINGS_GROUPS) {
@@ -60,6 +62,7 @@ export function openSettings(group: SettingsGroup = lastGroup): void {
       tab.classList.toggle('current', on);
       panels.get(other)!.hidden = !on;
     }
+    frame.dataset.tab = id;
     if (focus) tabs.get(id)!.focus();
   };
   for (const { id, label, empty } of SETTINGS_GROUPS) {
@@ -86,14 +89,17 @@ export function openSettings(group: SettingsGroup = lastGroup): void {
   tablist.addEventListener('keydown', (e: KeyboardEvent) => {
     const ids = SETTINGS_GROUPS.map((g) => g.id);
     const at = ids.indexOf(lastGroup);
-    const next = e.key === 'ArrowRight' ? ids[(at + 1) % ids.length] : e.key === 'ArrowLeft' ? ids[(at + ids.length - 1) % ids.length] : e.key === 'Home' ? ids[0] : e.key === 'End' ? ids.at(-1) : undefined;
+    const forward = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+    const back = e.key === 'ArrowUp' || e.key === 'ArrowLeft';
+    const next = forward ? ids[(at + 1) % ids.length] : back ? ids[(at + ids.length - 1) % ids.length] : e.key === 'Home' ? ids[0] : e.key === 'End' ? ids.at(-1) : undefined;
     if (!next) return;
     e.preventDefault();
     select(next, true);
   });
-  const shut = h('button.btn.small', { type: 'button', onclick: () => closeSettings() }, 'Close');
-  const panel = h('div.settings-panel', { role: 'dialog', ariaLabel: 'Settings', ariaModal: 'true' }, h('div.settings-head', null, h('h2', null, 'Settings'), shut), tablist, ...panels.values());
-  const backdrop = h('div.settings-backdrop', null, panel);
+  tablist.setAttribute('aria-orientation', 'vertical');
+  const shut = h('button.btn.settings-close', { type: 'button', title: 'Close', ariaLabel: 'Close settings', onclick: () => closeSettings() }, '✕');
+  frame.append(h('div.settings-head', null, h('h2', null, 'Settings'), shut), h('div.settings-main', null, tablist, h('div.settings-tray', null, ...panels.values())));
+  const backdrop = h('div.settings-backdrop', null, frame);
   backdrop.addEventListener('mousedown', (e) => {
     if (e.target === backdrop) closeSettings();
   });

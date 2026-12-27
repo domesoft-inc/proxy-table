@@ -25,10 +25,10 @@ describe('the Settings window', () => {
   it('groups the settings into Gameplay, Board, and Display and Sound', () => {
     expect(sectionsIn('gameplay').map((s) => s.id)).toEqual(['rules-stops']);
     expect(sectionsIn('board').map((s) => s.id)).toEqual(['card-size', 'hover-zoom', 'motion', 'cardEffects', 'bigPlays', 'layout', 'popups', 'playmat', 'watchers']);
-    expect(sectionsIn('display').map((s) => s.id)).toEqual(['fullscreen', 'audio', 'button-sound']);
+    expect(sectionsIn('display').map((s) => s.id)).toEqual(['fullscreen', 'audio']);
     openSettings('board');
     expect(sectionIds('board')).toEqual(['card-size', 'hover-zoom', 'motion', 'cardEffects', 'bigPlays', 'layout', 'popups', 'playmat', 'watchers']);
-    expect(sectionIds('display')).toEqual(['fullscreen', 'audio', 'button-sound']);
+    expect(sectionIds('display')).toEqual(['fullscreen', 'audio']);
   });
 
   it('shows one tab at a time, moves between them with the arrow keys and reopens on the last one', () => {
@@ -51,6 +51,32 @@ describe('the Settings window', () => {
     expect(isSettingsOpen()).toBe(false);
     openSettings();
     expect(panel('display').hidden).toBe(false);
+  });
+
+  it('lists its tabs down the side, so up and down move between them too', () => {
+    openSettings('board');
+    const list = dialog().find('tab list', (e) => e.className === 'settings-tabs');
+    expect(list.getAttribute('aria-orientation')).toBe('vertical');
+    list.dispatch('keydown', { key: 'ArrowDown' });
+    expect(panel('display').hidden).toBe(false);
+    list.dispatch('keydown', { key: 'ArrowUp' });
+    expect(panel('board').hidden).toBe(false);
+  });
+
+  it('colours its frame for the tab shown', () => {
+    openSettings('board');
+    const frame = dialog().find('frame', (e) => e.className === 'settings-panel');
+    expect(frame.dataset.tab).toBe('board');
+    tab('Profile').click();
+    expect(frame.dataset.tab).toBe('profile');
+  });
+
+  it('keeps the button press volume with the other volumes', () => {
+    openSettings('display');
+    const sound = panel('display').find('sound', (e) => e.className === 'settings-section' && e.dataset.section === 'audio');
+    const rows = sound.elements().filter((e) => e.className === 'audio-volume').map((e) => (e.childNodes[0] as FakeElement).textContent);
+    expect(rows.at(-1)).toBe('Button press');
+    expect(rows).toContain('Music');
   });
 
   it('remembers the animation level chosen in the Board tab', () => {

@@ -8,7 +8,11 @@ import { asElement, asFake, FakeElement, type FakeText } from '../testing/fakeDo
 import { lobbyView, makeView, playerSummary, SOLDIERS, useFakeDom } from '../testing/tableKit.js';
 import { demoIndex } from '../demo/demoCards.js';
 import { enterLobby, type Lobby } from './lobby.js';
+import { playMusic } from '../audio/musicPlayer.js';
 import { Overrides } from './overrides.js';
+
+vi.mock('../audio/musicPlayer.js', () => ({ playMusic: vi.fn(), mixMusic: vi.fn() }));
+const music = (): unknown => vi.mocked(playMusic).mock.lastCall?.[0];
 
 class FakeWebSocket {
   static all: FakeWebSocket[] = [];
@@ -544,6 +548,17 @@ describe('in a room', () => {
     expect(FakeWebSocket.all).toHaveLength(sockets + 1);
     listRooms([]);
     expect(text()).toContain('No rooms yet. Create one.');
+  });
+
+  it('plays the menu music on the home screen, the lobby music in the waiting room and the game music at the table', async () => {
+    expect(music()).toBe('menu');
+    const ws = await seated();
+    expect(music()).toBe('lobby');
+    ws.receive({ t: 'state', view: makeView({ players: [playerSummary(0, {}, { name: 'Ann' }), playerSummary(1, {}, { name: 'Bea' })] }) });
+    expect(music()).toBe('game');
+    root.button('Leave').click();
+    (document.body as unknown as FakeElement).find('confirm box', (el) => el.className === 'pt-confirm-backdrop').button('Leave').click();
+    expect(music()).toBe('menu');
   });
 
   it('leaving a started game keeps the seat: the room is in the list with Rejoin, which goes back by seat key', async () => {

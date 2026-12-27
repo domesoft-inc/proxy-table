@@ -508,9 +508,16 @@ nobody hosting.
   graveyard and exile piles can be reached with **Tab** and opened with **Enter**.
 - Nearly everything makes a sound: drawing, playing a card, turning it sideways, tapping for mana (each
   colour sounds different), attacks, combat damage, life going up or down, phases and turns. Buttons give a soft thud. If it
-  gets on your nerves, tick **Mute** under **Button sounds** in the same Settings tab (that only
-  changes it for you). Set the
-  volumes, or use your own sound files, in **Settings** > **Display and Sound**.
+  gets on your nerves, tick **Mute** beside **Button press** in **Settings** > **Display and Sound**
+  (that only changes it for you). Set the other volumes there too, or use your own sound files.
+- There is quiet music on the home screen and in the deck editor, and a lighter tune while you wait
+  in a room for the game to start. In a game it plays one of three songs,
+  picked at random, that starts calm and grows more dramatic when there are attacks, big hits or lots of cards heading to graveyards and exile, then settles again. A heartbeat
+  joins at 5 life or less (or when poison or commander damage is nearly fatal), and at 0 or less, while
+  you are still in the game, the music turns heavenly. If you are watching, you hear what the player you
+  are watching hears. It starts after your first click if your
+  browser holds it back. **Music** in **Settings** > **Display and Sound** has its own volume and
+  **Mute**.
 - When it becomes your turn you hear a sound. If you are in another tab or window at that moment, the
   tab's title flashes **Your move — Room …** until you come back. In a rules game the same happens
   whenever the game waits for you, also on someone else's turn (with a softer chime).

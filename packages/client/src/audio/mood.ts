@@ -1,0 +1,110 @@
+// How the in-game music should feel, from what the viewer can already see. Pure: no DOM, no audio.
+// Every attack, hit and card put away adds heat; heat cools off; the heat picks the level.
+import type { PlayerSummary, PlayerView } from '@proxytable/shared';
+import { newLogLines } from './events.js';
+
+/** 0 calm, 1 tense, 2 battle, 3 onslaught, 4 cataclysm. */
+export type Level = 0 | 1 | 2 | 3 | 4;
+
+export interface Standing {
+  /** Close to dying: a heartbeat. */
+  heart: boolean;
+  /** Past dying and still in the game: the heavenly tunes. */
+  heaven: boolean;
+}
+
+export interface Mood extends Standing {
+  level: Level;
+}
+
+/** What one change stirred up. */
+export interface Stir {
+  attacksOnMe: number;
+  otherAttacks: number;
+  myLoss: number;
+  otherLoss: number;
+  /** Cards newly in a graveyard or exile. */
+  myCards: number;
+  otherCards: number;
+}
+
+export const noHeat = (): Stir => ({ attacksOnMe: 0, otherAttacks: 0, myLoss: 0, otherLoss: 0, myCards: 0, otherCards: 0 });
+
+const HALF_LIFE_MS = 25_000;
+const MOST = 24;
+/** Heat that reaches a level, and heat under which it is given up again (so it does not flicker). */
+const ENTER = [0, 3, 7, 12.5, 18.5] as const;
+const LEAVE = [0, 1.5, 4.5, 10, 16] as const;
+
+export class MoodTracker {
+  private heat = 0;
+  private at = 0;
+  private current: Level = 0;
+
+  private cool(now: number): void {
+    this.heat *= 0.5 ** (Math.max(0, now - this.at) / HALF_LIFE_MS);
+    this.at = now;
+  }
+
+  /** Above calm: it has to be looked at again for it to cool off. */
+  get heated(): boolean {
+    return this.current > 0;
+  }
+
+  note(s: Stir, now: number): void {
+    this.cool(now);
+    const added =
+      s.attacksOnMe * 2 +
+      s.otherAttacks * 0.3 +
+      // One big hit counts for much, but not for everything.
+      Math.min(5, s.myLoss * 0.35) +
+      Math.min(2, s.otherLoss * 0.08) +
+      s.myCards * 0.45 +
+      s.otherCards * 0.3;
+    this.heat = Math.min(MOST, this.heat + added);
+  }
+
+  level(now: number, standing: Standing): Level {
+    this.cool(now);
+    while (this.current < 4 && this.heat >= ENTER[this.current + 1]!) this.current++;
+    while (this.current > 0 && this.heat < LEAVE[this.current]!) this.current--;
+    return standing.heart && this.current === 0 ? 1 : this.current;
+  }
+}
+
+/** `rules`: what a rules game says of this seat; the free table says nothing of the kind. */
+export function standingOf(p: Pick<PlayerSummary, 'life' | 'counters'> | undefined, rules?: { status: string; keptAliveBy?: string }): Standing {
+  if (!p || (rules && rules.status !== 'playing')) return { heart: false, heaven: false };
+  const poison = p.counters.poison ?? 0;
+  const commander = Math.max(0, ...Object.entries(p.counters).filter(([kind]) => kind.startsWith('cmdr:')).map(([, n]) => n));
+  const heaven = rules?.keptAliveBy !== undefined || p.life <= 0 || poison >= 10 || commander >= 21;
+  return { heaven, heart: !heaven && (p.life <= 5 || poison >= 8 || commander >= 17) };
+}
+
+/** Life lost and cards put away between two views. Attacks are told apart, by the server's cue. */
+export function stirOf(prev: PlayerView | null, next: PlayerView, me: number | null): Stir {
+  const stir = noHeat();
+  if (!prev?.started || !next.started || prev.seat !== next.seat) return stir;
+  // An undo puts cards and totals back; that is not anything happening.
+  const lines = newLogLines(prev.log, next.log);
+  if (next.players.some((p) => lines.includes(`${p.name} undoes their last action`))) return stir;
+  const away = (view: PlayerView): Set<string> => new Set(view.players.flatMap((p) => [...p.zones.graveyard, ...p.zones.exile].map((c) => c.iid)));
+  const before = away(prev);
+  for (const p of next.players) {
+    const old = prev.players.find((x) => x.seat === p.seat);
+    if (!old) continue;
+    const lost = Math.max(0, old.life - p.life);
+    const cards = [...p.zones.graveyard, ...p.zones.exile].filter((c) => !before.has(c.iid)).length;
+    // A token that dies shows up nowhere.
+    const left = new Set(p.zones.battlefield.map((c) => c.iid));
+    const tokens = old.zones.battlefield.filter((c) => c.token && !left.has(c.iid)).length;
+    if (p.seat === me) {
+      stir.myLoss += lost;
+      stir.myCards += cards + tokens;
+    } else {
+      stir.otherLoss += lost;
+      stir.otherCards += cards + tokens;
+    }
+  }
+  return stir;
+}

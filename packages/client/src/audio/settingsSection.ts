@@ -19,6 +19,13 @@ function volumeRow(id: VolumeId, label: string): HTMLElement {
   return h('div.audio-volume', null, h('span', null, label), slider, out, h('label', null, mute, ' Mute'));
 }
 
+/** Volumes that are not one of the sound groups, listed after them. */
+const extraRows: (() => HTMLElement)[] = [];
+
+export function registerVolumeRow(row: () => HTMLElement): void {
+  extraRows.push(row);
+}
+
 export function renderAudioSettings(body: HTMLElement, manager: AudioManager): () => void {
   const rows = new Map<SlotId, () => Promise<void>>();
 
@@ -54,9 +61,9 @@ export function renderAudioSettings(body: HTMLElement, manager: AudioManager): (
     );
   };
 
-  const groups = VOLUMES.filter((v) => v.id !== 'master').map((v) =>
+  const groups = VOLUMES.filter((v) => SLOTS.some((s) => s.group === v.id)).map((v) =>
     h('details', null, h('summary', null, `${v.label} sounds`), ...SLOTS.filter((s) => s.group === v.id).map((s) => slotRow(s.id, s.label))),
   );
-  setChildren(body, [...VOLUMES.map((v) => volumeRow(v.id, v.label)), ...groups]);
+  setChildren(body, [...VOLUMES.map((v) => volumeRow(v.id, v.label)), ...extraRows.map((row) => row()), ...groups]);
   return manager.library.onChange((slot) => void rows.get(slot)?.());
 }

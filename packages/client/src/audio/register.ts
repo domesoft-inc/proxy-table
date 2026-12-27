@@ -4,6 +4,7 @@ import { onServerMessage } from '../net/serverBus.js';
 import { registerSettingsSection } from '../ui/settingsDialog.js';
 import { registerTableFeature } from '../ui/tableFeatures.js';
 import './clicks.js';
+import './musicFeature.js';
 import { audio } from './engine.js';
 import { coalesce, diffEvents } from './events.js';
 import { renderAudioSettings } from './settingsSection.js';

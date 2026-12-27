@@ -1,0 +1,307 @@
+// The background music at the Music volume of the Sound settings. The screens say which scene
+// (ui/lobby.ts); in a game the mood says which layers are heard (audio/musicFeature.ts). The layers
+// of a scene all run from the same moment, so they stay in step and only their volume changes. A
+// browser keeps it all silent until the first click, which audio/register.ts already listens for.
+import { onPref } from '../prefs.js';
+import { createBuilder } from '../store/sound/builder.js';
+import { audioContext } from './context.js';
+import type { Mood } from './mood.js';
+import { MUSIC_RATE, SONGS, type GameLayer, type Loop, type SongId, type TrackId } from './music.js';
+import { gainFor, VOLUMES_KEY } from './volumes.js';
+
+export type Scene = 'menu' | 'lobby' | 'game';
+
+/** Music sits under the game's sounds. */
+const LEVEL = 0.6;
+/** Fading between scenes, and a layer coming in; it goes out more slowly. */
+const FADE_S = 0.6;
+const RISE_S = 1.5;
+const FALL_S = 5;
+
+/** A layer of the game's song, or the heartbeat, which every song shares. */
+type Layer = GameLayer | 'heart';
+/** The swell played once on the way up to heaven. */
+type Once = 'ascend';
+
+const GAME_LAYERS: readonly Layer[] = ['calm', 'tense', 'battle', 'heart'];
+/** The top tiers only add to what is playing, so they can arrive after the music has started. */
+const TOP_LAYERS: readonly Layer[] = ['onslaught', 'cataclysm'];
+/**
+ * Got ready after the top tiers, long before anyone can need them; these and the swell are enough to
+ * change over.
+ */
+const HEAVEN_LAYERS: readonly Layer[] = ['heavenCalm', 'heavenTense', 'heavenBattle'];
+const HEAVEN_TOP: readonly Layer[] = ['heavenOnslaught', 'heavenCataclysm'];
+/** How long the old music takes to clear on the way up or down, and how long before the new one starts. */
+const CLEAR_S = 1.2;
+const ASCEND_S = 2.4;
+const DESCEND_S = 1;
+const isHeavenly = (layer: Layer | 'menu' | 'lobby'): boolean => layer.startsWith('heaven');
+const CALM: Mood = { level: 0, heart: false, heaven: false };
+
+/** How loud a layer is in this mood. */
+function heard(layer: Layer | 'menu' | 'lobby', mood: Mood): number {
+  const sky = !mood.heaven;
+  if (layer === 'calm') return sky ? 1 : 0;
+  if (layer === 'tense') return sky && mood.level >= 1 ? 0.7 : 0;
+  if (layer === 'battle') return sky && mood.level >= 2 ? 0.8 : 0;
+  if (layer === 'onslaught') return sky && mood.level >= 3 ? 0.75 : 0;
+  if (layer === 'cataclysm') return sky && mood.level === 4 ? 0.8 : 0;
+  if (layer === 'heavenCalm') return sky ? 0 : 1;
+  if (layer === 'heavenTense') return !sky && mood.level >= 1 ? 0.7 : 0;
+  if (layer === 'heavenBattle') return !sky && mood.level >= 2 ? 0.8 : 0;
+  if (layer === 'heavenOnslaught') return !sky && mood.level >= 3 ? 0.75 : 0;
+  if (layer === 'heavenCataclysm') return !sky && mood.level === 4 ? 0.8 : 0;
+  if (layer === 'heart') return mood.heart ? 0.9 : 0;
+  return 1;
+}
+
+export interface MusicDeps {
+  context(): AudioContext | null;
+  build(track: TrackId): Promise<Loop | null>;
+  /** From 0 up to 1: which song a game gets. Default: at random. */
+  pick?(): number;
+}
+
+interface Voice {
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  to: number;
+}
+
+interface Playing {
+  fade: GainNode;
+  /** When its loops started, on the context's clock. */
+  since: number;
+  voices: Map<Layer | 'menu' | 'lobby', Voice>;
+  /** Whether the heavenly song is the one playing. */
+  heaven: boolean;
+  ascend: AudioBuffer | null;
+}
+
+export interface Music {
+  /** `song`: that one for a game, instead of one picked at random. */
+  play(scene: Scene | null, song?: SongId): void;
+  mix(mood: Mood): void;
+  /** The song of the game being played, or of the last one. */
+  song(): SongId | null;
+}
+
+export function createMusic({ context, build, pick = Math.random }: MusicDeps): Music {
+  let wanted: Scene | null = null;
+  let song: SongId | null = null;
+  const trackOf = (layer: Layer | Once | 'menu' | 'lobby'): TrackId =>
+    layer === 'menu' || layer === 'lobby' || layer === 'heart' || song === null || song === 'march' ? layer : `${layer}@${song}`;
+  /** Any song but the one just played. */
+  const nextSong = (): SongId => {
+    const choices = SONGS.filter((s) => s !== song);
+    return choices[Math.min(choices.length - 1, Math.floor(pick() * choices.length))]!;
+  };
+  let playing: Playing | null = null;
+  let volume: GainNode | null = null;
+  let mood = CALM;
+  const made = new Map<TrackId, Promise<AudioBuffer | null>>();
+  const level = (): number => gainFor('music') * LEVEL;
+  onPref(VOLUMES_KEY, () => {
+    if (volume) volume.gain.value = level();
+  });
+
+  const bufferOf = (ctx: AudioContext, track: TrackId): Promise<AudioBuffer | null> => {
+    let found = made.get(track);
+    if (!found) {
+      found = build(track)
+        .catch(() => null)
+        .then((loop) => {
+          if (!loop) {
+            // Not kept, so that it is asked for again next time.
+            made.delete(track);
+            return null;
+          }
+          const buffer = ctx.createBuffer(2, loop[0].length, MUSIC_RATE);
+          buffer.getChannelData(0).set(loop[0]);
+          buffer.getChannelData(1).set(loop[1]);
+          return buffer;
+        });
+      made.set(track, found);
+    }
+    return found;
+  };
+
+  const ramp = (ctx: AudioContext, gain: AudioParam, to: number, seconds: number): void => {
+    gain.cancelScheduledValues(ctx.currentTime);
+    gain.setValueAtTime(gain.value, ctx.currentTime);
+    gain.linearRampToValueAtTime(to, ctx.currentTime + seconds);
+  };
+
+  /** The mood as it can be played: the earthly layers carry on until the heavenly ones are there. */
+  const playable = (on: Playing): Mood => ({ ...mood, heaven: mood.heaven && on.ascend !== null && HEAVEN_LAYERS.every((track) => on.voices.has(track)) });
+
+  /** A source looping from `since`: at once if that is past, part-way through its loop. */
+  const loopFrom = (ctx: AudioContext, gain: GainNode, buffer: AudioBuffer, since: number): AudioBufferSourceNode => {
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(gain);
+    const when = Math.max(ctx.currentTime, since);
+    source.start(when, (when - since) % (buffer.length / MUSIC_RATE));
+    return source;
+  };
+
+  /**
+   * Between earth and heaven the two songs do not blend: the one playing clears quickly, a swell
+   * leads the way up, and the other starts from its first bar.
+   */
+  const crossOver = (ctx: AudioContext, on: Playing, to: Mood): void => {
+    on.heaven = to.heaven;
+    on.since = ctx.currentTime + (to.heaven ? ASCEND_S : DESCEND_S);
+    if (to.heaven && on.ascend) {
+      const swell = ctx.createBufferSource();
+      swell.buffer = on.ascend;
+      swell.connect(on.fade);
+      swell.start(ctx.currentTime);
+    }
+    for (const [layer, voice] of on.voices) {
+      if (layer === 'heart') continue;
+      const level = heard(layer, to);
+      if (isHeavenly(layer) !== to.heaven) {
+        if (voice.to !== 0) ramp(ctx, voice.gain.gain, 0, CLEAR_S);
+        voice.to = 0;
+        continue;
+      }
+      voice.source.stop(ctx.currentTime);
+      // A new gain: the old one may still be on its way down.
+      voice.gain.disconnect();
+      voice.gain = ctx.createGain();
+      voice.gain.connect(on.fade);
+      voice.gain.gain.value = 0;
+      voice.gain.gain.setValueAtTime(0, on.since);
+      voice.gain.gain.linearRampToValueAtTime(level, on.since + 0.5);
+      voice.source = loopFrom(ctx, voice.gain, voice.source.buffer!, on.since);
+      voice.to = level;
+    }
+  };
+
+  const settle = (ctx: AudioContext, on: Playing): void => {
+    const now = playable(on);
+    if (now.heaven !== on.heaven) crossOver(ctx, on, now);
+    for (const [track, voice] of on.voices) {
+      const to = heard(track, now);
+      if (to === voice.to) continue;
+      ramp(ctx, voice.gain.gain, to, to > voice.to ? RISE_S : FALL_S);
+      voice.to = to;
+    }
+  };
+
+  const addVoice = (ctx: AudioContext, on: Playing, track: Layer | 'menu' | 'lobby', buffer: AudioBuffer, to: number): void => {
+    const gain = ctx.createGain();
+    gain.gain.value = to;
+    gain.connect(on.fade);
+    // Joining late, it starts where the others have got to.
+    on.voices.set(track, { source: loopFrom(ctx, gain, buffer, on.since), gain, to });
+  };
+
+  const stop = (ctx: AudioContext): void => {
+    if (!playing) return;
+    const { fade, voices } = playing;
+    playing = null;
+    ramp(ctx, fade.gain, 0, FADE_S);
+    for (const { source } of voices.values()) source.stop(ctx.currentTime + FADE_S);
+  };
+
+  /** Counts the changes, so that music made after the player moved on is not started. */
+  let turn = 0;
+
+  const start = (ctx: AudioContext, buffers: [Layer | 'menu' | 'lobby', AudioBuffer][]): void => {
+    if (!volume) {
+      volume = ctx.createGain();
+      volume.gain.value = level();
+      volume.connect(ctx.destination);
+    }
+    const fade = ctx.createGain();
+    fade.gain.value = 0;
+    ramp(ctx, fade.gain, 1, FADE_S);
+    fade.connect(volume);
+    playing = { fade, since: ctx.currentTime, voices: new Map(), heaven: false, ascend: null };
+    for (const [track, buffer] of buffers) addVoice(ctx, playing, track, buffer, heard(track, playable(playing)));
+  };
+
+  /** Makes these layers and, once all of them are there, lets them in where the others have got to. */
+  const bringIn = (ctx: AudioContext, tracks: readonly Layer[]): void => {
+    const mine = turn;
+    void Promise.all(tracks.map(async (track) => [track, await bufferOf(ctx, trackOf(track))] as const))
+      .then((all) => {
+        if (mine !== turn || !playing) return;
+        for (const [track, buffer] of all) if (buffer && !playing.voices.has(track)) addVoice(ctx, playing, track, buffer, 0);
+        settle(ctx, playing);
+      })
+      .catch(() => {});
+  };
+
+  /** The heavenly layers and the swell that leads to them. */
+  const readyHeaven = (ctx: AudioContext): void => {
+    const mine = turn;
+    void bufferOf(ctx, trackOf('ascend'))
+      .then((buffer) => {
+        if (mine !== turn || !playing) return;
+        playing.ascend = buffer;
+        settle(ctx, playing);
+      })
+      .catch(() => {});
+    bringIn(ctx, HEAVEN_LAYERS);
+    bringIn(ctx, HEAVEN_TOP);
+  };
+
+  /** Music is a nicety: never let it disturb the game. */
+  const quietly = (fn: (ctx: AudioContext) => void): void => {
+    try {
+      const ctx = context();
+      if (ctx) fn(ctx);
+    } catch {
+      // No sound here.
+    }
+  };
+
+  return {
+    song: () => song,
+    play(scene, chosen) {
+      if (scene === wanted) return;
+      wanted = scene;
+      const mine = ++turn;
+      if (scene !== 'game') mood = CALM;
+      else song = chosen ?? nextSong();
+      quietly((ctx) => {
+        stop(ctx);
+        // A game's layers are big: not kept once it is left.
+        if (scene !== 'game') for (const track of [...made.keys()]) if (track !== 'menu' && track !== 'lobby') made.delete(track);
+        if (scene === null) return;
+        const tracks: readonly (Layer | 'menu' | 'lobby')[] = scene === 'game' ? GAME_LAYERS : [scene];
+        void Promise.all(tracks.map(async (track) => [track, await bufferOf(ctx, trackOf(track))] as const))
+          .then((all) => {
+            if (mine !== turn) return;
+            const ready = all.filter((entry): entry is [Layer | 'menu' | 'lobby', AudioBuffer] => entry[1] !== null);
+            if (ready.length < tracks.length) return void (wanted = null);
+            start(ctx, ready);
+            if (scene !== 'game') return;
+            bringIn(ctx, TOP_LAYERS);
+            readyHeaven(ctx);
+          })
+          .catch(() => {});
+      });
+    },
+    mix(next) {
+      mood = next;
+      quietly((ctx) => {
+        if (!playing) return;
+        settle(ctx, playing);
+      });
+    },
+  };
+}
+
+// A worker of its own: a track takes seconds to make, and the table's sounds must not wait for it.
+const buildInWorker = createBuilder();
+const music = createMusic({ context: audioContext, build: (track) => buildInWorker({ kind: 'music', track }) });
+
+export const playMusic = (scene: Scene | null, song?: SongId): void => music.play(scene, song);
+export const currentSong = (): SongId | null => music.song();
+export const mixMusic = (mood: Mood): void => music.mix(mood);

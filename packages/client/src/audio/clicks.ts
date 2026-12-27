@@ -3,15 +3,15 @@
 //
 // Everything about it is here, so that it can be taken out again. To remove it: delete this file
 // and clicks.test.ts, the two `import '.../clicks.js'` lines (audio/register.ts and
-// progress/main.ts), the sentence about it in docs/PLAYING.md, and 'button-sound' in
-// ui/settingsDialog.test.ts.
+// progress/main.ts), the sentence about it in docs/PLAYING.md, and the button press test in
+// ui/settingsDialog.test.ts (registerVolumeRow in settingsSection.ts is then unused).
 import './audio.css';
 import { getPref, setPref } from '../prefs.js';
 import { Mix, RATE } from '../store/sound/dsp.js';
 import * as F from '../store/sound/foley.js';
-import { h, setChildren } from '../ui/dom.js';
+import { h } from '../ui/dom.js';
 import { audioContext } from './context.js';
-import { registerSettingsSection } from '../ui/settingsDialog.js';
+import { registerVolumeRow } from './settingsSection.js';
 import { gainFor, getVolume } from './volumes.js';
 
 const PREF = 'audio.buttons';
@@ -86,7 +86,7 @@ function thud(): void {
   }
 }
 
-function renderSetting(body: HTMLElement): void {
+function volumeRow(): HTMLElement {
   const { level, muted } = buttonSetting();
   const out = h('span.audio-level', null, `${level}%`);
   const slider = h('input', { type: 'range', min: '0', max: '100', ariaLabel: 'Button sound volume' });
@@ -97,10 +97,10 @@ function renderSetting(body: HTMLElement): void {
   });
   const mute = h('input', { type: 'checkbox', checked: muted });
   mute.addEventListener('change', () => change({ muted: mute.checked }));
-  setChildren(body, [h('div.audio-volume', null, h('span', null, 'Button press'), slider, out, h('label', null, mute, ' Mute'))]);
+  return h('div.audio-volume', null, h('span', null, 'Button press'), slider, out, h('label', null, mute, ' Mute'));
 }
 
-registerSettingsSection({ id: 'button-sound', title: 'Button sounds', group: 'display', order: 21, render: renderSetting });
+registerVolumeRow(volumeRow);
 
 // In capture, so that a button that stops the click from going further still sounds.
 if (typeof document !== 'undefined') document.addEventListener('click', (e) => pressSound(e.target, thud), true);
