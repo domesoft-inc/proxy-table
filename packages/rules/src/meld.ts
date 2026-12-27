@@ -55,7 +55,11 @@ export function meld(run: Run, step: StepOf<'meld'>): Out {
   // Its other side is up as it enters, so that side says how it enters (CR 712.14a).
   front.face = 'back';
   const made = zones.moveObject(state, lib, makeMoveRequest(front.id, 'battlefield', 'effect', { controller: run.you, face: 'back' }));
-  if (made.k !== 'moved' || made.obj === null || made.to !== 'battlefield') return 'next';
+  if (made.k !== 'moved' || made.obj === null || made.to !== 'battlefield') {
+    const stayed = findObject(state, front.id);
+    if (stayed) stayed.face = 'front';
+    return 'next';
+  }
   const whole = getObject(state, made.obj);
   whole.melded = now.slice(1).map((o) => o!.id);
   memo.them = [whole.id];

@@ -234,3 +234,15 @@ describe('a token with the name of a piece (CR 701.42c)', () => {
     expect([on(t), t.names(t.sc.state.zones.exile)]).toStrictEqual([[], ['Test Crown 1']]);
   });
 });
+
+describe('a meld that is stopped (CR 614.17a)', () => {
+  it('leaves the cards in exile as they were', () => {
+    const back = card('Test Crown 2', 'Legendary Artifact', '', '');
+    const crown = among(['Vane 1', 'Test Crown 1'], written('Test Crown 1', 'Artifact', '{1}', 'At the beginning of your end step, if you both own and control Vane and this artifact, exile them, then meld them into Test Crown.', { back }));
+    const lock = card('Test Lock', 'Enchantment', '{W}', "Artifacts your opponents control can't enter the battlefield from exile.");
+    const t = playTable({ battlefield: [[crown, again(relic, 'Vane 1')], [lock]] });
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'end', active: 0 } });
+    t.settle();
+    expect([on(t), t.names(t.sc.state.zones.exile).sort()]).toStrictEqual([['Test Lock'], ['Test Crown 1', 'Vane 1']]);
+  });
+});
