@@ -671,6 +671,24 @@ const MODE_COST = /^(?:[^{}—:]{1,40}?\s*—\s*)?((?:\{[^}]+\})+)\s*—\s*(\S.*
 const WHEN_CAST = /^when you cast (?:~|this spell), ([^.]+\.)\s+(\S.*)$/i;
 const MODE_LABEL = /^[A-Z][\w' -]{1,40}?:\s+(?=[A-Z~])/;
 
+/** The names of the "if you both own and control ..." a meld stands under, however deep, written on it; null when one stands under none. */
+function bindMeld<T>(x: T, names: readonly string[] | null): T | null {
+  if (typeof x !== 'object' || x === null) return x;
+  if (Array.isArray(x)) {
+    const list = x.map((y) => bindMeld(y as unknown, names));
+    return list.some((y, i) => y === null && x[i] !== null) ? null : list as T;
+  }
+  const o = x as Record<string, unknown>;
+  if (o.op === 'meld') return names ? { ...o, names: [...names] } as T : null;
+  const cond = o.op === 'if' ? o.cond as ConditionIR : null;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o)) {
+    out[k] = bindMeld(v, k === 'then' && cond?.c === 'ownAll' ? cond.names : names);
+    if (out[k] === null && v !== null) return null;
+  }
+  return out as T;
+}
+
 /**
  * What only one kind of ability can say: "meld them" after its own "if you both own and control ..."
  * (CR 712.4a), and the words of power of the spell whose cast triggered it. Anywhere else the words stay by hand.
@@ -681,9 +699,8 @@ function settleOwnWords(body: AbilityBody): AbilityBody {
   const owned = body.kind === 'triggered' && body.ifCond?.c === 'ownAll' ? body.ifCond.names : null;
   const cast = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or;
   const steps = body.effect.steps.map((s): StepIR => {
-    if (s.op === 'meld') return owned ? { ...s, names: [...owned] } : { op: 'manual', text: cap(effectText({ steps: [s] })) };
-    const said = JSON.stringify(s);
-    return (!cast && said.includes('"bound":"castWords"')) || (s.op !== 'if' && said.includes('"op":"meld"')) ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s;
+    const bound = bindMeld(s, owned);
+    return bound === null || (!cast && JSON.stringify(s).includes('"bound":"castWords"')) ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : bound;
   });
   return { ...body, effect: { steps } } as AbilityBody;
 }

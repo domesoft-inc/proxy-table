@@ -246,3 +246,17 @@ describe('a meld that is stopped (CR 614.17a)', () => {
     expect([on(t), t.names(t.sc.state.zones.exile).sort()]).toStrictEqual([['Test Lock'], ['Test Crown 1', 'Vane 1']]);
   });
 });
+
+describe('a meld under a second condition', () => {
+  it('still takes every piece along', () => {
+    const back = card('Test Crown 2', 'Legendary Artifact', '', '');
+    const crown = among(['Vane 1', 'Test Crown 1'], written('Test Crown 1', 'Artifact', '{1}', 'At the beginning of your end step, if you both own and control Vane and this artifact, if you control a Dragon, exile them, then meld them into Test Crown.', { back }));
+    const t = playTable({ battlefield: [[crown, again(relic, 'Vane 1'), drake]] });
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'end', active: 0 } });
+    t.settle();
+    expect([on(t).sort(), t.names(t.sc.state.zones.exile)]).toStrictEqual([['Test Crown 2', 'Test Drake'], ['Vane 1']]);
+  });
+  it('stays by hand when only another condition stands before it', () => {
+    expect(raw('When ~ enters, if you control a Dragon, exile them, then meld them into ~.')).toStrictEqual(['none']);
+  });
+});
