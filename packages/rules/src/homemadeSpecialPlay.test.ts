@@ -357,3 +357,30 @@ describe('explaining the words of power', () => {
     expect(say('Whenever you cast a Shout spell, you gain 1 life for each word of power used to cast it.')).toContain('you gain 1 life for each word of power used to cast it');
   });
 });
+
+describe('the cards of a melded permanent, one by one', () => {
+  const vane = again(relic, 'Vane 1');
+  const bounce = card('Test Recall', 'Instant', '{U}', "Return target artifact to its owner's hand.");
+  const melded = (whole: boolean, part: boolean, more: CardSpec[] = []): PlayTable => {
+    const back = card('Test Crown 2', 'Legendary Artifact Creature — Construct', '', '', '3/3');
+    const crown = among(['Vane 1', 'Test Crown 1'], written('Test Crown 1', 'Artifact', '{1}', 'At the beginning of your end step, if you both own and control Vane and this artifact, exile them, then meld them into Test Crown.', { back }));
+    const t = playTable({ battlefield: [[{ ...crown, commander: whole }, { ...vane, commander: part }, ...more]], hands: [[bounce, murder]] });
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'end', active: 0 } });
+    t.settle();
+    return t;
+  };
+  const zone = (t: PlayTable, name: string): string => t.sc.find(name).zone;
+  it('only the commander among them may go to the command zone (CR 903.9b)', () => {
+    for (const [whole, part] of [[true, false], [false, true]] as const) {
+      const t = melded(whole, part);
+      t.cast(0, 'Test Recall', aimAt(['Test Crown 2']));
+      expect([zone(t, 'Test Crown 1'), zone(t, 'Vane 1')]).toStrictEqual([whole ? 'command' : 'hand', part ? 'command' : 'hand']);
+    }
+  });
+  it('all come back when it returns instead of dying (CR 614.6)', () => {
+    const warden = card('Test Warden', 'Enchantment', '{W}', 'If a creature you control would die, instead return it to the battlefield tapped.');
+    const t = melded(false, false, [warden]);
+    t.cast(0, 'Test Murder', aimAt(['Test Crown 2']));
+    expect(on(t).sort()).toStrictEqual(['Test Crown 1', 'Test Warden', 'Vane 1']);
+  });
+});

@@ -999,6 +999,8 @@ export interface MoveRequest {
   attachTo: Target | null;
   /** The commander zone-change choice was already made (CR 903.9b): do not ask again. */
   commanderChoiceMade: boolean;
+  /** Where it was going before its owner chose the command zone: the other cards of a melded permanent still go there (CR 712.21). */
+  asked?: ZoneName;
   /** What the controller of the object answered so far about the order of the replacement effects on this move (CR 616.1; replace.ts). */
   replPicks?: number[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */

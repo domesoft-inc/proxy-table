@@ -284,7 +284,7 @@ function moveOne(
   if (needsCommanderChoice(state, obj, req)) {
     if (playerOf(state, obj.owner).stops.autoCommanderToCommand) {
       // Answered at once from the owner's stops (CR 903.9b).
-      req = { ...req, to: 'command', cause: 'commander', commanderChoiceMade: true };
+      req = { ...req, asked: req.to, to: 'command', cause: 'commander', commanderChoiceMade: true };
     } else {
       deferForCommander(state, obj, req, memo, queueAt);
       return { k: 'deferred' };
@@ -320,12 +320,15 @@ function moveOne(
   const was = obj.zone === 'battlefield' && req.to !== 'battlefield' ? copiableValuesOf(state, lib, obj) : null;
   if (was !== null) rememberValues(state, obj, was);
   const result: MoveResult = carryOut(state, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
-  // CR 712.21: the other cards a melded permanent stood for go where it goes.
-  if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && result.to !== 'battlefield') {
+  // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
+  // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
+  if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {
+    const to = req.asked ?? result.to;
+    const cause = req.cause === 'commander' ? 'effect' : req.cause;
     const also: ObjId[] = [];
     for (const id of obj.melded) {
       if (findObject(state, id)?.zone !== 'exile') continue;
-      const part = carryOut(state, makeMoveRequest(id, result.to, req.cause, { pos: req.pos, faceDown: req.faceDown }), lastKnown(state, lib, id), batch, batchNo);
+      const part = moveOne(state, lib, makeMoveRequest(id, to, cause, { pos: req.pos, faceDown: req.faceDown, tapped: req.tapped, controller: req.controller }), null, batch, null, queueAt, batchNo);
       if (part.k === 'moved' && part.obj !== null) also.push(part.obj);
     }
     if (also.length > 0) result.also = also;
@@ -641,7 +644,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   } else if (t.stage >= 1) {
     const answer = takeAnswer(state, 'commanderToCommand');
     req = answer.move
-      ? { ...req, to: 'command', cause: 'commander', commanderChoiceMade: true }
+      ? { ...req, asked: req.to, to: 'command', cause: 'commander', commanderChoiceMade: true }
       : { ...req, commanderChoiceMade: true };
   }
   const result = moveOne(state, lib, req, null, new Set([req.obj]), memo, null);
