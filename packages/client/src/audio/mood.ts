@@ -72,11 +72,15 @@ export class MoodTracker {
   }
 }
 
-/** `rules`: what a rules game says of this seat; the free table says nothing of the kind. */
-export function standingOf(p: Pick<PlayerSummary, 'life' | 'counters'> | undefined, rules?: { status: string; keptAliveBy?: string }): Standing {
+/**
+ * `rules`: what a rules game says of this seat; the free table says nothing of the kind. Its commander
+ * damage is one entry for each commander, which is how the game judges it (CR 903.10a).
+ */
+export function standingOf(p: Pick<PlayerSummary, 'life' | 'counters'> | undefined, rules?: { status: string; keptAliveBy?: string; commanderDamage?: Readonly<Record<string, number>> }): Standing {
   if (!p || (rules && rules.status !== 'playing')) return { heart: false, heaven: false };
   const poison = p.counters.poison ?? 0;
-  const commander = Math.max(0, ...Object.entries(p.counters).filter(([kind]) => kind.startsWith('cmdr:')).map(([, n]) => n));
+  const hits = rules?.commanderDamage ? Object.values(rules.commanderDamage) : Object.entries(p.counters).filter(([kind]) => kind.startsWith('cmdr:')).map(([, n]) => n);
+  const commander = Math.max(0, ...hits);
   const heaven = rules?.keptAliveBy !== undefined || p.life <= 0 || poison >= 10 || commander >= 21;
   return { heaven, heart: !heaven && (p.life <= 5 || poison >= 8 || commander >= 17) };
 }
@@ -90,13 +94,14 @@ export function stirOf(prev: PlayerView | null, next: PlayerView, me: number | n
   if (next.players.some((p) => lines.includes(`${p.name} undoes their last action`))) return stir;
   const away = (view: PlayerView): Set<string> => new Set(view.players.flatMap((p) => [...p.zones.graveyard, ...p.zones.exile].map((c) => c.iid)));
   const before = away(prev);
+  // Every seat's battlefield: a token that changes controller has not left.
+  const left = new Set(next.players.flatMap((p) => p.zones.battlefield.map((c) => c.iid)));
   for (const p of next.players) {
     const old = prev.players.find((x) => x.seat === p.seat);
     if (!old) continue;
     const lost = Math.max(0, old.life - p.life);
     const cards = [...p.zones.graveyard, ...p.zones.exile].filter((c) => !before.has(c.iid)).length;
     // A token that dies shows up nowhere.
-    const left = new Set(p.zones.battlefield.map((c) => c.iid));
     const tokens = old.zones.battlefield.filter((c) => c.token && !left.has(c.iid)).length;
     if (p.seat === me) {
       stir.myLoss += lost;

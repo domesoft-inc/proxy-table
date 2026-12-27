@@ -75,6 +75,14 @@ describe('where you stand', () => {
     expect(standingOf(at(20), { status: 'playing', keptAliveBy: 'Some Angel' })).toEqual({ heart: false, heaven: true });
   });
 
+  it('counts commander damage one commander at a time in a rules game', () => {
+    // The counters sum a seat's two commanders; neither alone has done enough.
+    const both = at(30, { 'cmdr:1': 21 });
+    expect(standingOf(both, { status: 'playing', commanderDamage: { a: 11, b: 10 } })).toEqual(fine);
+    expect(standingOf(both, { status: 'playing', commanderDamage: { a: 17, b: 4 } })).toEqual({ heart: true, heaven: false });
+    expect(standingOf(both, { status: 'playing', commanderDamage: { a: 21 } })).toEqual({ heart: false, heaven: true });
+  });
+
   it('is neither once you are out, or only watching', () => {
     expect(standingOf(at(-4), { status: 'lost' })).toEqual(fine);
     expect(standingOf(undefined)).toEqual(fine);
@@ -90,6 +98,12 @@ describe('what a change of the table stirs up', () => {
   it('counts life lost and cards newly in graveyards and exile, mine apart from others', () => {
     const next = table({ life: 35, zones: zones(['a', 'b'], ['c']) }, { life: 38, zones: zones(['d']) });
     expect(stirOf(table(), next, 0)).toEqual(stir({ myLoss: 5, otherLoss: 2, myCards: 3, otherCards: 1 }));
+  });
+
+  it('counts a token that died, not one that changed controller', () => {
+    const field = (...ids: string[]) => ({ zones: { ...playerSummary(0).zones, battlefield: ids.map((id) => ({ ...card(id), token: true })) } });
+    expect(stirOf(table(field('t1', 't2')), table(field(), field('t1', 't2')), 0)).toEqual(noHeat());
+    expect(stirOf(table(field('t1', 't2')), table(field(), field('t1')), 0)).toEqual(stir({ myCards: 1 }));
   });
 
   it('ignores the first view, an undo, and life gained', () => {
