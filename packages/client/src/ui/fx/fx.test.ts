@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newMemory, plan, type Board, type Known } from './director.js';
+import { newMemory, plan, stagger, STAGGER_MS, type Board, type Known, type Step } from './director.js';
 import { FX, FX_IDS, keywordsFromText, mergeKeywords } from './spec.js';
 
 const ids = (text: string) => keywordsFromText(text).ids;
@@ -73,5 +73,71 @@ describe('siphon', () => {
     const b = board({ a: known('Siphon'), b: known('', { controller: 1 }) });
     expect(plan([hit('a', { obj: 'b' })], b, newMemory())).toEqual([{ fx: 'siphon', src: 'a', target: { obj: 'b' } }]);
     expect(plan([{ ...hit('a', { obj: 'b' }), combat: false }], b, newMemory())).toEqual([]);
+  });
+});
+
+/** A clock the test turns by hand, and blows that last as long as it says. */
+function stage(lasts: number) {
+  let now = 0;
+  const waiting: { at: number; done: () => void }[] = [];
+  const wait = (ms: number): Promise<void> => new Promise((done) => waiting.push({ at: now + ms, done }));
+  const log: string[] = [];
+  const start = async (step: Step): Promise<void> => {
+    const name = 'src' in step ? step.src : step.fx;
+    log.push(now + ' start ' + name);
+    await wait(lasts);
+    log.push(now + ' end ' + name);
+  };
+  /** Lets everything due happen, a millisecond at a time. */
+  const turn = async (ms: number): Promise<void> => {
+    const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    await settle();
+    for (const end = now + ms; now < end;) {
+      now += 1;
+      for (const w of waiting.filter((x) => x.at <= now)) {
+        waiting.splice(waiting.indexOf(w), 1);
+        w.done();
+      }
+      await settle();
+    }
+  };
+  return { wait, start, turn, log };
+}
+const strike = (src: string, hitNo: 1 | 2 = 1): Step => ({ fx: 'strike', src, target: { player: 1 }, ids: ['deathtouch'], hit: hitNo });
+
+describe('the blows of a wide combat', () => {
+  it('overlap, each starting a little after the one before, and it ends with the last of them', async () => {
+    const s = stage(1000);
+    let over = false;
+    const all = stagger([strike('a'), strike('b'), strike('c'), { fx: 'trample', src: 'd', blocker: 'x', seat: 1 }], s.start, s.wait).then(() => (over = true));
+    await s.turn(3 * STAGGER_MS);
+    // One at a time, the fourth would start three seconds in.
+    expect(s.log).toEqual(['0 start a', STAGGER_MS + ' start b', 2 * STAGGER_MS + ' start c', 3 * STAGGER_MS + ' start d']);
+    await s.turn(1000 - 1);
+    expect(over).toBe(false);
+    await s.turn(1);
+    await all;
+    expect(s.log.at(-1)).toBe(3 * STAGGER_MS + 1000 + ' end d');
+  });
+  it('keeps the two blows of one card apart, while another card strikes between them', async () => {
+    const s = stage(500);
+    const all = stagger([strike('a', 1), strike('a', 2), strike('b')], s.start, s.wait);
+    await s.turn(2000);
+    await all;
+    expect(s.log).toEqual(['0 start a', 2 * STAGGER_MS + ' start b', '500 end a', '500 start a', 2 * STAGGER_MS + 500 + ' end b', '1000 end a']);
+  });
+  it('does not wait for what is no blow, and goes on after a step that fails', async () => {
+    const s = stage(400);
+    const start = async (step: Step): Promise<void> => {
+      if (step.fx === 'lifelink') return s.wait(60_000);
+      if (step.fx === 'strike' && step.src === 'a') throw new Error('no such card on screen');
+      return s.start(step);
+    };
+    let over = false;
+    const all = stagger([strike('a'), { fx: 'lifelink', target: { player: 1 }, seat: 0 }, strike('b')], start, s.wait).then(() => (over = true));
+    await s.turn(2 * STAGGER_MS + 400);
+    await all;
+    expect(over).toBe(true);
+    expect(s.log).toEqual([2 * STAGGER_MS + ' start b', 2 * STAGGER_MS + 400 + ' end b']);
   });
 });

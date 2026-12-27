@@ -5,7 +5,6 @@ import './progress.css';
 import { TIERS, tierOf } from '../cosmetics/rarity.js';
 import { playSound } from '../store/audio.js';
 import { drawChest } from '../store/chests/art.js';
-import { openOverlay } from '../store/chests/opening.js';
 import { CHESTS, type Chest } from '../store/chests/types.js';
 import { BOARD_LEVEL, costOf, dividers, dividerStep, refreshesLeft, templateOf, textOf, type LevelUp } from '@proxytable/shared';
 import { isDesktopApp } from '../net/serverAddress.js';
@@ -165,16 +164,23 @@ const tierColor = (chest: Chest): string => TIERS[tierOf(chest.tier)]!.color;
 
 /** The opening only moves when it is told to: this keeps telling it until it is closed. */
 function openEarned(chest: Chest, from: { x: number; y: number; width: number; height: number }): void {
-  let open = true;
-  const opening = openOverlay(chest, from, () => (open = false), { once: true });
-  let last = performance.now();
-  const tick = (now: number): void => {
-    if (!open) return;
-    opening.frame(now, Math.min(50, now - last));
-    last = now;
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+  // Fetched when a chest is first opened: the opening can show any item, so it brings every theme with it.
+  void import('../store/chests/opening.js').then(
+    ({ openOverlay }) => {
+      let open = true;
+      const opening = openOverlay(chest, from, () => (open = false), { once: true });
+      let last = performance.now();
+      const tick = (now: number): void => {
+        if (!open) return;
+        opening.frame(now, Math.min(50, now - last));
+        last = now;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    },
+    // Nothing was spent: the chest is still there to open.
+    (error: unknown) => console.error('The chest opening could not be loaded; the chest is kept.', error),
+  );
 }
 
 /** Waiting drafts and waiting chests. */

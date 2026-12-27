@@ -9,13 +9,14 @@ import * as combat from './combat.js';
 import type { AnswerChecker, AnswersModule, ModuleName } from './contracts.js';
 import { PROMPT_OWNER } from './contracts.js';
 import * as costs from './costs.js';
+import { chars } from './characteristics.js';
 import { crewAnswerProblem } from './crew.js';
 import * as mulligan from './mulligan.js';
 import type { CardLibrary } from './library.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import { isAnswerShape } from './prompts.js';
 import type { GameState, Target } from './state.js';
-import { sameTarget } from './state.js';
+import { findObject, sameTarget } from './state.js';
 import { apartProblem } from './targetChoice.js';
 
 /** The modules that decide the rules behind a prompt. Looked up at call time, so import cycles cannot matter. */
@@ -140,6 +141,16 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
   }
 }
 
+/**
+ * Why a choice of cards that must "each have different names" is no answer (CR 201.2a), or null:
+ * no two of the cards chosen may have the same name. Any other question passes.
+ */
+function sameNameProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
+  if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.differentNames) return null;
+  const names = answer.objs.filter((id) => findObject(state, id) !== undefined).map((id) => chars(state, lib, id).name.toLowerCase());
+  return new Set(names).size === names.length ? null : 'Two of those have the same name: choose cards that each have a different name.';
+}
+
 /** The longest free text a player may answer with (a creature type, a name). */
 export const MAX_FREE_TEXT = 200;
 
@@ -150,6 +161,9 @@ export const validateAnswer: AnswersModule['validateAnswer'] = (state: GameState
   // Crew's "total power N or more" (CR 702.122a) needs the game to add up (crew.ts).
   const crew = crewAnswerProblem(state, lib, prompt, answer);
   if (crew !== null) return crew;
+  // "that each have different names" (CR 201.2a) needs the game to know the names.
+  const names = sameNameProblem(state, lib, prompt, answer);
+  if (names !== null) return names;
   const owner = PROMPT_OWNER[prompt.body.k];
   if (owner === undefined) return null;
   const check = ownerCheckers()[owner];
