@@ -2,12 +2,12 @@
    the refusal pill, the engine's facts on cards, the fix window, and the rules part of the waiting room. */
 
 /* ---- key caps: on buttons as a hint, and in the shortcuts sheet ---- */
-.r-kbd, .rules-bar [data-key]::after, .rules-bar [data-n]::before {
+.r-kbd, .rules-bar [data-key]::after, .rules-bar [data-n]::before, .mirror-item [data-key]::after, .mirror-item [data-n]::before {
   display: inline-block; flex: none; min-width: 15px; padding: 0 4px; border: 1px solid currentcolor; border-radius: 4px;
   font: 700 10px/14px var(--pt-font); letter-spacing: 0.02em; text-align: center; text-transform: none; opacity: 0.55;
 }
-.rules-bar [data-key]::after { content: attr(data-key); margin-left: 7px; }
-.rules-bar [data-n]::before { content: attr(data-n); margin-right: 6px; }
+.rules-bar [data-key]::after, .mirror-item [data-key]::after { content: attr(data-key); margin-left: 7px; }
+.rules-bar [data-n]::before, .mirror-item [data-n]::before { content: attr(data-n); margin-right: 6px; }
 
 /* ---- the dock ---- */
 .rules-bar { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 7px; }
@@ -63,8 +63,7 @@
 .r-utility .btn:hover:not(:disabled) { color: var(--pt-text); }
 .r-help { min-width: 24px; border-radius: 50%; border-color: var(--pt-border) !important; }
 
-/* ---- the question, as a card above the big button ---- */
-.r-prompt { padding: 8px 10px 9px; border: 1px solid var(--pt-gold); border-left-width: 3px; border-radius: var(--pt-radius); background: var(--pt-surface); max-height: min(330px, 36vh); overflow-y: auto; }
+/* ---- the question the game asks ---- */
 .r-prompt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 5px; }
 .r-prompt-title { font-weight: 800; color: var(--pt-gold); }
 .r-prompt-for { font-weight: 700; font-size: var(--pt-fs-sm); }
@@ -287,3 +286,32 @@ li[data-conf='none'] > .r-conf { color: var(--bad); }
 .log-line.log-detail { opacity: 0.65; font-size: 11px; }
 .log-steps { margin-left: auto; font-size: 12px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
 .r-stack-skip { margin-left: auto; padding: 0 8px; font-size: 11px; line-height: 17px; }
+
+/* ---- every question the game asks: large, in the middle of the board (no backdrop: the table stays usable) ---- */
+.r-prompt { position: fixed; z-index: 95; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, 92vw); max-height: 80vh; overflow-y: auto; padding: 20px 24px; border: 2px solid var(--pt-gold); border-radius: 14px; background: var(--pt-surface); box-shadow: 0 0 0 1px #0008, 0 24px 70px #000d, 0 0 40px color-mix(in srgb, var(--pt-gold) 35%, transparent); font-size: 16px; text-align: center; }
+.r-prompt .r-prompt-head { justify-content: center; margin-bottom: 12px; cursor: move; touch-action: none; user-select: none; }
+.r-prompt .r-prompt-title { font-size: 20px; }
+.r-prompt .r-prompt-for { font-size: 15px; }
+.r-prompt .r-prompt-body { gap: 12px; }
+.r-prompt .r-prompt-actions, .r-prompt .r-prompt-foot, .r-prompt .r-field, .r-prompt .r-chips { justify-content: center; }
+.r-prompt .r-opt, .r-prompt .r-modes .r-chip, .r-prompt .r-popup-actions .btn { min-height: 44px; padding: 9px 18px; font-size: 16px; }
+.r-popup-actions { margin-top: 12px; }
+.r-prompt[data-enter] { animation: r-prompt-in 180ms ease-out; }
+@keyframes r-prompt-in { from { opacity: 0; scale: 0.94; } }
+.menu.center { top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: min(380px, 92vw); max-width: 92vw; max-height: 80vh; overflow-y: auto; padding: 14px; border-radius: 14px; box-shadow: 0 24px 70px #000d; text-align: center; }
+.menu.center .menu-header { font-size: 18px; padding: 4px 8px 12px; }
+.menu.center .menu-item { justify-content: center; min-height: 46px; font-size: 16px; text-align: center; }
+
+/* ---- the pop-up's finish. --popup-alpha is the opacity chosen in Settings. ---- */
+.r-prompt, .menu.center {
+  border: 1px solid color-mix(in srgb, var(--pt-gold) 75%, transparent); border-radius: 18px;
+  background:
+    radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--pt-gold) 18%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--pt-surface-2) var(--popup-alpha, 94%), transparent), color-mix(in srgb, var(--pt-surface) var(--popup-alpha, 94%), transparent));
+  box-shadow: inset 0 1px 0 #ffffff1f, 0 0 0 4px rgb(8 10 16 / 45%), 0 0 0 5px color-mix(in srgb, var(--pt-gold) 40%, transparent), 0 30px 80px #000d, 0 0 60px color-mix(in srgb, var(--pt-gold) 28%, transparent);
+}
+.r-prompt .r-prompt-head { flex-direction: column; align-items: center; gap: 4px; }
+.r-prompt .r-prompt-head::after { content: '◆'; width: 100%; font-size: 9px; line-height: 1; color: var(--pt-gold); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pt-gold) 65%, transparent) 40%, transparent 47%, transparent 53%, color-mix(in srgb, var(--pt-gold) 65%, transparent) 60%, transparent) center / 100% 1px no-repeat; }
+.r-prompt .r-prompt-title { font-size: 22px; letter-spacing: 0.02em; text-shadow: 0 0 18px color-mix(in srgb, var(--pt-gold) 55%, transparent); }
+.r-prompt .r-opt, .r-prompt .r-popup-actions .btn, .r-prompt .r-modes .r-chip, .menu.center .menu-item { border-radius: 10px; transition: translate 0.12s, box-shadow 0.12s; }
+.r-prompt .r-opt:hover:not(:disabled), .r-prompt .r-popup-actions .btn:hover:not(:disabled), .r-prompt .r-modes .r-chip:hover, .menu.center .menu-item:hover:not(:disabled) { translate: 0 -2px; box-shadow: 0 6px 16px #0009, 0 0 14px color-mix(in srgb, var(--pt-gold) 40%, transparent); }

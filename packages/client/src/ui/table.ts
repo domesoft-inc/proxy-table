@@ -1,7 +1,7 @@
 // The game table. `renderTable` is called with every `state` message; the first call builds the
 // layout inside the root element, later calls update it in place, so images do not flicker and
 // open menus, panels and half-typed chat survive.
-import type { CardView, ClientMsg, PlayerView, PublicZone, Zone } from '@proxytable/shared';
+import type { CardView, ClientMsg, MirrorPanel, PlayerSummary, PlayerView, PublicZone, Zone } from '@proxytable/shared';
 import type { CardIndex } from '../data/cardIndex.js';
 import { imageUrl } from '../data/imageResolver.js';
 import { ImageCache, type ImageProvider } from './cardFace.js';
@@ -13,8 +13,9 @@ import { h, setChildren } from './dom.js';
 import { Hand } from './hand.js';
 import { hoverZoomPref } from './hoverZoom.js';
 import { closeConfirm } from './confirm.js';
-import { cardArt } from './cardFace.js';
+import { cardArt, cardBack } from './cardFace.js';
 import { GhostLayer, type Ghost } from './ghosts.js';
+import { MirrorLayer } from './mirror.js';
 import { closeMenu } from './menus.js';
 import { Overlays } from './overlays.js';
 import type { Overrides } from './overrides.js';
@@ -28,7 +29,7 @@ import { SourcesPanel } from './sourcesPanel.js';
 import { createFeatures, type TableFeature } from './tableFeatures.js';
 import { TurnBar } from './turnBar.js';
 import type { Pov, Slot, Ui } from './uiTypes.js';
-import { arrangeSeats, MAX_OPPONENTS, opponentsOf } from './viewModel.js';
+import { arrangeSeats, looksDefeated, MAX_OPPONENTS, opponentsOf } from './viewModel.js';
 import { CompendiumPanel } from './compendium.js';
 import { ZoomPanel } from './zoom.js';
 
@@ -66,9 +67,17 @@ export interface TableContext {
   onPickSeat?: (seat: number) => void;
   /** The players' pointers to draw over the table (watchers only). */
   ghosts?: readonly Ghost[];
+  /** What the watched player has open, to draw over the table (watchers only). */
+  mirror?: readonly MirrorPanel[];
 }
 
 const COUNTER_KINDS = ['+1/+1', '-1/-1', 'charge', 'loyalty', 'defense', 'shield', 'stun', 'oil', 'time', 'lore', 'flood'];
+
+/** How long a player who is out stays struck, and how long their mat takes to close (styles.css). */
+const FALL_HIT_MS = 1800;
+const FALL_CLOSE_MS = 1600;
+/** The player asked for less movement: the board just changes. */
+const stillness = (): boolean => ['pt-motion-off', 'pt-motion-minimal'].some((c) => document.body?.classList?.contains(c));
 
 class Table {
   private view: PlayerView;
@@ -83,9 +92,16 @@ class Table {
   private readonly own: OwnArea;
   private readonly hand: Hand;
   private readonly opponents = new Map<number, OpponentArea>();
+  /** Defeated players whose mat was asked back. */
+  private readonly shownOut = new Set<number>();
+  /** Players already known to be out, and those whose mat is still falling: struck, then closing up. */
+  private readonly knownOut = new Set<number>();
+  private readonly falling = new Map<number, 'hit' | 'gone'>();
+  private fallTimers: ReturnType<typeof setTimeout>[] = [];
   private readonly oppRow = h('div.opponents');
   private readonly povSlot = h('div.pov-slot');
   private readonly ghostLayer = new GhostLayer();
+  private readonly mirrorLayer = new MirrorLayer();
   private readonly pageElement: HTMLElement;
   private readonly reghost = (): void => this.showGhosts(this.ctx.ghosts ?? []);
   private readonly turnBar: { element: HTMLElement; render(): void };
@@ -184,7 +200,7 @@ class Table {
     const main = h('main.table', { dataset: { aim: 'table' } }, this.oppRow, this.own.element);
     this.main = main;
     main.classList.toggle('rules-game', ctx.rules !== undefined);
-    const ptRoot = h('div.pt-root', null, main, side, this.overlays.element, datalist, this.ghostLayer.element);
+    const ptRoot = h('div.pt-root', null, main, side, this.overlays.element, datalist, this.ghostLayer.element, this.mirrorLayer.element);
     this.pageElement = ptRoot;
     window.addEventListener?.('resize', this.reghost);
     this.rail.attach(ptRoot);
@@ -205,13 +221,27 @@ class Table {
     );
   }
 
+  /** Draws the watched player's open windows. */
+  showMirror(panels: readonly MirrorPanel[]): void {
+    this.ctx.mirror = panels;
+    this.mirrorLayer.show(panels, this.ctx.pov?.name ?? '', (ref) =>
+      ref ? cardArt(ref, this.ctx.index.findCard(ref), this.images) : cardBack(),
+    );
+  }
+
   /** Draws the players' pointers where they are now. */
   showGhosts(ghosts: readonly Ghost[]): void {
     this.ctx.ghosts = ghosts;
-    this.ghostLayer.show(this.pageElement, ghosts, (iid) => {
-      const card = this.find(iid)?.card;
-      return card?.ref && !card.faceDown ? cardArt(card.ref, this.ctx.index.findCard(card.ref), this.images) : null;
-    });
+    this.mirrorLayer.unpoint();
+    this.ghostLayer.show(
+      this.pageElement,
+      ghosts,
+      (iid) => {
+        const card = this.find(iid)?.card;
+        return card?.ref && !card.faceDown ? cardArt(card.ref, this.ctx.index.findCard(card.ref), this.images) : null;
+      },
+      (aim) => this.mirrorLayer.point(aim),
+    );
   }
 
   update(view: PlayerView, ctx: TableContext): void {
@@ -242,6 +272,8 @@ class Table {
     this.zoom.refresh((iid) => this.find(iid));
     for (const feature of this.features) feature.update?.(view, this.previous);
     this.previous = view;
+    // The windows first: the pointers may be on them.
+    this.showMirror(ctx.mirror ?? []);
     this.showGhosts(ctx.ghosts ?? []);
   }
 
@@ -251,6 +283,8 @@ class Table {
 
   destroy(): void {
     window.removeEventListener?.('resize', this.reghost);
+    this.fallTimers.forEach(clearTimeout);
+    this.fallTimers = [];
     this.unsubscribe();
     this.stopCardSize();
     this.rail.destroy();
@@ -263,8 +297,59 @@ class Table {
     this.root.replaceChildren();
   }
 
+  /** Struck for long enough to be read, then closed up slowly. */
+  private fall(seat: number): void {
+    this.falling.set(seat, 'hit');
+    this.fallTimers.push(
+      setTimeout(() => {
+        if (!this.falling.has(seat)) return;
+        this.falling.set(seat, 'gone');
+        this.renderOpponents();
+      }, FALL_HIT_MS),
+      setTimeout(() => {
+        if (this.falling.delete(seat)) this.renderOpponents();
+      }, FALL_HIT_MS + FALL_CLOSE_MS),
+    );
+  }
+
+  /** The chips of the players whose mats are put away. */
+  private outChips(players: readonly PlayerSummary[]): HTMLElement {
+    return h(
+      'div.opp-out',
+      null,
+      ...players.map((p) => {
+        const shown = this.shownOut.has(p.seat);
+        const chip = h('button.btn.small.opp-out-chip', { type: 'button', title: shown ? 'Put their cards away again' : 'Show their cards again' }, `${shown ? 'Hide' : 'Out:'} ${p.name}`);
+        chip.addEventListener('click', () => {
+          if (shown) this.shownOut.delete(p.seat);
+          else this.shownOut.add(p.seat);
+          this.renderOpponents();
+        });
+        return chip;
+      }),
+    );
+  }
+
   private renderOpponents(): void {
-    const opps = opponentsOf(this.view).slice(0, MAX_OPPONENTS);
+    // A player who is out gives up their place, while someone else is left to fill the board. Their
+    // name stays on a chip that brings the mat back: the free table only guesses, and may be wrong.
+    const all = opponentsOf(this.view).slice(0, MAX_OPPONENTS);
+    const rulesPlayers = this.ui.rules?.view?.players;
+    const out = all.filter((p) => (rulesPlayers ? rulesPlayers[p.seat] !== undefined && rulesPlayers[p.seat]!.status !== 'playing' : this.view.started && looksDefeated(p)));
+    const collapsed = out.length < all.length ? out : [];
+    for (const seat of this.shownOut) if (!collapsed.some((p) => p.seat === seat)) this.shownOut.delete(seat);
+    for (const seat of this.knownOut) {
+      if (collapsed.some((p) => p.seat === seat)) continue;
+      this.knownOut.delete(seat);
+      this.falling.delete(seat);
+    }
+    for (const p of collapsed) {
+      if (this.knownOut.has(p.seat)) continue;
+      this.knownOut.add(p.seat);
+      // Only a mat that was on the screen can be seen to fall.
+      if (this.opponents.has(p.seat) && !stillness()) this.fall(p.seat);
+    }
+    const opps = all.filter((p) => !collapsed.includes(p) || this.shownOut.has(p.seat) || this.falling.has(p.seat));
     const seats = arrangeSeats(opps.length);
     const areas: HTMLElement[] = [];
     for (const [i, p] of opps.entries()) {
@@ -280,14 +365,28 @@ class Table {
       area.element.dataset.column = String(spot.column);
       area.element.style.gridRow = String(spot.row);
       area.element.style.gridColumn = `${spot.column} / span ${spot.span}`;
+      const fall = this.falling.get(p.seat);
+      if (fall) {
+        area.element.dataset.fall = fall;
+        area.element.dataset.banner = `${p.name} is out`;
+      } else if (area.element.dataset.fall) {
+        delete area.element.dataset.fall;
+        delete area.element.dataset.banner;
+      }
       areas.push(area.element);
     }
+    if (this.falling.size > 0) this.oppRow.dataset.falling = '';
+    else delete this.oppRow.dataset.falling;
+    // A fallen mat's column closes while the others grow into it (styles.css).
+    if (this.oppRow.style) this.oppRow.style.gridTemplateColumns = seats.rows === 1 && opps.some((p) => this.falling.has(p.seat)) ? opps.map((p) => (this.falling.get(p.seat) === 'gone' ? 'minmax(0, 0fr)' : 'minmax(0, 1fr)')).join(' ') : '';
     for (const seat of this.opponents.keys()) if (!opps.some((p) => p.seat === seat)) this.opponents.delete(seat);
     if (areas.length === 0) areas.push(h('div.opp-empty', null, this.view.started ? 'No opponents at this table.' : 'Waiting for other players to join…'));
     this.oppRow.dataset.count = String(opps.length);
     this.oppRow.dataset.rows = String(seats.rows);
     this.oppRow.dataset.columns = String(seats.columns);
     this.main.dataset.seats = String(opps.length + 1);
+    const put = collapsed.filter((p) => !this.falling.has(p.seat));
+    if (put.length > 0) areas.push(this.outChips(put));
     setChildren(this.oppRow, areas);
   }
 
@@ -334,6 +433,11 @@ export function renderTable(view: PlayerView, ctx: TableContext): void {
 /** Shows a short-lived line in the log panel, for `{t:'error'}` messages from the server. */
 export function tableNotice(text: string, root?: HTMLElement): void {
   tables.get(rootOf({ ...(root ? { root } : {}) }))?.notice(text);
+}
+
+/** Draws the watched player's windows without drawing the table again. */
+export function showMirror(panels: readonly MirrorPanel[], root?: HTMLElement): void {
+  tables.get(rootOf({ ...(root ? { root } : {}) }))?.showMirror(panels);
 }
 
 /** Moves the players' pointers without drawing the table again. */

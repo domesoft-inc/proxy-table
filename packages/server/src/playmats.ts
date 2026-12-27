@@ -107,6 +107,12 @@ export class RoomPlaymats {
     return null;
   }
 
+  /** A seat with nobody behind it (the computer player) is given a built-in mat. */
+  give(seat: number, mat: Playmat): void {
+    this.mats.set(seat, mat);
+    this.tell({ t: 'playmat', seat, mat });
+  }
+
   /** `seat` was freed: its mat goes and the later ones move down, here and on every screen. */
   removeSeat(seat: number): void {
     this.giveBack(sizeOf(this.mats.get(seat)));

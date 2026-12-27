@@ -56,10 +56,11 @@ export function isMenuOpen(): boolean {
 }
 
 /** Opens a menu at a viewport point, kept inside the window. */
-export function openMenu(x: number, y: number, entries: MenuEntry[]): void {
+/** `center`: a large menu in the middle of the window (how to play a card), not at the point. */
+export function openMenu(x: number, y: number, entries: MenuEntry[], center = false): void {
   closeMenu();
   opener = typeof document.activeElement === 'object' ? (document.activeElement as HTMLElement | null) : null;
-  const menu = h('div.menu', { role: 'menu' });
+  const menu = h('div.menu', { role: 'menu', class: center ? 'center' : '' });
   const first = entries.find((e): e is { header: string } => 'header' in e);
   if (first) menu.setAttribute('aria-label', first.header);
   for (const entry of entries) {
@@ -85,9 +86,11 @@ export function openMenu(x: number, y: number, entries: MenuEntry[]): void {
     }
   }
   document.body.append(menu);
-  const rect = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - rect.width - 4))}px`;
-  menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - rect.height - 4))}px`;
+  if (!center) {
+    const rect = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - rect.width - 4))}px`;
+    menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - rect.height - 4))}px`;
+  }
   current = menu;
 
   const onDown = (e: Event): void => {

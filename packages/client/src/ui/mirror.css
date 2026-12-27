@@ -1,0 +1,19 @@
+/* A watched player's open windows, drawn where they are on the player's screen. */
+.mirror-layer { position: fixed; inset: 0; z-index: 55; pointer-events: none; }
+.mirror-item { position: absolute; display: flex; flex-direction: column; pointer-events: auto; filter: drop-shadow(0 6px 18px rgb(0 0 0 / 55%)); }
+/* The copy sits where the wrapper says, whatever placed the original. */
+.mirror-item > :not(.mirror-whose) { position: static !important; inset: auto !important; transform: none !important; margin: 0 !important; width: 100% !important; max-width: none !important; min-height: 0; overflow: auto; animation: none !important; }
+.mirror-item button { pointer-events: none; }
+/* The player's buttons cover the watcher's own block, which must not show through. */
+/* The side panel's copies cover the watcher's own, which must not show through. */
+.mirror-item[data-side] { filter: none; }
+/* Their enlarged card keeps a card's shape at whatever width it is drawn. */
+.mirror-item .hover-card { width: 100%; height: auto; aspect-ratio: 5 / 7; }
+.mirror-item > .rail-tabs, .mirror-item > .rail-body, .mirror-item > .turn-dock { height: 100%; overflow: hidden; }
+.mirror-item > .rail-tabs, .mirror-item > .rail-body { background: var(--pt-surface); }
+.mirror-item[data-side] > .mirror-whose { display: none; }
+/* As on their screen: a pop-up lies over their enlarged card. */
+.mirror-item:has(> .r-prompt) { z-index: 1; }
+.mirror-whose { position: absolute; bottom: 100%; left: 0; white-space: nowrap; padding: 1px 8px; border-radius: 6px 6px 0 0; background: var(--pt-accent-2, #62b2ea); color: #06131f; font-size: 11px; font-weight: 800; }
+/* Their text boxes read as boxes, not as greyed out. */
+.mirror-item input:not([type='checkbox']):disabled { background: var(--pt-bg); opacity: 1; }

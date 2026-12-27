@@ -1,3 +1,4 @@
+import { PlaymatSocket } from './playmats.js';
 // The computer player's chair: who may seat it, a whole game against it, what it is sent, that it
 // never keeps a room open or earns anyone anything, and that it says and does nothing at an empty
 // table. Invented cards only; time is a ManualClock.
@@ -263,4 +264,19 @@ it('works over a real connection, for the host only', async () => {
   b.send({ t: 'bot', op: 'add' });
   await b.until(() => b.msgs.some((m) => m.t === 'error' && /only watch/.test(m.text)), 'the refusal');
   a.ws.terminate();
+});
+
+describe('a watcher of the computer player', () => {
+  it('sees its hand, and its mat', () => {
+    const t = started();
+    const got: AnyServerMsg[] = [];
+    const watcher = { send: (m: AnyServerMsg) => void got.push(m), evict() {}, playmat: new PlaymatSocket(() => 0) };
+    t.room.addSpectator(watcher);
+    expect(t.room.playmats.watch(watcher, { hideOthers: false })).toBeNull();
+    t.room.pov.follow(watcher, 1);
+    const pov = got.flatMap((m) => (m.t === 'pov' ? [m] : [])).at(-1)!;
+    expect(pov.shared).toBe(true);
+    expect(pov.objects.length).toBeGreaterThan(0);
+    expect(got.some((m) => m.t === 'playmat' && m.seat === 1 && m.mat?.kind === 'preset')).toBe(true);
+  });
 });

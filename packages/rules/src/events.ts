@@ -7,6 +7,7 @@
 // state.events is a bounded ring, not a history: old events fall off once triggers have read them.
 import type { FixOp } from './actions.js';
 import type { CardKey, Derived, GameState, LossReason, MoveCause, ObjId, Seat, Step, Target, ZoneName } from './state.js';
+import { HIDDEN_ZONES } from './state.js';
 
 /** Who may learn of an event: everyone, or only these seats (a draw is public, the card drawn is not). */
 export type Visibility = 'public' | Seat[];
@@ -19,6 +20,70 @@ export interface GameEvent {
   e: EventBody;
   /** The card that made it happen (the source of a resolving effect or of damage); the log names it. */
   source?: ObjId;
+  /** What the log says of the moment itself, which may be gone by the time the line is written. */
+  was?: EventDetail;
+}
+
+/**
+ * Taken as the event happens. It holds only what everyone may read (never an object id): a spell
+ * or ability leaves the stack and totals move on before the public line is made.
+ */
+export interface EventDetail {
+  /** Of a spell or ability put on the stack: its source's name, when the table knows it. */
+  name?: string;
+  /** Its rules text, when its source is public. */
+  text?: string;
+  x?: number;
+  from?: ZoneName;
+  way?: string;
+  kicked?: true;
+  /** The life total or number of counters afterwards. */
+  total?: number;
+  /** After a draw: how many cards the player holds and has left. */
+  hand?: number;
+  library?: number;
+}
+
+function detailOf(state: GameState, body: EventBody): EventDetail | null {
+  switch (body.k) {
+    case 'cast':
+    case 'activate':
+    case 'trigger': {
+      const obj = state.objects[body.obj];
+      const st = obj?.stack;
+      if (!obj || !st) return null;
+      const lki = st.sourceLki;
+      // The rule view.knownSource follows: a source that was face down or hidden stays unnamed.
+      if (obj.status.faceDown || (lki && (lki.faceDown || HIDDEN_ZONES.includes(lki.zone)))) return null;
+      return {
+        ...(lki && lki.kind !== 'ability' && lki.name !== '' ? { name: lki.name } : {}),
+        ...(st.text !== '' ? { text: st.text } : {}),
+        ...(st.x !== null ? { x: st.x } : {}),
+        ...(st.castFrom !== null ? { from: st.castFrom } : {}),
+        ...(st.way && st.way.label !== '' ? { way: st.way.label } : {}),
+        ...(st.kicked && st.kicked.length > 0 ? { kicked: true as const } : {}),
+      };
+    }
+    case 'life': {
+      const p = state.players[body.seat];
+      return p ? { total: p.life } : null;
+    }
+    case 'counters': {
+      if ('obj' in body.on) {
+        const obj = state.objects[body.on.obj];
+        return obj ? { total: obj.counters[body.kind] ?? 0 } : null;
+      }
+      const p = state.players[body.on.player];
+      return p ? { total: body.kind === 'poison' ? p.poison : (p.counters[body.kind] ?? 0) } : null;
+    }
+    case 'draw': {
+      const hand = state.zones.hand[body.seat];
+      const library = state.zones.library[body.seat];
+      return hand && library ? { hand: hand.length, library: library.length } : null;
+    }
+    default:
+      return null;
+  }
 }
 
 export type EventBody =
@@ -146,6 +211,8 @@ export const EVENT_RING = 512;
  */
 export function emit(state: GameState, vis: Visibility, body: EventBody): GameEvent {
   const event: GameEvent = { seq: state.eventSeq, vis, e: body };
+  const was = detailOf(state, body);
+  if (was) event.was = was;
   state.eventSeq += 1;
   state.events.push(event);
   trimEvents(state);

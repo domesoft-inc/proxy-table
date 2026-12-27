@@ -82,15 +82,15 @@ const tick = (label: string): void => {
 };
 
 describe('watching from a side', () => {
-  it('offers every player, follows the one chosen and can go back to the whole table', async () => {
+  it('starts on the first player, follows the one chosen and can show the whole table', async () => {
     const ws = await watch(false);
     expect(all('pov-choice').map((b) => b.textContent)).toEqual(['Whole table', 'Ann', 'Bea']);
-    expect(followed(ws)).toEqual([]);
+    expect(followed(ws)).toEqual([0]);
     choose('Bea');
-    expect(followed(ws)).toEqual([1]);
+    expect(followed(ws)).toEqual([0, 1]);
     expect(strip()).toContain('Bea keeps their hand private');
     choose('Whole table');
-    expect(followed(ws)).toEqual([1, null]);
+    expect(followed(ws)).toEqual([0, 1, null]);
     expect(strip()).not.toContain('keeps their hand private');
   });
 
@@ -98,6 +98,7 @@ describe('watching from a side', () => {
     const ws = await watch(false);
     ws.receive({ t: 'state', view: makeView({ seat: -1, players, turn: { number: 1, activeSeat: 0, phase: 'Main1' } }) });
     const main = all('table')[0]!;
+    choose('Whole table');
     expect(main.classList.contains('watching')).toBe(true);
     choose('Ann');
     expect(main.classList.contains('watching')).toBe(false);
@@ -125,6 +126,7 @@ describe('watching from a side', () => {
 
   it('shows only the followed player\'s cursor until every cursor is asked for', async () => {
     const ws = await watch(false);
+    choose('Whole table');
     ws.receive(cursors({ seat: 0, zone: 'library' }, { seat: 1, zone: 'library' }));
     expect(ghostNames()).toEqual([]);
     choose('Bea');
@@ -141,24 +143,24 @@ describe('watching from a side', () => {
     const ws = await watch(false);
     const names = (): FakeElement[] => root.elements().filter((el) => el.classList.contains('pick-seat') && el.textContent.includes('Bea'));
     names()[0]!.click();
-    expect(followed(ws)).toEqual([1]);
+    expect(followed(ws)).toEqual([0, 1]);
   });
 
   it('follows the active turn when asked, a picked player holding until the next one', async () => {
     const ws = await watch(false);
     const turn = (number: number, activeSeat: number): void => ws.receive({ t: 'state', view: makeView({ seat: -1, players, turn: { number, activeSeat, phase: 'Main1' } }) });
     turn(1, 1);
-    expect(followed(ws)).toEqual([]);
+    expect(followed(ws)).toEqual([0]);
     tick('Auto-follow active turn');
-    expect(followed(ws)).toEqual([1]);
+    expect(followed(ws)).toEqual([0, 1]);
     turn(2, 0);
-    expect(followed(ws)).toEqual([1, 0]);
+    expect(followed(ws)).toEqual([0, 1, 0]);
     choose('Bea');
     turn(2, 0);
-    expect(followed(ws)).toEqual([1, 0, 1]);
+    expect(followed(ws)).toEqual([0, 1, 0, 1]);
     turn(3, 1);
     turn(4, 0);
-    expect(followed(ws)).toEqual([1, 0, 1, 0]);
+    expect(followed(ws)).toEqual([0, 1, 0, 1, 0]);
   });
 
   it('leaves a watcher nothing to work the table with', async () => {
@@ -213,12 +215,12 @@ describe('being watched', () => {
   const room = (spectators: number) => ({ t: 'room' as const, id: 'QWER', name: 'x', mode: 'manual' as const, spectators });
   beforeEach(() => (sent.length = 0));
 
-  it('says whether the hand may be seen: no until the player ticks it', () => {
+  it('lets watchers see the hand unless the player unticks it', () => {
     const share = createWatchShare();
     share.onServerMessage({ t: 'seat', seatKey: 'k', seat: 0 }, send);
-    expect(sent).toEqual([{ t: 'share', on: false }]);
-    setPref(SHARE_PREF, true);
-    expect(sent.at(-1)).toEqual({ t: 'share', on: true });
+    expect(sent).toEqual([{ t: 'share', on: true }]);
+    setPref(SHARE_PREF, false);
+    expect(sent.at(-1)).toEqual({ t: 'share', on: false });
     share.destroy();
   });
 

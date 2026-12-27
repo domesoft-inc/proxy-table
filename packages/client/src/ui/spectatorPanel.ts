@@ -10,12 +10,18 @@ export interface SpectatorState {
   whole: boolean;
   allCursors: boolean;
   autoFollow: boolean;
+  /** Draw the followed player's open windows. */
+  windows: boolean;
+  /** Their pointed card as large as one's own enlarged card. */
+  bigPreview: boolean;
 }
 
 export interface SpectatorActions {
   choose(seat: number | null): void;
   allCursors(on: boolean): void;
   autoFollow(on: boolean): void;
+  windows(on: boolean): void;
+  bigPreview(on: boolean): void;
 }
 
 export function createSpectatorPanel(actions: SpectatorActions): { element: HTMLElement; update(state: SpectatorState): void } {
@@ -27,7 +33,9 @@ export function createSpectatorPanel(actions: SpectatorActions): { element: HTML
   };
   const all = toggle('Show all player cursors', (on) => actions.allCursors(on));
   const follow = toggle('Auto-follow active turn', (on) => actions.autoFollow(on));
-  const element = h('div.pov-bar', null, row, h('span.panel-title', null, 'Spectator controls'), all.label, follow.label);
+  const windows = toggle('Show their menus and windows', (on) => actions.windows(on));
+  const big = toggle('Large card preview', (on) => actions.bigPreview(on));
+  const element = h('div.pov-bar', null, row, h('span.panel-title', null, 'Spectator controls'), all.label, follow.label, windows.label, big.label);
 
   let buttons = new Map<number | null, HTMLElement>();
   let built = '';
@@ -44,6 +52,8 @@ export function createSpectatorPanel(actions: SpectatorActions): { element: HTML
       for (const [seat, button] of buttons) button.setAttribute('aria-pressed', String(seat === state.chosen));
       all.box.checked = state.allCursors;
       follow.box.checked = state.autoFollow;
+      windows.box.checked = state.windows;
+      big.box.checked = state.bigPreview;
     },
   };
 }

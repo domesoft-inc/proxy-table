@@ -86,7 +86,7 @@ describe('random games through the public API: ' + RUNS * 2 + ' games of up to '
     const seen = new Map<string, { resolved: number; nothing: number }>();
     const cardOf = (line: string): string | null => {
       // "Jade Bolt 1 resolves.": the colour word, the card of TEXT_CARDS, the seat.
-      const m = /^(?:The ability of )?\w+ (\w+) \d+ (resolves|changes nothing)/.exec(line);
+      const m = /^(?:P\d+'s |(?:The|An) ability of )?\w+ (\w+) \d+(?: ability)? ?(resolves|changes nothing)/.exec(line);
       return m && TEXT_CARDS.some(([name]) => name === m[1]) ? (m[1] as string) : null;
     };
     for (const g of games()) {

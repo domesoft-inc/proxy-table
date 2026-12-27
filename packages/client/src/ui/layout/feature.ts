@@ -115,7 +115,8 @@ function createLayout(parts: TableParts): TableFeature {
     const space = Math.max(0, opponents.clientWidth - OPP_GAP * 2 - OPP_GAP * Math.max(0, n - 1));
     const stored = prefs.cols?.[String(n)];
     columns = n > 0 ? fitColumns(stored ?? list.map(() => 1), space) : [];
-    opponents.style.gridTemplateColumns = stored && n > 1 ? columns.map((w) => `minmax(0, ${w}fr)`).join(' ') : '';
+    // Not while a knocked-out player's column is closing: the table sets the widths then.
+    if (opponents.dataset.falling === undefined) opponents.style.gridTemplateColumns = stored && n > 1 ? columns.map((w) => `minmax(0, ${w}fr)`).join(' ') : '';
 
     while (columnHandles.length < n - 1) columnHandles.push(columnHandle(columnHandles.length));
     while (columnHandles.length > Math.max(0, n - 1)) columnHandles.pop()!.el.remove();

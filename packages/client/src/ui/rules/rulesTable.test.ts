@@ -146,6 +146,20 @@ describe('the rules table', () => {
     expect(look().hidden).toBe(false);
   });
 
+  it('opens the search again after Done, as often as it is asked for, with the same cards', () => {
+    const search = seatView({ ...playable, revealed: [obj('l1', 'Forest', { zone: 'library' }), obj('l2', 'Dawn Recruit', { zone: 'library' })] });
+    const t = open(search);
+    const look = (): FakeElement => t.root.find('look panel', (el) => el.className.includes('look-panel'));
+    for (let i = 0; i < 3; i++) {
+      t.root.button('Done').click();
+      expect(look().hidden).toBe(true);
+      t.root.find('library pile', (el) => el.dataset.aim === 'library' && el.className.includes('pile')).click({ clientX: 1, clientY: 1 });
+      t.menuItem('Search the library').click();
+      // The cards were already known to the viewer, so no new view need arrive.
+      expect(look().hidden).toBe(false);
+    }
+  });
+
   it('keeps dice, the coin and Concede behind More; Concede only for a player still in a game still going', () => {
     const t = open(playable);
     t.root.button('More ▾').click();

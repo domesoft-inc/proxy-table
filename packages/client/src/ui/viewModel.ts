@@ -163,6 +163,15 @@ export function arrangeSeats(opponents: number): SeatArrangement {
   return { rows: Math.ceil(opponents / 3), columns: 3, spots: Array.from({ length: opponents }, (_, i) => spot(Math.floor(i / 3) + 1, (i % 3) + 1)) };
 }
 
+/**
+ * Out of the game by a free table's numbers: no life (CR 704.5a), ten poison (CR 704.5c) or 21 combat
+ * damage from one commander (CR 903.10a). Only used to lay the board out; nothing is refused.
+ */
+export function looksDefeated(p: Pick<PlayerSummary, 'life' | 'counters'>): boolean {
+  if (p.life <= 0 || (p.counters.poison ?? 0) >= 10) return true;
+  return Object.entries(p.counters).some(([kind, n]) => kind.startsWith('cmdr:') && n >= 21);
+}
+
 /** The phase after this one in the same turn; null after End (pass the turn instead). */
 export function nextPhase(phase: Phase): Phase | null {
   const i = PHASES.indexOf(phase);

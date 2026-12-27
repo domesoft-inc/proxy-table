@@ -1,4 +1,4 @@
-// Flying: a pair of feathered angel wings at the shoulders, a halo and a soft holy light.
+// Flying: a pair of feathered angel wings at the shoulders.
 import * as k from '../kit.js';
 
 /** A feather from its quill to its rounded tip, `w` wide, bowed a little. */
@@ -37,12 +37,9 @@ const WING = '<svg viewBox="0 0 100 150" preserveAspectRatio="none" aria-hidden=
   + '</svg>';
 
 const side = (which: 'l' | 'r'): string => `<span class="ang-side ${which}"><span class="ang-wing">${WING}</span></span>`;
-const many = (name: string, count: number): string =>
-  Array.from({ length: count }, (_, i) => `<span class="${name} n${i}"></span>`).join('');
 
 /** Markup inside the card's `.fx-flying` layer. */
-export const markup = '<span class="ang-glow"></span>' + side('l') + side('r')
-  + '<span class="ang-halo"></span>' + many('ang-fall', 3) + many('ang-mote', 6);
+export const markup = side('l') + side('r');
 /** True: the layer sits behind the card face. */
 export const behind = true;
 

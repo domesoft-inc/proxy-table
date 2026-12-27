@@ -419,7 +419,7 @@ section.me { position: relative; display: flex; flex-direction: column; min-heig
 main.table.spectating ~ aside.side .phases { pointer-events: none; }
 
 /* The players' pointers, drawn over a watcher's table. */
-.ghosts { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.ghosts { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
 .ghost-cursor { position: absolute; left: 0; top: 0; --ghost: #7b6be0; transition: transform 0.12s linear; }
 body.pt-motion-off .ghost-cursor, body.pt-motion-minimal .ghost-cursor { transition: none; }
 [data-ghost='1'] { --ghost: #2f9db3; }
@@ -431,6 +431,9 @@ body.pt-motion-off .ghost-cursor, body.pt-motion-minimal .ghost-cursor { transit
 .ghost-name { position: absolute; left: 14px; top: 18px; white-space: nowrap; padding: 1px 6px; border-radius: 8px; background: var(--ghost); color: #fff; font-size: 12px; font-weight: 600; opacity: 0.8; }
 .ghost-preview.card { position: absolute; left: 22px; top: 40px; width: 150px; height: auto; aspect-ratio: 5 / 7; opacity: 0.92; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); animation: ghost-look 0.2s 0.5s both; }
 .ghost-preview[hidden] { display: none; }
+.ghost-drag.card { position: absolute; left: -20px; top: -20px; opacity: 0.85; box-shadow: var(--pt-shadow); }
+.ghost-drag[hidden] { display: none; }
+.pov-dragged { opacity: 0.4; }
 .ghost-cursor.near-bottom .ghost-preview { top: -218px; }
 .ghost-cursor.near-right .ghost-preview { left: -158px; }
 @keyframes ghost-look { from { opacity: 0; } }
@@ -581,3 +584,22 @@ input[type='text'].room-code-input { width: 8ch; text-transform: uppercase; lett
 .log-card { cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; }
 
 .zoom-why { margin: 4px 0 0; padding-left: 18px; }
+
+/* A watcher's "Large card preview": the pointed card at the size of one's own enlarged card (ghosts.ts sets it). */
+.ghost-preview.card.large { opacity: 1; z-index: 2; }
+.ghost-cursor.near-bottom .ghost-preview.large { top: auto; bottom: 8px; }
+.ghost-cursor.near-right .ghost-preview.large { left: auto; right: 8px; }
+
+/* ---- a player who is out: their mat is put away and the others grow into its place ---- */
+.opponents { position: relative; }
+.opp-out { position: absolute; z-index: 5; bottom: 6px; right: 14px; display: flex; gap: 6px; }
+.opp-out-chip { opacity: 0.75; white-space: nowrap; }
+.opp-out-chip:hover, .opp-out-chip:focus-visible { opacity: 1; }
+/* The knockout: a red blow and the name, then the mat fades as its column closes (table.ts). */
+.opponents { transition: grid-template-columns 1.5s cubic-bezier(0.65, 0, 0.35, 1); }
+.opp[data-fall] { position: relative; pointer-events: none; animation: pt-struck 0.7s ease-out; border-color: var(--pt-danger); box-shadow: 0 0 0 2px var(--pt-danger), inset 0 0 60px color-mix(in srgb, var(--pt-danger) 55%, transparent); }
+.opp[data-fall] > * { filter: grayscale(1) brightness(0.5); transition: filter 0.6s; }
+.opp[data-fall]::after { content: attr(data-banner); position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; overflow: hidden; white-space: nowrap; font-size: clamp(20px, 3.4vw, 46px); font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; text-shadow: 0 0 18px var(--pt-danger), 0 3px 8px #000; animation: pt-banner 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.25s both; }
+.opp[data-fall='gone'] { opacity: 0 !important; scale: 0.9; transition: opacity 1.3s ease-in 0.15s, scale 1.5s ease-in; }
+@keyframes pt-struck { 0%, 100% { translate: 0; } 15% { translate: -10px 2px; filter: brightness(2); } 30% { translate: 9px -2px; } 45% { translate: -7px 1px; } 60% { translate: 5px; } 80% { translate: -2px; } }
+@keyframes pt-banner { from { opacity: 0; scale: 2.4; } }

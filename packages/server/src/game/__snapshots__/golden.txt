@@ -283,313 +283,313 @@
   views 8acb28497d882fa9 8fa4194427275744 814dd977fa7801b5 a72f223b79eac730 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #073 msg 2 {"t":"draw","n":2}
-  out 0,1,2: [{"t":"log","text":"Bob draws 2 cards"}]
-  views c661f72df77568cb 27c9af0843eb5a82 391b23e4db012bf8 624dc4ba776c0199 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob draws 2 cards (hand: 9, library: 31)"}]
+  views 4a91e82f85337151 89a5a14d3235d640 ab66abe65cb76d8e 2ea53eb3abd4ec58 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #074 msg 2 {"t":"undo"}
   out 2: [{"t":"error","text":"Nothing to undo: draws, looks, mills, reveals, shuffles, mulligans and the start are final, and so is anything before another player's action."}]
-  views c661f72df77568cb 27c9af0843eb5a82 391b23e4db012bf8 624dc4ba776c0199 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 4a91e82f85337151 89a5a14d3235d640 ab66abe65cb76d8e 2ea53eb3abd4ec58 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #075 msg 2 {"t":"move","iid":"c5o1myhqi3n","to":"battlefield","pos":{"x":0.1,"y":0.2}}
   out 0,1,2: [{"t":"log","text":"Bob moves Bob card 00 from hand to battlefield"}]
-  views bce52ff30719650d 04004c70403df31c acc65296540191a2 f1682565278cf047 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 60ab9afa71c7acf3 272571ebfbf7bb57 768b301fbdf2cb18 4992e08223a38448 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #076 msg 2 {"t":"move","iid":"ca1yunmebn3","to":"battlefield","faceDown":true}
   out 0,1,2: [{"t":"log","text":"Bob moves a card from hand to battlefield"}]
-  views c6622e3351d8e14d 85f0dcb3d860a07b be76a7d7f7d88d5f caccccd89c12b8a1 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 150325c848671bfb 2743f208d41194a9 68f65873b8d0d595 ebe44a366164f553 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #077 msg 2 {"t":"move","iid":"cr813s8x1dt","to":"battlefield","pos":{"x":0.5,"y":0.5}}
   out 0,1,2: [{"t":"log","text":"Bob moves Bob card 30 from hand to battlefield"}]
-  views 53c49c133990385a 0046c6c38265f9b3 cdbd3514d36e696e 41bf3556c1a07668 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views bed99716e07062a2 4b56c6cb6d07655c e9027ebf333a00be c46f88c605b9f7b3 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #078 msg 2 {"t":"move","iid":"czfjg65g4jj","to":"nowhere"}
   out 2: [{"t":"error","text":"Unknown zone."}]
-  views 53c49c133990385a 0046c6c38265f9b3 cdbd3514d36e696e 41bf3556c1a07668 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views bed99716e07062a2 4b56c6cb6d07655c e9027ebf333a00be c46f88c605b9f7b3 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #079 msg 2 {"t":"move","iid":"czfjg65g4jj","to":"battlefield","pos":{"x":"left"}}
   out 2: [{"t":"error","text":"Bad position."}]
-  views 53c49c133990385a 0046c6c38265f9b3 cdbd3514d36e696e 41bf3556c1a07668 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views bed99716e07062a2 4b56c6cb6d07655c e9027ebf333a00be c46f88c605b9f7b3 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #080 msg 2 {"t":"move","iid":"czfjg65g4jj","to":"battlefield","index":5000}
   out 2: [{"t":"error","text":"Bad index."}]
-  views 53c49c133990385a 0046c6c38265f9b3 cdbd3514d36e696e 41bf3556c1a07668 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views bed99716e07062a2 4b56c6cb6d07655c e9027ebf333a00be c46f88c605b9f7b3 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #081 msg 2 {"t":"move","iid":"czfjg65g4jj","to":"battlefield","faceDown":"maybe"}
   out 2: [{"t":"error","text":"Bad face-down flag."}]
-  views 53c49c133990385a 0046c6c38265f9b3 cdbd3514d36e696e 41bf3556c1a07668 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views bed99716e07062a2 4b56c6cb6d07655c e9027ebf333a00be c46f88c605b9f7b3 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #082 msg 0 {"t":"move","iid":"c5o1myhqi3n","to":"graveyard"}
   out 0: [{"t":"error","text":"You can only act on your own cards."}]
-  views 53c49c133990385a 0046c6c38265f9b3 cdbd3514d36e696e 41bf3556c1a07668 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views bed99716e07062a2 4b56c6cb6d07655c e9027ebf333a00be c46f88c605b9f7b3 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #083 msg 2 {"t":"tap","iid":"c5o1myhqi3n","tapped":true}
   out 0,1,2: [{"t":"log","text":"Bob taps Bob card 00"}]
-  views 624dcd40254fe5ec a9a57b5e8bd09926 96975ebc0470ed51 9a962460dd112dbf started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 8473b3bc05b403d5 654ed0897bd92144 8acbb92b28a8d879 c6c7be805a5d7312 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #084 msg 2 {"t":"tap","iid":"cr813s8x1dt","tapped":true}
   out 0,1,2: [{"t":"log","text":"Bob taps Bob card 30"}]
-  views 8ed4b6fa5071fc0a 1b0889fd8ceffb0c d3a450a2622b57a0 8d76b64f040db79a started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 87f207c1f73bb2c6 f93ac21a6bf12fb1 352097a37171b352 2d6d67dc9c3b1881 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #085 msg 2 {"t":"tap","iid":"cr813s8x1dt","tapped":false}
   out 0,1,2: [{"t":"log","text":"Bob untaps Bob card 30"}]
-  views 781c205c31427816 e26800ce59552137 5ed2a92f51f5df6c daa21d9ee7ddffae started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 7edd999c122a86be 260f2d4405583e98 a33132785ef1a764 6be9e8fab636f325 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #086 msg 2 {"t":"undo"}
   out 0,1,2: [{"t":"log","text":"Bob undoes their last action"}]
-  views 76f168b1db7048a9 15bb3aa1e5590e84 9319471ba9a721c5 2545e396917bba51 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views dabf53fa6979b98a 0a3022ffca228876 0bf9dbaa369201f7 bbb3100657b15c48 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #087 msg 2 {"t":"undo"}
   out 2: [{"t":"error","text":"Nothing to undo: draws, looks, mills, reveals, shuffles, mulligans and the start are final, and so is anything before another player's action."}]
-  views 76f168b1db7048a9 15bb3aa1e5590e84 9319471ba9a721c5 2545e396917bba51 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views dabf53fa6979b98a 0a3022ffca228876 0bf9dbaa369201f7 bbb3100657b15c48 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #088 msg 2 {"t":"tap","iid":"c5o1myhqi3n","tapped":"yes"}
   out 2: [{"t":"error","text":"Malformed tap."}]
-  views 76f168b1db7048a9 15bb3aa1e5590e84 9319471ba9a721c5 2545e396917bba51 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views dabf53fa6979b98a 0a3022ffca228876 0bf9dbaa369201f7 bbb3100657b15c48 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #089 msg 1 {"t":"tap","iid":"c5o1myhqi3n","tapped":false}
   out 1: [{"t":"error","text":"You can only act on your own cards."}]
-  views 76f168b1db7048a9 15bb3aa1e5590e84 9319471ba9a721c5 2545e396917bba51 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views dabf53fa6979b98a 0a3022ffca228876 0bf9dbaa369201f7 bbb3100657b15c48 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #090 msg 2 {"t":"faceDown","iid":"c5o1myhqi3n","down":true}
   out 0,1,2: [{"t":"log","text":"Bob turns Bob card 00 face down"}]
-  views 6ceb7976c428b5a9 28327fd90ba0a0e3 fa66832ccff9f6be 1256ca1723d7e330 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 4389d67409bfc7f0 7f9f3901c37e5679 d659f99cb0228d6e f977a238cfc58228 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #091 msg 2 {"t":"faceDown","iid":"csybciwvge5","down":false}
   out 0,1,2: [{"t":"log","text":"Bob turns Bob card 18 face up"}]
-  views f93f72c50425a339 cfd34252b28da30b 11e129ca7b7d570e 38a5e74acd757230 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views ced916a45d248a91 887a45243bd1f2e5 26c6183001ac16a1 35f60e2cef5ea12d started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #092 msg 2 {"t":"faceDown","iid":"csybciwvge5","down":"no"}
   out 2: [{"t":"error","text":"Malformed face-down change."}]
-  views f93f72c50425a339 cfd34252b28da30b 11e129ca7b7d570e 38a5e74acd757230 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views ced916a45d248a91 887a45243bd1f2e5 26c6183001ac16a1 35f60e2cef5ea12d started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #093 msg 2 {"t":"transform","iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"}}
   out 0,1,2: [{"t":"log","text":"Bob transforms Bob card 30 into Back Face"}]
-  views 9ee109f9e059f952 dba9884ce5ad3537 8d50ffab85703d44 1c6fe351d924a255 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views f161ae81896afca1 fd7785ec12e0eadc cbe8e66569fe89ec 482a11ef86b4b48d started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #094 msg 2 {"t":"transform","iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"}}
-  views 9ee109f9e059f952 dba9884ce5ad3537 8d50ffab85703d44 1c6fe351d924a255 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views f161ae81896afca1 fd7785ec12e0eadc cbe8e66569fe89ec 482a11ef86b4b48d started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #095 msg 2 {"t":"transform","iid":"cr813s8x1dt","ref":null}
   out 0,1,2: [{"t":"log","text":"Bob transforms Back Face into Bob card 30"}]
-  views db6064b0fe7850d7 c35c31f054c6e567 613a8a336d9b4611 3cd286df2ad17bc5 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views c14a63aa8e8ede2e 053d57b3d5320958 13324950db296308 76d98344e54dc788 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #096 msg 2 {"t":"transform","iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"}}
   out 0,1,2: [{"t":"log","text":"Bob transforms Bob card 30 into Back Face"}]
-  views a80ffa178fec8d92 030d95044958af18 f71cf49a159e3e2e 7a32673fb7fbe446 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 71f2d3059ae1c8a3 8231c4bb53cec0ee 2f385e6a74068811 a4b6505e3c8b3fda started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #097 msg 2 {"t":"transform","iid":"cepui5glh53","ref":{"name":"Hidden Back","set":"GLD","num":"1"}}
-  views a80ffa178fec8d92 030d95044958af18 9d2e12590b1c2775 7a32673fb7fbe446 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 71f2d3059ae1c8a3 8231c4bb53cec0ee 35dc37f1ea70ba92 a4b6505e3c8b3fda started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #098 msg 2 {"t":"transform","iid":"czfjg65g4jj","ref":{"name":"Nope","set":"GLD","num":"1"}}
   out 2: [{"t":"error","text":"Only a card on your battlefield can transform."}]
-  views a80ffa178fec8d92 030d95044958af18 9d2e12590b1c2775 7a32673fb7fbe446 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 71f2d3059ae1c8a3 8231c4bb53cec0ee 35dc37f1ea70ba92 a4b6505e3c8b3fda started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #099 msg 2 {"t":"transform","iid":"cr813s8x1dt","ref":{"name":""}}
   out 2: [{"t":"error","text":"Malformed card face."}]
-  views a80ffa178fec8d92 030d95044958af18 9d2e12590b1c2775 7a32673fb7fbe446 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 71f2d3059ae1c8a3 8231c4bb53cec0ee 35dc37f1ea70ba92 a4b6505e3c8b3fda started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #100 msg 2 {"t":"counter","iid":null,"kind":"poison","delta":3}
-  out 0,1,2: [{"t":"log","text":"Bob: poison +3"}]
-  views 34ef686b28381bc5 7b021ecf96bc551b c448ed7fc561c828 a6bdd716606489d4 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob gets 3 poison counters (now 3)"}]
+  views 63aeaca39748f8e7 d09243c86781e08a be36030809933262 eca469da6611dd77 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
   view 0 {"seat":0,"started":true,"turn":{"activeSeat":2,"phase":"Main1","number":1},"players":[{"seat":0,"name":"Ann","connected":true,"life":25,"counters":{},"handCount":6,"libraryCount":33,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"c7bvrkl6clf","ref":{"name":"Ann Commander","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Ann Commander","set":"GLD","num":"1"}],"mulligans":1,"owedBottom":0},{"seat":1,"name":"Cat","connected":true,"life":25,"counters":{},"handCount":4,"libraryCount":36,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"cykea7f7xzm","ref":{"name":"Cat Commander","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Cat Commander","set":"GLD","num":"1"}],"mulligans":2,"owedBottom":1},{"seat":2,"name":"Bob","connected":true,"life":25,"counters":{"poison":3},"handCount":6,"libraryCount":31,"zones":{"battlefield":[{"iid":"cepui5glh53","ref":null,"owner":2,"tapped":true,"faceDown":true,"counters":{},"token":false,"commander":false,"pos":{"x":0.1,"y":0.2}},{"iid":"csybciwvge5","ref":{"name":"Bob card 18","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"},"owner":2,"tapped":true,"faceDown":false,"counters":{},"token":false,"commander":false,"pos":{"x":0.5,"y":0.5},"transformed":true}],"graveyard":[],"exile":[],"command":[{"iid":"cmufc7pj7jp","ref":{"name":"Bob Commander","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true},{"iid":"cn58h73igww","ref":{"name":"Bob Partner","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Bob Commander","set":"GLD","num":"1"},{"name":"Bob Partner","set":"GLD","num":"1"}],"mulligans":0,"owedBottom":0}],"hand":[{"iid":"cvga1lihnru","ref":{"name":"Ann card 07","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c5wnxitgyvu","ref":{"name":"Ann card 17","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"clgvxy7md58","ref":{"name":"Ann card 05","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cq7pvtwww62","ref":{"name":"Ann card 31","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c2velhan6mi","ref":{"name":"Ann card 15","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"colwq7c6me0","ref":{"name":"Ann card 25","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"looking":[],"revealed":[],"log":"54 lines","settings":{"startingLife":25,"autoUntap":true,"autoDraw":true,"skipFirstDraw":true}}
   view 1 {"seat":1,"started":true,"turn":{"activeSeat":2,"phase":"Main1","number":1},"players":[{"seat":0,"name":"Ann","connected":true,"life":25,"counters":{},"handCount":6,"libraryCount":33,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"c7bvrkl6clf","ref":{"name":"Ann Commander","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Ann Commander","set":"GLD","num":"1"}],"mulligans":1,"owedBottom":0},{"seat":1,"name":"Cat","connected":true,"life":25,"counters":{},"handCount":4,"libraryCount":36,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"cykea7f7xzm","ref":{"name":"Cat Commander","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Cat Commander","set":"GLD","num":"1"}],"mulligans":2,"owedBottom":1},{"seat":2,"name":"Bob","connected":true,"life":25,"counters":{"poison":3},"handCount":6,"libraryCount":31,"zones":{"battlefield":[{"iid":"cepui5glh53","ref":null,"owner":2,"tapped":true,"faceDown":true,"counters":{},"token":false,"commander":false,"pos":{"x":0.1,"y":0.2}},{"iid":"csybciwvge5","ref":{"name":"Bob card 18","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"},"owner":2,"tapped":true,"faceDown":false,"counters":{},"token":false,"commander":false,"pos":{"x":0.5,"y":0.5},"transformed":true}],"graveyard":[],"exile":[],"command":[{"iid":"cmufc7pj7jp","ref":{"name":"Bob Commander","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true},{"iid":"cn58h73igww","ref":{"name":"Bob Partner","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Bob Commander","set":"GLD","num":"1"},{"name":"Bob Partner","set":"GLD","num":"1"}],"mulligans":0,"owedBottom":0}],"hand":[{"iid":"cdtiz0fczd3","ref":{"name":"Cat card 04","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"crzruqsa4p8","ref":{"name":"Cat card 23","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cra5vpl436t","ref":{"name":"Cat card 34","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cn48f8cvw9e","ref":{"name":"Cat card 17","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"looking":[],"revealed":[],"log":"54 lines","settings":{"startingLife":25,"autoUntap":true,"autoDraw":true,"skipFirstDraw":true}}
   view 2 {"seat":2,"started":true,"turn":{"activeSeat":2,"phase":"Main1","number":1},"players":[{"seat":0,"name":"Ann","connected":true,"life":25,"counters":{},"handCount":6,"libraryCount":33,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"c7bvrkl6clf","ref":{"name":"Ann Commander","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Ann Commander","set":"GLD","num":"1"}],"mulligans":1,"owedBottom":0},{"seat":1,"name":"Cat","connected":true,"life":25,"counters":{},"handCount":4,"libraryCount":36,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"cykea7f7xzm","ref":{"name":"Cat Commander","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Cat Commander","set":"GLD","num":"1"}],"mulligans":2,"owedBottom":1},{"seat":2,"name":"Bob","connected":true,"life":25,"counters":{"poison":3},"handCount":6,"libraryCount":31,"zones":{"battlefield":[{"iid":"cepui5glh53","ref":{"name":"Hidden Back","set":"GLD","num":"1"},"owner":2,"tapped":true,"faceDown":true,"counters":{},"token":false,"commander":false,"pos":{"x":0.1,"y":0.2},"transformed":true},{"iid":"csybciwvge5","ref":{"name":"Bob card 18","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"},"owner":2,"tapped":true,"faceDown":false,"counters":{},"token":false,"commander":false,"pos":{"x":0.5,"y":0.5},"transformed":true}],"graveyard":[],"exile":[],"command":[{"iid":"cmufc7pj7jp","ref":{"name":"Bob Commander","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true},{"iid":"cn58h73igww","ref":{"name":"Bob Partner","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Bob Commander","set":"GLD","num":"1"},{"name":"Bob Partner","set":"GLD","num":"1"}],"mulligans":0,"owedBottom":0}],"hand":[{"iid":"czfjg65g4jj","ref":{"name":"Bob card 14","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cbdrxzqtj2i","ref":{"name":"Bob card 11","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cefyc1rwfjj","ref":{"name":"Bob card 19","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cgj19bvlpq5","ref":{"name":"Bob card 06","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"czit0rv0bi7","ref":{"name":"Bob card 38","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cqt7bdoycs0","ref":{"name":"Bob card 27","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"looking":[],"revealed":[],"log":"54 lines","settings":{"startingLife":25,"autoUntap":true,"autoDraw":true,"skipFirstDraw":true}}
   view 99 {"seat":99,"started":true,"turn":{"activeSeat":2,"phase":"Main1","number":1},"players":[{"seat":0,"name":"Ann","connected":true,"life":25,"counters":{},"handCount":6,"libraryCount":33,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"c7bvrkl6clf","ref":{"name":"Ann Commander","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Ann Commander","set":"GLD","num":"1"}],"mulligans":1,"owedBottom":0},{"seat":1,"name":"Cat","connected":true,"life":25,"counters":{},"handCount":4,"libraryCount":36,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"cykea7f7xzm","ref":{"name":"Cat Commander","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Cat Commander","set":"GLD","num":"1"}],"mulligans":2,"owedBottom":1},{"seat":2,"name":"Bob","connected":true,"life":25,"counters":{"poison":3},"handCount":6,"libraryCount":31,"zones":{"battlefield":[{"iid":"cepui5glh53","ref":null,"owner":2,"tapped":true,"faceDown":true,"counters":{},"token":false,"commander":false,"pos":{"x":0.1,"y":0.2}},{"iid":"csybciwvge5","ref":{"name":"Bob card 18","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"},"owner":2,"tapped":true,"faceDown":false,"counters":{},"token":false,"commander":false,"pos":{"x":0.5,"y":0.5},"transformed":true}],"graveyard":[],"exile":[],"command":[{"iid":"cmufc7pj7jp","ref":{"name":"Bob Commander","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true},{"iid":"cn58h73igww","ref":{"name":"Bob Partner","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Bob Commander","set":"GLD","num":"1"},{"name":"Bob Partner","set":"GLD","num":"1"}],"mulligans":0,"owedBottom":0}],"hand":[],"looking":[],"revealed":[],"log":"54 lines","settings":{"startingLife":25,"autoUntap":true,"autoDraw":true,"skipFirstDraw":true}}
 #101 msg 2 {"t":"counter","iid":"cr813s8x1dt","kind":"+1/+1","delta":2}
-  out 0,1,2: [{"t":"log","text":"Bob: +1/+1 +2 on Back Face"}]
-  views 642d7d9798eff23d 0fb5aa45a8774545 5d658151e0a55779 204b0a6a30d7dda4 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob puts 2 +1/+1 counters on Back Face (now 2)"}]
+  views 729752579d2a3fcd fbb61f393ad7f73f 92dedc0f0820ec29 2259f82918ad7f41 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #102 msg 2 {"t":"counter","iid":"cepui5glh53","kind":"charge","delta":1}
-  out 0,1,2: [{"t":"log","text":"Bob: charge +1 on a face-down card"}]
-  views 7e0c8724c5675d09 f134a4f05121ad72 f2ea58ffc1da8e1a 9efb73b80f56e698 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob puts 1 charge counter on a face-down card (now 1)"}]
+  views 1f9da1e9b60f210d 397fbab7c5a4ddc1 60acea270c5c9d16 daa1995e901bdc79 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #103 msg 2 {"t":"counter","iid":"cr813s8x1dt","kind":"+1/+1","delta":-2}
-  out 0,1,2: [{"t":"log","text":"Bob: +1/+1 -2 on Back Face"}]
-  views d619adb7dda1900c 52665859fe1b96ec 8197dff4f5b99f5d f43a81a869d44848 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob removes 2 +1/+1 counters from Back Face (now 0)"}]
+  views 209f46e7832ee8bd c05583e3c6294037 5c785111a7830424 1737cdc08b07c262 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #104 msg 2 {"t":"counter","iid":null,"kind":"!bad","delta":1}
   out 2: [{"t":"error","text":"Bad counter change."}]
-  views d619adb7dda1900c 52665859fe1b96ec 8197dff4f5b99f5d f43a81a869d44848 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 209f46e7832ee8bd c05583e3c6294037 5c785111a7830424 1737cdc08b07c262 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #105 msg 2 {"t":"counter","iid":null,"kind":"poison","delta":0}
   out 2: [{"t":"error","text":"Bad counter change."}]
-  views d619adb7dda1900c 52665859fe1b96ec 8197dff4f5b99f5d f43a81a869d44848 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 209f46e7832ee8bd c05583e3c6294037 5c785111a7830424 1737cdc08b07c262 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #106 msg 2 {"t":"token","ref":{"name":"Goblin","set":"TOK","num":"1"}}
   out 0,1,2: [{"t":"log","text":"Bob creates a Goblin token"}]
-  views 867a002e0dcd3d50 0555615476b9fe4e e4b1f5960c930a83 ba67861abef3d486 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views c430c29d707835fd 10331da2e87abb7d 967d23899bb50a89 f632ccf0639919ec started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #107 msg 2 {"t":"token","ref":"Goblin"}
   out 2: [{"t":"error","text":"Malformed token."}]
-  views 867a002e0dcd3d50 0555615476b9fe4e e4b1f5960c930a83 ba67861abef3d486 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views c430c29d707835fd 10331da2e87abb7d 967d23899bb50a89 f632ccf0639919ec started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #108 msg 2 {"t":"faceDown","iid":"c2ggmy1k9im","down":true}
   out 0,1,2: [{"t":"log","text":"Bob turns Goblin face down"}]
-  views 812c9eb3588240c0 e896779d42d9fa87 a06128698349237b 3a3c21fabc419ce4 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 32113ca7876215bb 1105236d64efca3f 45e86bb2dbe9374a 4f68510476c48f1a started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #109 msg 2 {"t":"token","ref":{"name":"Soldier","set":"TOK","num":"2"}}
   out 0,1,2: [{"t":"log","text":"Bob creates a Soldier token"}]
-  views 8e560f9e63d6656d c2d026a14fa79d11 5af5c852aead8b8b a5ebc573305e7708 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views ade933088147c80c 5c96e14523234ca1 d652b1a730565e66 0757a37884b664b4 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #110 msg 2 {"t":"move","iid":"crg67s5sass","to":"exile"}
   out 0,1,2: [{"t":"log","text":"Bob's Soldier token leaves the battlefield and ceases to exist"}]
-  views 74e68cc67da30b32 21f3f8deab456bd1 bc677101953234ce 970397e602c9c4e8 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 779258807e2150a6 70d0bde863d83441 894922dbda81fc56 dfed81ebdf4a10d0 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #111 msg 2 {"t":"move","iid":"c7mxrfr09dp","to":"graveyard"}
   out 0,1,2: [{"t":"log","text":"Bob's face-down token leaves the battlefield and ceases to exist"}]
-  views cef9c22c083bbe9b 9657a62f8cd10ac4 9f608af393525b8e ee0dd0b625a992bd started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 8fd09a8ef6646ba6 f15c237b595aff63 70d66c2354c7c201 75e8bcaed3c6b4d4 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #112 msg 2 {"t":"life","delta":-3}
-  out 0,1,2: [{"t":"log","text":"Bob: life 25 -> 22"}]
-  views 3edac949796448c5 51fb1a82c7547fa0 fc9fb04295bd6278 9ccfefaa7a123375 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob loses 3 life (25 → 22)"}]
+  views 08659d2b883a3d26 add7928495c7f1b2 f41652ecfc7c0c8f 7976d2e4ef9dd412 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #113 msg 0 {"t":"life","delta":2}
-  out 0,1,2: [{"t":"log","text":"Ann: life 25 -> 27"}]
-  views bad47ab59b2a8187 4ee207ea3ae6b459 3853a31d1d9160f2 bb223b5218d479c9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Ann gains 2 life (25 → 27)"}]
+  views 978bf22e4f118221 0e7764eb427324d1 c9a3867398c36b7a 3f2bc4ad5a42b214 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #114 msg 1 {"t":"life","delta":0}
   out 1: [{"t":"error","text":"Bad life change."}]
-  views bad47ab59b2a8187 4ee207ea3ae6b459 3853a31d1d9160f2 bb223b5218d479c9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 978bf22e4f118221 0e7764eb427324d1 c9a3867398c36b7a 3f2bc4ad5a42b214 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #115 msg 1 {"t":"life","delta":5000}
   out 1: [{"t":"error","text":"Bad life change."}]
-  views bad47ab59b2a8187 4ee207ea3ae6b459 3853a31d1d9160f2 bb223b5218d479c9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 978bf22e4f118221 0e7764eb427324d1 c9a3867398c36b7a 3f2bc4ad5a42b214 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #116 msg 2 {"t":"move","iid":"cmufc7pj7jp","to":"battlefield","pos":{"x":1,"y":1}}
-  out 0,1,2: [{"t":"log","text":"Bob moves Bob Commander from command to battlefield"}]
-  views 1ab77ae7689f4ddc e5ef0affe55bb069 703109a71db0b63f bb79a14cddfce9bb started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob moves Bob Commander from command to battlefield (commander tax is now 2)"}]
+  views e06b79390e270ab7 f2085d5fe3934249 d5b3f93ee4a91163 a5e09e102fb63726 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #117 msg 2 {"t":"counter","iid":"cmufc7pj7jp","kind":"shield","delta":1}
-  out 0,1,2: [{"t":"log","text":"Bob: shield +1 on Bob Commander"}]
-  views 6a035b8d107454d2 b42dc30e6e770f43 f3e0a2ca6806e6d8 3a4974a91b67d148 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob puts 1 shield counter on Bob Commander (now 1)"}]
+  views c6b90ea342048b4a 04283800d3f0a890 5a3f2aefcecb1d40 4b6afc7896aadfd8 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #118 msg 2 {"t":"move","iid":"cmufc7pj7jp","to":"command"}
   out 0,1,2: [{"t":"log","text":"Bob moves Bob Commander from battlefield to command"}]
-  views b94d4bd0cdab4d3c 4c74372159fe364a 3fdb82ae45379a41 25c22ebd6dff9d5c started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 587938a4a09723c1 2754a88a614d2677 2e1141cc22b5a42b abf74bdcd980d5fb started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #119 msg 2 {"t":"move","iid":"cn58h73igww","to":"battlefield","faceDown":true}
-  out 0,1,2: [{"t":"log","text":"Bob moves Bob Partner from command to battlefield"}]
-  views 4dd298ddb368649f 459668873a658398 bd013010a2affb4e 732424fcfac61bcd started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob moves Bob Partner from command to battlefield (commander tax is now 2)"}]
+  views ba690757bda52b43 d2c67a97d4910300 08fb85b501023a13 e8ed17ae68ecb4d4 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #120 msg 2 {"t":"move","iid":"cv93qk6y4ml","to":"graveyard"}
   out 0,1,2: [{"t":"log","text":"Bob moves Bob Partner from battlefield to graveyard"}]
-  views 8f1a819950683de0 ed8b6584033ce888 1cef7061f0e47b77 aa802dd84677fd12 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views b348861164f85131 89a0ae1a33a37206 11c6adffa49ff0cc c327589773f1aa35 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #121 msg 2 {"t":"move","iid":"cv93qk6y4ml","to":"command"}
   out 0,1,2: [{"t":"log","text":"Bob moves Bob Partner from graveyard to command"}]
-  views b108153b021511ab 94f516de41449d7d ff8048d53208b031 e4e04a5cbb1ca1a5 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 7fd6138d0b86539a 26c6792df668d0a5 1cafed9a1fc66d2d c64b3a54ec20adbd started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #122 msg 2 {"t":"move","iid":"cv93qk6y4ml","to":"hand"}
-  out 0,1,2: [{"t":"log","text":"Bob moves Bob Partner from command to hand"}]
-  views 3f3cf9c2b1f9c5a3 fd5dbe445b46bce0 4a554492873a30d3 db275328e449f8a0 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob moves Bob Partner from command to hand (commander tax is now 4)"}]
+  views 8f1a0f74bcc1bf52 fd71540983fdf4ac 7232130110afa889 c8b1f30e62165bf1 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #123 msg 2 {"t":"move","iid":"cct8qx01tq0","to":"exile","faceDown":true}
   out 0,1,2: [{"t":"log","text":"Bob moves a card from hand to exile"}]
-  views 6931c79e22aa5516 ad7c344a86df96ca d9a31daa2ba12123 4c11c7b4c2b76615 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 91128f7a52024071 e93dc75e14356f61 8fbd5e2609b3fc62 3d67a6c78baef78d started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #124 msg 2 {"t":"move","iid":"c9r0gv0kqrm","to":"command"}
   out 0,1,2: [{"t":"log","text":"Bob moves Bob Partner from exile to command"}]
-  views 9aca35e0c5e75f0a c801ae3b58f54e34 3d0e4ef6140f88b9 098c90fb14473133 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 9fdd623a909a5bd2 1642113ee42b803f 983b244d2f1b67fe 9071e4fa1ac94d61 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #125 msg 0 {"t":"look","n":0}
   out 0: [{"t":"error","text":"Look at 1 to 33 cards (or 'all')."}]
-  views 9aca35e0c5e75f0a c801ae3b58f54e34 3d0e4ef6140f88b9 098c90fb14473133 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 9fdd623a909a5bd2 1642113ee42b803f 983b244d2f1b67fe 9071e4fa1ac94d61 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #126 msg 0 {"t":"look","n":3}
   out 0,1,2: [{"t":"log","text":"Ann looks at the top 3 cards of their library"}]
-  views 634985e7daf55f64 e9e4bfcfb6ec64e3 6110144d44cbc418 f8067cd407d731ae started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 6e92ad24ddeda932 3ce1a74f82e12083 b0a7037f517c424c 30e52350dc1b0883 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #127 msg 0 {"t":"move","iid":"cuh7t6lw6sh","to":"hand"}
   out 0,1,2: [{"t":"log","text":"Ann moves a card from library to hand"}]
-  views 02dff0c6b5eba4ec d9174dd399606473 9b2cfa4e0f60b685 b8a54319f9274d99 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 338e26645e24db32 ef8ac5b6d2061b06 2b04cc645ec11b24 8a457487c058dfd1 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #128 msg 0 {"t":"reveal","iids":["ca4u37q0tjw","cvga1lihnru"]}
   out 0,1,2: [{"t":"log","text":"Ann reveals Ann card 12, Ann card 07"}]
-  views 518064a2688a46f1 ee688374b4d51f59 8ddc634ed6dd3245 6505f2f83ff1829a started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 4cc2444884842cc2 afb81e2eec100f4e b50bfd286d2def99 3c8ce63a6ea908c6 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #129 msg 0 {"t":"move","iid":"c28jukxk06f","to":"library","index":-1}
-  views 4ef07ff56e63273b ee688374b4d51f59 8ddc634ed6dd3245 6505f2f83ff1829a started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views d858a5142264b51e afb81e2eec100f4e b50bfd286d2def99 3c8ce63a6ea908c6 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #130 msg 0 {"t":"faceDown","iid":"ca4u37q0tjw","down":true}
   out 0,1,2: [{"t":"log","text":"Ann turns a card face down"}]
-  views 5cf50d5f1ad19a23 07f5101b5449bdee df4d04911e5eb1c5 1d1ad4d1552f0c2e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 4a9178419a0fd407 6dcd6db16ada881c f05da08224eb1a0d 7fe130f9e14ea457 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #131 msg 0 {"t":"closeLook"}
-  views 06768eec0c324a1e 07f5101b5449bdee df4d04911e5eb1c5 1d1ad4d1552f0c2e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 6ee8c5650d6df124 6dcd6db16ada881c f05da08224eb1a0d 7fe130f9e14ea457 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #132 msg 0 {"t":"closeLook"}
-  views 06768eec0c324a1e 07f5101b5449bdee df4d04911e5eb1c5 1d1ad4d1552f0c2e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 6ee8c5650d6df124 6dcd6db16ada881c f05da08224eb1a0d 7fe130f9e14ea457 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #133 msg 0 {"t":"reveal","iids":[]}
   out 0: [{"t":"error","text":"Reveal 1 to 100 cards."}]
-  views 06768eec0c324a1e 07f5101b5449bdee df4d04911e5eb1c5 1d1ad4d1552f0c2e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 6ee8c5650d6df124 6dcd6db16ada881c f05da08224eb1a0d 7fe130f9e14ea457 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #134 msg 0 {"t":"reveal","iids":["czfjg65g4jj"]}
   out 0: [{"t":"error","text":"You can only act on your own cards."}]
-  views 06768eec0c324a1e 07f5101b5449bdee df4d04911e5eb1c5 1d1ad4d1552f0c2e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 6ee8c5650d6df124 6dcd6db16ada881c f05da08224eb1a0d 7fe130f9e14ea457 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #135 msg 2 {"t":"reveal","iids":["cr813s8x1dt"]}
   out 2: [{"t":"error","text":"Only cards in your hand or that you are looking at can be revealed."}]
-  views 06768eec0c324a1e 07f5101b5449bdee df4d04911e5eb1c5 1d1ad4d1552f0c2e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 6ee8c5650d6df124 6dcd6db16ada881c f05da08224eb1a0d 7fe130f9e14ea457 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #136 msg 0 {"t":"move","iid":"co13rm6abvx","to":"hand"}
   out 0: [{"t":"error","text":"Cards in a library cannot be picked by id; look at or draw them."}]
-  views 06768eec0c324a1e 07f5101b5449bdee df4d04911e5eb1c5 1d1ad4d1552f0c2e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 6ee8c5650d6df124 6dcd6db16ada881c f05da08224eb1a0d 7fe130f9e14ea457 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #137 msg 0 {"t":"draw","n":1}
-  out 0,1,2: [{"t":"log","text":"Ann draws a card"}]
-  views 34c3615837e9f5ef 6dfccf824d823c5f cfc51f310552559f 95abf7243d72213b started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Ann draws a card (hand: 8, library: 31)"}]
+  views 6c7bd27b120333fe 341307444b1dd8e4 28a1e45d41724499 8af8a942051755d0 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #138 msg 0 {"t":"hideRevealed"}
-  views a2be26bb4ebacc60 f34af8f628aa6eb8 4c34f665e8060d65 b749c561238f5114 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 26a691fbbc44b8e7 e1b944cb98d3f2a3 2e060bff5fe74ffa d1acd2d46c7553d5 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #139 msg 0 {"t":"hideRevealed"}
-  views a2be26bb4ebacc60 f34af8f628aa6eb8 4c34f665e8060d65 b749c561238f5114 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 26a691fbbc44b8e7 e1b944cb98d3f2a3 2e060bff5fe74ffa d1acd2d46c7553d5 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #140 msg 1 {"t":"look","n":"all"}
-  out 0,1,2: [{"t":"log","text":"Cat searches their library"}]
-  views 2e7848e2214a568d 1d932445541e791b 96ac43d17c39c13a b7d708db6c117329 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Cat searches their library (36 cards)"}]
+  views fc2ca00e057fede0 69364ad58e86355b 804acba6195624e9 cd21ff4a2e104a2d started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #141 msg 1 {"t":"reveal","iids":["cmhmjy2bgoz","clkhi93b2lr","cc31d5jr92s","ce15szltlur","c49dfhux0d8","cm4qkqagl94","cgh4isvhhub","c0behxi5ob8","cmrjk89lw19","c2myf9bhgli","cfbqn9s30j1","caub690yphd"]}
   out 0,1,2: [{"t":"log","text":"Cat reveals Cat card 03, Cat card 31, Cat card 13, Cat card 12, Cat card 19, Cat card 35, Cat card 36, Cat card 01, Cat card 39, Cat card 38 and 2 more"}]
-  views 6a725ef6901c0524 070765e6cef3d304 0e5eea55925016fa 8379314af30f7d7b started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 741893e08bb42abc 698965cb1e7ec7a2 2f8781c7bc0ce50d d4d92f7438da1f0e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #142 msg 1 {"t":"move","iid":"c49dfhux0d8","to":"battlefield"}
   out 0,1,2: [{"t":"log","text":"Cat moves Cat card 19 from library to battlefield"}]
-  views 9a6490f9c0fac696 36bca5e920e41cc9 b1646f7f97479bf0 935e816b6c33baa0 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 388a4000fba74468 fcfee55ff412ee01 e376eab913120c9e f6d8dde7b52e6bc7 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #143 msg 1 {"t":"move","iid":"cgh4isvhhub","to":"graveyard"}
   out 0,1,2: [{"t":"log","text":"Cat moves Cat card 36 from library to graveyard"}]
-  views 9296b5bcc36331b7 7a187c774cd2d3fa 96db7b21b4a30549 2b8a3762df4cbfb9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 250f7782b547efd0 f7796b7b9f9a7798 a2bcae9e0af5bbf3 d7bb46afae0a958d started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #144 msg 1 {"t":"shuffle"}
   out 0,1,2: [{"t":"cue","cue":"shuffle","seat":1},{"t":"log","text":"Cat shuffles their library"}]
-  views fb24604a5edbcecb 02713482780b7adf 29fc3100610c4177 b8a2e5c767f27953 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 3abc01132baa946c 310fef10980b7c11 87d33c75213e1724 e8467390b259f322 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #145 msg 1 {"t":"undo"}
   out 1: [{"t":"error","text":"Nothing to undo: draws, looks, mills, reveals, shuffles, mulligans and the start are final, and so is anything before another player's action."}]
-  views fb24604a5edbcecb 02713482780b7adf 29fc3100610c4177 b8a2e5c767f27953 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 3abc01132baa946c 310fef10980b7c11 87d33c75213e1724 e8467390b259f322 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #146 msg 1 {"t":"mill","n":12,"to":"graveyard"}
   out 0,1,2: [{"t":"log","text":"Cat mills Cat card 33, Cat card 35, Cat card 13, Cat card 26, Cat card 28, Cat card 24, Cat card 29, Cat card 27, Cat card 12, Cat card 08 and 2 more to graveyard"}]
-  views 65454daf02214291 108cd0111fd693c7 000c6966ba8b85f7 e7975c1409b4e8d1 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 377709c80df35e65 71d5dee1827a77ec 653f894965d16415 5a595cd52150c365 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #147 msg 1 {"t":"mill","n":1,"to":"exile"}
   out 0,1,2: [{"t":"log","text":"Cat mills Cat card 32 to exile"}]
-  views 618a3476ef029c15 420e6b6792a27cc5 a848d2a1ef3287cd 175567c20f97c1b2 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views d170bc203ca0b72d 0edb8dd8b0281b7b e11f065c901865ac d2b460a084666dd1 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #148 msg 1 {"t":"mill","n":1,"to":"hand"}
   out 1: [{"t":"error","text":"Mill to graveyard or exile."}]
-  views 618a3476ef029c15 420e6b6792a27cc5 a848d2a1ef3287cd 175567c20f97c1b2 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views d170bc203ca0b72d 0edb8dd8b0281b7b e11f065c901865ac d2b460a084666dd1 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #149 msg 1 {"t":"mill","n":999,"to":"graveyard"}
   out 1: [{"t":"error","text":"Mill 1 to 21 cards."}]
-  views 618a3476ef029c15 420e6b6792a27cc5 a848d2a1ef3287cd 175567c20f97c1b2 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views d170bc203ca0b72d 0edb8dd8b0281b7b e11f065c901865ac d2b460a084666dd1 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #150 msg 1 {"t":"move","iid":"cgh4isvhhub","to":"library","index":2}
   out 0,1,2: [{"t":"log","text":"Cat moves Cat card 36 from graveyard to their library"}]
-  views 164f2ea0fdc7ba92 4da685c47b014359 ff083c86b3a56dee 13b524fe503aa807 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views ae407d315246d36f cb991d11c12c2da5 2e8b6a17c2c8d929 d22b5806f65e2621 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
   view 0 {"seat":0,"started":true,"turn":{"activeSeat":2,"phase":"Main1","number":1},"players":[{"seat":0,"name":"Ann","connected":true,"life":27,"counters":{},"handCount":8,"libraryCount":31,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"c7bvrkl6clf","ref":{"name":"Ann Commander","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Ann Commander","set":"GLD","num":"1"}],"mulligans":1,"owedBottom":0},{"seat":1,"name":"Cat","connected":true,"life":25,"counters":{},"handCount":4,"libraryCount":22,"zones":{"battlefield":[{"iid":"c49dfhux0d8","ref":{"name":"Cat card 19","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"graveyard":[{"iid":"c5wvhdl2obv","ref":{"name":"Cat card 33","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cm4qkqagl94","ref":{"name":"Cat card 35","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cc31d5jr92s","ref":{"name":"Cat card 13","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c8ul5cz1jib","ref":{"name":"Cat card 26","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c26v5bs0xy1","ref":{"name":"Cat card 28","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cdqt3z3vu71","ref":{"name":"Cat card 24","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr1hvekf72p","ref":{"name":"Cat card 29","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cd81840uqbq","ref":{"name":"Cat card 27","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"ce15szltlur","ref":{"name":"Cat card 12","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"caub690yphd","ref":{"name":"Cat card 08","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cpvz8bb7hhj","ref":{"name":"Cat card 16","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cqpmoux66vl","ref":{"name":"Cat card 14","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"exile":[{"iid":"cholohuq0xq","ref":{"name":"Cat card 32","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"command":[{"iid":"cykea7f7xzm","ref":{"name":"Cat Commander","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Cat Commander","set":"GLD","num":"1"}],"mulligans":2,"owedBottom":1},{"seat":2,"name":"Bob","connected":true,"life":22,"counters":{"poison":3},"handCount":6,"libraryCount":31,"zones":{"battlefield":[{"iid":"cepui5glh53","ref":null,"owner":2,"tapped":true,"faceDown":true,"counters":{"charge":1},"token":false,"commander":false,"pos":{"x":0.1,"y":0.2}},{"iid":"csybciwvge5","ref":{"name":"Bob card 18","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"},"owner":2,"tapped":true,"faceDown":false,"counters":{},"token":false,"commander":false,"pos":{"x":0.5,"y":0.5},"transformed":true}],"graveyard":[],"exile":[],"command":[{"iid":"cmufc7pj7jp","ref":{"name":"Bob Commander","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":2},"token":false,"commander":true},{"iid":"c9r0gv0kqrm","ref":{"name":"Bob Partner","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":4},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Bob Commander","set":"GLD","num":"1"},{"name":"Bob Partner","set":"GLD","num":"1"}],"mulligans":0,"owedBottom":0}],"hand":[{"iid":"cvga1lihnru","ref":{"name":"Ann card 07","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c5wnxitgyvu","ref":{"name":"Ann card 17","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"clgvxy7md58","ref":{"name":"Ann card 05","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cq7pvtwww62","ref":{"name":"Ann card 31","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c2velhan6mi","ref":{"name":"Ann card 15","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"colwq7c6me0","ref":{"name":"Ann card 25","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c1unhmzcw5m","ref":{"name":"Ann card 22","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c0bluqjf1z6","ref":{"name":"Ann card 12","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"looking":[],"revealed":[],"log":"86 lines","settings":{"startingLife":25,"autoUntap":true,"autoDraw":true,"skipFirstDraw":true}}
   view 1 {"seat":1,"started":true,"turn":{"activeSeat":2,"phase":"Main1","number":1},"players":[{"seat":0,"name":"Ann","connected":true,"life":27,"counters":{},"handCount":8,"libraryCount":31,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"c7bvrkl6clf","ref":{"name":"Ann Commander","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Ann Commander","set":"GLD","num":"1"}],"mulligans":1,"owedBottom":0},{"seat":1,"name":"Cat","connected":true,"life":25,"counters":{},"handCount":4,"libraryCount":22,"zones":{"battlefield":[{"iid":"c49dfhux0d8","ref":{"name":"Cat card 19","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"graveyard":[{"iid":"c5wvhdl2obv","ref":{"name":"Cat card 33","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cm4qkqagl94","ref":{"name":"Cat card 35","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cc31d5jr92s","ref":{"name":"Cat card 13","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c8ul5cz1jib","ref":{"name":"Cat card 26","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c26v5bs0xy1","ref":{"name":"Cat card 28","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cdqt3z3vu71","ref":{"name":"Cat card 24","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr1hvekf72p","ref":{"name":"Cat card 29","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cd81840uqbq","ref":{"name":"Cat card 27","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"ce15szltlur","ref":{"name":"Cat card 12","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"caub690yphd","ref":{"name":"Cat card 08","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cpvz8bb7hhj","ref":{"name":"Cat card 16","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cqpmoux66vl","ref":{"name":"Cat card 14","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"exile":[{"iid":"cholohuq0xq","ref":{"name":"Cat card 32","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"command":[{"iid":"cykea7f7xzm","ref":{"name":"Cat Commander","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Cat Commander","set":"GLD","num":"1"}],"mulligans":2,"owedBottom":1},{"seat":2,"name":"Bob","connected":true,"life":22,"counters":{"poison":3},"handCount":6,"libraryCount":31,"zones":{"battlefield":[{"iid":"cepui5glh53","ref":null,"owner":2,"tapped":true,"faceDown":true,"counters":{"charge":1},"token":false,"commander":false,"pos":{"x":0.1,"y":0.2}},{"iid":"csybciwvge5","ref":{"name":"Bob card 18","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"},"owner":2,"tapped":true,"faceDown":false,"counters":{},"token":false,"commander":false,"pos":{"x":0.5,"y":0.5},"transformed":true}],"graveyard":[],"exile":[],"command":[{"iid":"cmufc7pj7jp","ref":{"name":"Bob Commander","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":2},"token":false,"commander":true},{"iid":"c9r0gv0kqrm","ref":{"name":"Bob Partner","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":4},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Bob Commander","set":"GLD","num":"1"},{"name":"Bob Partner","set":"GLD","num":"1"}],"mulligans":0,"owedBottom":0}],"hand":[{"iid":"cdtiz0fczd3","ref":{"name":"Cat card 04","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"crzruqsa4p8","ref":{"name":"Cat card 23","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cra5vpl436t","ref":{"name":"Cat card 34","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cn48f8cvw9e","ref":{"name":"Cat card 17","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"looking":[],"revealed":[],"log":"86 lines","settings":{"startingLife":25,"autoUntap":true,"autoDraw":true,"skipFirstDraw":true}}
@@ -597,197 +597,197 @@
   view 99 {"seat":99,"started":true,"turn":{"activeSeat":2,"phase":"Main1","number":1},"players":[{"seat":0,"name":"Ann","connected":true,"life":27,"counters":{},"handCount":8,"libraryCount":31,"zones":{"battlefield":[],"graveyard":[],"exile":[],"command":[{"iid":"c7bvrkl6clf","ref":{"name":"Ann Commander","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Ann Commander","set":"GLD","num":"1"}],"mulligans":1,"owedBottom":0},{"seat":1,"name":"Cat","connected":true,"life":25,"counters":{},"handCount":4,"libraryCount":22,"zones":{"battlefield":[{"iid":"c49dfhux0d8","ref":{"name":"Cat card 19","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"graveyard":[{"iid":"c5wvhdl2obv","ref":{"name":"Cat card 33","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cm4qkqagl94","ref":{"name":"Cat card 35","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cc31d5jr92s","ref":{"name":"Cat card 13","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c8ul5cz1jib","ref":{"name":"Cat card 26","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c26v5bs0xy1","ref":{"name":"Cat card 28","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cdqt3z3vu71","ref":{"name":"Cat card 24","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr1hvekf72p","ref":{"name":"Cat card 29","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cd81840uqbq","ref":{"name":"Cat card 27","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"ce15szltlur","ref":{"name":"Cat card 12","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"caub690yphd","ref":{"name":"Cat card 08","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cpvz8bb7hhj","ref":{"name":"Cat card 16","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cqpmoux66vl","ref":{"name":"Cat card 14","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"exile":[{"iid":"cholohuq0xq","ref":{"name":"Cat card 32","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"command":[{"iid":"cykea7f7xzm","ref":{"name":"Cat Commander","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Cat Commander","set":"GLD","num":"1"}],"mulligans":2,"owedBottom":1},{"seat":2,"name":"Bob","connected":true,"life":22,"counters":{"poison":3},"handCount":6,"libraryCount":31,"zones":{"battlefield":[{"iid":"cepui5glh53","ref":null,"owner":2,"tapped":true,"faceDown":true,"counters":{"charge":1},"token":false,"commander":false,"pos":{"x":0.1,"y":0.2}},{"iid":"csybciwvge5","ref":{"name":"Bob card 18","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"},"owner":2,"tapped":true,"faceDown":false,"counters":{},"token":false,"commander":false,"pos":{"x":0.5,"y":0.5},"transformed":true}],"graveyard":[],"exile":[],"command":[{"iid":"cmufc7pj7jp","ref":{"name":"Bob Commander","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":2},"token":false,"commander":true},{"iid":"c9r0gv0kqrm","ref":{"name":"Bob Partner","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":4},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Bob Commander","set":"GLD","num":"1"},{"name":"Bob Partner","set":"GLD","num":"1"}],"mulligans":0,"owedBottom":0}],"hand":[],"looking":[],"revealed":[],"log":"86 lines","settings":{"startingLife":25,"autoUntap":true,"autoDraw":true,"skipFirstDraw":true}}
 #151 msg 1 {"t":"move","iid":"c5wvhdl2obv","to":"hand"}
   out 0,1,2: [{"t":"log","text":"Cat moves Cat card 33 from graveyard to hand"}]
-  views 13251c0d06206b4a bc42b015c41f3986 72197634c0fab3eb 383c5878fcd8ccd2 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 040d894e645a1dae dc5efbc35390ffa1 8ca64e8405b506c3 4febfe63b45a384b started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #152 msg 1 {"t":"move","iid":"cdtiz0fczd3","to":"hand","index":0}
-  views 13251c0d06206b4a 0bdfcd89f144432f 72197634c0fab3eb 383c5878fcd8ccd2 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 040d894e645a1dae 57d2c5ca660cdcdd 8ca64e8405b506c3 4febfe63b45a384b started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #153 msg 1 {"t":"reveal","iids":["c6jhzcl52r4"]}
   out 0,1,2: [{"t":"log","text":"Cat reveals Cat card 33"}]
-  views 92885c0f502b354d c1866f417ff5b6f7 b155dbfd789226b5 4d340588eb3081d1 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 2287955645457a47 a29a58902c324816 d38c12d417d0aaf9 04407433016630c6 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #154 msg 1 {"t":"move","iid":"c6jhzcl52r4","to":"library","index":0}
   out 0,1,2: [{"t":"log","text":"Cat moves a card from hand to the top of their library"}]
-  views 12f21260f0d0ab24 43b45c18337872f0 0588d0e4fbb6d805 73ddc76dcb09386f started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 8b5f454486406b3b 74510a7991b3e8c4 4c0adf20160385a2 b796aa1c23f90498 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #155 msg 1 {"t":"draw","n":1}
-  out 0,1,2: [{"t":"log","text":"Cat draws a card"}]
-  views dab4bd25a5a5537b 335c98e9ff3cf816 3f8ba6bb3e3a3fdf 4a516e138043b47a started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Cat draws a card (hand: 5, library: 22)"}]
+  views 3b5979a8d94de0ce 074bca6a85cff73e 8d5fe714ab65673f e5be27f8fe647623 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #156 msg 1 {"t":"mulligan"}
   out 0,1,2: [{"t":"cue","cue":"shuffle","seat":1},{"t":"log","text":"Cat mulligans (mulligan 3: draws 7, puts 3 on the bottom)"}]
-  views 5730bd4fc1f9216d 0fd8144a43b95b2c 7e2287d52d37b3f1 3ecd09266dfec8d2 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views ee37616a34f43a78 5c36b1a77b8f7005 978e7ea9ed1467d2 6d5868088776dfa9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #157 msg 0 {"t":"attack","seat":2}
   out 0: [{"t":"error","text":"Only the active player declares attacks."}]
-  views 5730bd4fc1f9216d 0fd8144a43b95b2c 7e2287d52d37b3f1 3ecd09266dfec8d2 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views ee37616a34f43a78 5c36b1a77b8f7005 978e7ea9ed1467d2 6d5868088776dfa9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #158 msg 2 {"t":"attack","seat":2}
   out 2: [{"t":"error","text":"Attack another player at this table."}]
-  views 5730bd4fc1f9216d 0fd8144a43b95b2c 7e2287d52d37b3f1 3ecd09266dfec8d2 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views ee37616a34f43a78 5c36b1a77b8f7005 978e7ea9ed1467d2 6d5868088776dfa9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #159 msg 2 {"t":"attack","seat":7}
   out 2: [{"t":"error","text":"Attack another player at this table."}]
-  views 5730bd4fc1f9216d 0fd8144a43b95b2c 7e2287d52d37b3f1 3ecd09266dfec8d2 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views ee37616a34f43a78 5c36b1a77b8f7005 978e7ea9ed1467d2 6d5868088776dfa9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #160 msg 2 {"t":"attack","seat":0}
-  out 0,1,2: [{"t":"log","text":"Bob declares an attack on Ann"},{"t":"cue","cue":"attack","from":2,"to":0}]
-  views 4917c2d2c6df2acf c00ca3bef6701a18 517a6d6b6fff886e dec4fceee82f313e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob declares an attack on Ann (at 27 life)"},{"t":"cue","cue":"attack","from":2,"to":0}]
+  views 72f5928178045aa0 975a5131bf979cac a011060e5304534b 49f5b53f7139c400 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #161 msg 2 {"t":"undo"}
   out 2: [{"t":"error","text":"Nothing to undo: draws, looks, mills, reveals, shuffles, mulligans and the start are final, and so is anything before another player's action."}]
-  views 4917c2d2c6df2acf c00ca3bef6701a18 517a6d6b6fff886e dec4fceee82f313e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 72f5928178045aa0 975a5131bf979cac a011060e5304534b 49f5b53f7139c400 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #162 msg 0 {"t":"passTurn"}
   out 0: [{"t":"error","text":"Only the active player can pass the turn."}]
-  views 4917c2d2c6df2acf c00ca3bef6701a18 517a6d6b6fff886e dec4fceee82f313e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 72f5928178045aa0 975a5131bf979cac a011060e5304534b 49f5b53f7139c400 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #163 msg 2 {"t":"phase","phase":"Combat"}
   out 0,1,2: [{"t":"log","text":"Bob moves to Combat"}]
-  views 5a0084dba7c6f04b 8ab2d9b3090f5d88 826414ed289d696e 2e52eaab91558151 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views f61b8cc8c73112af 4758aa41f73e5b87 00179ba87fd3f560 fa09e478c3d43f85 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #164 msg 2 {"t":"passTurn"}
-  out 0,1,2: [{"t":"log","text":"Bob passes the turn. Turn 2: Ann"},{"t":"log","text":"Ann draws a card"}]
-  views 8d067d7cd05ecd41 4542b4ed841a7fd6 f2aacf5f0ed0a46c a56cf07cb4a6f0d7 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob passes the turn. Turn 2: Ann"},{"t":"log","text":"Ann draws a card (hand: 9, library: 30)"}]
+  views fa2fb4735247a4c0 15046e210f4f8ffd 6242201677d48a65 fc8893906bf515c9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #165 msg 0 {"t":"undo"}
   out 0: [{"t":"error","text":"Nothing to undo: draws, looks, mills, reveals, shuffles, mulligans and the start are final, and so is anything before another player's action."}]
-  views 8d067d7cd05ecd41 4542b4ed841a7fd6 f2aacf5f0ed0a46c a56cf07cb4a6f0d7 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views fa2fb4735247a4c0 15046e210f4f8ffd 6242201677d48a65 fc8893906bf515c9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #166 msg 0 {"t":"tap","iid":"missing","tapped":true}
   out 0: [{"t":"error","text":"You can only act on your own cards."}]
-  views 8d067d7cd05ecd41 4542b4ed841a7fd6 f2aacf5f0ed0a46c a56cf07cb4a6f0d7 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views fa2fb4735247a4c0 15046e210f4f8ffd 6242201677d48a65 fc8893906bf515c9 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #167 msg 0 {"t":"move","iid":"cvga1lihnru","to":"battlefield"}
   out 0,1,2: [{"t":"log","text":"Ann moves Ann card 07 from hand to battlefield"}]
-  views f10adc3088666b93 c63b3b512387a4ae 17292bb24a9df2c8 af9abb92fb40b924 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 29f9863d885b853f fd3594fa2368cdfa b342297da2e837c6 1e647a8577ccbeb1 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #168 msg 0 {"t":"tap","iid":"cvga1lihnru","tapped":true}
   out 0,1,2: [{"t":"log","text":"Ann taps Ann card 07"}]
-  views 91b07a4653112c85 1aae23fe436301d1 919f380854d69506 e6aa17475269677a started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 1a0dc0e33f454d8d b5021b3aae29111a 068d01d341875a61 a8f1c74f3689dc00 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #169 msg 0 {"t":"phase","phase":"End"}
   out 0,1,2: [{"t":"log","text":"Ann moves to End"}]
-  views bb06faec92efdaa5 1de9a19ae29079f8 d7d9b2fd6367b1cd d364cb73a3cb66fa started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views f46ed4c096f69122 1241ff4841d02d19 90186defcfedc0f9 43542a54e04820eb started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #170 msg 0 {"t":"phase","phase":"Upkeep"}
   out 0,1,2: [{"t":"log","text":"Ann moves to Upkeep"}]
-  views f7e84e51eca8e47a 7e73b26bb6f35d11 7c424522cfb9e941 4f87bfd1fd6834e1 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 4d427e6c58fb186b cac6b5d6687c7125 9dbca9f54d3b7f32 79cc63715b8e9b9a started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #171 msg 0 {"t":"passTurn"}
-  out 0,1,2: [{"t":"log","text":"Ann passes the turn. Turn 3: Cat"},{"t":"log","text":"Cat draws a card"}]
-  views 8908966b509e5d87 50df3597da409f25 31311bc6160b8627 e1ea08be5e276a2e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Ann passes the turn. Turn 3: Cat"},{"t":"log","text":"Cat draws a card (hand: 8, library: 19)"}]
+  views f3112be217a08639 bcf20acc8baeec95 6ef14959e014cc0b 01a97ce7a7f6d2d8 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #172 msg 1 {"t":"phase","phase":"Draw"}
   out 0,1,2: [{"t":"log","text":"Cat moves to Draw"}]
-  views 6763da824c20215d c5f1cf557f03d236 a8f8343d4fe149b7 5f61263d5f4afb1b started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 979a3bcbf5462bdb 3d67fff9437d7a24 42084e7c8e6dd463 3510f80ef367b478 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #173 msg 1 {"t":"passTurn"}
-  out 0,1,2: [{"t":"log","text":"Cat passes the turn. Turn 4: Bob"},{"t":"log","text":"Bob draws a card"}]
-  views 198e4b3080968214 ace9dd076803395e a939960870cbfce2 1cc3b1fc3bbcf42e started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Cat passes the turn. Turn 4: Bob"},{"t":"log","text":"Bob draws a card (hand: 7, library: 30)"}]
+  views 59858fbad2838433 6cff4c601568ffdd d57ac068ebb88028 2cd7516a75f0fc80 started true seats [{"seatKey":"key-1","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #174 disconnect 0
   out 1,2: [{"t":"log","text":"Ann disconnected"}]
-  views a61796d126c39a65 3a8421914f972d39 ae33661b4fb72dab bc23c51d8eb56c04 started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 48e6233688b7754e e3f24a4582d281d9 528e1dbc635b9514 c14f1853b764d920 started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #175 msg 2 {"t":"chat","text":"where did they go?"}
   out 1,2: [{"t":"log","text":"Bob: where did they go?"}]
-  views c485c320ed2878ba 88f0f6fcd6f0ad20 7450701f54d14b38 4c21294b646f9892 started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views a75add5329606ee2 39dfe1acef209f5d eccfc94ed240ba69 a239b0ba5b2e208e started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #176 msg 1 {"t":"passTurn"}
   out 1: [{"t":"error","text":"Only the active player can pass the turn."}]
-  views c485c320ed2878ba 88f0f6fcd6f0ad20 7450701f54d14b38 4c21294b646f9892 started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views a75add5329606ee2 39dfe1acef209f5d eccfc94ed240ba69 a239b0ba5b2e208e started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #177 msg 2 {"t":"passTurn"}
-  out 1,2: [{"t":"log","text":"Bob passes the turn. Turn 5: Ann"},{"t":"log","text":"Ann draws a card"}]
-  views a6f77c33d494df86 bba0da6a171fc832 2350fbd7f47baa47 f42178c0031698fe started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 1,2: [{"t":"log","text":"Bob passes the turn. Turn 5: Ann"},{"t":"log","text":"Ann draws a card (hand: 9, library: 29)"}]
+  views 631dec206a65f7c7 a451babb4e62dcef 5d9ce34d08e35205 245174b1b0df561b started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #178 msg 1 {"t":"passTurn"}
-  out 1,2: [{"t":"log","text":"Cat passes the turn for Ann, who is disconnected. Turn 6: Cat"},{"t":"log","text":"Cat draws a card"}]
-  views 4e1985bf36d6fac9 88b1c4a3b5222e3c 64d097bff2109f27 f546015c500cf3ac started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 1,2: [{"t":"log","text":"Cat passes the turn for Ann, who is disconnected. Turn 6: Cat"},{"t":"log","text":"Cat draws a card (hand: 9, library: 18)"}]
+  views 683f2d8cf021ad70 8c8f6240ef22a4b6 d007b6203e545d5c 0e88dc68a092910a started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #179 msg 0 {"t":"passTurn"}
-  views 4e1985bf36d6fac9 88b1c4a3b5222e3c 64d097bff2109f27 f546015c500cf3ac started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 683f2d8cf021ad70 8c8f6240ef22a4b6 d007b6203e545d5c 0e88dc68a092910a started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #180 msg 1 {"t":"passTurn"}
-  out 1,2: [{"t":"log","text":"Cat passes the turn. Turn 7: Bob"},{"t":"log","text":"Bob draws a card"}]
-  views d1044595272d0610 1918e521492e9a10 620dbe0496800930 64632ea35e19f1b3 started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 1,2: [{"t":"log","text":"Cat passes the turn. Turn 7: Bob"},{"t":"log","text":"Bob draws a card (hand: 8, library: 29)"}]
+  views 79a0c2de3d34634d 8105ece81d2221d7 43ec73a60081b4b5 eaba9a036248dd47 started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #181 join "Nobody" => {"error":"The game has already started and takes no new players. To get your seat back, join with the exact name you played as."}
-  views d1044595272d0610 1918e521492e9a10 620dbe0496800930 64632ea35e19f1b3 started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 79a0c2de3d34634d 8105ece81d2221d7 43ec73a60081b4b5 eaba9a036248dd47 started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #182 join "Bob" => {"error":"\"Bob\" is still connected to this game. If that is you, close the other tab or window (or wait a minute for the server to notice it is gone), then join again."}
-  views d1044595272d0610 1918e521492e9a10 620dbe0496800930 64632ea35e19f1b3 started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 79a0c2de3d34634d 8105ece81d2221d7 43ec73a60081b4b5 eaba9a036248dd47 started true seats [{"seatKey":"key-1","connected":false},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys 0 -1 1 -1
 #183 join "ANN" => {"seat":0,"seatKey":"key-8"}
   out 0,1,2: [{"t":"log","text":"Ann's seat was rejoined from a new browser"}]
-  views 0abc035317a9dee9 7d40569b4a985e25 4b8a6f441122c6f4 23bdef3ba8c90854 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 860cf19adc38f88d a11e921ed2600962 9d0df1641057c94e dc861a5b05c4165a started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #184 disconnect 1
   out 0,2: [{"t":"log","text":"Cat disconnected"}]
-  views b75282b06933dbf7 2df741c44b36e832 b6a5ad310e1fcbc1 2cff963ef26c6519 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":false},{"seatKey":"key-7","connected":true}]
+  views 2a41aab957ac0e8e a1dcb99aa774493c 0f32d99c6ef600b1 04bf134cd7cb905d started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":false},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #185 disconnect 1
-  views b75282b06933dbf7 2df741c44b36e832 b6a5ad310e1fcbc1 2cff963ef26c6519 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":false},{"seatKey":"key-7","connected":true}]
+  views 2a41aab957ac0e8e a1dcb99aa774493c 0f32d99c6ef600b1 04bf134cd7cb905d started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":false},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #186 join "Cathy" key key-3 => {"seat":1,"seatKey":"key-3"}
   out 0,1,2: [{"t":"log","text":"Cat reconnected as Cathy"}]
-  views cb7024d7b57be9f4 3576964e299948b4 e9875334de6e9671 e8adf4668a319952 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views abf7feeb2bf52017 04c0b72fdff28eca 2167ada528ac26e0 7418bb07c1a2921f started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #187 join "Bob" key key-3 => {"seat":1,"seatKey":"key-3"}
   out 0,1,2: [{"t":"log","text":"Cathy reconnected"}]
-  views a8bd26f4ad6f0353 5ccd1e3c5d5a6b20 98c276f46e1801dd 8baeb3359b923acf started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 5e4ba842a39bcd2d ac525e650449996b d7be0ff8a33c300b 391b9576dfba660f started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #188 join "" key key-3 => {"seat":1,"seatKey":"key-3"}
   out 0,1,2: [{"t":"log","text":"Cathy reconnected"}]
-  views 54ff9958e6f70607 54ccabf5391a1fa0 0ce93e6449a67b9d f4b5b4404f5c4c58 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 53a6b37a7a9bd2e8 2254081d1da9356f ecba16e7d1ffbb6c 8e8cbf647be7a02d started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #189 join "Ghost" key key-404 => {"error":"The game has already started and takes no new players. To get your seat back, join with the exact name you played as."}
-  views 54ff9958e6f70607 54ccabf5391a1fa0 0ce93e6449a67b9d f4b5b4404f5c4c58 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 53a6b37a7a9bd2e8 2254081d1da9356f ecba16e7d1ffbb6c 8e8cbf647be7a02d started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #190 msg 2 {"t":"counter","iid":"cmufc7pj7jp","kind":"tax","delta":1}
-  out 0,1,2: [{"t":"log","text":"Bob: tax +1 on Bob Commander"}]
-  views 7342a2ea2d918b6d 97b1cf23aad33377 8fb0740e22a75d7a d1641175973af304 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob puts 1 tax counter on Bob Commander (now 3)"}]
+  views 1da35bd59fb99cb4 4113c586444a7a6a 0fcc63033c5facc4 bbc1f9e456328dbe started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #191 msg 0 {"t":"chat","text":"000 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 33119cb08dec31a9)
   out 0,1,2: [{"t":"log","text":"Ann: 000 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 27c00aff7f25f8f3 68fc4de24962c24c 49c78276af9afe8c d1a5e192e9cc678a started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 6c0db904ea3093ce a88b42782b00ea52 2db674de9fc8842d f9affb05813925cb started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #192 msg 1 {"t":"chat","text":"001 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 0b792d07f3789ce9)
   out 0,1,2: [{"t":"log","text":"Cathy: 001 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 45cbd7218e9ed4da 302f46b7bbac5bca e7102ae93d79bf20 eb0e5d8993a9c245 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views b2a0764ca63c0bcb 09941873fb4f9384 4b01475576e1bce7 3fdd8bbe570c0302 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #193 msg 2 {"t":"chat","text":"002 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 6833697439948ec8)
   out 0,1,2: [{"t":"log","text":"Bob: 002 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 43b7a05eb2a61762 451f8cb84f03544e 202bc51bfafd7a96 2dd72c0d321584b3 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 7b53c040310383b4 119a73cba1ef65fb d71e84337f27327d 06eec40930bb8ee4 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #194 msg 0 {"t":"chat","text":"003 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, c0a260ad1c00e534)
   out 0,1,2: [{"t":"log","text":"Ann: 003 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 84053c91a0194072 454c188a2674a66f ebf3f71958e0f953 a81ce127584573f6 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 63ef28c988801fff 73f3c7e5320f4cd7 b59abfb0f12d9ed6 3863b1a8e4f9ea8f started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #195 msg 1 {"t":"chat","text":"004 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 7cebf4a2cec794c0)
   out 0,1,2: [{"t":"log","text":"Cathy: 004 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views ffba16cab1faa8d4 227bebaf0028069d 8edfde88dcfd65d7 16934b6bf19eb460 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 6a61684684009003 3d76343f20996183 168f7919d65274df dd9e0594f9bda0f8 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #196 msg 2 {"t":"chat","text":"005 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 35258218f743f9c3)
   out 0,1,2: [{"t":"log","text":"Bob: 005 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 2b987c1f83a3d28b 1500e2ff052d9160 37a0405c98bccfc5 78b627389c5be529 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views e0438a870a549144 47564da6ce81e5b8 9e7b8520de279635 991e256a472e303a started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #197 msg 0 {"t":"chat","text":"006 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, a0d04943c1ad6a10)
   out 0,1,2: [{"t":"log","text":"Ann: 006 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views e9f665ff74ad7243 36965c4beb11997f 934d31d7c4b94af2 89e060933effed6f started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 3ab1092e45b95151 52ea30801005ef6f a6fac6e3175f6271 f0dd18fad12bd02b started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #198 msg 1 {"t":"chat","text":"007 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 49dea932bb14bc72)
   out 0,1,2: [{"t":"log","text":"Cathy: 007 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 0b40160d39abc699 2feade70783f8271 03ab3bb318b99b21 a91f5cb6e1c9b53b started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 56738ea76fd556e1 c033a42b1d5c45be f77ff94909243380 74c73dfd909d7643 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #199 msg 2 {"t":"chat","text":"008 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 9f08f641172990af)
   out 0,1,2: [{"t":"log","text":"Bob: 008 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 8e3d91faeb038f55 04bc654f4ae86e67 ff0b0dd0ea418096 8a6a4adb1ebe2218 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views ded6e1b4d1f956f6 295a880423848bb8 45a9ca19e47ed609 6de0f8f974840c28 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #200 msg 0 {"t":"chat","text":"009 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, dcfdafa60108c53f)
   out 0,1,2: [{"t":"log","text":"Ann: 009 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views cab5af07dd9d7060 191aa8566d0fc2e9 2cdb434c12d6d9e8 ccd8f839f4021dd9 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 06d9daa9049d3767 cbb697da5f395421 087ed5743c6072da e1644e83dc4709c4 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
   view 0 {"seat":0,"started":true,"turn":{"activeSeat":2,"phase":"Main1","number":7},"players":[{"seat":0,"name":"Ann","connected":true,"life":27,"counters":{},"handCount":9,"libraryCount":29,"zones":{"battlefield":[{"iid":"cvga1lihnru","ref":{"name":"Ann card 07","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"graveyard":[],"exile":[],"command":[{"iid":"c7bvrkl6clf","ref":{"name":"Ann Commander","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Ann Commander","set":"GLD","num":"1"}],"mulligans":1,"owedBottom":0},{"seat":1,"name":"Cathy","connected":true,"life":25,"counters":{},"handCount":9,"libraryCount":18,"zones":{"battlefield":[{"iid":"c49dfhux0d8","ref":{"name":"Cat card 19","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"graveyard":[{"iid":"cm4qkqagl94","ref":{"name":"Cat card 35","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cc31d5jr92s","ref":{"name":"Cat card 13","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c8ul5cz1jib","ref":{"name":"Cat card 26","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c26v5bs0xy1","ref":{"name":"Cat card 28","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cdqt3z3vu71","ref":{"name":"Cat card 24","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr1hvekf72p","ref":{"name":"Cat card 29","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cd81840uqbq","ref":{"name":"Cat card 27","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"ce15szltlur","ref":{"name":"Cat card 12","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"caub690yphd","ref":{"name":"Cat card 08","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cpvz8bb7hhj","ref":{"name":"Cat card 16","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cqpmoux66vl","ref":{"name":"Cat card 14","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"exile":[{"iid":"cholohuq0xq","ref":{"name":"Cat card 32","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"command":[{"iid":"cykea7f7xzm","ref":{"name":"Cat Commander","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Cat Commander","set":"GLD","num":"1"}],"mulligans":3,"owedBottom":3},{"seat":2,"name":"Bob","connected":true,"life":22,"counters":{"poison":3},"handCount":8,"libraryCount":29,"zones":{"battlefield":[{"iid":"cepui5glh53","ref":null,"owner":2,"tapped":false,"faceDown":true,"counters":{"charge":1},"token":false,"commander":false,"pos":{"x":0.1,"y":0.2}},{"iid":"csybciwvge5","ref":{"name":"Bob card 18","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false,"pos":{"x":0.5,"y":0.5},"transformed":true}],"graveyard":[],"exile":[],"command":[{"iid":"cmufc7pj7jp","ref":{"name":"Bob Commander","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":3},"token":false,"commander":true},{"iid":"c9r0gv0kqrm","ref":{"name":"Bob Partner","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":4},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Bob Commander","set":"GLD","num":"1"},{"name":"Bob Partner","set":"GLD","num":"1"}],"mulligans":0,"owedBottom":0}],"hand":[{"iid":"c5wnxitgyvu","ref":{"name":"Ann card 17","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"clgvxy7md58","ref":{"name":"Ann card 05","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cq7pvtwww62","ref":{"name":"Ann card 31","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c2velhan6mi","ref":{"name":"Ann card 15","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"colwq7c6me0","ref":{"name":"Ann card 25","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c1unhmzcw5m","ref":{"name":"Ann card 22","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c0bluqjf1z6","ref":{"name":"Ann card 12","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cm7w5z7ju89","ref":{"name":"Ann card 20","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cgngn6ji96w","ref":{"name":"Ann card 27","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"looking":[],"revealed":[],"log":"100 lines","settings":{"startingLife":25,"autoUntap":true,"autoDraw":true,"skipFirstDraw":true}}
   view 1 {"seat":1,"started":true,"turn":{"activeSeat":2,"phase":"Main1","number":7},"players":[{"seat":0,"name":"Ann","connected":true,"life":27,"counters":{},"handCount":9,"libraryCount":29,"zones":{"battlefield":[{"iid":"cvga1lihnru","ref":{"name":"Ann card 07","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"graveyard":[],"exile":[],"command":[{"iid":"c7bvrkl6clf","ref":{"name":"Ann Commander","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Ann Commander","set":"GLD","num":"1"}],"mulligans":1,"owedBottom":0},{"seat":1,"name":"Cathy","connected":true,"life":25,"counters":{},"handCount":9,"libraryCount":18,"zones":{"battlefield":[{"iid":"c49dfhux0d8","ref":{"name":"Cat card 19","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"graveyard":[{"iid":"cm4qkqagl94","ref":{"name":"Cat card 35","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cc31d5jr92s","ref":{"name":"Cat card 13","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c8ul5cz1jib","ref":{"name":"Cat card 26","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c26v5bs0xy1","ref":{"name":"Cat card 28","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cdqt3z3vu71","ref":{"name":"Cat card 24","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr1hvekf72p","ref":{"name":"Cat card 29","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cd81840uqbq","ref":{"name":"Cat card 27","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"ce15szltlur","ref":{"name":"Cat card 12","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"caub690yphd","ref":{"name":"Cat card 08","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cpvz8bb7hhj","ref":{"name":"Cat card 16","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cqpmoux66vl","ref":{"name":"Cat card 14","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"exile":[{"iid":"cholohuq0xq","ref":{"name":"Cat card 32","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"command":[{"iid":"cykea7f7xzm","ref":{"name":"Cat Commander","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Cat Commander","set":"GLD","num":"1"}],"mulligans":3,"owedBottom":3},{"seat":2,"name":"Bob","connected":true,"life":22,"counters":{"poison":3},"handCount":8,"libraryCount":29,"zones":{"battlefield":[{"iid":"cepui5glh53","ref":null,"owner":2,"tapped":false,"faceDown":true,"counters":{"charge":1},"token":false,"commander":false,"pos":{"x":0.1,"y":0.2}},{"iid":"csybciwvge5","ref":{"name":"Bob card 18","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false,"pos":{"x":0.5,"y":0.5},"transformed":true}],"graveyard":[],"exile":[],"command":[{"iid":"cmufc7pj7jp","ref":{"name":"Bob Commander","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":3},"token":false,"commander":true},{"iid":"c9r0gv0kqrm","ref":{"name":"Bob Partner","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":4},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Bob Commander","set":"GLD","num":"1"},{"name":"Bob Partner","set":"GLD","num":"1"}],"mulligans":0,"owedBottom":0}],"hand":[{"iid":"cgvvboulbvc","ref":{"name":"Cat card 25","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"czshnb0a4dz","ref":{"name":"Cat card 18","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c8pn24wk0id","ref":{"name":"Cat card 20","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c10h4lheqdt","ref":{"name":"Cat card 05","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"coxoe3vec6i","ref":{"name":"Cat card 00","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cm0mqc912o3","ref":{"name":"Cat card 10","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cnvh3w1tdvo","ref":{"name":"Cat card 17","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cq5s3iiuyvf","ref":{"name":"Cat card 39","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cg715gaezjk","ref":{"name":"Cat card 02","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"looking":[],"revealed":[],"log":"100 lines","settings":{"startingLife":25,"autoUntap":true,"autoDraw":true,"skipFirstDraw":true}}
@@ -795,119 +795,119 @@
   view 99 {"seat":99,"started":true,"turn":{"activeSeat":2,"phase":"Main1","number":7},"players":[{"seat":0,"name":"Ann","connected":true,"life":27,"counters":{},"handCount":9,"libraryCount":29,"zones":{"battlefield":[{"iid":"cvga1lihnru","ref":{"name":"Ann card 07","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"graveyard":[],"exile":[],"command":[{"iid":"c7bvrkl6clf","ref":{"name":"Ann Commander","set":"GLD","num":"1"},"owner":0,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Ann Commander","set":"GLD","num":"1"}],"mulligans":1,"owedBottom":0},{"seat":1,"name":"Cathy","connected":true,"life":25,"counters":{},"handCount":9,"libraryCount":18,"zones":{"battlefield":[{"iid":"c49dfhux0d8","ref":{"name":"Cat card 19","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"graveyard":[{"iid":"cm4qkqagl94","ref":{"name":"Cat card 35","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cc31d5jr92s","ref":{"name":"Cat card 13","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c8ul5cz1jib","ref":{"name":"Cat card 26","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"c26v5bs0xy1","ref":{"name":"Cat card 28","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cdqt3z3vu71","ref":{"name":"Cat card 24","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr1hvekf72p","ref":{"name":"Cat card 29","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cd81840uqbq","ref":{"name":"Cat card 27","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"ce15szltlur","ref":{"name":"Cat card 12","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"caub690yphd","ref":{"name":"Cat card 08","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cpvz8bb7hhj","ref":{"name":"Cat card 16","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cqpmoux66vl","ref":{"name":"Cat card 14","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"exile":[{"iid":"cholohuq0xq","ref":{"name":"Cat card 32","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false}],"command":[{"iid":"cykea7f7xzm","ref":{"name":"Cat Commander","set":"GLD","num":"1"},"owner":1,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Cat Commander","set":"GLD","num":"1"}],"mulligans":3,"owedBottom":3},{"seat":2,"name":"Bob","connected":true,"life":22,"counters":{"poison":3},"handCount":8,"libraryCount":29,"zones":{"battlefield":[{"iid":"cepui5glh53","ref":null,"owner":2,"tapped":false,"faceDown":true,"counters":{"charge":1},"token":false,"commander":false,"pos":{"x":0.1,"y":0.2}},{"iid":"csybciwvge5","ref":{"name":"Bob card 18","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false},{"iid":"cr813s8x1dt","ref":{"name":"Back Face","set":"GLD","num":"2"},"owner":2,"tapped":false,"faceDown":false,"counters":{},"token":false,"commander":false,"pos":{"x":0.5,"y":0.5},"transformed":true}],"graveyard":[],"exile":[],"command":[{"iid":"cmufc7pj7jp","ref":{"name":"Bob Commander","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":3},"token":false,"commander":true},{"iid":"c9r0gv0kqrm","ref":{"name":"Bob Partner","set":"GLD","num":"1"},"owner":2,"tapped":false,"faceDown":false,"counters":{"tax":4},"token":false,"commander":true}]},"hasDeck":true,"commanders":[{"name":"Bob Commander","set":"GLD","num":"1"},{"name":"Bob Partner","set":"GLD","num":"1"}],"mulligans":0,"owedBottom":0}],"hand":[],"looking":[],"revealed":[],"log":"100 lines","settings":{"startingLife":25,"autoUntap":true,"autoDraw":true,"skipFirstDraw":true}}
 #201 msg 1 {"t":"chat","text":"010 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, e71c2213b7acc17d)
   out 0,1,2: [{"t":"log","text":"Cathy: 010 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 1225fd2ffc68eb80 262ca618434842fa d19242f5acce974a 03195827acd84df5 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 026421014ddcf871 18967ab3b60d620f 355adfe3a55f1299 9031864e023be709 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #202 msg 2 {"t":"chat","text":"011 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 3cb00e5e8fed08e6)
   out 0,1,2: [{"t":"log","text":"Bob: 011 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 141d9524835cb97d 633a2035a43ad266 983cfaa417ab7441 3526dc3cfd847a59 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 486304a4fe36129a a351bc12ef9b4649 c8c418d12587f63d 662cfce130275c31 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #203 msg 0 {"t":"chat","text":"012 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 3d9090fd2caf3d03)
   out 0,1,2: [{"t":"log","text":"Ann: 012 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 4e8fa8ab59d581bb f530572299484d2c c20e485cf8b20456 f3c13cde448890ce started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 71234770ccf9783f 799d483ae245ad0b b792e5a02c76f57c 4d175b2e3681d88e started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #204 msg 1 {"t":"chat","text":"013 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 10a89c645b4bc9f7)
   out 0,1,2: [{"t":"log","text":"Cathy: 013 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 67b08c342e59dc2b d117039bd45001f6 8ffd713f31c05893 c4587d9bba68c8dc started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 47d8d9e8a535d6ed 80ea46d2b229103d 22f66d651cff9f46 42ef29918e9241e9 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #205 msg 2 {"t":"chat","text":"014 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 5154c78297619b28)
   out 0,1,2: [{"t":"log","text":"Bob: 014 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 9440cd2ed0828eec b92e318465b30412 6d773a2b7a069468 92111cc48bb213e6 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views f36fb9ecf18cf559 b94af7b026d6885b 257e4e42847c3038 f5a0a42211020a4e started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #206 msg 0 {"t":"chat","text":"015 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 7c03f45d63c34622)
   out 0,1,2: [{"t":"log","text":"Ann: 015 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 1f5cf07e44c1735f 288e9196e1e6a646 524bbfe0cd0ac16e a37edfefb07823bc started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 5a7f5da808448406 9457042446dc9221 038535062dbeabfc af43f033e89cc8b8 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #207 msg 1 {"t":"chat","text":"016 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, cba857a745f1d5fd)
   out 0,1,2: [{"t":"log","text":"Cathy: 016 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 62925fdec0b9ccd6 ac04b80a661762b5 0587d162ab093fc6 5f336855b313c3c7 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 206ac91bc760a1d0 c6b247266ce60bee 8c6a706f27212738 6ba59227eb96eb17 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #208 msg 2 {"t":"chat","text":"017 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 9c72868c69253b2b)
   out 0,1,2: [{"t":"log","text":"Bob: 017 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views aa7d18f6525dab3c 7f598e68cbc3c9fb 1e408410dba9e2e4 26cb0a326c38eb81 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views bbbcc26191a03d9b 7633c9258cd0c784 774d7903615e06ad 97f7401b6f89814d started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #209 msg 0 {"t":"chat","text":"018 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, f5a7a137bd255ba8)
   out 0,1,2: [{"t":"log","text":"Ann: 018 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views bcecd420c852255c 2925b5df1c309539 aa5f8f57ae3a4b4c 569bfda297c84b51 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 054219ae70f22aca 4494a1d345db66e5 374bc6e09ec2e481 1fc5c7f36aecf7ae started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #210 msg 1 {"t":"chat","text":"019 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 29eedc8adcd15124)
   out 0,1,2: [{"t":"log","text":"Cathy: 019 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 298b5adb66e6d767 39a45f6685f6b55a 3319873ddc98d578 2d124574437013b4 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 86e97aea84dcd6b7 3de137d4528434e7 e6df9da4bdaefed2 5f9217a9a517ebb3 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #211 msg 2 {"t":"chat","text":"020 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 3fed6d05edda002f)
   out 0,1,2: [{"t":"log","text":"Bob: 020 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 16f67c88142f77e2 6439d5961862799e 9ae0e3733be3021a 5b1311f50083009b started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 1b031be64438f927 1012b43e7acaa7fb f60da4758d640933 8544df260e384675 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #212 msg 0 {"t":"chat","text":"021 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, fbcf60419f5be9f6)
   out 0,1,2: [{"t":"log","text":"Ann: 021 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 92941b7a501b3b2f c7b78ad45cf430b7 f1b72c64b0c00a8d 1390199a7d05fe1c started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views c8a356e9f26ed99d 9080dcbe1456ccb6 88a937068d6207d9 ec9e5787fb0e9fdc started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #213 msg 1 {"t":"chat","text":"022 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 197f9b9e07eff703)
   out 0,1,2: [{"t":"log","text":"Cathy: 022 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views d0f8a472716004da 0eb899c52fdd4817 a2ed6727e0bef45c 2bec8c11d783896a started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 080224792e8aec76 a7e703fb2e54770e b5cb6bf63cc60f7c 1e0cc75547e7a062 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #214 msg 2 {"t":"chat","text":"023 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 7530caf76aa2b9c0)
   out 0,1,2: [{"t":"log","text":"Bob: 023 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 3ee3587e468af3fc 52dcfb9170fca851 076ff55f226527e9 985a8039a8ec4a65 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 0cf9e0912e919d1d a52bc26b9c5813f9 9fed6bc6bb977a91 010e98725fe44333 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #215 msg 0 {"t":"chat","text":"024 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 86e25f7fd5ecabf9)
   out 0,1,2: [{"t":"log","text":"Ann: 024 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 0e7acbc9dc3a0856 9c896a8d05c95836 dd768bb8fc603e4b 2b68fabc4d66fd59 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views fa38b9e4a7aba331 3efb319b67c57b02 ad3f5b0ba4d61c12 6c85bca3c238df6a started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #216 msg 1 {"t":"chat","text":"025 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 4d88b2891a0229bc)
   out 0,1,2: [{"t":"log","text":"Cathy: 025 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 16a56cf8a5b81d98 6a53dc66d40a2615 0082dab5699ac47e 5fa3b1777b7847e3 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 96ebb5b7f38f206a c30783a366d83333 708e6cb481ce54c4 08998132d6054e68 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #217 msg 2 {"t":"chat","text":"026 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 958eccdb8f16a6ed)
   out 0,1,2: [{"t":"log","text":"Bob: 026 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views f5b776ab85678fdc f1536da1edfffbd5 40aa519c41db10ba f9bde5c87afb5d7a started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views c893e71374ae25f8 9e36e26e59a6515c 105f09379e9375cb e3f11712680d5fa8 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #218 msg 0 {"t":"chat","text":"027 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, f6cf35f3d6762559)
   out 0,1,2: [{"t":"log","text":"Ann: 027 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 9452944a7c20ea3f e30b5028782e967d 9dc4fbc9508fa1f7 eecabc6434ad0e56 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 5eb7d6fd3cc66a2a bf2782acf2810ba1 96e71d56c7ebed60 aa538b21119df6ad started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #219 msg 1 {"t":"chat","text":"028 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, de2e57e1c4e5c4f2)
   out 0,1,2: [{"t":"log","text":"Cathy: 028 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 1ee4cb3049babc20 e02cfd1a388b0450 8521fb0c1780a076 77e0900d761a2022 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views d61f7c947ab03f4b 81bf74aa09ee0a7f 8b654412bf8691dd a3fb374c1d7980f6 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #220 msg 2 {"t":"chat","text":"029 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 0d36e1df7a0f4f7d)
   out 0,1,2: [{"t":"log","text":"Bob: 029 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 8d6d2641773049d8 787e9bce0fe48984 58cf3ad8eb4ff55b f19f22534e5a9204 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views e953023093c3fd1e f6dc44d062d33acd bfd670ede9145047 b54e62ee890ef01c started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #221 msg 0 {"t":"chat","text":"030 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, bba0bf33c6200fd2)
   out 0,1,2: [{"t":"log","text":"Ann: 030 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views fb62768d192b2aaa af00bb7821d7e05d fd1b368690d14c2d 26570b969ba8bd22 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views aa1ef51f737302a5 e2d5421e2b0a19ef 22424b1dad0088dc ee4e42f3a923f795 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #222 msg 1 {"t":"chat","text":"031 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, ebf5df810c99df44)
   out 0,1,2: [{"t":"log","text":"Cathy: 031 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views b9b6eabe063149a1 ce0d7c053018a682 e1057067b11ba86b e2e9f09456a29925 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 547a729ff58ab2d1 1d2ad921dee90190 193792e302f766f8 62e03279f214cded started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #223 msg 2 {"t":"chat","text":"032 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 02ae8a87d5473830)
   out 0,1,2: [{"t":"log","text":"Bob: 032 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 9881217ec06661ce 4858c9c25cdb19d7 74bb788f40bd0784 cfd982f3d5659fcb started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 10b83ea6cd2c54a8 004f27ebee20c2da df3f84c692b59027 f16a3886a58c241d started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #224 msg 0 {"t":"chat","text":"033 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 13d7c36c7c96810f)
   out 0,1,2: [{"t":"log","text":"Ann: 033 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 44d37520f0bda44b fbc53a52929f04d2 35b827f983ec1943 7a07ba992c1069e7 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views ac08c2befa3bc0c2 5e1d0f97b77b4f6c aa3c0064ce5e2b8d 930031b2a3b87e89 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #225 msg 1 {"t":"chat","text":"034 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, b6a1d7e14fbf081d)
   out 0,1,2: [{"t":"log","text":"Cathy: 034 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views a871b1572996f655 3b2f771993dc7df8 cbdccf406b86e8b9 1b749eafabf83ec4 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views a05d49dd9c59563c d98f81f3ee0bfd49 eb5cc95371120b2e 34df5d986edf274d started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #226 msg 2 {"t":"chat","text":"035 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 3040831ba73de1ae)
   out 0,1,2: [{"t":"log","text":"Bob: 035 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views ae6dd8baffc80777 bfc6b70098fa1df4 baa4a0217642e0a2 336aa6baea7d0739 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views d181bd48e82bdb06 ef50f0b8f426b184 4cd1de734b99ebe4 ea18d29ad56516e9 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #227 msg 0 {"t":"chat","text":"036 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 7b49d8598ef9b1da)
   out 0,1,2: [{"t":"log","text":"Ann: 036 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 92c2049f3e0531d5 319cf619013d4202 0248655db1e4891e 8eba52e1432394d8 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 47b302d34d969d2e 63ec6873877e1937 1d13b4415c5ffca1 d581d241c5f781d1 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #228 msg 1 {"t":"chat","text":"037 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 4a5f5492221e3c78)
   out 0,1,2: [{"t":"log","text":"Cathy: 037 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 04269051df17815d c6d15315c7e53a5e ec92fa0d1399635f 96fee43170eb5b7e started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views d2bdb35da87b7c55 600cc04941b739fd df3bf31092da38f5 971c0e3bc60dbe9a started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #229 msg 2 {"t":"chat","text":"038 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, b78f817abebe6889)
   out 0,1,2: [{"t":"log","text":"Bob: 038 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
-  views 97abcd45a8bf1574 f7a27184a7423f2c ddddf13cbe97da1f 8ecfe300d4b25a36 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views 7e6b0faec18304b8 ac25fefdbb6fb43a 4f63b5918e729b8b a0728211af5f679e started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #230 msg 0 {"t":"chat","text":"039 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (522 chars, 96c5950387eba416)
   out 0,1,2: [{"t":"log","text":"Ann: 039 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]
@@ -958,14 +958,14 @@
   views 9bb77229e496a643 f3d580f6f00d702d e370e281c9822104 766fa6a63aed25b7 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #242 msg 2 {"t":"passTurn"}
-  out 0,1,2: [{"t":"log","text":"Bob passes the turn. Turn 8: Ann"},{"t":"log","text":"Ann draws a card"}]
-  views bc93b346f5bb5d9a a35f3b140adb4d49 7acb3558ab808b30 db9235e877f5c24c started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  out 0,1,2: [{"t":"log","text":"Bob passes the turn. Turn 8: Ann"},{"t":"log","text":"Ann draws a card (hand: 10, library: 28)"}]
+  views 55b9d684a0843ea1 0ae1230cb4431633 6a6d3469d773f839 7c25ba5303803297 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #243 msg 0 {"t":"move","iid":"c5wnxitgyvu","to":"battlefield"}
   out 0,1,2: [{"t":"log","text":"Ann moves Ann card 17 from hand to battlefield"}]
-  views 2994d10963d5ae8a 0630734b980f3439 18a635503ccc2d41 58b3db44739330d6 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views e1a8387d5ae9ab59 1f8f826454c6093b 63e5730d18cdfa5c 949dd4b3bf8d8b1b started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1
 #244 msg 0 {"t":"undo"}
   out 0,1,2: [{"t":"log","text":"Ann undoes their last action"}]
-  views 89f50301f61bac6d 47554a1d44fbcdec d0b071c8ebd41340 f278294498882881 started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
+  views bc28cbe1a3033543 69e84f057b1a8918 cc07848ba2db7a7b 99c19fed3430b4db started true seats [{"seatKey":"key-8","connected":true},{"seatKey":"key-3","connected":true},{"seatKey":"key-7","connected":true}]
   keys -1 -1 1 -1

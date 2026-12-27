@@ -38,12 +38,12 @@ const moved = (sc: Scenario, name: string, to: Parameters<typeof makeMoveRequest
 
 group('describe: zone changes', () => {
   it.each<[string, Parameters<typeof makeMoveRequest>[1], Parameters<typeof makeMoveRequest>[2], string[]]>([
-    ['Bear', 'graveyard', 'discard', ['Ann discards Bear.']],
-    ['Wolf', 'graveyard', 'destroy', ['Wolf is destroyed.']],
-    ['Wolf', 'graveyard', 'sacrifice', ['Ann sacrifices Wolf.']],
-    ['Wolf', 'graveyard', 'sba', ["Wolf is put into Ann's graveyard from the battlefield."]],
-    ['Wolf', 'hand', 'effect', ["Wolf moves from the battlefield to Ann's hand."]],
-    ['Soldier', 'exile', 'effect', ['Soldier moves from the battlefield to exile and ceases to exist.']],
+    ['Bear', 'graveyard', 'discard', ["Ann discards Bear (from Ann's hand to Ann's graveyard)."]],
+    ['Wolf', 'graveyard', 'destroy', ["Ann's Wolf is destroyed (from the battlefield to Ann's graveyard)."]],
+    ['Wolf', 'graveyard', 'sacrifice', ["Ann sacrifices Wolf (from the battlefield to Ann's graveyard)."]],
+    ['Wolf', 'graveyard', 'sba', ["Ann's Wolf is put into Ann's graveyard from the battlefield."]],
+    ['Wolf', 'hand', 'effect', ["Ann's Wolf moves from the battlefield to Ann's hand."]],
+    ['Soldier', 'exile', 'effect', ["Ann's Soldier moves from the battlefield to exile and ceases to exist."]],
     ['Bear', 'battlefield', 'effect', ["Bear moves from Ann's hand to the battlefield."]],
     ['Bear', 'exile', 'fix', ["Bear moves from Ann's hand to exile."]],
     ['Chief', 'battlefield', 'effect', ['Chief moves from the command zone to the battlefield.']],
@@ -63,7 +63,7 @@ group('describe: zone changes', () => {
     const sc = table();
     const seq = sc.state.eventSeq;
     moved(sc, 'Deeper', 'graveyard', 'mill');
-    expect(linesSince(sc, seq)).toStrictEqual(['Ann mills Deeper.']);
+    expect(linesSince(sc, seq)).toStrictEqual(["Ann mills Deeper (from Ann's library to Ann's graveyard)."]);
   });
 
   it('a card revealed to everyone is named as it moves between hidden zones', () => {
@@ -79,7 +79,7 @@ group('describe: zone changes', () => {
     sc.find('Mask').status.faceDown = true;
     const seq = sc.state.eventSeq;
     moved(sc, 'Mask', 'graveyard', 'destroy');
-    expect(linesSince(sc, seq)).toStrictEqual(['Mask is destroyed.']);
+    expect(linesSince(sc, seq)).toStrictEqual(["Ben's Mask is destroyed (from the battlefield to Ben's graveyard)."]);
     const sc2 = table();
     sc2.find('Mask').status.faceDown = true;
     const seq2 = sc2.state.eventSeq;
@@ -93,7 +93,7 @@ group('describe: zone changes', () => {
     draw(sc.state, sc.lib, 0, 2);
     draw(sc.state, sc.lib, 0, 1);
     shuffleLibrary(sc.state, sc.lib, 1);
-    expect(linesSince(sc, seq)).toStrictEqual(['Ann draws two cards.', 'Ben shuffles their library.']);
+    expect(linesSince(sc, seq)).toStrictEqual(['Ann draws two cards (hand: 4, library: 0).', 'Ben shuffles their library.']);
     expect(sc.state.players[0]!.drewFromEmpty).toBe(true);
   });
 });
@@ -106,22 +106,22 @@ group('describe: other events', () => {
 
   it.each<[string, (sc: Scenario) => EventBody, string | null]>([
     ['cast', (sc) => ({ k: 'cast', obj: sc.id('Wolf'), controller: 0 }), 'Ann casts Wolf.'],
-    ['tap', (sc) => ({ k: 'tap', obj: sc.id('Wolf') }), 'Wolf becomes tapped.'],
+    ['tap', (sc) => ({ k: 'tap', obj: sc.id('Wolf') }), "Ann's Wolf becomes tapped."],
     ['tap face down', (sc) => { sc.find('Mask').status.faceDown = true; return { k: 'tap', obj: sc.id('Mask') }; }, 'A face-down card becomes tapped.'],
-    ['untap', (sc) => ({ k: 'untap', obj: sc.id('Wolf') }), 'Wolf becomes untapped.'],
-    ['damage', (sc) => ({ k: 'damage', src: sc.id('Wolf'), to: { player: 1 }, n: 3, combat: true, commander: null }), 'Wolf deals 3 combat damage to Ben.'],
-    ['damage to a creature', (sc) => ({ k: 'damage', src: sc.id('Wolf'), to: { obj: sc.id('Mask') }, n: 1, combat: false, commander: null }), 'Wolf deals 1 damage to Mask.'],
-    ['life loss', () => ({ k: 'life', seat: 1, delta: -3, cause: 'damage' }), 'Ben loses 3 life.'],
-    ['life gain', () => ({ k: 'life', seat: 2, delta: 2, cause: 'gain' }), 'Cy gains 2 life.'],
-    ['life payment', () => ({ k: 'life', seat: 0, delta: -2, cause: 'payment' }), 'Ann pays 2 life.'],
+    ['untap', (sc) => ({ k: 'untap', obj: sc.id('Wolf') }), "Ann's Wolf becomes untapped."],
+    ['damage', (sc) => ({ k: 'damage', src: sc.id('Wolf'), to: { player: 1 }, n: 3, combat: true, commander: null }), "Ann's Wolf deals 3 combat damage to Ben."],
+    ['damage to a creature', (sc) => ({ k: 'damage', src: sc.id('Wolf'), to: { obj: sc.id('Mask') }, n: 1, combat: false, commander: null }), "Ann's Wolf deals 1 damage to Ben's Mask."],
+    ['life loss', () => ({ k: 'life', seat: 1, delta: -3, cause: 'damage' }), 'Ben loses 3 life (now 40).'],
+    ['life gain', () => ({ k: 'life', seat: 2, delta: 2, cause: 'gain' }), 'Cy gains 2 life (now 40).'],
+    ['life payment', () => ({ k: 'life', seat: 0, delta: -2, cause: 'payment' }), 'Ann pays 2 life (now 40).'],
     ['life fix', () => ({ k: 'life', seat: 0, delta: -2, cause: 'fix' }), "Ann's life is set to 40."],
-    ['counters on', (sc) => ({ k: 'counters', on: { obj: sc.id('Wolf') }, kind: '+1/+1', delta: 2 }), 'Wolf gets two +1/+1 counters.'],
-    ['counters off', (sc) => ({ k: 'counters', on: { obj: sc.id('Wolf') }, kind: '+1/+1', delta: -1 }), 'A +1/+1 counter is removed from Wolf.'],
-    ['poison', () => ({ k: 'counters', on: { player: 2 }, kind: 'poison', delta: 1 }), 'Cy gets a poison counter.'],
-    ['mana', (sc) => ({ k: 'mana', seat: 0, source: sc.id('Wolf'), added: ['G', 'G'] }), 'Ann adds {G}{G}.'],
-    ['attack', (sc) => ({ k: 'attack', obj: sc.id('Wolf'), target: { player: 2 } }), 'Wolf attacks Cy.'],
-    ['block', (sc) => ({ k: 'block', obj: sc.id('Mask'), attacker: sc.id('Wolf') }), 'Mask blocks Wolf.'],
-    ['attach', (sc) => ({ k: 'attach', obj: sc.id('Soldier'), to: { obj: sc.id('Wolf') } }), 'Soldier is attached to Wolf.'],
+    ['counters on', (sc) => ({ k: 'counters', on: { obj: sc.id('Wolf') }, kind: '+1/+1', delta: 2 }), "Ann's Wolf gets two +1/+1 counters (now 0)."],
+    ['counters off', (sc) => ({ k: 'counters', on: { obj: sc.id('Wolf') }, kind: '+1/+1', delta: -1 }), "A +1/+1 counter is removed from Ann's Wolf (now 0)."],
+    ['poison', () => ({ k: 'counters', on: { player: 2 }, kind: 'poison', delta: 1 }), 'Cy gets a poison counter (now 0).'],
+    ['mana', (sc) => ({ k: 'mana', seat: 0, source: sc.id('Wolf'), added: ['G', 'G'] }), 'Ann adds {G}{G} (green) from Wolf.'],
+    ['attack', (sc) => ({ k: 'attack', obj: sc.id('Wolf'), target: { player: 2 } }), "Ann's Wolf attacks Cy."],
+    ['block', (sc) => ({ k: 'block', obj: sc.id('Mask'), attacker: sc.id('Wolf') }), "Ben's Mask blocks Ann's Wolf."],
+    ['attach', (sc) => ({ k: 'attach', obj: sc.id('Soldier'), to: { obj: sc.id('Wolf') } }), "Soldier is attached to Ann's Wolf."],
     ['detach', (sc) => ({ k: 'attach', obj: sc.id('Soldier'), to: null }), 'Soldier becomes unattached.'],
     ['control', (sc) => ({ k: 'control', obj: sc.id('Wolf'), from: 0, to: 1 }), 'Ben gains control of Wolf from Ann.'],
     ['created', (sc) => ({ k: 'created', obj: sc.id('Soldier'), zone: 'battlefield', controller: 0 }), 'Ann creates Soldier.'],
@@ -157,7 +157,7 @@ group('describe: other events', () => {
     const sc = table();
     const wolf = sc.id('Wolf');
     moved(sc, 'Wolf', 'hand', 'effect');
-    expect(say(sc, { k: 'tap', obj: wolf })).toBe('Wolf becomes tapped.');
+    expect(say(sc, { k: 'tap', obj: wolf })).toBe("Ann's Wolf becomes tapped.");
     const hidden = sc.id('Hidden');
     moved(sc, 'Hidden', 'library', 'effect');
     expect(say(sc, { k: 'tap', obj: hidden })).toBe('A card becomes tapped.');

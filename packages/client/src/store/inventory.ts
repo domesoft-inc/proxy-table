@@ -8,6 +8,7 @@ import './inventory.css';
 import './content/emotes.css';
 import { TIERS } from '../cosmetics/rarity.js';
 import { act, profile, profileState } from '../progress/profile.js';
+import { rewards } from '../progress/ui.js';
 import { playSound } from './audio.js';
 import { CATEGORIES, ITEMS } from './catalog.js';
 import { EMOTES } from './content/emotes.js';
@@ -39,7 +40,8 @@ const button = (className: string, text: string, onClick: () => void): HTMLButto
 /** Fills `root` with the inventory. Returns a function that takes it out. */
 export function openInventory(root: HTMLElement, { onClose, onShop, onDeckEditor }: InventoryOptions): () => void {
   const owned = (category: Category): StoreItem[] => ITEMS.filter((i) => i.category === category && owns(i.id));
-  let category: Category = CARD_KINDS.find((c) => owned(c).length) ?? 'emote';
+  const waiting = (): number => profile().chests.length + profile().drafts.length;
+  let category: Category | 'chests' = waiting() ? 'chests' : (CARD_KINDS.find((c) => owned(c).length) ?? 'emote');
   /** The wheel position being filled. */
   let at = 0;
   let message = '';
@@ -147,6 +149,7 @@ export function openInventory(root: HTMLElement, { onClose, onShop, onDeckEditor
   }
 
   function content(): HTMLElement[] {
+    if (category === 'chests') return [rewards()];
     const items = owned(category);
     const grid = make('div', 'st-grid');
     const out: HTMLElement[] = [];
@@ -184,7 +187,7 @@ export function openInventory(root: HTMLElement, { onClose, onShop, onDeckEditor
   }
 
   function render(): void {
-    const chests = profile().chests.length + profile().drafts.length;
+    const chests = waiting();
     const count = profile().owned.length;
     head.replaceChildren(
       button('st-btn', '← Back', () => close()),
@@ -195,6 +198,11 @@ export function openInventory(root: HTMLElement, { onClose, onShop, onDeckEditor
       button('st-btn primary', 'Shop', () => (close(), onShop())),
     );
     tabs.replaceChildren(
+      button(category === 'chests' ? 'st-tab on' : 'st-tab', `Chests ${waiting()}`, () => {
+        category = 'chests';
+        list.scrollTop = 0;
+        render();
+      }),
       ...CATEGORIES.map((c) =>
         button(c.id === category ? 'st-tab on' : 'st-tab', `${c.label} ${owned(c.id).length}`, () => {
           category = c.id;

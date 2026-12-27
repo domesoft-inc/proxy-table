@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { randomInt } from 'node:crypto';
 import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS } from '@proxytable/shared';
+import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import type { Game } from './game.js';
 import type { GameResult, ResultPlayer } from './game/rulesApi.js';
@@ -168,7 +168,16 @@ export class Room {
       company: () => this.connected > 0,
     });
     this.attach(joined.seat, bot);
+    // It has nothing to hide from watchers, and nobody to choose a mat for it.
+    this.pov.share(joined.seat, true);
+    this.giveBotMat(joined.seat);
     return null;
+  }
+
+  /** One of the built-in mats, a different one for each seat. */
+  private giveBotMat(seat: number): void {
+    const id = PLAYMAT_PRESETS[seat % PLAYMAT_PRESETS.length]!;
+    this.playmats.give(seat, { kind: 'preset', id, fit: 'cover' });
   }
 
   /** The game has been started. */
@@ -291,7 +300,11 @@ export class Room {
     this.awaySince.delete(seat);
     this.left.delete(seat);
     // It waits while nobody is here.
-    if (!(peer instanceof BotSeat) && this.connected === 1) for (const { bot } of this.bots) bot.wake();
+    // Its mat went with everyone else's while the room stood empty.
+    if (!(peer instanceof BotSeat) && this.connected === 1) for (const { seat: s, bot } of this.bots) {
+      this.giveBotMat(s);
+      bot.wake();
+    }
     return previous;
   }
 

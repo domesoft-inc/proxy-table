@@ -74,3 +74,21 @@ describe('the watcher\'s cursors', () => {
     expect(selectorsOf(styles).filter((s) => /(^|\s)\.ghost(?![\w-])/.test(s))).toEqual([]);
   });
 });
+
+describe('a card held up large', () => {
+  it('is sized through --card-w, so that its height follows its width', () => {
+    const css = uncommented(readFileSync(new URL('./bigPlays.css', import.meta.url), 'utf8'));
+    const rule = /\.big-play-card\s*\{([^}]*)\}/.exec(css)![1]!;
+    expect(rule).toMatch(/--card-w:/);
+    // .card (styles.css) works its height out from --card-w: a width of its own would squash it.
+    expect(rule).not.toMatch(/(^|;)\s*(width|aspect-ratio):/);
+  });
+});
+
+describe('a card crossing to another mat', () => {
+  it('is not cut off by the battlefield or the mats it is leaving', () => {
+    const css = uncommented(readFileSync(new URL('./fx/fx.css', import.meta.url), 'utf8'));
+    const open = /([^{}]*)\{\s*overflow:\s*visible;\s*\}/.exec(css)![1]!;
+    for (const holder of ['.bf', '.opp', '.opponents']) expect(open).toContain(holder + ':has(.fx-moving)');
+  });
+});

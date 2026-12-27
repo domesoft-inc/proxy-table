@@ -166,7 +166,7 @@ export function rulesClick(ui: Ui, card: CardView, e: { clientX: number; clientY
     openMenu(at.x, at.y, [
       { header: objName(rules.names, card.iid) },
       ...hints.map((hint) => ({ label: hintLabel(hint), action: () => void rules.act(hint.action, { el }) })),
-    ]);
+    ], hints.some((hint) => hint.action.t === 'cast' || hint.action.t === 'playLand'));
     return true;
   }
   return false;

@@ -50,8 +50,10 @@ export interface RoomListOptions {
   onStore?: (() => void) | undefined;
   /** The store is shown but not open yet (no Store Key before level 1). */
   storeLocked?: boolean | undefined;
-  /** The player's level and XP bar, shown above the rooms. */
+  /** The player's level and XP bar, shown under the rooms. */
   progress?: HTMLElement | undefined;
+  /** The challenge board, down the right side; it hides itself while locked. */
+  side?: HTMLElement | undefined;
   /** Why the player is back here, such as the server's refusal. */
   error?: string | undefined;
   /** The desktop app's "where is the game server" card, shown above the rooms. */
@@ -245,6 +247,9 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
       settingsButton(),
     ),
     h(
+      'div.ptl-home-body',
+      null,
+    h(
       'div.ptl-home-main',
       null,
       ...(options.warnings ?? []).map((warning) => h('p.ptl-alert.warn', null, `Warning: ${warning}`)),
@@ -257,7 +262,6 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
         nameHint,
       ),
       error,
-      ...(options.progress ? [options.progress] : []),
       ...(options.server ? [options.server] : []),
       h(
         'section.ptl-card.ptl-rooms-card',
@@ -266,6 +270,9 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
         list,
         empty,
       ),
+      ...(options.progress ? [options.progress] : []),
+    ),
+    options.side ? h('aside.ptl-home-side', null, options.side) : null,
     ),
   );
 

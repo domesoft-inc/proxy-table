@@ -226,12 +226,21 @@ export class RulesBar {
     if (pk !== this.promptKey) {
       this.promptKey = pk;
       const panel = renderPrompt(ui, () => (this.promptKey = ''));
+      // The pop-up is rebuilt after every pick: it only makes its entrance when none was open,
+      // and stays scrolled where it was.
+      const old = this.promptBox.firstChild as HTMLElement | null;
+      const scrolled = old?.scrollTop ?? 0;
+      if (panel && !old) panel.dataset.enter = '';
       setChildren(this.promptBox, panel ? [panel] : []);
+      if (panel && scrolled > 0) panel.scrollTop = scrolled;
     }
     this.promptBox.hidden = !view.myPrompt;
 
     // ---- the buttons ----
     const primary = rules.primaryAction();
+    // The pop-up's copy of the big button says the same as the big button.
+    const confirm = this.promptBox.querySelector?.('.r-confirm');
+    if (confirm && primary) setText(confirm, primary.label);
     setText(this.primary, primary ? primary.label : 'Pass');
     this.primary.disabled = primary === null;
     this.primary.classList.toggle('ready', primary !== null);

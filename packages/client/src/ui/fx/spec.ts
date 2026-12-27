@@ -31,7 +31,7 @@ export const FX: Readonly<Record<FxId, FxSpec>> = {
   enchant: e('Enchant', '⛓', 'Arcane chains wrap the enchanted card.', 'The chains shoot out as it attaches, and snap with sparks when the card leaves.', 'Attach, then remove'),
   firstStrike: e('First strike', '🗡', 'A silver glint sweeps across the art.', 'It snaps forward and hits before the other card moves.', 'Fight'),
   flash: e('Flash', '✧', 'Nothing while it rests.', 'It blinks into place: shards snap together.', 'Enter'),
-  flying: e('Flying', '👼', 'Angel wings and a halo; it hovers.', 'It soars over in an arc; a ground blocker bounces off.', 'Attack over a blocker'),
+  flying: e('Flying', '👼', 'Angel wings; it hovers.', 'It soars over in an arc; a ground blocker bounces off.', 'Attack over a blocker'),
   haste: e('Haste', '»', 'Hopping on its toes over a spin wheel, chevrons trailing.', 'It spins in and snaps READY; it spins up and zips to attack.', 'Enter and attack'),
   hexproof: e('Hexproof', '⬡', 'A faint hexagon grid pulses over the card.', 'An opponent’s targeting arrow ricochets off.', 'Target it'),
   indestructible: e('Indestructible', '💠', 'Heavy gold plating with glints at the corners.', 'Lethal damage cracks it; it snaps back together with a clang.', 'Destroy it'),

@@ -9,7 +9,7 @@ import { chosenWords, hasChoice, readChosen } from './chosen.js';
 import { emblemText } from './emblems.js';
 import type { FixOp } from './actions.js';
 import type { LogModule } from './contracts.js';
-import type { EventOf, GameEvent } from './events.js';
+import type { EventDetail, EventOf, GameEvent } from './events.js';
 import { visibleTo } from './events.js';
 import type { CardLibrary } from './library.js';
 import { findDef, printedName } from './library.js';
@@ -67,12 +67,71 @@ function zoneName(state: GameState, lib: CardLibrary, e: EventOf<'zone'>): strin
   return e.lki.faceDown ? 'a face-down card' : 'a card';
 }
 
+const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' };
+
+/** Longest stretch of rules text a line repeats. */
+const TEXT_MAX = 240;
+
+function quoted(text: string): string {
+  const one = text.replace(/\s*\n\s*/g, ' / ').trim();
+  return '“' + (one.length > TEXT_MAX ? one.slice(0, TEXT_MAX - 1) + '…' : one) + '”';
+}
+
+/** The last event before this one that passes the test. */
+function earlier(state: GameState, from: GameEvent, test: (ev: GameEvent) => boolean): GameEvent | undefined {
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const ev = state.events[i] as GameEvent;
+    if (ev.seq < from.seq && test(ev)) return ev;
+  }
+  return undefined;
+}
+
+/** Who controls an object, or did when it was last seen; null when nothing says. */
+function controllerSeat(state: GameState, id: ObjId): Seat | null {
+  const obj = findObject(state, id);
+  if (obj) return obj.controller;
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const e = (state.events[i] as GameEvent).e;
+    if ((e.k === 'cast' || e.k === 'activate' || e.k === 'trigger') && e.obj === id) return e.controller;
+    if (e.k === 'zone' && (e.old === id || e.new === id)) return e.lki.controller;
+  }
+  return null;
+}
+
 export const describe: LogModule['describe'] = (state, lib, event, names) => {
   if (!visibleTo(event, null)) return null;
   const who = (seat: Seat): string => names[seat] ?? 'Seat ' + (seat + 1);
   const whose = (seat: Seat): string => who(seat) + "'s";
   const obj = (id: ObjId): string => nameOf(state, lib, id);
-  const target = (t: Target): string => ('player' in t ? who(t.player) : obj(t.obj));
+  /** "Bea's Test Bear": the object with whose it is. A card nobody may know stays "a card". */
+  const theirs = (id: ObjId): string => {
+    const name = obj(id);
+    const seat = controllerSeat(state, id);
+    if (seat === null || name === 'a card' || name === 'a face-down card') return name;
+    return whose(seat) + ' ' + name.replace(/^an ability of /, 'ability of ').replace(/^an ability$/, 'ability');
+  };
+  const target = (t: Target): string => ('player' in t ? who(t.player) : theirs(t.obj));
+  /** The event that put this object on the stack, which holds what it was. */
+  const putOn = (id: ObjId): GameEvent | undefined =>
+    earlier(state, event, (ev) => (ev.e.k === 'cast' || ev.e.k === 'activate' || ev.e.k === 'trigger') && ev.e.obj === id);
+  const targetsOf = (id: ObjId): string => {
+    const found = earlier(state, event, (ev) => ev.e.k === 'target' && ev.e.obj === id);
+    return found && found.e.k === 'target' ? ', targeting ' + list(found.e.targets.map(target)) : '';
+  };
+  /** A spell or ability on the stack, named with its controller. */
+  const stacked = (id: ObjId): string => {
+    const first = putOn(id);
+    if (!first || first.e.k === 'cast' || !('controller' in first.e)) return theirs(id);
+    const name = first.was?.name;
+    return whose(first.e.controller) + (name === undefined ? ' ability' : ' ' + name + ' ability');
+  };
+  const wording = (was: EventDetail | undefined): string => (was?.text === undefined ? '.' : ': ' + quoted(was.text));
+  /** How a spell was cast: from where, by what way, with what X. */
+  const howCast = (seat: Seat, was: EventDetail | undefined): string => {
+    if (!was) return '';
+    const from = was.from === undefined ? '' : ' from ' + (was.from === 'hand' || was.from === 'graveyard' || was.from === 'library' ? 'their ' + was.from : zone(was.from, seat));
+    return from + (was.way === undefined ? '' : ' (' + was.way + ')') + (was.kicked ? ', kicked' : '') + (was.x === undefined ? '' : ', with X = ' + was.x);
+  };
   const zone = (z: ZoneName, seat: Seat): string => {
     switch (z) {
       case 'library': case 'hand': case 'graveyard': return whose(seat) + ' ' + z;
@@ -104,50 +163,76 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       if (e.cause === 'resolve' && e.from === 'stack') return null;
       const name = zoneName(state, lib, e);
       const by = doer(e.old) === name ? null : doer(e.old);
+      const known = name !== 'a card' && name !== 'a face-down card';
+      const owned = e.from === 'battlefield' && known ? whose(e.lki.controller) + ' ' + name : name;
+      const route = ' (from ' + zone(e.from, e.seat) + ' to ' + zone(e.to, e.seat) + ').';
       if (by !== null && e.from === 'battlefield' && e.cause !== 'sacrifice' && e.cause !== 'commander') {
-        if (e.cause === 'destroy') return by + ' destroys ' + name + '.';
-        if (e.to === 'exile') return by + ' exiles ' + name + '.';
-        if (e.to === 'hand') return by + ' returns ' + name + ' to ' + zone(e.to, e.seat) + '.';
+        if (e.cause === 'destroy') return by + ' destroys ' + owned + route;
+        if (e.to === 'exile') return by + ' exiles ' + owned + route;
+        if (e.to === 'hand') return by + ' returns ' + owned + ' to ' + zone(e.to, e.seat) + ' from ' + zone(e.from, e.seat) + '.';
       }
       switch (e.cause) {
-        case 'discard': return who(e.seat) + ' discards ' + name + '.';
-        case 'mill': return who(e.seat) + ' mills ' + name + '.';
-        case 'sacrifice': return who(e.lki.controller) + ' sacrifices ' + name + '.';
-        case 'destroy': return name + ' is destroyed.';
-        case 'commander': return name + ' goes to the command zone.';
+        case 'discard': return who(e.seat) + ' discards ' + name + route;
+        case 'mill': return who(e.seat) + ' mills ' + name + route;
+        case 'sacrifice': return who(e.lki.controller) + ' sacrifices ' + name + route;
+        case 'destroy': return owned + ' is destroyed' + route;
+        case 'commander': return name + ' goes to the command zone from ' + zone(e.from, e.seat) + '.';
         default:
-          if (e.from === 'battlefield' && e.to === 'graveyard') return because(name + ' is put into ' + zone(e.to, e.seat) + ' from the battlefield.', e.old);
-          return because(name + ' moves from ' + zone(e.from, e.seat) + ' to ' + zone(e.to, e.seat) + (e.new === null ? ' and ceases to exist' : '') + '.', e.old);
+          if (e.from === 'battlefield' && e.to === 'graveyard') return because(owned + ' is put into ' + zone(e.to, e.seat) + ' from the battlefield.', e.old);
+          return because(owned + ' moves from ' + zone(e.from, e.seat) + ' to ' + zone(e.to, e.seat) + (e.new === null ? ' and ceases to exist' : '') + '.', e.old);
       }
     }
     // On the stack: a copy of a spell (CR 707.10), which is not cast.
     case 'created': return e.zone === 'stack' ? who(e.controller) + ' copies ' + obj(e.obj) + '.' : because(who(e.controller) + ' creates ' + obj(e.obj) + '.', e.obj);
-    case 'cast': return who(e.controller) + ' casts ' + obj(e.obj) + '.';
-    case 'activate': return who(e.controller) + ' activates ' + obj(e.obj) + '.';
-    case 'trigger': return capital(obj(e.obj)) + ' triggers.';
-    case 'resolve': return capital(obj(e.obj)) + ' resolves.';
-    case 'countered': return capital(obj(e.obj)) + ' is countered.';
-    case 'fizzled': return capital(obj(e.obj)) + ' is removed from the stack: its targets are gone.';
-    case 'damage': return capital(obj(e.src)) + ' deals ' + e.n + ' ' + (e.combat ? 'combat ' : '') + 'damage to ' + target(e.to) + '.';
-    case 'life': {
-      if (e.cause === 'fix') return whose(e.seat) + ' life is set to ' + (state.players[e.seat]?.life ?? '?') + '.';
-      if (e.cause === 'payment') return who(e.seat) + ' pays ' + Math.abs(e.delta) + ' life.';
-      const change = e.delta >= 0 ? who(e.seat) + ' gains ' + e.delta + ' life.' : who(e.seat) + ' loses ' + -e.delta + ' life.';
-      // The damage line before it has already named its source.
-      return e.cause === 'damage' ? change : because(change);
+    case 'cast': return who(e.controller) + ' casts ' + obj(e.obj) + howCast(e.controller, event.was) + targetsOf(e.obj) + wording(event.was);
+    case 'activate': {
+      const name = event.was?.name ?? obj(e.obj).replace(/^an ability of /, '');
+      return who(e.controller) + ' activates ' + (name === 'an ability' || name === 'a card' ? 'an ability' : 'an ability of ' + name) + targetsOf(e.obj) + wording(event.was);
     }
-    case 'draw': return e.n === 0 ? null : who(e.seat) + ' draws ' + count(e.n, 'card') + '.';
-    case 'tap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes tapped.' : by + ' taps ' + obj(e.obj) + '.'; }
-    case 'untap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes untapped.' : by + ' untaps ' + obj(e.obj) + '.'; }
+    case 'trigger': {
+      const name = event.was?.name;
+      return (name === undefined ? capital(theirs(e.obj)) : whose(e.controller) + ' ' + name) + ' triggers' + targetsOf(e.obj) + wording(event.was);
+    }
+    case 'resolve': return capital(stacked(e.obj)) + ' resolves' + targetsOf(e.obj) + wording(putOn(e.obj)?.was);
+    case 'countered': {
+      const by = doer(e.obj);
+      return capital(stacked(e.obj)) + ' is countered' + (by === null ? '' : ' by ' + by) + '.';
+    }
+    case 'fizzled': return capital(stacked(e.obj)) + ' is removed from the stack: its targets are gone.';
+    case 'damage': return capital(theirs(e.src)) + ' deals ' + e.n + ' ' + (e.combat ? 'combat ' : '') + 'damage to ' + target(e.to) + '.';
+    case 'life': {
+      const total = event.was?.total ?? state.players[e.seat]?.life ?? '?';
+      if (e.cause === 'fix') return whose(e.seat) + ' life is set to ' + total + '.';
+      const now = ' (now ' + total + ').';
+      if (e.cause === 'payment') return who(e.seat) + ' pays ' + Math.abs(e.delta) + ' life' + now;
+      const change = who(e.seat) + (e.delta >= 0 ? ' gains ' + e.delta : ' loses ' + -e.delta) + ' life';
+      // The damage line before it has already named its source.
+      const by = e.cause === 'damage' ? null : doer();
+      return change + (by === null ? '' : ' from ' + by) + now;
+    }
+    case 'draw': {
+      if (e.n === 0) return null;
+      const left = event.was?.hand === undefined ? '' : ' (hand: ' + event.was.hand + ', library: ' + event.was.library + ')';
+      return who(e.seat) + ' draws ' + count(e.n, 'card') + left + '.';
+    }
+    case 'tap': { const by = doer(e.obj); return by === null ? capital(theirs(e.obj)) + ' becomes tapped.' : by + ' taps ' + theirs(e.obj) + '.'; }
+    case 'untap': { const by = doer(e.obj); return by === null ? capital(theirs(e.obj)) + ' becomes untapped.' : by + ' untaps ' + theirs(e.obj) + '.'; }
     case 'counters': {
       const what = count(Math.abs(e.delta), e.kind + ' counter');
       const by = doer('obj' in e.on ? e.on.obj : undefined);
       const from = by === null ? '' : (e.delta >= 0 ? ' from ' : ' by ') + by;
-      return (e.delta >= 0 ? capital(target(e.on)) + ' gets ' + what : capital(what) + (Math.abs(e.delta) === 1 ? ' is' : ' are') + ' removed from ' + target(e.on)) + from + '.';
+      const total = event.was?.total === undefined ? '' : ' (now ' + event.was.total + ')';
+      return (e.delta >= 0 ? capital(target(e.on)) + ' gets ' + what : capital(what) + (Math.abs(e.delta) === 1 ? ' is' : ' are') + ' removed from ' + target(e.on)) + from + total + '.';
     }
-    case 'mana': return e.added.length === 0 ? null : who(e.seat) + ' adds ' + e.added.map((m) => (m.startsWith('{') ? m : '{' + m + '}')).join('') + '.';
-    case 'attack': return capital(obj(e.obj)) + ' attacks ' + target(e.target) + '.';
-    case 'block': return capital(obj(e.obj)) + ' blocks ' + obj(e.attacker) + '.';
+    case 'mana': {
+      if (e.added.length === 0) return null;
+      const symbols = e.added.map((m) => (m.startsWith('{') ? m : '{' + m + '}'));
+      const colors = [...new Set(symbols.map((m) => COLOR_WORDS[m.slice(1, -1)]).filter((c) => c !== undefined))];
+      const source = e.source === null ? null : obj(e.source);
+      return who(e.seat) + ' adds ' + symbols.join('') + (colors.length > 0 ? ' (' + colors.join(', ') + ')' : '') + (source === null || source === 'a card' ? '' : ' from ' + source) + '.';
+    }
+    case 'attack': return capital(theirs(e.obj)) + ' attacks ' + target(e.target) + '.';
+    case 'block': return capital(theirs(e.obj)) + ' blocks ' + theirs(e.attacker) + '.';
     case 'prevented': return e.n + ' damage to ' + target(e.to) + ' is prevented.';
     case 'attach': return e.to === null ? capital(obj(e.obj)) + ' becomes unattached.' : because(capital(obj(e.obj)) + ' is attached to ' + target(e.to) + '.', e.obj);
     case 'control': return who(e.to) + ' gains control of ' + obj(e.obj) + ' from ' + who(e.from) + '.';
@@ -174,7 +259,11 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       const what = e.to === 'all' ? e.objs.map(obj).join(', ') : count(e.objs.length, 'card');
       return 'Revealed ' + (e.to === 'all' ? 'to everyone' : 'to ' + e.to.map(who).join(' and ')) + ': ' + what + '.';
     }
-    case 'target': return e.targets.length === 0 ? null : capital(obj(e.obj)) + ' targets ' + e.targets.map(target).join(', ') + '.';
+    case 'target': {
+      // A spell or ability being cast or activated names its targets in that line.
+      const told = state.events.some((ev) => ev.seq > event.seq && (ev.e.k === 'cast' || ev.e.k === 'activate') && ev.e.obj === e.obj);
+      return e.targets.length === 0 || told ? null : capital(stacked(e.obj)) + ' targets ' + list(e.targets.map(target)) + '.';
+    }
     case 'transform': return capital(obj(e.obj)) + ' transforms.';
     case 'loop': return 'The engine stopped a loop: fix the board by hand, or end the game.';
     // A note written by the engine knows a player only as "Seat 2": the table reads the name.

@@ -1,14 +1,15 @@
-// The Settings window. Features register a section in one of three tabs (Gameplay, Board, Display
-// and Sound); the window draws each tab's sections in order. Arrow keys move between the tabs.
+// The Settings window. Features register a section in one of four tabs (Gameplay, Board, Display
+// and Sound, Profile); the window draws each tab's sections in order. Arrow keys move between the tabs.
 import './settingsDialog.css';
 import { h } from './dom.js';
 
-export type SettingsGroup = 'gameplay' | 'board' | 'display';
+export type SettingsGroup = 'gameplay' | 'board' | 'display' | 'profile';
 
 export const SETTINGS_GROUPS: readonly { id: SettingsGroup; label: string; empty: string }[] = [
   { id: 'gameplay', label: 'Gameplay', empty: 'The manual table has no gameplay options: it never stops or corrects a play.' },
   { id: 'board', label: 'Board', empty: 'Nothing to set here yet.' },
   { id: 'display', label: 'Display and Sound', empty: 'Nothing to set here yet.' },
+  { id: 'profile', label: 'Profile', empty: 'Nothing to set here yet.' },
 ];
 
 export interface SettingsSection {

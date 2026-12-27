@@ -199,6 +199,7 @@ export async function landwalk(source: HTMLElement, target: Element, land: strin
   const b = centre(target);
   const portal = (at: Point): Promise<void> => fly(bit('portal', at, a.w * 1.3, a.w * 0.6, tint), [{ scale: 0, opacity: 0 }, { scale: 1, opacity: 1, offset: 0.25 }, { scale: 1, opacity: 1, offset: 0.75 }, { scale: 0, opacity: 0 }], { duration: 750 });
   void portal({ x: a.x, y: a.y + a.h * 0.4 });
+  source.classList.add('fx-moving');
   await run(source, [{ clipPath: 'inset(0 0 0 0)', translate: '0 0' }, { clipPath: 'inset(0 0 100% 0)', translate: `0 ${a.h}px` }], { duration: 380, fill: 'forwards' });
   const near = { x: a.x + (b.x - a.x) * 0.8, y: a.y + (b.y - a.y) * 0.8 };
   void portal({ x: near.x, y: near.y + a.h * 0.4 });
@@ -208,6 +209,7 @@ export async function landwalk(source: HTMLElement, target: Element, land: strin
   await wait(300);
   await run(source, [{ translate: move }, { translate: '0 0' }], { duration: 320, fill: 'forwards' });
   for (const animation of source.getAnimations()) if (animation.effect?.getTiming().fill === 'forwards') animation.cancel();
+  source.classList.remove('fx-moving');
 }
 
 export async function shroud(card: HTMLElement, from: Element): Promise<void> {

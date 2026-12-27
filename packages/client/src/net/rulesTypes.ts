@@ -23,7 +23,9 @@ const RULES_TYPES: ReadonlySet<string> = new Set<RulesIn['t']>([
   'rulesOverridesResult',
   'rulesWhy',
 ]);
-const MANUAL_TYPES: ReadonlySet<string> = new Set<ServerMsg['t']>(['state', 'log', 'error', 'seat', 'playmat', 'seatBack', 'cue', 'roomList', 'room', 'gameResult', 'pov', 'cursors']);
+/** A Record, so that the compiler flags a server message that is added but missing here (and would be dropped). */
+const MANUAL: Record<Exclude<ServerMsg['t'], RulesIn['t']>, true> = { state: true, log: true, error: true, seat: true, playmat: true, seatBack: true, cue: true, roomList: true, room: true, gameResult: true, pov: true, cursors: true, mirror: true };
+const MANUAL_TYPES: ReadonlySet<string> = new Set(Object.keys(MANUAL));
 
 export function isRulesMessage(m: ServerIn): m is RulesIn {
   return RULES_TYPES.has(m.t);

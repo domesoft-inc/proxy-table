@@ -1,7 +1,7 @@
 // Watching from a player's side: their hand only with their permission, and only to the watcher who
 // follows them; and the card they point at, never one the watcher may not see.
 import { describe, expect, it } from 'vitest';
-import type { Aim, AnyServerMsg } from '@proxytable/shared';
+import { parseMirror, type Aim, type AnyServerMsg } from '@proxytable/shared';
 import { act, drop, namedDeck, registry, sit, spectate } from './testkit.js';
 
 type Pov = Extract<AnyServerMsg, { t: 'pov' }>;
@@ -75,6 +75,18 @@ describe('following a player', () => {
     expect(aimOf(watcher, 0)).toBeUndefined();
   });
 
+  it('shows that a card is being dragged, without naming one the watcher may not see', () => {
+    const { room, ann, watcher } = table();
+    room.pov.follow(watcher, 0);
+    const inHand = ann.view().hand[0]!.iid;
+    const dragging = { seat: 0, zone: 'battlefield', drag: inHand, x: 0.5, y: 0.5 } as const;
+    room.pov.point(0, dragging);
+    expect(aimOf(watcher, 0)!.drag).toBe('');
+    room.pov.share(0, true);
+    room.pov.point(0, dragging);
+    expect(aimOf(watcher, 0)!.drag).toBe(inHand);
+  });
+
   it('sends every cursor to every watcher, a shared hand named only to those who follow it', () => {
     const { room, ann, bob, watcher } = table();
     const whole = spectate(room);
@@ -108,5 +120,36 @@ describe('following a player', () => {
     room.broadcast();
     expect(last()).toMatchObject({ shared: false, hand: [] });
     void ann;
+  });
+});
+
+describe('the followed player\'s windows', () => {
+  const panels = [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4, node: { g: 'div', c: 'menu', x: 'Draw a card' } }];
+
+  it('reach only the watchers who follow that player, only while shared, and no player', () => {
+    const { room, ann, bob, watcher } = table();
+    room.pov.follow(watcher, 0);
+    room.pov.mirror(0, panels);
+    expect(JSON.stringify(watcher.got)).not.toContain('Draw a card');
+    room.pov.share(0, true);
+    room.pov.mirror(0, panels);
+    expect(watcher.of('mirror').at(-1)).toEqual({ t: 'mirror', seat: 0, panels });
+    expect(ann.of('mirror')).toEqual([]);
+    expect(bob.of('mirror')).toEqual([]);
+    room.pov.follow(watcher, 1);
+    room.pov.mirror(0, []);
+    expect(watcher.of('mirror').at(-1)).toEqual({ t: 'mirror', seat: 1, panels: [] });
+    room.pov.follow(watcher, 0);
+    room.pov.mirror(0, panels);
+    room.pov.share(0, false);
+    expect(watcher.of('mirror').at(-1)).toEqual({ t: 'mirror', seat: 0, panels: [] });
+  });
+
+  it('are taken only as plain tags, classes and text', () => {
+    expect(parseMirror(panels)).toEqual(panels);
+    for (const node of [{ g: 'script' }, { g: 'iframe' }, { g: 'div', c: 'a"b' }, { g: 'div', k: [{ g: 'img' }] }]) {
+      expect(parseMirror([{ ...panels[0], node }])).toBeUndefined();
+    }
+    expect(parseMirror([{ ...panels[0], node: { g: 'div', onclick: 'x', href: 'y' } }])![0]!.node).toEqual({ g: 'div' });
   });
 });

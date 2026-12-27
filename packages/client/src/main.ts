@@ -9,11 +9,11 @@ import { openDeckEditor } from './ui/deckEditor/index.js';
 import { startCosmetics } from './store/apply.js';
 import { openStore } from './store/store.js';
 import { openInventory } from './store/inventory.js';
-import { openHub } from './progress/hub.js';
 import { openHistory } from './progress/history.js';
 import { hasStoreKey, itemEntry } from '@proxytable/shared';
 import { browserBacking, onProfile, openProfile, payGame, profile, profileState, useDeck, type ProfileBacking } from './progress/profile.js';
-import { button, make, xpBar } from './progress/ui.js';
+import { button, challengeBoard, make, xpBar } from './progress/ui.js';
+import './progress/profileSettings.js';
 import { mvpCard } from './progress/mvpCard.js';
 import { showScoreboard } from './progress/scoreboard.js';
 import { backOf } from './ui/cardBacks.js';
@@ -91,6 +91,7 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
       if (receipt) showScoreboard(receipt, done, { stats, mvp, seconds, table, card: mvpCard(index), backs: table.map((_, seat) => backOf(seat)) });
     },
     onChange: (fn: () => void) => void onProfile(fn),
+    board: (): HTMLElement => challengeBoard(true),
     card(): HTMLElement {
       const card = make('section', 'pg-card pg-head');
       const purse = make('b');
@@ -112,11 +113,6 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
           const layer = make('div', 'store-layer');
           document.body.append(layer);
           openInventory(layer, { onClose: () => layer.remove(), onShop: openShop, onDeckEditor: openDeckEditor });
-        }),
-        button('ptl-btn', 'XP & Challenges', () => {
-          const layer = make('div', 'store-layer');
-          document.body.append(layer);
-          openHub(layer, () => layer.remove());
         }),
         button('ptl-btn', 'Match History', () => {
           const layer = make('div', 'store-layer');
@@ -153,7 +149,7 @@ export async function startApp(root: HTMLElement): Promise<void> {
   // Demo and fixtures exist only on the dev server; production builds leave them out.
   if (demo) {
     const { startDemo } = await import('./demo/demo.js');
-    startDemo(root, { lobby: params.get('demo') === 'lobby', rules: params.get('demo') === 'rules' });
+    startDemo(root, { lobby: params.get('demo') === 'lobby', rules: params.get('demo') === 'rules', playtest: params.get('demo') === 'playtest', duel: params.get('demo') === 'duel' });
     return;
   }
   if (fixtures) {

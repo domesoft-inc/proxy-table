@@ -4,8 +4,8 @@
 
 /** "Turn 4 (Ann): first main phase." */
 const STEP = /^Turn (\d+) \((.+)\): ([a-z -]+)\.$/;
-/** "Plains becomes tapped.", "Ann adds {W}{G}." (no colon, so never a chat line). */
-const DETAIL = /^[^:]+ (becomes tapped|becomes untapped|adds (\{[^}]+\})+)\.$/;
+/** "Plains becomes tapped.", "Ann adds {W} (white) from Plains." (no colon, so never a chat line). */
+const DETAIL = /^[^:]+ (becomes tapped|becomes untapped|adds (\{[^}]+\})+( \([a-z, ]+\))?( from [^:]+)?)\.$/;
 /** "Bear moves from Ann's graveyard to exile and ceases to exist." (tokens, and a leaving player's cards) */
 const CEASES = /^[^:]+ moves from .+ and ceases to exist\.$/;
 /** From this many such lines in a row they fold into one (a player leaving takes every card they own). */

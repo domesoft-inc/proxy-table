@@ -19,6 +19,7 @@ import { browserStrings, createSeatStore, type SavedSession } from '../net/seatS
 import { BOT_NAME } from './botPanel.js';
 import { getPref, setPref } from '../prefs.js';
 import type { Ghost } from './ghosts.js';
+import type { MirrorPanel } from '@proxytable/shared';
 import { createSpectatorPanel } from './spectatorPanel.js';
 import { showGameOver } from './gameOver.js';
 import { askConfirm, closeConfirm } from './confirm.js';
@@ -30,7 +31,7 @@ import { holdHandAnimation } from './opponentHand.js';
 import type { Overrides } from './overrides.js';
 import { openRescan } from './rescanDialog.js';
 import { createRoomList, type RoomListScreen } from './roomList.js';
-import { disposeTable, renderTable, showGhosts, tableNotice } from './table.js';
+import { disposeTable, renderTable, showGhosts, showMirror, tableNotice } from './table.js';
 import { createWaitingRoom, type WaitingRoom } from './waitingRoom.js';
 
 const NAME_KEY = 'proxytable:name';
@@ -50,7 +51,7 @@ export interface LobbyServices {
   /** Reads the card folder again; the home screen shows "Re-scan cards" only when this is given. */
   rescan?: Rescan;
   /** Progression, when the app has it: the store's lock, the XP card, the deck in use and where a finished game is paid. */
-  progression?: { storeLocked(): boolean; card(): HTMLElement; deck(deck: DeckProfile): void; paid(result: GameResultMsg, done: () => void, index: CardIndex): void; onChange(fn: () => void): void };
+  progression?: { storeLocked(): boolean; card(): HTMLElement; board?(): HTMLElement; deck(deck: DeckProfile): void; paid(result: GameResultMsg, done: () => void, index: CardIndex): void; onChange(fn: () => void): void };
   /** Whether this is the desktop app, which must ask where the game server is. Default: found out from the page. */
   desktop?: boolean;
   /** The desktop app: the group's game servers, in the order to try them (each as an address a player could type). */
@@ -69,6 +70,8 @@ export interface Lobby {
 /** How a room is entered. */
 const ALL_CURSORS = 'watch.allCursors';
 const AUTO_FOLLOW = 'watch.autoFollow';
+const WINDOWS = 'watch.windows';
+const BIG_PREVIEW = 'watch.bigPreview';
 type Entry = { how: 'create'; mode: RoomSummary['mode']; roomName: string; versus?: boolean } | { how: 'join'; room: string; roomName: string } | { how: 'watch'; room: string; roomName: string; side?: number | null | undefined };
 
 export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEditor, onStore, progression, desktop = isDesktopApp(), hosts, homeExtra }: LobbyServices): Lobby {
@@ -176,7 +179,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       onDeckEditor,
       onStore,
       ...(rescan ? { onRescan: () => openRescan(rescan, index, rescanned) } : {}),
-      ...(progression ? { storeLocked: progression.storeLocked(), progress: progression.card() } : {}),
+      ...(progression ? { storeLocked: progression.storeLocked(), progress: progression.card(), side: progression.board?.() } : {}),
       error,
       ...(server.asks ? { server: serverCard() } : {}),
     });
@@ -272,7 +275,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     seats.saveSession({ room, name: playerName, deckFile: deck?.file ?? null, commanders: deck?.commanders ?? [] });
   }
 
-  /** A watcher's chosen side; undefined: the default (the whole free table, the first seat of a rules game). */
+  /** A watcher's chosen side; undefined: the default, the first seat, so that a hand is on show at once. */
   let side: number | null | undefined;
   /** The turn auto-follow last moved for: a side picked by hand holds until the next one. */
   let followedTurn = '';
@@ -290,6 +293,14 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       followedTurn = '';
       render();
     },
+    windows: (on) => {
+      setPref(WINDOWS, on);
+      render();
+    },
+    bigPreview: (on) => {
+      setPref(BIG_PREVIEW, on);
+      render();
+    },
   });
   const choose = (seat: number | null): void => {
     side = seat;
@@ -302,8 +313,19 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     const all = getPref(ALL_CURSORS, false);
     const players = client.view?.players ?? [];
     return client.cursors
-      .filter((c) => (all || c.seat === watchedSeat) && players[c.seat])
-      .map((c) => ({ seat: c.seat, name: players[c.seat]!.name, aim: c.aim, preview: c.seat === watchedSeat }));
+      // Only the watched player's windows are drawn, so only their pointer can be on one.
+      .filter((c) => (all || c.seat === watchedSeat) && players[c.seat] && (c.aim.zone !== 'panel' || c.seat === watchedSeat))
+      // Their own enlarged card, when it is drawn, says what they are looking at already.
+      .map((c) => ({ seat: c.seat, name: players[c.seat]!.name, aim: c.aim, preview: c.seat === watchedSeat && !mirrored().some(isPreview), large: getPref(BIG_PREVIEW, true) }));
+  }
+
+  const isPreview = (p: MirrorPanel): boolean => p.node.c?.split(' ').includes('hover-preview') === true;
+
+  /** The followed player's open windows, when they are to be drawn. */
+  function mirrored(): MirrorPanel[] {
+    const sent = client?.mirror;
+    if (!client?.spectator || !sent || sent.seat !== watchedSeat || !getPref(WINDOWS, true)) return [];
+    return getPref(BIG_PREVIEW, true) ? sent.panels : sent.panels.filter((p) => !isPreview(p));
   }
 
   /** The rules view with the followed player's hand in it: what the watcher's card lookups read. */
@@ -380,7 +402,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
             side = turn.active;
           }
         }
-        seat = side === undefined ? (rulesRoom ? 0 : null) : side;
+        seat = side === undefined ? 0 : side;
         if (seat !== null && seat >= view.players.length) seat = null;
         client.follow(seat);
         if (room !== '') seats.saveWatch({ room, ...(side === undefined ? {} : { side }) });
@@ -404,7 +426,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       const watchingFree = freeWatcher && seat === null;
       const name = info?.name ?? 'Room';
       const watchers = info && info.spectators > 0 ? ` · ${watchingText(info.spectators)}` : '';
-      if (client.spectator) spectatorPanel.update({ names: view.players.map((p) => p.name), chosen: seat, whole: !rules, allCursors: getPref(ALL_CURSORS, false), autoFollow: getPref(AUTO_FOLLOW, false) });
+      if (client.spectator) spectatorPanel.update({ names: view.players.map((p) => p.name), chosen: seat, whole: !rules, allCursors: getPref(ALL_CURSORS, false), autoFollow: getPref(AUTO_FOLLOW, false), windows: getPref(WINDOWS, true), bigPreview: getPref(BIG_PREVIEW, true) });
       renderTable(shown, {
         index: rules && rulesIndex ? rulesIndex : index,
         overrides,
@@ -416,7 +438,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
             : void (client ? client.send(m) : noteSend(false)),
         title: (client.spectator ? `Watching ${name}` : name) + watchers,
         ...(watchingFree ? { watching: true } : {}),
-        ...(client.spectator ? { spectating: true, onPickSeat: choose, ghosts: ghosts(), povBar: spectatorPanel.element } : {}),
+        ...(client.spectator ? { spectating: true, onPickSeat: choose, ghosts: ghosts(), mirror: mirrored(), povBar: spectatorPanel.element } : {}),
         ...(seat === null ? {} : { pov: { name: view.players[seat]!.name, shared: pov?.shared === true } }),
         ...(rules ? { rules } : {}),
         onLeave: () => {
@@ -480,7 +502,11 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       } },
     );
     client.onChange(render);
-    client.onCursors(() => atTable && showGhosts(ghosts(), root));
+    client.onCursors(() => {
+      if (!atTable) return;
+      showMirror(mirrored(), root);
+      showGhosts(ghosts(), root);
+    });
     noteDeck();
     client.onError((text) => (atTable ? tableNotice(text, root) : waiting?.showError(text)));
     showWaitingRoom(enteringText);

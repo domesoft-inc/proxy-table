@@ -80,7 +80,8 @@ function move(g: GameState, seat: number, m: Record<string, unknown>): void {
   if (from === 'hand' && to === 'library' && at === dest.length - 1 && p.owedBottom > 0) p.owedBottom -= 1;
   const shown = isPublic(to) && !card.faceDown ? label(g, card, to) : before;
   const where = to === 'library' ? (at === 0 ? 'the top of their library' : at === dest.length - 1 ? 'the bottom of their library' : 'their library') : to;
-  if (from !== to) log(g, `${name(g, seat)} moves ${shown} from ${from} to ${where}`);
+  const tax = card.commander && from === 'command' && to !== 'command' ? ` (commander tax is now ${card.counters.tax ?? 0})` : '';
+  if (from !== to) log(g, `${name(g, seat)} moves ${shown} from ${from} to ${where}${tax}`);
 }
 
 export const moveHandlers = {
@@ -140,7 +141,7 @@ export const moveHandlers = {
     if (!v.intIn(m.delta, -LIMITS.maxDelta, LIMITS.maxDelta) || m.delta === 0) throw new Refused('Bad life change.');
     const was = p.life;
     p.life = Math.max(-VALUE_LIMIT, Math.min(VALUE_LIMIT, p.life + m.delta));
-    log(g, `${name(g, seat)}: life ${was} -> ${p.life}`);
+    log(g, `${name(g, seat)} ${m.delta > 0 ? 'gains' : 'loses'} ${Math.abs(m.delta)} life (${was} → ${p.life})`);
     return true;
   },
   counter(g, seat, m) {
@@ -151,11 +152,20 @@ export const moveHandlers = {
     }
     if (m.iid === null) {
       bump(p.counters, kind, m.delta);
-      log(g, `${name(g, seat)}: ${kind} ${m.delta > 0 ? '+' : ''}${m.delta}`);
+      const total = p.counters[kind] ?? 0;
+      const from = /^cmdr:(\d+)$/.exec(kind);
+      const n = Math.abs(m.delta);
+      log(
+        g,
+        from
+          ? `${name(g, seat)} ${m.delta > 0 ? 'takes' : 'takes back'} ${n} commander damage from ${name(g, Number(from[1]))} (total ${total})`
+          : `${name(g, seat)} ${m.delta > 0 ? 'gets' : 'loses'} ${n} ${kind} counter${n === 1 ? '' : 's'} (now ${total})`,
+      );
     } else {
       const { card } = ownCard(g, seat, m.iid);
       bump(card.counters, kind, m.delta);
-      log(g, `${name(g, seat)}: ${kind} ${m.delta > 0 ? '+' : ''}${m.delta} on ${label(g, card)}`);
+      const n = Math.abs(m.delta);
+      log(g, `${name(g, seat)} ${m.delta > 0 ? 'puts' : 'removes'} ${n} ${kind} counter${n === 1 ? '' : 's'} ${m.delta > 0 ? 'on' : 'from'} ${label(g, card)} (now ${card.counters[kind] ?? 0})`);
     }
     return true;
   },

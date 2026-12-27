@@ -1,0 +1,2 @@
+/* Over the pop-up it was asked from (rules.css). */
+.hover-preview.r-peek { z-index: 100; pointer-events: none; }
