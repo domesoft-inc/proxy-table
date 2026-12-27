@@ -169,6 +169,9 @@ export const exception: P<Modification> = alt<P<Modification>[]>(
   map(seq(opt(word('it', 'they')), word('has', 'have', 'gains', 'gain'), lazy(() => granted)), ([, , abilities]): Modification => ({ k: 'addAbilities', abilities: abilities as AbilityIR[] })),
 );
 
+/** "it's a 1/1" and nothing more: for the permanent that becomes a copy (becomeCopy.ts). */
+export const sizeException: P<Modification> = map(seq(is, opt(word('a', 'an')), ptNumbers), ([, , [p, tg]]): Modification => ({ k: 'setPT', power: p, toughness: tg }));
+
 /**
  * "it's a 3/3", or "it's a 3/3 Dragon with flying and devoid": the subtypes said take the place of
  * the creature types it copies, its card types stay (CR 205.1a, 707.9b).

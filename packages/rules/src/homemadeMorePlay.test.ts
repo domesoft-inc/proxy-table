@@ -119,3 +119,16 @@ describe('reading and saying again', () => {
     expect(read(said)).toBe(read(text));
   });
 });
+
+describe('copies with exceptions (CR 707.9)', () => {
+  const ox = card('Test Ox', 'Creature — Ox', '{3}{G}', '', '5/5');
+  it('"becomes a copy ..., except it\'s a 1/1"', () => {
+    const mimic = card('Test Mimic', 'Creature — Shapeshifter', '{U}', "{0}: Test Mimic becomes a copy of target creature until end of turn, except it's a 1/1.", '0/3');
+    const t = playTable({ battlefield: [[mimic, ox]] });
+    const id = t.sc.id('Test Mimic');
+    t.activate(0, 'Test Mimic', 0, aimAt(['Test Ox']));
+    t.settle();
+    const c = chars(t.sc.state, t.sc.lib, id);
+    expect([c.name, c.power, c.toughness]).toStrictEqual(['Test Ox', 1, 1]);
+  });
+});
