@@ -492,7 +492,8 @@ const aboutTheirs = (s: StepIR): boolean => 'what' in s && typeof s.what === 'ob
 function settleTargeter(body: AbilityBody): AbilityBody | null {
   if (!('effect' in body) || !JSON.stringify(body.effect).includes('"op":"counter"')) return body;
   const known = body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].every((w) => w.ev === 'becomesTarget');
-  if (!known) return JSON.stringify(body.effect).includes('"name":"targeter"') ? null : body;
+  // (A quoted ability is settled by itself.)
+  if (!known) return JSON.stringify(body.effect, (k, v: unknown) => (k === 'abilities' ? undefined : v)).includes('"name":"targeter"') ? null : body;
   const fix = (x: unknown): unknown => {
     if (typeof x !== 'object' || x === null) return x;
     if (Array.isArray(x)) return x.map(fix);

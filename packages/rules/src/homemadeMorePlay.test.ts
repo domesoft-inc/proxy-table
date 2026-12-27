@@ -102,3 +102,10 @@ describe('untapping instead of drawing, with other effects on the draw (CR 616.1
     expect([t.hand(0).length, t.sc.find('Test Relic').status.tapped]).toStrictEqual([1, false]);
   });
 });
+
+describe('reading and saying again', () => {
+  it('a token may carry a quoted "becomes the target ..., counter that spell or ability"', () => {
+    const c = card('Test Decoy', 'Sorcery', '{W}', 'Create a 1/1 white Bird creature token with "Whenever this creature becomes the target of a spell or ability an opponent controls, counter that spell or ability."');
+    expect(JSON.stringify(c.extra)).toContain('targeter');
+  });
+});
