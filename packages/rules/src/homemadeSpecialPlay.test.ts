@@ -220,3 +220,17 @@ describe('the cards of a melded permanent (CR 712.21)', () => {
     expect(t.names(t.sc.state.zones.exile)).toStrictEqual(['Vane 1']);
   });
 });
+
+describe('a token with the name of a piece (CR 701.42c)', () => {
+  it('is exiled with the others, and nothing melds', () => {
+    const back = card('Test Crown 2', 'Legendary Artifact', '', '');
+    const crown = among(['Vane', 'Test Crown 1'], written('Test Crown 1', 'Artifact', '{1}', 'At the beginning of your end step, if you both own and control Vane and this artifact, exile them, then meld them into Test Crown.', { back }));
+    const maker = card('Test Maker', 'Sorcery', '{W}', 'Create a 1/1 colorless Construct artifact creature token named Vane.');
+    const t = playTable({ battlefield: [[crown]], hands: [[maker]] });
+    t.cast(0, 'Test Maker');
+    expect(on(t).sort()).toStrictEqual(['Test Crown 1', 'Vane']);
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'end', active: 0 } });
+    t.settle();
+    expect([on(t), t.names(t.sc.state.zones.exile)]).toStrictEqual([[], ['Test Crown 1']]);
+  });
+});

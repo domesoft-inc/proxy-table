@@ -7,6 +7,7 @@
 // without that number.
 import type { Out, Run, StepOf } from './effects/context.js';
 import { moveAll } from './effects/context.js';
+import { isCopying } from './copyValues.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { getDef, printedName } from './library.js';
@@ -20,11 +21,9 @@ const key = (name: string): string => sideless(name).toLowerCase();
 
 /** The source and a different card of each name, all owned and controlled by you (CR 712.4a), or null when one is missing. */
 export function ownedTogether(state: GameState, lib: CardLibrary, names: readonly string[], you: Seat, self: ObjId | null): ObjId[] | null {
-  // CR 701.42b: only cards can be melded, not tokens or copies.
-  const mine = allChars(state, lib, 'battlefield').filter((d) => {
-    const o = getObject(state, d.id);
-    return d.owner === you && d.controller === you && o.kind === 'card' && !o.copyOf && !d.faceDown;
-  });
+  // A token or a copy with the name counts too, though it can't be melded (CR 701.42c): the real card first.
+  const mine = allChars(state, lib, 'battlefield').filter((d) => d.owner === you && d.controller === you && !d.faceDown)
+    .sort((a, b) => Number(meldable(state, b.id)) - Number(meldable(state, a.id)));
   if (self === null || !mine.some((d) => d.id === self)) return null;
   const out: ObjId[] = [self];
   for (const name of names) {
@@ -35,17 +34,24 @@ export function ownedTogether(state: GameState, lib: CardLibrary, names: readonl
   return out;
 }
 
+/** CR 701.42b-c: only cards meld, not tokens, nor a card that is a copy of another. */
+function meldable(state: GameState, id: ObjId): boolean {
+  const o = getObject(state, id);
+  return o.kind === 'card' && !isCopying(state, o);
+}
+
 export function meld(run: Run, step: StepOf<'meld'>): Out {
   const { state, lib, memo } = run;
   memo.them = [];
   const ids = ownedTogether(state, lib, step.names, run.you, run.self);
   if (!ids) return 'next';
   const cards = ids.map((id) => getObject(state, id).card);
+  const can = ids.every((id) => meldable(state, id));
   moveAll(run, ids, 'exile', 'effect');
   const now = cards.map((c) => (c === null ? undefined : findObject(state, state.cards[c]?.obj ?? '')));
   const front = now[0];
   // CR 701.42c: what can't be melded stays in exile.
-  if (!front || now.some((o) => o?.zone !== 'exile') || getDef(lib, state.cards[cards[0] as string]?.def as string).faces.length < 2) return 'next';
+  if (!can || !front || now.some((o) => o?.zone !== 'exile') || getDef(lib, state.cards[cards[0] as string]?.def as string).faces.length < 2) return 'next';
   // Its other side is up as it enters, so that side says how it enters (CR 712.14a).
   front.face = 'back';
   const made = zones.moveObject(state, lib, makeMoveRequest(front.id, 'battlefield', 'effect', { controller: run.you, face: 'back' }));
