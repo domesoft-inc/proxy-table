@@ -21,17 +21,24 @@ export type HandObjects = Extract<AnyServerMsg, { t: 'pov' }>['objects'];
 /** One row of a result's table (protocol.ts ResultPlayer). */
 export type ResultPlayer = Extract<AnyServerMsg, { t: 'gameResult' }>['table'][number];
 
-/** A finished game, counted: what each seat did and how it came out for them. Each seat is told only its own. */
-export interface GameResult {
-  /** Made up for this game, so that a player's app never counts it twice. */
+/** A game with a verdict, counted: what each seat did and how it came out for them. Each seat is told only its own. */
+export interface GameCount {
+  /** Everyone at the table in seat order, public things only; the room marks each reader's own row. */
+  table: Omit<ResultPlayer, 'you'>[];
+  seats: { seat: number; stats: MatchStats; mvp: Mvp | null; won: boolean; draw: boolean; players: number; place: number; deck: DeckProfile | null }[];
+}
+
+/**
+ * A count as the room hands it out. The ids are the room's alone (rooms.ts Settlement): the host
+ * keeps no record of what was handed out, so it cannot disagree with the room about it.
+ */
+export interface GameResult extends GameCount {
+  /** Made up for this ending, so that a player's app never counts it twice. */
   gameId: string;
   /** The gameId of the result this one replaces: the players took that ending back, and the game has ended again. */
   supersedes?: string;
   /** Every result this one replaces, oldest first (the last is `supersedes`), when the ending was taken back more than once. */
   replaces?: string[];
-  /** Everyone at the table in seat order, public things only; the room marks each reader's own row. */
-  table: Omit<ResultPlayer, 'you'>[];
-  seats: { seat: number; stats: MatchStats; mvp: Mvp | null; won: boolean; draw: boolean; players: number; place: number; deck: DeckProfile | null }[];
 }
 
 /**
@@ -78,10 +85,14 @@ export interface RulesHost {
   hand(seat: number): HandObjects;
   /** The ids of everything a spectator sees. */
   shownIds(): Set<string>;
-  /** The game has a result now. A correction by the players can take it away again. */
-  over(): boolean;
-  /** The finished game, once for each ending it comes to; null otherwise. */
-  takeResult(): GameResult | null;
+  /**
+   * The verdict the game has now, as text that differs when the verdict does; null while it has
+   * none. Read off the engine's state each time: a correction by the players (undo, a fix) can
+   * change it or take it away again, and the room alone decides what that does to the result.
+   */
+  verdict(): string | null;
+  /** The game as it stands, counted; null while it has no verdict. */
+  count(): GameCount | null;
   /** The room is closing: drop the cards, the library and the game. */
   close(): void;
 }

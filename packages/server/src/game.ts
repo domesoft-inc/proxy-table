@@ -8,7 +8,7 @@ import { libraryHandlers } from './game/library.js';
 import { lobbyHandlers } from './game/lobby.js';
 import { moveHandlers } from './game/moves.js';
 import { disconnect, error, join, log, name, removeSeat, takeMessages, type JoinResult } from './game/seats.js';
-import type { HandObjects, RulesHostFactory, GameResult, RulesWaiting } from './game/rulesApi.js';
+import type { HandObjects, RulesHostFactory, GameCount, RulesWaiting } from './game/rulesApi.js';
 import { randomInt, Refused, type GameState, type Handler } from './game/state.js';
 import { turnHandlers } from './game/turns.js';
 import { FINAL, undoHandlers } from './game/undo.js';
@@ -161,7 +161,12 @@ export class Game {
 
   /** A rules game with a result: it can only be reopened by the players correcting it. */
   get over(): boolean {
-    return this.g.rules?.over() ?? false;
+    return this.verdict !== null;
+  }
+
+  /** A rules game's verdict as text, null while it has none (RulesHost.verdict). */
+  get verdict(): string | null {
+    return this.g.rules?.verdict() ?? null;
   }
 
   /** A line for everyone's log that comes from the room rather than from a player's action. */
@@ -315,9 +320,9 @@ export class Game {
     }
   }
 
-  /** A rules room's finished game, once. */
-  takeResult(): GameResult | null {
-    return this.g.rules?.takeResult() ?? null;
+  /** A rules room's game that has a verdict, counted; null otherwise. */
+  count(): GameCount | null {
+    return this.g.rules?.count() ?? null;
   }
 
   /** The room is closing: a rules room drops its card data, library and game. */

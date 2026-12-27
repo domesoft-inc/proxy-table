@@ -15,6 +15,16 @@ function feather(bx: number, by: number, tx: number, ty: number, w: number, tone
 type Quill = readonly [number, number, number, number, number];
 const row = (tone: string, quills: readonly Quill[]): string => quills.map((q) => feather(...q, tone)).join('');
 
+/** How far below a feather its shadow lies, in the wing's own units. */
+const DROP = 1.3;
+/**
+ * The shadow of a row, drawn rather than filtered: the outlines again, a little lower, dark and
+ * wider (flying.css). A `drop-shadow` filter over the wing would be worked out again on every
+ * frame, because the tips turn inside it.
+ */
+const shade = (quills: readonly Quill[]): string =>
+  quills.map(([bx, by, tx, ty, w]) => feather(bx, by + DROP, tx, ty + DROP, w, 'sh').replace(/<path class="shaft"[^>]*>/, '')).join('');
+
 // The left wing, in a 100 x 150 box: the shoulder is at the right edge, the tips hang to the left.
 const PRIMARIES: readonly Quill[] = [
   [38, 22, 2, 50, 11], [42, 24, 2, 73, 12], [45, 27, 6, 96, 13], [49, 30, 14, 117, 14], [53, 33, 25, 134, 14], [58, 36, 39, 146, 14],
@@ -27,13 +37,17 @@ const SMALL: readonly Quill[] = [
   [36, 14, 20, 32, 8], [43, 13, 28, 43, 9], [50, 16, 37, 51, 10], [57, 23, 46, 57, 10], [64, 30, 55, 62, 10], [71, 37, 64, 65, 10], [79, 45, 74, 68, 10], [87, 52, 84, 71, 9],
 ];
 
+const ARM = 'M96 60C84 50 72 30 60 15C52 5 40 7 29 22C42 14 50 18 59 29C70 44 82 58 96 68Z';
 const WING = '<svg viewBox="0 0 100 150" preserveAspectRatio="none" aria-hidden="true">'
+  // The shadows first, under every feather; that of the tips turns with them.
+  + `<g class="ang-tips ang-shade">${shade(PRIMARIES)}</g>`
+  + `<g class="ang-shade">${shade([...SECONDARIES, ...MIDDLE, ...SMALL])}<path class="sh" transform="translate(0 ${DROP})" d="${ARM}"/></g>`
   + `<g class="ang-tips">${row('f1', PRIMARIES)}</g>`
   + row('f2', SECONDARIES)
   + row('f3', MIDDLE)
   + row('f4', SMALL)
   // The arched bone of the wing, over the roots of the feathers.
-  + '<path class="arm" d="M96 60C84 50 72 30 60 15C52 5 40 7 29 22C42 14 50 18 59 29C70 44 82 58 96 68Z"/>'
+  + `<path class="arm" d="${ARM}"/>`
   + '</svg>';
 
 const side = (which: 'l' | 'r'): string => `<span class="ang-side ${which}"><span class="ang-wing">${WING}</span></span>`;

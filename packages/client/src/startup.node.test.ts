@@ -108,14 +108,30 @@ describe('what is loaded when the app starts', () => {
     }
   });
 
-  it('has the item catalogue and the themes it is made from, which the first screen needs at once', () => {
-    expect(names(atStart)).toEqual(expect.arrayContaining(['store/apply.ts', 'store/wallet.ts', 'store/catalog.ts', 'store/content/themes.ts', 'set/uiThemes.ts']));
+  it('has the item catalogue, with what the themes are called and nothing more of them', () => {
+    expect(names(atStart)).toEqual(expect.arrayContaining(['store/apply.ts', 'store/wallet.ts', 'store/catalog.ts', 'set/uiThemeList.ts', 'store/sceneCss.ts']));
+  });
+
+  it('leaves the themes, their places and their scene for when a theme is worn or looked at', () => {
+    // preview.ts and the chest opening show any item, a theme among them: they come when they are opened.
+    const themes = ['store/content/themes.ts', 'store/content/themeSkin.ts', 'store/themeStage.ts', 'set/uiThemes.ts', 'store/preview.ts', 'store/chests/opening.ts'];
+    expect(names(atStart).filter((f) => themes.includes(f) || f.startsWith('set/worlds/'))).toEqual([]);
+    // Each is still found from apply.ts, which fetches them, and that brings the places with it.
+    const apply = readFileSync(resolve(src, 'store/apply.ts'), 'utf8');
+    for (const file of ['content/themes', 'content/themeSkin', 'themeStage']) {
+      expect(apply).toContain(`import('./${file}.js')`);
+      expect(existsSync(resolve(src, `store/${file}.ts`))).toBe(true);
+    }
+    expect(names(loadedWith(resolve(src, 'store/content/themes.ts')))).toEqual(expect.arrayContaining(['set/uiThemes.ts', 'set/worlds/places.ts', 'set/worlds/scene.ts']));
+    expect(readFileSync(resolve(src, 'progress/ui.ts'), 'utf8')).toContain("import('../store/chests/opening.js')");
+    // The store's own page shows every theme, so it has them with it.
+    expect(names(loadedWith(resolve(src, 'store/store.ts')))).toContain('set/uiThemes.ts');
   });
 
   it('never waits at the top of a file, so two chunks cannot wait for each other', () => {
     const all = new Set(atStart);
     // What a screen brings with it is loaded while the first chunk may still be asked for more.
-    for (const later of ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts']) {
+    for (const later of ['ui/deckEditor/index.ts', 'store/store.ts', 'store/inventory.ts', 'progress/history.ts', 'progress/scoreboard.ts', 'progress/mvpCard.ts', 'store/content/themes.ts', 'store/content/themeSkin.ts', 'store/themeStage.ts', 'store/chests/opening.ts']) {
       for (const file of loadedWith(resolve(src, later))) all.add(file);
     }
     expect(names([...all].filter((file) => readFile(file).waitsAtTop))).toEqual([]);
