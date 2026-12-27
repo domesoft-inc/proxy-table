@@ -11,8 +11,12 @@
 .fx-flying .ang-wing { right: 86%; top: -16%; width: 74%; height: 80%; transform-origin: 92% 40%; animation: ang-flap 3.2s ease-in-out infinite; }
 .bf[data-face='compact'] .fx-flying .ang-wing { top: -22%; height: 112%; }
 @keyframes ang-flap { 0%, 100% { rotate: -3deg; scale: 1 1; } 50% { rotate: 6deg; scale: 0.93 1.02; } }
-.fx-flying svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 2px #000a); }
+/* No filter here: the tips turn inside the svg, so a filter on it would be redone on every frame. */
+.fx-flying svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .fx-flying svg path { stroke: #c7a763; stroke-width: 0.9; stroke-linejoin: round; }
+/* The wing's shadow, drawn into it (flying.ts): the feathers' outlines, lower, dark and wider. */
+.fx-flying svg .ang-shade { opacity: 0.34; }
+.fx-flying svg .ang-shade path { fill: #000; stroke: #000; stroke-width: 3.6; }
 .fx-flying svg .f1 { fill: #e6e3f2; }
 .fx-flying svg .f2 { fill: #efecf7; }
 .fx-flying svg .f3 { fill: #faf8fc; }
