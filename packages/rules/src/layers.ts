@@ -556,6 +556,13 @@ function runLayers(
   const pass: Pass = { state, bf, base, env, settled, retype: new Set<ObjId>() };
   /** The effects of static abilities that permanents were given, found once layer 6 is done (applyGranted). */
   let granted: Prepared[] = [];
+  /** What layer 4 made of each permanent's creature types by changeling, kept while layer 6 gives and takes abilities. */
+  const typedBy4 = new Map<Derived, boolean>();
+  // Changeling a permanent was given ("gains changeling", a keyword counter) makes it every
+  // creature type while it has it; what layer 4 settled stays whatever its abilities become.
+  const givenChangeling = (d: Derived): void => {
+    d.everyCreatureType = typedBy4.get(d) === true || d.abilities.some((a) => a.origin.k !== 'printed' && a.ir.kind === 'keyword' && a.ir.kw === 'changeling');
+  };
 
   for (const [index, layer] of LAYERS.entries()) {
     if (layer === '7c') {
@@ -574,6 +581,8 @@ function runLayers(
       for (const d of bf) {
         const given = keywordCounterAbilities(d);
         if (given.length > 0) { d.abilities = [...d.abilities, ...given]; d.keywords = keywordsOf(d.abilities); }
+        typedBy4.set(d, d.everyCreatureType === true);
+        givenChangeling(d);
       }
     }
     if (layer === '4') {
@@ -594,18 +603,15 @@ function runLayers(
         applyMod(p.e, d, pass.retype);
         // "Becomes a Frog" comes after the characteristic-defining ability and replaces the creature types (CR 613.3, 205.1a).
         if (m.k === 'setTypes' && m.subtypes) d.everyCreatureType = false;
+        // Said after each effect of layer 6, not once at its end: the next effect there may ask
+        // what the permanent is ("Other Soldier creatures you control have flying", CR 613.7).
+        if (layer === '6') givenChangeling(d);
         if (loop) d.partial = true;
       }
     };
     if (plan?.ordered[index] || (extra.length > 0 && list.some((p) => p.reads !== 0))) orderLayer(pass, list, index, apply);
     else for (const p of list) apply(p, false);
     afterLayer(layer, bf, pass.retype);
-    if (layer === '6') {
-      // Changeling a permanent was given ("gains changeling", a keyword counter) and still has makes it every creature type as well.
-      for (const d of bf) {
-        if (d.abilities.some((a) => a.origin.k !== 'printed' && a.ir.kind === 'keyword' && a.ir.kw === 'changeling')) d.everyCreatureType = true;
-      }
-    }
     if (layer === '6' && plan) granted = applyGranted(state, lib, bf, plan);
   }
 

@@ -255,6 +255,21 @@ describe('changeling (CR 702.73)', () => {
     expect(dragons(s)).toStrictEqual(['Test Ogre', 'Test Elf']);
   });
 
+  it('changeling a creature was given counts for the next thing that gives abilities by creature type (CR 613.1f, 613.7)', () => {
+    const gift = read('Test Gift', 'Instant', '{U}', 'Target creature gains changeling until end of turn.');
+    const captain = read('Test Captain', 'Creature — Human Soldier', '{2}{W}', 'Other Soldier creatures you control get +1/+1 and have flying.', '2/2');
+    const t = playTable({ hands: [[gift, captain, blank()], []], battlefield: [[ogre], []], libraries: [deck(), deck()] });
+    t.cast(0, 'Test Gift', aim('Test Ogre'));
+    t.cast(0, 'Test Captain');
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Ogre'));
+    expect([d.power, d.toughness]).toStrictEqual([3, 3]);
+    expect(d.keywords).toContain('flying');
+    // Given, not its own: once it loses all abilities it is no Soldier, for the bonus as for flying.
+    t.cast(0, 'Test Blank', aim('Test Ogre'));
+    const after = chars(t.sc.state, t.sc.lib, t.sc.id('Test Ogre'));
+    expect([after.power, after.toughness, after.keywords]).toStrictEqual([2, 2, []]);
+  });
+
   it('a kindred card with changeling is a card of every creature type; a card that is neither creature nor kindred has no creature types (CR 205.3d, 205.3m)', () => {
     const trick = written('Test Trick', 'Kindred Instant — Shapeshifter', '{U}', 'Changeling\nDraw a card.');
     const relic = written('Test Relic', 'Artifact', '{2}', 'Changeling');

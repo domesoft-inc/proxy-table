@@ -8,7 +8,7 @@ import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameState, Seat } from './state.js';
 import { advance } from './testing/advance.js';
-import { aimAt, playTable, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, written, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -131,6 +131,22 @@ describe('"Spells your opponents cast that target this creature cost an addition
     expect(offered(mine, 0, 'Test Snare')).toBe(true);
   });
 
+  it('a modal spell with another mode that needs no such target is still offered, and that mode is the one suggested (CR 700.2, 601.2c)', () => {
+    const charm = read('Test Charm', 'Instant', '{R}', 'Choose one —\n• Test Charm deals 1 damage to target creature with flying.\n• Draw a card.');
+    const t = playTable({ hands: [[], [charm]], battlefield: [[terror()], []], libraries: [deck(), deck()] });
+    advance(t, theirMain);
+    t.sc.state.players[1]!.pool.push({ type: 'R', snow: false, source: null, restriction: null });
+    t.sc.state.players[1]!.life = 2;
+    expect(offered(t, 1, 'Test Charm')).toBe(true);
+    expect(whyNot(t.sc.state, t.sc.lib, 1, t.sc.id('Test Charm'))).toStrictEqual([]);
+    const hand = t.sc.state.zones.hand[1]!.length;
+    // Every question answered as suggested: it draws a card for the one that left the hand.
+    t.cast(1, 'Test Charm');
+    expect(t.sc.find('Test Charm').zone).toBe('graveyard');
+    expect(t.sc.state.zones.hand[1]!.length).toBe(hand);
+    expect([t.life(1), t.sc.find('Test Terror').damage]).toStrictEqual([2, 0]);
+  });
+
   it('life lost after the target was chosen: the payment is refused, and the cast is taken back (CR 119.4)', () => {
     const t = table();
     t.d.act(1, { t: 'cast', obj: t.sc.id('Their Bolt'), face: 'front' });
@@ -148,6 +164,32 @@ describe('"Spells your opponents cast that target this creature cost an addition
     expect(t.life(1)).toBe(40);
     expect(t.sc.find('Test Terror').damage).toBe(0);
     expect(t.sc.find('Their Bolt').zone).toBe('hand');
+  });
+});
+
+describe('a target that costs more with another target that costs less (CR 601.2c, 601.2f)', () => {
+  const rival = read('Marked Rival', 'Artifact', '{2}', 'As Marked Rival enters the battlefield, choose a player.\nSpells you cast that target the chosen player cost {1} less to cast.');
+  const thorn = read('Test Thorn', 'Creature — Plant', '{1}{G}', 'Spells your opponents cast that target this creature cost {1} more to cast.', '2/2');
+  const jab = read('Twin Jab', 'Instant', '{R}', 'Twin Jab deals 1 damage to target creature and 1 damage to target player.');
+  const red = { type: 'R' as const, snow: false, source: null, restriction: null };
+
+  it('the creature is offered when the spell can also target the player who makes it cost that much less: {R} pays for both', () => {
+    const t = playTable({ hands: [[rival, jab], []], battlefield: [[], [thorn]], libraries: [deck(), deck()] });
+    t.cast(0, 'Marked Rival', (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat: 1 } : undefined));
+    t.sc.state.players[0]!.pool = [{ ...red }];
+    expect(offered(t, 0, 'Twin Jab')).toBe(true);
+    expect(whyNot(t.sc.state, t.sc.lib, 0, t.sc.id('Twin Jab'))).toStrictEqual([]);
+    let said: string[] = [];
+    t.cast(0, 'Twin Jab', both(aimAt(['Test Thorn'], [1]), (p) => { if (p.body.k === 'pay') said = p.body.changes ?? []; return undefined; }));
+    expect(said).toHaveLength(2);
+    expect([t.sc.find('Test Thorn').damage, t.life(1), t.sc.state.players[0]!.pool.length]).toStrictEqual([1, 39, 0]);
+  });
+
+  it('with no such reduction the creature costs {1} more than the caster has, and the spell that could only target it is not offered', () => {
+    const t = playTable({ pools: ['R', ''], hands: [[jab], []], battlefield: [[], [thorn]], libraries: [deck(), deck()] });
+    expect(offered(t, 0, 'Twin Jab')).toBe(false);
+    t.sc.state.players[0]!.pool.push({ ...red });
+    expect(offered(t, 0, 'Twin Jab')).toBe(true);
   });
 });
 
@@ -196,6 +238,37 @@ describe('a colored-only reduction and hybrid symbols (CR 118.7c, 601.2b)', () =
       expect(offered(none, 0, 'Twin Cat'), cost).toBe(false);
       none.sc.state.players[0]!.pool.push({ type: 'R', snow: false, source: null, restriction: null });
       expect(offered(none, 0, 'Twin Cat'), cost + ' with R').toBe(false);
+    }
+  });
+
+  it('as many symbols come off as can, however many ways there are to take them: eight of eight, in either printed order (CR 118.7c)', () => {
+    const wide = read('Wide Prism', 'Enchantment', '{G}', 'Spells you cast cost {W}{W}{W}{W}{U}{U}{U}{U} less to cast. This effect reduces only the amount of colored mana you pay.');
+    for (const cost of ['{W/U}{W/U}{W/U}{W/U}{W/B}{W/B}{W/B}{W/B}', '{W/B}{W/B}{W/B}{W/B}{W/U}{W/U}{W/U}{W/U}', '{W/U}{W/B}{W/U}{W/B}{W/U}{W/B}{W/U}{W/B}']) {
+      const t = playTable({ pools: ['', ''], hands: [[written('Wide Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[wide], []], libraries: [deck(), deck()] });
+      expect(offered(t, 0, 'Wide Cat'), cost).toBe(true);
+      expect(whyNot(t.sc.state, t.sc.lib, 0, t.sc.id('Wide Cat')), cost).toStrictEqual([]);
+      t.cast(0, 'Wide Cat');
+      expect(t.sc.find('Wide Cat').zone, cost).toBe('battlefield');
+    }
+    // One symbol more than the reduction takes is still to be paid.
+    const nine = '{W/U}{W/U}{W/U}{W/U}{W/B}{W/B}{W/B}{W/B}{W/B}';
+    const t = playTable({ pools: ['', ''], hands: [[written('Wide Cat', 'Creature — Cat', nine, '', { pt: '1/1' })], []], battlefield: [[wide], []], libraries: [deck(), deck()] });
+    expect(offered(t, 0, 'Wide Cat')).toBe(false);
+    t.sc.state.players[0]!.pool.push({ type: 'B', snow: false, source: null, restriction: null });
+    expect(offered(t, 0, 'Wide Cat')).toBe(true);
+  });
+
+  it('the outcome taken is one that can be paid with the life the spell costs besides: {U/R} for {R}, not {W/P} for life already owed (CR 119.4, 601.2f)', () => {
+    const toll = read('Test Toll', 'Enchantment', '{B}', 'Spells you cast cost an additional 3 life to cast.');
+    for (const cost of ['{W/U}{W/P}{U/R}', '{U/R}{W/P}{W/U}']) {
+      const t = playTable({ pools: ['R', ''], hands: [[written('Odd Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[prism, toll], []], libraries: [deck(), deck()] });
+      // 3 life to the Toll leaves 1: no 2 life for {W/P}, but the red mana pays {U/R}.
+      t.sc.state.players[0]!.life = 4;
+      expect(offered(t, 0, 'Odd Cat'), cost).toBe(true);
+      t.cast(0, 'Odd Cat');
+      expect(t.sc.find('Odd Cat').zone, cost).toBe('battlefield');
+      expect(t.life(0), cost).toBe(1);
+      expect(t.sc.state.players[0]!.pool, cost).toHaveLength(0);
     }
   });
 

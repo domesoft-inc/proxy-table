@@ -465,7 +465,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
             body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i)) },
-            default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal) },
+            // A mode whose only targets would cost more than can be paid is not the one suggested (dearTargets).
+            default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal, st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : []) },
           });
           ask(state, prompt, { ...t, stage: 1 });
           return;
@@ -650,10 +651,36 @@ function costlySources(state: GameState, lib: CardLibrary): ObjId[] {
 }
 
 /**
+ * The sets of targets a permanent is judged with, for what targeting it would make the spell cost
+ * (dearTargets, dearBefore): by itself; or, when a reduction in force asks the spell to target a
+ * chosen player (reductionAims), with each such player the spell could target along with it, once
+ * for each requirement the permanent could answer. The permanent is costly only if every set is:
+ * a set the player could not really choose errs towards offering it, and the payment then says no.
+ */
+function aimedWith(state: GameState, lib: CardLibrary, as: GameObject, reqs: readonly TargetReq[], id: ObjId): Target[][][] {
+  const alone: Target[][][] = [[[{ obj: id }]]];
+  const players = reductionAims(state, lib);
+  if (players.length === 0) return alone;
+  const legal = reqs.map((req) => targetCandidates(state, lib, as, req));
+  const out: Target[][][] = [];
+  reqs.forEach((req, i) => {
+    if (req.max < 1 || !(legal[i] ?? []).some((c) => 'obj' in c && c.obj === id)) return;
+    const targets: Target[][] = reqs.map((_r, j) => (j === i ? [{ obj: id }] : []));
+    for (const player of players) {
+      const j = reqs.findIndex((r, k) => r.max > (targets[k]?.length ?? 0) && (legal[k] ?? []).some((c) => 'player' in c && c.player === player));
+      if (j >= 0) targets[j]?.push({ player });
+    }
+    out.push(targets);
+  });
+  return out.length > 0 ? out : alone;
+}
+
+/**
  * Of those, the ones the caster of this spell could not pay for targeting, though they could pay
  * for the spell aimed elsewhere (CR 601.2f-h, 119.4): asked as its targets are chosen, so that a
- * choice which could only be taken back is not offered. Each is judged as the spell's only target;
- * a spell the caster could not pay for anyway is left alone (that is the payment's to say).
+ * choice which could only be taken back is not offered. Each is judged as the spell's only target,
+ * or with the other targets that would bring the cost back down (aimedWith); a spell the caster
+ * could not pay for anyway is left alone (that is the payment's to say).
  */
 function dearTargets(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, steps: readonly StepIR[]): ObjId[] {
   const st = obj.stack;
@@ -665,7 +692,9 @@ function dearTargets(state: GameState, lib: CardLibrary, seat: Seat, obj: GameOb
     const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
     return costs.couldPayFor(state, lib, seat, cost, obj.id, st.x ?? 0);
   };
-  const out = payable([]) ? sources.filter((id) => !payable([[{ obj: id }]])) : [];
+  const reqs = announcedReqs(state, lib, obj);
+  const sets = sources.map((id) => aimedWith(state, lib, obj, reqs, id));
+  const out = payable([]) ? sources.filter((_id, i) => !(sets[i] ?? []).some(payable)) : [];
   st.targets = aimed;
   return out;
 }
@@ -882,9 +911,10 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
  * The modes the suggestion takes (CR 700.2): the first ones whose own targets are there, so that
  * the default answer can be carried through whenever any choice can; else simply the first.
  */
-export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>): number[] {
+export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, without: readonly ObjId[] = []): number[] {
   const min = Math.min(modal.min, modal.modes.length);
-  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => req.min === 0 || targetCandidates(state, lib, as, req).length >= req.min);
+  // without: what its caster could not pay for targeting (dearTargets, dearBefore) is no target a mode can count on.
+  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => req.min === 0 || targetCandidates(state, lib, as, req).filter((c) => !('obj' in c && without.includes(c.obj))).length >= req.min);
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);
   if (able.length >= min) return able.slice(0, min);
@@ -1094,7 +1124,7 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   const steps = effectSteps(state, lib, as);
   const modal = steps.find((s) => s.op === 'modal');
   const caster = { ...as, controller: seat };
-  const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal) : [];
+  const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal, without) : [];
   const reqs = targetReqs(steps, modes);
   // without: what its caster could not pay for targeting (dearBefore).
   const candidates = (req: TargetReq): Target[] => {
@@ -1131,15 +1161,19 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
  * The permanents that a card, were it cast, could not be paid for targeting, though it could be
  * paid for aimed elsewhere ("Spells your opponents cast that target ~ cost an additional 3 life to
  * cast", CR 601.2f-h, 119.4): the card is offered only when its targets can be found among the
- * rest. Each is judged as the spell's only target, like dearTargets as the spell is cast.
+ * rest. Each is judged as dearTargets does as the spell is cast (aimedWith); of a modal spell
+ * every mode's targets are looked at, since no mode is chosen yet.
  */
 function dearBefore(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, asCast: Derived, tax: number, asSpell: GameObject): ObjId[] {
   const sources = costlySources(state, lib);
   if (sources.length === 0) return [];
-  return sources.filter((id) => {
-    const aimed: GameObject = { ...asSpell, stack: asSpell.stack ? { ...asSpell.stack, targets: [[{ obj: id }]] } : null };
-    return !couldPayToCast(state, lib, seat, card, face, info, asCast, tax, { ...state, objects: { ...state.objects, [card.id]: aimed } });
-  });
+  const caster = { ...asSpell, controller: seat };
+  const steps = effectSteps(state, lib, caster);
+  const reqs = targetReqs(steps, steps.flatMap((s) => (s.op === 'modal' ? s.modes.map((_m, i) => i) : [])));
+  return sources.filter((id) => !aimedWith(state, lib, caster, reqs, id).some((targets) => {
+    const aimed: GameObject = { ...asSpell, stack: asSpell.stack ? { ...asSpell.stack, targets } : null };
+    return couldPayToCast(state, lib, seat, card, face, info, asCast, tax, { ...state, objects: { ...state.objects, [card.id]: aimed } });
+  }));
 }
 
 export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, answer) => {

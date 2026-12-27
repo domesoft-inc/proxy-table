@@ -98,28 +98,49 @@ function reduceColored(cost: { generic: number; rest: CostSymbol[] }, deltas: re
   // keeps every symbol it had, so the outcomes with the most symbols gone cover the others.)
   const takes = (s: CostSymbol | undefined, c: Color | undefined): boolean => s !== undefined && ((s.kind === 'hybrid' && c !== undefined && s.options.includes(c)) || (s.kind === 'phyrexian' && s.c === c));
   const rest = cost.rest;
+  // How many symbols go is worked out first and on its own, by augmenting paths: a maximum
+  // matching, whatever the search for the other outcomes below gets to see.
+  const takenBy: number[] = rest.map(() => -1);
+  const augment = (k: number, tried: Set<number>): boolean => {
+    for (let at = 0; at < rest.length; at++) {
+      if (tried.has(at) || !takes(rest[at], left[k])) continue;
+      tried.add(at);
+      const other = takenBy[at] as number;
+      if (other < 0 || augment(other, tried)) { takenBy[at] = k; return true; }
+    }
+    return false;
+  };
   let most = 0;
-  let found: Set<number>[] = [];
+  for (let k = 0; k < left.length; k++) if (augment(k, new Set())) most += 1;
+  const sure = new Set<number>(takenBy.flatMap((k, at) => (k >= 0 ? [at] : [])));
+  // Then the outcomes that take as many off, for the payer to have the choice. The search is
+  // bounded; what it does not reach is a choice not offered, never a symbol less taken off.
+  // Colors that are the same are kept together and take symbols in their printed order, so that
+  // the same outcome is not walked once for each order of the same colors.
+  const order = [...new Set(left)];
+  left.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const found: Set<number>[] = [];
   const seenSets = new Set<string>();
   let budget = 4096;
-  const walk = (k: number, gone: Set<number>): void => {
-    if (budget-- <= 0) return;
+  const walk = (k: number, gone: Set<number>, last: number): void => {
+    if (budget-- <= 0 || gone.size + (left.length - k) < most) return;
     if (k === left.length) {
-      if (gone.size < most) return;
-      if (gone.size > most) { most = gone.size; found = []; seenSets.clear(); }
       const key = [...gone].sort((a, b) => a - b).join(',');
       if (!seenSets.has(key)) { seenSets.add(key); found.push(new Set(gone)); }
       return;
     }
-    for (let at = 0; at < rest.length; at++) {
+    // last: the symbol the color before took, when it is this color again (rest.length: it took none).
+    const same = k > 0 && left[k] === left[k - 1];
+    for (let at = same ? last + 1 : 0; at < rest.length; at++) {
       if (gone.has(at) || !takes(rest[at], left[k])) continue;
       gone.add(at);
-      walk(k + 1, gone);
+      walk(k + 1, gone, at);
       gone.delete(at);
     }
-    walk(k + 1, gone);
+    walk(k + 1, gone, rest.length);
   };
-  walk(0, new Set());
+  walk(0, new Set(), -1);
+  if (!seenSets.has([...sure].join(','))) found.push(sure);
   const ways: CostSymbol[][] = [];
   const told = new Set<string>();
   for (const gone of found) {
@@ -236,11 +257,13 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
     // "Spells you cast this way cost {2} less to cast": said by the permission it is cast with.
     for (const s of sd.way?.less ?? []) reduceBy(sum, s);
     // A colored-only reduction that may come off one hybrid symbol or another (CR 601.2b, 118.7c):
-    // the caster's choice. They are not asked: the first outcome they could pay for is taken.
+    // the caster's choice. They are not asked: the first outcome they could pay for is taken, with
+    // everything else the spell costs counted (life paid for a Phyrexian symbol and life a rule
+    // adds come from the same total, CR 119.4).
     const ways = reduceColored(sum, changes.colored ?? []);
     if (ways.length > 1) {
       const generic: CostSymbol[] = sum.generic > 0 ? [{ kind: 'generic', n: sum.generic }] : [];
-      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: [...generic, ...rest], parts: [] }, sourceOf(state, id), id, sd.x));
+      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: [...generic, ...rest], parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
       if (payable) sum.rest = clone(payable);
     }
     // "Spells that target ~ cost an additional 3 life to cast": a cost that is not mana (CR 118.8, 601.2f).
