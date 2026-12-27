@@ -216,6 +216,20 @@ describe('a colored-only reduction and hybrid symbols (CR 118.7c, 601.2b)', () =
     expect(offered(t, 0, 'Wide Cat')).toBe(true);
   });
 
+  it('the outcome taken is one that can be paid with the life the spell costs besides: {U/R} for {R}, not {W/P} for life already owed (CR 119.4, 601.2f)', () => {
+    const toll = read('Test Toll', 'Enchantment', '{B}', 'Spells you cast cost an additional 3 life to cast.');
+    for (const cost of ['{W/U}{W/P}{U/R}', '{U/R}{W/P}{W/U}']) {
+      const t = playTable({ pools: ['R', ''], hands: [[written('Odd Cat', 'Creature — Cat', cost, '', { pt: '1/1' })], []], battlefield: [[prism, toll], []], libraries: [deck(), deck()] });
+      // 3 life to the Toll leaves 1: no 2 life for {W/P}, but the red mana pays {U/R}.
+      t.sc.state.players[0]!.life = 4;
+      expect(offered(t, 0, 'Odd Cat'), cost).toBe(true);
+      t.cast(0, 'Odd Cat');
+      expect(t.sc.find('Odd Cat').zone, cost).toBe('battlefield');
+      expect(t.life(0), cost).toBe(1);
+      expect(t.sc.state.players[0]!.pool, cost).toHaveLength(0);
+    }
+  });
+
   it('a color that fits no symbol takes nothing off: {W}{U} less leaves {B/R} of {W/B}{B/R}', () => {
     const t = playTable({ pools: ['', ''], hands: [[written('Odd Cat', 'Creature — Cat', '{W/B}{B/R}', '', { pt: '1/1' })], []], battlefield: [[prism], []], libraries: [deck(), deck()] });
     expect(offered(t, 0, 'Odd Cat')).toBe(false);

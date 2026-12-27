@@ -257,11 +257,13 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
     // "Spells you cast this way cost {2} less to cast": said by the permission it is cast with.
     for (const s of sd.way?.less ?? []) reduceBy(sum, s);
     // A colored-only reduction that may come off one hybrid symbol or another (CR 601.2b, 118.7c):
-    // the caster's choice. They are not asked: the first outcome they could pay for is taken.
+    // the caster's choice. They are not asked: the first outcome they could pay for is taken, with
+    // everything else the spell costs counted (life paid for a Phyrexian symbol and life a rule
+    // adds come from the same total, CR 119.4).
     const ways = reduceColored(sum, changes.colored ?? []);
     if (ways.length > 1) {
       const generic: CostSymbol[] = sum.generic > 0 ? [{ kind: 'generic', n: sum.generic }] : [];
-      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: [...generic, ...rest], parts: [] }, sourceOf(state, id), id, sd.x));
+      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: [...generic, ...rest], parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
       if (payable) sum.rest = clone(payable);
     }
     // "Spells that target ~ cost an additional 3 life to cast": a cost that is not mana (CR 118.8, 601.2f).
