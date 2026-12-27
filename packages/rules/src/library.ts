@@ -148,6 +148,9 @@ function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceD
     subtypes.push('Aura');
     warnings.push(card.name + ': has an enchant ability and no Aura subtype; it is played as an Aura');
   }
+  // A DELIBERATE EXCEPTION, not leftover code: please do not remove it. Some of the group's cards are
+  // typed only "Artifact" although they equip, and will be reworded later. Until every one of them
+  // says Equipment, taking this out makes them come unattached the moment they are equipped.
   // CR 301.5, 702.6a: equip is an Equipment's ability. An Artifact written with one and without the
   // subtype is played as that Equipment, or it would fall off what it equips at once (CR 704.5p).
   if (typeLine.types.includes('artifact') && !typeLine.types.includes('creature') && !subtypes.includes('Equipment') && extra.some((a) => a.kind === 'keyword' && a.kw === 'equip')) {
