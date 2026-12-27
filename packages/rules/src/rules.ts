@@ -72,9 +72,7 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
     if (r.planeswalkers) out.planeswalkers.add(m.src.controller);
   }
   // The same from resolved effects, for the player who made them ("... can't attack you this turn").
-  for (const e of state.combatRules ?? []) {
-    if (e.rule.k === 'cantAttackYou' && (e.objs.includes(d.id) || (e.match !== undefined && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all })))) out.players.add(e.controller);
-  }
+  for (const e of combatRulesFor(state, rb, 'cantAttackYou', d)) out.players.add(e.controller);
   return out;
 }
 
@@ -200,6 +198,12 @@ function keptOut(
 type WithK<T, K> = T extends { k: infer TK } ? (K extends TK ? T : never) : never;
 type CombatRuleOf<K extends CombatRuleEffect['rule']['k']> = CombatRuleEffect & { rule: WithK<CombatRuleEffect['rule'], K> };
 
+/** The same, with those that hold for whatever fits when it is asked (CR 611.2c). */
+export function combatRulesFor<K extends CombatRuleEffect['rule']['k']>(state: GameState, rb: RuleBoard, k: K, d: Derived): CombatRuleOf<K>[] {
+  return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k
+    && (e.objs.includes(d.id) || (e.match !== undefined && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
+}
+
 /** The combat rules of one kind that resolved effects made about an object and that still hold. */
 export function combatRulesOn<K extends CombatRuleEffect['rule']['k']>(state: GameState, k: K, id: ObjId): CombatRuleOf<K>[] {
   return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && e.objs.includes(id));
@@ -229,7 +233,7 @@ export function blockLimit(state: GameState, rb: RuleBoard, d: Derived): number 
     if (m.rule.n === null) return null;
     n += m.rule.n;
   }
-  for (const e of combatRulesOn(state, 'extraBlocks', d.id)) {
+  for (const e of combatRulesFor(state, rb, 'extraBlocks', d)) {
     if (e.rule.n === null) return null;
     n += e.rule.n;
   }

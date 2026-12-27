@@ -2,7 +2,7 @@
 // invented cards written as text, compiled, and carried out by engine.apply.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { ruleBoard } from './rules.js';
+import { ruleBoard, blockLimit } from './rules.js';
 import { fight, playTable, readings, written, type PlayTable } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 
@@ -30,5 +30,15 @@ describe('prevention (CR 615.1)', () => {
     const before = t.life(1);
     fight(t, [['Test Bear', 1], ['Bare Bear', 1]]);
     expect(before - t.life(1)).toBe(2);
+  });
+});
+
+describe('combat rules of resolved effects (CR 611.2)', () => {
+  it('an additional block for "creatures you control" is there for one that enters later', () => {
+    const wall = card('Test Rampart', 'Sorcery', '{W}', 'Creatures you control can block an additional creature this turn.');
+    const t = playTable({ battlefield: [[again(bear, 'First Bear')], [again(bear, 'Their Bear')]], hands: [[wall, bear]] });
+    t.cast(0, 'Test Rampart');
+    t.cast(0, 'Test Bear');
+    expect(['First Bear', 'Test Bear', 'Their Bear'].map((n) => blockLimit(t.sc.state, board(t), of(t, n)))).toStrictEqual([2, 2, 1]);
   });
 });
