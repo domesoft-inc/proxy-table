@@ -305,7 +305,7 @@ export function createMusic({ context, build, pick = Math.random }: MusicDeps): 
 
 // A worker of its own: a track takes seconds to make, and the table's sounds must not wait for it.
 // Without one it goes without: a song takes many seconds to make, and the page would stand still.
-const buildInWorker = createBuilder();
+const buildInWorker = createBuilder({ onPage: false });
 const music = createMusic({ context: audioContext, build: (track) => buildInWorker({ kind: 'music', track }) });
 
 export const playMusic = (scene: Scene | null, song?: SongId): void => music.play(scene, song);
