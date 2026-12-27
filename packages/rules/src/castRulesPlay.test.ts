@@ -131,6 +131,22 @@ describe('"Spells your opponents cast that target this creature cost an addition
     expect(offered(mine, 0, 'Test Snare')).toBe(true);
   });
 
+  it('a modal spell with another mode that needs no such target is still offered, and that mode is the one suggested (CR 700.2, 601.2c)', () => {
+    const charm = read('Test Charm', 'Instant', '{R}', 'Choose one —\n• Test Charm deals 1 damage to target creature with flying.\n• Draw a card.');
+    const t = playTable({ hands: [[], [charm]], battlefield: [[terror()], []], libraries: [deck(), deck()] });
+    advance(t, theirMain);
+    t.sc.state.players[1]!.pool.push({ type: 'R', snow: false, source: null, restriction: null });
+    t.sc.state.players[1]!.life = 2;
+    expect(offered(t, 1, 'Test Charm')).toBe(true);
+    expect(whyNot(t.sc.state, t.sc.lib, 1, t.sc.id('Test Charm'))).toStrictEqual([]);
+    const hand = t.sc.state.zones.hand[1]!.length;
+    // Every question answered as suggested: it draws a card for the one that left the hand.
+    t.cast(1, 'Test Charm');
+    expect(t.sc.find('Test Charm').zone).toBe('graveyard');
+    expect(t.sc.state.zones.hand[1]!.length).toBe(hand);
+    expect([t.life(1), t.sc.find('Test Terror').damage]).toStrictEqual([2, 0]);
+  });
+
   it('life lost after the target was chosen: the payment is refused, and the cast is taken back (CR 119.4)', () => {
     const t = table();
     t.d.act(1, { t: 'cast', obj: t.sc.id('Their Bolt'), face: 'front' });

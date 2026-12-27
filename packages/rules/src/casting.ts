@@ -465,7 +465,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
             body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i)) },
-            default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal) },
+            // A mode whose only targets would cost more than can be paid is not the one suggested (dearTargets).
+            default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal, st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : []) },
           });
           ask(state, prompt, { ...t, stage: 1 });
           return;
@@ -882,9 +883,10 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
  * The modes the suggestion takes (CR 700.2): the first ones whose own targets are there, so that
  * the default answer can be carried through whenever any choice can; else simply the first.
  */
-export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>): number[] {
+export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, without: readonly ObjId[] = []): number[] {
   const min = Math.min(modal.min, modal.modes.length);
-  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => req.min === 0 || targetCandidates(state, lib, as, req).length >= req.min);
+  // without: what its caster could not pay for targeting (dearTargets, dearBefore) is no target a mode can count on.
+  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => req.min === 0 || targetCandidates(state, lib, as, req).filter((c) => !('obj' in c && without.includes(c.obj))).length >= req.min);
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);
   if (able.length >= min) return able.slice(0, min);
@@ -1094,7 +1096,7 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   const steps = effectSteps(state, lib, as);
   const modal = steps.find((s) => s.op === 'modal');
   const caster = { ...as, controller: seat };
-  const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal) : [];
+  const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal, without) : [];
   const reqs = targetReqs(steps, modes);
   // without: what its caster could not pay for targeting (dearBefore).
   const candidates = (req: TargetReq): Target[] => {
