@@ -74,4 +74,14 @@ describe('"can\'t have its power or toughness increased" and counters (CR 101.2,
       expect([of(t, 'Test Bear').power, of(t, 'Test Bear').toughness], kind).toStrictEqual(want);
     }
   });
+
+  it('a counter put on after an earlier one was removed adds nothing', () => {
+    const wipe = card('Test Wipe', 'Sorcery', '{B}', 'Remove a +1/+1 counter from target creature.');
+    const t = playTable({ battlefield: [[placed(bear, { counters: { '+1/+1': 1 } })]], hands: [[curb, wipe, put('+1/+1')]] });
+    t.cast(0, 'Test Curb', aimAt(['Test Bear']));
+    expect(of(t, 'Test Bear').power).toBe(3);
+    t.cast(0, 'Test Wipe', aimAt(['Test Bear']));
+    t.cast(0, 'Test Mark', aimAt(['Test Bear']));
+    expect([t.sc.find('Test Bear').counters['+1/+1'], of(t, 'Test Bear').power]).toStrictEqual([1, 2]);
+  });
 });
