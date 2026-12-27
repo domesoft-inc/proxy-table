@@ -8,6 +8,7 @@ import { firstAnswering } from '../net/findHost.js';
 import { isDesktopApp, serverChoice, socketUrl } from '../net/serverAddress.js';
 import { createRoomClient, type RoomClient } from '../net/roomClient.js';
 import { profileOf } from '@proxytable/shared';
+import { playMusic } from '../audio/musicPlayer.js';
 import type { GameResultMsg } from '../progress/profile.js';
 import { openRoomFeed, type RoomFeed } from '../net/roomFeed.js';
 import type { OverrideFile } from '@proxytable/rules';
@@ -189,6 +190,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     closeHome();
     endWaiting();
     banner.hide();
+    playMusic('menu');
     homeError = error;
     const screen = createRoomList({
       cardsReady: index.byName.size,
@@ -376,6 +378,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
   function showWaitingRoom(entering: string): void {
     closeTable();
     endWaiting();
+    playMusic('lobby');
     waiting = createWaitingRoom({
       index,
       entering,
@@ -418,6 +421,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     // A rules game is drawn once the engine's first view is in (it follows the start's state).
     if (view?.started && (view.settings.mode !== 'rules' || rulesView)) {
       endWaiting();
+      playMusic('game');
       atTable = true;
       let shown = view;
       let rules: RulesController | undefined;

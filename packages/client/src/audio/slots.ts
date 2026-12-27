@@ -1,9 +1,11 @@
 // The sound slots: one per kind of event, each in one volume group.
 export type GroupId = 'turn' | 'cards' | 'mana';
-export type VolumeId = 'master' | GroupId;
+/** `music` has a volume but no slots: it is the background tracks (audio/music.ts). */
+export type VolumeId = 'master' | 'music' | GroupId;
 
 export const VOLUMES: readonly { id: VolumeId; label: string }[] = [
   { id: 'master', label: 'Master' },
+  { id: 'music', label: 'Music' },
   { id: 'turn', label: 'Turn & Alerts' },
   { id: 'cards', label: 'Card Actions & Types' },
   { id: 'mana', label: 'Mana & Tapping' },

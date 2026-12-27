@@ -33,7 +33,7 @@ const moments: readonly (readonly [string, readonly SlotId[]])[] = [
   ['Tap a land, cast a sorcery', ['tapR', 'sorcery']],
 ];
 
-const sections = VOLUMES.filter((v) => v.id !== 'master').flatMap((v) => [
+const sections = VOLUMES.filter((v) => SLOTS.some((s) => s.group === v.id)).flatMap((v) => [
   h('h2', null, v.label),
   ...SLOTS.filter((s) => s.group === v.id).map((s) =>
     row(s.label, press('▶ New', () => manager.test(s.id)), ...(RECIPES[s.id] ? [press('Old', () => playOld(s.id, s.group))] : [h('span.muted', null, '(no old sound)')])),

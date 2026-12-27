@@ -1,0 +1,297 @@
+import { describe, expect, it } from 'vitest';
+import type { Loop, TrackId } from './music.js';
+import { createMusic } from './musicPlayer.js';
+import { setVolume } from './volumes.js';
+
+interface Source {
+  buffer: { length: number } | null;
+  loop: boolean;
+  started: boolean;
+  stopped: boolean;
+  offset: number;
+  when: number;
+  to: { gain: { value: number } } | null;
+}
+
+/** Told apart by their length. */
+const LENGTHS: Partial<Record<TrackId, number>> = { menu: 10, lobby: 20, calm: 441_000, tense: 441_001, battle: 441_002, heart: 30, heavenCalm: 441_003, heavenTense: 441_004, heavenBattle: 441_005, onslaught: 441_006, heavenOnslaught: 441_007, cataclysm: 441_008, heavenCataclysm: 441_009, ascend: 40 };
+
+/** Only what the player uses of Web Audio; it records the sources and the gains made. */
+function setup(options: { fail?: boolean; rolls?: number[] } = {}) {
+  const rolls = [...(options.rolls ?? [])];
+  const sources: Source[] = [];
+  const gains: { gain: { value: number } }[] = [];
+  const asked: TrackId[] = [];
+  const waiting: (() => void)[] = [];
+  const context = {
+    currentTime: 0 as number,
+    destination: {},
+    createBuffer: (_channels: number, length: number) => ({ length, getChannelData: () => new Float32Array(length) }),
+    createGain() {
+      // A ramp is taken to be over at once.
+      const gain = { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime: (to: number) => void (gain.value = to) };
+      const node = { gain, connect() {}, disconnect() {} };
+      gains.push(node);
+      return node;
+    },
+    createBufferSource() {
+      const source: Source & { connect(to: Source['to']): void; start(when: number, offset: number): void; stop(): void } = {
+        buffer: null,
+        loop: false,
+        started: false,
+        stopped: false,
+        offset: 0,
+        when: 0,
+        to: null,
+        connect: (to) => void (source.to = to),
+        start: (when, offset) => void Object.assign(source, { started: true, when, offset }),
+        stop: () => void (source.stopped = true),
+      };
+      sources.push(source);
+      return source;
+    },
+  };
+  const music = createMusic({
+    context: () => context as unknown as AudioContext,
+    pick: () => rolls.shift() ?? 0,
+    build: (track) => {
+      asked.push(track);
+      const length = LENGTHS[track] ?? 441_000;
+      return new Promise<Loop | null>((done) => waiting.push(() => done(options.fail ? null : [new Float32Array(length), new Float32Array(length)])));
+    },
+  });
+  /** The tracks asked for have been made, and any asked for because of that. */
+  const made = async (): Promise<void> => {
+    do {
+      for (const done of waiting.splice(0)) done();
+      await new Promise((r) => setTimeout(r, 0));
+    } while (waiting.length > 0);
+  };
+  /** Only what has been asked for so far, not what that leads to. */
+  const madeFirst = async (): Promise<void> => {
+    for (const done of waiting.splice(0)) done();
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  const playing = () => sources.filter((s) => s.started && !s.stopped).map((s) => s.buffer!.length);
+  /** The volume in force: the first gain the player makes. */
+  const volume = () => gains[0]!.gain.value;
+  /** The loudness of each layer running, by the length it was made with. */
+  const layers = () => Object.fromEntries(sources.filter((s) => !s.stopped).map((s) => [s.buffer!.length, s.to!.gain.value]));
+  return { music, context, sources, asked, made, madeFirst, playing, volume, layers };
+}
+
+describe('background music', () => {
+  it('loops the track asked for', async () => {
+    const { music, sources, made, playing } = setup();
+    music.play('menu');
+    await made();
+    expect(playing()).toEqual([10]);
+    expect(sources[0]!.loop).toBe(true);
+  });
+
+  it('carries on when the same track is asked for again', async () => {
+    const { music, sources, asked, made } = setup();
+    music.play('menu');
+    await made();
+    music.play('menu');
+    await made();
+    expect(sources).toHaveLength(1);
+    expect(asked).toEqual(['menu']);
+  });
+
+  it('changes over, stops, and makes each track only once', async () => {
+    const { music, asked, made, playing } = setup();
+    music.play('menu');
+    await made();
+    music.play('lobby');
+    await made();
+    expect(playing()).toEqual([20]);
+    music.play(null);
+    expect(playing()).toEqual([]);
+    music.play('menu');
+    await made();
+    expect(playing()).toEqual([10]);
+    expect(asked).toEqual(['menu', 'lobby']);
+  });
+
+  it('does not start a track the player has left before it was made', async () => {
+    const { music, made, playing } = setup();
+    music.play('menu');
+    music.play('lobby');
+    music.play(null);
+    await made();
+    expect(playing()).toEqual([]);
+  });
+
+  it('starts once when the player leaves and comes back while it is being made', async () => {
+    const { music, sources, made } = setup();
+    music.play('menu');
+    music.play(null);
+    music.play('menu');
+    await made();
+    expect(sources).toHaveLength(1);
+  });
+
+  it('follows the music and master volumes while it plays', async () => {
+    const { music, made, volume } = setup();
+    setVolume('master', { level: 100 });
+    setVolume('music', { level: 50 });
+    music.play('menu');
+    await made();
+    const half = volume();
+    expect(half).toBeGreaterThan(0);
+    setVolume('music', { level: 100 });
+    expect(volume()).toBeCloseTo(half * 2);
+    setVolume('music', { muted: true });
+    expect(volume()).toBe(0);
+    setVolume('music', { muted: false });
+    setVolume('master', { muted: true });
+    expect(volume()).toBe(0);
+  });
+
+  it('asks again for a track that could not be made', async () => {
+    const { music, asked, made, playing } = setup({ fail: true });
+    music.play('menu');
+    await made();
+    expect(playing()).toEqual([]);
+    music.play(null);
+    music.play('menu');
+    expect(asked).toEqual(['menu', 'menu']);
+  });
+
+  it('does nothing without Web Audio', () => {
+    const music = createMusic({ context: () => null, build: () => Promise.reject(new Error('not to be asked')) });
+    expect(() => music.play('menu')).not.toThrow();
+  });
+});
+
+describe('the music of a game', () => {
+  const calm = { level: 0, heart: false, heaven: false } as const;
+  const [CALM, TENSE, BATTLE, HEART, SKY, ONSLAUGHT, CATACLYSM, ASCEND] = [441_000, 441_001, 441_002, 30, 441_003, 441_006, 441_008, 40];
+  const quiet = { [CALM]: 1, [TENSE]: 0, [BATTLE]: 0, [ONSLAUGHT]: 0, [CATACLYSM]: 0, [HEART]: 0 };
+
+  it('runs its layers together and only the calm one is heard at first', async () => {
+    const { music, asked, made, layers } = setup();
+    music.play('game');
+    await made();
+    expect(asked.slice(0, 6)).toEqual(['calm', 'tense', 'battle', 'heart', 'onslaught', 'cataclysm']);
+    // Heaven is got ready from the start, so that a single great blow does not have to wait for it.
+    expect(asked).toEqual(expect.arrayContaining(['ascend', 'heavenCalm', 'heavenCataclysm']));
+    expect(layers()).toMatchObject(quiet);
+  });
+
+  it('brings layers in as the mood rises and takes them out again', async () => {
+    const { music, sources, made, layers } = setup();
+    music.play('game');
+    await made();
+    const voices = sources.length;
+    music.mix({ ...calm, level: 2 });
+    expect(layers()).toMatchObject({ ...quiet, [TENSE]: 0.7, [BATTLE]: 0.8 });
+    // The top tiers only ever add to the battle.
+    music.mix({ ...calm, level: 4 });
+    expect(layers()).toMatchObject({ [CALM]: 1, [TENSE]: 0.7, [BATTLE]: 0.8, [ONSLAUGHT]: 0.75, [CATACLYSM]: 0.8 });
+    music.mix(calm);
+    expect(layers()).toMatchObject(quiet);
+    expect(sources).toHaveLength(voices);
+  });
+
+  it('goes up to heaven with a swell, then starts the heavenly song from its first bar', async () => {
+    const { music, context, sources, made, layers } = setup();
+    music.play('game');
+    await made();
+    context.currentTime = 12;
+    music.mix({ level: 1, heart: false, heaven: true });
+    const swell = sources.find((s) => s.buffer!.length === ASCEND)!;
+    expect(swell).toMatchObject({ started: true, loop: false, when: 12 });
+    const sky = sources.filter((s) => !s.stopped && s.buffer!.length >= SKY && s.buffer!.length <= SKY + 2);
+    expect(sky.map((s) => s.offset)).toEqual([0, 0, 0]);
+    // The song waits for the swell to open.
+    expect(sky.every((s) => s.when > 13)).toBe(true);
+    expect(layers()).toMatchObject({ [CALM]: 0, [TENSE]: 0, [SKY]: 1, [SKY + 1]: 0.7 });
+  });
+
+  it('cuts the swell short when the way up is turned back', async () => {
+    const { music, context, sources, made } = setup();
+    music.play('game');
+    await made();
+    music.mix({ level: 0, heart: false, heaven: true });
+    context.currentTime = 0.5;
+    music.mix(calm);
+    expect(sources.find((s) => s.buffer!.length === ASCEND)!.stopped).toBe(true);
+  });
+
+  it('comes back to earth from the first bar too, with no swell', async () => {
+    const { music, context, sources, made, layers } = setup();
+    music.play('game');
+    await made();
+    music.mix({ level: 0, heart: false, heaven: true });
+    context.currentTime = 30;
+    music.mix(calm);
+    expect(sources.filter((s) => s.buffer!.length === ASCEND)).toHaveLength(1);
+    const earth = sources.filter((s) => !s.stopped && s.buffer!.length === CALM);
+    expect(earth).toHaveLength(1);
+    expect(earth[0]!.offset).toBe(0);
+    expect(layers()).toMatchObject({ [CALM]: 1, [SKY]: 0 });
+  });
+
+  it('keeps the earthly music going until heaven is ready', async () => {
+    const { music, made, madeFirst, layers } = setup();
+    music.play('game');
+    await madeFirst();
+    music.mix({ level: 2, heart: false, heaven: true });
+    expect(layers()).toMatchObject({ [CALM]: 1, [TENSE]: 0.7, [BATTLE]: 0.8 });
+    await made();
+    expect(layers()).toMatchObject({ [CALM]: 0, [TENSE]: 0, [BATTLE]: 0, [SKY]: 1, [SKY + 1]: 0.7, [SKY + 2]: 0.8 });
+  });
+
+  it('starts in the mood asked for while it was still being made', async () => {
+    const { music, made, layers } = setup();
+    music.play('game');
+    music.mix({ ...calm, level: 1 });
+    await made();
+    expect(layers()[TENSE]).toBe(0.7);
+  });
+
+  it('stops all of them when the game is left', async () => {
+    const { music, made, playing } = setup();
+    music.play('game');
+    await made();
+    music.play(null);
+    expect(playing()).toEqual([]);
+  });
+});
+
+describe('the song of a game', () => {
+  const songOf = (asked: TrackId[]) => asked.filter((id) => id.startsWith('calm')).at(-1);
+
+  it('is picked at random and is all of one song', async () => {
+    const { music, asked, made } = setup({ rolls: [0.5] });
+    music.play('game');
+    await made();
+    expect(asked.filter((id) => id !== 'heart').every((id) => id.endsWith('@storm'))).toBe(true);
+    music.mix({ level: 0, heart: true, heaven: false });
+    await made();
+    expect(asked).toContain('heavenCataclysm@storm');
+  });
+
+  it('is never the same two games running', async () => {
+    const { music, asked, made } = setup({ rolls: [0.99, 0.99, 0, 0.99] });
+    const played: unknown[] = [];
+    for (let game = 0; game < 4; game++) {
+      music.play('game');
+      await made();
+      played.push(songOf(asked));
+      music.play('menu');
+      await made();
+    }
+    expect(played).toEqual(['calm@dunes', 'calm@storm', 'calm', 'calm@dunes']);
+  });
+
+  it('can be chosen by name, for trying them out', async () => {
+    const { music, asked, made } = setup();
+    music.play('game', 'dunes');
+    await made();
+    expect(songOf(asked)).toBe('calm@dunes');
+    expect(music.song()).toBe('dunes');
+  });
+});

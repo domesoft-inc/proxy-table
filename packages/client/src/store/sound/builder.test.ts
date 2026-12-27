@@ -46,6 +46,11 @@ describe('a worker that does not work', () => {
     expect(workers).toHaveLength(1);
   });
 
+  it('makes nothing on the page for one who would rather go without', async () => {
+    vi.stubGlobal('Worker', undefined);
+    expect(await createBuilder({ onPage: false })(DRAW)).toBeNull();
+  });
+
   it('may refuse to start at all', async () => {
     vi.stubGlobal('Worker', class {
       constructor() {

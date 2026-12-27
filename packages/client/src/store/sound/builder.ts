@@ -17,7 +17,8 @@ export interface BuildReply {
 
 export type BuildSound = (request: SoundRequest) => Promise<Take | null>;
 
-export function createBuilder(): BuildSound {
+/** `onPage: false`: where there is no worker, make nothing instead of holding up the page. */
+export function createBuilder(options: { onPage?: boolean } = {}): BuildSound {
   /** Null once workers have turned out not to work here. */
   let worker: Worker | null | undefined = typeof Worker === 'undefined' ? null : undefined;
   let nextId = 1;
@@ -25,6 +26,7 @@ export function createBuilder(): BuildSound {
   let last: Promise<unknown> = Promise.resolve();
 
   const onPage: BuildSound = (request) => {
+    if (options.onPage === false) return Promise.resolve(null);
     const made = last.then(
       () =>
         new Promise<Take | null>((done) => {

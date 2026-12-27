@@ -1,16 +1,53 @@
+/* The window has the finish of the zone windows, in the colour of the tab shown. A UI theme redraws the
+   frame (themeSkin.ts), so the frame is styled by one class only. */
 .settings-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: rgb(0 0 0 / 55%); }
-.settings-panel { display: flex; flex-direction: column; width: min(680px, 94vw); height: min(640px, 88vh); background: var(--pt-surface); border: 1px solid var(--pt-border); border-radius: 10px; box-shadow: var(--pt-shadow); }
-.settings-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 6px; }
-.settings-head h2 { margin: 0; font-size: var(--pt-fs-lg); }
-.settings-tabs { flex: none; display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--pt-border); }
-.settings-tab { padding: 7px 14px 8px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; color: var(--pt-text-dim); font-weight: 600; cursor: pointer; }
+.settings-panel {
+  --tone: var(--pt-gold);
+  display: flex; flex-direction: column; width: min(880px, 94vw); height: min(660px, 88vh); overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--tone) 75%, transparent); border-radius: 18px;
+  background-color: color-mix(in srgb, var(--pt-surface) var(--popup-alpha, 94%), transparent);
+  background-image:
+    radial-gradient(90% 55% at 50% 0%, color-mix(in srgb, var(--tone) 20%, transparent), transparent 75%),
+    linear-gradient(180deg, #ffffff0a, transparent);
+  box-shadow: inset 0 1px 0 #ffffff1f, 0 0 0 4px rgb(8 10 16 / 45%), 0 0 0 5px color-mix(in srgb, var(--tone) 40%, transparent), 0 30px 80px #000d, 0 0 50px color-mix(in srgb, var(--tone) 25%, transparent);
+}
+.settings-panel[data-tab='board'] { --tone: var(--pt-accent-2); }
+.settings-panel[data-tab='display'] { --tone: var(--pt-accent); }
+.settings-panel[data-tab='profile'] { --tone: #7fd6b4; }
+.settings-head { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.settings-head::before { content: '⚙\fe0e'; }
+.settings-head::before, .settings-tab::before { flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid currentColor; }
+.settings-head::before { width: 38px; height: 38px; font-size: 20px; color: var(--tone); background: radial-gradient(circle, color-mix(in srgb, var(--tone) 30%, transparent), transparent 75%); box-shadow: 0 0 14px color-mix(in srgb, var(--tone) 40%, transparent); }
+.settings-head::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tone) 70%, transparent) 30%, color-mix(in srgb, var(--tone) 70%, transparent) 70%, transparent); }
+.settings-head h2 { flex: 1; margin: 0; font-size: var(--pt-fs-xl); letter-spacing: 0.02em; text-shadow: 0 0 18px color-mix(in srgb, var(--tone) 55%, transparent); }
+.settings-close { width: 30px; height: 30px; padding: 0; }
+:where(.settings-close) { border-radius: 50%; }
+:where(.settings-close):hover:not(:disabled) { background: var(--pt-danger-strong); border-color: var(--pt-danger); color: #fff; }
+.settings-main { flex: 1; min-height: 0; display: flex; }
+.settings-tabs { flex: none; display: flex; flex-direction: column; gap: 6px; width: 210px; padding: 14px 4px 14px 14px; overflow: auto; }
+.settings-tab { display: flex; align-items: center; gap: 10px; padding: 7px 12px 7px 7px; background: none; border: 1px solid transparent; border-radius: 999px; color: var(--pt-text-dim); font-weight: 600; text-align: left; cursor: pointer; }
+.settings-tab::before { width: 28px; height: 28px; font-size: 15px; color: var(--mark); }
+#settings-tab-gameplay { --mark: var(--pt-gold); }
+#settings-tab-gameplay::before { content: '♞\fe0e'; }
+#settings-tab-board { --mark: var(--pt-accent-2); }
+#settings-tab-board::before { content: '▦'; }
+#settings-tab-display { --mark: var(--pt-accent); }
+#settings-tab-display::before { content: '♫'; }
+#settings-tab-profile { --mark: #7fd6b4; }
+#settings-tab-profile::before { content: '★\fe0e'; }
 .settings-tab:hover { color: var(--pt-text); background: var(--pt-surface-2); }
-.settings-tab.current { color: var(--pt-text); border-bottom-color: var(--pt-accent); }
-.settings-tab:focus-visible { outline-offset: -2px; }
-.settings-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 16px; }
-.settings-section { padding-block: 12px; border-bottom: 1px solid var(--pt-border); }
-.settings-section:last-child { border-bottom: 0; }
-.settings-section > h3 { margin-bottom: 8px; font-size: var(--pt-fs-md); text-transform: uppercase; letter-spacing: 0.06em; color: var(--pt-text-dim); }
+.settings-tab.current { color: var(--pt-text); border-color: color-mix(in srgb, var(--tone) 70%, transparent); background: color-mix(in srgb, var(--tone) 16%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--tone) 30%, transparent); }
+/* The settings lie on a sunken tray, as the cards of a zone window do. */
+.settings-tray { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; margin: 12px 14px 14px 10px; border: 1px solid color-mix(in srgb, var(--tone) 22%, transparent); border-radius: calc(var(--pt-radius) * 1.5); background: rgb(5 7 12 / 45%); box-shadow: inset 0 3px 14px #0008; }
+.settings-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; padding: 12px; }
+.settings-body[hidden] { display: none; }
+.settings-section { flex: none; padding: 12px 16px; border: 1px solid var(--pt-border); border-radius: calc(var(--pt-radius) * 1.5); background: var(--pt-surface); }
+.settings-section > h3 { margin: 0 0 8px; font-size: var(--pt-fs-md); text-transform: uppercase; letter-spacing: 0.06em; color: var(--tone); }
+@media (max-width: 620px) {
+  .settings-main { flex-direction: column; }
+  .settings-tabs { flex-direction: row; width: auto; padding: 10px 14px 0; }
+  .settings-tab { white-space: nowrap; }
+}
 .settings-content { display: flex; flex-direction: column; gap: 8px; }
 .settings-empty { margin-top: 14px; }
 /* A choice of a few: a segmented control of radio buttons. */
