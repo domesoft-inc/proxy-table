@@ -1,7 +1,7 @@
 // The same rule in a rules room, where the looks travel beside the engine's view.
 import { describe, expect, it } from 'vitest';
 import { ITEM_ENTRIES, type RulesServerMsg } from '@proxytable/shared';
-import type { SeatView } from '@proxytable/rules';
+import type { GameState, SeatView } from '@proxytable/rules';
 import { rulesCards, rulesDeck, rulesGame } from './testkit.js';
 
 const BORDER = ITEM_ENTRIES.find((i) => i.category === 'border')!.id;
@@ -23,5 +23,27 @@ describe('card looks in a rules room', () => {
     expect(Object.keys(view(0).looks ?? {}).length).toBeGreaterThanOrEqual(7);
     expect(view(1).looks).toBeUndefined();
     expect(JSON.stringify(view(1))).not.toContain(BORDER);
+  });
+
+  it('tells only the controller what a face-down permanent wears, not its owner (CR 708.5)', () => {
+    const game = rulesGame();
+    game.join('Ann');
+    game.join('Bob');
+    for (const [seat, tag] of [[0, 'A'], [1, 'B']] as const) {
+      game.applyMessage(seat, { t: 'rulesCards', cards: rulesCards(tag), reset: true });
+      const deck = rulesDeck(tag);
+      const looks = seat === 0 ? Object.fromEntries([...deck.cards, ...deck.commanders].map((c) => [c.name, { border: BORDER }])) : {};
+      game.applyMessage(seat, { ...deck, looks });
+    }
+    game.applyMessage(0, { t: 'start' });
+    // A card of Ann's as another player's face-down permanent, put there in the engine's own state.
+    const running = (game as unknown as { g: { rules: { game: { state: GameState } } } }).g.rules.game;
+    const state = structuredClone(running.state);
+    const id = state.zones.hand[0]!.pop()!;
+    state.zones.battlefield.push(id);
+    Object.assign(state.objects[id]!, { zone: 'battlefield', controller: 1, status: { ...state.objects[id]!.status, faceDown: true } });
+    running.state = state;
+    const looks = (seat: number) => game.standing(seat).find((m): m is ViewMsg => m.t === 'rulesView')!.looks ?? {};
+    expect([Object.keys(looks(0)).includes(id), Object.keys(looks(1))]).toEqual([false, [id]]);
   });
 });

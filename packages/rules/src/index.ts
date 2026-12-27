@@ -38,7 +38,7 @@ export type { Chosen } from './chosen.js';
 export { apply, defaultAnswer, legalActions, newGame, setupEvents, waitingOn } from './engine.js';
 
 /** viewFor(state, lib, seat): everything a seat may see. Implemented in view.ts by Stage 1 item A. */
-export { viewFor } from './view.js';
+export { canSee, viewFor } from './view.js';
 
 /**
  * eventsFor(state, lib, seat, events): the events a seat may be sent, with the ids of objects
