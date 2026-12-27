@@ -15,12 +15,18 @@ const stack: { close(): void }[] = [];
 const onKey = (e: KeyboardEvent): void => {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   // A menu, the Settings window or a question lies over everything here and closes itself.
-  if (isMenuOpen() || isSettingsOpen() || isConfirmOpen()) return;
+  if (coverOpen()) return;
   const top = stack.at(-1);
   if (!top) return;
   e.preventDefault();
   top.close();
 };
+
+/**
+ * Whether a menu, the Settings window or a question is open. Each lies over everything here and
+ * closes itself on Escape, so nothing that Escape closes through this order may open over one.
+ */
+export const coverOpen = (): boolean => isMenuOpen() || isSettingsOpen() || isConfirmOpen();
 
 /** Something Escape can close. `close` must end in `set(false)`, at once or when the server has answered. */
 export function escapeLayer(close: () => void): EscapeLayer {

@@ -4,8 +4,10 @@ import { DEMO_SEAT } from '../demo/demoGame.js';
 import { asFake, type FakeElement } from '../testing/fakeDom.js';
 import { mountRulesView, seatView } from '../testing/rulesKit.js';
 import { fireOnDocument, mountTable, useFakeDom } from '../testing/tableKit.js';
+import { askConfirm, closeConfirm, isConfirmOpen } from './confirm.js';
 import { closeMenu, isMenuOpen, openMenu } from './menus.js';
 import { isFixPanelOpen, openFixPanel } from './rules/fixPanel.js';
+import { closeSettings, isSettingsOpen, openSettings } from './settingsDialog.js';
 
 useFakeDom();
 
@@ -13,6 +15,8 @@ const tables: { close(): void }[] = [];
 const kept = <T extends { close(): void }>(t: T): T => (tables.push(t), t);
 afterEach(() => {
   closeMenu();
+  closeSettings();
+  closeConfirm();
   for (const t of tables.splice(0)) t.close();
 });
 
@@ -23,6 +27,7 @@ const escape = (): void => {
 };
 const body = (): FakeElement => asFake(document.body);
 const attaching = (): boolean => body().elements().some((el) => el.className === 'attach-note');
+const wheelOpen = (): boolean => body().elements().some((el) => el.className === 'wh-overlay');
 
 /** The free table, with "Attach to…" chosen on one of the viewer's permanents. */
 function attachTable() {
@@ -100,12 +105,31 @@ describe('Escape with two things open', () => {
     const t = kept(mountTable());
     t.root.byTitle("Look at Birch's graveyard").click();
     t.root.button('😀').click();
-    const wheelOpen = (): boolean => body().elements().some((el) => el.className === 'wh-overlay');
     expect(wheelOpen()).toBe(true);
     escape();
     expect([wheelOpen(), t.panel('pile-viewer').hidden]).toEqual([false, false]);
     escape();
     expect(t.panel('pile-viewer').hidden).toBe(true);
+  });
+
+  it('does not open the emote wheel over Settings or a question: one press closes that, and nothing is left open', () => {
+    kept(mountTable());
+    const hold = (): void => fireOnDocument('keydown', { key: 'v', target: document.body });
+    openSettings();
+    hold();
+    expect(wheelOpen()).toBe(false);
+    escape();
+    expect([isSettingsOpen(), wheelOpen()]).toEqual([false, false]);
+    askConfirm('Sure?', 'Yes', () => {});
+    hold();
+    expect(wheelOpen()).toBe(false);
+    escape();
+    expect([isConfirmOpen(), wheelOpen()]).toEqual([false, false]);
+    // With nothing over the table the key opens it, and Escape closes it.
+    hold();
+    expect(wheelOpen()).toBe(true);
+    escape();
+    expect(wheelOpen()).toBe(false);
   });
 
   it('keeps a library look open until the server has ended it', () => {
