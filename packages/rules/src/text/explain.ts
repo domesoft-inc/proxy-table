@@ -720,13 +720,19 @@ function modalHead(s: Extract<StepIR, { op: 'modal' }>): string {
   return 'choose ' + how + (s.random ? ' at random' : '') + (s.unchosenThisTurn ? " that hasn't been chosen this turn" : '') + ' —';
 }
 
+/** The rules whose reader (grammar/playerRules.ts) takes "during your turn" after them. */
+const DURING_YOUR_TURN: ReadonlySet<string> = new Set(['playerCant', 'objectCant', 'lifeCantChange']);
+
 /**
- * When a static ability holds, after what it does. A rule about what players can do says "during
- * your turn" as cards do (CR 101.2); a permanent's own characteristics hold "as long as it's your turn".
+ * When a static ability holds, after what it does. A rule about what players can do, what a life
+ * total can do or what can be done to an object says "during your turn" as cards do (CR 101.2).
+ * Everything else holds "as long as it's your turn": a permanent's own characteristics, and the
+ * rules read elsewhere (combat, CR 508.1c and 509.1b; a skipped step, CR 614.10), whose readers
+ * take only those words, so that what is said here always reads back to the same thing.
  */
 function whileText(a: Extract<AbilityIR, { kind: 'static' }>): string {
   if (!a.cond) return '';
-  if (a.cond.c === 'yourTurn' && a.mods.length > 0 && a.mods.every((m) => 'rule' in m)) return ' during your turn';
+  if (a.cond.c === 'yourTurn' && a.mods.length > 0 && a.mods.every((m) => 'rule' in m && DURING_YOUR_TURN.has(m.rule.k))) return ' during your turn';
   return ' as long as ' + conditionText(a.cond);
 }
 
