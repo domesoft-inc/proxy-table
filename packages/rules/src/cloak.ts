@@ -10,7 +10,7 @@ import type { Out, Run, StepOf } from './effects/context.js';
 import { moveAll, players, topOf } from './effects/context.js';
 import { emit } from './events.js';
 import type { AbilityIR } from './ir.js';
-import { dataSpan, keywordAbility } from './ir.js';
+import { dataSpan } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { Derived, GameObject, GameState } from './state.js';
@@ -29,14 +29,12 @@ export function cloak(run: Run, step: StepOf<'cloak'>): Out {
   return 'next';
 }
 
-/** Adds what a cloaked permanent has: ward {2}, and the way to turn a creature card face up. Called by characteristics before keywords are expanded. */
+/** Adds the way to turn a cloaked creature card face up: a special action, which no effect on its abilities takes away. Its ward {2} comes with the face-down characteristics (layers.ts). */
 export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived): void {
   if (d.zone !== 'battlefield' || !d.faceDown) return;
   const obj = state.objects[d.id];
   if (!obj || !(obj.designations ?? []).includes(CLOAKED)) return;
   const add = (ir: AbilityIR): void => { d.abilities = [...d.abilities, { ir, origin: { k: 'rule', rule: 'cloak' } }]; };
-  add(keywordAbility('ward', { cost: { mana: [{ kind: 'generic', n: 2 }], parts: [] } }));
-  if (!d.keywords.includes('ward')) d.keywords = [...d.keywords, 'ward'];
   const card = printedValues(state, lib, obj);
   // A card without a mana cost has none to pay (CR 118.6).
   if (!card || !card.types.includes('creature') || card.manaCost.length === 0) return;

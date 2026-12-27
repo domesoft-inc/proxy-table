@@ -260,3 +260,15 @@ describe('a meld under a second condition', () => {
     expect(raw('When ~ enters, if you control a Dragon, exile them, then meld them into ~.')).toStrictEqual(['none']);
   });
 });
+
+describe('a cloaked creature that loses its abilities (CR 613.1f)', () => {
+  it('loses ward and can still be turned up', () => {
+    const hide = card('Test Hide', 'Sorcery', '{B}', 'Cloak the top card of your library.');
+    const blank = card('Test Blank', 'Enchantment', '{U}', 'All creatures lose all abilities.');
+    const t = playTable({ battlefield: [[blank]], hands: [[hide]], libraries: [Array.from({ length: 5 }, (_, i) => again(drake, 'Drake ' + i))] });
+    t.cast(0, 'Test Hide');
+    const id = t.sc.state.zones.battlefield.find((x) => t.sc.state.objects[x]?.status.faceDown) as string;
+    const d = chars(t.sc.state, t.sc.lib, id);
+    expect([d.keywords, d.abilities.map((a) => a.ir.kind)]).toStrictEqual([[], ['activated']]);
+  });
+});

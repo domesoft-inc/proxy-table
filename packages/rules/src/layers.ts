@@ -15,7 +15,7 @@
 import type { Color } from '@proxytable/shared';
 import type { LayersModule } from './contracts.js';
 import type { AbilityIR, Comparison, KeywordId, ObjectFilter, Quantity } from './ir.js';
-import { BASIC_LAND_MANA, OTHER_SUBTYPES, tapForMana } from './ir.js';
+import { BASIC_LAND_MANA, keywordAbility, OTHER_SUBTYPES, tapForMana } from './ir.js';
 import { clone } from './clone.js';
 import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
@@ -621,7 +621,7 @@ function runLayers(
     };
     if (plan?.ordered[index] || (extra.length > 0 && list.some((p) => p.reads !== 0))) orderLayer(pass, list, index, apply);
     else for (const p of list) apply(p, false);
-    afterLayer(layer, bf, pass.retype);
+    afterLayer(state, layer, bf, pass.retype);
     if (layer === '6' && plan) granted = applyGranted(state, lib, bf, plan);
   }
 
@@ -668,9 +668,17 @@ function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: P
 }
 
 /** What has to happen between layers: face-down (1b), intrinsic abilities after types (CR 305.6), base P/T after 7b (CR 208.4b). */
-function afterLayer(layer: Layer, bf: Derived[], retype: Set<ObjId>): void {
+function afterLayer(state: GameState, layer: Layer, bf: Derived[], retype: Set<ObjId>): void {
   if (layer === '1') {
-    for (const d of bf) if (d.faceDown) applyFaceDown(d);
+    for (const d of bf) {
+      if (!d.faceDown) continue;
+      applyFaceDown(d);
+      // CR 701.58a: a cloaked permanent has ward {2} from the start, for later effects to remove.
+      if (state.objects[d.id]?.designations?.includes('cloaked')) {
+        d.abilities = [{ ir: keywordAbility('ward', { cost: { mana: [{ kind: 'generic', n: 2 }], parts: [] } }), origin: { k: 'rule', rule: 'cloak' } }];
+        d.keywords = ['ward'];
+      }
+    }
   } else if (layer === '4') {
     for (const d of bf) {
       if (!retype.has(d.id)) continue;
