@@ -231,6 +231,22 @@ describe('watching from a side', () => {
   });
 
 
+  it('places the mirrored windows again when the watcher resizes, with nothing new from the server', async () => {
+    const resized: (() => void)[] = [];
+    Object.assign(window, { addEventListener: (type: string, heard: () => void) => void (type === 'resize' && resized.push(heard)), removeEventListener: () => {} });
+    vi.stubGlobal('innerWidth', 1280);
+    vi.stubGlobal('innerHeight', 800);
+    const ws = await watch(false);
+    choose('Ann');
+    ws.receive({ t: 'mirror', seat: 0, panels: [{ x: 0, y: 0, w: 0.5, h: 0.5, vw: 1280, vh: 800, node: { g: 'div', c: 'menu' } }] });
+    const window_ = (): FakeElement => all('mirror-layer')[0]!.childNodes[0] as FakeElement;
+    expect(window_().style['transform']).toBe('scale(1)');
+    vi.stubGlobal('innerWidth', 640);
+    vi.stubGlobal('innerHeight', 400);
+    for (const heard of resized) heard();
+    expect(window_().style['transform']).toBe('scale(0.5)');
+  });
+
   it('turns a card preview upward when the cursor is low on the screen', async () => {
     vi.stubGlobal('innerHeight', 200);
     vi.spyOn(FakeElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 150, width: 10, height: 10 } as never);
