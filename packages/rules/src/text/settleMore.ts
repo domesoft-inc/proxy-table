@@ -56,6 +56,11 @@ function itIsSelf<T>(v: T): T {
   })) as T;
 }
 
+/** itIsSelf for the first instruction after a death: only up to where a choice speaks of something else, which "it" is from then on. */
+function firstIsSelf(s: StepIR): StepIR {
+  return s.op === 'may' && /"t":"(?:target|each|choose)"/.test(JSON.stringify(s.body)) ? { ...s, body: itIsSelf(s.body) } : itIsSelf(s);
+}
+
 /** Whether a comparison under v is of two different stats with "its": the described object's own other stat (CR 208). */
 function ownStat(v: unknown): boolean {
   if (Array.isArray(v)) return v.some(ownStat);
@@ -219,7 +224,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       const gone = events.some((w) => w.ev === 'dies' || w.ev === 'leaves');
       const said = b.effect as EffectIR;
       // "... destroy all creatures blocking or blocked by it", first thing after "When ~ dies": by ~.
-      const effect = mine && gone && said.steps[0] ? { ...said, steps: [itIsSelf(said.steps[0]), ...said.steps.slice(1)] } : said;
+      const effect = mine && gone && said.steps[0] ? { ...said, steps: [firstIsSelf(said.steps[0]), ...said.steps.slice(1)] } : said;
       return { ...b, when, ...(ifCond ? { ifCond } : {}), effect: { ...effect, steps: settleSteps(effect.steps, { ...(events.length === 1 ? { when } : {}), sacrificed: false, gone }) } } as unknown as T;
     }
     case 'activated': {

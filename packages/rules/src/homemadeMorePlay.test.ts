@@ -156,4 +156,13 @@ describe('"If you do" (CR 608.2c)', () => {
   it('a trigger may give an ability with an {X} of its own', () => {
     card('Test Teacher', 'Creature — Human', '{U}', 'When Test Teacher enters, target creature gains "{X}, {T}: Destroy target artifact with mana value X or less." until end of turn.', '1/1');
   });
+
+  it('"its power" after "you may tap target creature" is the tapped creature\'s', () => {
+    const omen = card('Test Omen', 'Creature — Spirit', '{B}', 'When Test Omen dies, you may tap target creature. If you do, destroy all creatures with power greater than its power.', '6/1');
+    const murder = card('Test Murder', 'Instant', '{B}', 'Destroy target creature.');
+    const ox = card('Test Ox', 'Creature — Ox', '{3}{G}', '', '5/5');
+    const t = playTable({ battlefield: [[omen], [bear, ox]], hands: [[murder]] });
+    t.cast(0, 'Test Murder', both((p, x) => (p.body.k === 'targets' ? (x.sc.state.zones.battlefield.length === 3 ? aimAt(['Test Omen'])(p, x) : aimAt(['Test Bear'])(p, x)) : undefined), say(true)));
+    expect([on(t, 'Test Bear'), on(t, 'Test Ox')]).toStrictEqual([true, false]);
+  });
 });
