@@ -214,7 +214,11 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   if (step.notSelfName && barred === undefined) return MANUAL('Search for the cards with another name than this one (the engine no longer knows that name).');
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
     .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self)).map((d) => d.id));
-  /** "that each have different names" (CR 201.2a): of cards with one name only the first chosen is found. */
+  /**
+   * "that each have different names" (CR 201.2a): one card of each name. It counts how many can be
+   * found; an answer with two cards of one name never gets here, answers.ts refuses it and the
+   * question stays.
+   */
   const oneOfEach = (ids: ObjId[]): ObjId[] => {
     if (!step.differentNames) return ids;
     const seen = new Set<string>();
