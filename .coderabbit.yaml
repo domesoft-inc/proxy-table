@@ -16,7 +16,10 @@ reviews:
       - 'WIP'
       - '[skip review]'
   # Not written by hand: lockfiles, recorded test output, and the phase-test page built into one file.
+  # Documentation is read by people, not reviewed: everything under docs/ and the Markdown files at the top.
   path_filters:
+    - '!docs/**'
+    - '!*.md'
     - '!package-lock.json'
     - '!**/Cargo.lock'
     - '!**/__snapshots__/**'

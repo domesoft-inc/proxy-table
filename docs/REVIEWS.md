@@ -17,6 +17,10 @@ resolved. A review that has not started, is still running, or was skipped by the
 a review: wait for it, or ask for it. The `CodeRabbit` check on the pull request says which: "pass"
 after a review, "pending" while one runs, "skipping" when the newest commit has not been looked at.
 
+Documentation is the exception: CodeRabbit does not read `docs/` or the Markdown files at the top
+of the repository, so a pull request that changes nothing else needs no review and may be merged
+once its checks pass. Put `[skip review]` in its title so no review is spent on it.
+
 When a finding is left, say so in a reply on the thread, with the reason, and resolve the thread. If the finding
 is real but put off, open an issue for it and link the issue in the reply. Never leave a thread
 unanswered, and never resolve one without a reply.
@@ -38,7 +42,7 @@ check the claim rather than assume either way.
   The `review nudge` workflow asks again every hour for the oldest pull request still waiting, so a
   backlog clears by itself. Do not spend the slot on a four-line pull request while a large one waits.
 - **At most 100 files.** CodeRabbit refuses a larger pull request. Lockfiles and recorded snapshots do
-  not count (see `path_filters` in `.coderabbit.yaml`). Split a larger change into pull requests
+  not count, and neither does documentation (see `path_filters` in `.coderabbit.yaml`). Split a larger change into pull requests
   that each stay under the limit.
 - **Stacked pull requests.** A pull request whose base is another branch is not reviewed by itself; ask
   by hand. Merge the base first, then retarget the second one to `main` before merging it: a stacked
