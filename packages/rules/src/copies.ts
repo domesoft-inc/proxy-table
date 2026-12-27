@@ -19,6 +19,7 @@ import { clone } from './clone.js';
 import { announcedReqs } from './division.js';
 import { emit } from './events.js';
 import type { AbilityIR, TargetReq } from './ir.js';
+import { OTHER_SUBTYPES } from './ir.js';
 import { markKicked, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { findDef, printedValues } from './library.js';
@@ -161,7 +162,8 @@ export function withExceptions(values: CopiableValues, mods: readonly Modificati
       case 'setTypes':
         if (m.supertypes !== null) v.supertypes = [...m.supertypes];
         if (m.types !== null) v.types = [...m.types];
-        if (m.subtypes !== null) v.subtypes = [...m.subtypes];
+        // CR 205.1a: a creature type takes the place of the creature types only.
+        if (m.subtypes !== null) v.subtypes = m.creatureTypes ? [...v.subtypes.filter((s) => OTHER_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : [...m.subtypes];
         break;
       case 'setPT':
         if ((m.power !== null && typeof m.power !== 'number') || (m.toughness !== null && typeof m.toughness !== 'number')) return null;

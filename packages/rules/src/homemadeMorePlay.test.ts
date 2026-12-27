@@ -131,4 +131,13 @@ describe('copies with exceptions (CR 707.9)', () => {
     const c = chars(t.sc.state, t.sc.lib, id);
     expect([c.name, c.power, c.toughness]).toStrictEqual(['Test Ox', 1, 1]);
   });
+
+  it('"it\'s a 3/3 Dragon" replaces a creature type, not a land type', () => {
+    const grove = card('Test Grove', 'Land Creature — Forest Dryad', '', '', '1/1');
+    const forge = card('Test Forge', 'Sorcery', '{R}', "Create a token that's a copy of target creature, except it's a 3/3 Dragon.");
+    const t = playTable({ battlefield: [[grove]], hands: [[forge]] });
+    t.cast(0, 'Test Forge', aimAt(['Test Grove']));
+    const token = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).find((c) => c.power === 3);
+    expect([...(token?.subtypes ?? [])].sort()).toStrictEqual(['Dragon', 'Forest']);
+  });
 });
