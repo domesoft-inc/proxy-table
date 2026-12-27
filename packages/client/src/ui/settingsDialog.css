@@ -8,7 +8,7 @@
   background-color: color-mix(in srgb, var(--pt-surface) var(--popup-alpha, 94%), transparent);
   background-image:
     radial-gradient(90% 55% at 50% 0%, color-mix(in srgb, var(--tone) 20%, transparent), transparent 75%),
-    linear-gradient(180deg, color-mix(in srgb, var(--pt-surface-2) var(--popup-alpha, 94%), transparent), color-mix(in srgb, var(--pt-surface) var(--popup-alpha, 94%), transparent));
+    linear-gradient(180deg, #ffffff0a, transparent);
   box-shadow: inset 0 1px 0 #ffffff1f, 0 0 0 4px rgb(8 10 16 / 45%), 0 0 0 5px color-mix(in srgb, var(--tone) 40%, transparent), 0 30px 80px #000d, 0 0 50px color-mix(in srgb, var(--tone) 25%, transparent);
 }
 .settings-panel[data-tab='board'] { --tone: var(--pt-accent-2); }
@@ -38,7 +38,7 @@
 .settings-tab:hover { color: var(--pt-text); background: var(--pt-surface-2); }
 .settings-tab.current { color: var(--pt-text); border-color: color-mix(in srgb, var(--tone) 70%, transparent); background: color-mix(in srgb, var(--tone) 16%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--tone) 30%, transparent); }
 /* The settings lie on a sunken tray, as the cards of a zone window do. */
-.settings-tray { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 12px 14px 14px 10px; border: 1px solid color-mix(in srgb, var(--tone) 22%, transparent); border-radius: calc(var(--pt-radius) * 1.5); background: rgb(5 7 12 / 45%); box-shadow: inset 0 3px 14px #0008; }
+.settings-tray { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; margin: 12px 14px 14px 10px; border: 1px solid color-mix(in srgb, var(--tone) 22%, transparent); border-radius: calc(var(--pt-radius) * 1.5); background: rgb(5 7 12 / 45%); box-shadow: inset 0 3px 14px #0008; }
 .settings-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; padding: 12px; }
 .settings-body[hidden] { display: none; }
 .settings-section { flex: none; padding: 12px 16px; border: 1px solid var(--pt-border); border-radius: calc(var(--pt-radius) * 1.5); background: var(--pt-surface); }
