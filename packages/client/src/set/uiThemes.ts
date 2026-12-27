@@ -1,48 +1,14 @@
 // The UI themes. Each is one of forty places (worlds/places.ts), drawn in the style its rarity earns,
 // from crayon on sugar paper to a painting that moves, with the colours the whole app takes from it.
 // All are dark, because parts of the app assume light text.
-import type { Rarity } from '../cosmetics/types.js';
-import { QUALITY } from './names.js';
-import { SLOTS_OF_ONE_TYPE, type SetTheme, type Slot } from './spec.js';
+import type { SetTheme } from './spec.js';
+import { THEME_LIST, type ThemeEntry } from './uiThemeList.js';
 import { H, W } from './worlds/kit.js';
 import { PLACES } from './worlds/places.js';
 import { draw, mix, motes, pieces, Scene, type Piece, type Style } from './worlds/scene.js';
 
-export interface Theme {
-  id: string;
-  name: string;
-  rarity: Rarity;
-  blurb: string;
-  flavour: SetTheme;
-  /** 0 common .. 5 super epic legendary: how finely it is drawn, and how the app is dressed. */
-  tier: number;
+export interface Theme extends ThemeEntry {
   tokens: Record<string, string>;
-  /** Which of the theme's ten places, and the hour. */
-  place: number;
-  when: number;
-}
-
-const NAMES: Record<SetTheme, readonly string[]> = {
-  hoops: ['Blacktop', 'Locker Room', 'Hardwood', 'Rucker Park', 'Courtside', 'Jumbotron', 'Draft Night', 'Buzzer Beater', 'Parquet', 'Finals'],
-  scrolls: ['Whiterun', 'Solitude', 'Windhelm', 'Riften', 'Markarth', 'Winterhold', 'Riverwood', 'Blackreach', 'Vivec', 'Sovngarde'],
-  usa: ['Texas', 'New York', 'Grand Canyon', 'Route 66', 'Alaska', 'Yellowstone', 'Philadelphia', 'New Orleans', 'Vegas', 'Capitol Hill'],
-  magic: ['Academy', 'Swamp', 'Island', 'Mountain', 'Forest', 'Plains', 'Phyrexia', 'Zendikar', 'Ravnica', 'The Void'],
-};
-
-/** The five places a theme shows off at the top tier; the other five are its legendaries. */
-const FLAGSHIPS: Record<SetTheme, readonly number[]> = { hoops: [9, 0, 5, 2, 7], scrolls: [0, 9, 5, 7, 2], usa: [9, 1, 2, 8, 4], magic: [9, 0, 3, 7, 2] };
-
-const ADJECTIVES: readonly (readonly string[])[] = [['Crayon', 'Scribbled', 'Finger-Painted'], ['Notebook', 'Sketched'], ['Studio'], ['Arcade'], ['Golden'], ['Living']];
-const HOURS = ['', ' by Night', ' at Dawn'];
-
-/** The place and hour a slot gets. */
-function where(slot: Slot): [number, number] {
-  const flagships = FLAGSHIPS[slot.theme.id];
-  if (slot.tier === 5) return [flagships[slot.n % 5]!, 0];
-  if (slot.tier === 4) return [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter((i) => !flagships.includes(i))[slot.n % 5]!, 0];
-  // Commons and uncommons go round the ten again at other hours.
-  if (slot.tier < 2) return [(slot.n + slot.tier * 5) % 10, Math.floor(slot.n / 10)];
-  return [slot.n % 10, 0];
 }
 
 const skies = new Map<string, Scene['sky']>();
@@ -88,12 +54,12 @@ function inkOn(color: string): string {
   return 0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255) > 135 ? '#15100a' : '#ffffff';
 }
 
-function tokensOf(slot: Slot, place: number, when: number): Record<string, string> {
-  const { accent, second } = PLACES[slot.theme.id][place]!;
-  const [top, middle] = skyOf(slot.theme.id, place, when);
+function tokensOf({ flavour, tier, place, when }: ThemeEntry): Record<string, string> {
+  const { accent, second } = PLACES[flavour][place]!;
+  const [top, middle] = skyOf(flavour, place, when);
   const base = (share: number): string => mix(mix(middle, accent, 0.08), '#090a12', share);
   const text = mix('#f7f8fc', accent, 0.05);
-  const radius = [6, 4, 10, 0, 9, 14][slot.tier]!;
+  const radius = [6, 4, 10, 0, 9, 14][tier]!;
   // The last two digits of a colour are how solid it is, so the scene shows through the panels.
   return {
     '--pt-bg': mix(top, '#06070c', 0.55),
@@ -109,8 +75,8 @@ function tokensOf(slot: Slot, place: number, when: number): Record<string, strin
     '--pt-accent-ink': inkOn(accent),
     '--pt-radius': `${radius}px`,
     '--pt-radius-sm': `${Math.round(radius * 0.6)}px`,
-    '--pt-font': fontOf(slot.theme.id, slot.tier),
-    '--pt-texture': textureOf(slot.tier, accent),
+    '--pt-font': fontOf(flavour, tier),
+    '--pt-texture': textureOf(tier, accent),
   };
 }
 
@@ -121,33 +87,18 @@ export const themeFailed = (id: string | undefined): boolean => id !== undefined
 
 /**
  * The colours are worked out as this file loads, for all the themes at once. One that throws must
- * not stop the file loading: everything that lists the items imports it, so the window would stay blank.
+ * not stop the file loading, or no theme at all could be worn or shown in the store.
  */
-function tokensOrNone(id: string, slot: Slot, place: number, when: number): Record<string, string> {
+function tokensOrNone(entry: ThemeEntry): Record<string, string> {
   try {
-    return tokensOf(slot, place, when);
+    return tokensOf(entry);
   } catch (error) {
-    failed.set(id, error);
+    failed.set(entry.id, error);
     return {};
   }
 }
 
-export const THEMES: readonly Theme[] = SLOTS_OF_ONE_TYPE.map((slot) => {
-  const [place, when] = where(slot);
-  const words = ADJECTIVES[slot.tier]!;
-  const id = `theme-${slot.theme.id}-${slot.tier}-${slot.n}`;
-  return {
-    id,
-    name: `${words[slot.n % words.length]!} ${NAMES[slot.theme.id][place]!}${HOURS[when]}`,
-    rarity: slot.rarity,
-    blurb: QUALITY[slot.tier]!,
-    flavour: slot.theme.id,
-    tier: slot.tier,
-    place,
-    when,
-    tokens: tokensOrNone(id, slot, place, when),
-  };
-});
+export const THEMES: readonly Theme[] = THEME_LIST.map((entry) => ({ ...entry, tokens: tokensOrNone(entry) }));
 if (failed.size > 0) console.error(`${failed.size} of the themes failed while loading and keep the ordinary look: ${[...failed.keys()].join(', ')}.`, failed.values().next().value);
 
 const dataUrl = (svg: string): string => `data:image/svg+xml,${encodeURIComponent(svg)}`;
