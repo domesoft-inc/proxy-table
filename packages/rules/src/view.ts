@@ -249,6 +249,8 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
   const stackView = (obj: GameObject): StackItemView | null => {
     const s = obj.stack;
     if (!s) return null;
+    // That a face-down permanent can be turned up is its controller's to know until it is (CR 708.5; cloak.ts).
+    if (s.ability?.kind === 'activated' && s.ability.special?.k === 'turnUp' && obj.controller !== viewer) return null;
     let source: StackItemView['source'] = null;
     let text = s.text;
     if (s.kind === 'spell') {

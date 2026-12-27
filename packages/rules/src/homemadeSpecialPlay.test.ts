@@ -410,3 +410,26 @@ describe('more of what X can be as the targets are chosen', () => {
     }
   });
 });
+
+describe('while the cost of turning a cloaked card up is being paid', () => {
+  const paying = (): { t: PlayTable; id: string } => {
+    const hide = card('Test Hide', 'Sorcery', '{B}', 'Cloak the top card of your library.');
+    const t = playTable({ battlefield: [[], []], hands: [[hide]], libraries: [Array.from({ length: 5 }, (_, i) => again(drake, 'Drake ' + i))] });
+    t.cast(0, 'Test Hide');
+    const id = t.sc.state.zones.battlefield[0] as string;
+    t.d.act(0, { t: 'activate', obj: id, ability: 1 });
+    expect(t.sc.state.pending).not.toBeNull();
+    return { t, id };
+  };
+  it('nobody else is told what is being done', () => {
+    const { t } = paying();
+    const told = (seat: number | null): boolean => JSON.stringify([viewFor(t.sc.state, t.sc.lib, seat), eventsFor(t.sc.state, t.sc.lib, seat, t.sc.state.events)]).includes('Turn it face up');
+    expect([told(0), told(1), told(null)]).toStrictEqual([true, false, false]);
+  });
+  it('a new controller keeps it face down', () => {
+    const { t, id } = paying();
+    t.d.act(0, { t: 'fix', op: { op: 'control', obj: id, to: 1, until: 'permanent' } });
+    while (t.sc.state.pending) t.settle();
+    expect([t.sc.state.objects[id]?.status.faceDown, t.sc.state.zones.stack.length]).toStrictEqual([true, 0]);
+  });
+});

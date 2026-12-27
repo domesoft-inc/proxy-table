@@ -18,6 +18,7 @@
 // A card that an effect gives suspend in exile ("If it doesn't have suspend, it gains suspend")
 // keeps the mark GAINED among its object's designations: a new object after any zone change has
 // none (CR 400.7), which is exactly how long the card has the ability.
+import { controllerOf } from './characteristics.js';
 import { flashPermitted } from './castWays.js';
 import { endCast } from './casting.js';
 import { changeCounters } from './effects/counters.js';
@@ -91,7 +92,8 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
   zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
   if (state.casting?.obj === obj.id) endCast(state, 'finished');
   if (special.k === 'turnUp') {
-    if (card) turnUp(state, card);
+    // The players may have given it to somebody else meanwhile: then it is no longer this player's to turn up.
+    if (card && controllerOf(state, lib, card) === seat) turnUp(state, card);
   } else if (card && card.zone === 'hand') {
     const n = special.n;
     const exiled = exileWithTime(state, lib, card.id, n, seat);
