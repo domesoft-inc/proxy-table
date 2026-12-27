@@ -390,7 +390,7 @@ function endNextTurnEffects(state: GameState, seat: Seat): void {
 }
 
 /** "This combat" ends with the combat phase (CR 611.2a): the combat rules and the prevention effects said for it. */
-function endThisCombat(state: GameState): void {
+export function endThisCombat(state: GameState): void {
   keepCombatRules(state, (e) => !e.combat);
   if (state.shields?.some((s) => s.thisCombat)) state.shields = state.shields.filter((s) => !s.thisCombat);
 }

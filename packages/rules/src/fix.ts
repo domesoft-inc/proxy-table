@@ -29,6 +29,7 @@ import type { CardLibrary } from './library.js';
 import { findDef } from './library.js';
 import { newId } from './rng.js';
 import { removeFromStack } from './stack.js';
+import { endThisCombat } from './turn.js';
 import { givePriority } from './priority.js';
 import type {
   ContinuousEffect, EffectDuration, GameObject, GameState, Layer, ManaType, Modification, ObjId, Seat, Step, Target, TokenDef, ZoneName } from './state.js';
@@ -420,6 +421,7 @@ function setStep(state: GameState, lib: CardLibrary, seat: Seat, op: FixOf<'setS
         + (untapped.length > 0 ? ', and what tapped to attack is untapped.' : tapped > 0 ? '; what tapped to attack stays tapped.' : '.'));
     }
     turn.combat = null;
+    endThisCombat(state);
   } else if (combat && op.step === 'declareBlockers') {
     if (combat.blockers.length > 0) notes.push(combat.blockers.length === 1 ? 'The blocking creature is removed from combat: blockers are declared again.' : 'The ' + combat.blockers.length + ' blocking creatures are removed from combat: blockers are declared again.');
     combat.blockers = [];

@@ -185,3 +185,15 @@ describe('becoming a target, and what cannot enter', () => {
     expect(JSON.stringify(no)).toContain("can't enter the battlefield from there now");
   });
 });
+
+describe('setting the step by hand', () => {
+  it('ends a prevention effect made for the combat it leaves', () => {
+    const hush = card('Test Hush', 'Instant', '{W}', 'Prevent all damage that would be dealt to target creature this combat.');
+    const t = playTable({ battlefield: [[bear]], hands: [[hush]] });
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'beginCombat', active: null } });
+    t.cast(0, 'Test Hush', aimAt(['Test Bear']));
+    const during = t.sc.state.shields?.length ?? 0;
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'main2', active: null } });
+    expect([during, t.sc.state.shields?.length ?? 0]).toStrictEqual([1, 0]);
+  });
+});
