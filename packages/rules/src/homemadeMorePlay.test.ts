@@ -85,3 +85,13 @@ describe('"can\'t have its power or toughness increased" and counters (CR 101.2,
     expect([t.sc.find('Test Bear').counters['+1/+1'], of(t, 'Test Bear').power]).toStrictEqual([1, 2]);
   });
 });
+
+describe('untapping instead of drawing, with other effects on the draw (CR 616.1, 614.5)', () => {
+  const pace = card('Test Pace', 'Enchantment', '{G}', 'If you would draw a card, you may untap a permanent instead.');
+  const twice = card('Test Twice', 'Enchantment', '{U}', 'If you would draw a card, draw two cards instead.');
+  it('declining it with two other effects to put in order still draws', () => {
+    const t = playTable({ battlefield: [[pace, twice, again(twice, 'Second Twice'), placed(relic, { tapped: true })]], hands: [[insight]], libraries: [filler] });
+    t.cast(0, 'Test Insight');
+    expect(t.hand(0).length).toBe(4);
+  });
+});

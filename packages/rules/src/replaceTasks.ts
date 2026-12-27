@@ -157,6 +157,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     // (Not drawCount: the draw itself counts a "once each turn" effect as used.)
     const first = amountPlan(drawEffects(state, lib, seat), 1, p);
     if (first.ask) { again({ seat, options: first.ask.map((o) => o + ' (a card you would draw)') }, null); return; }
-    draw(state, lib, seat, left, picks);
+    // Whether to untap instead was settled before the order was asked.
+    draw(state, lib, seat, left, picks, true);
   }
 }
