@@ -29,6 +29,9 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   return out;
 }
 
+/** v without the abilities it hands out: those are read, and judged, by themselves. */
+const unquoted = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x: unknown) => (k === 'abilities' ? undefined : x)));
+
 /** The references the comparing fields name, wherever they are under v. */
 function comparedWith(v: unknown, out: Ref[] = []): Ref[] {
   if (Array.isArray(v)) { for (const x of v) comparedWith(x, out); return out; }
@@ -204,7 +207,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       const fought = cond?.c === 'turnFact' && cond.fact.k === 'inCombat' && cond.fact.what.t === 'it';
       if (fought && !mine) return null;
       // An X in a description is the X announced for a spell or an activated ability (CR 107.3a); a trigger has none.
-      if (moreFields(b).has('manaValueX')) return null;
+      if (moreFields(unquoted(b)).has('manaValueX')) return null;
       const hasIt = comparedWith({ when: first, cond }).some((r) => r.t === 'it');
       if (hasIt && !mine) return null;
       // "with toughness less than its power" is the described creature's own power, which no field
@@ -222,7 +225,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
     case 'activated': {
       const cost = b.cost as { mana?: { kind?: string }[]; parts?: { k?: string; n?: unknown }[] } | undefined;
       // "with mana value X or less": only with an X in the cost, announced before the targets are chosen (CR 107.3a, 601.2b-c).
-      if (moreFields(b).has('manaValueX') && !(cost?.mana ?? []).some((s) => s.kind === 'x')) return null;
+      if (moreFields(unquoted(b)).has('manaValueX') && !(cost?.mana ?? []).some((s) => s.kind === 'x')) return null;
       // costs.ts judges what may be paid with mana.ts' small matcher.
       if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf') || !seenFromSource({ cond: b.cond })) return null;
       const sacs = (cost?.parts ?? []).filter((p) => p.k === 'sacrifice');

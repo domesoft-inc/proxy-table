@@ -152,4 +152,8 @@ describe('"If you do" (CR 608.2c)', () => {
     expect(t.sc.find('Test Bear').counters['+1/+1']).toBeGreaterThan(2);
     expect(t.hand(0).length).toBe(1);
   });
+
+  it('a trigger may give an ability with an {X} of its own', () => {
+    card('Test Teacher', 'Creature — Human', '{U}', 'When Test Teacher enters, target creature gains "{X}, {T}: Destroy target artifact with mana value X or less." until end of turn.', '1/1');
+  });
 });
