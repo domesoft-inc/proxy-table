@@ -4,5 +4,7 @@
 .worn-under { z-index: -1; }
 .worn-over { z-index: 2; }
 .worn-aim { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 190; pointer-events: none; }
+/* The two are shared by every entrance and attack in progress; what goes under the cards' effects is the lower. */
+.worn-aim-under { z-index: 189; }
 /* Room round the battlefield for what dressed cards reach past themselves, so it does not scroll. */
 .bf:has(.worn-card) { padding: calc(var(--card-w) * 0.32); }
