@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEMO_SEAT } from '../demo/demoGame.js';
 import { asFake, type FakeElement } from '../testing/fakeDom.js';
-import { mountRulesView, seatView } from '../testing/rulesKit.js';
+import { mountRulesView, obj, prompt, seatView } from '../testing/rulesKit.js';
 import { fireOnDocument, mountTable, useFakeDom } from '../testing/tableKit.js';
 import { askConfirm, closeConfirm, isConfirmOpen } from './confirm.js';
 import { closeMenu, isMenuOpen, openMenu } from './menus.js';
@@ -130,6 +130,18 @@ describe('Escape with two things open', () => {
     expect(wheelOpen()).toBe(true);
     escape();
     expect(wheelOpen()).toBe(false);
+  });
+
+  it('closes the emote wheel in a rules game, and leaves the blocker being assigned for the next press', () => {
+    const battlefield = [obj('a1', 'Dawn Recruit'), obj('b1', 'Grave Whisperer', { owner: 1 })];
+    const t = kept(mountRulesView(seatView({ battlefield, myActions: [], myPrompt: prompt({ k: 'blockers', options: [{ id: 'a1', canBlock: ['b1'], maxBlocks: 1 }] }, { k: 'blockers', blocks: [] }) })));
+    t.card('a1').click({ clientX: 1, clientY: 1 });
+    t.root.button('😀').click();
+    expect([wheelOpen(), t.controller.draft!.activeBlocker]).toEqual([true, 'a1']);
+    escape();
+    expect([wheelOpen(), t.controller.draft!.activeBlocker]).toEqual([false, 'a1']);
+    escape();
+    expect(t.controller.draft!.activeBlocker).toBeNull();
   });
 
   it('keeps a library look open until the server has ended it', () => {

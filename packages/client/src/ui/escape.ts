@@ -28,6 +28,9 @@ const onKey = (e: KeyboardEvent): void => {
  */
 export const coverOpen = (): boolean => isMenuOpen() || isSettingsOpen() || isConfirmOpen();
 
+/** Whether anything that Escape closes through this order is open: the press is then for the one opened last. */
+export const escapeLayerOpen = (): boolean => stack.length > 0;
+
 /** Something Escape can close. `close` must end in `set(false)`, at once or when the server has answered. */
 export function escapeLayer(close: () => void): EscapeLayer {
   const layer = { close };
