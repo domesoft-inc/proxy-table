@@ -313,3 +313,21 @@ describe('another player asking to turn up a cloaked card', () => {
     expect(said).toStrictEqual(['That is not an ability you can activate.', 'That is not an ability you can activate.']);
   });
 });
+
+describe('what X is as the targets are chosen (CR 603.3d, 603.10)', () => {
+  const most = (t: PlayTable): number[] => t.asked.flatMap((p) => (p.body.k === 'targets' ? p.body.reqs.map((r) => r.max) : []));
+  it('the power of a source that has died', () => {
+    const martyr = card('Test Martyr', 'Creature — Human', '{W}', "When Test Martyr dies, put a +1/+1 counter on each of up to X target creatures, where X is Test Martyr's power.", '2/1');
+    const t = playTable({ battlefield: [[martyr, bear, drake]], hands: [[murder]] });
+    t.cast(0, 'Test Murder', (p, x) => (t.sc.state.zones.graveyard[0]?.length ? aimAt(['Test Bear', 'Test Drake'])(p, x) : aimAt(['Test Martyr'])(p, x)));
+    expect(most(t)).toContain(2);
+    expect([of(t, 'Test Bear').power, of(t, 'Test Drake').power]).toStrictEqual([3, 5]);
+  });
+  it('the greatest power among creatures', () => {
+    const rally = card('Test Rally', 'Sorcery', '{G}', 'Put a +1/+1 counter on each of up to X target creatures, where X is the greatest power among creatures you control.');
+    const t = playTable({ battlefield: [[bear, drake]], hands: [[rally]] });
+    t.cast(0, 'Test Rally', aimAt(['Test Bear', 'Test Drake']));
+    expect(of(t, 'Test Bear').power).toBe(3);
+    expect(most(t).every((n) => n === 4 || n === 2)).toBe(true);
+  });
+});

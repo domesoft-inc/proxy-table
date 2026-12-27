@@ -166,6 +166,11 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     const [a, b] = q.minus.map((x) => quantity(state, lib, x, ctx));
     return a === null || b === null || a === undefined || b === undefined ? null : a - b;
   }
+  if ('total' in q) {
+    if (q.of.controller === 'defendingPlayer' || q.of.controller === 'thatPlayer' || q.of.controller === 'controllerOfIt') return null;
+    const each = characteristics.allChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx, lib)).map((d) => d[q.total] ?? 0);
+    return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
+  }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('happened' in q) return happened(state, q.happened, q.who, ctx.controller);
   if ('countersOn' in q) {

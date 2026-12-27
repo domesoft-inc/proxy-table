@@ -51,12 +51,12 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   const slots = targetSlots(steps, st?.modes ?? []);
   const d = st ? dividedStep(steps, st.modes) : null;
   const total = d && st ? totalOf(st, d.step.n) : null;
-  // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one that can't be told allows none.
+  // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one the engine can't tell is left to the player.
   const upTo = (req: TargetReq): TargetReq => {
     if (req.upTo === undefined || !st) return req;
-    const n = totalOf(st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lib });
+    const n = totalOf(st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib });
     const { upTo: _u, ...rest } = req;
-    return { ...rest, max: Math.min(req.max, Math.max(0, Math.floor(n ?? 0))) };
+    return { ...rest, max: Math.min(req.max, n === null ? req.max : Math.max(0, Math.floor(n))) };
   };
   return slots.map((s) => ({ ...s, req: upTo(s.req) })).map((slot) => (d && total !== null && slot.i === d.i ? { ...slot.req, min: Math.min(slot.req.min, total), max: Math.min(slot.req.max, total) } : slot.req));
 }
