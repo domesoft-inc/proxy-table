@@ -126,7 +126,8 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     if (out === 'asked') return;
     if (watched) {
       // An instruction that became others (a choice, a part by hand) is not judged here: the controller says.
-      memo.did = out === 'next' && run.blind === null && findObject(state, obj.id) ? fingerprint(state, obj.id) !== memo.pre : null;
+      // Nor is one whose work still waits for an answer (the order of two effects on the counters, CR 616.1).
+      memo.did = out === 'next' && run.blind === null && !state.pending && findObject(state, obj.id) ? fingerprint(state, obj.id) !== memo.pre : null;
       memo.pre = null;
     }
     // The instruction speaks of someone or something the engine could not find out (not: found

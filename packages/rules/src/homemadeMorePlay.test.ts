@@ -6,7 +6,7 @@ import { ruleBoard, blockLimit, protectedDefenders } from './rules.js';
 import type { AbilityIR } from './ir.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, fight, pick, playTable, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, readings, say, written, type PlayTable } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 
 const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
@@ -139,5 +139,17 @@ describe('copies with exceptions (CR 707.9)', () => {
     t.cast(0, 'Test Forge', aimAt(['Test Grove']));
     const token = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).find((c) => c.power === 3);
     expect([...(token?.subtypes ?? [])].sort()).toStrictEqual(['Dragon', 'Forest']);
+  });
+});
+
+describe('"If you do" (CR 608.2c)', () => {
+  it('is not skipped when the counters wait for the order of two effects on them', () => {
+    const grow = card('Test Grow', 'Sorcery', '{G}', 'Put a +1/+1 counter on target creature. If you do, draw a card.');
+    const more = card('Test More', 'Enchantment', '{G}', 'If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.');
+    const double = card('Test Double', 'Enchantment', '{G}', 'If one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on it instead.');
+    const t = playTable({ battlefield: [[bear, more, double]], hands: [[grow]], libraries: [filler] });
+    t.cast(0, 'Test Grow', both(aimAt(['Test Bear']), say(false)));
+    expect(t.sc.find('Test Bear').counters['+1/+1']).toBeGreaterThan(2);
+    expect(t.hand(0).length).toBe(1);
   });
 });
