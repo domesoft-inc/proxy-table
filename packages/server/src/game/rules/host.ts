@@ -34,7 +34,7 @@ import {
 import { countEvents, countView, finalStats, mvpOf, newCount, placeOf, type Count } from '../../profiles/counter.js';
 import * as v from '../../validate.js';
 import { libraryOf } from '../lobby.js';
-import type { GameResult, RulesHost, RulesWaiting } from '../rulesApi.js';
+import type { GameCount, RulesHost, RulesWaiting } from '../rulesApi.js';
 import { appendLog, log, name, send } from '../seats.js';
 import { player, Refused, type GameState } from '../state.js';
 import { cardBytes, deckReport, nameKey, readSeat, rulesCard, type SeatRead } from './cards.js';
@@ -48,14 +48,15 @@ interface SeatCards {
   report: ReportMsg | null;
 }
 
-/** A started game. Dropped when the room closes. */
+/**
+ * A started game. Dropped when the room closes. Whether it is over is the engine state's `result`
+ * and nothing else here; what was handed out to whom is the room's (rooms.ts Settlement).
+ */
 interface Running {
   lib: CardLibrary;
   state: EngineState;
   /** The state before the last action, for its seat to undo (one step, as the manual table). */
   undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[] } | null;
-  /** The id the game's result goes out under. A result that replaces one already handed out gets a new one. */
-  id: string;
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
   /**
@@ -63,13 +64,6 @@ interface Running {
    * Present only while the state has a cast in progress (CR 601.2), so it is never an earlier cast's.
    */
   beforeCast?: Count[];
-  /**
-   * The verdict the room was last handed (takeResult), as text; null while the game has none, which
-   * it has again when the players take an ending back (undo, a fix).
-   */
-  verdict: string | null;
-  /** The ids of the results handed out, oldest first, for the one that replaces them to name. */
-  handedOut: string[];
 }
 
 type ViewMsg = Extract<RulesServerMsg<SeatView>, { t: 'rulesView' }>;
@@ -239,7 +233,7 @@ export class RulesRoom implements RulesHost {
     g.table.started = true;
     g.table.turn = null;
     g.undoSlot = null;
-    this.game = { lib, state, undo: null, id: globalThis.crypto.randomUUID(), counts: g.seats.map(newCount), verdict: null, handedOut: [] };
+    this.game = { lib, state, undo: null, counts: g.seats.map(newCount) };
     this.automaticInARow = 0;
     log(g, 'The game starts with the rules engine. ' + name(g, viewFor(state, lib, null).turn.active) + ' goes first.');
     // The setup's shuffles and opening draws, once, to every seat as the first events (a reconnect does not get them again).
@@ -445,7 +439,7 @@ export class RulesRoom implements RulesHost {
 
   waiting(): RulesWaiting | null {
     const game = this.game;
-    if (!game || game.state.stage === 'over' || this.automaticInARow >= MAX_AUTOMATIC_IN_A_ROW) return null;
+    if (!game || this.verdict() !== null || this.automaticInARow >= MAX_AUTOMATIC_IN_A_ROW) return null;
     const absentMs = (this.g.chosen.absentSeconds ?? 0) * 1000;
     const turnMs = (this.g.chosen.turnTimerSeconds ?? 0) * 1000;
     if (absentMs === 0 && turnMs === 0) return null;
@@ -472,30 +466,20 @@ export class RulesRoom implements RulesHost {
     return new Set([...view.battlefield, ...view.exile, ...view.command, ...view.graveyards.flat(), ...view.revealed, ...view.stack].map((o) => o.id));
   }
 
-  over(): boolean {
-    return this.game?.state.stage === 'over';
+  verdict(): string | null {
+    // The engine keeps stage 'over' and a result together (its own invariant check), so this is the one reading of both.
+    const result = this.game?.state.result ?? null;
+    return result ? JSON.stringify(result) : null;
   }
 
-  takeResult(): GameResult | null {
+  count(): GameCount | null {
     const game = this.game;
     if (!game) return null;
-    // Read off the table as it is, so an ending that was taken back and a game that then ends again
-    // (or ends another way) is a new result, not one already handed out.
+    // Read off the table as it is, and remembered nowhere: the room tells a new ending from one it has handed out.
     const view = this.viewMsg(null).view;
     const over = view.result;
-    const verdict = over ? JSON.stringify(over) : null;
-    if (verdict === game.verdict) return null;
-    game.verdict = verdict;
     if (!over) return null;
-    // Every earlier ending, not only the last: a player who was away for two corrections has been
-    // paid for an older one.
-    const replaces = [...game.handedOut];
-    const supersedes = replaces.at(-1);
-    if (supersedes !== undefined) game.id = globalThis.crypto.randomUUID();
-    game.handedOut.push(game.id);
     return {
-      gameId: game.id,
-      ...(supersedes === undefined ? {} : { supersedes, replaces }),
       table: this.g.seats.map((info, seat) => ({
         name: info.name,
         deck: player(this.g, seat).deck?.commanders.map((c) => c.name).join(' & ') ?? '',
