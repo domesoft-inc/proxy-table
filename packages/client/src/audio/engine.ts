@@ -2,6 +2,7 @@
 // Web Audio (tests, old browsers) every call does nothing.
 import { buildSound } from '../store/sound/builder.js';
 import { RATE } from '../store/sound/dsp.js';
+import { audioContext } from './context.js';
 import { SoundLibrary } from './library.js';
 import { pickIndex, Throttle } from './policy.js';
 import { slotInfo, type SlotId } from './slots.js';
@@ -25,7 +26,7 @@ export class AudioManager {
 
   constructor(
     readonly library: SoundLibrary = new SoundLibrary(),
-    private readonly create: () => AudioContext | null = () => (typeof AudioContext === 'undefined' ? null : new AudioContext()),
+    private readonly create: () => AudioContext | null = audioContext,
   ) {
     library.onChange((slot) => {
       this.decoded.delete(slot);

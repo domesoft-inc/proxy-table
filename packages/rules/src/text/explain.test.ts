@@ -44,6 +44,33 @@ describe('explain: IR back to English, and back again', () => {
     }
   });
 
+  // "During your turn" is read only after a rule about players, life totals or what cannot be done
+  // to an object (CR 101.2); a combat rule or a skipped step keeps "as long as it's your turn".
+  it.each<[string, string]>([
+    ["~ can't block as long as it's your turn.", "~ can't block as long as it's your turn."],
+    ["As long as it's your turn, ~ can't block.", "~ can't block as long as it's your turn."],
+    ["~ can't attack or block as long as it's your turn.", "~ can't attack and can't block as long as it's your turn."],
+    ["Creatures you control can't be blocked as long as it's your turn.", "Creatures you control can't be blocked as long as it's your turn."],
+    ["~ can't be blocked by Walls as long as it's your turn.", "~ can't be blocked by Walls as long as it's your turn."],
+    ["~ attacks each combat if able as long as it's your turn.", "~ attacks each combat if able as long as it's your turn."],
+    ["~ can block any number of creatures as long as it's your turn.", "~ can block any number of creatures as long as it's your turn."],
+    ["~ assigns combat damage equal to its toughness rather than its power as long as it's your turn.", "~ assigns combat damage equal to its toughness rather than its power as long as it's your turn."],
+    ["Creatures can't attack you unless their controller pays {2} for each of those creatures as long as it's your turn.", "Creatures can't attack you unless their controller pays {2} for each of those creatures as long as it's your turn."],
+    ["~ doesn't untap during your untap step as long as it's your turn.", "~ doesn't untap during your untap step as long as it's your turn."],
+    ["Skip your draw step as long as it's your turn.", "Skip your draw step as long as it's your turn."],
+    ["Your opponents can't cast spells during your turn.", "Your opponents can't cast spells during your turn."],
+    ["Your opponents can't cast spells as long as it's your turn.", "Your opponents can't cast spells during your turn."],
+    ["Your life total can't change during your turn.", "Your life total can't change during your turn."],
+    ["~ can't be sacrificed during your turn.", "~ can't be sacrificed during your turn."],
+  ])('a rule that holds on your turn reads back from its explanation: %s', (text, english) => {
+    const irs = compileText(text);
+    expect(irs).toHaveLength(1);
+    const ir = irs[0]!;
+    expect(ir).toMatchObject({ kind: 'static', conf: 'understood', cond: { c: 'yourTurn' } });
+    expect(explainAbility(ir)).toBe(english);
+    expect(withoutSpans(compileText(english)), english).toStrictEqual(withoutSpans([ir]));
+  });
+
   it('round-trips every template example', () => {
     for (const t of TEMPLATES) for (const [text] of t.examples) {
       for (const ir of compileText(text)) expect(withoutSpans(compileText(explainAbility(ir))), t.id).toStrictEqual(withoutSpans([ir]));

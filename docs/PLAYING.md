@@ -329,14 +329,14 @@ In the waiting room the host has a **Computer player** box:
   again. **Copy my deck** gives him yours, and **Choose another deck** any deck in your list.
   If your deck folder has files whose names start with `J.A.R.V.I.S. plays ` (for example
   `J.A.R.V.I.S. plays Goblins.cod`), he often picks one of those.
-- **His playmat** is a built-in one. To give him others, make a folder called `playmats` beside `decks`
+- **His playmat** is one of the built-in ones, picked at random. To give him others, make a folder called `playmats` beside `decks`
   in your card folder and put pictures there whose names start with `J.A.R.V.I.S. ` (for example
   `J.A.R.V.I.S. city.png`). He takes one of them each time he sits down. Everyone at the table sees it.
 - **Plays:** **Gentle** misses things and takes his time; **Steady** plays as well as he can.
 - **Makes remarks:** untick it if you would rather he kept quiet.
-- **Watchers see his hand:** off unless the host ticks it. Then anyone who presses **Watch** on the room
+- **Watchers see his hand:** on unless the host unticks it. Anyone who presses **Watch** on the room
   sits behind him: they see the table from his side, with the cards in his hand. It never shows them
-  anyone else's hand. His plate says **Open hand**, so the whole table knows. Leave it off when it
+  anyone else's hand. His plate says **Open hand**, so the whole table knows. Untick it when it
   matters: a player could watch in a second window.
 - **Add another computer player** seats one of his colleagues as well (Veronica,
   E.D.I.T.H. or F.R.I.D.A.Y.), to test a deck in a pod. They play as he does, and each can have her own
@@ -415,7 +415,9 @@ nobody hosting.
   card back is seen by everyone at the table: on your library, your hand and your face-down cards, and
   it takes the stage whenever you shuffle.
 - **Everyone starts with nothing.** Buy things with Pizza Rolls or win them from chests.
-- To turn effects off: **Settings** > **Card effects**.
+- To turn effects off: **Settings** > **Card effects**. This also takes away the moving pictures on
+  cards with keywords such as flying or haste (wings, flames and the like); the small keyword icons
+  in the card's corner stay.
 - A change to a card's cosmetics during a game shows from your next game.
 
 ## Playing

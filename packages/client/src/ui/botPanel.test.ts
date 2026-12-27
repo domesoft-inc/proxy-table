@@ -165,6 +165,49 @@ describe('the computer player box', () => {
     expect(b.sent).toEqual([]);
   });
 
+  it('gives a deck he already had up for another of his own, a copy or a chosen one, and leaves his mat', async () => {
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const seated = makeView({ seat: 0, started: false, turn: null, settings: DEFAULT_SETTINGS, players: [playerSummary(0, {}, { name: 'Ann' }), playerSummary(1, {}, { name: BOT_NAME, hasDeck: true })] });
+    for (const button of ['ptl-bot-own', 'ptl-bot-copy']) {
+      const { p, root, sent, mats } = panel(deck, async () => ({ selection: { ...deck }, about: 'a deck of his', key: 'A' }));
+      p.update(seated, [bot(1, { open: false })], true);
+      expect(root.textContent).toContain(BOT_NAME + ' has a deck.');
+      byClass(root, button).click();
+      await searched();
+      expect(root.textContent).toContain(button === 'ptl-bot-own' ? 'Playing a deck of his' : 'Playing a copy of your deck');
+      expect(given(sent).filter((m) => m.op === 'give' && m.msg.t === 'deck')).toHaveLength(1);
+      // The same deck does not go twice, and the mat he sat down with is his still.
+      p.update(seated, [bot(1, { open: false })], true);
+      await settle();
+      expect(given(sent).filter((m) => m.op === 'give' && m.msg.t === 'deck')).toHaveLength(1);
+      expect(mats).toEqual([]);
+    }
+  });
+
+  it('after a server that lost him: keeps saying what it said of a deck left alone, and gives a replaced one again with a mat', async () => {
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const seated = makeView({ seat: 0, started: false, turn: null, settings: DEFAULT_SETTINGS, players: [playerSummary(0, {}, { name: 'Ann' }), playerSummary(1, {}, { name: BOT_NAME, hasDeck: true })] });
+    const bare = view(['Ann', BOT_NAME]);
+    const decks = (sent: BotMsg[]) => given(sent).filter((m) => m.op === 'give' && m.msg.t === 'deck');
+    const left = panel(deck);
+    left.p.update(seated, [bot(1, { open: false })], true);
+    left.p.update(bare, [bot(1, { open: false })], false);
+    left.p.update(bare, [bot(1, { open: false })], true);
+    await searched();
+    expect(left.sent).toEqual([]);
+    expect(left.mats).toEqual([]);
+
+    const copied = panel(deck);
+    copied.p.update(seated, [bot(1, { open: false })], true);
+    byClass(copied.root, 'ptl-bot-copy').click();
+    expect(decks(copied.sent)).toHaveLength(1);
+    copied.p.update(bare, [bot(1, { open: false })], false);
+    copied.p.update(bare, [bot(1, { open: false })], true);
+    await settle();
+    expect(decks(copied.sent)).toHaveLength(2);
+    expect(copied.mats).toHaveLength(1);
+  });
+
   it('lays him a mat once, where the server can', async () => {
     const { p, mats } = panel();
     const v = view(['Ann', BOT_NAME]);

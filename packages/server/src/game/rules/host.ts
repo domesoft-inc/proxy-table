@@ -53,12 +53,15 @@ interface Running {
   lib: CardLibrary;
   state: EngineState;
   /** The state before the last action, for its seat to undo (one step, as the manual table). */
-  undo: { seat: Seat; state: EngineState; counts: Count[] } | null;
+  undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[] } | null;
   /** The id the game's result goes out under. A result that replaces one already handed out gets a new one. */
   id: string;
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
-  /** The counts as they were when the cast now being paid for began, for a cancel to put back. */
+  /**
+   * The counts as they were when the cast now being paid for began, for a cancel to put back.
+   * Present only while the state has a cast in progress (CR 601.2), so it is never an earlier cast's.
+   */
   beforeCast?: Count[];
   /**
    * The verdict the room was last handed (takeResult), as text; null while the game has none, which
@@ -271,6 +274,9 @@ export class RulesRoom implements RulesHost {
     game.state = { ...game.undo.state, v: game.state.v + 1 };
     // What was undone is not counted, or doing it again would count it twice.
     game.counts = game.undo.counts;
+    // Back in the middle of a cast, that cast's own start is the one a cancel puts back.
+    if (game.state.casting && game.undo.beforeCast) game.beforeCast = game.undo.beforeCast;
+    else delete game.beforeCast;
     game.undo = null;
     log(this.g, name(this.g, seat) + ' undoes their last action');
     const msg: RulesServerMsg = { t: 'rulesUndone', seat, v: game.state.v };
@@ -336,12 +342,15 @@ export class RulesRoom implements RulesHost {
    */
   private commit(r: Extract<ApplyResult, { ok: true }>, undoBy: Seat | null, byHand = false): void {
     const game = this.game!;
+    const before = game.beforeCast;
     if (!game.state.casting && r.state.casting) game.beforeCast = structuredClone(game.counts);
-    game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, counts: structuredClone(game.counts) };
+    game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, counts: structuredClone(game.counts), ...(before ? { beforeCast: before } : {}) };
     game.state = r.state;
     this.send(r.events, byHand);
     // A cancelled cast never happened (CR 601.2), the mana made for it included.
     if (game.beforeCast && r.events.some((x) => x.e.k === 'cancelled')) game.counts = structuredClone(game.beforeCast);
+    // The cast is over, cancelled or made: its snapshot must not serve a later one.
+    if (!r.state.casting) delete game.beforeCast;
   }
 
   /** Each seat gets the events it may know of, and everyone the public log lines. */

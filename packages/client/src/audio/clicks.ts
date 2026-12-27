@@ -10,6 +10,7 @@ import { getPref, setPref } from '../prefs.js';
 import { Mix, RATE } from '../store/sound/dsp.js';
 import * as F from '../store/sound/foley.js';
 import { h, setChildren } from '../ui/dom.js';
+import { audioContext } from './context.js';
 import { registerSettingsSection } from '../ui/settingsDialog.js';
 import { gainFor, getVolume } from './volumes.js';
 
@@ -49,18 +50,18 @@ export function buttonGain(): number {
   return own.muted || master.muted ? 0 : (master.level / 100) * (own.level / 100);
 }
 
-let context: AudioContext | null = null;
 let take: [Float32Array, Float32Array] | null = null;
 let last = -Infinity;
 
 function thud(): void {
   const gain = buttonGain();
-  if (gain <= 0 || typeof AudioContext === 'undefined') return;
+  if (gain <= 0) return;
   // Quick presses may follow one another, but not on top of each other.
   if (performance.now() - last < 60) return;
   last = performance.now();
   try {
-    context ??= new AudioContext();
+    const context = audioContext();
+    if (!context) return;
     // A press is what lets a browser start audio.
     if (context.state !== 'running') void context.resume().catch(() => undefined);
     if (!take) {

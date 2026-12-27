@@ -25,7 +25,7 @@ describe('"Your opponents can\'t cast spells during your turn."', () => {
   const lord = (): CardSpec => read('Test Elder', 'Legendary Creature — Elder Dragon', '{4}{G}{W}', 'This spell can\'t be countered.\nFlying, lifelink\nYour opponents can\'t cast spells during your turn.', '5/7');
 
   it('says the line back', () => {
-    expect(explainAbility(lord().extra[3]!)).toBe("Your opponents can't cast spells as long as it's your turn.");
+    expect(explainAbility(lord().extra[3]!)).toBe("Your opponents can't cast spells during your turn.");
   });
 
   it('on its controller\'s turn an opponent with priority is offered no spell, and its controller is', () => {

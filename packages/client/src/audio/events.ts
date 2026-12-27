@@ -12,6 +12,8 @@ export interface DiffContext {
   /** Where the viewer sent each of their own tokens (by iid) that has since left the battlefield. */
   tokenMoves?: ReadonlyMap<string, Zone>;
   overrides?: Pick<Overrides, 'get'>;
+  /** The viewer only watches: the seat the table is drawn from is somebody else's, so no turn is theirs. */
+  watching?: boolean;
 }
 
 type TypeSlot = 'creature' | 'instant' | 'sorcery' | 'artifact' | 'enchantment' | 'planeswalker' | 'land' | 'battle' | 'card';
@@ -78,7 +80,7 @@ function countersRose(before: Record<string, number>, after: Record<string, numb
 /** Every event in the change, repeats included (see `coalesce`). */
 export function diffEvents(prev: PlayerView | null, next: PlayerView, ctx: DiffContext): SlotId[] {
   if (!prev || !next.started || prev.seat !== next.seat) return [];
-  const myTurn = next.turn?.activeSeat === next.seat;
+  const myTurn = ctx.watching !== true && next.turn?.activeSeat === next.seat;
   // The game starting deals everyone a hand; only your first turn is worth announcing.
   if (!prev.started) return myTurn ? ['yourTurn'] : [];
 

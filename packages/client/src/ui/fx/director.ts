@@ -2,7 +2,7 @@
 // finding the cards on screen to play them on.
 import { motionLevel } from '../motion.js';
 import * as act from './actions.js';
-import { decorate } from './idle.js';
+import { decorate, plain } from './idle.js';
 import { keywordsFromText, type FxCard, type FxId } from './spec.js';
 
 export type Ref = { obj: string } | { player: number };
@@ -240,4 +240,4 @@ export function printedKeywords(text: string): FxCard {
   return found;
 }
 
-export { decorate };
+export { decorate, plain };

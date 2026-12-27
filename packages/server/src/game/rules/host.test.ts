@@ -266,10 +266,13 @@ describe('a finished rules game in its room', () => {
 
   it('is unlisted at once, listed again when the verdict is undone, and discarded when the last player goes', () => {
     const { reg, room, ann, bob, end } = started();
+    expect(room.phase).toBe('playing');
     end();
+    expect(room.phase).toBe('over');
     expect(reg.list()).toEqual([]);
     expect(reg.get('OVER')).toBe(room); // both are still looking at the result
     act(room, ann, { t: 'undo' });
+    expect(room.phase).toBe('playing');
     expect(reg.list().map((r) => r.id)).toEqual(['OVER']);
     end();
     drop(room, bob);
@@ -364,6 +367,34 @@ describe('a finished rules game in its room', () => {
     room.attach(1, back);
     room.sendResult(1, back);
     expect(results(back)).toEqual([expect.objectContaining({ gameId: third.gameId, supersedes: second, replaces: [first, second] })]);
+  });
+
+  it('holds the result as one state: none, owed while a seat has not been sent it, settled, and none again when the ending is taken back', () => {
+    const { room, ann, bob, end } = started();
+    expect(room.result).toBe('none');
+    // Bob is away at the end: Ann has hers, he is owed his.
+    drop(room, bob);
+    end();
+    expect(room.result).toBe('owed');
+    // A connection that cannot be sent to settles nothing.
+    const closing = Object.assign(peer(), { send: () => false });
+    room.attach(1, closing);
+    room.sendResult(1, closing);
+    expect(room.result).toBe('owed');
+    const back = peer();
+    room.attach(1, back);
+    room.sendResult(1, back);
+    expect(room.result).toBe('settled');
+    // Settled stays settled, and whoever comes back is told again.
+    const again = peer();
+    room.attach(1, again);
+    room.sendResult(1, again);
+    expect(again.of('gameResult' as never)).toHaveLength(1);
+    expect(room.result).toBe('settled');
+    act(room, ann, { t: 'undo' });
+    expect(room.result).toBe('none');
+    end();
+    expect(room.result).toBe('settled');
   });
 
   it('still owes a player the result that could not be sent on a closing connection', () => {

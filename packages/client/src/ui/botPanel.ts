@@ -48,6 +48,26 @@ export interface BotPanel {
   destroy(): void;
 }
 
+/**
+ * The deck a row's computer player is to play, as one value, so that its parts cannot disagree.
+ * Whether it has reached the server is not part of it (`sent`).
+ */
+type RowDeck =
+  /** Nothing yet: one of his own is looked for as soon as the server can be told of it. */
+  | { k: 'unset' }
+  /** He had a deck before this page was opened (a reload): it is left alone. */
+  | { k: 'kept' }
+  /** One of his own is being looked for. */
+  | { k: 'searching' }
+  /** There was none of his own to be had. */
+  | { k: 'none' }
+  /** One the player brings. */
+  | { k: 'his'; own: OwnDeck }
+  /** The host's, whichever that is. */
+  | { k: 'copy' }
+  /** Picked for him. */
+  | { k: 'chosen'; selection: DeckSelection };
+
 interface Row {
   element: HTMLElement;
   /** It has left the table: a deck it was offered and never played is not remembered as played. */
@@ -73,49 +93,39 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
   function makeRow(name: string): Row {
     const they = manners(name);
     let seat = -1;
-    /** his: one the player brings. copy: the host's, whichever that is. chosen: picked for him. */
-    let mode: 'his' | 'copy' | 'chosen' = 'his';
-    let chosen: DeckSelection | null = null;
-    let his: OwnDeck | null = null;
-    /** Its mat has been looked for since it sat down. */
+    let deck: RowDeck = { k: 'unset' };
+    /** A search for a deck of his own is still running, whichever deck is his by now. */
+    let looking = false;
+    /** Its mat has been seen to since it sat down: looked for, or left as it was with a deck that is kept. */
     let dressed = false;
-    /** Looking for one, or there was none to be had. */
-    let search: 'no' | 'busy' | 'failed' = 'no';
-    /** He had a deck before this page was opened (a reload): it is left alone. */
-    let seated = false;
     /** The deck last sent, so that each goes once. */
     let sent: DeckSelection | null = null;
     let online = false;
-    /** The deck of his own is not the one being played after all. */
-    const pass = (): void => {
-      if (his === null) return;
-      forgetDeck(his.key);
-      passed.unshift(his.key);
-      his = null;
+    /** Gives him another deck. A deck of his own that is not the one being played after all is not remembered as played. */
+    const choose = (next: RowDeck): void => {
+      if (deck.k === 'his') {
+        forgetDeck(deck.own.key);
+        passed.unshift(deck.own.key);
+      }
+      deck = next;
     };
     const playing = h('p.ptl-bot-deck');
     const copy = h('button.ptl-btn.ptl-bot-copy', { type: 'button' }, 'Copy my deck');
     const picker = new DeckPicker(index, (selection, byPlayer) => {
       if (!selection || !byPlayer) return;
-      mode = 'chosen';
-      chosen = selection;
-      pass();
+      choose({ k: 'chosen', selection });
       deal(true);
     });
     const another = h('button.ptl-btn.ptl-bot-own', { type: 'button' }, `Another of ${they.his} own`);
     another.addEventListener('click', () => {
-      mode = 'his';
-      pass();
-      search = 'no';
-      seated = false;
+      choose({ k: 'unset' });
       other.open = false;
       deal(true);
     });
     const other = h('details.ptl-bot-decks', null, h('summary', null, 'Choose another deck'), picker.element);
     other.addEventListener('toggle', () => void (other.open && picker.inForce === null && picker.open()));
     copy.addEventListener('click', () => {
-      mode = 'copy';
-      pass();
+      choose({ k: 'copy' });
       other.open = false;
       deal(true);
     });
@@ -131,44 +141,44 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
 
     /** Sends the deck it should have, when it does not have it. */
     function deal(connected: boolean): void {
-      if (mode === 'his' && seated) {
+      if (deck.k === 'kept') {
         setText(playing, `${name} has a deck.`);
         return;
       }
-      if (mode === 'his' && his === null && search === 'no' && connected) void look();
-      const want = mode === 'his' ? (his?.selection ?? null) : mode === 'copy' ? options.mine() : chosen;
+      // The search begins at once, so from here on the deck is 'searching'.
+      if (deck.k === 'unset' && connected) void look();
+      const now: RowDeck = deck;
+      const want = now.k === 'his' ? now.own.selection : now.k === 'copy' ? options.mine() : now.k === 'chosen' ? now.selection : null;
       setText(
         playing,
-        mode === 'copy'
+        now.k === 'copy'
           ? want ? `Playing a copy of your deck, ${want.summary.name}` : `Choose your deck and ${they.he} plays a copy of it.`
-          : mode === 'chosen'
-            ? `Playing ${want?.summary.name ?? ''}`
-            : his ? `Playing ${his.about}` : search === 'failed' ? `${name} could not put a deck together from these cards. Choose one for ${they.him}.` : `Choosing ${they.his} deck…`,
+          : now.k === 'chosen'
+            ? `Playing ${now.selection.summary.name}`
+            : now.k === 'his' ? `Playing ${now.own.about}` : now.k === 'none' ? `${name} could not put a deck together from these cards. Choose one for ${they.him}.` : `Choosing ${they.his} deck…`,
       );
-      copy.hidden = mode === 'copy';
-      another.disabled = !connected || search === 'busy';
+      copy.hidden = now.k === 'copy';
+      another.disabled = !connected || looking;
       if (!connected || want === null || want === sent) return;
       sent = want;
       for (const m of deckMessages(seat, want, index)) send(m);
     }
 
     async function look(): Promise<void> {
-      search = 'busy';
+      deck = { k: 'searching' };
+      looking = true;
       // Let the words be drawn first: going through thirty thousand cards takes a moment.
       await new Promise((done) => setTimeout(done, 30));
       const found = await find(name).catch(() => null);
       // While he looked the host gave him another deck, or sent him away: this one is not his.
       if (closed) return;
-      const here = rows.get(name)?.element === element;
-      if (mode !== 'his' || !here) {
-        search = 'no';
-        // "Another of his own" was greyed out for the search.
-        if (here) deal(online);
-        return;
+      looking = false;
+      if (rows.get(name)?.element !== element) return;
+      if (deck.k === 'searching') {
+        deck = found ? { k: 'his', own: found } : { k: 'none' };
+        if (found) rememberDeck(found.key);
       }
-      search = found ? 'no' : 'failed';
-      his = found;
-      if (found) rememberDeck(found.key);
+      // Otherwise "Another of his own" was greyed out for the search, and is offered again.
       deal(online);
     }
 
@@ -184,15 +194,15 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
 
     return {
       element,
-      gone: pass,
+      gone: () => choose({ k: 'unset' }),
       update(info, hasDeck, connected) {
         seat = info.seat;
         online = connected;
-        if (hasDeck && sent === null && his === null && mode === 'his' && search === 'no') seated = true;
+        if (hasDeck && sent === null && deck.k === 'unset') deck = { k: 'kept' };
         // A server that does not send `open` cannot lay a mat for it either.
         if (connected && !dressed && info.open !== undefined) {
           dressed = true;
-          if (!seated) void findMat(name).then((mat) => !closed && rows.get(name)?.element === element && send({ t: 'playmat', seat, mat }), () => {});
+          if (deck.k !== 'kept') void findMat(name).then((mat) => !closed && rows.get(name)?.element === element && send({ t: 'playmat', seat, mat }), () => {});
         }
         level.value = info.level;
         setText(line, LEVELS.find((l) => l.level === info.level)?.line ?? '');

@@ -1,4 +1,5 @@
 // The crate reel: a strip of prizes runs past a marker and slows to a stop on yours.
+import { audioContext } from '../../audio/context.js';
 import { gainFor } from '../../audio/volumes.js';
 
 export interface Tile {
@@ -12,12 +13,13 @@ export const LENGTH = 56;
 export const LAND = 49;
 export const SPIN_MS = 6200;
 
-let audio: AudioContext | null = null;
 /** The click as a tile passes the marker. */
 function tick(): void {
   const volume = gainFor('cards');
-  if (volume <= 0 || typeof AudioContext === 'undefined') return;
-  audio ??= new AudioContext();
+  const audio = volume > 0 ? audioContext() : null;
+  if (!audio) return;
+  // The context may have been made before the first click, by something else: wake it.
+  if (audio.state !== 'running') void audio.resume().catch(() => undefined);
   const osc = audio.createOscillator();
   const gain = audio.createGain();
   osc.type = 'square';

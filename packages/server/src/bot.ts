@@ -49,8 +49,8 @@ export interface BotSeatOptions {
 export class BotSeat {
   level: BotLevel;
   quiet = false;
-  /** Watchers may see its hand (the host's choice). */
-  open = false;
+  /** Watchers may see its hand: so unless the host says otherwise. */
+  open = true;
   private readonly cards = new Map<string, OwnCard>();
   private memory = newMemory();
   private talk = newTalk();

@@ -30,8 +30,9 @@ let now = 0;
 let worn: typeof import('./worn.js');
 const errors = vi.fn();
 
-const frame = (): void => {
-  now += 16;
+/** One frame of the screen; by default one long enough that dressed cards are painted in it. */
+const frame = (ms = 40): void => {
+  now += ms;
   for (const fn of frames.splice(0)) fn(now);
 };
 const canvases = (el: FakeElement): number => el.elements().filter((c) => c.tagName === 'canvas').length;
@@ -53,6 +54,8 @@ beforeEach(async () => {
   globals.document.createElement = (tag: string) => Object.assign(new FakeElement(tag), { getContext: () => fakeCanvas().ctx });
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
   vi.stubGlobal('requestAnimationFrame', (fn: (now: number) => void) => frames.push(fn));
+  now = 0;
+  vi.stubGlobal('performance', { now: () => now });
   vi.spyOn(console, 'error').mockImplementation(errors);
   vi.resetModules();
   worn = await import('./worn.js');
@@ -113,13 +116,14 @@ describe('a cosmetic that throws', () => {
     worn.playAttack(asElement(from), asElement(to), 'aim-a');
     frame();
     frame();
-    expect(body.childNodes).toHaveLength(5);
+    // The two cards, and the two pictures over the window that the entrance and the attack share.
+    expect(body.childNodes).toHaveLength(4);
     bad.add('ground-a at the start');
     worn.playEntrance(asElement(to), 'ground-a');
     frame();
     const before = { ...drawn };
     frame();
-    // The entrance's two pictures are gone; the attack's one goes on.
+    // The picture for what goes under a card is gone with the entrance; the attack goes on in the other.
     expect(body.childNodes).toHaveLength(3);
     expect(drawn['ground-a']).toBe(before['ground-a']);
     expect(drawn['aim-a']).toBe(before['aim-a']! + 1);
@@ -135,5 +139,147 @@ describe('a cosmetic that throws', () => {
     expect(body.childNodes).toHaveLength(2);
     expect(drawn['frame-b']).toBeGreaterThan(2);
     expect(errors).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('how often dressed cards are painted', () => {
+  it('paints a border thirty times a second on a screen that shows sixty or more', () => {
+    for (const [hz, frameMs] of [[60, 1000 / 60], [144, 1000 / 144]] as const) {
+      const el = card();
+      worn.dress(asElement(el), { border: 'frame-a' });
+      frame(frameMs);
+      const before = drawn['frame-a']!;
+      for (let i = 0; i < hz; i++) frame(frameMs);
+      const inOneSecond = drawn['frame-a']! - before;
+      expect(inOneSecond).toBeGreaterThanOrEqual(28);
+      expect(inOneSecond).toBeLessThanOrEqual(31);
+      el.remove();
+      frame();
+    }
+  });
+
+  it('draws a card the moment it is dressed, between two paintings', () => {
+    const first = card();
+    worn.dress(asElement(first), { border: 'frame-a' });
+    frame();
+    const second = card();
+    worn.dress(asElement(second), { border: 'frame-b' });
+    const before = drawn['frame-a']!;
+    frame(5);
+    expect(canvases(second)).toBe(2);
+    expect(drawn['frame-b']).toBe(1);
+    expect(drawn['frame-a']).toBe(before);
+  });
+
+  it('moves only so many cards at once, draws the rest once, and moves one of them when there is room', () => {
+    const extra = 5;
+    const cards = Array.from({ length: worn.MOVING_AT_ONCE + extra }, card);
+    for (const el of cards) worn.dress(asElement(el), { border: 'frame-a' });
+    frame();
+    // Every card has its picture.
+    expect(cards.map(canvases).every((n) => n === 2)).toBe(true);
+    expect(drawn['frame-a']).toBe(cards.length);
+    frame();
+    frame();
+    expect(drawn['frame-a']).toBe(cards.length + 2 * worn.MOVING_AT_ONCE);
+    // Most of the moving ones leave: all that are left fit, and all of them move.
+    for (const el of cards.slice(0, worn.MOVING_AT_ONCE - 1)) el.remove();
+    frame();
+    const before = drawn['frame-a']!;
+    frame();
+    expect(drawn['frame-a']).toBe(before + extra + 1);
+  });
+
+  it('gives a card whose only cosmetic failed no place among those that move', () => {
+    bad.add('frame-a at the start');
+    const failed = Array.from({ length: worn.MOVING_AT_ONCE }, card);
+    for (const el of failed) worn.dress(asElement(el), { border: 'frame-a' });
+    frame();
+    const healthy = card();
+    worn.dress(asElement(healthy), { border: 'frame-b' });
+    frame();
+    const before = drawn['frame-b']!;
+    frame();
+    frame();
+    expect(drawn['frame-b']).toBe(before + 2);
+  });
+
+  it('still counts a card that lost one cosmetic and keeps another', () => {
+    bad.add('frame-a at the start');
+    const kept = Array.from({ length: worn.MOVING_AT_ONCE }, card);
+    for (const el of kept) worn.dress(asElement(el), { border: 'frame-a', aura: 'aura-a' });
+    frame();
+    const late = card();
+    worn.dress(asElement(late), { border: 'frame-b' });
+    frame();
+    frame();
+    frame();
+    // Drawn once and standing still: the sixteen auras before it have the places.
+    expect(drawn['frame-b']).toBe(1);
+    expect(drawn['aura-a']).toBe(4 * worn.MOVING_AT_ONCE);
+  });
+
+  it('asks for no more frames once nothing moves', () => {
+    const el = card();
+    worn.dress(asElement(el), { border: 'frame-a' }, { still: true });
+    frame();
+    frame();
+    expect(frames).toHaveLength(0);
+    expect(drawn['frame-a']).toBe(1);
+  });
+});
+
+describe('the pictures over the window', () => {
+  const overWindow = (): FakeElement[] => body.elements().filter((c) => c.tagName === 'canvas' && c.parentNode === body);
+
+  it('are two for any number of entrances and attacks at once, each the size of the window', () => {
+    const cards = Array.from({ length: 6 }, card);
+    for (const el of cards) worn.playEntrance(asElement(el), 'ground-a');
+    for (const el of cards) worn.playAttack(asElement(el), asElement(cards[0]!), 'aim-a');
+    frame();
+    frame();
+    expect(overWindow()).toHaveLength(2);
+    expect(overWindow().map((c) => [(c as unknown as HTMLCanvasElement).width, (c as unknown as HTMLCanvasElement).height])).toEqual([[1280, 800], [1280, 800]]);
+    const before = { ...drawn };
+    frame();
+    // Every one of them is still drawn on each frame.
+    expect(drawn['ground-a']).toBe(before['ground-a']! + 6);
+    expect(drawn['aim-a']).toBe(before['aim-a']! + 6);
+  });
+
+  it('is one while only attacks play, and none once the last has ended', () => {
+    const cards = Array.from({ length: 4 }, card);
+    for (const el of cards) worn.playAttack(asElement(el), asElement(cards[0]!), 'aim-a');
+    frame();
+    expect(overWindow()).toHaveLength(1);
+    // An attack that never ends by itself is stopped after four seconds.
+    for (let i = 0; i < 110; i++) frame();
+    expect(overWindow()).toHaveLength(0);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('lose the lower one when the last entrance ends while an attack goes on', () => {
+    const [from, to] = [card(), card()];
+    worn.playEntrance(asElement(from), 'ground-a');
+    frame();
+    worn.playAttack(asElement(to), asElement(from), 'aim-a');
+    frame();
+    expect(overWindow()).toHaveLength(2);
+    from.remove();
+    frame();
+    frame();
+    expect(overWindow()).toHaveLength(1);
+  });
+
+  it('are made again when the window changes size', () => {
+    const el = card();
+    worn.playAttack(asElement(el), asElement(el), 'aim-a');
+    frame();
+    const first = overWindow()[0];
+    Object.assign(window, { innerWidth: 900 });
+    frame();
+    expect(overWindow()).toHaveLength(1);
+    expect(overWindow()[0]).not.toBe(first);
+    expect((overWindow()[0] as unknown as HTMLCanvasElement).width).toBe(900);
   });
 });
