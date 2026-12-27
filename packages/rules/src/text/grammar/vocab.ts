@@ -77,8 +77,8 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'commander', 'ward', 'equip', 'enchant', 'crew', 'protection', 'partner', 'flying', 'haste', 'vigilance', 'trample',
   'reach', 'menace', 'deathtouch', 'lifelink', 'indestructible', 'defender', 'hexproof', 'shroud', 'flash', 'prowess',
   'first', 'double', 'strike', 'undying', 'persist', 'cascade', 'there', 'where', 'equal', 'number', 'turn', 'end',
-  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'toxic', 'cycling', 'flashback',
-  'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'kicker', 'kicked', 'connive', 'connives', 'detain',
+  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'toxic', 'cycling', 'flashback', 'changeling',
+  'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad',
 ]);
 
 /**
@@ -93,6 +93,8 @@ export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string
     // Equipment, Aura and Vehicle are rules words and subtypes both (CR 205.3g, 205.3h).
     if (w === 'equipment' || w === 'aura' || w === 'vehicle') return { subtype: titleCase(w), plural };
     if (RULES_WORDS.has(tk.w) || RULES_WORDS.has(w)) return null;
+    // "Non-Human" says what a thing is not (filter.ts): never a subtype of that name.
+    if (/^non-/.test(w)) return null;
     if (CARD_TYPES.includes(w as CardType) || (SUPERTYPES as readonly string[]).includes(w)) return null;
     const capital = /^[A-Z]/.test(tk.raw);
     if (!capital && !KNOWN_LOWER.has(w) && !own.has(w)) return null;
@@ -117,6 +119,6 @@ export const keywordName: P<KeywordId> = (t, i) => {
 export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'flying', 'reach', 'haste', 'vigilance', 'firstStrike', 'doubleStrike', 'deathtouch', 'lifelink', 'trample', 'menace',
   'defender', 'indestructible', 'hexproof', 'shroud', 'flash', 'prowess', 'undying', 'persist', 'cascade',
-  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted',
-  'riot', 'melee', 'storm', 'syphon',
+  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
+  'riot', 'melee', 'storm', 'syphon', 'myriad',
 ]);

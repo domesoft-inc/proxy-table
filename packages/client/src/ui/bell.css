@@ -4,4 +4,5 @@
   0% { box-shadow: 0 0 0 0 rgb(255 209 102 / 90%); background-color: rgb(255 209 102 / 35%); }
   100% { box-shadow: 0 0 0 10px rgb(255 209 102 / 0%); background-color: transparent; }
 }
-@media (prefers-reduced-motion: reduce) { .seat-plate.dinged { animation: none; outline: 2px solid #ffd166; } }
+/* With Motion on Minimal or Off (ui/motion.ts) the plate is outlined instead of flashing. */
+body.pt-motion-off .seat-plate.dinged, body.pt-motion-minimal .seat-plate.dinged { animation: none; outline: 2px solid #ffd166; }

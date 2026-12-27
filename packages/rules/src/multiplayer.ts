@@ -4,6 +4,7 @@
 // loss reason, and everything they owned is gone from every zone (their PhysicalCards stay, with
 // obj null, so commander damage they dealt still names a card that exists).
 import { dropPending } from './agenda.js';
+import { endCast } from './casting.js';
 import * as characteristics from './characteristics.js';
 import * as combat from './combat.js';
 import type { MultiplayerModule, Outcome } from './contracts.js';
@@ -105,7 +106,10 @@ function dropTheirWork(state: GameState, seats: readonly Seat[]): void {
   state.delayed = state.delayed.filter((d) => !theirs(d.controller));
   dropExtraTurns(state, theirs);
   dropSkips(state, (s) => theirs(s.seat));
-  if (state.casting && theirs(state.casting.seat)) state.casting = null;
+  // Their own cast, and anybody's cast of something that left the game with them, is over: its
+  // sub-steps and its question go with it (casting.endCast).
+  const cast = state.casting;
+  if (cast && (theirs(cast.seat) || findObject(state, cast.obj) === undefined)) endCast(state, 'abandoned');
 
   // A cast or payment whose spell or ability is gone has nothing left to do: drop it, and the
   // prompt it waits on if it is the task on top.

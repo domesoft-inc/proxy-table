@@ -89,8 +89,18 @@ export class RoomPlaymats {
     }
 
     this.subscribe(peer, m.hideOthers, seat);
+    return mat === undefined ? null : this.lay(seat, mat, peer);
+  }
 
-    if (mat === undefined) return null;
+  /** The host's `playmat` message for the computer player in `seat` (the room has checked both). */
+  place(seat: number, host: PlaymatPeer, value: unknown): { error: string; abuse: boolean } | null {
+    if (!host.playmat.bucket.take()) return { error: 'Too many playmat changes; wait a moment.', abuse: true };
+    const mat = value === null ? null : parsePlaymat(value);
+    if (value !== null && mat === null) return { error: 'That playmat was not accepted (PNG, JPEG or WebP up to 256 KB).', abuse: true };
+    return this.lay(seat, mat);
+  }
+
+  private lay(seat: number, mat: Playmat | null, owner?: PlaymatPeer): { error: string; abuse: boolean } | null {
     const before = this.mats.get(seat);
     if (before === undefined && mat === null) return null;
     const [was, now] = [sizeOf(before), sizeOf(mat ?? undefined)];
@@ -103,7 +113,7 @@ export class RoomPlaymats {
     this.used += now - was;
     if (mat) this.mats.set(seat, mat);
     else this.mats.delete(seat);
-    this.tell({ t: 'playmat', seat, mat }, peer);
+    this.tell({ t: 'playmat', seat, mat }, owner);
     return null;
   }
 
@@ -120,10 +130,13 @@ export class RoomPlaymats {
     this.tell({ t: 'playmat', seat, mat: null, removed: true });
   }
 
-  /** The room is going away, or nobody in it is connected: its mats and their memory go. */
-  clear(): void {
-    for (const mat of this.mats.values()) this.giveBack(sizeOf(mat));
-    this.mats.clear();
+  /** The room is going away, or nobody in it is connected: its mats and their memory go, but for `keep`'s. */
+  clear(keep: readonly number[] = []): void {
+    for (const [seat, mat] of [...this.mats]) {
+      if (keep.includes(seat)) continue;
+      this.giveBack(sizeOf(mat));
+      this.mats.delete(seat);
+    }
   }
 
   private giveBack(bytes: number): void {

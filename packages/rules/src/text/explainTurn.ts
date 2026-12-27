@@ -44,6 +44,8 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
     case 'inCombat':
       return name(fact.what) + (fact.as === 'blocker' ? ' blocked' : fact.as === 'blocked' ? ' was blocked' : ' was blocking or blocked') + ' this turn';
     case 'resolved': return 'this is the ' + ordinalWord(fact.nth) + ' time this ability has resolved this turn';
+    case 'excessDamage':
+      return aFilter(fact.types ? { types: fact.types } : {}) + (fact.controller === 'opponent' ? ' an opponent controlled' : fact.controller === 'you' ? ' you controlled' : '') + ' was dealt excess damage this turn';
   }
 }
 
@@ -65,6 +67,7 @@ export function nthEventText(w: TriggerIR): string | null {
     return 'Whenever ' + who + ' lose' + s + ' life for the ' + ordinalWord(w.nth) + ' time '
       + (w.turn === 'theirs' ? 'during each of their turns' : w.turn === 'your' ? 'during each of your turns' : 'each turn');
   }
+  if (w.ev === 'gainsLife' && w.nth === 1) return 'Whenever ' + who + ' gain' + s + ' life for the first time each turn';
   return null;
 }
 

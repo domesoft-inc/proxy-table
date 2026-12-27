@@ -3,10 +3,15 @@
 import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, isCardKind, isWheelKind, itemEntry, rollChest, type LookKind, type Category, type Look, type WheelKind } from './catalog.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
+import { isUnknownItem, putBack, setAside, type Kept } from './kept.js';
 import { BOARD_SIZE } from './challenges.js';
-import { REFRESHES, capBoard, freshProgress, pickDraft, refreshChallenge, takeChest, type Progress } from './state.js';
+import { REFRESHES, capBoard, freshProgress, nameDrafts, pickDraft, refreshChallenge, takeChest, type Progress } from './state.js';
+
+/** The form of the saved profile. Files from before there was one have none, and are read the same way. */
+export const PROFILE_VERSION = 1;
 
 export interface Profile extends Progress {
+  version: number;
   /** Pizza Rolls. */
   rolls: number;
   owned: string[];
@@ -21,6 +26,8 @@ export interface Profile extends Progress {
   paidGames: string[];
   /** The finished games, oldest first. */
   matches: MatchRecord[];
+  /** What was saved that this version does not know; absent when there is nothing. */
+  kept?: Kept;
 }
 
 export interface WheelKeys {
@@ -36,6 +43,7 @@ const freshKeys = (): Profile['keys'] => ({
 });
 
 export const freshProfile = (): Profile => ({
+  version: PROFILE_VERSION,
   ...freshProgress(),
   rolls: 0,
   owned: [],
@@ -164,30 +172,37 @@ function deckOf(v: unknown): DeckProfile | null {
 
 /** A profile from whatever was stored: a field that is missing or wrong (hand-edited) falls back, alone. */
 export function normalizeProfile(raw: unknown): Profile {
-  const r = record(raw);
+  const r = putBack(record(raw));
   const fresh = freshProfile();
+  const owned = strings(r.owned);
   const equipped: Profile['equipped'] = {};
   if (r.equipped === undefined) Object.assign(equipped, fresh.equipped);
   else for (const category of CATEGORY_IDS) {
     const worn = record(r.equipped)[category];
     if (worn === undefined || isCardKind(category)) continue;
     const holes = isWheelKind(category);
-    // Only what is owned stays on: nobody keeps wearing what they do not have.
-    equipped[category] = strings(worn).filter((id) => (holes && id === '') || (itemEntry(id)?.category === category && strings(r.owned).includes(id))).slice(-SLOTS[category]);
+    // Only what is owned stays on: nobody keeps wearing what they do not have. What this version
+    // does not know leaves its position on a wheel empty, so the others stay where they are.
+    equipped[category] = strings(worn).map((id) => (holes && isUnknownItem(owned, id) ? '' : id)).filter((id) => (holes && id === '') || (itemEntry(id)?.category === category && owned.includes(id))).slice(-SLOTS[category]);
   }
   const refresh = record(r.refresh);
+  // Each offer with the id saved at its position, so that one dropped here takes its id with it.
+  const savedIds = Array.isArray(r.draftIds) ? (r.draftIds as unknown[]) : [];
+  const offers = (Array.isArray(r.drafts) ? r.drafts : []).map((d, at) => ({ chests: chestIds(d), id: savedIds[at] })).filter((o) => o.chests.length > 0);
+  const challenges = Array.isArray(r.board) ? r.board.flatMap(challengeOf) : [];
   const out: Profile = {
+    version: Math.max(PROFILE_VERSION, count(r.version)),
     level: count(r.level),
     xp: count(r.xp),
     streak: count(r.streak),
     games: count(r.games),
     chests: chestIds(r.chests),
-    drafts: (Array.isArray(r.drafts) ? r.drafts.map(chestIds) : []).filter((d) => d.length > 0),
-    board: (Array.isArray(r.board) ? r.board.flatMap(challengeOf) : []).slice(0, BOARD_SIZE),
+    drafts: offers.map((o) => o.chests),
+    board: challenges.slice(0, BOARD_SIZE),
     refresh: { left: refresh.left === undefined ? REFRESHES : Math.min(REFRESHES, count(refresh.left)), since: typeof refresh.since === 'number' ? refresh.since : null },
     deck: deckOf(r.deck),
     rolls: count(r.rolls),
-    owned: strings(r.owned),
+    owned,
     equipped,
     paidGames: strings(r.paidGames).slice(-PAID_GAMES_KEPT),
     matches: normalizeMatches(r.matches),
@@ -206,7 +221,13 @@ export function normalizeProfile(raw: unknown): Profile {
       if (typeof id === 'string') wear(out, card, kind, id);
     }
   }
+  // One saved without an id (by the versions before there were any) is named by its position: the
+  // same in every open copy that reads the file.
+  nameDrafts(out, undefined, offers.map((o) => o.id));
   capBoard(out);
+  // A challenge the board has no place for (one that was kept aside, and is known again) waits there.
+  const kept = setAside(r, owned, { draftIds: [], ...out }, challenges.slice(BOARD_SIZE));
+  if (kept) out.kept = kept;
   return out;
 }
 

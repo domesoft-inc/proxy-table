@@ -3,14 +3,15 @@ import { PlaymatSocket } from './playmats.js';
 // never keeps a room open or earns anyone anything, and that it says and does nothing at an empty
 // table. Invented cards only; time is a ManualClock.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { SeatView } from '@proxytable/rules';
+import { apply, defaultAnswer, viewFor, waitingOn, type SeatView } from '@proxytable/rules';
+import { scenario, sorcery } from '@proxytable/rules/testing';
 import type { AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
-import { BotSeat, BOT_NAME, botName } from './bot.js';
+import { BotSeat, BOT_NAME, botName, COLLEAGUES } from './bot.js';
 import { defaultMove, lastView, NAME_PATTERN, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Peer, Room, RoomRegistry } from './rooms.js';
-import { boot, connect } from './testkit.js';
+import { boot, connect, spectate } from './testkit.js';
 import { seeded } from './game/testkit.js';
-import type { ManualClock } from './clock.js';
+import { ManualClock } from './clock.js';
 
 class Person implements Peer {
   readonly msgs: AnyServerMsg[] = [];
@@ -56,13 +57,14 @@ function table(seed = 1): { reg: RoomRegistry; clock: ManualClock; room: Room; a
 }
 
 /** Ann with a deck, a computer player with its own, and the game started. */
-function started(seed = 1, level = 'steady'): ReturnType<typeof table> {
+function started(seed = 1, level = 'steady', open = true): ReturnType<typeof table> {
   const t = table(seed);
   t.ann.do(cards('S0'));
   t.ann.do(rulesDeck('S0'));
   expect(t.ann.bot({ op: 'add', level })).toBeNull();
   expect(t.ann.bot({ op: 'give', seat: 1, msg: cards('S1') })).toBeNull();
   expect(t.ann.bot({ op: 'give', seat: 1, msg: rulesDeck('S1') })).toBeNull();
+  if (!open) expect(t.ann.bot({ op: 'set', seat: 1, open })).toBeNull();
   t.ann.do({ t: 'start' });
   return t;
 }
@@ -78,6 +80,50 @@ function drift({ ann, clock }: { ann: Person; clock: ManualClock }, cond: () => 
 
 afterEach(() => vi.restoreAllMocks());
 
+describe('what it is asked to carry out by hand', () => {
+  /** A table where seat 0 is asked to resolve its own unread sorcery by hand, as the view its seat is sent. */
+  function askedByHand(name: string, text: string): { view: SeatView; v: number } {
+    const sc = scenario({ players: 2, hands: [[sorcery(name, '{G}', { text })], []], pools: ['G', ''] });
+    let state = sc.state;
+    const step = (seat: number, action: Parameters<typeof apply>[3]): void => {
+      const r = apply(state, sc.lib, seat, action, state.v);
+      if (!r.ok) throw new Error(r.reason);
+      state = r.state;
+    };
+    step(0, { t: 'cast', obj: sc.id(name), face: 'front' });
+    for (let i = 0; i < 40 && state.pending?.prompts[0]?.body.k !== 'resolveByHand'; i++) {
+      const seat = waitingOn(state)[0]!.seat;
+      step(seat, defaultAnswer(state, sc.lib, seat)!);
+    }
+    expect(state.pending?.prompts[0]).toMatchObject({ seat: 0, body: { k: 'resolveByHand' } });
+    return { view: viewFor(state, sc.lib, 0), v: state.v };
+  }
+  function seat(quiet: boolean): { bot: BotSeat; clock: ManualClock; sent: AnyClientMsg[] } {
+    const clock = new ManualClock();
+    const sent: AnyClientMsg[] = [];
+    const bot = new BotSeat({ level: 'steady', timers: clock, rng: () => 0.5, act: (m) => sent.push(m), giveUp: () => undefined, company: () => true });
+    bot.quiet = quiet;
+    return { bot, clock, sent };
+  }
+
+  it.each([[false], [true]])('says "done" without doing it, and says so in the chat with the card and its words (quiet: %s)', (quiet) => {
+    const { bot, clock, sent } = seat(quiet);
+    const first = askedByHand('Odd Rite', 'Each other player draws seven cards.');
+    bot.send({ t: 'rulesView', view: first.view, v: first.v } as AnyServerMsg);
+    clock.advance(5000);
+    expect(sent.filter((m) => m.t === 'rules')).toMatchObject([{ t: 'rules', action: { t: 'answer', answer: { k: 'resolveByHand', done: true } } }]);
+    const said = sent.filter((m): m is Extract<AnyClientMsg, { t: 'chat' }> => m.t === 'chat').map((m) => m.text).filter((l) => l.includes('Odd Rite'));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('"Each other player draws seven cards."');
+    expect(said[0]).toMatch(/not carried out/);
+    // The same card again later in the game: said again, never passed over.
+    const again = askedByHand('Odd Rite', 'Each other player draws seven cards.');
+    bot.send({ t: 'rulesView', view: again.view, v: first.v + 100 } as AnyServerMsg);
+    clock.advance(5000);
+    expect(sent.filter((m) => m.t === 'chat' && m.text.includes('Odd Rite'))).toHaveLength(2);
+  });
+});
+
 describe('seating the computer player', () => {
   it('is seated by the host of a rules room, before the start, and by nobody else', () => {
     const { reg, room, ann } = table();
@@ -86,16 +132,16 @@ describe('seating the computer player', () => {
     expect(ann.bot({ op: 'add', level: 'wild' })).toBe('Unknown level.');
     expect(ann.bot({ op: 'add', level: 'gentle' })).toBeNull();
     expect(room.game.roster().map((s) => s.name)).toEqual(['Ann', 'Bob', BOT_NAME]);
-    expect(bob.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'gentle', quiet: false }]);
+    expect(bob.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'gentle', quiet: false, open: true }]);
     expect(ann.bot({ op: 'set', seat: 2, level: 'steady', quiet: true })).toBeNull();
-    expect(bob.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'steady', quiet: true }]);
+    expect(bob.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'steady', quiet: true, open: true }]);
     expect(ann.bot({ op: 'set', seat: 1, level: 'gentle' })).toMatch(/no computer player in that seat/);
     expect(ann.bot({ op: 'remove', seat: 1 })).toMatch(/no computer player/);
     expect(ann.bot({ op: 'add' })).toBeNull();
-    expect(room.game.roster().at(-1)!.name).toBe(BOT_NAME + ' II');
+    expect(COLLEAGUES).toContain(room.game.roster().at(-1)!.name);
     expect(ann.bot({ op: 'add' })).toBe('The room is full.');
     expect(ann.bot({ op: 'remove', seat: 2 })).toBeNull();
-    expect(ann.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'steady', quiet: false }]);
+    expect(ann.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'steady', quiet: false, open: true }]);
 
     const manual = reg.create('FREE', 'manual')!;
     const cat = new Person(manual, 'Cat');
@@ -117,10 +163,74 @@ describe('seating the computer player', () => {
   });
 
   it('never takes a person\'s name, or lets them take its own', () => {
-    expect(botName(['Ann', ' j.a.r.v.i.s. '])).toBe(BOT_NAME + ' II');
+    expect(botName(['Ann'])).toBe(BOT_NAME);
+    expect(botName(['Ann', ' j.a.r.v.i.s. '])).toBe('Veronica');
+    expect(botName([BOT_NAME, 'veronica'], () => 0.99)).toBe('F.R.I.D.A.Y.');
+    expect(botName([BOT_NAME, ...COLLEAGUES])).toBe(BOT_NAME + ' II');
     const { ann, room } = table();
     ann.bot({ op: 'add' });
     expect(room.game.join(BOT_NAME)).toHaveProperty('error');
+  });
+
+  it('shows its hand to watchers unless the host says not to, and nobody else\'s to anyone', () => {
+    const { room, ann } = started(1, 'steady', false);
+    const watcher = spectate(room);
+    room.pov.follow(watcher, 1);
+    expect(watcher.of('pov').at(-1)).toMatchObject({ seat: 1, shared: false, hand: [], objects: [] });
+    // Nothing said by the host: open.
+    const second = started();
+    const w2 = spectate(second.room);
+    second.room.pov.follow(w2, 1);
+    expect(w2.of('pov').at(-1)).toMatchObject({ seat: 1, shared: true });
+    expect(w2.of('pov').at(-1)!.objects).toHaveLength(second.room.game.handOf(1).objects.length);
+    expect(second.room.game.handOf(1).objects.length).toBeGreaterThan(0);
+    second.room.pov.follow(w2, 0);
+    expect(w2.of('pov').at(-1)).toMatchObject({ seat: 0, shared: false, hand: [], objects: [] });
+    // The players are told that it is open, and are not sent it.
+    expect(second.ann.of('room').at(-1)!.bots).toMatchObject([{ seat: 1, open: true }]);
+    expect(second.ann.of('pov')).toEqual([]);
+    expect(ann.of('pov')).toEqual([]);
+  });
+
+  it('keeps the open hand with the computer player when a seat before it is given up', () => {
+    const { room, ann } = table();
+    const bob = new Person(room, 'Bob');
+    ann.bot({ op: 'add' });
+    ann.bot({ op: 'set', seat: 2, open: true });
+    room.vacate(bob);
+    const cat = new Person(room, 'Cat');
+    room.broadcast();
+    const watcher = spectate(room);
+    room.pov.follow(watcher, 1);
+    expect(watcher.of('pov').at(-1)).toMatchObject({ shared: true });
+    room.pov.follow(watcher, cat.seat);
+    expect(watcher.of('pov').at(-1)).toMatchObject({ seat: cat.seat, shared: false });
+  });
+
+  it('has the mat its host lays, and keeps it when everyone reloads', () => {
+    const { reg, room, ann } = table();
+    const host = Object.assign(ann, { playmat: { wants: true, bucket: { take: () => true } } });
+    const bob = Object.assign(new Person(room, 'Bob'), { playmat: { wants: true, bucket: { take: () => true } } });
+    ann.bot({ op: 'add' });
+    const mat = { kind: 'preset', id: 'ocean', fit: 'cover' };
+    expect(room.layBotMat(host as never, 0, { seat: 2, mat })).toBeNull();
+    for (const p of [ann, bob]) expect(p.of('playmat').at(-1)).toEqual({ t: 'playmat', seat: 2, mat });
+    // Not for a person's seat, not from a guest, and not just anything.
+    expect(room.layBotMat(host as never, 0, { seat: 1, mat })).not.toBeNull();
+    expect(room.layBotMat(bob as never, 1, { seat: 2, mat: null })).not.toBeNull();
+    expect(room.layBotMat(host as never, 0, { seat: 2, mat: { kind: 'image', data: 'https://x.test/a.png', fit: 'cover' } })).not.toBeNull();
+    room.playmats.clear(room.botSeats);
+    const cat = Object.assign(new Person(room, 'Cat'), { playmat: { wants: false, bucket: { take: () => true } } });
+    room.playmats.watch(cat as never, { hideOthers: false });
+    expect(cat.of('playmat')).toEqual([{ t: 'playmat', seat: 2, mat }]);
+    reg.dispose();
+  });
+
+  it('can be the fourth at a table of three people', () => {
+    const { room, ann } = table();
+    for (const name of ['Bob', 'Cat']) new Person(room, name);
+    expect(ann.bot({ op: 'add' })).toBeNull();
+    expect(room.game.roster().map((s) => s.name)).toEqual(['Ann', 'Bob', 'Cat', BOT_NAME]);
   });
 
   it('goes when its host goes, rather than become the host', () => {
@@ -223,6 +333,19 @@ describe('a game against it', () => {
     t.clock.advance(31 * 60_000);
     expect(t.reg.size).toBe(0);
     expect(t.clock.pending).toBe(0);
+  });
+
+  it('says so when nothing it tries is accepted and the game has no answer to give for it either', () => {
+    const t = started(2);
+    const bot = (t.room as unknown as { peers: Map<number, BotSeat> }).peers.get(1)!;
+    // Neither is known to happen with the real engine; if it ever does, the table must not just sit there.
+    const timeout = vi.spyOn(t.room.game, 'rulesTimeout').mockReturnValue(false);
+    const stuck = () => t.ann.log.filter((l) => l.includes('is stuck'));
+    for (let i = 0; i < 6; i++) bot.send({ t: 'rulesRefused', reason: 'No.', v: t.ann.view.v } as never);
+    expect(stuck()).toEqual([]);
+    t.clock.advance(2000);
+    expect(timeout).toHaveBeenCalledWith(1, t.ann.view.v, true);
+    expect(stuck()).toEqual([BOT_NAME + ' is stuck: the game accepts nothing it tries and has no default answer for it. Move the game on with a fix.']);
   });
 
   it('two people and a computer player finish a game, and it is still practice', () => {

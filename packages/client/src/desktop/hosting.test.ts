@@ -105,6 +105,71 @@ describe('hosting a game', () => {
   });
 });
 
+describe('cancelling at the wrong moment', () => {
+  /** A shell whose programs start only when the test lets them, and a count of what is running. */
+  function slow() {
+    const running = new Set<string>();
+    const waiting: Record<string, () => void> = {};
+    let n = 0;
+    const begin = (name: string) =>
+      new Promise<Child>((resolve) => {
+        waiting[name] = () => {
+          const id = `${name} ${++n}`;
+          running.add(id);
+          resolve({ kill: async () => void running.delete(id) });
+        };
+      });
+    const up = (url: string): boolean => [...running].some((id) => id.startsWith(url.includes('127.0.0.1') ? 'server' : 'funnel'));
+    const shell: HostShell = { tailscaleStatus: async () => STATUS, startServer: () => begin('server'), startFunnel: () => begin('funnel') };
+    const hosting = createHosting({ shell, probe: async (url) => up(url), hosts: () => [], sleep: async () => {} });
+    const starting = async (name: string): Promise<void> => {
+      for (let i = 0; i < 50 && !waiting[name]; i++) await new Promise((r) => setTimeout(r, 0));
+      expect(waiting[name]).toBeDefined();
+    };
+    const release = (name: string): void => {
+      waiting[name]!();
+      delete waiting[name];
+    };
+    return { hosting, running, starting, release };
+  }
+
+  it.each(['server', 'funnel'])('leaves nothing running when the %s was just being started', async (name) => {
+    const w = slow();
+    // Whenever the card says off, nothing may be up.
+    const upWhileOff: string[] = [];
+    w.hosting.onChange(() => w.hosting.state.step === 'off' && upWhileOff.push(...w.running));
+    const start = w.hosting.start();
+    await w.starting('server');
+    if (name === 'funnel') {
+      w.release('server');
+      await w.starting('funnel');
+    }
+    const stop = w.hosting.stop();
+    w.release(name);
+    await Promise.all([start, stop]);
+    expect([...w.running]).toEqual([]);
+    expect(upWhileOff).toEqual([]);
+    expect(w.hosting.state).toEqual({ step: 'off' });
+  });
+
+  it('hosts properly when started again before the cancelled server is gone', async () => {
+    const w = slow();
+    const first = w.hosting.start();
+    await w.starting('server');
+    const stop = w.hosting.stop();
+    const second = w.hosting.start();
+    w.release('server');
+    await Promise.all([first, stop]);
+    await w.starting('server');
+    w.release('server');
+    await w.starting('funnel');
+    w.release('funnel');
+    await second;
+    expect(w.hosting.state.step).toBe('on');
+    expect([...w.running].map((id) => id.split(' ')[0])).toEqual(['server', 'funnel']);
+  });
+});
+
 describe('hosting on an old version', () => {
   it('is refused before anything starts, and allowed when the check itself cannot be made', async () => {
     const shell: HostShell = { tailscaleStatus: async () => STATUS, startServer: async () => ({ kill: async () => {} }), startFunnel: async () => ({ kill: async () => {} }) };

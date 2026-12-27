@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# How CodeRabbit reviews pull requests here. The free plan for public repositories allows about one
+# review an hour, so this keeps it from spending one where a review tells nobody anything.
+# .github/workflows/review-nudge.yml asks again, hourly, for pull requests the limit skipped.
+language: en-US
+reviews:
+  profile: chill
+  poem: false
+  in_progress_fortune: false
+  auto_review:
+    enabled: true
+    # A draft is not ready to be read; mark it ready and it is reviewed.
+    drafts: false
+    # Put one of these in a title to keep CodeRabbit away. review-nudge.sh skips the same titles.
+    ignore_title_keywords:
+      - 'WIP'
+      - '[skip review]'
+  # Not written by hand: lockfiles, recorded test output, and the phase-test page built into one file.
+  path_filters:
+    - '!package-lock.json'
+    - '!**/Cargo.lock'
+    - '!**/__snapshots__/**'
+    - '!packages/desktop/src-tauri/gen/**'
+    - '!tools/phase-test/phase-test.html'

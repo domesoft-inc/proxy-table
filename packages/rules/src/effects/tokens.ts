@@ -7,6 +7,7 @@ import type { CardDef } from '../library.js';
 import { defByName, faceValues, findDef, printedValues } from '../library.js';
 import { tokenBaseName, tokenEntryFor } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
+import { copiableValuesOf } from '../copyValues.js';
 import type { CopiableValues, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
 import { findObject, opponentsOf } from '../state.js';
 import * as zones from '../zones.js';
@@ -34,10 +35,19 @@ function statOf(run: Run, q: Quantity | undefined): StatValue | null {
 function tokenDefOf(run: Run, spec: TokenSpec): TokenDef | null {
   const { state, lib } = run;
   if (spec.copyOf) {
-    const id = objectsOf(run, spec.copyOf)[0];
+    // "~" whose permanent is gone is still the object the ability came from (run.self is then null).
+    const id = objectsOf(run, spec.copyOf)[0] ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
     const o = id === undefined ? undefined : findObject(state, id);
-    const values = o ? printedValues(state, lib, o) : null;
-    if (!o || !values) return null;
+    // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
+    const values = o ? copiableValuesOf(state, lib, o) : null;
+    if (!o) {
+      // It has left the battlefield: the copy is of what it last was there (CR 608.2h; zones.ts keeps those values).
+      const was = id === undefined ? undefined : state.leftValues?.[id];
+      if (!was) return null;
+      const made = spec.except ? withExceptions(was.values, spec.except.mods) : (clone(was.values) as CopiableValues);
+      return made === null ? null : { values: made, def: was.def };
+    }
+    if (!values) return null;
     // "except it isn't legendary", "except it's a 1/1" (CR 707.9): part of what the token is (copies.ts).
     const made = spec.except ? withExceptions(values, spec.except.mods) : (clone(values) as CopiableValues);
     if (made === null) return null;
@@ -80,7 +90,7 @@ function sourceDefOf(run: Run): CardDef | undefined {
   return key ? findDef(lib, key) : undefined;
 }
 
-export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null): Out {
+export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null, attacks: Target | null = null): Out {
   const { state, lib, memo } = run;
   const n = whole(quantity(run, step.n));
   const def = tokenDefOf(run, step.spec);
@@ -126,6 +136,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       attacking = src?.target ?? (src ? { player: src.defender } : other ? { player: other.defender } : opponentsOf(state, seat)[0] !== undefined ? { player: opponentsOf(state, seat)[0] as Seat } : null);
       // "attacking defending player": that player, also when the source attacks one of their planeswalkers or battles (CR 506.2).
       if (step.attackingPlayer && src) attacking = { player: src.defender };
+      // Myriad says what each of its tokens attacks (effects/myriad.ts, CR 702.116a).
+      if (attacks) attacking = attacks;
     }
     // A token an effect added is only created: "tapped and attacking" is said of the tokens the instruction makes.
     for (const g of plans[k]?.groups ?? []) {

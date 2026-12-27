@@ -2,20 +2,22 @@
 // the messages it would send a person's screen and nothing else (Room.sendState(its own seat)), and
 // what it does goes through Game.applyMessage like anyone's. How it plays is packages/rules/src/bot;
 // this file only holds its memory, its pace and its chair. docs/COMPUTER-PLAYER.md.
-import { byHandRemark, decide, newMemory, newTalk, refused, remark, type BotLevel, type OwnCard } from '@proxytable/rules/bot';
+import { decide, notDoneRemark, newMemory, newTalk, refused, remark, type BotLevel, type OwnCard } from '@proxytable/rules/bot';
 import type { Action, SeatView } from '@proxytable/rules';
 import type { AnyClientMsg, AnyServerMsg, RulesCard } from '@proxytable/shared';
 import type { TimerId, Timers } from './clock.js';
 
-/** Its name at the table; a second one is "J.A.R.V.I.S. II". */
+/** The first computer player at a table. Any more are his colleagues. */
 export const BOT_NAME = 'J.A.R.V.I.S.';
-const NUMERALS = ['', ' II', ' III', ' IV'];
+export const COLLEAGUES = ['Veronica', 'E.D.I.T.H.', 'F.R.I.D.A.Y.'] as const;
 
-/** A name for one more computer player that nobody in `taken` has. */
-export function botName(taken: readonly string[]): string {
+/** A name for one more computer player that nobody in `taken` has; `dice` decides which colleague comes. */
+export function botName(taken: readonly string[], dice: () => number = () => 0): string {
   const used = new Set(taken.map((n) => n.trim().toLowerCase()));
-  const free = NUMERALS.map((n) => BOT_NAME + n).find((n) => !used.has(n.toLowerCase()));
-  return free ?? BOT_NAME + ' ' + (used.size + 1);
+  const free = (names: readonly string[]): string[] => names.filter((n) => !used.has(n.toLowerCase()));
+  if (free([BOT_NAME]).length > 0) return BOT_NAME;
+  const others = free(COLLEAGUES);
+  return others[Math.min(others.length - 1, Math.floor(dice() * others.length))] ?? free(['II', 'III', 'IV', 'V'].map((n) => `${BOT_NAME} ${n}`))[0]!;
 }
 
 /** Milliseconds it takes over a move, so that a person can follow it. */
@@ -38,7 +40,7 @@ export interface BotSeatOptions {
   rng(): number;
   /** Sends a message from its seat, as a person's client would. */
   act(msg: AnyClientMsg): void;
-  /** Gives the game's default answer for its seat; the last resort when its own are refused. */
+  /** Gives the game's default answer for its seat; the last resort when its own are refused. Should that fail too, the room says so in the log. */
   giveUp(v: number): void;
   /** Whether anyone is there to play with: it does nothing at an empty table. */
   company(): boolean;
@@ -47,6 +49,8 @@ export interface BotSeatOptions {
 export class BotSeat {
   level: BotLevel;
   quiet = false;
+  /** Watchers may see its hand: so unless the host says otherwise. */
+  open = true;
   private readonly cards = new Map<string, OwnCard>();
   private memory = newMemory();
   private talk = newTalk();
@@ -132,12 +136,17 @@ export class BotSeat {
     if (!this.quiet) this.say(remark(before, now, this.talk, { names: this.names, dice: this.o.rng }));
   }
 
-  /** It never types a fix, so a card of its own that needs one goes without; that is said even when it is quiet. */
+  /**
+   * It never types a fix, so whatever it is asked to carry out by hand (a part of an effect, or a
+   * whole card the engine did not read) is not carried out. It says so every time, even when it is
+   * quiet, with the card's name and the words, so that the table can do it with a fix: it never
+   * pretends. The words are those of a spell or ability on the stack, which everyone may read.
+   */
   private mention(view: SeatView, action: Action): void {
     const body = view.myPrompt?.body;
-    if (action.t !== 'answer' || body?.k !== 'resolveByHand' || body.obj === null) return;
-    const all = [...view.battlefield, ...view.stack, ...view.command, ...view.exile, ...view.graveyards.flat()] as { id: string; owner?: number; controller?: number; def?: { name: string } | null }[];
-    const card = all.find((x) => x.id === body.obj);
-    if (card?.def && (card.owner ?? card.controller) === view.viewer) this.say(byHandRemark(card.def.name, this.talk, { names: this.names, dice: this.o.rng }));
+    if (action.t !== 'answer' || action.answer.k !== 'resolveByHand' || body?.k !== 'resolveByHand') return;
+    // The spell's card, or the ability's source (StackItemView.source): public, like the words themselves.
+    const item = body.obj === null ? undefined : view.stack.find((x) => x.id === body.obj);
+    this.say(notDoneRemark(item?.source?.name ?? null, body.text));
   }
 }

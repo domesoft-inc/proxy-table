@@ -28,18 +28,17 @@ export interface ServerOptions {
   minClientVersion?: string;
   /**
    * How long a started game with every seat disconnected survives, so that a reload or a network blip
-   * can rejoin it. Default 30 seconds. (One every player left, or that is over, goes at once.)
+   * or a laptop that slept can rejoin it. Default 5 minutes. (One every player left, or that is over
+   * with everyone told the result, goes at once.)
    */
   roomTtlMs?: number;
   /**
-   * How long a lobby that never started survives once empty (capped at roomTtlMs). Default 2 minutes,
-   * so 30 seconds unless roomTtlMs is raised.
+   * How long a lobby that never started survives once empty (capped at roomTtlMs). Default 2 minutes.
    */
   unstartedRoomTtlMs?: number;
   /**
    * How long a started game with only one seat survives once empty (capped at roomTtlMs), so that
-   * rooms opened and abandoned alone do not pile up. Default 5 minutes, so 30 seconds unless roomTtlMs
-   * is raised.
+   * rooms opened and abandoned alone do not pile up. Default 5 minutes.
    */
   soloRoomTtlMs?: number;
   /** How long a disconnected seat is held before the game starts. Default 60 s. */
@@ -99,6 +98,8 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
+/** How long a started game is kept with nobody connected, unless ROOM_TTL_MS says otherwise. */
+export const DEFAULT_ROOM_TTL_MS = 5 * 60_000;
 /** Close code sent to a socket whose seat was taken over; a client must not auto-reconnect on it. */
 export const CLOSE_TAKEN_OVER = 4001;
 const CLOSE_ABUSE = 1008;
@@ -205,13 +206,14 @@ class Conn implements Peer {
     readonly playmat: PlaymatSocket,
   ) {}
 
-  send(msg: AnyServerMsg): void {
-    if (this.ws.readyState !== WebSocket.OPEN) return;
+  send(msg: AnyServerMsg): boolean {
+    if (this.ws.readyState !== WebSocket.OPEN) return false;
     if (this.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
       this.ws.terminate();
-      return;
+      return false;
     }
     this.ws.send(JSON.stringify(msg));
+    return true;
   }
 
   evict(): void {
@@ -232,7 +234,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const maxStrikes = opts.maxStrikes ?? 20;
   const strikeForgiveMs = opts.strikeForgiveMs ?? 10_000;
   const now = opts.now ?? Date.now;
-  const roomTtlMs = opts.roomTtlMs ?? 30_000;
+  const roomTtlMs = opts.roomTtlMs ?? DEFAULT_ROOM_TTL_MS;
   const joinTimeoutMs = opts.joinTimeoutMs ?? 10_000;
   const maxSocketsPerAddress = opts.maxSocketsPerAddress ?? 20;
   const perSecond = opts.rateLimit?.perSecond ?? 30;
@@ -248,7 +250,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     now,
     maxRooms: opts.maxRooms ?? 500,
     seatGraceMs: opts.seatGraceMs ?? 60_000,
-    makeGame: (mode) => new Game({ rng, mode, rulesHost: (g) => new RulesRoom(g) }),
+    makeGame: (mode) => new Game({ rng, mode, rulesHost: (g) => new RulesRoom(g, now) }),
     playmatBudget: new PlaymatBudget(opts.maxPlaymatBytes, opts.maxPlaymatBytesPerRoom),
     rng,
     timers,
@@ -338,7 +340,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     if (type === 'pov') return; // only a watcher follows a player
     if (type === 'share') {
       const { on } = msg as { on?: unknown };
-      return typeof on === 'boolean' ? room.pov.share(room.seatOf(conn), on) : abuse(conn, 'Malformed message.');
+      if (typeof on !== 'boolean') return abuse(conn, 'Malformed message.');
+      // A change is written in the log for the table to see.
+      if (room.pov.share(room.seatOf(conn), on)) room.broadcast();
+      return;
     }
     if (type === 'mirror') {
       const panels = parseMirror((msg as { panels?: unknown }).panels);
@@ -351,7 +356,8 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     if (type === 'ding') return room.ding(room.seatOf(conn), (msg as { seat?: unknown }).seat as number);
     if (type === 'back') return room.backs.receive(room.seatOf(conn), conn, msg as Record<string, unknown>);
     if (type === 'playmat') {
-      const refused = room.playmats.receive(room.seatOf(conn), conn, msg as Record<string, unknown>);
+      const m = msg as Record<string, unknown>;
+      const refused = m.seat === undefined ? room.playmats.receive(room.seatOf(conn), conn, m) : room.layBotMat(conn, room.seatOf(conn), m);
       if (refused) (refused.abuse ? abuse : reply)(conn, refused.error);
       return;
     }

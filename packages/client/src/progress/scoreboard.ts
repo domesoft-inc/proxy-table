@@ -54,8 +54,8 @@ function rolling(el: HTMLElement, to: number, delay: number, still: boolean, say
   return el;
 }
 
-/** Gold motes drifting up behind the screen, until it closes. */
-function motes(canvas: HTMLCanvasElement, won: boolean): void {
+/** Gold motes drifting up behind the screen, until it closes. Exported for its test. */
+export function motes(canvas: HTMLCanvasElement, won: boolean): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const colors = won ? ['#ffd76a', '#fff3c4', '#ff9d3f', '#8ef7ff'] : ['#8fa0ff', '#c9d2ff', '#7a5cff', '#5ad1ff'];
@@ -67,8 +67,14 @@ function motes(canvas: HTMLCanvasElement, won: boolean): void {
     else if (seen) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    const width = (canvas.width = canvas.clientWidth);
-    const height = (canvas.height = canvas.clientHeight);
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    // Giving a canvas its size makes a new picture the size of the window: only when the size has
+    // changed. Otherwise the old frame is wiped.
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    } else ctx.clearRect(0, 0, width, height);
     for (const b of bits) {
       b.y = (b.y - b.up * dt + 1) % 1;
       b.sway += dt;
@@ -244,6 +250,10 @@ function statsPanel(match: MatchReport, r: Receipt): HTMLElement {
   return panel('sb-stats', 'Match statistics', grid);
 }
 
+/**
+ * The rewards screen over the whole window. Continue only takes it away: after a game the table is
+ * behind it, with the way back to the main menu (ui/gameOver.ts), which waits while this is up.
+ */
 export function showScoreboard(r: Receipt, onClose: () => void = () => {}, match?: MatchReport): void {
   const still = motionLevel() !== 'full';
   const root = make('div', `sb-over ${r.draw ? 'draw' : r.won ? 'win' : 'loss'}${still ? ' still' : ''}`);

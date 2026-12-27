@@ -82,16 +82,23 @@ const SYPHON: AbilityIR[] = [made('Syphon (when it deals combat damage, a +1/+1 
   effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
 })];
 
+/** CR 702.116a: the tokens, what each attacks and their exile at end of combat are effects/myriad.ts. */
+const MYRIAD: AbilityIR[] = [made('Myriad (when it attacks, for each opponent other than defending player, you may create a token copy of it tapped and attacking that player or a planeswalker they control; exile the tokens at end of combat)', {
+  kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
+  effect: { steps: [{ op: 'myriad' }] },
+})];
+
 const BY_N = new Map<string, AbilityIR[]>();
 const NONE: AbilityIR[] = [];
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon'];
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   switch (a.kw) {
     case 'melee': return MELEE;
+    case 'myriad': return MYRIAD;
     case 'syphon': return SYPHON;
     case 'storm': return STORM;       // copyKeywords.ts
     case 'cascade': return CASCADE;

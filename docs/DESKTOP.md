@@ -30,6 +30,12 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
   workflow builds with `npm run package -- --sidecar` and Tauri bundles from
   `packages/desktop/src-tauri/binaries/` (not committed).
 
+The player's profile is `profile.json` in the app's local data folder (`profileFile.ts`). Beside it
+are `profile.json.bak` (before the last write), `profile.json.start` (before the first write since
+the app was started) and, if one was ever found broken, `profile.json.damaged`; to go back to one,
+use "Restore a backup" under XP & Challenges. Before each write the file is read again, so two open
+copies of the app keep each other's changes.
+
 ## The shared card folder
 
 A Google Drive folder, shared as "anyone with the link", owned by whoever makes the group's cards:

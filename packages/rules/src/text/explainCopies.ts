@@ -33,7 +33,8 @@ export function exceptText(mods: readonly Modification[] | undefined, many: bool
       }
       case 'addTypes': {
         const words = [...m.supertypes, ...m.subtypes, ...m.types].join(' ');
-        return is + ' ' + article(words) + words + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
+        // "it's legendary in addition to its other types": a supertype alone takes no article.
+        return is + ' ' + (m.subtypes.length + m.types.length === 0 ? '' : article(words)) + words + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
       }
       case 'setPT': return is + ' ' + (m.power === null ? '' : String(m.power)) + '/' + (m.toughness === null ? '' : String(m.toughness));
       case 'addAbilities': return it + ' ' + (many ? 'have' : 'has') + ' ' + m.abilities.map((a) => (a.kind === 'keyword' ? a.span.text.toLowerCase() : '"' + a.span.text + '"')).join(' and ');

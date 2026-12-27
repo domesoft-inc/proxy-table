@@ -130,8 +130,20 @@ const statOf: P<Quantity> = map(seq(word('the'), stat, word('of'), alt(attached,
 /** "its mana value is less than the toughness of the equipped creature": a stat of what the event or the instruction before was about. */
 const itsStat: P<ConditionIR> = map(seq(word('its'), stat, than, alt(statOf, lazy(() => quantityPhrase))), ([, s, cmp, b]) => ({ c: 'compare' as const, a: { stat: s, of: IT }, cmp, b }));
 
+/**
+ * "a creature or planeswalker an opponent controlled was dealt excess damage this turn" (CR 120.10):
+ * only card types and who controlled it then are said; anything more about it is not read.
+ */
+const excess: P<ConditionIR> = map(
+  seq(word('a', 'an'), filterPhrase, opt(alt(map(lit('an opponent controlled'), () => 'opponent' as const), map(lit('you controlled'), () => 'you' as const))), lit('was dealt excess damage'), thisTurn),
+  ([, f, who]) => {
+    const { types, ...rest } = f.f;
+    if (f.plural || Object.keys(rest).length > 0) return null;
+    return fact({ k: 'excessDamage', ...(types ? { types } : {}), ...(who ? { controller: who } : {}) });
+  });
+
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, dealtDamage, inCombat, resolved, entered, itsStat);
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, dealtDamage, inCombat, resolved, entered, itsStat, excess);
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */
 export const turnFactAmount: P<Quantity> = map(seq(lit('the number of cards'), youHave, word('drew', 'drawn'), thisTurn), () => ({ happened: 'cardDrawn' as const, who: 'you' as const }));

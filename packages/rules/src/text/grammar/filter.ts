@@ -42,13 +42,17 @@ const adjective: P<Adj> = tok((tk) => {
     if ((SUPERTYPES as readonly string[]).includes(rest)) return { nonSuper: rest as Supertype };
     const c = COLOR_WORDS[rest];
     if (c) return { nonColor: c };
-    if (/^non-[A-Z]/.test(tk.raw)) return { nonSub: rest.charAt(0).toUpperCase() + rest.slice(1) };
+    if (/^[Nn]on-[A-Z]/.test(tk.raw)) return { nonSub: rest.charAt(0).toUpperCase() + rest.slice(1) };
   }
   return null;
 });
 
 /** One noun: a card type, a subtype, "permanent", "spell", "card", with "token"/"card"/"spell" after. */
-interface Noun { types: CardType[]; subtypes: string[]; allTypes?: CardType[]; allSubtypes?: string[]; zone?: ZoneName; token?: true; plural: boolean }
+interface Noun { types: CardType[]; subtypes: string[]; allTypes?: CardType[]; allSubtypes?: string[]; zone?: ZoneName; token?: true; plural: boolean;
+  /** "Dragon creature card or Ugin planeswalker card": whole alternatives, each a subtype with its card type. */
+  anyOf?: ObjectFilter[];
+  /** "permanent card": a card that is no instant and no sorcery (CR 110.4a), wherever it is. */
+  permanentCard?: true }
 
 const typeWord: P<{ type: CardType; plural: boolean }> = tok((tk) => {
   if (tk.k !== 'word') return null;
@@ -78,13 +82,17 @@ const noun: P<Noun> = (t, i, c) => {
     out.plural ||= second.v.plural;
     at = second.i;
   }
+  let permanent = false;
   for (;;) {
     const k = kindWord(t, at, c);
     if (!k) break;
     out.plural ||= k.v.plural;
     if (k.v.kind === 'token') out.token = true;
-    else if (k.v.kind === 'spell') out.zone = 'stack';
-    else if (k.v.kind === 'permanent') out.zone = 'battlefield';
+    // ("Permanent spell": a spell that is no instant and no sorcery, CR 110.4b.)
+    else if (k.v.kind === 'spell') { out.zone = 'stack'; if (permanent) out.permanentCard = true; }
+    else if (k.v.kind === 'permanent') { out.zone = 'battlefield'; permanent = true; }
+    // "Permanent card": the card is not on the battlefield, and "permanent" says which cards (CR 110.4a).
+    else if (k.v.kind === 'card' && permanent && out.zone === 'battlefield') { delete out.zone; out.permanentCard = true; }
     at = k.i;
   }
   if (at === i) return null;
@@ -116,9 +124,11 @@ const nounGroup: P<Noun> = map(many(noun, nounJoin, 1), (input) => {
   // "instant or sorcery spell", "artifact or creature card": the last noun's kind is everyone's.
   const lastNoun = ns[ns.length - 1] as Noun;
   if (ns.slice(0, -1).every((n) => n.zone === undefined && n.token === undefined)) {
-    ns = ns.map((n) => ({ ...n, ...(lastNoun.zone ? { zone: lastNoun.zone } : {}), ...(lastNoun.token ? { token: true as const } : {}) }));
+    ns = ns.map((n) => ({ ...n, ...(lastNoun.zone ? { zone: lastNoun.zone } : {}), ...(lastNoun.token ? { token: true as const } : {}), ...(lastNoun.permanentCard ? { permanentCard: true as const } : {}) }));
   }
   const first = ns[0] as Noun;
+  // "Goblin permanent spell or Arcane spell": "permanent" is said of one alternative only (CR 110.4b), which one filter cannot keep.
+  if (ns.some((n) => n.permanentCard !== first.permanentCard)) return null;
   if (ns.some((n) => n.allTypes !== undefined || n.allSubtypes !== undefined)) return null;
   // "Fungus and Saproling creatures", "Elf, Druid, and Shaman creatures": the card type after the
   // last subtype is everyone's, and the subtypes are alternatives (CR 205.3).
@@ -129,6 +139,11 @@ const nounGroup: P<Noun> = map(many(noun, nounJoin, 1), (input) => {
   const sameShape = ns.every((n) => n.types.length === first.types.length && n.subtypes.length === first.subtypes.length
     && n.zone === first.zone && n.token === first.token);
   if (!sameShape) return null;
+  // "Dragon creature card or Ugin planeswalker card": each a subtype of its own card type, so the
+  // two lists cannot say it; either whole description fits (anyOf).
+  if (first.types.length === 1 && first.subtypes.length === 1) {
+    return { ...first, types: [], subtypes: [], plural: ns.some((n) => n.plural), anyOf: ns.map((n) => ({ types: [n.types[0] as CardType], subtypes: [n.subtypes[0] as string] })) };
+  }
   if (first.types.length === 1 && first.subtypes.length === 0) {
     return { ...first, types: ns.map((n) => n.types[0] as CardType), plural: ns.some((n) => n.plural) };
   }
@@ -245,11 +260,17 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
   if (n.subtypes.length > 0) f.subtypes = n.subtypes;
   if (n.allTypes) f.allTypes = n.allTypes;
   if (n.allSubtypes) f.allSubtypes = n.allSubtypes;
+  if (n.anyOf) f.anyOf = n.anyOf;
   if (n.token) {
     if (f.token === false) return null;
     f.token = true;
   }
   if (n.zone) f.zone = n.zone;
+  if (n.permanentCard) {
+    const next = addNot(f, { types: ['instant', 'sorcery'] });
+    if (next === null) return null;
+    f = next;
+  }
   for (const s of sufs.v) {
     if (s.not) {
       // "without flying": never mixed with "non-" words, since not means "matches none of these".

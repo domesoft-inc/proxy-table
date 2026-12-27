@@ -13,6 +13,7 @@ const describe = (error: unknown): string => (error instanceof Error ? error.mes
  * cards, before the player is told what changed.
  */
 export function openRescan(rescan: Rescan, current: CardIndex, loaded: (result: RescanResult) => void): void {
+  let cancelled = false;
   const line = h('p.ptl-step-text', { role: 'status', 'aria-live': 'polite' }, 'Looking for new cards…');
   const fill = h('span.ptl-bar-fill');
   const bar = h('div.ptl-bar.busy', { role: 'progressbar', 'aria-label': 'Re-scanning your cards' }, fill);
@@ -34,6 +35,9 @@ export function openRescan(rescan: Rescan, current: CardIndex, loaded: (result: 
 
   const ui: RescanUi = {
     say(text, fraction) {
+      // Stops a re-scan that was cancelled before it had begun to read.
+      if (cancelled) throw new Error('Cancelled.');
+      actions.hidden = true;
       setText(line, text);
       const percent = fraction === undefined ? (loadProgress(text)?.percent ?? null) : Math.round(fraction * 100);
       bar.classList.toggle('busy', percent === null);
@@ -51,15 +55,31 @@ export function openRescan(rescan: Rescan, current: CardIndex, loaded: (result: 
       }),
   };
 
+  // Until the reading starts the browser's folder window may be open, and not every browser says when
+  // that is closed without a choice.
+  const cancel = (): void => {
+    cancelled = true;
+    layer.remove();
+  };
+  setChildren(actions, [button('Cancel', '.ghost', cancel)]);
+  actions.hidden = false;
+
   // Started before the window is drawn: a folder window can only be opened while the click lasts.
   const running = rescan(current, ui);
   document.body.append(layer);
   running.then(
     (result) => {
+      if (cancelled) return;
       if (!result) return void layer.remove();
-      loaded(result);
+      try {
+        loaded(result);
+      } catch (error) {
+        return finish('Your cards were read, but could not be shown. Reload the page to start again.', [describe(error)]);
+      }
       finish('Your cards were re-scanned.', [...result.lines, ...result.index.warnings.map((w) => `Warning: ${w}`)]);
     },
-    (error: unknown) => finish('Your cards could not be re-scanned. The ones you had are still loaded.', [describe(error)]),
+    (error: unknown) => {
+      if (!cancelled) finish('Your cards could not be re-scanned. The ones you had are still loaded.', [describe(error)]);
+    },
   );
 }

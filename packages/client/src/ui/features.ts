@@ -13,6 +13,7 @@ import './cardEffects.js';
 import './chains.js';
 import '../playmat/index.js';
 import './watchShare.js';
+import './openHand.js';
 import './rules/feature.js';
 import './attention.js';
 export {};

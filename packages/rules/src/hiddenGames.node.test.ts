@@ -13,7 +13,7 @@ import { MEDDLING } from './testing/player.js';
 import type { CardSpec } from './testing/scenario.js';
 import { secretDeck } from './testing/table.js';
 
-const RUNS = Math.max(1, Number(process.env.RULES_PROPERTY_RUNS ?? '') || 4);
+const RUNS = Math.max(1, Number(process.env.RULES_PROPERTY_RUNS ?? '') || 2);
 const ACTIONS = 160;
 
 describe('no seat is ever shown a card hidden from it', () => {

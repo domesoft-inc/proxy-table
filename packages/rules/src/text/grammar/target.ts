@@ -1,5 +1,6 @@
 // Targets and object references (CR 115). A target phrase is never guessed: when it cannot be
 // read, the clause fails, and compile.ts marks the ability 'none' (docs section 3.1).
+import { enchantedRef, thatRef } from './referents.js';
 import type { ObjectFilter, Ref, TargetReq } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
@@ -43,6 +44,8 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
       ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f })),
     map(seq(howMany, word('target'), word('another', 'other'), filterPhrase),
       ([n, , , f]) => req('object', n.min, n.max, { filter: sortFilter({ ...f.f, other: true }) })),
+    // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).
+    map(seq(howMany, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
   );
   const r = body(t, i, c);
   if (!r) return null;
@@ -56,10 +59,14 @@ function phraseText(t: readonly Token[], from: number, to: number): string {
 export const target: P<Ref> = map(targetReq, (r) => ({ t: 'target' as const, i: 0, req: r }));
 
 /** "it", "that creature", "them": what the trigger or the previous instruction was about. */
-export const itRef: P<Ref> = map(alt(
-  word('it', 'itself', 'them'),
-  seq(word('that', 'those'), word('creature', 'creatures', 'permanent', 'permanents', 'card', 'cards', 'token', 'tokens', 'spell', 'land', 'artifact', 'enchantment', 'player')),
-), () => ({ t: 'it' as const }));
+export const itRef: P<Ref> = alt<P<Ref>[]>(
+  // "that creature": the noun is noted, and settleThat.ts decides which earlier thing it means.
+  thatRef('creature', 'permanent', 'card', 'token', 'spell', 'land', 'artifact', 'enchantment'),
+  map(alt(
+    word('it', 'itself', 'them'),
+    seq(word('that', 'those'), word('creatures', 'permanents', 'cards', 'tokens', 'player')),
+  ), () => ({ t: 'it' as const })),
+);
 
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
 export const eachRef: P<Ref> = map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ t: 'each' as const, filter: f.f }));
@@ -79,7 +86,7 @@ const oneOfThem: P<Ref> = map(seq(lit('one of'), alt(word('them'), seq(word('tho
 /** Any reference to objects an instruction can act on. */
 export const objectRef: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
-  map(lit('enchanted (creature|permanent|land|artifact|planeswalker)'), () => ({ t: 'enchanted' as const })),
+  enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
   target,
   // "each of up to three target creatures": every one of the targets (CR 115.1).
@@ -96,6 +103,8 @@ export const objectRef: P<Ref> = alt<P<Ref>[]>(
 /** An object or a player that damage can be dealt to (CR 120.1). */
 export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   target,
+  // "to each of up to two target creatures": every one of the targets gets the amount (CR 120.1).
+  map(seq(lit('each of'), target), ([, r]) => r),
   map(lit('each opponent'), () => ({ t: 'player' as const, p: 'eachOpponent' as const })),
   // "each other opponent": every opponent but the player the event was about (compile.ts keeps it to events that name one).
   map(lit('each other opponent'), () => ({ t: 'player' as const, p: 'eachOtherOpponent' as const })),
@@ -106,6 +115,8 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('that player'), () => ({ t: 'bound' as const, name: 'player' })),
   map(lit('~'), () => ({ t: 'self' as const })),
   eachRef,
+  // "deals 1 damage to itself": the one that deals it, also when a trigger or an earlier instruction spoke of something else (CR 608.2h).
+  map(word('itself'), () => ({ t: 'it' as const, itself: true as const })),
   itRef,
 );
 

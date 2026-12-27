@@ -137,6 +137,8 @@ export type ClientMsg =
    * other players' mats: the server sends them all, then every change.
    */
   | { t: 'playmat'; mat?: Playmat | null; hideOthers: boolean }
+  /** The host lays a mat for the computer player in `seat`, before the start. Only where `BotInfo.open` is sent. */
+  | { t: 'playmat'; seat: number; mat: Playmat | null; hideOthers?: undefined }
   /** Your equipped card back, an item id or null; sent after every join and on change, like the playmat. */
   | { t: 'back'; id: string | null }
   /** A player lets watchers see their hand, or stops. Off until said. */
@@ -299,6 +301,17 @@ export interface GameResultMsg {
   /** How long the game lasted, in seconds. */
   seconds: number;
   gameId: string;
+  /**
+   * The gameId of a result sent before that this one replaces: the players took that ending back
+   * (undo, a fix) and the game has ended again. It is paid as a game of its own.
+   */
+  supersedes?: string;
+  /**
+   * Every earlier result of this game, oldest first, ending with `supersedes`: a player who was
+   * away while the ending was taken back more than once was paid for an older one. Not sent by
+   * older servers.
+   */
+  replaces?: string[];
   stats: MatchStats;
   /** The standout card of this seat's own; null when none did anything. */
   mvp?: Mvp | null;

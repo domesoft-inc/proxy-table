@@ -2,6 +2,7 @@
 // ("Other Soldiers you control get +1/+1", "Equipped creature gets +2/+0 and has flying"), rule
 // changes ("~ can't block", "~ can't be blocked", CR 613.11) and the enters replacements ("~ enters
 // tapped", "~ enters with two +1/+1 counters on it", CR 614.1c-d).
+import { enchantedRef } from './referents.js';
 import type { AbilityIR, ConditionIR, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { castSpellRules, castStatics } from './casts.js';
@@ -23,13 +24,14 @@ import { becomeChange } from './become.js';
 import { skipStatic } from './turns.js';
 import { monarchStatic } from './designations.js';
 import { generalReplacement } from './replacement.js';
+import { revealOrTapped } from './revealLand.js';
 
 type Affected = { filter: ObjectFilter } | { t: 'self' } | { t: 'enchanted' } | { t: 'equipped' };
 
 /** Who a static ability changes. */
 export const affected: P<Affected> = alt<P<Affected>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
-  map(lit('enchanted (creature|permanent|land|artifact|planeswalker)'), () => ({ t: 'enchanted' as const })),
+  enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
   map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ filter: f.f })),
   otherThan,
@@ -200,6 +202,7 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   // "Instead" in general: zone changes, tokens, counters, damage, life, cards (grammar/replacement.ts).
   lazy(() => generalReplacement),
   lazy(() => entersUnder),   // "As ~ enters, choose an opponent, ~ enters under their control" (grammar/control.ts)
+  lazy(() => revealOrTapped),   // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless ..." (grammar/revealLand.ts)
 );
 
 /** "~ enters tapped unless ...": the condition has no place in ReplacementIR (see gaps.ts). */

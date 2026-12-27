@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "Proxy Table: the web client in a desktop window, with updates from GitHub Releases"
 authors = ["The Proxy Table group"]
 license = "GPL-2.0-only"
-repository = "https://github.com/CEO-Tyler/proxy-table"
+repository = "https://github.com/domesoft-inc/proxy-table"
 edition = "2024"
 rust-version = "1.92"
 

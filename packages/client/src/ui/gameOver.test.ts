@@ -1,4 +1,5 @@
-// When a rules game is decided, everyone is taken back to the main menu: at a press, or by itself.
+// When a rules game is decided, everyone is taken back to the main menu: at a press, or by itself
+// unless they say they are staying. Until then the table is there to put a wrong verdict right.
 import { DEFAULT_SETTINGS } from '@proxytable/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CardIndex } from '../data/cardIndex.js';
@@ -77,11 +78,41 @@ describe('the end of a rules game', () => {
     expect(game.closed).toBe(true);
   });
 
-  it('goes back when the rewards screen is closed', () => {
+  it('stays at the table when the rewards screen is closed: the bar is the way out', () => {
+    const game = socket();
     decide();
     socket().receive({ t: 'gameResult', gameId: 'g1' });
     expect(atMenu()).toBe(false);
     continued();
+    expect(atMenu()).toBe(false);
+    expect(game.closed).toBe(false);
+    expect(banner()).toBeDefined();
+  });
+
+  it('does not count down behind the rewards screen', async () => {
+    decide();
+    await vi.advanceTimersByTimeAsync(10_000);
+    const rewards = new FakeElement('div');
+    rewards.className = 'sb-over';
+    body().append(rewards);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(atMenu()).toBe(false);
+    rewards.remove();
+    // The minute goes on from where it was: there is time left to look at the table.
+    await vi.advanceTimersByTimeAsync(49_000);
+    expect(atMenu()).toBe(false);
+    expect(banner()!.textContent).toContain('1 s');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(atMenu()).toBe(true);
+  });
+
+  it('stays for as long as the player likes once they say so, with the way out still there', async () => {
+    decide();
+    banner()!.button('Stay at the table').click();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(atMenu()).toBe(false);
+    expect(banner()!.textContent).not.toContain(' s');
+    banner()!.button('Back to the main menu').click();
     expect(atMenu()).toBe(true);
   });
 

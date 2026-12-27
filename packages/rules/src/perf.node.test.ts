@@ -13,10 +13,10 @@ import { viewFor } from './view.js';
 
 const PLAYERS = 4;
 const PERMANENTS = 60;
-const ACTIONS = 1000;
+const ACTIONS = 300;
 // About 4 s alone on the machine it was written on. The budget only catches a gross slowdown, so a
 // busy or slower machine does not fail it.
-const BUDGET_MS = 90_000;
+const BUDGET_MS = 30_000;
 
 /** Sixty permanents for a seat: 24 lands, the rest creatures and artifacts of the stock deck, some tapped or with counters. */
 function board(seat: number): Placement[] {

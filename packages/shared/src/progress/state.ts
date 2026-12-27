@@ -19,6 +19,11 @@ export interface Progress {
   chests: string[];
   /** Drafts waiting to be picked: three chest ids each. */
   drafts: string[][];
+  /**
+   * An id for each waiting draft, at its position: what tells two offers of the same chests apart.
+   * Absent when no draft waits; a profile saved before there were ids is given them when read.
+   */
+  draftIds?: string[];
   board: Challenge[];
   refresh: { left: number; since: number | null };
   deck: DeckProfile | null;
@@ -42,6 +47,23 @@ const DRAFT_THEMES: readonly ChestTheme[] = CHEST_THEMES.map((t) => t.id).filter
 export function draft(random: () => number = Math.random): string[] {
   const left = [...DRAFT_THEMES];
   return Array.from({ length: 3 }, () => `chest-${left.splice(Math.floor(random() * left.length), 1)[0]}`);
+}
+
+/**
+ * Makes sure every waiting draft has its id, and returns them (the profile's own list). One without
+ * gets `make(position)`, changed until no other draft has it.
+ */
+export function nameDrafts(p: Progress, make: (at: number) => string = (at) => `saved-${at}`, saved: readonly unknown[] = p.draftIds ?? []): string[] {
+  const ids: string[] = [];
+  p.drafts.forEach((_, at) => {
+    const kept = saved[at];
+    let id = typeof kept === 'string' && kept !== '' ? kept : make(at);
+    while (ids.includes(id)) id += '+';
+    ids.push(id);
+  });
+  if (ids.length > 0) p.draftIds = ids;
+  else delete p.draftIds;
+  return ids;
 }
 
 /** A chest saved when every theme had six tiers. */
@@ -80,6 +102,8 @@ function addXp(p: Progress, amount: number, random: () => number): LevelUp[] {
     ups.push(up);
   }
   fillBoard(p, random);
+  // Last, so that everything dealt above comes out as it did before drafts had ids.
+  nameDrafts(p, () => `${p.level}-${Math.floor(random() * 1e9) || 0}`);
   return ups;
 }
 
@@ -140,7 +164,10 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
 /** Takes draft `index` and keeps one of its chests. */
 export function pickDraft(p: Progress, index: number, chestId: string): boolean {
   if (!p.drafts[index]?.includes(chestId)) return false;
+  const ids = nameDrafts(p);
   p.drafts.splice(index, 1);
+  ids.splice(index, 1);
+  if (ids.length === 0) delete p.draftIds;
   p.chests.push(chestId);
   return true;
 }

@@ -49,6 +49,8 @@ function move(g: GameState, seat: number, m: Record<string, unknown>): void {
   if (card.token && to !== 'battlefield') {
     // A face-down token is not named. That it was a token shows anyway: it turns up nowhere.
     log(g, `${name(g, seat)}'s ${card.faceDown ? 'face-down' : before} token leaves the battlefield and ceases to exist`);
+    // What was on it stays on the table, on nothing: its iid names no card any more.
+    reattach(g, card.iid, undefined);
     return;
   }
   if (card.commander && from === 'command' && to !== 'command') bump(card.counters, 'tax', TAX_STEP);

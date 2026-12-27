@@ -341,7 +341,7 @@ suite('divided damage (CR 601.2d)', () => {
     expect(asked).toStrictEqual([3, 2]);
     const divided = t.sc.state.events.filter((e) => e.e.k === 'divided');
     expect(divided).toHaveLength(1);
-    expect(line(t.sc.state, t.sc.lib, divided[0] as GameEvent, [])).toBe('Test Split Volley is divided: 3 to Seat 2\'s Test Bear One, 2 to Seat 2.');
+    expect(line(t.sc.state, t.sc.lib, divided[0] as GameEvent, [])).toBe('Test Split Volley is divided: 3 to Test Bear One, 2 to Seat 2.');
     t.settle();
     expect(t.sc.find('Test Bear One').zone).toBe('graveyard');
     expect(t.life(1)).toBe(38);

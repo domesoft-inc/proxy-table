@@ -291,7 +291,7 @@ describe('"they" after an instruction about several objects (CR 608.2c)', () => 
 
   it('"they" of players is not taken for objects', () => {
     const card = written('Test Gift', 'Sorcery', '{1}', 'Target player draws two cards. They gain 2 life.');
-    expect(readings(card)).toStrictEqual(['partial']);
+    expect(readings(card)).toStrictEqual(['none']);
   });
 });
 
@@ -313,7 +313,7 @@ describe('readings left alone where "it" or "they" may be something else', () =>
 
   it('"they" after a group event are the things of the event, which the engine does not all know', () => {
     const card = written('Test Herald', 'Creature — Angel', '{2}', 'Whenever one or more creatures you control attack, they gain indestructible until end of turn.', { pt: '2/2' });
-    expect(readings(card)).toStrictEqual(['partial']);
+    expect(readings(card)).toStrictEqual(['none']);
   });
 });
 

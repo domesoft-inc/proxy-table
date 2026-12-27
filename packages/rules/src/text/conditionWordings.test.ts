@@ -25,10 +25,10 @@ describe('conditions about the instruction before (CR 608.2c)', () => {
 
   it('"If you can\'t" after something the engine did not carry out itself stays by hand', () => {
     const a = one("When ~ enters, wibble a widget. If you can't, draw a card.");
-    expect(condOf(steps(a)[1])).toStrictEqual({ c: 'manual', text: "you can't" });
-    expect(a.conf).toBe('partial');
+    expect(steps(a).map((s) => s.op)).toStrictEqual(['manual']);
+    expect(a.conf).toBe('none');
     const b = one("When ~ enters, you may draw a card. If you can't, you gain 1 life.");
-    expect(b.conf).toBe('partial');
+    expect(b.conf).toBe('none');
   });
 
   it('"If they don\'t, ..." after "counter ... unless its controller pays" (CR 118.12)', () => {
@@ -38,13 +38,13 @@ describe('conditions about the instruction before (CR 608.2c)', () => {
     expect(isAutomatic(a)).toBe(true);
     // After anything else nobody was asked to pay: not guessed.
     const b = one("Target player discards a card. If they don't, you gain 3 life.", true);
-    expect(condOf(steps(b)[1])).toStrictEqual({ c: 'manual', text: "they don't" });
-    expect(b.conf).toBe('partial');
+    expect(steps(b).map((s) => s.op)).toStrictEqual(['manual']);
+    expect(b.conf).toBe('none');
   });
 
-  it('"they don\'t have ..." is another sentence, kept whole', () => {
+  it('"they don\'t have ..." is another sentence, which nobody reads: the line is by hand', () => {
     const a = one("When ~ enters, draw a card. If they don't have wings, they gain wings.");
-    expect(steps(a)[1]).toStrictEqual({ op: 'manual', text: "If they don't have wings, they gain wings" });
+    expect(steps(a)).toStrictEqual([{ op: 'manual', text: "When ~ enters, draw a card. If they don't have wings, they gain wings." }]);
   });
 
   it('"If that target is a creature": the one target of the instruction before (CR 115.1)', () => {
@@ -56,7 +56,7 @@ describe('conditions about the instruction before (CR 608.2c)', () => {
 
   it('"that target" with two targets before it, or none, is never guessed', () => {
     const two = one('Target creature fights another target creature. If that target is a Dragon, draw a card.', true);
-    expect(condOf(steps(two)[1])).toStrictEqual({ c: 'manual', text: 'that target is a Dragon' });
+    expect(steps(two).map((s) => s.op)).toStrictEqual(['manual']);
     expect(two.conf).toBe('none');
     expect(one('Draw a card. If that target is a creature, draw a card.', true).conf).toBe('none');
   });
@@ -67,8 +67,8 @@ describe('conditions about the instruction before (CR 608.2c)', () => {
     expect(isAutomatic(a)).toBe(true);
     // Anywhere else no spell is spoken of.
     const b = one("When ~ enters, you gain 1 life. If it's the third spell you've cast this turn, draw a card.");
-    expect(condOf(steps(b)[1])?.c).toBe('manual');
-    expect(b.conf).toBe('partial');
+    expect(steps(b).map((s) => s.op)).toStrictEqual(['manual']);
+    expect(b.conf).toBe('none');
   });
 
   it('"A, then B if <condition>": the condition is on B alone', () => {
@@ -136,9 +136,9 @@ describe('"you may choose both" under a list of modes (CR 700.2)', () => {
     expect(withoutSpans(compileText(explainAbility(a), { isSpell: true }))).toStrictEqual(withoutSpans([a]));
   });
 
-  it('a line about the modes that is not read makes the ability partial', () => {
+  it('a line about the modes that is not read leaves the whole list by hand', () => {
     const a = one('Choose one —\n• You gain 2 life.\n• Draw a card.\nIf the moon is full, you may choose both.', true);
-    expect(steps(a).map((s) => s.op)).toStrictEqual(['modal', 'manual']);
-    expect(a.conf).toBe('partial');
+    expect(steps(a).map((s) => s.op)).toStrictEqual(['manual']);
+    expect(a.conf).toBe('none');
   });
 });

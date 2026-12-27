@@ -1,0 +1,172 @@
+// "That creature", "that land", "that spell": which earlier thing of the ability the words mean
+// (CR 608.2c). The engine keeps one "it": what the instruction before acted on, and before any
+// instruction what the trigger event was about (effects/context.ts). That is right when the noun
+// fits it. When it does not ("Target creature gets +1/+1. Destroy target artifact. You gain life
+// equal to that creature's power"), the words mean something named earlier: the one target or the
+// event's object the noun fits is put in its place. With none or several, nobody can tell, and the
+// line is not understood.
+import type { AbilityIR, EffectIR, Ref, StepIR } from '../ir.js';
+import type { Kinds, ThatNoun } from './grammar/referents.js';
+import { fits, kindsOfFilter, kindsOfRef } from './grammar/referents.js';
+
+type Body = Omit<AbilityIR, 'conf' | 'span' | 'why'>;
+type Rec = Record<string, unknown>;
+
+/** A thing the ability spoke of. ref: how to name it again (null: it cannot be named, like "each creature" or a token just made). */
+interface Ante { ref: Ref | null; kinds: Kinds; self?: true; unknown?: true; lost?: true }
+interface State { cur: Ante | null; seen: Ante[] }
+
+const UNKNOWN: Ante = { ref: null, kinds: null, unknown: true };
+/** Instructions that act on no object: "it" stays what it was. */
+const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
+/** Instructions whose branches run or not: after them "it" is only known when no branch changed it. */
+const BRANCHES: ReadonlySet<string> = new Set(['if', 'may', 'pay', 'modal', 'flip']);
+/** What is set up for later has targets of its own (CR 603.7, 603.12): an earlier target cannot be named in it. */
+const LATER: ReadonlySet<string> = new Set(['whenYouDo', 'atEndStep']);
+
+const isEffect = (x: unknown): x is EffectIR => typeof x === 'object' && x !== null && Array.isArray((x as Rec).steps);
+const isAbility = (x: unknown): boolean => typeof x === 'object' && x !== null && typeof (x as Rec).kind === 'string' && ('effect' in (x as Rec) || 'mods' in (x as Rec) || 'rep' in (x as Rec) || 'text' in (x as Rec));
+
+/** What a thing of these kinds can be called once it "becomes" something (CR 205.1): the types it is given are added or take the place of its own. */
+function become(kinds: Kinds, s: Extract<StepIR, { op: 'become' }>): Kinds {
+  let now: Set<string> | null = kinds === null ? null : new Set(kinds);
+  for (const { modify: m } of s.mods) {
+    if (m.k === 'setTypes' && m.types !== null) now = new Set([...m.types, 'permanent', ...(now?.has('token') ? ['token'] : [])]);
+    else if (m.k === 'addTypes') for (const t of m.types) now?.add(t);
+    // Types taken away: the words no longer say what it is.
+    else if (m.k === 'removeTypes' && m.types.length > 0) now = null;
+  }
+  return now;
+}
+
+/** The object an instruction acts on, as the engine will remember it. */
+function touched(s: StepIR): Ante | 'same' {
+  const t = touchedAs(s);
+  return s.op !== 'become' || t === 'same' || t.unknown || t.self ? t : became(t, s);
+}
+
+/** The same thing after it "becomes" something. Types taken from it: what it may still be called is not in the words. */
+function became(a: Ante, s: Extract<StepIR, { op: 'become' }>): Ante {
+  const kinds = become(a.kinds, s);
+  return kinds === null && a.kinds !== null ? { ...a, kinds, lost: true } : { ...a, kinds };
+}
+
+function touchedAs(s: StepIR): Ante | 'same' {
+  if (NO_OBJECT.has(s.op)) return 'same';
+  if (s.op === 'token') return { ref: null, kinds: new Set(['token', 'permanent', 'creature', 'artifact', 'enchantment', 'land']) };
+  const rec = s as unknown as Rec;
+  const acted = s.op === 'damage' ? s.to : s.op === 'counters' ? s.on : rec.what;
+  if (typeof acted !== 'object' || acted === null || typeof (acted as Rec).t !== 'string') return UNKNOWN;
+  const r = acted as Ref;
+  if (r.t === 'it') return 'same';
+  if (r.t === 'self') return { ref: null, kinds: null, self: true };
+  if (r.t === 'player') return 'same';
+  if (r.t === 'target') {
+    const kinds = kindsOfRef(r);
+    return kinds === undefined ? 'same' : { ref: r, kinds };
+  }
+  if (r.t === 'each') return { ref: null, kinds: kindsOfFilter(r.filter) };
+  return UNKNOWN;
+}
+
+export interface Settled { body: Body; unclear: string | null }
+
+/** Decides every "that <noun>" of an effect whose targets are numbered, and takes the nouns off. */
+export function settleThat(body: Body): Settled {
+  const b = body as Body & { effect?: EffectIR; when?: { ev: string; filter?: { nameIsSelf?: true } } };
+  if (!b.effect || !JSON.stringify(b.effect).includes('"noun":')) return { body, unclear: null };
+  let unclear: string | null = null;
+
+  const resolve = (noun: ThatNoun, st: State, later: boolean): Ref => {
+    const plain: Ref = { t: 'it' };
+    if (st.cur?.lost) {
+      unclear ??= 'whether it is still a ' + noun + ' after the types it lost';
+      return plain;
+    }
+    if (st.cur === null || (!st.cur.self && fits(noun, st.cur.kinds) !== 'no')) return plain;
+    const named = st.seen.filter((a) => a !== st.cur && a.ref !== null && !a.self && !(later && a.ref.t === 'target'));
+    const distinct = (list: Ante[]): Ante[] => list.filter((a, i) => list.findIndex((x) => JSON.stringify(x.ref) === JSON.stringify(a.ref)) === i);
+    const sure = distinct(named.filter((a) => fits(noun, a.kinds) === 'yes'));
+    const maybe = distinct(named.filter((a) => fits(noun, a.kinds) === 'maybe'));
+    const one = sure.length === 1 ? sure[0] : sure.length === 0 && maybe.length === 1 ? maybe[0] : undefined;
+    if (one === undefined || one.ref === null) {
+      unclear ??= 'which ' + noun + ' "that ' + noun + '" means';
+      return plain;
+    }
+    return one.ref;
+  };
+
+  /** A step's own words: every "that <noun>" in them, before the step acts. Effects inside are left for runNested. */
+  const own = (x: unknown, st: State, later: boolean): unknown => {
+    if (typeof x !== 'object' || x === null || isEffect(x) || isAbility(x)) return x;
+    if (Array.isArray(x)) return x.map((y) => own(y, st, later));
+    const rec = x as Rec;
+    if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later);
+    // "... to any target. If that creature is ..., instead" (grammar/instead.ts): the target, unless the event was about such a thing too.
+    if (rec.t === 'bound' && typeof rec.noun === 'string') {
+      const noun = rec.noun as ThatNoun;
+      if (st.seen.some((a) => a.ref?.t === 'bound' && fits(noun, a.kinds) === 'yes')) unclear ??= 'which ' + noun + ' "that ' + noun + '" means';
+      return { t: 'bound', name: rec.name };
+    }
+    return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, own(v, st, later)]));
+  };
+
+  const runEffect = (e: EffectIR, st: State, later: boolean): EffectIR => ({ ...e, steps: e.steps.map((s) => runStep(s, st, later)) });
+
+  const runNested = (x: unknown, st: State, later: boolean, branch: boolean, key?: string): unknown => {
+    if (typeof x !== 'object' || x === null || isAbility(x)) return x;
+    if (isEffect(x)) {
+      const apart = key !== undefined && LATER.has(key);
+      if (!branch && !apart) return runEffect(x, st, later);
+      // A branch, or what happens later: it starts from what is known here and leaves "it" unknown when it changed it.
+      const inner: State = { cur: st.cur, seen: [...st.seen] };
+      const out = runEffect(x, inner, later || apart);
+      if (!apart) {
+        for (const a of inner.seen) if (!st.seen.includes(a)) st.seen.push(a);
+        if (inner.cur !== st.cur) st.cur = UNKNOWN;
+      }
+      return out;
+    }
+    if (Array.isArray(x)) return x.map((y) => runNested(y, st, later, branch, key));
+    return Object.fromEntries(Object.entries(x as Rec).map(([k, v]) => [k, runNested(v, st, later, branch, k)]));
+  };
+
+  const runStep = (s: StepIR, st: State, later: boolean): StepIR => {
+    const mine = own(s, st, later) as StepIR;
+    const apart = s.op === 'delayed';
+    const inner: State = apart ? { cur: st.cur, seen: [...st.seen] } : st;
+    const out = runNested(mine, inner, later || apart, BRANCHES.has(s.op)) as StepIR;
+    const t = touched(out);
+    // "It becomes ...": the thing spoken of stays, what it can be called changes.
+    if (t === 'same' && out.op === 'become' && out.what.t === 'it' && st.cur !== null && !st.cur.unknown && !st.cur.self) {
+      const next = became(st.cur, out);
+      const at = st.seen.indexOf(st.cur);
+      if (at >= 0) st.seen[at] = next;
+      st.cur = next;
+    }
+    if (t !== 'same') {
+      st.cur = t;
+      if (!t.unknown) st.seen.push(t);
+    }
+    return out;
+  };
+
+  const start: State = { cur: null, seen: [] };
+  if (b.when && b.when.filter && b.when.filter.nameIsSelf !== true) {
+    const event: Ante = { ref: { t: 'bound', name: 'it' }, kinds: kindsOfFilter(b.when.filter as never, b.when.ev === 'cast' ? 'stack' : 'battlefield') };
+    start.cur = event;
+    start.seen.push(event);
+  }
+  const effect = strip(runEffect(b.effect, start, false)) as EffectIR;
+  return { body: { ...body, effect } as Body, unclear };
+}
+
+/** Every noun note taken off: for what settleThat does not look into (a quoted ability) and for readings that never reach it. */
+export function strip(x: unknown): unknown {
+  if (typeof x !== 'object' || x === null) return x;
+  if (Array.isArray(x)) return x.map(strip);
+  const rec = x as Rec;
+  if (rec.t === 'it' && 'noun' in rec) return { t: 'it' };
+  if (rec.t === 'bound' && 'noun' in rec) return { t: 'bound', name: rec.name };
+  return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, strip(v)]));
+}

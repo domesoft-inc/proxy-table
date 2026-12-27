@@ -111,6 +111,27 @@ describe('following a player', () => {
     expect(aimOf(watcher, 0)).toBeUndefined();
   });
 
+  it('tells the table when a player starts and stops showing their hand, once each', () => {
+    const { room, ann, bob } = table();
+    const said = () => bob.view().log.filter((l) => l.includes('watchers'));
+    // What every page says on sitting down: nothing to tell.
+    room.pov.share(0, false);
+    room.broadcast();
+    expect(said()).toEqual([]);
+    room.pov.share(0, true);
+    room.pov.share(0, true);
+    room.broadcast();
+    expect(said()).toEqual(['Ann shows their hand to watchers']);
+    // A reload says it again, and the table has been told already.
+    const again = sit(room, 'Ann', ann.seatKey);
+    room.pov.share(0, true);
+    room.broadcast();
+    expect(said()).toEqual(['Ann shows their hand to watchers']);
+    room.pov.share(room.seatOf(again), false);
+    room.broadcast();
+    expect(said()).toEqual(['Ann shows their hand to watchers', 'Ann no longer shows their hand to watchers']);
+  });
+
   it('does not let a newcomer on the seat inherit the permission', () => {
     const { room, ann, watcher, last } = table();
     room.pov.share(0, true);

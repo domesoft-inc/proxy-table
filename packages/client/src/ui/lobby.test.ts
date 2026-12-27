@@ -5,7 +5,7 @@ import type { RoomSummary, ServerMsg } from '@proxytable/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CardIndex } from '../data/cardIndex.js';
 import { asElement, asFake, FakeElement, type FakeText } from '../testing/fakeDom.js';
-import { lobbyView, makeView, playerSummary, useFakeDom } from '../testing/tableKit.js';
+import { lobbyView, makeView, playerSummary, SOLDIERS, useFakeDom } from '../testing/tableKit.js';
 import { demoIndex } from '../demo/demoCards.js';
 import { enterLobby, type Lobby } from './lobby.js';
 import { Overrides } from './overrides.js';
@@ -165,6 +165,60 @@ describe('the desktop app, which nobody serves', () => {
     answer(socket());
     await vi.advanceTimersByTimeAsync(0);
     expect(text()).toContain('Playing on one.example.ts.net.');
+  });
+
+  describe('reloaded while in a room', () => {
+    const HOST = 'one.example.ts.net';
+    /** The window's own memory, which a reload keeps, and the app started again with it. */
+    const reloaded = (memory: Record<string, unknown>) => {
+      const kept = new Map(Object.entries(memory).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
+      vi.stubGlobal('sessionStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+      desktopLobby(undefined, [HOST]);
+      return kept;
+    };
+    const seat = { 'proxytable:session': { room: 'QWER', name: 'Ann', deckFile: null, commanders: [] }, 'proxytable:seat:QWER': 'key-1' };
+
+    it('looks for the host first, then goes back to the seat', async () => {
+      reloaded(seat);
+      expect(text()).toContain('Returning to your room…');
+      answer(socket());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(socket().url).toBe(`wss://${HOST}/ws`);
+      socket().onopen?.();
+      expect(socket().sent).toEqual([{ t: 'join', room: 'QWER', name: 'Ann', create: false, seatKey: 'key-1' }]);
+      expect(text()).not.toContain('There is no game server');
+    });
+
+    it('goes back to watching the same way', async () => {
+      reloaded({ 'proxytable:watch': { room: 'QWER' } });
+      answer(socket());
+      await vi.advanceTimersByTimeAsync(0);
+      socket().onopen?.();
+      expect(socket().sent).toEqual([{ t: 'join', room: 'QWER', name: '', spectate: true }]);
+    });
+
+    it('ends on the home screen when no host answers, and the room is still remembered', async () => {
+      const kept = reloaded(seat);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(text()).toContain('There is no game server to play on yet.');
+      expect(text()).toContain('No host is online right now.');
+      expect(kept.has('proxytable:session')).toBe(true);
+    });
+
+    it('looks again when the list of hosts changes meanwhile', async () => {
+      reloaded(seat);
+      const first = socket();
+      lobby.findServer();
+      expect(FakeWebSocket.all).toHaveLength(2);
+      answer(first); // the older search no longer counts
+      await vi.advanceTimersByTimeAsync(0);
+      expect(text()).toContain('Returning to your room…');
+      answer(socket());
+      await vi.advanceTimersByTimeAsync(0);
+      socket().onopen?.();
+      expect(socket().sent[0]).toMatchObject({ t: 'join', room: 'QWER' });
+      expect(FakeWebSocket.all).toHaveLength(3);
+    });
   });
 
   it('goes straight to the remembered server next time, and a browser is never asked', () => {
@@ -369,6 +423,81 @@ describe('joining and watching from the list', () => {
     expect(visible(nameless)).toContain("To join Bea's room: enter your name, then press Join on its row.");
     expect(nameless.find('row', (el) => el.dataset.room === 'QWER').className).toContain('marked');
     expect(FakeWebSocket.all).toHaveLength(sockets);
+  });
+});
+
+describe('leaving while the last deck is still being read', () => {
+  /** A lobby that remembers a deck, whose file is read when the test says so. */
+  const slowDeck = () => {
+    const reads: (() => void)[] = [];
+    const slow = { ...index, loadDeck: () => new Promise((resolve) => reads.push(() => resolve(SOLDIERS))) } as unknown as CardIndex;
+    vi.stubGlobal('localStorage', { getItem: (key: string) => (key === 'proxytable:deck' ? 'Soldiers.cod' : key === 'proxytable:name' ? 'Ann' : null), setItem: () => {}, removeItem: () => {} });
+    FakeWebSocket.all = [];
+    root = new FakeElement('div');
+    enterLobby({ root: asElement(root), index: slow, overrides: new Overrides(null) });
+    listRooms([ROOM]);
+    return reads;
+  };
+
+  it('stays on the home screen, connected to no room', async () => {
+    const reads = slowDeck();
+    row('QWER').button('Join').click();
+    expect(text()).toContain('Reading your deck…');
+    root.button('Leave room').click();
+    const sockets = FakeWebSocket.all.length;
+    reads[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.button('Create room')).toBeDefined();
+    expect(text()).not.toContain('Leave room');
+    expect(FakeWebSocket.all).toHaveLength(sockets);
+  });
+
+  it('and then joining goes in once, also when the first read ends last', async () => {
+    const reads = slowDeck();
+    row('QWER').button('Join').click();
+    root.button('Leave room').click();
+    listRooms([ROOM]);
+    row('QWER').button('Join').click();
+    const sockets = FakeWebSocket.all.length;
+    reads[1]!();
+    await vi.advanceTimersByTimeAsync(0);
+    reads[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeWebSocket.all).toHaveLength(sockets + 1);
+    socket().onopen?.();
+    expect(socket().sent[0]).toMatchObject({ t: 'join', room: 'QWER', name: 'Ann' });
+  });
+});
+
+describe('the deck the challenges are dealt from', () => {
+  it('is the one a finished game was played with, not every deck tried on in the waiting room', async () => {
+    const told: string[] = [];
+    const decks = { ...index, listDecks: async () => [{ file: 'A.cod', name: 'A' }, { file: 'B.cod', name: 'B' }], loadDeck: async (file: string) => ({ ...SOLDIERS, name: file.slice(0, 1) }) } as unknown as CardIndex;
+    const progression = { storeLocked: () => false, card: () => asElement(new FakeElement('section')), deck: (d: { name: string }) => void told.push(`deck ${d.name}`), paid: (r: { deck: { name: string } | null }) => void told.push(`paid with ${r.deck?.name}`), onChange: () => {} };
+    FakeWebSocket.all = [];
+    root = new FakeElement('div');
+    enterLobby({ root: asElement(root), index: decks, overrides: new Overrides(null), progression });
+    const ws = await seated();
+    for (const file of ['A.cod', 'B.cod', 'A.cod', 'B.cod']) {
+      root.find(file, (el) => el.tagName === 'button' && el.dataset.file === file).click();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(told).toEqual([]);
+    ws.receive({ t: 'gameResult', gameId: 'g1', deck: null } as unknown as ServerMsg);
+    // Told with the payment, which alone decides whether the game counts: a result that turns out
+    // to be paid already must not change the deck, and with it the challenges.
+    expect(told).toEqual(['paid with B']);
+  });
+
+  it("is the server's reading of it when the deck file could not be read again after a reload", async () => {
+    const told: string[] = [];
+    const progression = { storeLocked: () => false, card: () => asElement(new FakeElement('section')), deck: (d: { name: string }) => void told.push(`deck ${d.name}`), paid: (r: { deck: { name: string } | null }) => void told.push(`paid with ${r.deck?.name}`), onChange: () => {} };
+    FakeWebSocket.all = [];
+    root = new FakeElement('div');
+    enterLobby({ root: asElement(root), index, overrides: new Overrides(null), progression });
+    const ws = await seated();
+    ws.receive({ t: 'gameResult', gameId: 'g1', deck: { name: 'Invented', cards: [], colors: [], types: {} } } as unknown as ServerMsg);
+    expect(told).toEqual(['paid with Invented']);
   });
 });
 

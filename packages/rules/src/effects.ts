@@ -33,6 +33,9 @@ import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { describe } from './effects/context.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, scry, search, dig } from './effects/cards.js';
+import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
+import { becomeCopy } from './effects/becomeCopy.js';
+import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
 import { destroy, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
 import { tapOrUntap, pump, grant, goad, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
@@ -56,10 +59,14 @@ import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
 import { cascade, copySpell } from './effects/copies.js';
 import { link } from './effects/linked.js';
+import { ENTER_REVEAL } from './enterReveal.js';
 
 // ---------------------------------------------------------------------------------------------
 // The driver
 // ---------------------------------------------------------------------------------------------
+
+/** The questions of the zones module that a permanent's controller answers as it enters (enterChoice.ts, enterReveal.ts, keywordEnters.ts). */
+const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', ENTER_REVEAL, 'riot']);
 
 /**
  * Runs the 'effects' phase of a 'resolveTop' task: carries out the instructions of the stack
@@ -136,7 +143,11 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
       givePriority(state, state.turn.active);
       return;
     }
-    if (state.pending) {
+    // A permanent this instruction put onto the battlefield has a choice to make as it enters (a card
+    // to reveal, a color to choose: CR 614.12): that is settled before the instructions after this one,
+    // which could change what there is to choose from.
+    const entering = state.agenda.slice(below).some((x) => x.k === 'custom' && x.module === 'zones' && AS_ENTERS.has((x as { name?: string }).name ?? ''));
+    if (state.pending || entering) {
       // Another module asked on the way (a commander's owner choosing its zone, CR 903.9b):
       // carry on beneath whatever it queued, once that is answered.
       state.agenda.splice(below, 0, { ...t, memo: memo as unknown as Record<string, Json> });
@@ -215,6 +226,10 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   goad,
   search,
   shuffle,
+  shuffleInto,
+  _shuffleLibraries: shuffleLibraries,
+  becomeCopy,
+  myriad, _myriadToken: myriadToken, _myriadExile: myriadExile,
   addMana: mana,
   modal,
   choosePlayer,

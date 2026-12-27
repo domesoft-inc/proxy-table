@@ -1,0 +1,37 @@
+# Typecheck and the test suite, on every push. Free on a public repository. A pull request is
+# checked through the push of its branch, so there is one `test` check per commit and not a
+# second, skipped one that a required check could be satisfied by.
+# Once a night the random-game tests of the rules engine play many more games than the everyday
+# run does (RULES_PROPERTY_RUNS; see packages/rules/src/properties.node.test.ts).
+name: tests
+
+on:
+  push:
+    branches: ['**']
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: npm test
+        run: npm test
+        env:
+          RULES_PROPERTY_RUNS: ${{ github.event_name == 'schedule' && '30' || '' }}

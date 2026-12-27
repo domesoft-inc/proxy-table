@@ -65,6 +65,20 @@ describe('invariants: sound states', () => {
     expect(invariants(sc.state, sc.lib)).toStrictEqual([]);
   });
 
+  it('accepts a cast in progress: its object on the stack, not yet cast, and its sub-steps queued', () => {
+    const sc = withStack();
+    const s = sc.state;
+    sc.find('Fox').stack!.complete = false;
+    const checkpoint = clone(s);
+    s.casting = { obj: sc.id('Fox'), seat: 0, checkpoint };
+    s.agenda.push(task({ k: 'cast', obj: sc.id('Fox'), sub: 'finish' }), task({ k: 'pay', obj: sc.id('Fox'), seat: 0, cost: { parts: [] } }));
+    expect(invariants(s, sc.lib)).toStrictEqual([]);
+    // A payment alone is the costs module's own work, and no cast need be open for it.
+    s.casting = null;
+    s.agenda.shift();
+    expect(invariants(s, sc.lib)).toStrictEqual([]);
+  });
+
   it('accepts a waiting prompt, an event and combat', () => {
     const sc = table();
     const s = sc.state;
@@ -177,6 +191,21 @@ describe('invariants: each kind of breakage is reported', () => {
       inner.casting = { obj: 'x', seat: 0, checkpoint: clone(s) };
       s.casting = { obj: 'x', seat: 0, checkpoint: inner };
     }, /casting\.checkpoint is nested/],
+    // A cast in progress and its queued sub-steps go together (CR 601.2).
+    ['a cast with none of its sub-steps queued', (s, sc) => {
+      obj(sc, 'Fox').stack!.complete = false;
+      s.casting = { obj: sc.id('Fox'), seat: 0, checkpoint: clone(s) };
+    }, /casting names .*, but none of its sub-steps is queued/],
+    ['a cast of something that is not on the stack', (s, sc) => {
+      s.casting = { obj: sc.id('Bear'), seat: 0, checkpoint: clone(s) };
+      s.agenda.push(task({ k: 'cast', obj: sc.id('Bear'), sub: 'modes' }));
+    }, /casting names .*, which is not on the stack/],
+    ['a cast of a spell that has already been cast', (s, sc) => {
+      s.casting = { obj: sc.id('Fox'), seat: 0, checkpoint: clone(s) };
+      s.agenda.push(task({ k: 'cast', obj: sc.id('Fox'), sub: 'finish' }));
+    }, /casting names .*, which has already been cast/],
+    ['a casting sub-step left behind by a cast that is over', (s, sc) => { s.agenda.push(task({ k: 'cast', obj: sc.id('Fox'), sub: 'finish' })); }, /a casting sub-step is queued for .*, which is not being cast/],
+    ['a question of a cast that is over', (s, sc) => { s.agenda.push({ k: 'custom', module: 'casting', name: 'kicker', stage: 0, memo: { obj: sc.id('Fox') } }); }, /a casting sub-step is queued for .*, which is not being cast/],
     ['a result while still playing', (s) => { s.result = { winners: [0], draw: false }; }, /stage playing disagrees with result/],
     ['a fractional version', (s) => { s.v = 0.5; }, /v is 0\.5/],
     // JSON only.

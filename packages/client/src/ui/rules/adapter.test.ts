@@ -4,7 +4,7 @@ import type { ObjectView } from '@proxytable/rules';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
 import { imageUrl } from '../../data/imageResolver.js';
 import { obj, objRules, roomOf, rulesPlayer, seatView } from '../../testing/rulesKit.js';
-import { abilityKey, adaptView, cardOf, deckRefs, tokenEntries, withAttachmentsAfterHosts, withEngineCards } from './adapter.js';
+import { abilityKey, adaptView, cardOf, deckRefs, isCopy, ownName, shownName, tokenEntries, withAttachmentsAfterHosts, withEngineCards } from './adapter.js';
 
 const room = roomOf('Ann', 'Bob');
 
@@ -78,6 +78,20 @@ describe('a token and the card database', () => {
     expect(asked).toEqual(['https://api.scryfall.com/cards/ttst/1?format=image&version=normal']);
   });
 
+  it('a token that became a copy of a token is the entry of what it is now, never of what it was made as', () => {
+    // Made as the 3/3 green Beast, whatever it copies.
+    const copying = (name: string, rules: Parameters<typeof objRules>[1]): ObjectView => ({ ...token('Beast', { made: made('3/3', ['G'], ['Beast']) }), rules: objRules(name, { token: true, copy: true, ...rules }) });
+    const shown = (o: ObjectView): string | undefined => cardOf(o, { tokenEntry: tokenEntries(index) }).ref?.name;
+    const beast = (pt: [number, number]) => ({ subtypes: ['Beast'], colors: ['G' as const], pt, basePt: pt });
+    // Another Beast just like it: the same entry as before.
+    expect(shown(copying('Beast', beast([3, 3])))).toBe('Beast Token');
+    // The 4/4 Beast, and a Bird: their entries.
+    expect(shown(copying('Beast', beast([4, 4])))).toBe('Beast Token ');
+    expect(shown(copying('Bird', { subtypes: ['Bird'], colors: ['W'], pt: [1, 1], basePt: [1, 1], abilities: [{ i: 0, text: 'Flying', conf: 'understood', usable: false }] }))).toBe('Bird Token');
+    // A Beast no entry describes: drawn from what the engine reads, under its name.
+    expect(shown(copying('Beast', beast([2, 2])))).toBe('Beast');
+  });
+
   it('abilities compare as lists, whatever the layout', () => {
     expect(abilityKey(['Flying, haste'])).toEqual(abilityKey(['haste', 'Flying']));
     expect(abilityKey(['Flying\nHaste'])).toEqual(['flying', 'haste']);
@@ -102,6 +116,48 @@ describe('cardOf', () => {
 
   it('shows the commander tax as a counter in the command zone', () => {
     expect(cardOf(obj('c1', 'Captain Ilsa Vane', { zone: 'command', card: '0/captain ilsa vane' }), { tax: new Map([['0/captain ilsa vane', 4]]) }).counters).toEqual({ tax: 4 });
+  });
+
+  describe('a permanent that became a copy of another card', () => {
+    const copying = (extra: Parameters<typeof obj>[2] = {}) => obj('o1', 'Dawn Recruit', { rules: objRules('Copper Warden', { copy: true }), ...extra });
+
+    it('is shown as the card it copies, in the viewer\'s own printing when their deck has that card', () => {
+      expect(cardOf(copying()).ref).toEqual({ name: 'Copper Warden', set: '', num: '' });
+      const refs = deckRefs(0, [{ name: 'Copper Warden', set: 'DMO', num: '12' }, { name: 'Dawn Recruit', set: 'DMO', num: '3' }]);
+      expect(cardOf(copying(), { refs }).ref).toEqual({ name: 'Copper Warden', set: 'DMO', num: '12' });
+      expect(cardOf(copying({ owner: 1 }), { refs }).ref).toEqual({ name: 'Copper Warden', set: '', num: '' });
+      expect([shownName(copying()), ownName(copying())]).toEqual(['Copper Warden', 'Dawn Recruit']);
+    });
+
+    it('also from a server that sends the copied name without saying it is a copy', () => {
+      const older = obj('o1', 'Dawn Recruit', { rules: objRules('Copper Warden') });
+      expect([cardOf(older).ref?.name, isCopy(older)]).toEqual(['Copper Warden', true]);
+    });
+
+    it('a token that became a copy is not shown as its own token entry', () => {
+      const token = copying({ kind: 'token' });
+      expect(cardOf(token, { tokenEntry: (o) => (o.def?.name === 'Dawn Recruit' ? 'Spirit Token' : null) })).toMatchObject({ token: true, ref: { name: 'Copper Warden' } });
+    });
+
+    it('is not a copy when nothing says so: an ordinary card, one in another zone, one face down, one the viewer may not know', () => {
+      const plain = obj('o2', 'Dawn Recruit', { rules: objRules('Dawn Recruit') });
+      const inYard = obj('o3', 'Dawn Recruit', { zone: 'graveyard', rules: objRules('Other Name') });
+      const down = copying({ faceDown: true });
+      expect([plain, inYard, down, obj('o4', null)].map(isCopy)).toEqual([false, false, false, false]);
+      expect([plain, inYard, down].map((o) => cardOf(o).ref?.name)).toEqual(['Dawn Recruit', 'Dawn Recruit', 'Dawn Recruit']);
+      expect([shownName(obj('o4', null)), ownName(plain)]).toEqual([null, null]);
+    });
+
+    it('that keeps its own name is still that name, and still a copy', () => {
+      const kept = obj('o1', 'Dawn Recruit', { rules: objRules('Dawn Recruit', { copy: true }) });
+      expect([cardOf(kept).ref?.name, isCopy(kept), ownName(kept)]).toEqual(['Dawn Recruit', true, null]);
+    });
+
+    it('a card that entered as a copy is named by the card it is, which the readings know', () => {
+      // Its def already names what it copies; the key is its own card's.
+      const clone = obj('o1', 'Copper Warden', { def: { key: '0/mirror shape', name: 'Copper Warden', face: 'front' }, rules: objRules('Copper Warden', { copy: true }) });
+      expect(ownName(clone, { '0/mirror shape': { name: 'Mirror Shape' } })).toBe('Mirror Shape');
+    });
   });
 
   it('uses the printing of the viewer\'s own deck, and the name alone for others', () => {

@@ -4,6 +4,9 @@ J.A.R.V.I.S. takes a seat at a rules table so that someone can test a deck with 
 for trying a deck, not for proving one: he curves out, attacks when the numbers are good, blocks to
 stay alive and points removal at what matters, but he does not plan combos.
 
+More of them at one table are his colleagues: Veronica, E.D.I.T.H. and F.R.I.D.A.Y. (`COLLEAGUES` in
+`packages/server/src/bot.ts`). They are the same player under other names.
+
 `docs/PLAYING.md` has the page for players. This one is for whoever changes the code.
 
 ## Where it is
@@ -13,12 +16,16 @@ stay alive and points removal at what matters, but he does not plan combos.
 | `packages/rules/src/bot/mind.ts` | `decide(view, memory, options)`: one `SeatView` in, one `Action` out (or null). Pure; what it remembers is plain JSON the caller keeps. |
 | `packages/rules/src/bot/combat.ts`, `words.ts`, `table.ts` | Attacks and blocks; what a card's words are for; what is on the table and how much it matters. |
 | `packages/rules/src/bot/banter.ts` | His remarks. Every line he can say is in `LINES`. |
+| `packages/rules/src/bot/brew.ts` | `brew(library, { dice, avoid })`: a Commander deck from the cards there are, or null. Pure. Only cards the engine carries out entirely by itself. |
+| `packages/rules/src/bot/precons.ts` | Preconstructed decks as lists of card names. |
 | `packages/server/src/bot.ts` | `BotSeat`: a seat's connection with nobody behind it. His memory, his pace, his chair. |
 | `packages/server/src/rooms.ts` | `commandBot`: the host's `bot` messages. |
 | `packages/client/src/ui/botPanel.ts` | The host's controls in the waiting room. |
+| `packages/client/src/ui/botDecks.ts` | `ownDeck`: which deck he brings. |
 
 It is imported as `@proxytable/rules/bot`, apart from the engine, so the client's bundle does not
-carry it.
+carry it. The deck builder is `@proxytable/rules/bot/decks`, which the client loads when a host first
+seats him.
 
 ## What he may know
 
@@ -27,15 +34,45 @@ carry it.
   `bot.test.ts` in the server reads every view he gets and checks this.
 - The one thing he has besides is the printed text of his **own** deck, as the host sent it for his seat.
 - His remarks are made from what everyone can see. They never read his hand.
+- An open hand is a watcher's view (`RoomPov.share`), as when a person lets watchers see theirs. The
+  players are told that it is open and are never sent it.
 - He runs on the room's server and calls nothing outside it: no network, no files, no AI service, no
   log. He is only a character here. He is not connected to anybody's personal assistant, and there is
   nothing about any player in his code.
 
+## The deck he brings
+
+The host's client chooses it (the server has no card library) and sends it with `give`, like any other:
+
+1. One time in five, a precon, if the host's library has every card of it.
+2. Otherwise, about two times in three, one of his own files, when the deck folder has any: a file named
+   `J.A.R.V.I.S. plays <name>.cod` (`Veronica plays <name>.cod` for her, and so on). Nothing makes these files; anyone may put some there.
+3. Otherwise a new deck from `brew`: a legendary creature, cards that go with it, and lands to cast them.
+
+The last ten he played are kept in the host's browser (`proxytable:bot-recent`) so that he does not
+repeat himself. In a trial of 72 games against six real Commander decks, with him playing both sides,
+decks from `brew` won 50.
+
+His mat comes the same way (`ownMat`): a picture named `J.A.R.V.I.S. <name>` from the card folder's
+`playmats` folder, or a built-in mat. No such pictures are part of the app.
+
 ## How he acts
 
 - His actions go through `Game.applyMessage` like anyone's, so the engine checks every one.
-- He never uses a fix. When one of his own cards asks for something to be carried out by hand, he
-  answers "done" without doing it, and says so once for that card: he goes without rather than guess.
+- He never uses a fix, and he never pretends to have carried something out.
+  - A reading the engine itself doubts (`confirmReading`, "Apply" or "Resolve by hand") he declines:
+    the card is then asked by hand as a whole. A room that trusts partly understood readings is not
+    asked, and there the reading is applied as for anyone.
+  - Whatever he is asked to carry out by hand (`resolveByHand`: a whole card or line the engine did not
+    read, or one part of an effect) he answers "done" to without doing it, and each time says so in the
+    chat, which is the table's log, even when he is set to be quiet: the card's name and the words that
+    were not carried out (`notDoneRemark`, sent by `BotSeat.mention`). The people at the table can then
+    do it with a fix if they care. For a card that did nothing at all the engine's own line
+    ("... changes nothing as it resolves") follows too.
+  - What the engine did carry out before a by-hand part stays carried out; only the part in the quote
+    is missing.
+- An X he announces is the most he can pay (the engine gives the maximum with the question); with
+  nothing to pay X with he takes the spell back and does not try it again that turn.
 - After a refusal he does not try that move again that turn. After six in a row the game gives his
   default answer, as the away timer does for a person.
 - He waits a moment before each move (`PACE`). If the table changes in that moment he thinks again.
@@ -50,11 +87,12 @@ carry it.
 | Message | Meaning |
 | --- | --- |
 | `{ t: 'bot', op: 'add', level? }` | Seat one. `level`: `gentle` or `steady` (default). |
-| `{ t: 'bot', op: 'set', seat, level?, quiet? }` | Change how he plays; `quiet` stops the remarks. |
+| `{ t: 'bot', op: 'set', seat, level?, quiet?, open? }` | Change how he plays; `quiet` stops the remarks; `open` lets watchers see his hand. |
 | `{ t: 'bot', op: 'give', seat, msg }` | `msg` is a `rulesCards` or `deck` message for his seat, checked as a player's own is. |
 | `{ t: 'bot', op: 'remove', seat }` | Free the seat. |
+| `{ t: 'playmat', seat, mat }` | Lay a mat for him, checked and counted as a player's own is. |
 
-The room's `room` message has `bots: [{ seat, level, quiet }]` in a rules room. A server from before
+The room's `room` message has `bots: [{ seat, level, quiet, open }]` in a rules room. A server from before
 this leaves it out, and then the client offers no computer player.
 
 ## The levels

@@ -11,7 +11,7 @@ const MORE = [
   '~ enters tapped with a charge counter on it.', 'Creatures your opponents control enter tapped.',
   "Enchanted creature can't attack or block.", '~ attacks each combat if able.', "~ doesn't untap during your untap step.",
   "~ can't be blocked by creatures with power 2 or less.", "~ has flying as long as it's your turn.",
-  'Creature spells you cast cost {1} less to cast.', 'You have no maximum hand size.',
+  'Creature spells you cast cost {1} less to cast.', 'Noninstant nonsorcery spells you cast cost {1} less to cast.', 'You have no maximum hand size.',
   'Whenever an opponent casts a creature spell, you gain 1 life.', "At the beginning of each opponent's upkeep, scry 1.",
   'At the beginning of combat on your turn, put a +1/+1 counter on target creature you control.',
   'Whenever you gain life, put a +1/+1 counter on ~.', 'Whenever ~ blocks, it gets +0/+3 until end of turn.',
@@ -37,10 +37,38 @@ describe('explain: IR back to English, and back again', () => {
   it.each(lines.map((l) => [l.text, l] as const))('%s', (_t, l) => {
     const irs = compileText(l.text, { isSpell: l.spell });
     for (const ir of irs) {
-      if (ir.kind === 'unread') continue;
+      // (A line left to the players whole is explained as that, which is no card text.)
+      if (ir.kind === 'unread' || ir.conf === 'none') continue;
       const english = explainAbility(ir);
       expect(withoutSpans(compileText(english, { isSpell: l.spell })), english).toStrictEqual(withoutSpans([ir]));
     }
+  });
+
+  // "During your turn" is read only after a rule about players, life totals or what cannot be done
+  // to an object (CR 101.2); a combat rule or a skipped step keeps "as long as it's your turn".
+  it.each<[string, string]>([
+    ["~ can't block as long as it's your turn.", "~ can't block as long as it's your turn."],
+    ["As long as it's your turn, ~ can't block.", "~ can't block as long as it's your turn."],
+    ["~ can't attack or block as long as it's your turn.", "~ can't attack and can't block as long as it's your turn."],
+    ["Creatures you control can't be blocked as long as it's your turn.", "Creatures you control can't be blocked as long as it's your turn."],
+    ["~ can't be blocked by Walls as long as it's your turn.", "~ can't be blocked by Walls as long as it's your turn."],
+    ["~ attacks each combat if able as long as it's your turn.", "~ attacks each combat if able as long as it's your turn."],
+    ["~ can block any number of creatures as long as it's your turn.", "~ can block any number of creatures as long as it's your turn."],
+    ["~ assigns combat damage equal to its toughness rather than its power as long as it's your turn.", "~ assigns combat damage equal to its toughness rather than its power as long as it's your turn."],
+    ["Creatures can't attack you unless their controller pays {2} for each of those creatures as long as it's your turn.", "Creatures can't attack you unless their controller pays {2} for each of those creatures as long as it's your turn."],
+    ["~ doesn't untap during your untap step as long as it's your turn.", "~ doesn't untap during your untap step as long as it's your turn."],
+    ["Skip your draw step as long as it's your turn.", "Skip your draw step as long as it's your turn."],
+    ["Your opponents can't cast spells during your turn.", "Your opponents can't cast spells during your turn."],
+    ["Your opponents can't cast spells as long as it's your turn.", "Your opponents can't cast spells during your turn."],
+    ["Your life total can't change during your turn.", "Your life total can't change during your turn."],
+    ["~ can't be sacrificed during your turn.", "~ can't be sacrificed during your turn."],
+  ])('a rule that holds on your turn reads back from its explanation: %s', (text, english) => {
+    const irs = compileText(text);
+    expect(irs).toHaveLength(1);
+    const ir = irs[0]!;
+    expect(ir).toMatchObject({ kind: 'static', conf: 'understood', cond: { c: 'yourTurn' } });
+    expect(explainAbility(ir)).toBe(english);
+    expect(withoutSpans(compileText(english)), english).toStrictEqual(withoutSpans([ir]));
   });
 
   it('round-trips every template example', () => {
@@ -56,7 +84,18 @@ describe('explain: IR back to English, and back again', () => {
     ['Whenever ~ attacks, target creature gets +1/+1 and gains trample until end of turn.', 'Whenever ~ attacks, target creature gets +1/+1 and gains trample until end of turn.'],
     ['{T}: Add {G} or {W}.', '{T}: Add {G} or {W}.'],
     ['Other Soldiers you control get +1/+1.', 'Other Soldiers you control get +1/+1.'],
+    // What a spell is not stays said (only a card or a permanent is called a "permanent card").
+    ['Noninstant nonsorcery spells you cast cost {1} less to cast.', 'Noninstant nonsorcery spells you cast cost {1} less to cast.'],
+    ['~ deals 1 damage to target creature. If you control a Forest, that creature deals 2 damage to each opponent instead.', '~ deals 1 damage to target creature. If you control a Forest, that creature deals 2 damage to each opponent instead.'],
   ])('writes %s canonically', (text, english) => {
     expect(explainAbility(compileText(text)[0] as never)).toBe(english);
+  });
+
+  it('a target as the source of the damage "instead" is the source again when the explanation is read', () => {
+    for (const target of ['target artifact creature', 'target permanent', 'target artifact or creature', 'target creature']) {
+      const ir = compileText('~ deals 1 damage to ' + target + '. If you control a Forest, that permanent deals 2 damage to each opponent instead.', { isSpell: true });
+      expect(JSON.stringify(ir), target).toContain('"from":{"t":"target"');
+      expect(withoutSpans(compileText(explainAbility(ir[0] as never), { isSpell: true })), target).toStrictEqual(withoutSpans(ir));
+    }
   });
 });

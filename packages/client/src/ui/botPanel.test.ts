@@ -1,10 +1,11 @@
 // The host's controls for the computer player: seating it, the deck it is given, its level and its
 // remarks, and the button on the home screen.
 import { DEFAULT_SETTINGS, type BotInfo, type BotMsg, type PlayerView } from '@proxytable/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { asFake, type FakeElement } from '../testing/fakeDom.js';
 import { deckIndex, makeView, playerSummary, settle, SOLDIERS, useFakeDom } from '../testing/tableKit.js';
-import { BOT_NAME, createBotPanel } from './botPanel.js';
+import { recentDecks, type OwnDeck } from './botDecks.js';
+import { BOT_NAME, createBotPanel, type BotMatMsg } from './botPanel.js';
 import { selectDeck, type DeckSelection } from './lobbyModel.js';
 import { createRoomList } from './roomList.js';
 
@@ -19,13 +20,21 @@ function view(names: string[], seat = 0): PlayerView {
 }
 const bot = (seat: number, more: Partial<BotInfo> = {}): BotInfo => ({ seat, level: 'steady', quiet: false, ...more });
 
-function panel(mine: DeckSelection | null = null) {
+function panel(mine: DeckSelection | null = null, own: () => Promise<OwnDeck | null> = async () => null) {
   const sent: BotMsg[] = [];
+  const mats: BotMatMsg[] = [];
   const state = { mine };
-  const p = createBotPanel({ index, mine: () => state.mine, send: (m) => void sent.push(m) });
-  return { p, root: asFake(p.element), sent, state };
+  const p = createBotPanel({ index, mine: () => state.mine, send: (m) => void (m.t === 'bot' ? sent.push(m) : mats.push(m)), own, mat: async () => ({ kind: 'preset', id: 'ocean', fit: 'cover' }) });
+  return { mats, p, root: asFake(p.element), sent, state };
 }
+/** Until his search for a deck is over: it lets the page draw first. */
+const searched = async (): Promise<void> => {
+  await new Promise((done) => setTimeout(done, 40));
+  await settle();
+};
 const given = (sent: BotMsg[]) => sent.filter((m) => m.op === 'give');
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('the computer player box', () => {
   it('is for the host of a rules room on a server that has one', () => {
@@ -50,11 +59,186 @@ describe('the computer player box', () => {
     expect(add().hidden).toBe(true);
   });
 
-  it('gives it a copy of the host\'s deck once, and again when the host changes deck', async () => {
+  it('has him bring his own deck, says which, and finds another when asked', async () => {
     const deck = await selectDeck(index, 'Soldiers.cod');
-    const { p, sent, state } = panel();
+    let n = 0;
+    const { p, root, sent } = panel(deck, async () => ({ selection: { ...deck }, about: `deck number ${++n}`, key: String(n) }));
+    const v = view(['Ann', BOT_NAME]);
+    const say = (): string => root.textContent;
+    p.update(v, [bot(1)], true);
+    expect(say()).toContain('Choosing his deck');
+    expect(given(sent)).toEqual([]);
+    await searched();
+    expect(say()).toContain('Playing deck number 1');
+    const first = given(sent).length;
+    expect(first).toBeGreaterThan(1);
+    p.update(v, [bot(1)], true);
+    expect(given(sent)).toHaveLength(first);
+    byClass(root, 'ptl-bot-own').click();
+    await searched();
+    expect(say()).toContain('Playing deck number 2');
+    expect(given(sent)).toHaveLength(first * 2);
+  });
+
+  it('remembers as played only the deck he keeps', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    let n = 0;
+    const { p, root } = panel(deck, async () => ({ selection: { ...deck }, about: `deck number ${++n}`, key: `Deck ${n}` }));
     const v = view(['Ann', BOT_NAME]);
     p.update(v, [bot(1)], true);
+    await searched();
+    expect(recentDecks()).toEqual(['Deck 1']);
+    // Turned down for another: the first was never played.
+    byClass(root, 'ptl-bot-own').click();
+    await searched();
+    expect(recentDecks()).toEqual(['Deck 2']);
+    // Nor is the one he had when the host gives him a copy of theirs, or sends him away.
+    byClass(root, 'ptl-bot-copy').click();
+    expect(recentDecks()).toEqual([]);
+    byClass(root, 'ptl-bot-own').click();
+    await searched();
+    expect(recentDecks()).toEqual(['Deck 3']);
+    p.update(view(['Ann']), [], true);
+    expect(recentDecks()).toEqual([]);
+    // Nor one found after the host stopped waiting for it: given a copy, or sent away, mid-search.
+    p.update(v, [bot(1)], true);
+    byClass(root, 'ptl-bot-copy').click();
+    await searched();
+    expect(recentDecks()).toEqual([]);
+    expect(root.textContent).toContain('Playing a copy of your deck');
+    byClass(root, 'ptl-bot-own').click();
+    p.update(view(['Ann']), [], true);
+    await searched();
+    expect(recentDecks()).toEqual([]);
+  });
+
+  it('offers another again once a search the host did not wait for is over', async () => {
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const { p, root } = panel(deck, async () => ({ selection: { ...deck }, about: 'a deck', key: 'A' }));
+    p.update(view(['Ann', BOT_NAME]), [bot(1)], true);
+    byClass(root, 'ptl-bot-copy').click();
+    expect(byClass(root, 'ptl-bot-own').disabled).toBe(true);
+    await searched();
+    expect(byClass(root, 'ptl-bot-own').disabled).toBe(false);
+  });
+
+  it('sends nothing found after the waiting room is gone', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const { p, sent, mats } = panel(deck, async () => ({ selection: { ...deck }, about: 'a deck', key: 'A' }));
+    p.update(view(['Ann', BOT_NAME]), [bot(1, { open: false })], true);
+    p.destroy();
+    await searched();
+    expect(given(sent)).toEqual([]);
+    expect(mats).toEqual([]);
+    expect(recentDecks()).toEqual([]);
+  });
+
+  it('drops what it finds once the game has started, before the table is drawn', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const { p, sent, mats } = panel(deck, async () => ({ selection: { ...deck }, about: 'a deck', key: 'A' }));
+    const v = view(['Ann', BOT_NAME]);
+    p.update(v, [bot(1, { open: false })], true);
+    p.update({ ...v, started: true }, [bot(1, { open: false })], true);
+    await searched();
+    expect(given(sent)).toEqual([]);
+    expect(mats).toEqual([]);
+    expect(recentDecks()).toEqual([]);
+  });
+
+  it('says so when he can make no deck, and leaves one he already has alone', async () => {
+    const a = panel();
+    a.p.update(view(['Ann', BOT_NAME]), [bot(1)], true);
+    await searched();
+    expect(a.root.textContent).toContain('Choose one for him');
+    let asked = 0;
+    const b = panel(null, async () => (asked++, null));
+    const v = makeView({ seat: 0, started: false, turn: null, settings: DEFAULT_SETTINGS, players: [playerSummary(0, {}, { name: 'Ann' }), playerSummary(1, {}, { name: BOT_NAME, hasDeck: true })] });
+    b.p.update(v, [bot(1)], true);
+    await searched();
+    expect(asked).toBe(0);
+    expect(b.sent).toEqual([]);
+  });
+
+  it('gives a deck he already had up for another of his own, a copy or a chosen one, and leaves his mat', async () => {
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const seated = makeView({ seat: 0, started: false, turn: null, settings: DEFAULT_SETTINGS, players: [playerSummary(0, {}, { name: 'Ann' }), playerSummary(1, {}, { name: BOT_NAME, hasDeck: true })] });
+    for (const button of ['ptl-bot-own', 'ptl-bot-copy']) {
+      const { p, root, sent, mats } = panel(deck, async () => ({ selection: { ...deck }, about: 'a deck of his', key: 'A' }));
+      p.update(seated, [bot(1, { open: false })], true);
+      expect(root.textContent).toContain(BOT_NAME + ' has a deck.');
+      byClass(root, button).click();
+      await searched();
+      expect(root.textContent).toContain(button === 'ptl-bot-own' ? 'Playing a deck of his' : 'Playing a copy of your deck');
+      expect(given(sent).filter((m) => m.op === 'give' && m.msg.t === 'deck')).toHaveLength(1);
+      // The same deck does not go twice, and the mat he sat down with is his still.
+      p.update(seated, [bot(1, { open: false })], true);
+      await settle();
+      expect(given(sent).filter((m) => m.op === 'give' && m.msg.t === 'deck')).toHaveLength(1);
+      expect(mats).toEqual([]);
+    }
+  });
+
+  it('after a server that lost him: keeps saying what it said of a deck left alone, and gives a replaced one again with a mat', async () => {
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const seated = makeView({ seat: 0, started: false, turn: null, settings: DEFAULT_SETTINGS, players: [playerSummary(0, {}, { name: 'Ann' }), playerSummary(1, {}, { name: BOT_NAME, hasDeck: true })] });
+    const bare = view(['Ann', BOT_NAME]);
+    const decks = (sent: BotMsg[]) => given(sent).filter((m) => m.op === 'give' && m.msg.t === 'deck');
+    const left = panel(deck);
+    left.p.update(seated, [bot(1, { open: false })], true);
+    left.p.update(bare, [bot(1, { open: false })], false);
+    left.p.update(bare, [bot(1, { open: false })], true);
+    await searched();
+    expect(left.sent).toEqual([]);
+    expect(left.mats).toEqual([]);
+
+    const copied = panel(deck);
+    copied.p.update(seated, [bot(1, { open: false })], true);
+    byClass(copied.root, 'ptl-bot-copy').click();
+    expect(decks(copied.sent)).toHaveLength(1);
+    copied.p.update(bare, [bot(1, { open: false })], false);
+    copied.p.update(bare, [bot(1, { open: false })], true);
+    await settle();
+    expect(decks(copied.sent)).toHaveLength(2);
+    expect(copied.mats).toHaveLength(1);
+  });
+
+  it('lays him a mat once, where the server can', async () => {
+    const { p, mats } = panel();
+    const v = view(['Ann', BOT_NAME]);
+    p.update(v, [bot(1)], true);
+    await settle();
+    expect(mats).toEqual([]);
+    for (let i = 0; i < 2; i++) p.update(v, [bot(1, { open: false })], true);
+    await settle();
+    expect(mats).toEqual([{ t: 'playmat', seat: 1, mat: { kind: 'preset', id: 'ocean', fit: 'cover' } }]);
+  });
+
+  it('opens his hand to watchers, where the server can', () => {
+    const { p, root, sent } = panel();
+    const v = view(['Ann', BOT_NAME]);
+    p.update(v, [bot(1)], true);
+    expect(byClass(root, 'ptl-bot-open').hidden).toBe(true);
+    p.update(v, [bot(1, { open: false })], true);
+    const label = byClass(root, 'ptl-bot-open');
+    expect(label.hidden).toBe(false);
+    const box = label.find('box', (el) => el.tagName === 'input');
+    (box as unknown as { checked: boolean }).checked = true;
+    box.dispatch('change');
+    expect(sent.at(-1)).toEqual({ t: 'bot', op: 'set', seat: 1, open: true });
+  });
+
+  it('gives it a copy of the host\'s deck when asked, and again when the host changes deck', async () => {
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const { p, root, sent, state } = panel();
+    const v = view(['Ann', BOT_NAME]);
+    p.update(v, [bot(1)], true);
+    byClass(root, 'ptl-bot-copy').click();
     expect(sent).toEqual([]);
     state.mine = deck;
     p.update(v, [bot(1)], true);

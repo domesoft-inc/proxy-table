@@ -4,7 +4,7 @@ import { LIMITS, type BotInfo, type BotMsg, type CardRef, type GameSettings, typ
 import { imageUrl } from '../data/imageResolver.js';
 import { cardArt, cardBack, ImageCache } from './cardFace.js';
 import type { CardIndex } from '../data/cardIndex.js';
-import { createBotPanel } from './botPanel.js';
+import { createBotPanel, type BotMatMsg } from './botPanel.js';
 import { DeckPicker } from './deckPicker.js';
 import { h, setChildren, setText } from './dom.js';
 import { brand, heading } from './lobbyKit.js';
@@ -37,7 +37,7 @@ export interface WaitingRoomOptions {
   /** The host picked a card-reading file for a rules room (null: remove it). */
   onOverrides?(file: unknown | null): void;
   /** The host's word to or about the computer player. */
-  onBot?(m: BotMsg): void;
+  onBot?(m: BotMsg | BotMatMsg): void;
 }
 
 export interface WaitingRoom {
@@ -50,12 +50,16 @@ export interface WaitingRoom {
   showError(text: string): void;
   /** A line that stays (not an error), such as "The host restarted…". */
   showNotice(text: string): void;
+  /** The room was left or has started: nothing begun here is sent any more. */
+  destroy(): void;
 }
 
 /** One seat as a plate: initial, name, badges, deck state, connection and commanders. */
 export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (ref: CardRef) => HTMLElement): HTMLElement {
   const badges = [
     bot ? h('span.ptl-tag.bot', { title: 'Played by the computer' }, 'Computer') : null,
+    // Everyone at the table is told: an opponent could be watching in a second window.
+    bot?.open ? h('span.ptl-tag', { title: 'Anyone watching can see this hand' }, 'Open hand') : null,
     row.you ? h('span.ptl-tag.you', null, 'You') : null,
     row.host
       ? h('span.ptl-tag.host', { title: rules ? 'The host chose how this room plays and alone can set the card-reading file.' : 'The host chose how this room plays.' }, 'Host')
@@ -176,6 +180,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
   let seatedNow = false;
   return {
     element,
+    destroy: () => bots.destroy(),
     update(view, connected, rules, info) {
       roomCard.hidden = !info;
       if (info) {

@@ -164,6 +164,11 @@ export class Game {
     return this.g.rules?.over() ?? false;
   }
 
+  /** A line for everyone's log that comes from the room rather than from a player's action. */
+  note(line: string): void {
+    log(this.g, line);
+  }
+
   /** The seat this key belongs to, or -1. */
   seatOfKey(seatKey: string): number {
     return this.g.seats.findIndex((s) => s.seatKey === seatKey);

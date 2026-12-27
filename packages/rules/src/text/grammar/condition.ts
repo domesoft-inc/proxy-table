@@ -1,5 +1,6 @@
 // Conditions: an intervening "if" (CR 603.4), "as long as" (CR 611.3a) and "if ..., ..." inside an
 // effect (CR 608.2c).
+import { thatRef } from './referents.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
@@ -104,7 +105,7 @@ const aboutSelfAsIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 const itWords: P<Ref> = alt<P<Ref>[]>(
-  map(seq(word('that'), word('creature', 'card', 'permanent', 'spell', 'land', 'artifact', 'token')), () => IT),
+  thatRef('creature', 'card', 'permanent', 'spell', 'land', 'artifact', 'token'),
   map(lit('enchanted (creature|permanent|land|artifact)'), () => ({ t: 'enchanted' as const })),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
 );
@@ -243,6 +244,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   thisTurn,
   kickedCondition,
   lazy(() => escapedCondition),
+  // "When ~ enters, if you cast it" (settleCast.ts keeps it to that).
+  map(lit('you cast it'), () => ({ c: 'youCast' as const })),
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
 );

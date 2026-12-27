@@ -6,6 +6,7 @@ import { dress, playEntrance } from '../cosmetics/worn.js';
 import { motionLevel } from './motion.js';
 import { showKeywords } from './fx/card.js';
 import { h, setChildren } from './dom.js';
+import { escapeLayer } from './escape.js';
 import { counterRow, openMenu, type MenuEntry } from './menus.js';
 import { rulesBadges, rulesCardMenu, rulesClasses, rulesClick, rulesTitle } from './rules/cardRules.js';
 import type { Slot, Ui } from './uiTypes.js';
@@ -56,30 +57,22 @@ interface Place {
 }
 
 /** The card of yours waiting for a click on what to put it on (free table), and the line saying so. */
-let attaching: { iid: string; note: HTMLElement; stop: () => void } | null = null;
+let attaching: { iid: string; note: HTMLElement } | null = null;
+const attachLayer = escapeLayer(cancelAttach);
 
 /** Forgets an "Attach to…" that was never finished. */
 export function cancelAttach(): void {
-  attaching?.stop();
+  attaching?.note.remove();
   attaching = null;
+  attachLayer.set(false);
 }
 
 function startAttach(iid: string, name: string): void {
   cancelAttach();
   const note = h('div.attach-note', { role: 'status' }, `Click the card to put ${name} on. Esc cancels.`);
-  const onKey = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') cancelAttach();
-  };
-  document.addEventListener('keydown', onKey);
   document.body?.append(note);
-  attaching = {
-    iid,
-    note,
-    stop: () => {
-      document.removeEventListener('keydown', onKey);
-      note.remove();
-    },
-  };
+  attaching = { iid, note };
+  attachLayer.set(true);
 }
 
 /** A counter badge short enough for a small card: "+2/+2" for two +1/+1 counters, "3 charge" otherwise. */

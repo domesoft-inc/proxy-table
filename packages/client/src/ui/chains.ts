@@ -41,17 +41,58 @@ export function chainPath(a: Point, b: Point): string {
   return `M${r(a.x)} ${r(a.y)} Q${r((a.x + b.x) / 2)} ${r((a.y + b.y) / 2 + sag)} ${r(b.x)} ${r(b.y)}`;
 }
 
+export interface ChainDrawing {
+  /** The table has been drawn again: now, on the next frame, and once more when it has settled. */
+  changed(): void;
+  /** The table scrolled: once on the next frame, however many times it is told before then. */
+  moved(): void;
+  stop(): void;
+}
+
+/**
+ * When the chains are drawn. Each drawing walks and measures the whole table, so a burst of
+ * scrolling draws once a frame, and a change does not ask for a frame that is already coming.
+ */
+export function chainDrawing(draw: () => void, frame: ((fn: () => void) => unknown) | null = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null): ChainDrawing {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let coming = false;
+  let stopped = false;
+  const nextFrame = (): void => {
+    if (coming) return;
+    if (!frame) return draw();
+    coming = true;
+    frame(() => {
+      coming = false;
+      if (!stopped) draw();
+    });
+  };
+  return {
+    changed() {
+      draw();
+      if (frame) nextFrame();
+      clearTimeout(timer);
+      timer = setTimeout(draw, SETTLE_MS);
+    },
+    moved: nextFrame,
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+    },
+  };
+}
+
 registerTableFeature(({ root, main }) => {
   if (typeof document.createElementNS !== 'function') return {};
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'chains');
   svg.setAttribute('aria-hidden', 'true');
   root.append(svg);
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let chained: HTMLElement[] = [];
 
   const draw = (): void => {
     const pairs = chainPairs(root);
+    // Nothing is on anything, now or last time: nothing to measure and nothing to take away.
+    if (pairs.length === 0 && chained.length === 0 && svg.childNodes.length === 0) return;
     for (const el of chained) el.classList.remove('chained');
     chained = pairs.map((p) => p.to);
     for (const el of chained) el.classList.add('chained');
@@ -74,21 +115,19 @@ registerTableFeature(({ root, main }) => {
     }
     svg.replaceChildren(...paths);
   };
-  const drawSoon = (): void => {
-    draw();
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(draw);
-    clearTimeout(timer);
-    timer = setTimeout(draw, SETTLE_MS);
-  };
-  window.addEventListener?.('resize', drawSoon);
-  main.addEventListener('scroll', drawSoon, true);
-  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(drawSoon) : null;
+  const drawing = chainDrawing(draw);
+  // A window that changes size may still be settling a moment later; a scroll is where it is.
+  const resized = (): void => drawing.changed();
+  const scrolled = (): void => drawing.moved();
+  window.addEventListener?.('resize', resized);
+  main.addEventListener('scroll', scrolled, true);
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resized) : null;
   observer?.observe(main);
   return {
-    update: drawSoon,
+    update: () => drawing.changed(),
     destroy: () => {
-      clearTimeout(timer);
-      window.removeEventListener?.('resize', drawSoon);
+      drawing.stop();
+      window.removeEventListener?.('resize', resized);
       observer?.disconnect();
       svg.remove();
     },

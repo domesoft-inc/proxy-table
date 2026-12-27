@@ -13,6 +13,7 @@
 //  - Hand, library and graveyard always belong to the object's owner (CR 400.3), so a zone is
 //    named by a ZoneName alone and the seat comes from GameObject.owner.
 import type { Color, CostSymbol } from '@proxytable/shared';
+import { isOfSubtype } from './creatureTypes.js';
 import { findNonJson } from './clone.js';
 import type { GameEvent } from './events.js';
 import type {
@@ -30,6 +31,7 @@ import type {
   SkipWhat,
   SpendRestrictionIR,
   TriggerIR,
+  ManaSpentIR,
 } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import type { PromptGroup } from './prompts.js';
@@ -190,6 +192,20 @@ export interface Derived {
   partial: boolean;
   /** What was chosen for it as it entered (GameObject.chosen), so last known information has it (CR 608.2h); absent when nothing was. */
   chosen?: Record<string, Json>;
+  /**
+   * Set when its copiable values were not its own card's at that moment: a copy effect applied to it
+   * (CR 707.2, 613.1a). The values themselves are not kept; absent otherwise. Only last known
+   * information taken as an object moves has it (zones.ts).
+   */
+  copied?: true;
+  /**
+   * Whether a permanent is every creature type (changeling, CR 702.73a), as the layers worked it
+   * out, and kept only when that is not what its keywords say: true for one whose changeling was
+   * removed after it had set the types (layer 4 before layer 6: CR 613.1d, 613.1f, 613.6), false
+   * for one whose creature types an effect set afterwards ("becomes a Frog", CR 613.3). Absent
+   * otherwise, and always off the battlefield: creatureTypes.everyCreatureType reads it.
+   */
+  everyCreatureType?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -387,6 +403,10 @@ export interface CastWay {
   less?: CostSymbol[];
   /** The object whose ability or effect lets the card be cast from where it was ("a spell cast this way"). */
   via?: ObjId;
+  /** The permission is good for one spell a turn ("once during each of your turns"): casting by it uses it up (castWays.usePermission). */
+  once?: true;
+  /** With once: which permission of that object it is (castWays.permissionKey), when the object has more than one. */
+  perm?: string;
   /** A few words for the question that asks which way, the pay prompt and the log; '' when there is nothing to say. */
   label: string;
 }
@@ -404,6 +424,8 @@ export interface ManaUnit {
   restriction: SpendRestrictionIR | null;
   /** Stays in the pool as steps and phases end, until the turn does (CR 500.5). */
   keep?: true;
+  /** "When that mana is spent to cast ...": the delayed trigger this unit carries (spentRiders.ts). */
+  whenSpent?: ManaSpentIR;
 }
 
 /**
@@ -601,6 +623,10 @@ export interface TurnLog {
   damagedBy: Record<ObjId, ObjId[]>;
   /** The same for combat damage only (CR 510.2); absent until combat damage is dealt to an object. */
   combatDamagedBy?: Record<ObjId, ObjId[]>;
+  /** For each object that dealt combat damage to players this turn, those players (CR 510.2); absent until it happens. */
+  combatDamagedPlayers?: Record<ObjId, Seat[]>;
+  /** The "once during each of your turns, you may cast ..." permissions used this turn: each by its permanent and which of that permanent's it is (castWays.permissionKey). */
+  castPermissionsUsed?: string[];
   // What turnFacts.ts keeps besides; each is absent until it first happens in the turn.
   /** Cards each seat drew (CR 121.1). */
   cardsDrawn?: number[];
@@ -619,6 +645,8 @@ export interface TurnLog {
   blocks?: Record<ObjId, ObjId[]>;
   /** The same for the latest combat only: started again as a combat begins (CR 506.1), for what a creature that has left "was blocking or blocked by". */
   combatBlocks?: Record<ObjId, ObjId[]>;
+  /** Each permanent dealt excess damage this turn (CR 120.10), as it was then: who controlled it and its card types. */
+  excess?: { obj: ObjId; controller: Seat; types: CardType[] }[];
   /**
    * What is counted for the turn about one permanent's ability, by "<object id>:<key>": how often a
    * limited triggered ability triggered (CR 603.2h), how often an ability resolved, which modes
@@ -1014,6 +1042,39 @@ export type Task = TaskBase & (
   | { k: 'custom'; module: string; name: string }
 );
 export type TaskKind = Task['k'];
+
+/**
+ * The spell or ability a queued task is a sub-step of casting or activating (CR 601.2b-i, 602.2b),
+ * or null for any other task: the 'cast' and 'pay' tasks, and the questions asked before the modes
+ * (which way it is cast, optional additional costs, kicker: custom tasks of the casting module).
+ * These are queued exactly while GameState.casting names that object (invariants, casting.endCast).
+ */
+export function castTaskOf(t: Task): ObjId | null {
+  if (t.k === 'cast' || t.k === 'pay') return t.obj;
+  if (t.k === 'custom' && t.module === 'casting') return typeof t.memo.obj === 'string' ? t.memo.obj : null;
+  return null;
+}
+
+/**
+ * The spells and activated abilities on the stack that have not become cast or activated
+ * (StackData.complete, CR 601.2i, 602.2b) and are not the one being cast: half-open casts nobody
+ * can finish or cancel. Between two actions of a game there are none. Not part of invariants():
+ * inside one action a module may pass through such a state (zones puts the card on the stack,
+ * casting.ts then says it is being cast), and unit tests build them by hand.
+ *
+ * One that is on its way out is not counted: a fix took a commander off the stack in the middle
+ * of its cast, the cast has ended (casting.endCast, 'abandoned'), and the card waits on the stack
+ * only for its owner to say whether it goes to the command zone instead (CR 903.9b). The queued
+ * 'move' task that holds that question takes it away as soon as it is answered.
+ */
+export function halfCast(state: GameState): ObjId[] {
+  const leaving = new Set(state.agenda.flatMap((t) => (t.k === 'move' && t.req.to !== 'stack' ? [t.req.obj] : [])));
+  return state.zones.stack.filter((id) => {
+    const st = state.objects[id]?.stack;
+    return st !== null && st !== undefined && (st.kind === 'spell' || st.kind === 'activated') && !st.complete && state.casting?.obj !== id && !leaving.has(id);
+  });
+}
+
 /** The task of one kind. */
 export type TaskOf<K extends TaskKind> = Extract<Task, { k: K }>;
 
@@ -1113,6 +1174,12 @@ export interface GameState {
    * exiled card", CR 603.10a, 607.2a; linked.ts). Absent until one left.
    */
   leftLinks?: Record<ObjId, LinkedObjects>;
+  /**
+   * The copiable values of the permanents that left the battlefield most recently, by the id each
+   * had there: what a copy of one "as it last existed" is made from (CR 608.2h, 707.2; zones.ts).
+   * Face-down permanents are left out. Absent until one left.
+   */
+  leftValues?: Record<ObjId, TokenDef>;
   delayed: DelayedTrigger[];
   /** Triggered, not yet on the stack (CR 603.3). */
   pendingTriggers: PendingTrigger[];
@@ -1413,9 +1480,9 @@ export function hasSupertype(d: { supertypes: Supertype[] }, supertype: Supertyp
   return d.supertypes.includes(supertype);
 }
 /** Case-insensitive, since card text and type lines disagree about capitals. */
-export function hasSubtype(d: { subtypes: string[] }, subtype: string): boolean {
-  const want = subtype.toLowerCase();
-  return d.subtypes.some((s) => s.toLowerCase() === want);
+export function hasSubtype(d: { subtypes: string[]; types?: readonly string[]; keywords?: readonly string[]; everyCreatureType?: boolean }, subtype: string): boolean {
+  // (With changeling, every creature type: CR 702.73, creatureTypes.ts.)
+  return isOfSubtype(d, subtype);
 }
 /** Counters of a kind on an object; 0 when none. */
 export function countersOn(obj: { counters: Record<string, number> }, kind: string): number {
@@ -1642,9 +1709,29 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
   if (state.triggerCursor > state.eventSeq || !count(state.triggerCursor)) say('triggerCursor ' + state.triggerCursor + ' is beyond eventSeq ' + state.eventSeq);
 
   // Game.
+  // A cast in progress goes together with its sub-steps on the agenda and its object on the stack,
+  // not yet cast (CR 601.2, 602.2): one without the other is a cast nobody can finish or cancel.
+  // (A 'pay' task counts as queued work of the cast, but is not held to the converse: it is the
+  // costs module's, which runs it for a stack object without asking who is casting.)
+  const castTasks = new Set<ObjId>();
+  const castSteps = new Set<ObjId>();
+  for (const t of state.agenda) {
+    const of = castTaskOf(t);
+    if (of === null) continue;
+    castTasks.add(of);
+    if (t.k !== 'pay') castSteps.add(of);
+  }
   if (state.casting) {
-    if (state.casting.checkpoint.casting !== null) say('casting.checkpoint is nested');
-    if (!seatOk(state.casting.seat)) say('casting.seat is out of range');
+    const cast = state.casting;
+    if (cast.checkpoint.casting !== null) say('casting.checkpoint is nested');
+    if (!seatOk(cast.seat)) say('casting.seat is out of range');
+    const obj = findObject(state, cast.obj);
+    if (!obj || obj.zone !== 'stack' || !obj.stack) say('casting names ' + cast.obj + ', which is not on the stack');
+    else if (obj.stack.complete) say('casting names ' + cast.obj + ', which has already been cast');
+    if (!castTasks.has(cast.obj)) say('casting names ' + cast.obj + ', but none of its sub-steps is queued');
+  }
+  for (const id of castSteps) {
+    if (state.casting?.obj !== id) say('a casting sub-step is queued for ' + id + ', which is not being cast');
   }
   if ((state.stage === 'over') !== (state.result !== null)) say('stage ' + state.stage + ' disagrees with result');
   if (state.result && !state.result.winners.every(seatOk)) say('result names a seat out of range');

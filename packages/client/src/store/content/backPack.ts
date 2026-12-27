@@ -4,15 +4,15 @@ import { svgMotif, type Motif } from '../../cosmetics/packs/motifs.js';
 import { PACKS, type Flavour } from '../../cosmetics/packs/themes.js';
 import { spread, type Rarity } from '../../cosmetics/rarity.js';
 import { border, circle, each, grain, group, linear, medallion, metal, path, plaque, poly, radial, rect, rivet, shade, star, svg, text as label, vignette, type Style } from './backArt.js';
-import { PATTERNS, type CardBack } from './backKit.js';
+import { drawnLater, PATTERNS, type CardBack } from './backKit.js';
 import { CRESTS } from './backCrests.js';
 
 interface Drawn {
   name: string;
   blurb: string;
   edge: string;
-  /** Everything inside a 200 by 280 card. */
-  body: string;
+  /** Everything inside a 200 by 280 card: the drawing, or what makes it when the back is first shown. */
+  body: string | (() => string);
 }
 
 /** Waves in cloth, so a flag reads as something sewn and hung. */
@@ -210,25 +210,25 @@ const sigil = (flavour: keyof typeof LOOKS, [name, pattern, motif, at]: Look, ti
   const [bright, second, dark] = PACKS[flavour].inks[at]!;
   const style: Style = flavour === 'magic' ? 'arcane' : flavour === 'scrolls' ? 'nordic' : flavour === 'hoops' ? 'court' : 'liberty';
   const surface = flavour === 'scrolls' ? 'stone' : flavour === 'hoops' ? 'leather' : flavour === 'usa' ? 'cloth' : 'velvet';
-  const ground = `<defs>${radial('bg', 100, 130, 190, [[0, shade(dark, 0.16)], [0.7, dark], [1, shade(dark, -0.6)]])}</defs>` + rect(0, 0, 200, 280, 'url(#bg)');
   const crest = CRESTS[name];
-  const emblem = `<defs>${metal('em', bright, 40)}${metal('em2', second, 40)}</defs>` + svgMotif(motif, 0, 0, 40, 'url(#em)', 'url(#em2)');
-  // A northern crest sits on a shield of forged plates that fills the card.
-  const centre = crest
-    ? path('M100 36 L164 64 L172 148 Q160 208 100 244 Q40 208 28 148 L36 64Z', '#000000', 7, shade(dark, -0.35)) + path('M100 36 L164 64 L172 148 Q160 208 100 244 Q40 208 28 148 L36 64Z', shade(bright, -0.4), 2.4) +
-      path('M100 46 L156 70 L162 146 Q150 198 100 232 Q50 198 38 146 L44 70Z', second, 0.9, 'none', 'opacity="0.7"') + [[100, 41], [161, 68], [39, 68], [166, 146], [34, 146], [136, 216], [64, 216]].map(([x, y]) => rivet(x!, y!, 2.8, bright)).join('') +
-      group('translate(100 138) scale(0.92)', crest(bright, second))
-    : medallion(style, emblem, dark, bright, second, tier);
-  const texts = style === 'court' ? PATTERNS.court(bright) : PATTERNS[pattern](bright);
-  return {
-    name,
-    blurb: crest ? `${name}, forged for the northern holds.` : `${name} on ${surface}.`,
-    edge: bright,
-    body:
+  // Drawn when the back is first shown: these are most of the backs, and few are ever on a table.
+  const body = (): string => {
+    const ground = `<defs>${radial('bg', 100, 130, 190, [[0, shade(dark, 0.16)], [0.7, dark], [1, shade(dark, -0.6)]])}</defs>` + rect(0, 0, 200, 280, 'url(#bg)');
+    const emblem = `<defs>${metal('em', bright, 40)}${metal('em2', second, 40)}</defs>` + svgMotif(motif, 0, 0, 40, 'url(#em)', 'url(#em2)');
+    // A northern crest sits on a shield of forged plates that fills the card.
+    const centre = crest
+      ? path('M100 36 L164 64 L172 148 Q160 208 100 244 Q40 208 28 148 L36 64Z', '#000000', 7, shade(dark, -0.35)) + path('M100 36 L164 64 L172 148 Q160 208 100 244 Q40 208 28 148 L36 64Z', shade(bright, -0.4), 2.4) +
+        path('M100 46 L156 70 L162 146 Q150 198 100 232 Q50 198 38 146 L44 70Z', second, 0.9, 'none', 'opacity="0.7"') + [[100, 41], [161, 68], [39, 68], [166, 146], [34, 146], [136, 216], [64, 216]].map(([x, y]) => rivet(x!, y!, 2.8, bright)).join('') +
+        group('translate(100 138) scale(0.92)', crest(bright, second))
+      : medallion(style, emblem, dark, bright, second, tier);
+    const texts = style === 'court' ? PATTERNS.court(bright) : PATTERNS[pattern](bright);
+    return (
       ground + group('translate(0 0)', texts, `opacity="${style === 'court' ? 0.16 : 0.12}"`) + grain(surface, 3 + at) + vignette(0.7) + centre + border(style, bright, second, tier) +
       (crest ? '' : [[100, 40], [100, 232]].map(([x, y]) => circle(x!, y!, 13, shade(dark, -0.3), `stroke="${bright}" stroke-width="1.6"`) + svgMotif(motif, x!, y!, 9, second, bright)).join('')) +
-      (crest ? plaque(name.toUpperCase(), bright, shade(dark, -0.3)) : ''),
+      (crest ? plaque(name.toUpperCase(), bright, shade(dark, -0.3)) : '')
+    );
   };
+  return { name, blurb: crest ? `${name}, forged for the northern holds.` : `${name} on ${surface}.`, edge: bright, body };
 };
 
 const of = (flavour: Flavour, list: Drawn[]) => list.map((drawn) => ({ ...drawn, flavour }));
@@ -244,13 +244,16 @@ const rarities = spread(CAST.length);
 
 export const PACK_BACKS: readonly CardBack[] = CAST.map((drawn, i) => {
   const rarity: Rarity = rarities[(i * 7 + 4) % CAST.length]!;
-  return {
-    id: `back-${drawn.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-    name: drawn.name,
-    flavour: drawn.flavour!,
-    rarity,
-    blurb: drawn.blurb,
-    edge: drawn.edge,
-    svg: svg(drawn.body),
-  };
+  const { body } = drawn;
+  return drawnLater(
+    {
+      id: `back-${drawn.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      name: drawn.name,
+      flavour: drawn.flavour!,
+      rarity,
+      blurb: drawn.blurb,
+      edge: drawn.edge,
+    },
+    () => svg(typeof body === 'string' ? body : body()),
+  );
 });

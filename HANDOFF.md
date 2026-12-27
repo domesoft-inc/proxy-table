@@ -15,7 +15,7 @@ any existing product.
    `ProxyTable.exe` needs Windows and Node 25.5 or newer.
 2. Clone and check:
    ```
-   git clone https://github.com/CEO-Tyler/proxy-table
+   git clone https://github.com/domesoft-inc/proxy-table
    cd proxy-table
    npm ci
    npm test
@@ -108,7 +108,9 @@ docs/RULES-ENGINE.md; what card text still cannot say is listed in
   `shared/src/progress/mvp.ts` picks the Match MVP, `client/src/progress/scoreboard.ts` is the
   screen (try it on `xp.html`). The built-in table sounds are `client/src/audio/defaults.ts`; the dev
   page `sounds.html` plays each beside the sound it replaced (`audio/classic.ts`).
-- `packages/client`: Vite, plain DOM, no framework. `data/` reads the folder (`data/rescan.ts` reads it
+- `packages/client`: Vite, plain DOM, no framework. `screens.ts` opens the deck editor, Store,
+  Inventory, hub, history and scoreboard, each fetched when first opened (`startup.node.test.ts`
+  keeps them out of what loads at the start). `data/` reads the folder (`data/rescan.ts` reads it
   again for "Re-scan cards"), `net/` is the
   connection, `ui/` the screens. New table features register through `ui/features.ts`,
   `ui/tableFeatures.ts` and `ui/settingsDialog.ts`. `testing/` has the fake DOM and file system.
@@ -145,7 +147,7 @@ docs/RULES-ENGINE.md; what card text still cannot say is listed in
   - The table: `table.ts` builds it; `playerArea.ts` (seat plates, battlefields, piles),
     `cards.ts` and `cardFace.ts` (a card with no picture drawn as text), `hand.ts`,
     `lifePanel.ts` (your plate), `turnBar.ts` (the free table's turn bar), `rail.ts` (the right
-    panel and its fold), `overlays.ts` (pile viewer, look and search panel, token picker),
+    panel and its fold), `overlays.ts` (pile viewer, look and search panel, token picker), `escape.ts` (which of the open panels Escape closes),
     `menus.ts`, `hoverZoom.ts` (the enlarged card), `layout/` (sizes of the regions, compact tiles
     on crowded boards).
   - Settings and polish: `settingsDialog.ts` (tabs Gameplay, Board, Display and Sound),

@@ -9,6 +9,7 @@
 // with one public 'fix' event, emitted before its effects so the log reads in order.
 import type { Action, FixOp, FixOf } from './actions.js';
 import { dropPending, pushTask } from './agenda.js';
+import { endCast } from './casting.js';
 import { chars, controllerOf } from './characteristics.js';
 import { setBlessing } from './blessing.js';
 import { chosenProblem, writeChosen } from './chosen.js';
@@ -31,7 +32,7 @@ import { removeFromStack } from './stack.js';
 import { givePriority } from './priority.js';
 import type {
   ContinuousEffect, EffectDuration, GameObject, GameState, Layer, ManaType, Modification, ObjId, Seat, Step, Target, TokenDef, ZoneName } from './state.js';
-import { MANA_TYPES, STEPS, ZONE_NAMES, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
+import { MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
 import { canSee } from './view.js';
 import { completeTokenDef } from './tokenDefs.js';
 import { createStackAbility, createToken, draw, loyaltyAfterTransform, moveObject, moveObjects, shuffleLibrary } from './zones.js';
@@ -109,11 +110,19 @@ function tokenProblem(lib: CardLibrary, def: unknown): string | null {
 /**
  * Takes a spell or ability off the stack. A trigger is skipped even in the middle of resolving:
  * whatever it was still asking or doing goes with it, and the active player gets priority again
- * (CR 117.3b). What it had already done stays.
+ * (CR 117.3b). What it had already done stays. A spell it was in the middle of casting ("you may
+ * cast it without paying its mana cost", CR 608.2g) had not been cast yet: that cast is taken
+ * back first, as its caster could have done (CR 734.1), so no half-cast spell is left behind.
  */
 function takeOffStack(state: GameState, lib: CardLibrary, obj: ObjId, to: ZoneName): void {
   const trigger = findObject(state, obj)?.stack?.kind === 'triggered';
-  const at = trigger ? state.agenda.findIndex((t) => t.k === 'resolveTop' && t.memo.obj === obj) : -1;
+  const resolving = (): number => (trigger ? state.agenda.findIndex((t) => t.k === 'resolveTop' && t.memo.obj === obj) : -1);
+  let at = resolving();
+  const cast = state.casting;
+  if (at >= 0 && cast !== null && state.agenda.some((t, i) => i > at && castTaskOf(t) === cast.obj)) {
+    endCast(state, 'cancelled');
+    at = resolving();
+  }
   if (at >= 0) {
     // Everything queued above the resolution is part of it, the open question included.
     state.pending = null;
@@ -474,6 +483,10 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
   switch (op.op) {
     case 'move': {
       const from = findObject(state, op.obj)?.zone ?? null;
+      // The spell being cast is taken off the stack: its cast is over now, as for 'removeStackItem'
+      // (stack.removeFromStack), also when the move itself waits for a commander's owner
+      // (CR 903.9b). Otherwise its caster would go on paying for a spell that is then taken away.
+      if (from === 'stack' && op.to !== 'stack' && state.casting?.obj === op.obj) endCast(state, 'abandoned');
       const result = moveObject(state, lib, makeMoveRequest(op.obj, op.to, 'fix', { pos: op.pos, controller: op.controller, tapped: op.tapped }));
       if (result.k === 'moved' && result.obj !== null && result.to === 'stack') {
         // Put on the stack by hand: a spell nobody cast through the rules, resolved by hand (docs 2.6).

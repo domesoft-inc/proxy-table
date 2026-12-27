@@ -8,6 +8,7 @@
 // The caster keeps turn.priority while casting (CR 117.3c gives it back anyway); nothing else
 // can be started meanwhile because the agenda is not empty.
 import type { CostSymbol } from '@proxytable/shared';
+import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore } from './filterMore.js';
 import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer } from './agenda.js';
@@ -19,28 +20,30 @@ import * as costs from './costs.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
 import { emit } from './events.js';
 import { randomModes } from './random.js';
-import type { AbilityIR, AbilityOf, Comparison, Confidence, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
+import type { AbilityIR, AbilityOf, Comparison, Confidence, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, isModalDfc, manaValueOf } from './library.js';
-import { manaSources } from './mana.js';
-import { activateForbidden, castForbidden, landDropsFromEffects, playLandForbidden, targetForbidden } from './playerRules.js';
+import { manaSources, xManaSources } from './mana.js';
+import { activateForbidden, castForbidden, landDropsFromEffects, playLandForbidden, reductionAims, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
+import { manaSpentTriggers } from './spentRiders.js';
 import { extraLandDrops, untargetable } from './rules.js';
 import type { CardType, CastStage, Derived, GameObject, GameState, ObjId, Seat, Target, Task } from './state.js';
 import {
-  cardOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
-  permanentsOf, sameTarget, task,
+  cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
+  permanentsOf, playerOf, sameTarget, task,
 } from './state.js';
-import { effectText } from './text/explain.js';
+import { costText, effectText } from './text/explain.js';
 import { collect, condition } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
-import { isKickerTask, kickerTask, runKicker, settleKicked, withKicker } from './kicker.js';
+import { firstTargets } from './targetChoice.js';
+import { kickerTask, runKicker, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
-import { castWays, castableElsewhere, extraTask, flashPermitted, isWayTask, mayPlayLandFrom, runExtra, runWay, wayCost, wayTask, zonePermits } from './castWays.js';
+import { castWays, castableElsewhere, extraTask, flashPermitted, mayPlayLandFrom, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -373,7 +376,7 @@ export function castDuringResolution(
   const info = faceInfo(state, lib, card, face) as FaceInfo;
   const from = card.zone;
   // What has happened in this resolution so far is looked at for triggers now (CR 603.2): taking
-  // the cast back skips the trigger cursor past the undone events (rollbackCast), and must not skip these.
+  // the cast back skips the trigger cursor past the undone events (endCast), and must not skip these.
   collect(state, lib);
   // CR 734.1: what to go back to: this very moment, with the effect set to go on without the cast.
   pushTask(state, declined);
@@ -442,7 +445,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
   if (!obj || !st) {
     // The spell or ability is gone (a fix took it, its controller left): nothing to carry on.
     if (state.pending !== null && t.stage > 0) state.pending = null;
-    if (state.casting?.obj === t.obj) abandonCast(state);
+    if (state.casting?.obj === t.obj) endCast(state, 'abandoned');
     return;
   }
   const seat = obj.controller;
@@ -462,7 +465,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
             body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i)) },
-            default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal) },
+            // A mode whose only targets would cost more than can be paid is not the one suggested (dearTargets).
+            default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal, st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : []) },
           });
           ask(state, prompt, { ...t, stage: 1 });
           return;
@@ -475,10 +479,12 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       }
       if (stage === 2) {
         if (hasX(state, lib, obj)) {
-          // CR 107.3a. What the player can afford is the payment's business: no upper bound here.
-          // CR 606.6: "-X" can take no more loyalty counters than the planeswalker has.
+          // CR 107.3a, 601.2h: X is bounded by what the player could pay as things stand, so that
+          // any X that may be announced can be paid (mana made by hand first counts: it is in the pool).
+          // CR 606.6: "-X" can take no more loyalty counters than the planeswalker has; "+X" is asked up to MAX_PLUS_X.
           const source = st.source === null ? undefined : findObject(state, st.source);
-          const max = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0 : null;
+          const max = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
+            : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
           const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', body: { k: 'x', max }, default: { k: 'x', x: 0 } });
           ask(state, prompt, { ...t, stage: 3 });
           return;
@@ -496,16 +502,19 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       }
       const reqs = announcedReqs(state, lib, obj);
       if (reqs.length === 0) return next('divide');
-      const legal = reqs.map((req) => targetCandidates(state, lib, obj, req));
-      if (reqs.some((req, i) => (legal[i] as Target[]).length < req.min)) {
+      // CR 601.2f-h: what would make the spell cost more than its caster could pay is not offered (dearTargets).
+      const dear = st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : [];
+      const legal = reqs.map((req) => targetCandidates(state, lib, obj, req).filter((c) => !('obj' in c && dear.includes(c.obj))));
+      const first = firstTargets(reqs, legal);
+      if (first === null) {
         // CR 601.2c, 601.2e: a target it requires cannot be chosen, so it cannot be cast: back to before (CR 734.1).
-        rollbackCast(state);
+        endCast(state, 'cancelled');
         return;
       }
       const prompt = makePrompt(state, {
         seat, for: obj.id, title: 'choosing targets',
         body: { k: 'targets', reqs, legal },
-        default: { k: 'targets', chosen: reqs.map((req, i) => (legal[i] as Target[]).slice(0, req.min)) },
+        default: { k: 'targets', chosen: first },
       });
       ask(state, prompt, { ...t, stage: 1 });
       return;
@@ -545,7 +554,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const card = cardOf(state, obj);
         // CR 903.8: each cast from the command zone raises the tax of that commander.
         if (card && card.commander && st.castFrom === 'command') card.castsFromCommand += 1;
-        emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat });
+        const cast = emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat });
+        // "When that mana is spent to cast ...": what the mana that paid for it carries (spentRiders.ts).
+        manaSpentTriggers(state, lib, obj, seat, cast.seq);
+        // "Once during each of your turns, you may cast ...": that permission is used up (castWays.ts).
+        usePermission(state, st.way);
       } else {
         const source = st.source === null ? undefined : findObject(state, st.source);
         const limited = st.ability?.kind === 'activated' && (st.ability.limit === 'oncePerTurn' || st.ability.loyalty !== undefined);
@@ -563,7 +576,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         emit(state, 'public', { k: 'activate', obj: obj.id, controller: seat });
       }
       const nested = state.casting?.obj === obj.id && state.casting.nested === true;
-      if (state.casting?.obj === obj.id) state.casting = null;
+      if (state.casting?.obj === obj.id) endCast(state, 'finished');
       // CR 117.3c: the player who cast it receives priority. CR 608.2g: not one cast while
       // something resolves; that effect goes on (castDuringResolution).
       if (!nested) givePriority(state, seat);
@@ -628,6 +641,125 @@ function withModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, step
   return any ? { ...cost, mana, parts } : cost;
 }
 
+/** The permanents a rule in force makes a spell cost more for targeting ("Spells your opponents cast that target ~ cost an additional 3 life to cast", CR 601.2f). */
+function costlySources(state: GameState, lib: CardLibrary): ObjId[] {
+  const out: ObjId[] = [];
+  for (const f of rulesInForce(state, lib)) {
+    if (f.rule.k === 'costChange' && f.rule.targetsSelf && !f.rule.reduce && f.source !== null && !out.includes(f.source)) out.push(f.source);
+  }
+  return out;
+}
+
+/**
+ * The sets of targets a permanent is judged with, for what targeting it would make the spell cost
+ * (dearTargets, dearBefore): by itself; or, when a reduction in force asks the spell to target a
+ * chosen player (reductionAims), with each such player the spell could target along with it, once
+ * for each requirement the permanent could answer. The permanent is costly only if every set is:
+ * a set the player could not really choose errs towards offering it, and the payment then says no.
+ */
+function aimedWith(state: GameState, lib: CardLibrary, as: GameObject, reqs: readonly TargetReq[], id: ObjId): Target[][][] {
+  const alone: Target[][][] = [[[{ obj: id }]]];
+  const players = reductionAims(state, lib);
+  if (players.length === 0) return alone;
+  const legal = reqs.map((req) => targetCandidates(state, lib, as, req));
+  const out: Target[][][] = [];
+  reqs.forEach((req, i) => {
+    if (req.max < 1 || !(legal[i] ?? []).some((c) => 'obj' in c && c.obj === id)) return;
+    const targets: Target[][] = reqs.map((_r, j) => (j === i ? [{ obj: id }] : []));
+    for (const player of players) {
+      const j = reqs.findIndex((r, k) => r.max > (targets[k]?.length ?? 0) && (legal[k] ?? []).some((c) => 'player' in c && c.player === player));
+      if (j >= 0) targets[j]?.push({ player });
+    }
+    out.push(targets);
+  });
+  return out.length > 0 ? out : alone;
+}
+
+/**
+ * Of those, the ones the caster of this spell could not pay for targeting, though they could pay
+ * for the spell aimed elsewhere (CR 601.2f-h, 119.4): asked as its targets are chosen, so that a
+ * choice which could only be taken back is not offered. Each is judged as the spell's only target,
+ * or with the other targets that would bring the cost back down (aimedWith); a spell the caster
+ * could not pay for anyway is left alone (that is the payment's to say).
+ */
+function dearTargets(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, steps: readonly StepIR[]): ObjId[] {
+  const st = obj.stack;
+  const sources = st ? costlySources(state, lib) : [];
+  if (!st || sources.length === 0) return [];
+  const aimed = st.targets;
+  const payable = (targets: Target[][]): boolean => {
+    st.targets = targets;
+    const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+    return costs.couldPayFor(state, lib, seat, cost, obj.id, st.x ?? 0);
+  };
+  const reqs = announcedReqs(state, lib, obj);
+  const sets = sources.map((id) => aimedWith(state, lib, obj, reqs, id));
+  const out = payable([]) ? sources.filter((_id, i) => !(sets[i] ?? []).some(payable)) : [];
+  st.targets = aimed;
+  return out;
+}
+
+/** The most a loyalty ability with "+X" is asked for (its cost puts counters on, so nothing in the game bounds it), and the most any X is. */
+const MAX_PLUS_X = 99;
+
+/**
+ * The most X can be for the spell or ability being cast (CR 107.3a): the largest X whose total
+ * cost (CR 601.2f, as far as it is known before targets are chosen) the player could pay as
+ * things stand; 0 when not even that can be paid (the payment then has no proposal, and the way
+ * on is to cancel). The cost only grows with X, so the largest is found by halving.
+ *
+ * A reduction for spells that target a chosen player is counted when this one could be aimed at
+ * that player: the targets come after X (CR 601.2b-c), and the payment is checked again once
+ * they are chosen, so an X that needs the reduction is not refused before it could be had.
+ */
+function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, steps: readonly StepIR[]): number {
+  const st = obj.stack;
+  if (!st) return 0;
+  const was = st.x;
+  const aimed = st.targets;
+  const reqs = announcedReqs(state, lib, obj);
+  const aims: Target[][][] = [];
+  for (const player of reductionAims(state, lib)) {
+    const i = reqs.findIndex((req) => req.max > 0 && targetCandidates(state, lib, obj, req).some((c) => 'player' in c && c.player === player));
+    if (i >= 0) aims.push(reqs.map((_r, j) => (j === i ? [{ player }] : [])));
+  }
+  const payable = (x: number): boolean => {
+    st.x = x;
+    const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+    return costs.couldPayFor(state, lib, seat, cost, obj.id, x);
+  };
+  // Seldom is X above the mana there could be and a little that cost reductions take off: looked for there first.
+  const made = manaSources(state, lib, seat).reduce((n, s) => n + Math.max(0, ...s.produces.map((p) => p.length)), 0);
+  const near = Math.min(MAX_PLUS_X, playerOf(state, seat).pool.length + made + 20);
+  const most = (): number => {
+    if (!payable(0)) return 0;
+    let lo = 0;
+    let hi = near;
+    if (payable(hi)) {
+      // Reductions took off more than that: up to the most any X is asked for.
+      if (hi === MAX_PLUS_X || payable(MAX_PLUS_X)) return MAX_PLUS_X;
+      lo = hi;
+      hi = MAX_PLUS_X;
+    }
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (payable(mid)) lo = mid; else hi = mid;
+    }
+    return lo;
+  };
+  try {
+    let best = most();
+    for (const aim of aims) {
+      st.targets = aim;
+      best = Math.max(best, most());
+    }
+    return best;
+  } finally {
+    st.x = was;
+    st.targets = aimed;
+  }
+}
+
 /** The mana cost being paid has {X} in it (CR 107.3). */
 function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const st = obj.stack;
@@ -645,39 +777,50 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
 export const canCancel: CastingModule['canCancel'] = (state, seat) =>
   state.casting !== null && state.casting.seat === seat;
 
-/**
- * Puts the state back to the checkpoint taken when the cast in progress began (CR 734.1): the
- * card is where it was, mana abilities activated for it are undone, prompts and tasks are as
- * they were. Done in place, so it works on the draft from anywhere. Emits 'cancelled'.
- */
-export function rollbackCast(state: GameState): void {
-  const casting = state.casting;
-  if (!casting) throw new Error('rollbackCast: nothing is being cast');
-  // What is NOT put back: v, and the event history. A seq already handed to clients is never
-  // reused, so the events of the undone cast stay in the ring and a 'cancelled' event follows
-  // them. Triggers must not see undone events (CR 734.1), so the cursor skips past them.
-  const { v, events, eventSeq } = state;
-  const target = state as unknown as Record<string, unknown>;
-  for (const key of Object.keys(target)) delete target[key];
-  Object.assign(target, casting.checkpoint);
-  state.v = v;
-  state.events = events;
-  state.eventSeq = eventSeq;
-  emit(state, 'public', { k: 'cancelled', seat: casting.seat, obj: casting.obj });
-  state.triggerCursor = state.eventSeq;
-}
+/** The ways a cast in progress ends (endCast). */
+export type CastEnd = 'finished' | 'cancelled' | 'abandoned';
 
 /**
- * Forgets the cast in progress WITHOUT putting anything back: for when its object was taken
- * away (a fix, its controller leaving). Drops its queued sub-steps, its payment and its prompt.
+ * Ends the cast in progress: THE ONLY WAY OUT of state.casting, whoever ends it. While it is set
+ * the sub-steps of the cast are queued on the agenda and the spell or ability waits on the stack,
+ * not yet cast (state.invariants checks both, and the other way round); every way out leaves
+ * neither behind. Nothing happens when nothing is being cast, except for 'cancelled', which throws.
+ *
+ *  - 'finished': it has become cast or activated (CR 601.2i, 602.2b), or the special action it
+ *    stood for is done (CR 116.2f). Its sub-steps have all run; the caller says what follows.
+ *  - 'cancelled': the state is put back to the checkpoint taken when the cast began (CR 734.1):
+ *    the card is where it was, mana abilities activated for it are undone, prompts and tasks are
+ *    as they were. Done in place, so it works on the draft from anywhere. Emits 'cancelled'.
+ *  - 'abandoned': forgotten WITHOUT putting anything back, for when its object was taken away (a
+ *    fix, its controller leaving). Drops its queued sub-steps, its payment and its prompt.
  */
-export function abandonCast(state: GameState): void {
+export function endCast(state: GameState, how: CastEnd): void {
   const casting = state.casting;
-  if (!casting) return;
-  const mine = (t: GameState['agenda'][number] | undefined): boolean =>
-    t !== undefined && (((t.k === 'cast' || t.k === 'pay') && t.obj === casting.obj) || isKickerTask(t, casting.obj) || isWayTask(t, casting.obj));
-  if (state.pending !== null && mine(state.agenda[state.agenda.length - 1])) dropPending(state);
-  state.agenda = state.agenda.filter((t) => !mine(t));
+  if (!casting) {
+    if (how === 'cancelled') throw new Error('endCast: nothing is being cast');
+    return;
+  }
+  if (how === 'cancelled') {
+    // What is NOT put back: v, and the event history. A seq already handed to clients is never
+    // reused, so the events of the undone cast stay in the ring and a 'cancelled' event follows
+    // them. Triggers must not see undone events (CR 734.1), so the cursor skips past them.
+    const { v, events, eventSeq } = state;
+    const target = state as unknown as Record<string, unknown>;
+    for (const key of Object.keys(target)) delete target[key];
+    // The checkpoint was taken before the cast began: its own casting is null.
+    Object.assign(target, casting.checkpoint);
+    state.v = v;
+    state.events = events;
+    state.eventSeq = eventSeq;
+    emit(state, 'public', { k: 'cancelled', seat: casting.seat, obj: casting.obj });
+    state.triggerCursor = state.eventSeq;
+    return;
+  }
+  if (how === 'abandoned') {
+    const mine = (t: Task | undefined): boolean => t !== undefined && castTaskOf(t) === casting.obj;
+    if (state.pending !== null && mine(state.agenda[state.agenda.length - 1])) dropPending(state);
+    state.agenda = state.agenda.filter((t) => !mine(t));
+  }
   state.casting = null;
 }
 
@@ -768,9 +911,10 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
  * The modes the suggestion takes (CR 700.2): the first ones whose own targets are there, so that
  * the default answer can be carried through whenever any choice can; else simply the first.
  */
-export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>): number[] {
+export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, without: readonly ObjId[] = []): number[] {
   const min = Math.min(modal.min, modal.modes.length);
-  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => req.min === 0 || targetCandidates(state, lib, as, req).length >= req.min);
+  // without: what its caster could not pay for targeting (dearTargets, dearBefore) is no target a mode can count on.
+  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => req.min === 0 || targetCandidates(state, lib, as, req).filter((c) => !('obj' in c && without.includes(c.obj))).length >= req.min);
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);
   if (able.length >= min) return able.slice(0, min);
@@ -825,8 +969,8 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   const lower = (list: readonly string[]): string[] => list.map((s) => s.toLowerCase());
   if (f.types && !f.types.some((x) => d.types.includes(x))) return false;
   if (f.allTypes && !f.allTypes.every((x) => d.types.includes(x))) return false;
-  if (f.allSubtypes && !f.allSubtypes.every((x) => lower(d.subtypes).includes(x.toLowerCase()))) return false;
-  if (f.subtypes && !f.subtypes.some((x) => lower(d.subtypes).includes(x.toLowerCase()))) return false;
+  if (f.allSubtypes && !f.allSubtypes.every((x) => isOfSubtype(d, x, askedTypes(f)))) return false;
+  if (f.subtypes && !f.subtypes.some((x) => isOfSubtype(d, x, askedTypes(f)))) return false;
   if (f.supertypes && !f.supertypes.some((x) => d.supertypes.includes(x))) return false;
   if (f.colors && !f.colors.some((x) => d.colors.includes(x))) return false;
   if (f.colorless && d.colors.length > 0) return false;
@@ -947,16 +1091,89 @@ export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameOb
 }
 
 /**
+ * What a card itself adds to any way it is cast ("As an additional cost to cast this spell, ...",
+ * CR 601.2b, 118.8), for the question whether it could be paid before it is cast: the mana, and
+ * the parts that can be judged then (life, and things to choose: a sacrifice, a discard). One that
+ * may be declined is left out, and so is one the engine does not read or whose amount is not a
+ * number yet: those are settled as the spell is paid for (costs.totalCost has all of them).
+ */
+function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
+  const mana: CostSymbol[] = [];
+  const parts: CostPart[] = [];
+  for (const a of d.abilities) {
+    if (a.ir.kind !== 'static') continue;
+    for (const m of a.ir.mods) {
+      if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional) continue;
+      mana.push(...clone(m.rule.cost.mana ?? []));
+      for (const part of m.rule.cost.parts) {
+        if (part.k === 'unread' || part.k === 'removeCounters' || typeof part.n !== 'number') continue;
+        if (part.k !== 'life' && part.what.t === 'self') continue;
+        parts.push(clone(part));
+      }
+    }
+  }
+  return { mana, parts };
+}
+
+/**
  * Whether what a spell or ability would need to target is there (CR 601.2c): asked before a cast
  * or an activation is offered, with the object as it would be on the stack. Of a modal effect
  * the modes the default answer takes are looked at, so that what is offered can be carried through.
  */
-function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameObject): boolean {
+function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameObject, without: readonly ObjId[] = []): boolean {
   const steps = effectSteps(state, lib, as);
   const modal = steps.find((s) => s.op === 'modal');
   const caster = { ...as, controller: seat };
-  const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal) : [];
-  return targetReqs(steps, modes).every((req) => req.min === 0 || targetCandidates(state, lib, caster, req).length >= req.min);
+  const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal, without) : [];
+  const reqs = targetReqs(steps, modes);
+  // without: what its caster could not pay for targeting (dearBefore).
+  const candidates = (req: TargetReq): Target[] => {
+    const all = targetCandidates(state, lib, caster, req);
+    return without.length === 0 ? all : all.filter((c) => !('obj' in c && without.includes(c.obj)));
+  };
+  if (!reqs.some((req) => req.apart)) return reqs.every((req) => req.min === 0 || candidates(req).length >= req.min);
+  // CR 601.2c, 115.3: with "another target", there must be different ones to choose.
+  return firstTargets(reqs, reqs.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
+}
+
+/**
+ * Whether seat could pay for casting this face of a card by one of the ways it may be cast, as far
+ * as that is known before it is cast (CR 601.2b, 118.9): its mana cost, an alternative cost, or
+ * nothing; with the commander tax (CR 903.8), what the card itself adds (CR 118.8) and the cost
+ * changes in force (CR 601.2f). asCast: the card as that face. at: the state the cost changes are
+ * read in, which is the game's, or one in which the card already has a target (dearBefore).
+ */
+function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, asCast: Derived, tax: number, at: GameState = state): boolean {
+  // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
+  const own = ownAdditional(asCast);
+  return waysOf(state, lib, seat, card, face, info).some(({ way }) => {
+    const base = wayCost(way, info.manaCost);
+    // One cost, or each cost a colored-only reduction on hybrid symbols may leave (costs.changedMana): any of them will do.
+    const manas: CostSymbol[][] = costs.changedMana(at, lib, seat, asCast, [...(base.mana ?? []), ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []);
+    // Mana that may only be spent on some spells counts for the card it could pay for (CR 106.6).
+    // Life and the like that a rule in force adds to every such spell count too.
+    const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
+    return manas.some((mana) => costs.canPayFor(state, lib, seat, { mana, parts }, card.id, face === card.face ? card.id : null, null));
+  });
+}
+
+/**
+ * The permanents that a card, were it cast, could not be paid for targeting, though it could be
+ * paid for aimed elsewhere ("Spells your opponents cast that target ~ cost an additional 3 life to
+ * cast", CR 601.2f-h, 119.4): the card is offered only when its targets can be found among the
+ * rest. Each is judged as dearTargets does as the spell is cast (aimedWith); of a modal spell
+ * every mode's targets are looked at, since no mode is chosen yet.
+ */
+function dearBefore(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, asCast: Derived, tax: number, asSpell: GameObject): ObjId[] {
+  const sources = costlySources(state, lib);
+  if (sources.length === 0) return [];
+  const caster = { ...asSpell, controller: seat };
+  const steps = effectSteps(state, lib, caster);
+  const reqs = targetReqs(steps, steps.flatMap((s) => (s.op === 'modal' ? s.modes.map((_m, i) => i) : [])));
+  return sources.filter((id) => !aimedWith(state, lib, caster, reqs, id).some((targets) => {
+    const aimed: GameObject = { ...asSpell, stack: asSpell.stack ? { ...asSpell.stack, targets } : null };
+    return couldPayToCast(state, lib, seat, card, face, info, asCast, tax, { ...state, objects: { ...state.objects, [card.id]: aimed } });
+  }));
 }
 
 export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, answer) => {
@@ -1026,13 +1243,13 @@ export function playableActions(state: GameState, lib: CardLibrary, seat: Seat):
           // Offered when one of the ways it may be cast can be paid (CR 601.2b, 118.9): its mana cost,
           // an alternative cost, or nothing. CR 903.8: the commander tax is added to any of them.
           // CR 601.2f: with the cost changes in force (those that count targets are settled when it is cast).
-          const payable = waysOf(state, lib, seat, card, face, info).some(({ way }) => {
-            const base = wayCost(way, info.manaCost);
-            const mana: CostSymbol[] = costs.changedMana(state, lib, seat, face === card.face ? chars(state, lib, card.id) : null, tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
-            return costs.canPay(state, lib, seat, { mana, parts: base.parts }, card.id);
-          });
+          // The other face of a modal double-faced card is looked at as the card turned over: that
+          // is the spell the changes would apply to (CR 712.8b, 712.11b).
+          const asCast = face === card.face ? chars(state, lib, card.id) : chars({ ...state, objects: { ...state.objects, [card.id]: { ...card, face } } }, lib, card.id);
+          const payable = couldPayToCast(state, lib, seat, card, face, info, asCast, tax);
           const asSpell: GameObject = { ...card, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
-          if (payable && (face === 'back' || targetsThere(state, lib, seat, asSpell))) {
+          // What it would cost more to target than its caster could pay is not counted among its targets.
+          if (payable && (face === 'back' || targetsThere(state, lib, seat, asSpell, dearBefore(state, lib, seat, card, face, info, asCast, tax, asSpell)))) {
             hints.push({ action: { t: 'cast', obj: card.id, face }, obj: card.id, label: 'Cast' });
           }
         }
@@ -1056,6 +1273,10 @@ export function playableActions(state: GameState, lib: CardLibrary, seat: Seat):
         if (targetsThere(state, lib, seat, asAbility)) hints.push({ action: { t: 'activate', obj: perm.id, ability: i }, obj: perm.id, label: a.ir.span.text });
       });
     }
+  }
+  if (free) {
+    // CR 107.3a, 605.3a: a mana ability with X in its cost asks for X, so it is offered with priority only.
+    for (const src of xManaSources(state, lib, seat)) hints.push({ action: { t: 'manaAbility', obj: src.source, ability: src.ability, choice: null }, obj: src.source, label: src.text });
   }
   if (free || paying) {
     // CR 605.3a: mana abilities with priority, or while paying.
@@ -1111,21 +1332,36 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const def = cardOf(state, card);
   const tax = def && card.zone === 'command' ? commanderTax(state, def.key) : 0;
   const ways = waysOf(state, lib, seat, card, 'front', info);
-  const costsOf = ways.map(({ way }) => {
+  const own = ownAdditional(d);
+  const costsOf = ways.flatMap(({ way }) => {
     const base = wayCost(way, info.manaCost);
-    const mana = costs.changedMana(state, lib, seat, chars(state, lib, id), tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
-    return { mana, parts: base.parts };
+    const manas = costs.changedMana(state, lib, seat, chars(state, lib, id), [...(base.mana ?? []), ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []);
+    return manas.map((mana) => ({ mana, parts: [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
   });
   const [first] = costsOf;
-  if (first && !costsOf.some((cost) => costs.canPay(state, lib, seat, cost, id))) {
+  // A cost that is no mana (CR 118.8, 119.4: life the player does not have) is said by itself: the mana may well be there.
+  const life = first ? first.parts.reduce((sum, part) => sum + (part.k === 'life' && typeof part.n === 'number' ? part.n : 0), 0) : 0;
+  const short = life > playerOf(state, seat).life;
+  if (short) add('Not enough life: it costs ' + life + ' life and you have ' + playerOf(state, seat).life + '.');
+  // Each other part likewise (a sacrifice, a discard, CR 601.2h): the one that cannot be paid is named.
+  const unpayable = first ? first.parts.filter((part) => part.k !== 'life' && !costs.canPay(state, lib, seat, { parts: [part] }, id)) : [];
+  for (const part of unpayable) add('You cannot pay its other cost: ' + costText({ parts: [part] }) + '.');
+  // What is left is a question of mana: the parts already said are taken out of every way.
+  const said = new Set(unpayable.map((part) => JSON.stringify(part)));
+  const manaOnly = (cost: (typeof costsOf)[number]): (typeof costsOf)[number] => (short || said.size > 0 ? { ...cost, parts: cost.parts.filter((part) => !(short && part.k === 'life') && !said.has(JSON.stringify(part))) } : cost);
+  if (first && !costsOf.some((cost) => costs.canPay(state, lib, seat, manaOnly(cost), id))) {
     const total = manaValueOf(first.mana);
     // The same amount of any mana at all: if that could be paid, only the colours are missing.
-    if (costs.canPay(state, lib, seat, { mana: [{ kind: 'generic', n: total }], parts: first.parts }, id)) {
+    if (costs.canPay(state, lib, seat, { mana: [{ kind: 'generic', n: total }], parts: manaOnly(first).parts }, id)) {
       add('Wrong colours: you can make enough mana, but not the colours it needs.');
     } else add('Not enough mana: it costs ' + total + ' and you cannot make that much now.');
     if (tax > 0) add('That includes ' + tax + ' commander tax.');
   }
   const asSpell: GameObject = { ...card, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
   if (!targetsThere(state, lib, seat, asSpell)) add('There is nothing legal for it to target.');
+  // Targets there are, but each of them makes it cost more than can be paid (dearBefore). Said only when nothing else is in the way of paying.
+  else if (reasons.length === 0 && !targetsThere(state, lib, seat, asSpell, dearBefore(state, lib, seat, card, 'front', info, d, tax, asSpell))) {
+    add('You cannot pay what it costs more to target the only things it could target.');
+  }
   return reasons;
 }

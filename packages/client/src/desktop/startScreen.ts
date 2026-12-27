@@ -94,6 +94,13 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
       setText(line, text);
       setText(detail, more);
     };
+    /** What the retry button does; set each time it is shown. */
+    let again: 'check' | 'download' = 'check';
+    const offerRetry = (what: typeof again, beside: HTMLButtonElement): void => {
+      again = what;
+      retry.textContent = what === 'check' ? 'Try again' : 'Try those again';
+      show(retry, beside);
+    };
     const progress = (done: number, total: number): void => {
       barBox.hidden = false;
       bar.style.width = `${total === 0 ? 100 : Math.max(3, Math.round((done / total) * 100))}%`;
@@ -134,7 +141,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
         resolve(index);
       } catch (error) {
         say('Your cards could not be loaded.', describe(error));
-        show(retry, other);
+        offerRetry('check', other);
       }
     };
 
@@ -151,9 +158,8 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
       if (result.failed.length === 0) return load();
       say(`${result.failed.length} of ${plan.download.length} could not be downloaded.`, `They will be tried again next time. First: ${result.failed[0]}`);
       barBox.hidden = true;
-      retry.textContent = 'Try those again';
       skip.textContent = 'Continue without them';
-      show(retry, skip);
+      offerRetry('download', skip);
     };
 
     const check = async (): Promise<void> => {
@@ -169,7 +175,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
         state = await readState(disk);
       } catch (error) {
         say("The app's card folder could not be opened.", describe(error));
-        return show(retry, other);
+        return offerRetry('check', other);
       }
       const hasCards = Object.keys(state).length > 0;
       try {
@@ -180,7 +186,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
           return load();
         }
         say("The group's card folder could not be reached.", describe(error));
-        return show(retry, other);
+        return offerRetry('check', other);
       }
       await rememberHosts(manifest);
       const plan = planSync(manifest, state);
@@ -204,7 +210,7 @@ export function prepareLibrary(root: HTMLElement, options: FolderOptions = {}): 
     });
     download.addEventListener('click', () => void run());
     skip.addEventListener('click', () => void load());
-    retry.addEventListener('click', () => void (manifest && retry.textContent !== 'Try again' ? run() : check()));
+    retry.addEventListener('click', () => void (again === 'download' ? run() : check()));
     other.addEventListener('click', () => void loadFromFolder(root, options).then(resolve));
     migrate.addEventListener('click', () => input.click());
     input.addEventListener('change', () => {

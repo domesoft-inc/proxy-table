@@ -8,6 +8,7 @@ import { onProfile, profile } from '../progress/profile.js';
 import { backUrl } from '../store/apply.js';
 import { BACKS } from '../store/content/backs.js';
 import { h } from './dom.js';
+import { motionLevel } from './motion.js';
 import './cardBacks.css';
 import { newLogLines } from '../audio/events.js';
 import { registerTableFeature } from './tableFeatures.js';
@@ -72,7 +73,7 @@ const running = new Map<number, HTMLElement>();
 /** The deck lifts off the pile, splits, riffles together, squares up and drops back. */
 export function playShuffle(seat: number): void {
   const area = document.querySelector<HTMLElement>(`.seat-area[data-seat="${seat}"]`);
-  if (!area || !effectsOn() || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (!area || !effectsOn() || motionLevel() !== 'full') return;
   const own = area.classList.contains('me');
   const from = (area.querySelector<HTMLElement>('.pile.library .card-back') ?? area).getBoundingClientRect();
   const home = { x: from.left + from.width / 2, y: from.top + from.height / 2 };
@@ -146,7 +147,7 @@ export function playFan(seat: number): void {
   if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
   const pile = document.querySelector<HTMLElement>(`.seat-area[data-seat="${seat}"] .pile.library .card-back`)
     ?? document.querySelector<HTMLElement>(`.seat-area[data-seat="${seat}"]`);
-  if (!pile || !effectsOn() || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (!pile || !effectsOn() || motionLevel() !== 'full') return;
   const box = pile.getBoundingClientRect();
   const width = 70;
   const fx = h('div.shuffle-fx', { ariaHidden: 'true' });

@@ -1,0 +1,83 @@
+// Has sounds made without holding up the page: in a Web Worker, started when the first sound is
+// needed. Where there is no worker, or it fails to start, the page makes them itself, never at the
+// moment one is asked for and one at a time, so that it can draw and answer clicks in between.
+import { render, type SoundRequest, type Take } from './render.js';
+
+/** What the page sends to the worker. */
+export interface BuildRequest {
+  id: number;
+  request: SoundRequest;
+}
+
+/** What the worker sends back; `made` is null when the sound cannot be made. */
+export interface BuildReply {
+  id: number;
+  made: Take | null;
+}
+
+export type BuildSound = (request: SoundRequest) => Promise<Take | null>;
+
+export function createBuilder(): BuildSound {
+  /** Null once workers have turned out not to work here. */
+  let worker: Worker | null | undefined = typeof Worker === 'undefined' ? null : undefined;
+  let nextId = 1;
+  const waiting = new Map<number, { request: SoundRequest; done(made: Take | null): void }>();
+  let last: Promise<unknown> = Promise.resolve();
+
+  const onPage: BuildSound = (request) => {
+    const made = last.then(
+      () =>
+        new Promise<Take | null>((done) => {
+          setTimeout(() => {
+            try {
+              done(render(request));
+            } catch {
+              done(null);
+            }
+          }, 0);
+        }),
+    );
+    last = made;
+    return made;
+  };
+
+  const giveUp = (): void => {
+    worker?.terminate();
+    worker = null;
+    const left = [...waiting.values()];
+    waiting.clear();
+    for (const { request, done } of left) void onPage(request).then(done);
+  };
+
+  const start = (): Worker => {
+    // The literal `new Worker(new URL(..., import.meta.url), ...)` form is what Vite bundles.
+    const created = new Worker(new URL('./soundWorker.ts', import.meta.url), { type: 'module' });
+    created.onmessage = (event: MessageEvent<BuildReply>) => {
+      const { id, made } = event.data;
+      waiting.get(id)?.done(made);
+      waiting.delete(id);
+    };
+    created.onerror = giveUp;
+    return created;
+  };
+
+  return (request) => {
+    if (worker === null) return onPage(request);
+    return new Promise((done) => {
+      const id = nextId++;
+      waiting.set(id, { request, done });
+      try {
+        worker ??= start();
+        const message: BuildRequest = { id, request };
+        worker.postMessage(message);
+      } catch {
+        giveUp();
+      }
+    });
+  };
+}
+
+let shared: BuildSound | undefined;
+
+/** The page's one builder. Nothing is kept here: whoever asks keeps what they want to play again. */
+export const buildSound: BuildSound = (request) => (shared ??= createBuilder())(request);

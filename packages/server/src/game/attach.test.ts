@@ -1,6 +1,6 @@
 // The free table: a card can be attached to any permanent on the table, anyone's.
 import { describe, expect, it } from 'vitest';
-import { errors, expectRefused, handCard, me, started } from './testkit.js';
+import { errors, expectRefused, handCard, me, ref, started } from './testkit.js';
 import type { Game } from '../game.js';
 
 const play = (game: Game, seat: number): string => {
@@ -44,6 +44,18 @@ describe('attaching on the free table', () => {
       game.applyMessage(leaves, { t: 'move', iid, to: 'battlefield' });
       expect(card(game, 0, aura).attachedTo).toBeUndefined();
     }
+  });
+
+  it('comes off a token that leaves the battlefield, which is no card any more', () => {
+    const { game, aura } = table();
+    game.applyMessage(1, { t: 'token', ref: ref('Goblin Token') });
+    const token = me(game.viewFor(0), 1).zones.battlefield.find((c) => c.token)!.iid;
+    game.applyMessage(0, { t: 'attach', iid: aura, to: token });
+    expect(card(game, 0, aura).attachedTo).toBe(token);
+    game.applyMessage(1, { t: 'move', iid: token, to: 'graveyard' });
+    expect(errors(game, 1)).toEqual([]);
+    expect('attachedTo' in card(game, 0, aura)).toBe(false);
+    expect('attachedTo' in card(game, 0, aura, 1)).toBe(false);
   });
 
   it('follows the host when it is turned face down', () => {

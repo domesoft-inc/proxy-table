@@ -9,6 +9,7 @@ import { openOverlay } from '../store/chests/opening.js';
 import { CHESTS, type Chest } from '../store/chests/types.js';
 import { BOARD_LEVEL, costOf, dividers, dividerStep, refreshesLeft, templateOf, textOf, type LevelUp } from '@proxytable/shared';
 import { isDesktopApp } from '../net/serverAddress.js';
+import { motionLevel } from '../ui/motion.js';
 import { act, onProfile, parseBackup, profile, profileState, replaceProfile } from './profile.js';
 
 export const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
@@ -89,7 +90,8 @@ export function celebrate(level: number): void {
   const canvas = make('canvas');
   root.append(canvas);
   document.body.append(root);
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return void setTimeout(() => root.remove(), 2500);
+  // Confetti only with Motion on Full in Settings: the banner alone otherwise.
+  if (motionLevel() !== 'full') return void setTimeout(() => root.remove(), 2500);
   const width = (canvas.width = window.innerWidth);
   const height = (canvas.height = window.innerHeight);
   const ctx = canvas.getContext('2d')!;
@@ -254,7 +256,7 @@ export function challengeBoard(hideLocked = false): HTMLElement {
         return card;
       }),
     );
-    root.replaceChildren(head, make('p', 'pg-dim', p.deck ? `Dealt for your deck: ${p.deck.name}` : 'Pick a deck to get challenges about its cards.'), list);
+    root.replaceChildren(head, make('p', 'pg-dim', p.deck ? `Dealt for your deck: ${p.deck.name}` : 'Finish a game to get challenges about the cards in your deck.'), list);
   };
   draw();
   const off = onProfile(() => (root.isConnected ? draw() : off()));

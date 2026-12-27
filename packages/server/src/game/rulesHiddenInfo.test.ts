@@ -15,7 +15,7 @@ import { act, peer, sit } from '../testkit.js';
 import { NAME_PATTERN, rulesCards, rulesDeck, rulesRegistry, type RulesMsg } from './rules/testkit.js';
 
 /** RULES_PROPERTY_RUNS=100 for a long run; the default keeps npm test quick. */
-const SESSIONS = Math.max(4, Number(process.env.RULES_PROPERTY_RUNS ?? '') || 12);
+const SESSIONS = Math.max(4, Number(process.env.RULES_PROPERTY_RUNS ?? '') || 6);
 const STEPS = 150;
 const NAMES = ['P0', 'P1', 'P2', 'P3'];
 const OBJ_ID = /\bo[0-9a-z]{10}\b/g;

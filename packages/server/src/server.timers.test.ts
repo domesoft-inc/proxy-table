@@ -112,6 +112,25 @@ describe('server timers', () => {
     expect(again.view.started).toBe(false);
   });
 
+  it('keeps a started game for five minutes with nobody connected, unless told otherwise', async () => {
+    const { server, clock } = await bootClocked();
+    const { a, b } = await startedPair(server, 'GAME');
+    a.ws.close();
+    b.ws.close();
+    await eventually(() => server.stats().emptyRooms === 1, 'the game to be empty');
+    // A connection that blips, or a laptop that sleeps for a minute, loses nothing.
+    clock.advance(MIN);
+    const back = await connect(server);
+    expect(await back.join('GAME', 'Ann', a.seatKey)).toMatchObject({ t: 'seat', seat: 0, seatKey: a.seatKey });
+    expect(back.view.started).toBe(true);
+    back.ws.close();
+    await eventually(() => server.stats().emptyRooms === 1, 'the game to be empty again');
+    clock.advance(5 * MIN - 1);
+    expect(server.roomCount()).toBe(1);
+    clock.advance(1);
+    expect(server.roomCount()).toBe(0);
+  });
+
   it('caps the lobby and one-seat lifetimes at roomTtlMs', async () => {
     const { server, clock } = await bootClocked({ roomTtlMs: MIN }); // the defaults are 2 and 5 minutes
     const lobby = await seated(server, 'LOBB', 'Ann');
@@ -154,7 +173,7 @@ describe('rooms nobody is left in', () => {
     clock.advance(0);
   });
 
-  it('by default keeps a game everyone only dropped from for 30 seconds, one seat or more', async () => {
+  it('by default keeps a game everyone only dropped from for five minutes, one seat or more', async () => {
     const { server, clock } = await bootClocked();
     const { a, b } = await startedPair(server, 'GAME');
     const solo = await seated(server, 'SOLO', 'Di');
@@ -163,7 +182,7 @@ describe('rooms nobody is left in', () => {
     await solo.until(() => solo.view.started, 'the solo start');
     for (const c of [a, b, solo]) c.ws.terminate();
     await eventually(() => server.stats().emptyRooms === 2, 'both rooms to be empty');
-    clock.advance(29_999);
+    clock.advance(5 * MIN - 1);
     expect(server.roomCount()).toBe(2);
     clock.advance(1);
     expect(server.roomCount()).toBe(0);

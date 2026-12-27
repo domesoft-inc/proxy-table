@@ -1,0 +1,2 @@
+/* The line on the player's own hand while watchers can see it (watchShare.ts). */
+.hand-shared { color: var(--pt-warn); font-weight: 600; white-space: nowrap; }

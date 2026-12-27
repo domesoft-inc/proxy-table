@@ -61,7 +61,8 @@ const everyTurn = alt(lit('each turn'), lit('of each turn'), lit('in a turn'), l
 
 /**
  * "you draw your first card each turn", "an opponent loses life for the first time each turn",
- * "... for the first time during each of their turns" (only in that player's own turn).
+ * "... for the first time during each of their turns" (only in that player's own turn), "you gain
+ * life for the first time each turn" (the first time only: turnFacts.nthRange).
  */
 export const nthEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whose, word('draw', 'draws'), word('your', 'their'), ordinal, word('card'), everyTurn), ([w, , , nth]) => ({ ev: 'draws' as const, whose: w, nth })),
@@ -72,6 +73,7 @@ export const nthEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     if (turn === 'theirs' && w === 'your') return { ev: 'losesLife' as const, whose: w, nth, turn: 'your' as const };
     return { ev: 'losesLife' as const, whose: w, nth, ...(turn ? { turn } : {}) };
   }),
+  map(seq(whose, word('gain', 'gains'), lit('life for the first time'), everyTurn), ([w]) => ({ ev: 'gainsLife' as const, whose: w, nth: 1 })),
 );
 
 const UNCHOSEN = /^choose one that (?:hasn't|has not|hasn’t) been chosen this turn\s*[—:-]?\s*$/i;

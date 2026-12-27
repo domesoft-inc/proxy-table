@@ -214,4 +214,28 @@ describe('a stored profile', () => {
     expect(bad).toMatchObject({ level: 4, rolls: 0, chests: ['chest-magic'], board: [], owned: [] });
     expect(normalizeProfile(null)).toEqual(freshProfile());
   });
+
+  it('gives every waiting draft an id of its own: the same one at every load of a file saved without, and kept from then on', () => {
+    const same = ['chest-magic', 'chest-scrolls', 'chest-hoops'];
+    const old = { level: 4, drafts: [same, same] };
+    const loaded = normalizeProfile(old);
+    expect(loaded.drafts).toEqual([same, same]);
+    expect(new Set(loaded.draftIds).size).toBe(2);
+    // Another open copy reading the same file calls them the same.
+    expect(normalizeProfile(old).draftIds).toEqual(loaded.draftIds);
+    const [first, second] = loaded.draftIds as [string, string];
+    expect(applyAction(loaded, { k: 'pickDraft', index: 0, chest: 'chest-hoops' }, 0, Math.random).ok).toBe(true);
+    expect(loaded.draftIds).toEqual([second]);
+    const again = normalizeProfile(JSON.parse(JSON.stringify(loaded)));
+    expect(again.draftIds).toEqual([second]);
+    // A new offer is never called what one before it was.
+    grantXp(again, 10_000_000, seeded());
+    expect(again.draftIds).toHaveLength(again.drafts.length);
+    expect(new Set(again.draftIds).size).toBe(again.drafts.length);
+    expect(again.draftIds![0]).toBe(second);
+    expect(again.draftIds).not.toContain(first);
+    // A hand edit that repeats an id, or drops some, is put right.
+    expect(new Set(normalizeProfile({ drafts: [same, same, same], draftIds: ['x', 'x'] }).draftIds).size).toBe(3);
+    expect(normalizeProfile({ level: 4 })).not.toHaveProperty('draftIds');
+  });
 });

@@ -76,10 +76,23 @@ export function createHosting(deps: HostingDeps): Hosting {
     state = next;
     for (const cb of [...listeners]) cb();
   };
+  /** The program being started just now; it settles once that is kept, or killed because its run is over. */
+  let launching: Promise<unknown> = Promise.resolve();
+  /** Starts a program for a run; one that comes up after its run was stopped is killed at once. */
+  const launch = (mine: number, begin: () => Promise<Child>, keep: (child: Child) => void): Promise<void> => {
+    const launched = begin().then(async (child) => {
+      if (mine === run) keep(child);
+      else await child.kill().catch(() => undefined);
+    });
+    launching = launched.catch(() => undefined);
+    return launched;
+  };
+  /** Ends both programs, also one that is still starting. Call after `run` has moved on. */
   const killAll = async (): Promise<void> => {
     const children = [funnel, server];
     funnel = server = null;
     for (const child of children) await child?.kill().catch(() => undefined);
+    await launching;
   };
   const waitFor = async (mine: number, url: string, tries: number, everyMs: number): Promise<boolean> => {
     for (let i = 0; i < tries && mine === run; i++) {
@@ -93,11 +106,12 @@ export function createHosting(deps: HostingDeps): Hosting {
     const mine = ++run;
     const fail = async (why: string): Promise<void> => {
       if (mine !== run) return;
-      run++;
+      const ended = ++run;
       await killAll();
-      set({ step: 'failed', why });
+      if (ended === run) set({ step: 'failed', why });
     };
     await killAll();
+    if (mine !== run) return;
     set({ step: 'starting', note: 'Checking for an update…' });
     // A host on an old version would turn away nobody and confuse everybody: update first.
     const newer = await (deps.newerVersion?.() ?? Promise.resolve(null)).catch(() => null);
@@ -117,16 +131,19 @@ export function createHosting(deps: HostingDeps): Hosting {
 
     set({ step: 'starting', note: 'Starting the game server…' });
     // A server already answering here (left from before) is used as it is.
-    if (!(await probe(local))) {
+    const answering = await probe(local);
+    if (mine !== run) return;
+    if (!answering) {
       try {
         // Friends arrive through Tailscale, so to the server they all come from this computer:
         // the per-address limits are raised to cover the whole group.
-        server = await shell.startServer({ PORT: String(port), HOST: '127.0.0.1', MAX_SOCKETS_PER_ADDRESS: '200', MAX_ROOM_CREATES_PER_MINUTE: '60' }, () => {
+        await launch(mine, () => shell.startServer({ PORT: String(port), HOST: '127.0.0.1', MAX_SOCKETS_PER_ADDRESS: '200', MAX_ROOM_CREATES_PER_MINUTE: '60' }, () => {
           if (server !== null) void fail(`The game server stopped. Is another program using port ${port}?`);
-        });
+        }), (child) => (server = child));
       } catch (error) {
         return fail(`The game server could not be started: ${error instanceof Error ? error.message : String(error)}`);
       }
+      if (mine !== run) return;
       if (!(await waitFor(mine, local, 40, 500))) return fail(`The game server did not start. Is another program using port ${port}?`);
     }
     if (mine !== run) return;
@@ -134,7 +151,7 @@ export function createHosting(deps: HostingDeps): Hosting {
     set({ step: 'starting', note: 'Asking Tailscale for a public address…' });
     const said: string[] = [];
     try {
-      funnel = await shell.startFunnel(
+      await launch(mine, () => shell.startFunnel(
         port,
         (line) => {
           said.push(line.trim());
@@ -144,10 +161,11 @@ export function createHosting(deps: HostingDeps): Hosting {
         () => {
           if (funnel !== null) void fail(`Tailscale stopped sharing the address. ${said.filter(Boolean).slice(-3).join(' ')}`.trim());
         },
-      );
+      ), (child) => (funnel = child));
     } catch (error) {
       return fail(`Tailscale could not be asked: ${error instanceof Error ? error.message : String(error)}`);
     }
+    if (mine !== run) return;
     // Up to ten minutes: the first time, the player has a page to approve and the new name takes a while to be known.
     if (!(await waitFor(mine, `wss://${address}/ws`, 200, 3000))) return fail('The public address never started working. Check that Funnel is turned on for your Tailscale account, then try again.');
     if (mine !== run) return;
@@ -165,9 +183,10 @@ export function createHosting(deps: HostingDeps): Hosting {
     },
     start,
     async stop() {
-      run++;
+      const mine = ++run;
       await killAll();
-      set({ step: 'off' });
+      // Started again meanwhile: the card shows that run now.
+      if (mine === run) set({ step: 'off' });
     },
   };
 }

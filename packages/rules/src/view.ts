@@ -12,6 +12,7 @@ import { emblemText, emblemsOf } from './emblems.js';
 import { monarchOf } from './monarch.js';
 import { chars, controllerOf } from './characteristics.js';
 import { chosenOf, hasChoice } from './chosen.js';
+import { isCopying } from './copyValues.js';
 import { clone } from './clone.js';
 import { tax } from './commander.js';
 import type { ActionHint, ObjectRulesView, ObjectView, PlayerView, ReadingView, StackItemView, TokenPrint, ViewModule } from './contracts.js';
@@ -183,6 +184,8 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
       conf: leastOf(d.abilities.map((a) => a.ir.conf)),
       abilities: d.abilities.map((a, i) => ({ i, text: a.ir.span.text, conf: a.ir.conf, usable: usable.has(obj.id + '#' + i) })),
       partial: d.partial,
+      // CR 707.2: what a permanent is a copy of is as public as the permanent.
+      ...(obj.zone === 'battlefield' && isCopying(state, obj) ? { copy: true as const } : {}),
     };
   };
 

@@ -45,7 +45,7 @@
      | Turn 1 (Ash): declare attackers step.
      events 4/4/4/4/4, seq 122; views cfc1c5419eeab9f5 b274f79a3f192434 bcb225479a46093e 35d1d59ef8efc619 a7317ea223b845cd
 #012 Ash {"t":"manaAbility","obj":"ofne6cvi3el","ability":0,"choice":null} -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      events 2/2/2/2/2, seq 124; views cf835546d5cedf75 2807ed7f4bbf4bba 6964e149fae1a0e4 ca50d64f587f00f9 ff17953fdda2cade
 #013 Bog {"t":"fix","op":{"op":"mill","seat":1,"n":2}} -> ok, final
@@ -88,7 +88,7 @@
      | Turn 2 (Bog): declare attackers step.
      events 4/4/4/4/4, seq 156; views bcec6edd68c2bbce f7990521950952c3 ce332ecd110cb210 c5dd5a9509ac7521 1b4334be449ee72f
 #024 Bog {"t":"manaAbility","obj":"o93i6d9kh5c","ability":0,"choice":null} -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      events 2/2/2/2/2, seq 158; views eb507bdc45518cdd 4c14a7b76b8cec63 92fe639406d40887 4f3709cfe24b9d16 9a15b2aa94c122fe
 #025 Bog {"t":"pass"} -> ok
@@ -126,7 +126,7 @@
      | Turn 3 (Dawn): declare attackers step.
      events 4/4/4/4/4, seq 186; views dc2a162fa0a2e045 fb5decdd8410aa15 e41c4552a9fc3fdd 2885a9d51e37dd4c 7f2c7e7ba9d4b485
 #034 Dawn {"t":"manaAbility","obj":"o4ns51i0bmr","ability":0,"choice":null} -> ok
-     | Dawn's Swamp becomes tapped.
+     | Swamp becomes tapped.
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 188; views 36d2367ac9fad2b4 401fd32e58f6ccf8 bfb459e995cc694c d937a63b87be977a b37ce6618b0fce23
 #035 Dawn {"t":"pass"} -> ok
@@ -166,7 +166,7 @@
      | Turn 4 (Elm): declare blockers step.
      events 2/2/2/2/2, seq 219; views f15811f1cf16f11b 212bc653eae48120 26be2e5802441ef2 5b38af86ab444d82 66e860b16a22e377
 #045 Elm {"t":"answer","prompt":"pqhv0j0wzva","answer":{"k":"pay","plan":{"taps":[{"source":"o7wbx1vucxd","ability":0,"produce":["W"]}],"fromPool":[0... (162 chars) -> ok
-     | Elm's Plains becomes tapped.
+     | Plains becomes tapped.
      | Elm adds {W} (white) from Plains.
      | Elm casts Chalk Asp 3 from their hand: “deathtouch”
      events 4/4/4/4/4, seq 223; views 4f5e698b155aa2b3 e86acda04d5932b4 d42a2a9b92038044 d34cd5d424183ada 95c028294299440e
@@ -177,7 +177,7 @@
 #048 Bog {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 226; views b8020b9a9ba6d558 5ccaae6c385b3594 855c12cdad3696ed 9678a314aa2c7c20 ad0191e798bf1a66
 #049 Dawn {"t":"pass"} -> ok
-     | Elm's Chalk Asp 3 resolves: “deathtouch”
+     | Chalk Asp 3 resolves: “deathtouch”
      events 4/4/4/4/4, seq 230; views 65c2554bc5c796be 43e95b671f076e45 5cc4f0d133ec3c52 884f5056d0cec7c1 00e64af64847f3e1
 #050 Elm {"t":"pass"} -> ok
      | Turn 4 (Elm): combat damage step.
@@ -307,7 +307,7 @@ a spectator sees
 #054 Dawn {"t":"pass"} -> ok, final
      | Turn 4 (Elm): cleanup step.
      | Turn 5 (Ash): untap step.
-     | Ash's Forest becomes untapped.
+     | Forest becomes untapped.
      | Turn 5 (Ash): upkeep.
      | Turn 5 (Ash): draw step.
      | Ash draws a card (hand: 7, library: 30).
@@ -319,9 +319,9 @@ a spectator sees
 #056 Ash {"t":"cast","obj":"okpct9qu19f","face":"front"} -> ok
      events 1/1/1/1/1, seq 253; views 035f4c42fe73bfa9 2010b14a7e434958 83dfcd894d9312c0 6ea9741c0a23269f eb55a83331be5276
 #057 Ash {"t":"answer","prompt":"pen6lph9fyu","answer":{"k":"pay","plan":{"taps":[{"source":"o057bya8b6m","ability":0,"produce":["G"]},{"source":"ofn... (217 chars) -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      | Ash casts Moss Bear 0 from their hand.
      events 6/6/6/6/6, seq 259; views e8630a52060618e6 cf9caeb108bc10fc d58d77451a64d6f2 e276f3a99516d256 b0794158845e022e
@@ -332,7 +332,7 @@ a spectator sees
 #060 Dawn {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 262; views 5fc00236af4afcc6 0978ca760ad4dc7b 9298c3f5e249ba2b 727a03c50ac94983 fe167c3f62cba778
 #061 Elm {"t":"pass"} -> ok
-     | Ash's Moss Bear 0 resolves.
+     | Moss Bear 0 resolves.
      events 4/4/4/4/4, seq 266; views b03ae705737f1061 7611ad42af2cf9fc 8dcf3c1705d76ccc dfa9f031e195811b e8a98a36ccc09674
 #062 Ash {"t":"pass"} -> ok
      | Turn 5 (Ash): beginning of combat.
@@ -352,7 +352,7 @@ a spectator sees
 #067 Elm {"t":"pass"} -> ok, final
      | Turn 5 (Ash): cleanup step.
      | Turn 6 (Bog): untap step.
-     | Bog's Mountain becomes untapped.
+     | Mountain becomes untapped.
      | Turn 6 (Bog): upkeep.
      | Turn 6 (Bog): draw step.
      | Bog draws a card (hand: 8, library: 28).
@@ -362,7 +362,7 @@ a spectator sees
      | Elm fixes the game: puts an ability on the stack for Forest.
      events 1/1/1/1/1, seq 290; views f4e26b71f923ce1a 927ee968fe77c93b ab6347108dee03d3 3673bcbc2a1b9f47 c2118438b032f798
 #069 Bog {"t":"manaAbility","obj":"o93i6d9kh5c","ability":0,"choice":null} -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      events 2/2/2/2/2, seq 292; views 48add3d8e17ce08c 06d05ba03eefca72 544241f64d8aab9c 3df78ff927c8d5dd 81dbba20cf72f75f
 #070 Bog {"t":"pass"} -> ok
@@ -375,7 +375,7 @@ a spectator sees
 #074 Ash {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 296; views 729377140626e61a 5aa0075bcd01f081 77c8fd4c92153918 1cbdb076d1c56e3f c64a9cb5917df61c
 #075 Elm {"t":"answer","prompt":"pbqjzi0ydk6","answer":{"k":"resolveByHand","done":true}} -> ok
-     | An ability changes nothing as it resolves. If it should have, use a fix.
+     | Elm's ability changes nothing as it resolves. If it should have, use a fix.
      | Elm's ability resolves.
      events 4/4/4/4/4, seq 300; views 94b14c76801d4e12 2c057c8f45f8adc7 9d486e2fde152a02 78870b8cf38a77ca bb5d182bc6776953
 #076 Bog {"t":"cast","obj":"o204v3jwn2o","face":"front"} -> ok
@@ -390,7 +390,7 @@ a spectator sees
 #080 Elm {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 306; views 9a04b50dc7d3f691 f3b4224d1202e44c 62e42bacf2ba0818 2f383f0f6c086d29 c717983234fa01e9
 #081 Ash {"t":"pass"} -> ok
-     | Bog's Slag Scout 1 resolves: “flying”
+     | Slag Scout 1 resolves: “flying”
      events 4/4/4/4/4, seq 310; views b7970276055d2c1b bb0dd4e428c34ccd d97d161e275e28b9 31879cfeff2793cf 93a52562798a64b9
 #082 Bog {"t":"playLand","obj":"o4zjv5fto4t","face":"front"} -> ok
      | Bog plays Mountain.
@@ -404,7 +404,7 @@ a spectator sees
      | Bog draws a card (hand: 7, library: 27).
      events 2/3/2/2/2, seq 319; views d333cbc68735a878 92e796bb42b99c8f b1bd9372d24460b0 a5af863b76053d09 2a0cad3b9754a420
 #085 Bog {"t":"manaAbility","obj":"oyq4406e3rf","ability":0,"choice":null} -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      events 2/2/2/2/2, seq 321; views 6e15493a9c57c4ce 9c9cd59be6588b44 e80a8bbbdf76ef6f 021eaa2cc2245e15 cb87a87331d8ecf1
 #086 Bog {"t":"pass"} -> ok
@@ -421,7 +421,7 @@ a spectator sees
 #090 Ash {"t":"pass"} -> ok, final
      | Turn 6 (Bog): cleanup step.
      | Turn 7 (Dawn): untap step.
-     | Dawn's Swamp becomes untapped.
+     | Swamp becomes untapped.
      | Turn 7 (Dawn): upkeep.
      | Turn 7 (Dawn): draw step.
      | Dawn draws a card (hand: 8, library: 30).
@@ -432,7 +432,7 @@ a spectator sees
      | Turn 7 (Dawn): declare attackers step.
      events 4/4/4/4/4, seq 344; views 9441b1e54ec32173 560e1a62d908261b ca43513922812f22 22875b784b053234 199582adee24acdd
 #092 Dawn {"t":"manaAbility","obj":"o4ns51i0bmr","ability":0,"choice":null} -> ok
-     | Dawn's Swamp becomes tapped.
+     | Swamp becomes tapped.
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 346; views 49c0ca0e74989334 3f2585093c2647e4 200633840118c68e dd2e108550d81c9e da17c746b04341bc
 #093 Dawn {"t":"pass"} -> ok
@@ -456,7 +456,7 @@ a spectator sees
 #099 Dawn {"t":"answer","prompt":"pf6rghc9flb","answer":{"k":"chooseObjects","objs":["o4hmgio4ocr"]}} -> ok, final
      | Dawn discards Murk Stone 2 (from Dawn's hand to Dawn's graveyard).
      | Turn 8 (Elm): untap step.
-     | Elm's Plains becomes untapped.
+     | Plains becomes untapped.
      | Turn 8 (Elm): upkeep.
      | Turn 8 (Elm): draw step.
      | Elm draws a card (hand: 6, library: 31).
@@ -467,8 +467,8 @@ a spectator sees
      | Turn 8 (Elm): declare attackers step.
      events 3/3/3/3/3, seq 371; views 750a735ff13b7912 acda508b64fd010e 15bff9e5ecf6e268 5f555a3e376b64bc e9e9c582770a969c
 #101 Elm {"t":"answer","prompt":"psf3hjsn318","answer":{"k":"attackers","attacks":[{"id":"oakq63ewkwe","target":{"player":1}}]}} -> ok
-     | Elm's Chalk Asp 3 becomes tapped.
-     | Elm's Chalk Asp 3 attacks Bog.
+     | Chalk Asp 3 becomes tapped.
+     | Chalk Asp 3 attacks Bog.
      events 3/3/3/3/3, seq 374; views c09e2cf599d803b6 9a695903ca9eac6a b2b6bf012d78b819 2ce6ba7bec27ba09 cb8fb9e4e84f281c
 
 ==== after 100 accepted actions: state 34cfbb1f7d1cd27d ====
@@ -584,7 +584,7 @@ a spectator sees
   my actions: -
 
 #102 Elm {"t":"manaAbility","obj":"o7wbx1vucxd","ability":0,"choice":null} -> ok
-     | Elm's Plains becomes tapped.
+     | Plains becomes tapped.
      | Elm adds {W} (white) from Plains.
      events 2/2/2/2/2, seq 376; views a7a1e287c58cb083 835f62adb9efda40 e65b077010155614 db57ce536b7754e4 a66ced863051d954
 #103 Elm {"t":"pass"} -> ok
@@ -594,7 +594,7 @@ a spectator sees
      events 1/1/1/1/1, seq 379; views 4c5a2c811319f773 c65b8ed527dd4a11 b48ed2093e6699f1 87459b804b10d069 8f89ac09b443fb72
 #105 Bog {"t":"pass"} -> ok
      | Turn 8 (Elm): combat damage step.
-     | Elm's Chalk Asp 3 deals 1 combat damage to Bog.
+     | Chalk Asp 3 deals 1 combat damage to Bog.
      | Bog loses 1 life (now 39).
      | Turn 8 (Elm): end of combat step.
      | Turn 8 (Elm): second main phase.
@@ -603,7 +603,7 @@ a spectator sees
      | Elm plays Plains.
      events 2/2/2/2/2, seq 388; views cc7abd6fd59f4a75 e3f4a9726ad7b3b6 5c72d44f6528ec1b d2f15d6afbaa4b33 5e6266906aee8610
 #107 Elm {"t":"manaAbility","obj":"ozec6eob1qd","ability":0,"choice":null} -> ok
-     | Elm's Plains becomes tapped.
+     | Plains becomes tapped.
      | Elm adds {W} (white) from Plains.
      events 2/2/2/2/2, seq 390; views 40e1fefdc099b096 aaeff0f539728bb3 d6a2c05657ba9c57 7670b47d83bb8922 60108a7e70b70604
 #108 Elm {"t":"pass"} -> ok
@@ -616,8 +616,8 @@ a spectator sees
 #111 Dawn {"t":"pass"} -> ok, final
      | Turn 8 (Elm): cleanup step.
      | Turn 9 (Ash): untap step.
-     | Ash's Forest becomes untapped.
-     | Ash's Forest becomes untapped.
+     | Forest becomes untapped.
+     | Forest becomes untapped.
      | Turn 9 (Ash): upkeep.
      | Turn 9 (Ash): draw step.
      | Ash draws a card (hand: 6, library: 29).
@@ -626,7 +626,7 @@ a spectator sees
 #112 Ash {"t":"cast","obj":"om2ddolp7mb","face":"front"} -> ok
      events 1/1/1/1/1, seq 407; views 7d9d180af437e1ad 344978fbec3a54d6 abedc78f3bbd6b1a daeae0a1e6691d89 1d2eb3d284b59e0f
 #113 Ash {"t":"answer","prompt":"p9wjyxzz6lk","answer":{"k":"pay","plan":{"taps":[{"source":"o057bya8b6m","ability":0,"produce":["G"]}],"fromPool":[0... (162 chars) -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      | Ash casts Moss Asp 0 from their hand: “deathtouch”
      events 4/4/4/4/4, seq 411; views e7e75a85dd7c760a 6afda9df1c7d0fba 60a779bc08cba09c 895e97bfa615b66a 0c494fc6b4a42bd3
@@ -637,7 +637,7 @@ a spectator sees
 #116 Dawn {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 414; views 140213d580dfa16c b831bb4b1422abaa c14a3c7669bfd011 2e2698ce426eb282 c3084544b9509c06
 #117 Elm {"t":"pass"} -> ok
-     | Ash's Moss Asp 0 resolves: “deathtouch”
+     | Moss Asp 0 resolves: “deathtouch”
      events 4/4/4/4/4, seq 418; views de330641ad27a5c8 23e97dfccd45c4d5 c87f7734120b019e 1e6e981498720f41 be8a4eaf8a018317
 #118 Ash {"t":"playLand","obj":"om9nlncygm9","face":"front"} -> ok
      | Ash plays Forest.
@@ -655,9 +655,9 @@ a spectator sees
 #122 Ash {"t":"cast","obj":"obvhzzrb0it","face":"front"} -> ok
      events 1/1/1/1/1, seq 429; views 216ba1258b955320 b9a833809e5940dd 3c758689bd39a458 3289dbfa02a90e85 aa9c90e4be05bc7f
 #123 Ash {"t":"answer","prompt":"pgd36utk2mm","answer":{"k":"pay","plan":{"taps":[{"source":"ofne6cvi3el","ability":0,"produce":["G"]},{"source":"ovu... (217 chars) -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      | Ash casts Moss Stone 0 from their hand: “{T}: Add {C}.”
      events 6/6/6/6/6, seq 435; views 8c2e727d727c14ba 4fcb5dc20e04263f 4b127bcbd115b0a8 4220bb7fc77d66ce 2e7ffde24d5dd85a
@@ -668,7 +668,7 @@ a spectator sees
 #126 Dawn {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 438; views 08d09e6bd2688aec f2d0b99b4dc7bfbc 5a53c5c553e53960 55d2b826b3d2d94e f9377749f4c47b16
 #127 Elm {"t":"pass"} -> ok
-     | Ash's Moss Stone 0 resolves: “{T}: Add {C}.”
+     | Moss Stone 0 resolves: “{T}: Add {C}.”
      events 4/4/4/4/4, seq 442; views 2198a3558882d156 8458fbeec58f11c6 2cc624c38166815e ca57d4ec04fb6640 8379bda6209b080c
 #128 Ash {"t":"pass"} -> ok
      | Turn 9 (Ash): end step.
@@ -680,8 +680,8 @@ a spectator sees
 #131 Elm {"t":"pass"} -> ok, final
      | Turn 9 (Ash): cleanup step.
      | Turn 10 (Bog): untap step.
-     | Bog's Mountain becomes untapped.
-     | Bog's Mountain becomes untapped.
+     | Mountain becomes untapped.
+     | Mountain becomes untapped.
      | Turn 10 (Bog): upkeep.
      | Turn 10 (Bog): draw step.
      | Bog draws a card (hand: 8, library: 26).
@@ -690,9 +690,9 @@ a spectator sees
 #132 Bog {"t":"cast","obj":"ofkwfu5hdfm","face":"front"} -> ok
      events 1/1/1/1/1, seq 459; views d9ec65f06fcf08d6 dba8413addb24a71 24726219ae8ae82f d678ab4de6a66962 097c2d26d508ff8b
 #133 Bog {"t":"answer","prompt":"p2rp1iimjhl","answer":{"k":"pay","plan":{"taps":[{"source":"o93i6d9kh5c","ability":0,"produce":["R"]},{"source":"oyq... (217 chars) -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      | Bog casts Slag Medic 1 from their hand: “lifelink”
      events 6/6/6/6/6, seq 465; views 41116f920a77bd73 2442ffe5fbe19356 f830ad2211ceb6ee bb23626c9b31e0a3 471a7afdaf88822c
@@ -703,7 +703,7 @@ a spectator sees
 #136 Elm {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 468; views 1c09150990adbbb0 6fc33385a4f9bfd9 6971b8f2bc89963f eaa568451a2132dc a7119a88a4a00cea
 #137 Ash {"t":"pass"} -> ok
-     | Bog's Slag Medic 1 resolves: “lifelink”
+     | Slag Medic 1 resolves: “lifelink”
      events 4/4/4/4/4, seq 472; views 28e7a40aa297f548 81c9696cac0dd180 1322c53a391ebe83 06d49f6697bb899a 9c5d48a01275d746
 #138 Dawn {"t":"fix","op":{"op":"commanderCasts","card":"k8x4avbfmb0","set":0}} -> ok
      | Dawn fixes the game: sets the times Murk Chief 2 was cast from the command zone to 0.
@@ -714,7 +714,7 @@ a spectator sees
 #140 Bog {"t":"cast","obj":"o0cjs9usix2","face":"front"} -> ok
      events 1/1/1/1/1, seq 476; views e89c7bdfa6a29f43 83b6f1f125ae50c5 132c8c8f860d4640 2b7305188162ac8b e949dc276fe5ca10
 #141 Bog {"t":"answer","prompt":"pdmeqe2gq3k","answer":{"k":"pay","plan":{"taps":[{"source":"oi3xj6w9qfl","ability":0,"produce":["R"]}],"fromPool":[0... (162 chars) -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      | Bog casts Slag Relic 1 from their hand.
      events 4/4/4/4/4, seq 480; views 97437705fd032a42 9fba394cc33dfda6 6c6bd0fd4f138285 70a4e1d173cdddf2 d664140bd4ccb864
@@ -725,26 +725,26 @@ a spectator sees
 #144 Elm {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 483; views dc360a0721d6f882 1241975a36e98eab a1585fa51c51d87a 0211084192b3df29 4c4b0819c6a68504
 #145 Ash {"t":"manaAbility","obj":"ow1f4orwz4f","ability":0,"choice":null} -> ok
-     | Ash's Moss Stone 0 becomes tapped.
+     | Moss Stone 0 becomes tapped.
      | Ash adds {C} (colorless) from Moss Stone 0.
      events 2/2/2/2/2, seq 485; views b5f72c6699e17197 6ab8f6e1358e41f0 4fd305f32a70fe65 6168ef9199e33c25 c0dbf5a5bd117ccd
 #146 Ash {"t":"pass"} -> ok
-     | Bog's Slag Relic 1 resolves.
+     | Slag Relic 1 resolves.
      events 4/4/4/4/4, seq 489; views 9aef0e098fdc9110 8f7ca78e2aeb00e7 c1ec85afb9136bc3 6c6851ffeae038ab 838cf18449866d62
 #147 Bog {"t":"pass"} -> ok
      | Turn 10 (Bog): beginning of combat.
      | Turn 10 (Bog): declare attackers step.
      events 3/3/3/3/3, seq 492; views 759eb9dc118f3cff 741119b280082008 7828c6730454e003 4d847e2fa06937a8 31c1edb3a4d30d03
 #148 Bog {"t":"answer","prompt":"p3x0nskblt3","answer":{"k":"attackers","attacks":[{"id":"o4ycprzflbp","target":{"player":3}}]}} -> ok
-     | Bog's Slag Scout 1 becomes tapped.
-     | Bog's Slag Scout 1 attacks Elm.
+     | Slag Scout 1 becomes tapped.
+     | Slag Scout 1 attacks Elm.
      events 3/3/3/3/3, seq 495; views 68bc9cdb4d218b23 fa04073556101608 a34fac2a546396fd 52106cf3229c1fd7 fb7e89bfe34e7e0c
 #149 Bog {"t":"pass"} -> ok
      | Turn 10 (Bog): declare blockers step.
      events 3/3/3/3/3, seq 498; views e13dfaa4db1bbd56 87321779781b260b dea14802601a569b 5f0a00fb6f54b2f8 fcf6ecacd218c79b
 #150 Elm {"t":"pass"} -> ok
      | Turn 10 (Bog): combat damage step.
-     | Bog's Slag Scout 1 deals 1 combat damage to Elm.
+     | Slag Scout 1 deals 1 combat damage to Elm.
      | Elm loses 1 life (now 39).
      | Turn 10 (Bog): end of combat step.
      | Turn 10 (Bog): second main phase.
@@ -753,7 +753,7 @@ a spectator sees
      | Turn 10 (Bog): end step.
      events 3/3/3/3/3, seq 508; views 7aa65030994aea68 c5bc38ca200d5d3d 8692e4ca2a10fc77 4dab994d6a44e875 7db83bab18058326
 
-==== after 150 accepted actions: state 0f50aa9218e9f2fa ====
+==== after 150 accepted actions: state e811381dfca06e27 ====
 Ash sees
   turn 10 (Bog), end, priority Dawn; waiting on Dawn has priority
   stack (top first): -
@@ -872,7 +872,7 @@ a spectator sees
 #154 Ash {"t":"pass"} -> ok, final
      | Turn 10 (Bog): cleanup step.
      | Turn 11 (Dawn): untap step.
-     | Dawn's Swamp becomes untapped.
+     | Swamp becomes untapped.
      | Turn 11 (Dawn): upkeep.
      | Turn 11 (Dawn): draw step.
      | Dawn draws a card (hand: 8, library: 28).
@@ -891,12 +891,12 @@ a spectator sees
      | Dawn creates Sprite.
      events 2/2/2/2/2, seq 526; views 8c3e567753c647bf 807a7a38d99cc56e 8505047d158586d9 0d21c635ea95f93a 196815750459d460
 #159 Dawn {"t":"answer","prompt":"psryf9mzaco","answer":{"k":"pay","plan":{"taps":[{"source":"o008mxocaa4","ability":0,"produce":["B"]}],"fromPool":[0... (162 chars) -> ok
-     | Dawn's Swamp becomes tapped.
+     | Swamp becomes tapped.
      | Dawn adds {B} (black) from Swamp.
      | Dawn casts Murk Relic 2 from their hand.
      events 4/4/4/4/4, seq 530; views 71a1a833633b2cf4 7befa018b70ae093 cf456a76c971f714 8bc766357996bf4f 6d805045623ab82d
 #160 Dawn {"t":"manaAbility","obj":"o4ns51i0bmr","ability":0,"choice":null} -> ok
-     | Dawn's Swamp becomes tapped.
+     | Swamp becomes tapped.
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 532; views cdda5f1c0a14a282 6685c64fb48d85f9 9b1ef4dedb194ce3 56c9236024215632 091477c701811516
 #161 Dawn {"t":"pass"} -> ok
@@ -906,7 +906,7 @@ a spectator sees
 #163 Ash {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 535; views 1e678ef77e1d4edf 7a000730bf2ee60b cf76373291e0af6e 0d9e808c81d2f108 aa626af542f8a667
 #164 Bog {"t":"pass"} -> ok
-     | Dawn's Murk Relic 2 resolves.
+     | Murk Relic 2 resolves.
      events 4/4/4/4/4, seq 539; views 27577b9358ddbc06 703df9922f5aa6ac c884a8331352a550 4a6c5521ac5d0bd8 49daa193262f252a
 #165 Dawn {"t":"pass"} -> ok
      | Turn 11 (Dawn): beginning of combat.
@@ -929,9 +929,9 @@ a spectator sees
 #171 Bog {"t":"pass"} -> ok, final
      | Turn 11 (Dawn): cleanup step.
      | Turn 12 (Elm): untap step.
-     | Elm's Plains becomes untapped.
-     | Elm's Chalk Asp 3 becomes untapped.
-     | Elm's Plains becomes untapped.
+     | Plains becomes untapped.
+     | Chalk Asp 3 becomes untapped.
+     | Plains becomes untapped.
      | Turn 12 (Elm): upkeep.
      | Turn 12 (Elm): draw step.
      | Elm draws a card (hand: 6, library: 30).
@@ -944,9 +944,9 @@ a spectator sees
 #173 Elm {"t":"cast","obj":"opd4kb88xh4","face":"front"} -> ok
      events 1/1/1/1/1, seq 569; views e0598681b9bcd574 e4afcef9ba8c0a6e eda0ffbe2e392fdf 9ea1f489fe74ff92 2367a1385d0c42e2
 #174 Elm {"t":"answer","prompt":"p8z554f5epe","answer":{"k":"pay","plan":{"taps":[{"source":"o7wbx1vucxd","ability":0,"produce":["W"]},{"source":"oze... (217 chars) -> ok
-     | Elm's Plains becomes tapped.
+     | Plains becomes tapped.
      | Elm adds {W} (white) from Plains.
-     | Elm's Plains becomes tapped.
+     | Plains becomes tapped.
      | Elm adds {W} (white) from Plains.
      | Elm casts Chalk Bear 3 from their hand.
      events 6/6/6/6/6, seq 575; views 552100c36c1afde3 b42b12b3e35f6231 ded04c5b5cb69c99 6ca15593cf5e3090 6b3a20eec5c678b2
@@ -961,15 +961,15 @@ a spectator sees
 #178 Bog {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 581; views 0a3e6cbabc73059e 06fa0145d1ee8eab 92383bb77697efd3 faf30a1f41e6f6e6 ac9c4a68d9276a9c
 #179 Dawn {"t":"pass"} -> ok
-     | Elm's Chalk Bear 3 resolves.
+     | Chalk Bear 3 resolves.
      events 4/4/4/4/4, seq 585; views fce323bab1538eb3 0aa5750653fd61f6 e49ef2b2139db6ac c1256347ca3cf176 ab107c9b70dd997d
 #180 Elm {"t":"pass"} -> ok
      | Turn 12 (Elm): beginning of combat.
      | Turn 12 (Elm): declare attackers step.
      events 3/3/3/3/3, seq 588; views d269f27e3363af96 4810b9b9a393d515 4a16fe857b5feb1e 87e73cf3c5bab4c5 b9aec7c65b3d054f
 #181 Elm {"t":"answer","prompt":"pqs08zz5kt1","answer":{"k":"attackers","attacks":[{"id":"oakq63ewkwe","target":{"player":0}}]}} -> ok
-     | Elm's Chalk Asp 3 becomes tapped.
-     | Elm's Chalk Asp 3 attacks Ash.
+     | Chalk Asp 3 becomes tapped.
+     | Chalk Asp 3 attacks Ash.
      events 3/3/3/3/3, seq 591; views 65b8f86fed428021 cb3a69ebf2090df5 ca2db6e606065a02 69535031f01fa3f9 b1e0e18ce51085b6
 #182 Elm {"t":"pass"} -> ok
      | Turn 12 (Elm): declare blockers step.
@@ -978,7 +978,7 @@ a spectator sees
      events 1/1/1/1/1, seq 594; views 0be157c420078160 d6596da72608c6a7 15cea62222e37db6 d3b7e9fcbfe3b806 df5f9315efe1663d
 #184 Ash {"t":"pass"} -> ok
      | Turn 12 (Elm): combat damage step.
-     | Elm's Chalk Asp 3 deals 1 combat damage to Ash.
+     | Chalk Asp 3 deals 1 combat damage to Ash.
      | Ash loses 1 life (now 39).
      | Turn 12 (Elm): end of combat step.
      | Turn 12 (Elm): second main phase.
@@ -993,10 +993,10 @@ a spectator sees
 #188 Dawn {"t":"pass"} -> ok, final
      | Turn 12 (Elm): cleanup step.
      | Turn 13 (Ash): untap step.
-     | Ash's Forest becomes untapped.
-     | Ash's Forest becomes untapped.
-     | Ash's Forest becomes untapped.
-     | Ash's Moss Stone 0 becomes untapped.
+     | Forest becomes untapped.
+     | Forest becomes untapped.
+     | Forest becomes untapped.
+     | Moss Stone 0 becomes untapped.
      | Turn 13 (Ash): upkeep.
      | Turn 13 (Ash): draw step.
      | Ash draws a card (hand: 5, library: 27).
@@ -1012,19 +1012,19 @@ a spectator sees
 #191 Ash {"t":"answer","prompt":"pybdlvicx5e","answer":{"k":"attackers","attacks":[]}} -> ok
      events 1/1/1/1/1, seq 625; views 033a5ba8cc1a292f aae1656cb1c8db64 e56cc28c341ee96b fa8608d4331eca3f d3183d7ab4155d2c
 #192 Ash {"t":"manaAbility","obj":"ovuh5pald9s","ability":0,"choice":null} -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      events 2/2/2/2/2, seq 627; views e592efa0b872273e 1b97a9560627b964 9d4951d38fd46d61 0d4bcf892fe83320 872ea5c8441eac8f
 #193 Ash {"t":"manaAbility","obj":"ow1f4orwz4f","ability":0,"choice":null} -> ok
-     | Ash's Moss Stone 0 becomes tapped.
+     | Moss Stone 0 becomes tapped.
      | Ash adds {C} (colorless) from Moss Stone 0.
      events 2/2/2/2/2, seq 629; views fb3fcb2631370223 c7375cca5b610719 f48b8e7802b49364 fbb7936fd5c88a60 708a17e903327baa
 #194 Ash {"t":"manaAbility","obj":"o057bya8b6m","ability":0,"choice":null} -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      events 2/2/2/2/2, seq 631; views e3afaf25bb12fd6f 7b596a3381887880 8f1e6c07b1522b1e d7399f6654dff46d b06dc5961c1f6dd1
 #195 Ash {"t":"manaAbility","obj":"ofne6cvi3el","ability":0,"choice":null} -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      events 2/2/2/2/2, seq 633; views 7bc07e813ede2eee 101f9b08e386e407 62315a39fccdbbff 8b9c05139af6b205 487cdc9ed2093626
 #196 Ash {"t":"pass"} -> ok
@@ -1034,7 +1034,7 @@ a spectator sees
 #197 Ash {"t":"cast","obj":"ogwvjdhlzcy","face":"front"} -> ok
      events 1/1/1/1/1, seq 638; views 1906aea1c33eec47 b6baabcef3474e46 683b3971606815a7 3798ec9a86c6b536 a9f41d974afba90c
 #198 Ash {"t":"answer","prompt":"p6sv1c6hibq","answer":{"k":"pay","plan":{"taps":[{"source":"obnpdb4i5av","ability":0,"produce":["G"]}],"fromPool":[0... (162 chars) -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      | Ash casts Moss Scout 0 from their hand: “flying”
      events 4/4/4/4/4, seq 642; views c4de71b834acf557 7e9ca15ba97cd314 77c92d1e626177b4 2bedd3d1fd80026e 1fc969504917842d
@@ -1158,7 +1158,7 @@ a spectator sees
   my actions: -
 
 #202 Elm {"t":"pass"} -> ok
-     | Ash's Moss Scout 0 resolves: “flying”
+     | Moss Scout 0 resolves: “flying”
      events 4/4/4/4/4, seq 649; views 3bd12c05f8a5263d 1482b9ab0c145f5d b4de881c3028ecee 25288b81aaa608c2 cc538fe06ae0daa7
 #203 Ash {"t":"pass"} -> ok
      | Turn 13 (Ash): end step.
@@ -1170,10 +1170,10 @@ a spectator sees
 #206 Elm {"t":"pass"} -> ok, final
      | Turn 13 (Ash): cleanup step.
      | Turn 14 (Bog): untap step.
-     | Bog's Mountain becomes untapped.
-     | Bog's Slag Scout 1 becomes untapped.
-     | Bog's Mountain becomes untapped.
-     | Bog's Mountain becomes untapped.
+     | Mountain becomes untapped.
+     | Slag Scout 1 becomes untapped.
+     | Mountain becomes untapped.
+     | Mountain becomes untapped.
      | Turn 14 (Bog): upkeep.
      | Turn 14 (Bog): draw step.
      | Bog draws a card (hand: 6, library: 25).
@@ -1182,14 +1182,14 @@ a spectator sees
 #207 Bog {"t":"cast","obj":"o95yct3ak7w","face":"front"} -> ok
      events 1/1/1/1/1, seq 668; views 40bdb77290950876 ee1c910100df7919 993c1aacea105ba3 100910dae70c8de4 184488cd376df645
 #208 Bog {"t":"answer","prompt":"pvumwc300tb","answer":{"k":"pay","plan":{"taps":[{"source":"o93i6d9kh5c","ability":0,"produce":["R"]},{"source":"oi3... (217 chars) -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      | Bog casts Slag Runner 1 from their hand: “haste”
      events 6/6/6/6/6, seq 674; views 252eb669f41d91ce 94896b3fa28d3488 a81de2f996c24052 d3b4914159b7ecd4 bb3c4ac27de6c4f4
 #209 Bog {"t":"manaAbility","obj":"oyq4406e3rf","ability":0,"choice":null} -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      events 2/2/2/2/2, seq 676; views 6ef1a73eef38bfdf a9cdb25e5a7dc6d9 7d67addc0315840b 9753d40bbd616344 e6fce6507810499c
 #210 Bog {"t":"pass"} -> ok
@@ -1199,7 +1199,7 @@ a spectator sees
 #212 Elm {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 679; views d2a8a59738261820 047c7ea6bd956014 101a9eecd46bf5e0 8acf310ec0e2c31a 8148ddce4891de93
 #213 Ash {"t":"pass"} -> ok
-     | Bog's Slag Runner 1 resolves: “haste”
+     | Slag Runner 1 resolves: “haste”
      events 4/4/4/4/4, seq 683; views 882f6a04cfbc3a42 a9aec31340bb34c0 269caecd1a59c544 a8a73ff09be11f22 6e2248a271e68d70
 #214 Bog {"t":"playLand","obj":"odst7h260yz","face":"front"} -> ok
      | Bog plays Mountain.
@@ -1209,13 +1209,13 @@ a spectator sees
      | Turn 14 (Bog): declare attackers step.
      events 3/3/3/3/3, seq 688; views 4ff587e790c84aff 8413a06ed299dd0e 7a5f71e4c43b4495 bf24fb4e09e61232 054346e0ec37e530
 #216 Bog {"t":"answer","prompt":"p5ttkyqdso4","answer":{"k":"attackers","attacks":[{"id":"o4ycprzflbp","target":{"player":2}},{"id":"og5qog2zetf","ta... (162 chars) -> ok
-     | Bog's Slag Scout 1 becomes tapped.
-     | Bog's Slag Runner 1 becomes tapped.
-     | Bog's Slag Scout 1 attacks Dawn.
-     | Bog's Slag Runner 1 attacks Dawn.
+     | Slag Scout 1 becomes tapped.
+     | Slag Runner 1 becomes tapped.
+     | Slag Scout 1 attacks Dawn.
+     | Slag Runner 1 attacks Dawn.
      events 5/5/5/5/5, seq 693; views 528c6e49288ab7f7 5b0d65bfc8f93c30 a64072a89415a0f1 fa22fa0245de0838 41f308ff1b6aabab
 #217 Bog {"t":"manaAbility","obj":"oi90j9e2m5t","ability":0,"choice":null} -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      events 2/2/2/2/2, seq 695; views 46c58b556d5a9e82 9507dd78cb75e7fb d55683b7c5e51814 9aeb602031bda649 9326109553c3bfe7
 #218 Bog {"t":"pass"} -> ok
@@ -1225,9 +1225,9 @@ a spectator sees
      events 1/1/1/1/1, seq 698; views ee58dd141c81b9fa 17ad9527cb627530 7e7f17e32b6edcf7 ebc50cba5be49ceb b4883de075f2f4fd
 #220 Dawn {"t":"pass"} -> ok
      | Turn 14 (Bog): combat damage step.
-     | Bog's Slag Scout 1 deals 1 combat damage to Dawn.
+     | Slag Scout 1 deals 1 combat damage to Dawn.
      | Dawn loses 1 life (now 39).
-     | Bog's Slag Runner 1 deals 2 combat damage to Dawn.
+     | Slag Runner 1 deals 2 combat damage to Dawn.
      | Dawn loses 2 life (now 37).
      | Turn 14 (Bog): end of combat step.
      | Turn 14 (Bog): second main phase.
@@ -1242,8 +1242,8 @@ a spectator sees
 #224 Ash {"t":"pass"} -> ok, final
      | Turn 14 (Bog): cleanup step.
      | Turn 15 (Dawn): untap step.
-     | Dawn's Swamp becomes untapped.
-     | Dawn's Swamp becomes untapped.
+     | Swamp becomes untapped.
+     | Swamp becomes untapped.
      | Turn 15 (Dawn): upkeep.
      | Turn 15 (Dawn): draw step.
      | Dawn draws a card (hand: 7, library: 27).
@@ -1256,11 +1256,11 @@ a spectator sees
 #226 Dawn {"t":"answer","prompt":"pku56z4phy4","answer":{"k":"attackers","attacks":[]}} -> ok
      events 1/1/1/1/1, seq 727; views c8ced467cae26a0d ddbffbfa413626bf 913b11cc3d321780 8c0a7b8e2353098e ab6ea5f1f9805e85
 #227 Dawn {"t":"manaAbility","obj":"o4ns51i0bmr","ability":0,"choice":null} -> ok
-     | Dawn's Swamp becomes tapped.
+     | Swamp becomes tapped.
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 729; views 2614cfa5d8fe5987 70cc2d2a99e54254 80674c2ed445311c 06e71d1ff1bd1e7f 6ed0b6ba88693043
 #228 Dawn {"t":"manaAbility","obj":"o008mxocaa4","ability":0,"choice":null} -> ok
-     | Dawn's Swamp becomes tapped.
+     | Swamp becomes tapped.
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 731; views 7b255729597bfe94 56afd3c4c5199628 f8427f63e5f2ec97 b3d6fad2d1ed16e1 574d04cd0d0d7fc2
 #229 Dawn {"t":"pass"} -> ok
@@ -1277,9 +1277,9 @@ a spectator sees
 #233 Bog {"t":"pass"} -> ok, final
      | Turn 15 (Dawn): cleanup step.
      | Turn 16 (Elm): untap step.
-     | Elm's Plains becomes untapped.
-     | Elm's Chalk Asp 3 becomes untapped.
-     | Elm's Plains becomes untapped.
+     | Plains becomes untapped.
+     | Chalk Asp 3 becomes untapped.
+     | Plains becomes untapped.
      | Turn 16 (Elm): upkeep.
      | Turn 16 (Elm): draw step.
      | Elm draws a card (hand: 6, library: 29).
@@ -1290,17 +1290,17 @@ a spectator sees
      | Turn 16 (Elm): declare attackers step.
      events 3/3/3/3/3, seq 755; views ccd41e463becfa9a 70ecd655580a6d0c e1151d2386dd9a09 b8774a6c402990b5 cc1d5d924c34d9a4
 #235 Elm {"t":"answer","prompt":"pnobzv26ibm","answer":{"k":"attackers","attacks":[{"id":"oakq63ewkwe","target":{"player":2}},{"id":"oftqhr0qjfi","ta... (162 chars) -> ok
-     | Elm's Chalk Asp 3 becomes tapped.
-     | Elm's Chalk Bear 3 becomes tapped.
-     | Elm's Chalk Asp 3 attacks Dawn.
-     | Elm's Chalk Bear 3 attacks Bog.
+     | Chalk Asp 3 becomes tapped.
+     | Chalk Bear 3 becomes tapped.
+     | Chalk Asp 3 attacks Dawn.
+     | Chalk Bear 3 attacks Bog.
      events 5/5/5/5/5, seq 760; views 67c773ac392a6092 1be8401dc035a465 e597961e5369e8d3 4eb4af2016a0eab9 0a075c1b55a1f3d0
 #236 Elm {"t":"manaAbility","obj":"ozec6eob1qd","ability":0,"choice":null} -> ok
-     | Elm's Plains becomes tapped.
+     | Plains becomes tapped.
      | Elm adds {W} (white) from Plains.
      events 2/2/2/2/2, seq 762; views 9210c1a0ac6b239a 14bacec03d8e4156 7acf1d44d568de07 7e3294687c91a8ed b80944eb24965579
 #237 Elm {"t":"manaAbility","obj":"o7wbx1vucxd","ability":0,"choice":null} -> ok
-     | Elm's Plains becomes tapped.
+     | Plains becomes tapped.
      | Elm adds {W} (white) from Plains.
      events 2/2/2/2/2, seq 764; views df0d29df68b85c9f 92f7bd3833aac701 f812c3c38c12b1c4 a3aa5572f4ebb40b edcb1a8296f767ec
 #238 Elm {"t":"pass"} -> ok
@@ -1314,9 +1314,9 @@ a spectator sees
      events 1/1/1/1/1, seq 768; views e3b236202c110942 91e556cb7dbb42fb 2ea6ab528ebadec8 d3f25612979b051d d0e6b20843ab76e8
 #242 Dawn {"t":"pass"} -> ok
      | Turn 16 (Elm): combat damage step.
-     | Elm's Chalk Asp 3 deals 1 combat damage to Dawn.
+     | Chalk Asp 3 deals 1 combat damage to Dawn.
      | Dawn loses 1 life (now 36).
-     | Elm's Chalk Bear 3 deals 2 combat damage to Bog.
+     | Chalk Bear 3 deals 2 combat damage to Bog.
      | Bog loses 2 life (now 37).
      | Turn 16 (Elm): end of combat step.
      | Turn 16 (Elm): second main phase.
@@ -1331,11 +1331,11 @@ a spectator sees
 #246 Dawn {"t":"pass"} -> ok, final
      | Turn 16 (Elm): cleanup step.
      | Turn 17 (Ash): untap step.
-     | Ash's Forest becomes untapped.
-     | Ash's Forest becomes untapped.
-     | Ash's Forest becomes untapped.
-     | Ash's Moss Stone 0 becomes untapped.
-     | Ash's Forest becomes untapped.
+     | Forest becomes untapped.
+     | Forest becomes untapped.
+     | Forest becomes untapped.
+     | Moss Stone 0 becomes untapped.
+     | Forest becomes untapped.
      | Turn 17 (Ash): upkeep.
      | Turn 17 (Ash): draw step.
      | Ash draws a card (hand: 4, library: 26).
@@ -1347,12 +1347,12 @@ a spectator sees
 #248 Ash {"t":"cast","obj":"opltzvlbw45","face":"front"} -> ok
      events 1/1/1/1/1, seq 799; views e66271b1383804bc 3e184a656128d9d7 d3eb44fe71267bec 5f4d1ebda5f0a140 df86846fde1c547d
 #249 Ash {"t":"answer","prompt":"p2e483qruh9","answer":{"k":"pay","plan":{"taps":[{"source":"o057bya8b6m","ability":0,"produce":["G"]}],"fromPool":[0... (162 chars) -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      | Ash casts Moss Scout 0 from their hand: “flying”
      events 4/4/4/4/4, seq 803; views ad63d54363e7c6c6 d67aec9639cc4632 dc15f0566d47db9c 9ffdc20ef20bc3c2 2aa080ea534d818c
 #250 Ash {"t":"manaAbility","obj":"ofne6cvi3el","ability":0,"choice":null} -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      events 2/2/2/2/2, seq 805; views c960273828208cf6 94532af6b0344428 4225155940952647 0612a3413e57c70b 38d8d9e5455892f3
 #251 Ash {"t":"pass"} -> ok
@@ -1475,14 +1475,14 @@ a spectator sees
 #253 Dawn {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 808; views 1eaf4ffeca8aa2d9 ff5753154ff36916 cd73c2e95b44ff14 ba07f70dc028e8e2 366616da27de5203
 #254 Elm {"t":"pass"} -> ok
-     | Ash's Moss Scout 0 resolves: “flying”
+     | Moss Scout 0 resolves: “flying”
      events 4/4/4/4/4, seq 812; views e2af6ae0b7cd0781 776acd95f55e1849 afd9f00072501391 7856cbe8a101e09b 9691fd22ae405268
 #255 Ash {"t":"cast","obj":"ols2pfiyr14","face":"front"} -> ok
      events 1/1/1/1/1, seq 813; views 798733ddb6292205 d92b0e3b00696ee9 dd5979bdf1e0cfc0 0e57d2284b5c475d 2d1f878f501e7a2b
 #256 Ash {"t":"answer","prompt":"p8fcl0gjem1","answer":{"k":"pay","plan":{"taps":[{"source":"obnpdb4i5av","ability":0,"produce":["G"]},{"source":"odc... (219 chars) -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
      | Ash casts Moss Chief 0 from the command zone: “trample”
      events 6/6/6/6/6, seq 819; views 54327c767bb076ff 878f2cc626eca4ed 500dcc503a0ee119 0c4112e37aa8a0d8 cc8e59928b57f15e
@@ -1493,14 +1493,14 @@ a spectator sees
 #259 Dawn {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 822; views 181ec7178e7312d8 eb80a747c826cd11 01712a0f63322678 8ebc9dd906e34b51 04f43b8c2f59b502
 #260 Elm {"t":"pass"} -> ok
-     | Ash's Moss Chief 0 resolves: “trample”
+     | Moss Chief 0 resolves: “trample”
      events 4/4/4/4/4, seq 826; views bee59198b0c7b573 bd9c034a64b86934 8191c0c0fb0fba65 6988a4f7ae58f267 92e25698bc292f0d
 #261 Ash {"t":"cast","obj":"oxlecxw850x","face":"front"} -> ok
      events 1/1/1/1/1, seq 827; views f9aed33e6566b91a 26dbde49c56c760a 7a312d14644cf1fd c1f85fc3af3be6c4 43eb9010af0f3ecd
 #262 Ash {"t":"answer","prompt":"plmkh17g007","answer":{"k":"pay","plan":{"taps":[{"source":"ovuh5pald9s","ability":0,"produce":["G"]},{"source":"ow1... (217 chars) -> ok
-     | Ash's Forest becomes tapped.
+     | Forest becomes tapped.
      | Ash adds {G} (green) from Forest.
-     | Ash's Moss Stone 0 becomes tapped.
+     | Moss Stone 0 becomes tapped.
      | Ash adds {C} (colorless) from Moss Stone 0.
      | Ash casts Moss Rite 0 from their hand: “Draw two cards.”
      events 6/6/6/6/6, seq 833; views 271739d2369f858b 52b346ca8672d84b 2efbf377ab18fa4c 292f4f6891e81d9d a929b2ad253d9d3f
@@ -1514,26 +1514,26 @@ a spectator sees
      events 1/1/1/1/1, seq 837; views ef43c9803d982620 1ea44c2a3c15b084 10e86fa0ddec5973 83886e49f7e5d10c 9ee5b09a623d9561
 #267 Ash {"t":"answer","prompt":"p22mruxiy85","answer":{"k":"resolveByHand","done":true}} -> ok
      | Moss Rite 0 changes nothing as it resolves. If it should have, use a fix.
-     | Ash's Moss Rite 0 resolves: “Draw two cards.”
+     | Moss Rite 0 resolves: “Draw two cards.”
      events 4/4/4/4/4, seq 841; views 6709a427a767eda5 fad896ac37adb9a4 961033513028dcb2 0ecb17db3c621cec df3c57ddf1aa28a2
 #268 Ash {"t":"pass"} -> ok
      | Turn 17 (Ash): beginning of combat.
      | Turn 17 (Ash): declare attackers step.
      events 3/3/3/3/3, seq 844; views cbe720843ac969c4 ac62b3d50390ebfa 64f35cee1b0c6b34 d1e3ef50642cc9fe 871b8be4f7237f3a
 #269 Ash {"t":"answer","prompt":"pea8ygagk9k","answer":{"k":"attackers","attacks":[{"id":"oi01eoo7fyp","target":{"player":3}},{"id":"omrcery8ckg","ta... (162 chars) -> ok
-     | Ash's Moss Bear 0 becomes tapped.
-     | Ash's Moss Scout 0 becomes tapped.
-     | Ash's Moss Bear 0 attacks Elm.
-     | Ash's Moss Scout 0 attacks Elm.
+     | Moss Bear 0 becomes tapped.
+     | Moss Scout 0 becomes tapped.
+     | Moss Bear 0 attacks Elm.
+     | Moss Scout 0 attacks Elm.
      events 5/5/5/5/5, seq 849; views b04296ee8d5c1e8f 87600c832e3ed048 3c0fa36c34ebf122 45d1456b8e429f13 6644c127aced934a
 #270 Ash {"t":"pass"} -> ok
      | Turn 17 (Ash): declare blockers step.
      events 3/3/3/3/3, seq 852; views 1233b7319c6cfcfa dc5d6cccde627b5d 9b3468491560256a ccafe143acf88e1e 9cd459505106fcb3
 #271 Elm {"t":"pass"} -> ok
      | Turn 17 (Ash): combat damage step.
-     | Ash's Moss Bear 0 deals 2 combat damage to Elm.
+     | Moss Bear 0 deals 2 combat damage to Elm.
      | Elm loses 2 life (now 19).
-     | Ash's Moss Scout 0 deals 1 combat damage to Elm.
+     | Moss Scout 0 deals 1 combat damage to Elm.
      | Elm loses 1 life (now 18).
      | Turn 17 (Ash): end of combat step.
      | Turn 17 (Ash): second main phase.
@@ -1548,12 +1548,12 @@ a spectator sees
 #275 Elm {"t":"pass"} -> ok, final
      | Turn 17 (Ash): cleanup step.
      | Turn 18 (Bog): untap step.
-     | Bog's Mountain becomes untapped.
-     | Bog's Slag Scout 1 becomes untapped.
-     | Bog's Mountain becomes untapped.
-     | Bog's Mountain becomes untapped.
-     | Bog's Slag Runner 1 becomes untapped.
-     | Bog's Mountain becomes untapped.
+     | Mountain becomes untapped.
+     | Slag Scout 1 becomes untapped.
+     | Mountain becomes untapped.
+     | Mountain becomes untapped.
+     | Slag Runner 1 becomes untapped.
+     | Mountain becomes untapped.
      | Turn 18 (Bog): upkeep.
      | Turn 18 (Bog): draw step.
      | Bog draws a card (hand: 5, library: 24).
@@ -1562,21 +1562,21 @@ a spectator sees
 #276 Bog {"t":"cast","obj":"o4j8x58tbe4","face":"front"} -> ok
      events 1/1/1/1/1, seq 882; views a644cc171f80dbb2 b28c19ea13129fb0 475b250993823e11 d3e69e79fd383ede ea92296ccac22f83
 #277 Bog {"t":"answer","prompt":"prqqt24q6eu","answer":{"k":"pay","plan":{"taps":[{"source":"o93i6d9kh5c","ability":0,"produce":["R"]},{"source":"oi3... (217 chars) -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      | Bog casts Slag Bear 1 from their hand.
      events 6/6/6/6/6, seq 888; views a196dd4b7ef6398d 813640f7808aba54 29dfc1eaddb982c4 f9cb3b23a7ff66d2 34097cc7020e03c5
 #278 Bog {"t":"cast","obj":"o8lkppk3643","face":"front"} -> ok
      events 1/1/1/1/1, seq 889; views cbcb1179a3d2e27e be336f740b929528 0ecdc538af84116b 2203e0996b7cd592 a70187e944611408
 #279 Bog {"t":"answer","prompt":"px7a7wrbp4p","answer":{"k":"pay","plan":{"taps":[{"source":"oi90j9e2m5t","ability":0,"produce":["R"]}],"fromPool":[0... (162 chars) -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      | Bog casts Slag Trick 1 from their hand: “Target creature gets +2/+2 until end of turn.”
      events 4/4/4/4/4, seq 893; views 221cbae00bacf147 59877fe7aeae2c47 f993819577cb8da2 a07da975614dded8 fa89eceff5eb6f9e
 #280 Bog {"t":"manaAbility","obj":"oyq4406e3rf","ability":0,"choice":null} -> ok
-     | Bog's Mountain becomes tapped.
+     | Mountain becomes tapped.
      | Bog adds {R} (red) from Mountain.
      events 2/2/2/2/2, seq 895; views bbaef56bea985ce3 a3bf966e1a4d148b 5c20f645a7b36d70 7f686cbc838a4004 2e8589b18d74bf2e
 #281 Bog {"t":"pass"} -> ok
@@ -1589,7 +1589,7 @@ a spectator sees
      events 1/1/1/1/1, seq 899; views e932265dffb14823 b49ba9365564df3a b481b2b4c0d2c183 7a3d38186785fb44 9f17bc7f61558129
 #285 Bog {"t":"answer","prompt":"p8p7m2a3ikb","answer":{"k":"resolveByHand","done":true}} -> ok
      | Slag Trick 1 changes nothing as it resolves. If it should have, use a fix.
-     | Bog's Slag Trick 1 resolves: “Target creature gets +2/+2 until end of turn.”
+     | Slag Trick 1 resolves: “Target creature gets +2/+2 until end of turn.”
      events 4/4/4/4/4, seq 903; views 60a314bc051faa99 233abe54e84e487c 242eaeb708556529 e7640d4e58947a88 193d4cd12126bea8
 #286 Bog {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 904; views 78d29eb264f365e0 a15867b0f86a705c 35bdaf7370fa5068 dc1fed46369a2044 2b42da34a874635f
@@ -1598,7 +1598,7 @@ a spectator sees
 #288 Elm {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 906; views f8d838b7e0519f93 d91cd535e0231d50 bce41ed3bef8dd5c a524c12439c4b4ae 2e6b134145316d16
 #289 Ash {"t":"pass"} -> ok
-     | Bog's Slag Bear 1 resolves.
+     | Slag Bear 1 resolves.
      events 4/4/4/4/4, seq 910; views cd60fac01ed9a935 3544c14f1dc05629 a5bada5a9c13fc3f 0d8b9638b0311f11 d096d3dced87a48a
 #290 Bog {"t":"playLand","obj":"onoqlvqex1e","face":"front"} -> ok
      | Bog plays Mountain.
@@ -1608,8 +1608,8 @@ a spectator sees
      | Turn 18 (Bog): declare attackers step.
      events 3/3/3/3/3, seq 915; views f5e2c87023a55c7d ca6f8c80cd722394 a09d761c5a8d7a40 959e611bc6857c7c e79316134c25046b
 #292 Bog {"t":"answer","prompt":"pnzu6e1xkqq","answer":{"k":"attackers","attacks":[{"id":"og5qog2zetf","target":{"player":3}}]}} -> ok
-     | Bog's Slag Runner 1 becomes tapped.
-     | Bog's Slag Runner 1 attacks Elm.
+     | Slag Runner 1 becomes tapped.
+     | Slag Runner 1 attacks Elm.
      events 3/3/3/3/3, seq 918; views d87a51a011eb0b87 3d9b90a89dbdbd96 9e302906b1074050 b381b658393e5fe7 5909e2b73889f871
 #293 Dawn {"t":"fix","op":{"op":"pt","obj":"ovuh5pald9s","mode":"add","power":4,"toughness":-1,"until":"endOfTurn"}} -> ok
      | Dawn fixes the game: gives Forest +4/-1 until end of turn.
@@ -1619,7 +1619,7 @@ a spectator sees
      events 3/3/3/3/3, seq 922; views 7261bda2b65c8025 98c7d6af30a01978 55c1a09e5030dbc2 05d2b70c8ce48c3e 30e90cee360a93ab
 #295 Elm {"t":"pass"} -> ok
      | Turn 18 (Bog): combat damage step.
-     | Bog's Slag Runner 1 deals 2 combat damage to Elm.
+     | Slag Runner 1 deals 2 combat damage to Elm.
      | Elm loses 2 life (now 16).
      | Turn 18 (Bog): end of combat step.
      | Turn 18 (Bog): second main phase.
@@ -1634,8 +1634,8 @@ a spectator sees
 #299 Ash {"t":"pass"} -> ok, final
      | Turn 18 (Bog): cleanup step.
      | Turn 19 (Dawn): untap step.
-     | Dawn's Swamp becomes untapped.
-     | Dawn's Swamp becomes untapped.
+     | Swamp becomes untapped.
+     | Swamp becomes untapped.
      | Turn 19 (Dawn): upkeep.
      | Turn 19 (Dawn): draw step.
      | Dawn draws a card (hand: 8, library: 26).

@@ -2,6 +2,8 @@
 // The reader folds the two sentences into one "if ..., Y; otherwise X" only where it is plain what
 // Y takes the place of; anywhere else the second sentence stays by hand, so that Y is never done
 // on top of X.
+import type { ThatNoun } from './referents.js';
+import { fits, kindsOfRef } from './referents.js';
 import type { ConditionIR, EffectIR, Ref, StepIR } from '../../ir.js';
 
 /** The object X acts on, standing for "it" in Y until the targets are numbered (settleInstead). */
@@ -33,6 +35,10 @@ function withIt<T>(v: T, r: Ref): T {
     if (typeof x !== 'object' || x === null || key === 'abilities') return x;
     if (Array.isArray(x)) return x.map((y) => put(y));
     const rec = x as Record<string, unknown>;
+    // "If that land is a Mountain" after damage to any target: not the target (referents.ts); settleThat.ts finds the land.
+    if (rec.t === 'it' && typeof rec.noun === 'string' && fits(rec.noun as ThatNoun, kindsOfRef(r) ?? null) === 'no') return rec;
+    // "Deals 1 damage to any target. If that creature ...": the target, unless the event was about a creature too (settleThat.ts looks).
+    if (rec.t === 'it' && typeof rec.noun === 'string' && r.t === 'target' && r.req.what === 'any') return { t: 'bound', name: INSTEAD_OF, noun: rec.noun };
     if (rec.t === 'it' || (rec.t === 'target' && r.t === 'target' && same(rec, r))) return r.t === 'target' ? { t: 'bound', name: INSTEAD_OF } : r;
     return Object.fromEntries(Object.entries(rec).map(([k, y]) => [k, put(y, k)]));
   };
@@ -71,7 +77,13 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
   const first = typeof acted === 'object' && acted !== null && refs.some((r) => r === acted) ? (acted as Ref) : refs[0];
   const one = first !== undefined && (first === acted || refs.every((r) => same(r, first))) ? first : undefined;
   let c = cond;
-  let y = [...then];
+  // "~ deals 1 damage to each creature. If ..., it deals 4 damage to each creature instead": "it" that deals is the same source, not what is dealt damage.
+  let y = then.map((s) => {
+    // ("That creature deals ..." names what was dealt damage: it stays, and is settled as any "that creature".)
+    if (s.op !== 'damage' || s.from?.t !== 'it' || 'noun' in s.from || head.op !== 'damage' || head.from !== undefined) return s;
+    const { from: _f, ...rest } = s;
+    return rest as StepIR;
+  });
   const saysIt = (v: unknown): boolean => /"t":"it"|"controllerOfIt"|"ownerOfIt"/.test(JSON.stringify(v));
   if (one && one.t !== 'it') {
     // "Its controller", "its owner" cannot be told before the instruction ran: not read.

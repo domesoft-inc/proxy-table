@@ -16,7 +16,7 @@ import { getDef } from '../library.js';
 import { isAnswerShape } from '../prompts.js';
 import { newId, newObjId } from '../rng.js';
 import type { GameState, ObjId, Seat, StackData, StopPrefs } from '../state.js';
-import { defaultStops, getObject, invariants, makeObject, makeStackData, stamp, STEPS, zoneList } from '../state.js';
+import { defaultStops, getObject, halfCast, invariants, makeObject, makeStackData, stamp, STEPS, zoneList } from '../state.js';
 
 export interface Table { state: GameState; lib: CardLibrary }
 export type Applied = Extract<ApplyResult, { ok: true }>;
@@ -24,7 +24,8 @@ export type Applied = Extract<ApplyResult, { ok: true }>;
 /** Applies actions to table.state through engine.apply, checking the invariants after every one. */
 export function driver(table: Table) {
   const check = (state: GameState): void => {
-    const bad = invariants(state, table.lib);
+    // After an action nothing on the stack is half cast, besides what is being cast (state.halfCast).
+    const bad = [...invariants(state, table.lib), ...halfCast(state).map((id) => 'stack object ' + id + ' is half cast, but it is not being cast')];
     if (bad.length > 0) throw new Error('state invariants broken:\n  ' + bad.join('\n  '));
   };
   const d = {

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BACKS } from '../store/content/backs.js';
-import { backCss, peeks } from './cardBacks.js';
+import { asFake, FakeElement } from '../testing/fakeDom.js';
+import { useFakeDom } from '../testing/tableKit.js';
+import { backCss, peeks, playFan, playShuffle } from './cardBacks.js';
+import { setMotionLevel, type MotionLevel } from './motion.js';
 
 describe('card backs on the table', () => {
   it('dresses each seat in its own back and leaves the others stock', () => {
@@ -29,5 +32,42 @@ describe('card backs that are easier to see', () => {
     const players = [{ seat: 0, name: 'Ann' }, { seat: 1, name: 'Bo' }];
     expect(peeks(['Bo searches their library', 'Ann looks at the top 2 cards of their library'], players)).toEqual([1, 0]);
     expect(peeks(['Ann: Bo searches their library', 'Annie looks at the top card of their library', 'Ann draws a card'], players)).toEqual([]);
+  });
+});
+
+describe('the shuffle and the fan', () => {
+  useFakeDom(true);
+  afterEach(() => setMotionLevel(null));
+
+  /** Plays both on a table with one seat; how many were drawn. */
+  const played = (level: MotionLevel | null, deviceWantsLess: boolean): number => {
+    const area = Object.assign(new FakeElement('section'), { querySelector: () => null });
+    const matchMedia = () => ({ matches: deviceWantsLess });
+    vi.stubGlobal('matchMedia', matchMedia);
+    vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 800, matchMedia });
+    Object.assign(document, { querySelector: () => area });
+    // The stand-in's styles are a plain object.
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      const el = new FakeElement(tag);
+      Object.defineProperty(el.style, 'setProperty', { value: () => {} });
+      return el;
+    }) as never);
+    setMotionLevel(level);
+    playShuffle(0);
+    playFan(0);
+    return asFake(document.body).elements().filter((el) => el.className === 'shuffle-fx').length;
+  };
+
+  it('play when Motion is Full', () => {
+    expect(played('full', false)).toBe(2);
+  });
+  it('play when Full was chosen on a device that asks for less', () => {
+    expect(played('full', true)).toBe(2);
+  });
+  it.each(['minimal', 'off'] as const)('do not play when Motion is %s', (level) => {
+    expect(played(level, false)).toBe(0);
+  });
+  it('follow the device when nothing was chosen', () => {
+    expect(played(null, true)).toBe(0);
   });
 });

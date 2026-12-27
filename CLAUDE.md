@@ -11,6 +11,8 @@ are in `docs/DESKTOP.md`.
 - `npm test` and `npm run typecheck` from the root; both must pass before a commit.
   `npm test -w <package>` does not work. One file: `npx vitest run <path>`.
 - `COCKATRICE_DIR=<folder> npm test` also runs the tests that read a real Cockatrice folder.
+- The `tests` GitHub workflow runs typecheck and the suite on every push. `RULES_PROPERTY_RUNS=30
+  npm test` plays many more random games, as that workflow does once a night.
 - `npm run server` and `npm run client`; open the Vite address with `?fixtures` or `?demo`.
   For automated checks start the server with `HOST=127.0.0.1`.
 - The desktop app is compiled by the `desktop` GitHub workflow on every push to a branch that
@@ -38,6 +40,9 @@ are in `docs/DESKTOP.md`.
   installed copy. So never raise that version, and never merge to `main`, without asking first.
   Releases follow a batch of tried changes, not each change. Never push to `main` directly; changes
   reach it through a pull request.
+- Name a branch by what it is for: `feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `test/`, `ci/`,
+  `perf/` or `release/`, then a short name (`fix/attach-after-leave`). GitHub refuses to create a
+  branch named any other way. Delete a branch once its pull request is merged.
 - The updater's private signing key is never committed, printed or logged.
 - What the desktop window may ask its shell for is listed in
   `packages/desktop/src-tauri/capabilities/default.json`: add the narrowest permission that works.

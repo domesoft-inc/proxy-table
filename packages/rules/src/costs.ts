@@ -4,7 +4,7 @@
 // in full or not at all (CR 601.2h, 118.3): everything is checked first, so a refusal leaves the
 // state untouched, and only then is anything done. The 'pay' task asks the player to accept the
 // planner's proposal (payment.ts) or to pay from the pool after tapping by hand (CR 605.3a).
-import type { CostSymbol } from '@proxytable/shared';
+import type { Color, CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, openPrompts, takeAnswer, takeAnswers } from './agenda.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
@@ -71,6 +71,90 @@ function reduceBy(cost: { generic: number; rest: CostSymbol[] }, delta: CostSymb
   }
 }
 
+/** The most ways of taking a colored-only reduction off hybrid symbols that are told apart (reduceColored). */
+const MAX_REDUCED_WAYS = 16;
+
+/**
+ * Takes colored mana off the cost and nothing else (CR 118.7c): each color first from a symbol of
+ * just that color, then from a symbol the payer could pay with that color (a hybrid or Phyrexian
+ * symbol, whose half is chosen before the total cost is worked out, CR 601.2b, 601.2f). A color
+ * the cost does not have takes nothing off.
+ *
+ * Which half of a hybrid symbol is paid is the payer's choice, so which symbols a color comes off
+ * can be theirs too: {W} less on {W/U}{W/B} leaves {W/B} or {W/U}, as they like. Every outcome
+ * that takes the most off is returned, as the symbols left besides generic mana, with no outcome
+ * twice; there is always at least one. The cost itself is left as the first of them.
+ */
+function reduceColored(cost: { generic: number; rest: CostSymbol[] }, deltas: readonly CostSymbol[]): CostSymbol[][] {
+  const left: Color[] = [];
+  for (const d of deltas) {
+    if (d.kind !== 'color') continue;
+    const at = cost.rest.findIndex((s) => s.kind === 'color' && s.c === d.c);
+    if (at >= 0) cost.rest.splice(at, 1); else left.push(d.c);
+  }
+  // Each color left takes a symbol the payer could pay with it, no symbol twice. The colors are
+  // matched to the symbols in every way that takes the most off: {W}{U} less takes both of
+  // {W/U}{W/B}, in either order. (Taking fewer off is never better: a matching that can grow
+  // keeps every symbol it had, so the outcomes with the most symbols gone cover the others.)
+  const takes = (s: CostSymbol | undefined, c: Color | undefined): boolean => s !== undefined && ((s.kind === 'hybrid' && c !== undefined && s.options.includes(c)) || (s.kind === 'phyrexian' && s.c === c));
+  const rest = cost.rest;
+  // How many symbols go is worked out first and on its own, by augmenting paths: a maximum
+  // matching, whatever the search for the other outcomes below gets to see.
+  const takenBy: number[] = rest.map(() => -1);
+  const augment = (k: number, tried: Set<number>): boolean => {
+    for (let at = 0; at < rest.length; at++) {
+      if (tried.has(at) || !takes(rest[at], left[k])) continue;
+      tried.add(at);
+      const other = takenBy[at] as number;
+      if (other < 0 || augment(other, tried)) { takenBy[at] = k; return true; }
+    }
+    return false;
+  };
+  let most = 0;
+  for (let k = 0; k < left.length; k++) if (augment(k, new Set())) most += 1;
+  const sure = new Set<number>(takenBy.flatMap((k, at) => (k >= 0 ? [at] : [])));
+  // Then the outcomes that take as many off, for the payer to have the choice. The search is
+  // bounded; what it does not reach is a choice not offered, never a symbol less taken off.
+  // Colors that are the same are kept together and take symbols in their printed order, so that
+  // the same outcome is not walked once for each order of the same colors.
+  const order = [...new Set(left)];
+  left.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const found: Set<number>[] = [];
+  const seenSets = new Set<string>();
+  let budget = 4096;
+  const walk = (k: number, gone: Set<number>, last: number): void => {
+    if (budget-- <= 0 || gone.size + (left.length - k) < most) return;
+    if (k === left.length) {
+      const key = [...gone].sort((a, b) => a - b).join(',');
+      if (!seenSets.has(key)) { seenSets.add(key); found.push(new Set(gone)); }
+      return;
+    }
+    // last: the symbol the color before took, when it is this color again (rest.length: it took none).
+    const same = k > 0 && left[k] === left[k - 1];
+    for (let at = same ? last + 1 : 0; at < rest.length; at++) {
+      if (gone.has(at) || !takes(rest[at], left[k])) continue;
+      gone.add(at);
+      walk(k + 1, gone, at);
+      gone.delete(at);
+    }
+    walk(k + 1, gone, rest.length);
+  };
+  walk(0, new Set(), -1);
+  if (!seenSets.has([...sure].join(','))) found.push(sure);
+  const ways: CostSymbol[][] = [];
+  const told = new Set<string>();
+  for (const gone of found) {
+    const after = rest.filter((_s, at) => !gone.has(at));
+    const key = JSON.stringify(after);
+    if (told.has(key) || ways.length >= MAX_REDUCED_WAYS) continue;
+    told.add(key);
+    ways.push(after);
+  }
+  if (ways.length === 0) ways.push([...rest]);
+  cost.rest = clone(ways[0] as CostSymbol[]);
+  return ways;
+}
+
 /** Cost changes of static abilities on the battlefield that apply to this spell (CR 601.2f, 613.11). */
 function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChanges {
   // Conditions, amounts that count, "the first spell each turn", the spell's own and those made for a turn: playerRules.ts.
@@ -78,27 +162,40 @@ function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChan
   return spellCostChanges(state, lib, chars(state, lib, spell), obj.controller, (obj.stack?.targets ?? []).reduce((n, ts) => n + ts.length, 0));
 }
 
-/** Applies cost changes to mana symbols: increases, then reductions (CR 601.2f). */
-function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[] {
+/** Applies cost changes to mana symbols: increases, then reductions (CR 601.2f). One result for each way a colored-only reduction may come off (reduceColored). */
+function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[][] {
   const sum = split(symbols, x);
   for (const s of changes.add) {
     if (s.kind === 'generic') sum.generic += s.n; else if (s.kind === 'x') sum.generic += x; else sum.rest.push(clone(s));
   }
   for (const s of changes.reduce) reduceBy(sum, s);
-  return [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
+  return reduceColored(sum, changes.colored ?? []).map((rest) => [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...rest]);
 }
 
 /**
  * The mana a card would cost its caster with the cost changes in force, for the question whether
  * it could be paid before it is cast (casting.playableActions). d: the card as the face to cast,
  * or null when that face is not the one that is up (then nothing is changed).
+ *
+ * More than one cost comes back when a colored-only reduction may come off one hybrid symbol or
+ * another (CR 601.2b, 118.7c): the caster may pay any one of them, so the card can be paid for
+ * when any of them can (totalCost settles on one as it is cast).
  */
-export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: Derived | null, mana: CostSymbol[], less: readonly CostSymbol[] = []): CostSymbol[] {
-  if (mana.some((s) => s.kind === 'x')) return mana;
+export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: Derived | null, mana: CostSymbol[], less: readonly CostSymbol[] = []): CostSymbol[][] {
+  if (mana.some((s) => s.kind === 'x')) return [mana];
   // less: what the way it is cast takes off ("spells you cast this way cost {2} less", castWays.ts).
   const changes = d === null ? { add: [], reduce: [], notes: [] } : spellCostChanges(state, lib, d, seat, 0);
   const reduce = [...changes.reduce, ...less];
-  return changes.add.length + reduce.length === 0 ? mana : applyChanges(mana, 0, { ...changes, reduce });
+  return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 ? [mana] : applyChanges(mana, 0, { ...changes, reduce });
+}
+
+/**
+ * The costs that are not mana which the cost changes in force add for that card ("spells you cast
+ * cost an additional 3 life to cast"), for the same question. Those that depend on what the spell
+ * targets are not known before it is cast, and are left to the payment (CR 601.2f).
+ */
+export function changedParts(state: GameState, lib: CardLibrary, seat: Seat, d: Derived | null): CostPart[] {
+  return d === null ? [] : clone(spellCostChanges(state, lib, d, seat, 0).parts ?? []);
 }
 
 /** Builds a cost without absent-or-undefined fields: state must stay plain JSON. */
@@ -159,6 +256,18 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
     for (const s of changes.reduce) reduceBy(sum, s);
     // "Spells you cast this way cost {2} less to cast": said by the permission it is cast with.
     for (const s of sd.way?.less ?? []) reduceBy(sum, s);
+    // A colored-only reduction that may come off one hybrid symbol or another (CR 601.2b, 118.7c):
+    // the caster's choice. They are not asked: the first outcome they could pay for is taken, with
+    // everything else the spell costs counted (life paid for a Phyrexian symbol and life a rule
+    // adds come from the same total, CR 119.4).
+    const ways = reduceColored(sum, changes.colored ?? []);
+    if (ways.length > 1) {
+      const generic: CostSymbol[] = sum.generic > 0 ? [{ kind: 'generic', n: sum.generic }] : [];
+      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: [...generic, ...rest], parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
+      if (payable) sum.rest = clone(payable);
+    }
+    // "Spells that target ~ cost an additional 3 life to cast": a cost that is not mana (CR 118.8, 601.2f).
+    if (changes.parts && changes.parts.length > 0) base = { ...base, parts: [...base.parts, ...clone(changes.parts)] };
   }
   const mana: CostSymbol[] = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
   return costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
@@ -424,6 +533,11 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
   const extra: PlanExtra = { exclude: cost.tap && source !== null ? [source] : [], reserveLife: life };
   return planPaymentWith(state, lib, seat, cost, { x, forObj }, extra) !== null;
+}
+
+/** Whether seat could pay this cost for the spell or ability obj on the stack, with this X (casting.ts bounds X by it). */
+export function couldPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, obj: ObjId, x: number): boolean {
+  return canPayFor(state, lib, seat, cost, sourceOf(state, obj), obj, x);
 }
 
 export const canPay: CostsModule['canPay'] = (state, lib, seat, cost, source) => canPayFor(state, lib, seat, cost, source, null, null);

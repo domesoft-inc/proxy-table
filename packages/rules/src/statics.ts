@@ -16,6 +16,8 @@
 //  - Who "you" is for a static ability is its permanent's base controller, corrected for
 //    stored control effects that name the permanent (CR 613.1b).
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
+import { askedTypes, isOfSubtype } from './creatureTypes.js';
+import { worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, findDef, manaValueOf, printedValues } from './library.js';
 import { chosenOf, wordHolds } from './chosen.js';
@@ -51,8 +53,8 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   const subs = v.subtypes.map((s) => s.toLowerCase());
   if (f.types && !f.types.some((t) => v.types.includes(t))) return false;
   if (f.allTypes && !f.allTypes.every((t) => v.types.includes(t))) return false;
-  if (f.subtypes && !f.subtypes.some((s) => subs.includes(s.toLowerCase()))) return false;
-  if (f.allSubtypes && !f.allSubtypes.every((s) => subs.includes(s.toLowerCase()))) return false;
+  if (f.subtypes && !f.subtypes.some((s) => isOfSubtype(v, s, askedTypes(f)))) return false;
+  if (f.allSubtypes && !f.allSubtypes.every((s) => isOfSubtype(v, s, askedTypes(f)))) return false;
   if (f.supertypes && !f.supertypes.some((s) => v.supertypes.includes(s))) return false;
   if (f.colors && !f.colors.some((c) => v.colors.includes(c))) return false;
   if (f.colorless && v.colors.length > 0) return false;
@@ -127,7 +129,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
 }
 
 /** An "as long as" condition (CR 611.3a) from copiable values; null when it cannot be told. */
-function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat): boolean | null {
+function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, self?: Printed): boolean | null {
   /** What the source is attached to, if that is on the battlefield (CR 301.5, 303.4). */
   const attached = (): Printed | null => {
     const to = all.find((p) => p.obj.id === source)?.obj.attachedTo ?? null;
@@ -145,11 +147,11 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     }
     case 'yourTurn': return state.turn.active === you;
     case 'not': {
-      const v = conditionPrinted(state, c.cond, all, you, source, that);
+      const v = conditionPrinted(state, c.cond, all, you, source, that, self);
       return v === null ? null : !v;
     }
     case 'all': case 'any': {
-      const vs = c.conds.map((x) => conditionPrinted(state, x, all, you, source, that));
+      const vs = c.conds.map((x) => conditionPrinted(state, x, all, you, source, that, self));
       if (c.c === 'all') return vs.includes(false) ? false : vs.includes(null) ? null : true;
       return vs.includes(true) ? true : vs.includes(null) ? null : false;
     }
@@ -164,7 +166,8 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       }
       // "as long as ~ is tapped": only the source itself can be judged here.
       if (c.what.t !== 'self') return null;
-      const me = all.find((p) => p.obj.id === source);
+      // (self: a source that is not on the battlefield, so not among all, which stays what is counted.)
+      const me = all.find((p) => p.obj.id === source) ?? (self?.obj.id === source ? self : undefined);
       if (!me) return null;
       const { zone: _z, attacking, blocking, ...f } = c.filter;
       const combat = state.turn.combat;
@@ -194,7 +197,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       } else {
         seats = apnapOrder(state).filter((s) => isPlaying(state, s) && (c.who === 'aPlayer' || c.who === 'eachPlayer' || s !== you));
       }
-      const vs = seats.map((seat) => conditionPrinted(state, c.cond, all, you, source, seat));
+      const vs = seats.map((seat) => conditionPrinted(state, c.cond, all, you, source, seat, self));
       if (c.who === 'anOpponent' || c.who === 'aPlayer') return vs.includes(true) ? true : vs.includes(null) ? null : false;
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
@@ -203,6 +206,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
+    case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
     case 'designated': return c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     case 'manual': return null;
   }
@@ -242,9 +246,12 @@ function abilityEffects(
   you: Seat, everyone: () => Printed[], timestamp: number,
 ): ContinuousEffect[] {
   const out: ContinuousEffect[] = [];
-  if (a.zone !== undefined && a.zone !== 'battlefield') return out;
+  // CR 113.6: where the ability says it works. An emblem's work from the command zone as a permanent's do from the battlefield (CR 114.4).
+  if (!worksIn(a, obj.zone === 'command' && obj.kind === 'card' ? 'command' : 'battlefield')) return out;
   if (!a.mods.some((m) => !('rule' in m))) return out;
-  if (a.cond && conditionPrinted(state, a.cond, everyone(), you, obj.id) !== true) return out;
+  // CR 113.6: a card in the command zone is not among the permanents, and "as long as ~ is ..." is still said of it.
+  const away = obj.zone === 'battlefield' || !a.cond ? null : printedValues(state, lib, obj);
+  if (a.cond && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you } : undefined) !== true) return out;
   let first = LAYERS.length;
   for (const m of a.mods) if (!('rule' in m)) first = Math.min(first, LAYERS.indexOf(m.layer));
   for (let j = 0; j < a.mods.length; j++) {
@@ -337,6 +344,11 @@ function sourcesOf(state: GameState, lib: CardLibrary): ObjId[] {
     const o = state.objects[id];
     return o !== undefined && !o.status.faceDown && makesEffects(abilitiesOf(state, lib, o));
   });
+  // And the cards in the command zone with a static ability that says it works from there (CR 113.6, 903).
+  for (const id of state.zones.command) {
+    const o = state.objects[id];
+    if (o !== undefined && o.kind === 'card' && abilitiesOf(state, lib, o).some((a) => a.kind === 'static' && worksIn(a, 'command') && a.mods.some((m) => !('rule' in m)))) ids.push(id);
+  }
   SOURCES.set(state, { ts: state.nextTimestamp, seq: state.eventSeq, n, ids });
   return ids;
 }
@@ -358,7 +370,7 @@ function makesEffects(abilities: readonly AbilityIR[]): boolean {
   let known = MAKES.get(abilities);
   if (known === undefined) {
     known = abilities.some((a) => (a.kind === 'keyword' && a.kw === 'devoid')
-      || (a.kind === 'static' && (a.zone === undefined || a.zone === 'battlefield') && a.mods.some((m) => !('rule' in m))));
+      || (a.kind === 'static' && worksIn(a, 'battlefield') && a.mods.some((m) => !('rule' in m))));
     MAKES.set(abilities, known);
   }
   return known;

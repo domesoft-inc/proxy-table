@@ -9,6 +9,7 @@ import { pileOf } from '../cards.js';
 import { h } from '../dom.js';
 import { counterRow, openMenu, type MenuEntry } from '../menus.js';
 import type { Ui } from '../uiTypes.js';
+import { isCopy, ownName, shownName } from './adapter.js';
 import type { RulesController } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
 import { objName, seatName, targetName } from './words.js';
@@ -35,7 +36,8 @@ const isCreature = (o: ObjectView): boolean => o.rules?.types.includes('creature
 
 /** The P/T printed on the card, from the viewer's card database ("2/3"), or null. */
 function printedPt(rules: RulesController, obj: ObjectView): string | null {
-  const name = obj.def?.name;
+  // For a copy, the card it copies: that is the card the table shows.
+  const name = shownName(obj);
   const data = name ? rules.cardData(name) : undefined;
   if (data) return data.pt?.replace(/\s+/g, '') || null;
   // A card the database lacks (a token made from text) is drawn with the engine's base P/T.
@@ -89,6 +91,11 @@ export function rulesBadges(rules: RulesController, card: CardView, zone: Zone):
     // CR 614.12: what was chosen for it as it entered is public.
     const chose = chosenLabel(obj, (s) => seatName(names, s));
     if (chose !== null) out.push(h('span.badge.r-chosen', { title: 'Chosen as it entered the battlefield (the fix tool can change it)' }, chose));
+    // CR 707.2: the table shows the card it copies; the mark says it is a copy, and of what card.
+    if (isCopy(obj)) {
+      const own = ownName(obj, rules.view?.readings);
+      out.push(h('span.badge.r-copy', { title: own ? 'A copy of ' + r.name + ' for now. The card itself is ' + own + '.' : 'A copy of another card for now.' }, 'copy'));
+    }
     if (r.partial) out.push(h('span.badge.r-check', { title: 'Two effects may depend on each other: check this card' }, 'check'));
   }
   return out;

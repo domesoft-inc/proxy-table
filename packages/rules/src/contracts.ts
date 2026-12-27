@@ -55,7 +55,7 @@
 // 12. Cancel (CR 734.1) puts the state back to the checkpoint EXCEPT v and the event history:
 //     seqs are never reused. The undone events stay in the ring, a public 'cancelled' event
 //     follows them, and triggerCursor skips past them so nothing triggers on what was undone
-//     [casting.rollbackCast]. Clients drop what they showed for the cancelled object.
+//     [casting.endCast]. Clients drop what they showed for the cancelled object.
 // 13. A cast that turns out to be illegal while a choice is made (no legal target) is a
 //     Refusal that leaves the state as it was before the action; apply recognises it by the
 //     'cancelled' event of the object being cast.
@@ -408,6 +408,12 @@ export interface ObjectRulesView {
   abilities: { i: number; text: string; conf: Confidence; usable: boolean }[];
   /** Two effects may depend on each other (CR 613.8): "check this". */
   partial: boolean;
+  /**
+   * On the battlefield, while a copy effect gives the permanent its values (CR 707.2, 613.1a):
+   * `name` and the rest here are then the copied ones, and `ObjectView.def` still names the card or
+   * token it is by itself. As public as the permanent. Absent otherwise.
+   */
+  copy?: true;
 }
 
 export interface StackItemView {
@@ -610,7 +616,7 @@ export interface CastingModule {
    * Runs one 'cast' task, a sub-step of CR 601.2b-i (602.2b for abilities), asking prompts as
    * needed and queueing the next. totalCost uses costs.totalCost and queues a 'pay' task; finish
    * marks StackData.complete, counts a cast from the command zone (PhysicalCard.castsFromCommand),
-   * clears state.casting, emits 'cast' or 'activate' and gives the caster priority (CR 117.3c).
+   * ends the cast (casting.endCast), emits 'cast' or 'activate' and gives the caster priority (CR 117.3c).
    */
   continueCast: TaskRunner<'cast'>;
   /**
@@ -619,8 +625,8 @@ export interface CastingModule {
    */
   playLand(state: GameState, lib: CardLibrary, seat: Seat, obj: ObjId, face: 'front' | 'back'): Outcome;
   /**
-   * Cancels the cast or activation in progress (CR 734.1). engine.apply does the restoring
-   * (it swaps the draft for state.casting.checkpoint); this says whether seat may cancel now.
+   * Whether seat may cancel the cast or activation in progress (CR 734.1). casting.endCast does
+   * the restoring, and is the only way a cast in progress ends: finished, cancelled or abandoned.
    */
   canCancel(state: GameState, seat: Seat): boolean;
   /** Game-rule check of 'targets' answers (CR 601.2c, 115). */

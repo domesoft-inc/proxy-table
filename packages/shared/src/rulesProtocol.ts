@@ -100,13 +100,19 @@ export type BotLevel = 'gentle' | 'steady';
  */
 export type BotMsg =
   | { t: 'bot'; op: 'add'; level?: BotLevel }
-  /** quiet: it keeps its remarks to itself. */
-  | { t: 'bot'; op: 'set'; seat: number; level?: BotLevel; quiet?: boolean }
+  /** quiet: it keeps its remarks to itself. open: watchers may see its hand. */
+  | { t: 'bot'; op: 'set'; seat: number; level?: BotLevel; quiet?: boolean; open?: boolean }
   | { t: 'bot'; op: 'give'; seat: number; msg: Extract<RulesClientMsg, { t: 'rulesCards' }> | Extract<ClientMsg, { t: 'deck' }> }
   | { t: 'bot'; op: 'remove'; seat: number };
 
 /** A computer player as everyone in the room is told of it. */
-export interface BotInfo { seat: number; level: BotLevel; quiet: boolean }
+export interface BotInfo {
+  seat: number;
+  level: BotLevel;
+  quiet: boolean;
+  /** Watchers may see its hand. Absent from a server that cannot show it. */
+  open?: boolean;
+}
 
 /** Client to server, rules rooms only. `Action` is the engine's Action; `Overrides` its OverrideFile. */
 export type RulesClientMsg<Action = unknown, Overrides = unknown> =

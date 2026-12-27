@@ -6,10 +6,11 @@
 // section 2.6: the controller does what the text says with fixes, then answers Done.
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
 import { ascendAsResolving } from './blessing.js';
-import { abandonCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } from './casting.js';
+import { endCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } from './casting.js';
 import { fingerprint, fullyAutomatic, runEffects } from './effects.js';
 import { condition, itOf } from './triggers.js';
 import { noteResolving } from './turnFacts.js';
+import { worksIn } from './ir.js';
 import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
@@ -21,6 +22,11 @@ import * as zones from './zones.js';
 import { markKicked, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
+import { DASH_TAG, dashedEnters } from './dash.js';
+import { carryToPermanent } from './spellEffects.js';
+import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
+import { putCounters } from './replaceTasks.js';
+import { amountPlan, counterEffects } from './replace.js';
 
 export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
   // CR 608.2c-m: the instructions are carried out by effects.ts, which keeps its own place.
@@ -64,6 +70,13 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       // CR 603.4: an intervening "if" is checked again; when it is false the ability does nothing.
       if (st.ability?.kind === 'triggered' && st.ability.ifCond
         && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it: itOf(state, lib, st.bindings), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}) }) === false) return go('finish');
+      // "..., if ~ is in the command zone or on the battlefield, ..." is read as where the ability
+      // works (alsoIn, set by nothing else on a trigger), and it is an intervening "if" too: looked
+      // at again here. Its source moved is a new object (CR 400.7), so the source must still be there.
+      if (st.ability?.kind === 'triggered' && st.ability.alsoIn !== undefined) {
+        const source = st.source === null ? undefined : findObject(state, st.source);
+        if (!source || !worksIn(st.ability, source.zone)) return go('finish');
+      }
       // "if this is the second time this ability has resolved this turn": counted as it starts to resolve (turnFacts.ts).
       noteResolving(state, st);
       // CR 702.131a: a spell with ascend looks as it resolves.
@@ -73,9 +86,9 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       // without data, text the compiler understood nothing of (docs section 2.6).
       const noAbility = st.kind !== 'spell' && st.ability === null;
       if (st.kind === 'manual' || noAbility || st.confidence === 'none') return go('byHand');
-      // A partly read text whose unread parts are marked is carried out as far as it was read,
-      // each unread part asked by hand in its place. One whose doubt is not in an instruction
-      // (a condition, a cost) is shown to its controller first.
+      // The reader hands over a line with unread words as one by-hand step of confidence 'none'
+      // (the whole-line rule, docs section 3.1), so nothing of it runs here. A partial reading has
+      // every instruction read and its doubt elsewhere: it is shown to its controller first.
       if (st.confidence === 'partial' && !state.settings.trustPartial && fullyAutomatic(steps)) return go('confirm');
       return go('effects');
     }
@@ -124,11 +137,52 @@ function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject):
   return any;
 }
 
+/**
+ * What an effect gave the spell, the permanent has from now on (CR 400.7a, spellEffects.ts). Riot
+ * given to the spell was not there yet when the permanent entered and its riot was counted
+ * (keywordEnters.ts): the choice is asked once for each instance it has now (CR 702.136a-b), by
+ * raising the count still waiting to be asked, or by asking for the first time.
+ * (A quoted "As this creature enters, choose ..." given to a spell is not read, so no choice is owed here.)
+ */
+function carryWithRiot(state: GameState, lib: CardLibrary, spell: ObjId, permanent: ObjId): void {
+  const time = (): number => vanishingCounters(chars(state, lib, permanent).abilities.map((a) => a.ir));
+  const had = time();
+  carryToPermanent(state, spell, permanent);
+  // Vanishing given to the spell likewise: the permanent entered before it had it, so the time
+  // counters it enters with (CR 702.63a) are put on it now, before anything can see it without them.
+  // They are part of the one event of entering with counters (CR 614.12, 122.6a, 702.63c): an
+  // effect on how many are put applies once to the printed and the given ones together.
+  const given = time() - had;
+  const asked = state.agenda.find((t) => t.k === 'custom' && t.name === 'replCounters' && t.memo.obj === permanent && t.memo.kind === 'time');
+  if (given <= 0) { /* nothing was given */ }
+  // Two or more such effects, whose order is being asked about for the printed ones (CR 616.1): the same question settles the sum.
+  else if (asked && typeof asked.memo.n === 'number') asked.memo.n += given;
+  else if (had <= 0) putCounters(state, lib, permanent, 'time', given);
+  else {
+    // What the printed ones became as it entered is on it already: only the rest is added.
+    const entered = amountPlan(counterEffects(state, lib, chars(state, lib, permanent), 'time'), had, { picks: [], used: 0 }).n;
+    putCounters(state, lib, permanent, 'time', had + given, undefined, entered);
+  }
+  const n = chars(state, lib, permanent).abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'riot').length;
+  const waiting = state.agenda.find((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'riot' && t.stage === 0 && t.memo.obj === permanent);
+  if (waiting === undefined) riotAfterEntering(state, lib, permanent);
+  else if (typeof waiting.memo.left === 'number' && waiting.memo.left < n) waiting.memo = { ...waiting.memo, left: n };
+}
+
 /** The last part of resolving (CR 608.2n, 608.3): where the object goes. */
 function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject): void {
   const id = obj.id;
+  const there = new Set(state.zones.battlefield);
+  // CR 707.10: a copy of a spell has the choices made for it, the dash cost paid among them (copySpellOnStack keeps the way).
+  const dashedCopy = obj.kind === 'spellCopy' && obj.stack?.way?.tag === DASH_TAG;
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).
+    // CR 400.7a: what an effect gave the copy, the token it became keeps (spellEffects.ts).
+    const token = state.zones.battlefield.find((x) => !there.has(x));
+    if (token !== undefined) carryWithRiot(state, lib, id, token);
+    // CR 702.109a: the token is the permanent that spell became: haste, and it leaves at the next end step (dash.ts).
+    const made = token !== undefined && dashedCopy ? findObject(state, token) : undefined;
+    if (made) dashedEnters(state, made);
   } else if (obj.kind === 'ability') {
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).
     zones.moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'resolve'));
@@ -141,6 +195,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const kicked = wasKicked(obj);
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
+    const dashed = obj.stack?.way?.tag === DASH_TAG;
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 712.10: it enters with the face up that was up on the stack.
@@ -150,7 +205,11 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.138c: a permanent "escaped" if the spell it was had been cast for its escape cost.
     if (now && escaped && !(now.designations ?? []).includes('escaped')) now.designations = [...(now.designations ?? []), 'escaped'];
     // CR 702.62a: a creature cast by suspend's last ability has haste (suspend.ts).
+    // CR 400.7a: what an effect gave the spell, the permanent keeps (spellEffects.ts).
+    if (now) carryWithRiot(state, lib, id, now.id);
     if (now && suspended) hasteFromSuspend(state, now);
+    // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
+    if (now && dashed) dashedEnters(state, now);
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
   } else {
     // CR 608.2n: an instant or sorcery is put into its owner's graveyard; CR 702.34a: one cast
@@ -182,5 +241,5 @@ function flashedBack(state: GameState, lib: CardLibrary, obj: GameObject): boole
 
 /** Drops the work still queued for a stack object that is being taken away while it is cast. */
 function forget(state: GameState, id: ObjId): void {
-  if (state.casting?.obj === id) abandonCast(state);
+  if (state.casting?.obj === id) endCast(state, 'abandoned');
 }

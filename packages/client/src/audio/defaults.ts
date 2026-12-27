@@ -356,20 +356,13 @@ export interface Take {
   rate: number;
 }
 
-const takes = new Map<SlotId, Take>();
-
-/** The finished sound of a slot. Computed once, then kept. */
+/** The finished sound of a slot, computed anew on every call. The app has it done by store/sound/builder.ts. */
 export function renderDefault(id: SlotId): Take {
-  let made = takes.get(id);
-  if (!made) {
-    const { build, room, level } = DESIGNS[id];
-    const mix = new Mix();
-    build(mix);
-    mix.reverb(...room);
-    const [left, right] = mix.render();
-    for (const channel of [left, right]) for (let i = 0; i < channel.length; i++) channel[i]! *= level;
-    made = { left, right, rate: RATE };
-    takes.set(id, made);
-  }
-  return made;
+  const { build, room, level } = DESIGNS[id];
+  const mix = new Mix();
+  build(mix);
+  mix.reverb(...room);
+  const [left, right] = mix.render();
+  for (const channel of [left, right]) for (let i = 0; i < channel.length; i++) channel[i]! *= level;
+  return { left, right, rate: RATE };
 }

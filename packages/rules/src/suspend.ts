@@ -19,6 +19,7 @@
 // keeps the mark GAINED among its object's designations: a new object after any zone change has
 // none (CR 400.7), which is exactly how long the card has the ability.
 import { flashPermitted } from './castWays.js';
+import { endCast } from './casting.js';
 import { changeCounters } from './effects/counters.js';
 import { emit } from './events.js';
 import { keywordAbility } from './ir.js';
@@ -87,7 +88,7 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
   const card = st.source === null ? undefined : findObject(state, st.source);
   // The stand-in ceases to exist: nothing was activated, nothing resolves.
   zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
-  if (state.casting?.obj === obj.id) state.casting = null;
+  if (state.casting?.obj === obj.id) endCast(state, 'finished');
   if (card && card.zone === 'hand') {
     const exiled = exileWithTime(state, lib, card.id, n, seat);
     if (exiled) emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + ' suspends ' + (printedName(state, lib, exiled) ?? 'a card') + ' with ' + n + ' time counter' + (n === 1 ? '' : 's') + '.' });

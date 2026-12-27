@@ -8,6 +8,7 @@ import { cardInfo, pileOf } from '../cards.js';
 import { liveEffects } from '../fx/live.js';
 import { cardSize } from '../cardSize.js';
 import { h } from '../dom.js';
+import { escapeLayerOpen } from '../escape.js';
 import { buildPreview, placePreview, previewSize } from '../hoverZoom.js';
 import { isConfirmOpen } from '../confirm.js';
 import { isMenuOpen, openMenu } from '../menus.js';
@@ -248,8 +249,9 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
         done = true;
         break;
       case 'back': {
-        // One key press backs out of one thing; a pile or library window closes itself.
-        if (overlayOpen()) return;
+        // One key press backs out of one thing; a pile or library window closes itself, and so does
+        // anything else in the table's order of open things (the emote wheel), before the game's own.
+        if (overlayOpen() || escapeLayerOpen()) return;
         const draft = rules.draft;
         if (flipped) unflip();
         else if (rules.refusal) rules.dismissRefusal();

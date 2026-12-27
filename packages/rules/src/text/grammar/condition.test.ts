@@ -55,8 +55,8 @@ describe('conditions (CR 603.4, 611.3a)', () => {
     expect(parseWith(unless, 'unless it has two or more +1/+1 counters on it')).toStrictEqual({ c: 'not', cond: { c: 'compare', a: { countersOn: { t: 'self' }, kind: '+1/+1' }, cmp: '>=', b: 2 } });
   });
 
-  it('inside an effect: "that creature is ~"', () => {
-    expect(parseWith(effectCondition, 'that creature is ~')).toStrictEqual({ c: 'is', what: { t: 'it' }, filter: { nameIsSelf: true } });
+  it('inside an effect: "that creature is ~" (the noun is noted for settleThat.ts, which takes it off)', () => {
+    expect(parseWith(effectCondition, 'that creature is ~')).toStrictEqual({ c: 'is', what: { t: 'it', noun: 'creature' }, filter: { nameIsSelf: true } });
   });
 
   it('if and as long as', () => {

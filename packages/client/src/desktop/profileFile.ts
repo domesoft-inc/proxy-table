@@ -7,13 +7,15 @@ import { pathIn } from './library.js';
 export interface ProfileFile {
   read(): Promise<string | null>;
   write(text: string): Promise<void>;
+  /** Calls `fn` when another open copy of the app may have saved. */
+  watch?(fn: () => void): void;
 }
 
 export const PROFILE_NAME = 'profile.json';
-/** The copy being written; it becomes the profile by being renamed over it. */
-const NEW_NAME = `${PROFILE_NAME}.tmp`;
 /** The profile as it was before the last write, for putting back by hand. */
 const OLD_NAME = `${PROFILE_NAME}.bak`;
+/** The profile as it was before the first write since the app was started, for the same. */
+const START_NAME = `${PROFILE_NAME}.start`;
 /** A profile.json that did not parse, kept when something is written over it. */
 const BAD_NAME = `${PROFILE_NAME}.damaged`;
 
@@ -40,14 +42,22 @@ export function profileFileIn(fs: ProfileFs, root: string): ProfileFile {
     }
   };
   const has = async (name: string): Promise<boolean> => (await fs.list(root)).includes(name);
+  /** The copy being written; it becomes the profile by being renamed over it. Each open copy of the app has its own. */
+  const NEW_NAME = `${PROFILE_NAME}.${Math.random().toString(36).slice(2, 10)}.tmp`;
+  let started = false;
   /** Writes go one at a time: two at once would share the temporary file. */
   let last: Promise<void> = Promise.resolve();
   const replace = async (text: string): Promise<void> => {
     await fs.writeTextFile(at(NEW_NAME), text);
     // Copied, not moved: there is no moment without a profile.json for a crash to leave behind.
     // A damaged file is set aside under its own name, so that it never replaces the good copy.
-    if (await has(PROFILE_NAME)) await fs.copyFile(at(PROFILE_NAME), at((await readable()) ? OLD_NAME : BAD_NAME));
+    if (await has(PROFILE_NAME)) {
+      const good = await readable();
+      await fs.copyFile(at(PROFILE_NAME), at(good ? OLD_NAME : BAD_NAME));
+      if (good && !started) await fs.copyFile(at(PROFILE_NAME), at(START_NAME));
+    }
     await fs.rename(at(NEW_NAME), at(PROFILE_NAME));
+    started = true;
   };
   return {
     async read() {
@@ -84,7 +94,7 @@ async function open(): Promise<ProfileFile> {
   const { appLocalDataDir } = await import('@tauri-apps/api/path');
   const root = await appLocalDataDir();
   await fs.mkdir(root, { recursive: true });
-  return profileFileIn(
+  const kept = profileFileIn(
     {
       list: async (dir) => (await fs.readDir(dir)).map((entry) => entry.name),
       readTextFile: (path) => fs.readTextFile(path),
@@ -94,6 +104,8 @@ async function open(): Promise<ProfileFile> {
     },
     root,
   );
+  // The file itself is not watched: whoever comes back to this window sees the newest profile.
+  return { ...kept, watch: (fn) => globalThis.addEventListener?.('focus', fn) };
 }
 
 /** Asks where to save a copy; false when the player cancelled. */

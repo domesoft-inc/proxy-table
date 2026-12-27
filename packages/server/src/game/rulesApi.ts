@@ -25,6 +25,10 @@ export type ResultPlayer = Extract<AnyServerMsg, { t: 'gameResult' }>['table'][n
 export interface GameResult {
   /** Made up for this game, so that a player's app never counts it twice. */
   gameId: string;
+  /** The gameId of the result this one replaces: the players took that ending back, and the game has ended again. */
+  supersedes?: string;
+  /** Every result this one replaces, oldest first (the last is `supersedes`), when the ending was taken back more than once. */
+  replaces?: string[];
   /** Everyone at the table in seat order, public things only; the room marks each reader's own row. */
   table: Omit<ResultPlayer, 'you'>[];
   seats: { seat: number; stats: MatchStats; mvp: Mvp | null; won: boolean; draw: boolean; players: number; place: number; deck: DeckProfile | null }[];
@@ -76,7 +80,7 @@ export interface RulesHost {
   shownIds(): Set<string>;
   /** The game has a result now. A correction by the players can take it away again. */
   over(): boolean;
-  /** The finished game, once; null otherwise. */
+  /** The finished game, once for each ending it comes to; null otherwise. */
   takeResult(): GameResult | null;
   /** The room is closing: drop the cards, the library and the game. */
   close(): void;

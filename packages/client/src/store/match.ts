@@ -3,6 +3,8 @@
 import './content/emotes.css';
 import './match.css';
 import { h } from '../ui/dom.js';
+import { coverOpen, escapeLayer } from '../ui/escape.js';
+import { isShortcutSheetOpen } from '../ui/rules/keys.js';
 import { getPref, setPref } from '../prefs.js';
 import { playSound } from './audio.js';
 import { SLOTS, type WheelKind } from '@proxytable/shared';
@@ -96,15 +98,21 @@ export function emotePicker(send: (text: string) => void, now: () => number = Da
     overlay = null;
     hovered = null;
     held = null;
+    layer.set(false);
   };
+  // Escape closes the wheel through the table's one order of open things (ui/escape.ts), so a press
+  // that closes the wheel leaves a panel under it open.
+  const layer = escapeLayer(close);
   const choose = (id: string): void => {
     close();
     if (now() - last < COOLDOWN_MS) return;
     last = now();
     send(`:${id}:`);
   };
-  const open = (kind: WheelKind): void => {
+  /** False when it did not open: a menu, Settings, a question or the list of keys is open, and Escape is theirs. */
+  const open = (kind: WheelKind): boolean => {
     close();
+    if (coverOpen() || isShortcutSheetOpen()) return false;
     const slots = profile().equipped[kind] ?? [];
     const keys = profile().keys[kind].slots;
     const wheel = ring(SLOTS[kind], (at) => {
@@ -126,20 +134,20 @@ export function emotePicker(send: (text: string) => void, now: () => number = Da
       if (e.target === overlay) close();
     });
     document.body.append(overlay);
+    layer.set(true);
+    return true;
   };
   const button = (kind: WheelKind, icon: string): HTMLElement =>
-    h('button.btn.small.emote-toggle', { type: 'button', title: `${WHEEL_LABEL[kind]} wheel (hold ${profile().keys[kind].open.toUpperCase()})`, onclick: () => (overlay ? close() : open(kind)) }, icon);
+    h('button.btn.small.emote-toggle', { type: 'button', title: `${WHEEL_LABEL[kind]} wheel (hold ${profile().keys[kind].open.toUpperCase()})`, onclick: () => void (overlay ? close() : open(kind)) }, icon);
   const root = h('span.emote-picker', null, button('emote', '😀'), button('sound', '🔊'));
 
   const down = (e: KeyboardEvent): void => {
     if (!root.isConnected) return;
-    if (e.key === 'Escape') return close();
     const press = wheelAction(profile(), e);
     if (!press) return;
     e.preventDefault();
     if ('use' in press) return choose(press.use);
-    open(press.open);
-    held = e.key.toLowerCase();
+    if (open(press.open)) held = e.key.toLowerCase();
   };
   const up = (e: KeyboardEvent): void => {
     if (held !== e.key.toLowerCase()) return;

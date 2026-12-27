@@ -1,0 +1,57 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeWorkers } from '../../audio/fakeAudio.js';
+import { createBuilder, type BuildReply } from './builder.js';
+import { render, type SoundRequest } from './render.js';
+
+const DRAW: SoundRequest = { kind: 'slot', slot: 'draw' };
+const SMUG: SoundRequest = { kind: 'recipe', key: 'voice-smug' };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('the sound worker', () => {
+  it('answers with the very same samples, and hands them over', async () => {
+    const sent: [BuildReply, unknown[]][] = [];
+    const scope = { onmessage: null as ((event: { data: unknown }) => void) | null, postMessage: (m: BuildReply, transfer: unknown[]) => void sent.push([m, transfer]) };
+    vi.stubGlobal('self', scope);
+    await import('./soundWorker.js');
+    [DRAW, SMUG, { kind: 'recipe', key: 'no such sound' }].forEach((request, id) => scope.onmessage!({ data: { id, request } }));
+
+    expect(sent.map(([m]) => m.id)).toEqual([0, 1, 2]);
+    [DRAW, SMUG].forEach((request, i) => {
+      const [{ made }, transfer] = sent[i]!;
+      const direct = render(request)!;
+      for (const side of [0, 1] as const) {
+        expect(made![side].length).toBe(direct[side].length);
+        expect(made![side].every((v, k) => v === direct[side][k])).toBe(true);
+        expect(transfer[side]).toBe(made![side].buffer);
+      }
+    });
+    expect(sent[2]).toEqual([{ id: 2, made: null }, []]);
+  });
+});
+
+describe('a worker that does not work', () => {
+  it('leaves nothing unanswered: the page makes what was asked, and what is asked later', async () => {
+    const workers = fakeWorkers();
+    const build = createBuilder();
+    const asked = [build(DRAW), build(SMUG)];
+    workers[0]!.onerror!({ message: 'could not load' });
+    const made = await Promise.all(asked);
+    expect(made.map((m) => m?.[0].length)).toEqual([DRAW, SMUG].map((r) => render(r)![0].length));
+    expect(workers[0]!.terminated).toBe(true);
+    expect(await build(DRAW)).not.toBeNull();
+    expect(workers).toHaveLength(1);
+  });
+
+  it('may refuse to start at all', async () => {
+    vi.stubGlobal('Worker', class {
+      constructor() {
+        throw new Error('blocked');
+      }
+    });
+    expect(await createBuilder()(DRAW)).not.toBeNull();
+  });
+});

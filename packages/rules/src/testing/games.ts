@@ -8,7 +8,7 @@ import type { GameEvent } from '../events.js';
 import { describe as logLine } from '../log.js';
 import { isAnswerShape } from '../prompts.js';
 import type { GameObject, GameState, Seat } from '../state.js';
-import { invariants } from '../state.js';
+import { halfCast, invariants } from '../state.js';
 import { eventsFor, viewFor } from '../view.js';
 import type { Table } from './harness.js';
 import { Dice, randomMove } from './player.js';
@@ -130,7 +130,8 @@ export function play(o: PlayOptions): Game {
     accepted += 1;
     if (accepted % HASH_EVERY === 0) g.hashes.push(hashState(state));
 
-    const bad = invariants(state, lib);
+    // And nothing on the stack is half cast, besides what is being cast (state.halfCast).
+    const bad = [...invariants(state, lib), ...halfCast(state).map((id) => 'stack object ' + id + ' is half cast, but it is not being cast')];
     if (bad.length > 0) fail('invariants', bad.slice(0, 3).join('; '));
 
     for (const [k, p] of (state.pending?.prompts ?? []).entries()) {

@@ -3,10 +3,8 @@
 // They float without a backdrop so cards can still be dragged from them onto the table.
 import { LIMITS, type CardView, type ClientMsg, type PublicZone, type Zone } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../data/cardIndex.js';
-import { isConfirmOpen } from './confirm.js';
 import { h, setChildren, setText } from './dom.js';
-import { isMenuOpen } from './menus.js';
-import { isSettingsOpen } from './settingsDialog.js';
+import { escapeLayer } from './escape.js';
 import type { Ui } from './uiTypes.js';
 import { filterCards, isNewLook, lookQuery, lookup, relatedTokenNames, tokenRefFor, viewerOf } from './viewModel.js';
 
@@ -88,6 +86,12 @@ export class Overlays {
   private readonly tokenResults = h('div.token-results');
   /** What the token list shows, so an unrelated state update leaves its buttons alone. */
   private tokensDrawn = '';
+  /** What Escape closes, the panel opened last first. Ending a look may take the server's answer. */
+  private readonly layers = {
+    look: escapeLayer(() => this.closeLook()),
+    pile: escapeLayer(() => this.closePile()),
+    tokens: escapeLayer(() => this.closeTokens()),
+  };
 
   constructor(private readonly ui: () => Ui) {
     const send = (msg: ClientMsg): void => this.ui().send(msg);
@@ -113,34 +117,27 @@ export class Overlays {
     this.element.append(this.revealEl, this.lookEl, this.pileEl, this.tokenEl);
     // Built once: state updates change the contents, never the filter input, so typing is not interrupted.
     this.lookEl.append(panel(this.lookTitle, null, this.lookFilter, this.lookGrid, this.lookActions));
-    const closePile = (): void => {
-      this.pile = null;
-      this.render();
-    };
-    this.pileEl.append(panel(h('span.viewer-title', null, this.pileTitle, this.pileCount), closePile, this.pileFilter, this.pileEmpty, this.pileGrid, this.pileHint));
+    this.pileEl.append(panel(h('span.viewer-title', null, this.pileTitle, this.pileCount), () => this.closePile(), this.pileFilter, this.pileEmpty, this.pileGrid, this.pileHint));
     this.pileFilter.addEventListener('input', () => this.renderPile());
     this.revealEl.hidden = this.lookEl.hidden = this.pileEl.hidden = this.tokenEl.hidden = true;
     this.lookFilter.addEventListener('input', () => this.renderLook());
     this.tokenSearch.addEventListener('input', () => this.renderTokenResults());
-    document.addEventListener('keydown', this.onKey);
   }
 
   /** The table is going away. */
   destroy(): void {
-    document.removeEventListener('keydown', this.onKey);
+    for (const layer of Object.values(this.layers)) layer.set(false);
   }
 
-  /** Escape closes the top-most panel: the token picker, then a pile viewer, then the look panel. */
-  private readonly onKey = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape' || e.defaultPrevented) return;
-    // A menu, the Settings window or a question closes itself on Escape; one key press closes one thing.
-    if (isMenuOpen() || isSettingsOpen() || isConfirmOpen()) return;
-    if (this.tokensOpen) this.tokensOpen = false;
-    else if (this.pile) this.pile = null;
-    else if (!this.lookEl.hidden) return this.closeLook();
-    else return;
+  private closePile(): void {
+    this.pile = null;
     this.render();
-  };
+  }
+
+  private closeTokens(): void {
+    this.tokensOpen = false;
+    this.render();
+  }
 
   /**
    * Ends a look. At a manual table the server ends it; in a rules game the look lasts as long as
@@ -149,7 +146,7 @@ export class Overlays {
   private closeLook(): void {
     if (!this.ui().rules) return this.ui().send({ t: 'closeLook' });
     this.lookDismissed = this.lookIds.join(',');
-    this.renderLook();
+    this.render();
   }
 
   /** Told what the viewer sends, so a search stays a search after a card is put back into the library. */
@@ -166,11 +163,13 @@ export class Overlays {
 
   openPile(seat: number, zone: PublicZone): void {
     this.pile = { seat, zone };
+    this.layers.pile.set(false); // looking at another pile makes it the latest again
     this.render();
   }
 
   openTokens(): void {
     this.tokensOpen = true;
+    this.layers.tokens.set(false); // choosing Token… again makes it the latest again
     this.tokenSearch.value = '';
     this.render();
     this.tokenSearch.focus();
@@ -181,6 +180,9 @@ export class Overlays {
     this.renderLook();
     this.renderReveal();
     this.renderTokens();
+    this.layers.look.set(!this.lookEl.hidden);
+    this.layers.pile.set(!this.pileEl.hidden);
+    this.layers.tokens.set(!this.tokenEl.hidden);
   }
 
   private renderPile(): void {
@@ -319,10 +321,7 @@ export class Overlays {
       this.tokenEl.append(
         panel(
           'Create a token',
-          () => {
-            this.tokensOpen = false;
-            this.render();
-          },
+          () => this.closeTokens(),
           this.tokenSearch,
           this.tokenResults,
         ),

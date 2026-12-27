@@ -37,6 +37,23 @@ describe('the profile file', () => {
     expect(Object.fromEntries(files)).toEqual({ [at('profile.json')]: '2', [at('profile.json.bak')]: '1' });
   });
 
+  it('keeps the profile as it was when the app started, however often it is saved', async () => {
+    const { fs, files } = fakeFs();
+    files.set(at('profile.json'), '1');
+    const profile = profileFileIn(fs, ROOT);
+    for (const text of ['2', '3', '4']) await profile.write(text);
+    expect(files.get(at('profile.json.start'))).toBe('1');
+    expect(files.get(at('profile.json.bak'))).toBe('3');
+  });
+
+  it('does not mix up the writes of two open copies of the app', async () => {
+    const { fs, files } = fakeFs();
+    const [a, b] = [profileFileIn(fs, ROOT), profileFileIn(fs, ROOT)];
+    await Promise.all([a.write('"a"'), b.write('"b"')]);
+    expect(['"a"', '"b"']).toContain(files.get(at('profile.json')));
+    expect([...files.keys()].filter((path) => path.endsWith('.tmp'))).toEqual([]);
+  });
+
   it('sets a damaged file aside and keeps the good copy', async () => {
     const { fs, files } = fakeFs();
     const profile = profileFileIn(fs, ROOT);

@@ -6,7 +6,7 @@ import { previewCard } from './card.js';
 import { BACKS } from './content/backs.js';
 import { EMOTES } from './content/emotes.js';
 import { SOUNDS } from './content/sounds.js';
-import { THEMES } from './content/themes.js';
+import { THEMES, themeFailed } from './content/themes.js';
 import { mountScene } from './themeStage.js';
 import type { StoreItem } from './types.js';
 
@@ -175,7 +175,8 @@ export function preview(item: StoreItem, width = 190, height = 210): Preview {
     const theme = THEMES.find((t) => t.id === item.id)!;
     const mock = node('st-mock');
     for (const [key, value] of Object.entries(theme.tokens)) mock.style.setProperty(key, value);
-    mountScene(mock, theme);
+    // A theme that failed while the themes were loading has no scene to draw: the ordinary look.
+    if (!themeFailed(theme.id)) mountScene(mock, theme);
     const bar = node('st-mock-bar', theme.name);
     bar.style.backgroundImage = 'var(--pt-texture)';
     bar.style.borderTop = '3px solid var(--pt-accent)';

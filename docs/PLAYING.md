@@ -273,10 +273,14 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
    **In progress**. You can start alone to try things out.
 
 **What watchers see of your hand.** Watchers see your hand, your side panel (log, card, keywords and
-chat box) and the windows you open, with your mouse over them, the cards you drag and the cards you enlarge, including a
-search of your library. To stop that, untick **Let watchers see my hand, side panel and open windows** under
-**Settings**, **Board**, **Watchers**; it takes effect at once. Anyone can watch a room without a
-name, so an opponent who opens a second window could read your hand while it is ticked. Watchers can always see where your mouse is on the table and which table card it
+chat box) and the windows you open, with your mouse over them, the cards you drag and the cards you
+enlarge, including a search of your library. It is on from the start. To stop it, untick **Let
+watchers see my hand, side panel and open windows** under **Settings**, **Board**, **Watchers**; it
+takes effect at once and stays off until you tick it again. The log tells the table when a hand is
+shown or hidden, and your hand says **Watchers can see your hand** while somebody is watching. Anyone
+can watch a room without a name, so an opponent who opens a second window could read your hand while
+it is ticked. Watchers can always see where your mouse is on the table and which table card it
+is on, but not which card in your hand unless the box is ticked.
 is on, but not which card in your hand unless the box is ticked.
 
 **When a player is out** (no life, 10 poison, or 21 damage from one commander; in a rules game, when
@@ -312,25 +316,44 @@ If something goes wrong:
 - If the player whose turn it is has disconnected, anyone can press **Pass turn** for them. The log says it
   was done for a disconnected player.
 - A room with no player connected disappears from the list at once. If everyone pressed **Leave**, it is
-  closed there and then. If the connections just dropped, it waits 30 seconds so that reloading the page
-  still gets you back.
-- A rules game that has been decided leaves the list at once. A bar at the top (**Back to the main
-  menu**) takes everyone home: at a press, when you close your rewards, or by itself after a minute.
+  closed there and then. If the connections just dropped, a game that has started waits five minutes so
+  that reloading the page, or a computer that went to sleep for a moment, still gets you back. A room
+  that has not started yet waits only two minutes, and each seat in it is freed after 60 seconds as above.
+- A rules game that has been decided leaves the list at once. Closing your rewards (**Continue**) shows
+  the table again, with a bar at the top that takes you home: press **Back to the main menu**, or it
+  goes by itself after a minute. If the result is wrong, press **Stay at the table** and put it right
+  with a fix.
 - To play another game, everyone leaves and someone creates a new room.
 
 ## Playing against the computer (J.A.R.V.I.S.)
 
 Nobody online, and a deck to try? Press **Play against J.A.R.V.I.S.** on the first screen. That opens
-a **Rules table** with him in the second seat. Pick your deck and press **Start game**: he plays a
-copy of it, unless you choose another for him. He lays out one of the built-in playmats, and anyone
-watching can see his hand.
+a **Rules table** with him in the second seat. He brings his own deck. Pick yours and press **Start
+game**.
+
+**Only two or three of you tonight?** Open a **Rules table** as usual, let your friends join, and press
+**Play against J.A.R.V.I.S.** in the waiting room before the start. He takes the empty seat. He lays out one of the built-in playmats, and anyone watching can see his
+hand unless the host closes it.
 
 In the waiting room the host has a **Computer player** box:
 
-- **Choose another deck** gives him any deck in your list. **Copy my deck** goes back to yours.
+- **His deck.** Most often he builds a new one from your card library, and now and then he plays a
+  preconstructed deck. The box says which, and who leads it. **Another of his own** makes him pick
+  again. **Copy my deck** gives him yours, and **Choose another deck** any deck in your list.
+  If your deck folder has files whose names start with `J.A.R.V.I.S. plays ` (for example
+  `J.A.R.V.I.S. plays Goblins.cod`), he often picks one of those.
+- **His playmat** is one of the built-in ones, picked at random. To give him others, make a folder called `playmats` beside `decks`
+  in your card folder and put pictures there whose names start with `J.A.R.V.I.S. ` (for example
+  `J.A.R.V.I.S. city.png`). He takes one of them each time he sits down. Everyone at the table sees it.
 - **Plays:** **Gentle** misses things and takes his time; **Steady** plays as well as he can.
 - **Makes remarks:** untick it if you would rather he kept quiet.
-- **Add another** seats one more, to test a deck in a pod. **Remove** frees the seat.
+- **Watchers see his hand:** on unless the host unticks it. Anyone who presses **Watch** on the room
+  sits behind him: they see the table from his side, with the cards in his hand. It never shows them
+  anyone else's hand. His plate says **Open hand**, so the whole table knows. Untick it when it
+  matters: a player could watch in a second window.
+- **Add another computer player** seats one of his colleagues as well (Veronica,
+  E.D.I.T.H. or F.R.I.D.A.Y.), to test a deck in a pod. They play as he does, and each can have her own
+  decks and mats: `Veronica plays Faeries.cod`, `Veronica roses.png`. **Remove** frees the seat.
 
 Friends can still join a free seat before the start, or watch.
 
@@ -338,8 +361,11 @@ Good to know:
 
 - He cannot see your hand or your library. He sees what a person in his seat would.
 - It is practice: no XP, no Pizza Rolls, and nothing in your match history.
-- If one of **his** cards needs something done by hand, he goes without it and says so. Your own cards
-  that need a hand work as they always do.
+- He never does anything by hand. When one of **his** cards has a part the game cannot do itself, that
+  part is not done, and he says so in the log each time: which card, and the words that were left
+  out. If you care, do it for him with a fix. When the game is unsure how to read one of his cards,
+  he does not use that reading: the card then counts as one to do by hand. Your own cards that need
+  a hand work as they always do.
 - He needs a Rules table. If the first screen has the button but the room says the server is older,
   whoever hosts needs to update.
 
@@ -404,7 +430,9 @@ nobody hosting.
   card back is seen by everyone at the table: on your library, your hand and your face-down cards, and
   it takes the stage whenever you shuffle.
 - **Everyone starts with nothing.** Buy things with Pizza Rolls or win them from chests.
-- To turn effects off: **Settings** > **Card effects**.
+- To turn effects off: **Settings** > **Card effects**. This also takes away the moving pictures on
+  cards with keywords such as flying or haste (wings, flames and the like); the small keyword icons
+  in the card's corner stay.
 - A change to a card's cosmetics during a game shows from your next game.
 
 ## Playing
@@ -822,7 +850,7 @@ whole number, except `HOST`; a wrong number stops the program with a message.
 | `PORT` | Port to listen on | 8787 |
 | `HOST` | The one network address to listen on; `127.0.0.1` means this computer only | every address |
 | `MAX_ROOMS` | Rooms open at once. When full, a room nobody is connected to is removed to make space | 500 |
-| `ROOM_TTL_MS` | How long a started game whose connections all dropped waits for someone to come back, in milliseconds. It is not listed meanwhile | 30000 (30 seconds) |
+| `ROOM_TTL_MS` | How long a started game whose connections all dropped waits for someone to come back, in milliseconds. It is not listed meanwhile | 300000 (5 minutes) |
 | `MAX_SOCKETS_PER_ADDRESS` | Connections at once from one address | 20 |
 | `MAX_ROOM_CREATES_PER_MINUTE` | New rooms one address may make per minute | 10 |
 

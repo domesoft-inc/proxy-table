@@ -1,0 +1,38 @@
+# Asks CodeRabbit, once an hour, to review the oldest open pull request it has not reviewed yet.
+#
+# The free plan for public repositories reviews about one pull request an hour; the rest get
+# "Review limit reached" and are never looked at again unless someone comments "@coderabbitai
+# review". This does that, one pull request an hour, oldest first (.github/scripts/review-nudge.sh).
+#
+# It comments as github-actions. If CodeRabbit turns out not to answer that account, add a
+# repository secret REVIEW_NUDGE_TOKEN holding a personal access token that may comment on pull
+# requests: the comments are then made as that person.
+#
+# GitHub switches a scheduled workflow off after 60 days without a commit to the repository; turn it
+# back on under Actions. "Run workflow" on that page runs it at once.
+name: review nudge
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+
+concurrency:
+  group: review-nudge
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  nudge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - env:
+          GH_TOKEN: ${{ secrets.REVIEW_NUDGE_TOKEN || github.token }}
+        run: bash .github/scripts/review-nudge.sh

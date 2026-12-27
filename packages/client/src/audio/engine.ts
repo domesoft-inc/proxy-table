@@ -1,9 +1,11 @@
 // Plays sound slots: the player's files when there are any, the built-in cue otherwise. Without
 // Web Audio (tests, old browsers) every call does nothing.
-import { renderDefault } from './defaults.js';
+import { buildSound } from '../store/sound/builder.js';
+import { RATE } from '../store/sound/dsp.js';
+import { audioContext } from './context.js';
 import { SoundLibrary } from './library.js';
 import { pickIndex, Throttle } from './policy.js';
-import { slotInfo, SLOTS, type SlotId } from './slots.js';
+import { slotInfo, type SlotId } from './slots.js';
 import { gainFor } from './volumes.js';
 
 /** Sounds of one change start this far apart, so each can be heard. */
@@ -18,14 +20,13 @@ export class AudioManager {
   private readonly throttle = new Throttle();
   private readonly lastPick = new Map<SlotId, number>();
   private readonly decoded = new Map<SlotId, Promise<AudioBuffer[]>>();
-  private readonly builtIn = new Map<SlotId, AudioBuffer>();
+  private readonly builtIn = new Map<SlotId, Promise<AudioBuffer | null>>();
   /** Everything goes through one limiter, so that big sounds landing together do not clip. */
   private bus: AudioNode | null = null;
-  private warmed = false;
 
   constructor(
     readonly library: SoundLibrary = new SoundLibrary(),
-    private readonly create: () => AudioContext | null = () => (typeof AudioContext === 'undefined' ? null : new AudioContext()),
+    private readonly create: () => AudioContext | null = audioContext,
   ) {
     library.onChange((slot) => {
       this.decoded.delete(slot);
@@ -37,38 +38,23 @@ export class AudioManager {
   unlock(): boolean {
     const ctx = this.ensure();
     if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => {});
-    if (ctx?.state === 'running') this.warm(ctx);
     return ctx?.state === 'running';
   }
 
-  /** Computes the built-in sounds ahead of time, one in each quiet moment. */
-  private warm(ctx: AudioContext): void {
-    if (this.warmed) return;
-    this.warmed = true;
-    const left = SLOTS.map((s) => s.id);
-    const next = (): void => {
-      const slot = left.shift();
-      if (!slot) return;
-      try {
-        this.own(ctx, slot);
-      } catch {
-        return;
-      }
-      setTimeout(next, 30);
-    };
-    setTimeout(next, 200);
-  }
-
-  private own(ctx: AudioContext, slot: SlotId): AudioBuffer {
-    let buffer = this.builtIn.get(slot);
-    if (!buffer) {
-      const take = renderDefault(slot);
-      buffer = ctx.createBuffer(2, take.left.length, take.rate);
-      buffer.getChannelData(0).set(take.left);
-      buffer.getChannelData(1).set(take.right);
-      this.builtIn.set(slot, buffer);
+  /** The built-in sound of a slot, made (off the page) the first time it is needed, then kept. */
+  private own(ctx: AudioContext, slot: SlotId): Promise<AudioBuffer | null> {
+    let found = this.builtIn.get(slot);
+    if (!found) {
+      found = buildSound({ kind: 'slot', slot }).then((made) => {
+        if (!made) return null;
+        const buffer = ctx.createBuffer(2, made[0].length, RATE);
+        buffer.getChannelData(0).set(made[0]);
+        buffer.getChannelData(1).set(made[1]);
+        return buffer;
+      });
+      this.builtIn.set(slot, found);
     }
-    return buffer;
+    return found;
   }
 
   private output(ctx: AudioContext): AudioNode {
@@ -104,15 +90,18 @@ export class AudioManager {
 
   private async start(slot: SlotId, delay: number, forced: boolean): Promise<void> {
     try {
-      const gain = gainFor(slotInfo(slot).group);
+      const { group } = slotInfo(slot);
       const ctx = this.ensure();
-      if (!ctx || gain <= 0) return;
+      if (!ctx || gainFor(group) <= 0) return;
       // Nothing is queued while audio is locked: it would all sound at once on the first click.
       if (!forced && ctx.state !== 'running') return;
       const buffers = await this.buffers(ctx, slot);
       const index = pickIndex(buffers.length, this.lastPick.get(slot));
       const file = buffers[index];
-      const buffer = file ?? this.own(ctx, slot);
+      const buffer = file ?? (await this.own(ctx, slot));
+      // Read again: it may have been muted while the sound was being made.
+      const gain = gainFor(group);
+      if (!buffer || gain <= 0) return;
       const seconds = Math.min(MAX_PLAY_S, buffer.duration);
       if (!forced && !this.throttle.take(slot, Date.now() + delay * 1000, Math.min(VOICE_S, seconds) * 1000)) return;
 

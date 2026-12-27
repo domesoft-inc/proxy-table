@@ -6,7 +6,7 @@ import type { CardIndex } from '../data/cardIndex.js';
 import { imageUrl } from '../data/imageResolver.js';
 import { ImageCache, type ImageProvider } from './cardFace.js';
 import { watchCardSize } from './cardSize.js';
-import { CardElements } from './cards.js';
+import { cancelAttach, CardElements } from './cards.js';
 import { analyzeCasts, type CastInfo } from './castable.js';
 import { ChatPanel } from './chat.js';
 import { h, setChildren } from './dom.js';
@@ -292,6 +292,7 @@ class Table {
     this.overlays.destroy();
     this.sources.destroy();
     for (const feature of this.features) feature.destroy?.();
+    cancelAttach();
     closeMenu();
     closeConfirm();
     this.root.replaceChildren();

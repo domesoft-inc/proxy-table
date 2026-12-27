@@ -265,3 +265,24 @@ describe("a player's designations and emblems on the seat plate", () => {
     expect(t.root.elements().filter((el) => el.dataset.iid === 'e1').length).toBe(0);
   });
 });
+
+describe('a permanent that became a copy, on the table', () => {
+  it('is drawn as the card it copies, with a mark that says what it really is; an opponent\'s too, and a card the viewer has no picture or entry for by its name', () => {
+    const mine = obj('c1', 'Dawn Recruit', { rules: objRules('Copper Warden', { copy: true }) });
+    const theirs = obj('c2', 'Grave Whisperer', { owner: 1, rules: objRules('Card Nobody Here Has', { copy: true }) });
+    const plain = obj('c3', 'Amber Idol', { rules: objRules('Amber Idol', { types: ['artifact'], pt: null, basePt: null }) });
+    const t = open(seatView({ battlefield: [mine, theirs, plain], players: [rulesPlayer(0, { stops: STOPS }), rulesPlayer(1)] }));
+    const marks = (id: string) => t.card(id).elements().filter((el) => el.classList.contains('r-copy')).map((el) => [el.textContent, el.title]);
+    expect(t.card('c1').textContent).toContain('Copper Warden');
+    expect(t.card('c1').textContent).not.toContain('Dawn Recruit');
+    expect(marks('c1')).toEqual([['copy', 'A copy of Copper Warden for now. The card itself is Dawn Recruit.']]);
+    expect(t.card('c2').textContent).toContain('Card Nobody Here Has');
+    expect(t.card('c2').textContent).not.toContain('Grave Whisperer');
+    expect(marks('c2')).toEqual([['copy', 'A copy of Card Nobody Here Has for now. The card itself is Grave Whisperer.']]);
+    expect(marks('c3')).toEqual([]);
+    // The copy ends: the card is itself again, with no mark.
+    t.arrive({ t: 'rulesView', v: 6, view: seatView({ v: 6, battlefield: [obj('c1', 'Dawn Recruit', { rules: objRules('Dawn Recruit') })], players: [rulesPlayer(0, { stops: STOPS }), rulesPlayer(1)] }) } as never);
+    expect(t.card('c1').textContent).toContain('Dawn Recruit');
+    expect(marks('c1')).toEqual([]);
+  });
+});

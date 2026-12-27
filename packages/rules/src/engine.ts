@@ -186,7 +186,7 @@ function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action
     case 'cancel':
       // CR 734.1: back to before the spell or ability was begun.
       if (!casting.canCancel(draft, seat)) return no('You are not casting or activating anything.');
-      casting.rollbackCast(draft);
+      casting.endCast(draft, 'cancelled');
       return { ok: true };
     case 'answer': {
       const prompt = openPrompts(draft).find((p) => p.id === action.prompt);
@@ -205,11 +205,9 @@ function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action
       const out = multiplayer.concede(draft, lib, seat);
       if (!out.ok) return out;
       const cast = draft.casting;
-      if (cast !== null) {
-        if (cast.seat === seat || findObject(draft, cast.obj) === undefined) casting.abandonCast(draft);
-        // Somebody else's cast goes on; cancelling it must not bring the player back.
-        else if (isPlaying(cast.checkpoint, seat)) multiplayer.concede(cast.checkpoint, lib, seat);
-      }
+      // Their own cast ended as they left (multiplayer.ts). Somebody else's goes on; cancelling
+      // it must not bring the player back.
+      if (cast !== null && isPlaying(cast.checkpoint, seat)) multiplayer.concede(cast.checkpoint, lib, seat);
       return { ok: true };
     }
     case 'setStops': {

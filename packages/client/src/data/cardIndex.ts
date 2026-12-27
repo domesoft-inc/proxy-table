@@ -93,11 +93,15 @@ export interface CardIndex {
   listDecks(): Promise<DeckFileInfo[]>;
   /** Reads and parses a deck. Rejects with `DeckLoadError` for a missing file or a deck with no cards. */
   loadDeck(file: string): Promise<DeckList>;
+  /** The pictures in the folder's `playmats` folder, by file name without its ending. */
+  listPlaymats?(): Promise<{ name: string; read(): Promise<Blob> }[]>;
   /** Card art; see `imageUrl`. */
   images: ImageStore;
   /** Frees object URLs and cached lookups. Call before dropping the index (for example before reloading). */
   dispose(): void;
 }
+
+const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
 
 export interface LoadIndexDeps {
   /** Where parsed files are saved. Default: IndexedDB. */
@@ -307,6 +311,15 @@ export async function loadIndex(
         .filter((entry) => entry.kind === 'file' && /\.cod$/i.test(entry.name))
         .map((entry) => ({ file: entry.name, name: stem(entry.name) }))
         .sort((a, b) => compareNames(a.name, b.name));
+    },
+
+    async listPlaymats() {
+      const folder = await findDirectory(dataRoot, 'playmats');
+      if (!folder) return [];
+      return [...(await listDirectory(folder)).values()].flatMap((entry) => {
+        const type = PICTURES[/\.(\w+)$/.exec(entry.name)?.[1]?.toLowerCase() ?? ''];
+        return entry.kind !== 'file' || !type ? [] : [{ name: entry.name.replace(/\.\w+$/, ''), read: async () => new Blob([await (await entry.getFile()).arrayBuffer()], { type }) }];
+      });
     },
 
     async loadDeck(file) {

@@ -2,6 +2,7 @@
 // wrong, or cannot do yet, is put right here; each fix is logged for everyone and can be undone.
 import type { FixKind, Target } from '@proxytable/rules';
 import { h, setChildren } from '../dom.js';
+import { escapeLayer } from '../escape.js';
 import type { RulesController } from './controller.js';
 import { buildFixOp, FIX_FORMS, FIX_KINDS, initialValue, KEYWORDS, STEP_LIST, ZONES, type FieldSpec } from './fixOps.js';
 import { objName, seatName, STEP_LABEL, type Names } from './words.js';
@@ -12,6 +13,7 @@ export interface FixPreset {
 }
 
 let open: { close(): void } | null = null;
+const layer = escapeLayer(closeFixPanel);
 
 export function closeFixPanel(): void {
   open?.close();
@@ -190,15 +192,12 @@ export function openFixPanel(rules: RulesController, preset?: FixPreset): HTMLEl
     h('div.float-actions', null, apply),
   );
   fill();
-  const onKey = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') closeFixPanel();
-  };
-  document.addEventListener('keydown', onKey);
   document.body.append(panel);
+  layer.set(true);
   open = {
     close: () => {
       open = null;
-      document.removeEventListener('keydown', onKey);
+      layer.set(false);
       panel.remove();
     },
   };

@@ -32,11 +32,6 @@ export function kickerTask(state: GameState, lib: CardLibrary, spell: ObjId): Ta
   return all.length > 0 && all.every(readable) ? { k: 'custom', module: 'casting', name: 'kicker', stage: 0, memo: { obj: spell } } : null;
 }
 
-/** Whether a queued task is the kicker question of this spell (casting.abandonCast drops it with the cast). */
-export function isKickerTask(t: Task | undefined, obj: ObjId): boolean {
-  return t !== undefined && t.k === 'custom' && t.module === 'casting' && t.name === 'kicker' && t.memo.obj === obj;
-}
-
 /**
  * The 'kicker' task (CR 601.2b): one yes or no for a single kicker cost, a choice among them for
  * several. The answer no is always possible, and is the default.

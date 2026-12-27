@@ -21,14 +21,14 @@ function cast(card: CardSpec, name: string, aim = true): string[] {
 
 describe('which card did what', () => {
   it('names what destroyed, exiled, returned and tapped', () => {
-    expect(cast(spell('Test Murder', 'Destroy target creature.'), 'Test Murder')).toContain("Test Murder destroys Bea's Test Bear (from the battlefield to Bea's graveyard).");
-    expect(cast(spell('Test Banish', 'Exile target creature.'), 'Test Banish')).toContain("Test Banish exiles Bea's Test Bear (from the battlefield to exile).");
-    expect(cast(spell('Test Gust', "Return target creature to its owner's hand."), 'Test Gust')).toContain("Test Gust returns Bea's Test Bear to Bea's hand from the battlefield.");
-    expect(cast(spell('Test Snare', 'Tap target creature.'), 'Test Snare')).toContain("Test Snare taps Bea's Test Bear.");
+    expect(cast(spell('Test Murder', 'Destroy target creature.'), 'Test Murder')).toContain("Test Murder destroys Test Bear (from the battlefield to Bea's graveyard).");
+    expect(cast(spell('Test Banish', 'Exile target creature.'), 'Test Banish')).toContain('Test Banish exiles Test Bear (from the battlefield to exile).');
+    expect(cast(spell('Test Gust', "Return target creature to its owner's hand."), 'Test Gust')).toContain("Test Gust returns Test Bear to Bea's hand from the battlefield.");
+    expect(cast(spell('Test Snare', 'Tap target creature.'), 'Test Snare')).toContain('Test Snare taps Test Bear.');
   });
 
   it('names where counters, life and tokens came from', () => {
-    expect(cast(spell('Test Boon', 'Put two +1/+1 counters on target creature.'), 'Test Boon')).toContain("Bea's Test Bear gets two +1/+1 counters from Test Boon (now 2).");
+    expect(cast(spell('Test Boon', 'Put two +1/+1 counters on target creature.'), 'Test Boon')).toContain('Test Bear gets two +1/+1 counters from Test Boon (now 2).');
     expect(cast(spell('Test Tonic', 'You gain 3 life.'), 'Test Tonic', false)).toContain('Ann gains 3 life from Test Tonic (now 43).');
     expect(cast(spell('Test Sprout', 'Create a 1/1 green Saproling creature token.'), 'Test Sprout', false)).toContain('Ann creates Saproling (Test Sprout).');
   });
@@ -36,7 +36,7 @@ describe('which card did what', () => {
   it('names what dealt damage that became counters', () => {
     const t = playTable({ battlefield: [[beast('Test Blight', '2/2', 'Wither')], [beast('Test Wall', '0/5')]] });
     const events = fight(t, [['Test Blight', 1]], [['Test Wall', 'Test Blight']]);
-    expect(said(t, events)).toContain("Bea's Test Wall gets two -1/-1 counters from Test Blight (now 2).");
+    expect(said(t, events)).toContain('Test Wall gets two -1/-1 counters from Test Blight (now 2).');
   });
 
   it('says who crewed a Vehicle, and with which creatures', () => {

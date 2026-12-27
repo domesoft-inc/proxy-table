@@ -527,9 +527,8 @@
   .ptl .ptl-dialog-actions .ptl-btn { flex: 1; }
   .net-banner.ptl-net { flex-wrap: wrap; justify-content: center; border-radius: 14px; text-align: center; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .ptl *, .ptl-net * { animation: none !important; transition: none !important; }
-}
+/* Motion on Minimal or Off (ui/motion.ts puts the level on <body>): nothing here moves. */
+body.pt-motion-off .ptl *, body.pt-motion-off .ptl-net *, body.pt-motion-minimal .ptl *, body.pt-motion-minimal .ptl-net * { animation: none !important; transition: none !important; }
 
 /* ---- Watching a free table: the table without a seat ----
    Someone watching has no hand, no piles and nothing to press: their own area and the controls that

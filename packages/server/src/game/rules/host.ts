@@ -53,14 +53,23 @@ interface Running {
   lib: CardLibrary;
   state: EngineState;
   /** The state before the last action, for its seat to undo (one step, as the manual table). */
-  undo: { seat: Seat; state: EngineState; counts: Count[] } | null;
+  undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[] } | null;
+  /** The id the game's result goes out under. A result that replaces one already handed out gets a new one. */
   id: string;
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
-  /** The counts as they were when the cast now being paid for began, for a cancel to put back. */
+  /**
+   * The counts as they were when the cast now being paid for began, for a cancel to put back.
+   * Present only while the state has a cast in progress (CR 601.2), so it is never an earlier cast's.
+   */
   beforeCast?: Count[];
-  /** 'no' until the game ends; then the result waits to be taken. */
-  result: 'no' | 'waiting' | 'taken';
+  /**
+   * The verdict the room was last handed (takeResult), as text; null while the game has none, which
+   * it has again when the players take an ending back (undo, a fix).
+   */
+  verdict: string | null;
+  /** The ids of the results handed out, oldest first, for the one that replaces them to name. */
+  handedOut: string[];
 }
 
 type ViewMsg = Extract<RulesServerMsg<SeatView>, { t: 'rulesView' }>;
@@ -230,7 +239,7 @@ export class RulesRoom implements RulesHost {
     g.table.started = true;
     g.table.turn = null;
     g.undoSlot = null;
-    this.game = { lib, state, undo: null, id: globalThis.crypto.randomUUID(), counts: g.seats.map(newCount), result: 'no' };
+    this.game = { lib, state, undo: null, id: globalThis.crypto.randomUUID(), counts: g.seats.map(newCount), verdict: null, handedOut: [] };
     this.automaticInARow = 0;
     log(g, 'The game starts with the rules engine. ' + name(g, viewFor(state, lib, null).turn.active) + ' goes first.');
     // The setup's shuffles and opening draws, once, to every seat as the first events (a reconnect does not get them again).
@@ -265,6 +274,9 @@ export class RulesRoom implements RulesHost {
     game.state = { ...game.undo.state, v: game.state.v + 1 };
     // What was undone is not counted, or doing it again would count it twice.
     game.counts = game.undo.counts;
+    // Back in the middle of a cast, that cast's own start is the one a cancel puts back.
+    if (game.state.casting && game.undo.beforeCast) game.beforeCast = game.undo.beforeCast;
+    else delete game.beforeCast;
     game.undo = null;
     log(this.g, name(this.g, seat) + ' undoes their last action');
     const msg: RulesServerMsg = { t: 'rulesUndone', seat, v: game.state.v };
@@ -330,12 +342,15 @@ export class RulesRoom implements RulesHost {
    */
   private commit(r: Extract<ApplyResult, { ok: true }>, undoBy: Seat | null, byHand = false): void {
     const game = this.game!;
+    const before = game.beforeCast;
     if (!game.state.casting && r.state.casting) game.beforeCast = structuredClone(game.counts);
-    game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, counts: structuredClone(game.counts) };
+    game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, counts: structuredClone(game.counts), ...(before ? { beforeCast: before } : {}) };
     game.state = r.state;
     this.send(r.events, byHand);
     // A cancelled cast never happened (CR 601.2), the mana made for it included.
     if (game.beforeCast && r.events.some((x) => x.e.k === 'cancelled')) game.counts = structuredClone(game.beforeCast);
+    // The cast is over, cancelled or made: its snapshot must not serve a later one.
+    if (!r.state.casting) delete game.beforeCast;
   }
 
   /** Each seat gets the events it may know of, and everyone the public log lines. */
@@ -356,7 +371,6 @@ export class RulesRoom implements RulesHost {
         countView(count, this.viewMsg(seat).view, seat);
       }
     });
-    if (game.result === 'no' && viewFor(game.state, game.lib, null).result) game.result = 'waiting';
     const events = eventsFor(game.state, game.lib, null, all);
     if (events.length > 0 || lines.length > 0) this.spectatorOut.push({ t: 'rulesEvents', events, lines });
   }
@@ -464,12 +478,24 @@ export class RulesRoom implements RulesHost {
 
   takeResult(): GameResult | null {
     const game = this.game;
-    if (!game || game.result !== 'waiting') return null;
-    game.result = 'taken';
-    const view = viewFor(game.state, game.lib, null);
-    const over = view.result!;
+    if (!game) return null;
+    // Read off the table as it is, so an ending that was taken back and a game that then ends again
+    // (or ends another way) is a new result, not one already handed out.
+    const view = this.viewMsg(null).view;
+    const over = view.result;
+    const verdict = over ? JSON.stringify(over) : null;
+    if (verdict === game.verdict) return null;
+    game.verdict = verdict;
+    if (!over) return null;
+    // Every earlier ending, not only the last: a player who was away for two corrections has been
+    // paid for an older one.
+    const replaces = [...game.handedOut];
+    const supersedes = replaces.at(-1);
+    if (supersedes !== undefined) game.id = globalThis.crypto.randomUUID();
+    game.handedOut.push(game.id);
     return {
       gameId: game.id,
+      ...(supersedes === undefined ? {} : { supersedes, replaces }),
       table: this.g.seats.map((info, seat) => ({
         name: info.name,
         deck: player(this.g, seat).deck?.commanders.map((c) => c.name).join(' & ') ?? '',

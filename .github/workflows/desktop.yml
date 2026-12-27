@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['**']
-    paths: ['packages/desktop/**', 'packages/client/**', 'packages/server/**', 'packages/shared/**', 'packages/rules/**', 'scripts/build-server.mjs', '.github/workflows/desktop.yml', 'package.json', 'package-lock.json']
+    paths: ['packages/desktop/**', 'packages/client/**', 'packages/server/**', 'packages/shared/**', 'packages/rules/**', 'scripts/build-server.mjs', '.github/workflows/desktop.yml', 'package.json', 'package-lock.json', '!packages/**/*.test.ts']
 
 # A newer push to a branch replaces the build of the one before it. A release is never cut short.
 concurrency:
