@@ -266,10 +266,13 @@ describe('a finished rules game in its room', () => {
 
   it('is unlisted at once, listed again when the verdict is undone, and discarded when the last player goes', () => {
     const { reg, room, ann, bob, end } = started();
+    expect(room.phase).toBe('playing');
     end();
+    expect(room.phase).toBe('over');
     expect(reg.list()).toEqual([]);
     expect(reg.get('OVER')).toBe(room); // both are still looking at the result
     act(room, ann, { t: 'undo' });
+    expect(room.phase).toBe('playing');
     expect(reg.list().map((r) => r.id)).toEqual(['OVER']);
     end();
     drop(room, bob);
