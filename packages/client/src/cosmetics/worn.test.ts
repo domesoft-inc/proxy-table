@@ -190,6 +190,35 @@ describe('how often dressed cards are painted', () => {
     expect(drawn['frame-a']).toBe(before + extra + 1);
   });
 
+  it('gives a card whose only cosmetic failed no place among those that move', () => {
+    bad.add('frame-a at the start');
+    const failed = Array.from({ length: worn.MOVING_AT_ONCE }, card);
+    for (const el of failed) worn.dress(asElement(el), { border: 'frame-a' });
+    frame();
+    const healthy = card();
+    worn.dress(asElement(healthy), { border: 'frame-b' });
+    frame();
+    const before = drawn['frame-b']!;
+    frame();
+    frame();
+    expect(drawn['frame-b']).toBe(before + 2);
+  });
+
+  it('still counts a card that lost one cosmetic and keeps another', () => {
+    bad.add('frame-a at the start');
+    const kept = Array.from({ length: worn.MOVING_AT_ONCE }, card);
+    for (const el of kept) worn.dress(asElement(el), { border: 'frame-a', aura: 'aura-a' });
+    frame();
+    const late = card();
+    worn.dress(asElement(late), { border: 'frame-b' });
+    frame();
+    frame();
+    frame();
+    // Drawn once and standing still: the sixteen auras before it have the places.
+    expect(drawn['frame-b']).toBe(1);
+    expect(drawn['aura-a']).toBe(4 * worn.MOVING_AT_ONCE);
+  });
+
   it('asks for no more frames once nothing moves', () => {
     const el = card();
     worn.dress(asElement(el), { border: 'frame-a' }, { still: true });

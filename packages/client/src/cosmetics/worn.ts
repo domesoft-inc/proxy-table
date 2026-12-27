@@ -214,7 +214,8 @@ function paintWorn(dt: number): void {
     if (entry.still) busy ||= entry.size === '';
     else {
       busy = true;
-      if (!entry.size || !onScreen(el)) continue;
+      // A card whose every cosmetic failed has nothing left to draw, and takes no place.
+      if (!entry.size || entry.running.length === 0 || !onScreen(el)) continue;
       // The first few in the order they were dressed move. One past them is drawn once, or stays
       // as it was last drawn, and moves again when there is room.
       if (movingNow < MOVING_AT_ONCE) {
