@@ -156,10 +156,12 @@ export class BotSeat {
     this.point(steps[0] ?? null);
     if (!action) return;
     const pace = paceOf(action);
-    this.gesture = steps.slice(1).map((aim, i) => this.o.timers.setTimeout(() => this.point(aim), Math.round((pace * (i + 1)) / steps.length)));
+    this.gesture = steps.slice(1).map((aim, i) => this.o.timers.setTimeout(() => this.o.company() && this.point(aim), Math.round((pace * (i + 1)) / steps.length)));
     this.timer = this.o.timers.setTimeout(() => {
       this.timer = undefined;
-      if (this.closed || !this.o.company()) return;
+      if (this.closed) return;
+      // Nobody left to play with: the move waits, and whoever still watches sees no card held in the air.
+      if (!this.o.company()) return this.point(null);
       if (this.refusals >= MAX_REFUSALS) return this.o.giveUp(v);
       this.memory = memory;
       this.mention(view, action);

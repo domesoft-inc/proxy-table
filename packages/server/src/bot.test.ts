@@ -9,7 +9,7 @@ import type { Aim, AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
 import { BotSeat, BOT_NAME, botName, COLLEAGUES } from './bot.js';
 import { defaultMove, lastView, NAME_PATTERN, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Peer, Room, RoomRegistry } from './rooms.js';
-import { boot, connect, spectate } from './testkit.js';
+import { drop, boot, connect, spectate } from './testkit.js';
 import { seeded } from './game/testkit.js';
 import { ManualClock } from './clock.js';
 
@@ -401,6 +401,19 @@ describe('a watcher of the computer player', () => {
     expect(pov.shared).toBe(true);
     expect(pov.objects.length).toBeGreaterThan(0);
     expect(got.some((m) => m.t === 'playmat' && m.seat === 1 && m.mat?.kind === 'preset')).toBe(true);
+  });
+
+  it('is left no card in the air when the last player goes before the move is made', () => {
+    const t = started();
+    const seen: (Aim | undefined)[] = [];
+    const watcher = { send: (m: AnyServerMsg) => void (m.t === 'cursors' && seen.push(m.cursors.find((c) => c.seat === 1)?.aim)), evict() {} };
+    t.room.addSpectator(watcher);
+    t.room.pov.follow(watcher, 1);
+    drift(t, () => seen.at(-1)?.zone === 'hand');
+    expect(seen.at(-1)?.zone).toBe('hand');
+    drop(t.room, t.ann);
+    t.clock.advance(20_000);
+    expect(seen.at(-1)).toBeUndefined();
   });
 
   it('sees its pointer go to the card it is about to play, and carry it to the table first', () => {
