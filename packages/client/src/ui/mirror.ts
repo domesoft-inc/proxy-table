@@ -177,6 +177,13 @@ function describeElement(el: HTMLElement, depth: number, left: { nodes: number }
   return out;
 }
 
+/** The layout width of the window's cards, fraction and all (a turned card's box would be its height). */
+function cardWidth(panel: Element): number | undefined {
+  const card = panel.querySelector?.<HTMLElement>('.card:not(.hover-card)');
+  if (!card) return undefined;
+  return parseFloat(globalThis.getComputedStyle?.(card).width ?? '') || card.offsetWidth;
+}
+
 /** What is open in `doc` now. */
 export function capture(doc: Pick<Document, 'querySelectorAll'>, view: { width: number; height: number }): MirrorPanel[] {
   const panels: MirrorPanel[] = [];
@@ -185,7 +192,7 @@ export function capture(doc: Pick<Document, 'querySelectorAll'>, view: { width: 
   for (const { el, box } of openPanels(doc)) {
     const node = describeElement(el, 0, left);
     if (!node) continue;
-    const card = el.querySelector?.<HTMLElement>('.card:not(.hover-card)')?.offsetWidth;
+    const card = cardWidth(el);
     panels.push({ x: share(box.left, view.width), y: share(box.top, view.height), w: share(box.width, view.width), h: share(box.height, view.height), ...(view.width > 0 && view.height > 0 ? { vw: view.width, vh: view.height } : {}), ...(card ? { card } : {}), node });
   }
   // Inside the server's message limit: a very long list is cut rather than the lot lost.

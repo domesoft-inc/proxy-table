@@ -21,6 +21,18 @@ const panelOf = (el: Box): Box | null => (el.className === 'look-panel' ? el : e
 const all = (el: Box): Box[] => el.childNodes.flatMap((c) => [c, ...all(c)]);
 const buttons = (node: MirrorNode): number => (node.g === 'button' ? 1 : 0) + (node.k ?? []).reduce((n, child) => n + buttons(child), 0);
 
+describe("the player's card width", () => {
+  it('keeps its fraction of a pixel: rounded up, the copy would wrap its rows differently', () => {
+    const panel = box('DIV', 'look-panel', 0, 400);
+    const card = { offsetWidth: 104 };
+    Object.assign(panel, { querySelectorAll: () => [], querySelector: () => card });
+    vi.stubGlobal('getComputedStyle', (el: unknown) => (el === card ? { width: '103.5px' } : { overflowY: 'visible', paddingTop: '0px' }));
+    const sent = capture({ querySelectorAll: () => [panel] } as unknown as Document, { width: 800, height: 600 });
+    vi.unstubAllGlobals();
+    expect(sent[0]!.card).toBe(103.5);
+  });
+});
+
 describe('a list scrolled part way', () => {
   it('numbers on the player\'s window every button the copy has, and no other', () => {
     // The grid shows 100 to 300. One tile is partly above it: its first button is out of sight, its second is not.
