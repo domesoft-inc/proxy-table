@@ -5,34 +5,57 @@ import type { CardIndex } from './data/cardIndex.js';
 import type { MatchReport } from './progress/scoreboard.js';
 import type { payGameSaved } from './progress/profile.js';
 import { backOf } from './ui/cardBacks.js';
+import { escapeLayer } from './ui/escape.js';
 
 type GameResult = Parameters<typeof payGameSaved>[0];
 type Receipt = NonNullable<Awaited<ReturnType<typeof payGameSaved>>>;
 
 /**
- * Puts `layer` over the window and fills it once the screen's code has arrived. If the code
- * cannot be fetched (the server went away, or was updated under an open page), the layer says so
- * and can be closed: nothing else in the app depends on it.
+ * Puts `layer` over the window and puts the screen in it once the screen's code has arrived:
+ * `load` fetches the code and answers with what puts the screen up. Until then the layer says it is
+ * loading and can be closed, by its button or with Escape, and code that arrives after that is not
+ * put up. If the code cannot be fetched (the server went away, or was updated under an open page),
+ * the layer says so and can be closed the same way: nothing else in the app depends on it.
  */
-export function openLayer(layer: HTMLElement, fill: () => Promise<void>, onGone: () => void = () => {}): void {
-  document.body.append(layer);
-  fill().catch((error: unknown) => {
-    console.error('A screen could not be loaded.', error);
+export function openLayer(layer: HTMLElement, load: () => Promise<() => void>, onGone: () => void = () => {}): void {
+  let gone = false;
+  const close = (): void => {
+    if (gone) return;
+    gone = true;
+    escape.set(false);
+    layer.remove();
+    onGone();
+  };
+  // Through the one order of things Escape closes (ui/escape.ts), and only until the screen is up:
+  // from then on the keys are the screen's own.
+  const escape = escapeLayer(close);
+  const say = (text: string): void => {
     const note = document.createElement('p');
-    note.textContent = 'This screen could not be loaded. Reload the page (F5) and try again.';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'ptl-btn';
-    close.textContent = 'Close';
-    close.addEventListener('click', () => {
-      layer.remove();
-      onGone();
-    });
+    note.textContent = text;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ptl-btn';
+    button.textContent = 'Close';
+    button.addEventListener('click', close);
     const box = document.createElement('div');
     box.style.cssText = 'padding:24px;display:grid;gap:12px;justify-items:start';
-    box.append(note, close);
+    box.append(note, button);
     layer.replaceChildren(box);
-  });
+    escape.set(true);
+  };
+  say('Loading…');
+  document.body.append(layer);
+  load()
+    .then((show) => {
+      if (gone) return;
+      escape.set(false);
+      layer.replaceChildren();
+      show();
+    })
+    .catch((error: unknown) => {
+      console.error('A screen could not be loaded.', error);
+      if (!gone) say('This screen could not be loaded. Reload the page (F5) and try again.');
+    });
 }
 
 function layerOf(className: string, cssText = ''): HTMLElement {
@@ -56,7 +79,10 @@ export function deckEditorOpener(cards: () => CardIndex): () => void {
       layer.remove();
       open = false;
     };
-    openLayer(layer, async () => void (await import('./ui/deckEditor/index.js')).openDeckEditor(layer, { index: cards(), onClose }), () => void (open = false));
+    openLayer(layer, async () => {
+      const { openDeckEditor } = await import('./ui/deckEditor/index.js');
+      return () => void openDeckEditor(layer, { index: cards(), onClose });
+    }, () => void (open = false));
   };
 }
 
@@ -71,23 +97,35 @@ export function storeOpener(): (show?: 'all' | 'owned') => void {
       layer.remove();
       open = false;
     };
-    openLayer(layer, async () => void (await import('./store/store.js')).openStore(layer, { show, onClose }), () => void (open = false));
+    openLayer(layer, async () => {
+      const { openStore } = await import('./store/store.js');
+      return () => void openStore(layer, { show, onClose });
+    }, () => void (open = false));
   };
 }
 
 export function openInventoryLayer(onShop: () => void, onDeckEditor: () => void): void {
   const layer = layerOf('store-layer');
-  openLayer(layer, async () => void (await import('./store/inventory.js')).openInventory(layer, { onClose: () => layer.remove(), onShop, onDeckEditor }));
+  openLayer(layer, async () => {
+    const { openInventory } = await import('./store/inventory.js');
+    return () => void openInventory(layer, { onClose: () => layer.remove(), onShop, onDeckEditor });
+  });
 }
 
 export function openHubLayer(): void {
   const layer = layerOf('store-layer');
-  openLayer(layer, async () => (await import('./progress/hub.js')).openHub(layer, () => layer.remove()));
+  openLayer(layer, async () => {
+    const { openHub } = await import('./progress/hub.js');
+    return () => openHub(layer, () => layer.remove());
+  });
 }
 
 export function openHistoryLayer(): void {
   const layer = layerOf('store-layer');
-  openLayer(layer, async () => (await import('./progress/history.js')).openHistory(layer, () => layer.remove()));
+  openLayer(layer, async () => {
+    const { openHistory } = await import('./progress/history.js');
+    return () => openHistory(layer, () => layer.remove());
+  });
 }
 
 /**
