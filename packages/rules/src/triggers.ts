@@ -532,7 +532,12 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'target': {
       // CR 603.2, 702.21a: each permanent that becomes a target, with what targets it.
       const out: Fact[] = [];
+      // Named by two of the spell's targets, it still became the target of one spell.
+      const same = new Set<string>();
       for (const t of b.targets) {
+        const key = 'obj' in t ? 'o' + t.obj : 'p' + t.player;
+        if (same.has(key)) continue;
+        same.add(key);
         // A player who becomes a target has no object: only an ability that says "you" asks (TriggerIR.you).
         if (!('obj' in t)) {
           out.push({ ...base, ev: 'becomesTarget', subject: null, player: b.controller, target: t, bindings: { targeter: { obj: b.obj }, player: { player: b.controller } } });

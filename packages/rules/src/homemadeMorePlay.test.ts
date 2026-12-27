@@ -166,3 +166,14 @@ describe('"If you do" (CR 608.2c)', () => {
     expect([on(t, 'Test Bear'), on(t, 'Test Ox')]).toStrictEqual([true, false]);
   });
 });
+
+describe('becoming a target, and what cannot enter', () => {
+  it('a player targeted twice by one spell is told once (CR 603.2)', () => {
+    const nerve = card('Test Nerve', 'Enchantment', '{W}', 'Whenever you become the target of a spell or ability, you gain 1 life.');
+    const both2 = card('Test Barrage', 'Sorcery', '{R}', 'Test Barrage deals 1 damage to target player. Test Barrage deals 1 damage to any target.');
+    const t = playTable({ battlefield: [[], [nerve]], hands: [[both2]], libraries: [filler, filler] });
+    const before = t.life(1);
+    t.cast(0, 'Test Barrage', aimAt([1], [1]));
+    expect(before - t.life(1)).toBe(1);
+  });
+});
