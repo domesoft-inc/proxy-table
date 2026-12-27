@@ -38,18 +38,34 @@ function span(className: string): HTMLElement {
   return el;
 }
 
+/** The end of `data-fx` on a card that shows its keywords as icons alone. */
+const PLAIN = '|plain';
+
+/** Takes what `decorate` put on the card off it: the looks alone, or the icons too. */
+function strip(card: HTMLElement, icons: boolean): void {
+  for (const child of Array.from(card.childNodes) as Element[]) {
+    if (child.classList?.contains('kwfx') || (icons && child.classList?.contains('kwicons'))) child.remove();
+  }
+  for (const id of card.className.split(' ')) if (id.startsWith('has-fx-')) card.classList.remove(id);
+}
+
+/** Takes the looks off a card now and leaves its icons, as `decorate` with `looks: false` would. */
+export function plain(card: HTMLElement): void {
+  const key = card.dataset.fx;
+  if (key === undefined || key.endsWith(PLAIN)) return;
+  strip(card, false);
+  card.dataset.fx = key + PLAIN;
+}
+
 /**
  * Puts a card's looks on its element, replacing what was there. Unchanged keywords are left alone,
- * so a redraw of the table never restarts an animation.
+ * so a redraw of the table never restarts an animation. Without `looks` the card gets the icons
+ * and nothing that is drawn round it or moves.
  */
-export function decorate(card: HTMLElement, fx: FxCard, colors: readonly string[] = []): void {
-  const key = fx.ids.join(' ') + '|' + fx.protection.join(' ') + '|' + (fx.land ?? '') + '|' + colors.join('');
+export function decorate(card: HTMLElement, fx: FxCard, colors: readonly string[] = [], { looks: withLooks = true }: { looks?: boolean } = {}): void {
+  const key = fx.ids.join(' ') + '|' + fx.protection.join(' ') + '|' + (fx.land ?? '') + '|' + colors.join('') + (withLooks ? '' : PLAIN);
   if (card.dataset.fx === key || (card.dataset.fx === undefined && fx.ids.length === 0)) return;
-  card.querySelector(':scope > .kwfx')?.remove();
-  card.querySelector(':scope > .kwfx.behind')?.remove();
-  card.querySelector(':scope > .kwfx')?.remove();
-  card.querySelector(':scope > .kwicons')?.remove();
-  for (const id of card.className.split(' ')) if (id.startsWith('has-fx-')) card.classList.remove(id);
+  strip(card, true);
   if (fx.ids.length === 0) {
     delete card.dataset.fx;
     return;
@@ -59,7 +75,7 @@ export function decorate(card: HTMLElement, fx: FxCard, colors: readonly string[
   const back = span('kwfx behind');
   const icons = span('kwicons');
   // Flash has no resting look.
-  const looks = fx.ids.filter((id) => id !== 'flash');
+  const looks = withLooks ? fx.ids.filter((id) => id !== 'flash') : [];
   for (const id of looks.slice(0, limits.looks)) {
     const layer = span('fx fx-' + id);
     for (let i = 0; i < (PIECES[id] ?? 0); i++) {
@@ -81,5 +97,6 @@ export function decorate(card: HTMLElement, fx: FxCard, colors: readonly string[
     icon.title = FX[id].name;
     icons.append(icon);
   }
-  card.append(back, box, icons);
+  if (withLooks) card.append(back, box, icons);
+  else card.append(icons);
 }

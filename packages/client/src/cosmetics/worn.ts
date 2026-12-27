@@ -9,6 +9,8 @@ import { FRAME_BLEED, type FrameEffect, type Rect } from './types.js';
 import './worn.css';
 
 const PREF = 'cardEffects';
+/** The "Card effects" setting: what cards wear, and the looks of their keywords (ui/fx/card.ts). */
+export const EFFECTS_PREF = PREF;
 export const effectsOn = (): boolean => getPref(PREF, true);
 export const setEffectsOn = (on: boolean): void => setPref(PREF, on ? undefined : false);
 const moving = (): boolean => motionLevel() === 'full';

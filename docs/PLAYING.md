@@ -415,7 +415,9 @@ nobody hosting.
   card back is seen by everyone at the table: on your library, your hand and your face-down cards, and
   it takes the stage whenever you shuffle.
 - **Everyone starts with nothing.** Buy things with Pizza Rolls or win them from chests.
-- To turn effects off: **Settings** > **Card effects**.
+- To turn effects off: **Settings** > **Card effects**. This also takes away the moving pictures on
+  cards with keywords such as flying or haste (wings, flames and the like); the small keyword icons
+  in the card's corner stay.
 - A change to a card's cosmetics during a game shows from your next game.
 
 ## Playing
