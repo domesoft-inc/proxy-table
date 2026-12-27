@@ -10,6 +10,7 @@ import { openPrompts } from './agenda.js';
 import { hasBlessing } from './blessing.js';
 import { emblemText, emblemsOf } from './emblems.js';
 import { monarchOf } from './monarch.js';
+import { loseStoppedBy } from './playerRules.js';
 import { chars, controllerOf } from './characteristics.js';
 import { chosenOf, hasChoice } from './chosen.js';
 import { isCopying } from './copyValues.js';
@@ -141,6 +142,12 @@ function readingOf(lib: CardLibrary, key: DefKey): ReadingView | null {
 function attackerTarget(combat: CombatState | null, id: ObjId): Target | null {
   const a = combat?.attackers.find((x) => x.id === id);
   return a ? clone(a.target) : null;
+}
+
+/** Only asked at 0 life or less, where it matters (CR 704.5a). */
+function keptAlive(state: GameState, lib: CardLibrary, p: GameState['players'][number]): { keptAliveBy?: string } {
+  const by = p.life <= 0 && p.status === 'playing' ? loseStoppedBy(state, lib, p.seat) : null;
+  return by === null ? {} : { keptAliveBy: by };
 }
 
 export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
@@ -285,6 +292,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     commanderTax: Object.fromEntries(Object.values(state.cards).filter((c) => c.commander && c.owner === p.seat).map((c) => [c.key, tax(state, c.key)])),
     mulligans: p.mulligans,
     kept: p.kept,
+    ...keptAlive(state, lib, p),
     // Designations and emblems are public (CR 726.1, 702.131c, 114.1).
     ...(monarchOf(state) === p.seat ? { monarch: true as const } : {}),
     ...(hasBlessing(state, p.seat) ? { blessing: true as const } : {}),

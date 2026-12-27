@@ -65,8 +65,8 @@ describe('the rules table', () => {
     t.card('h1').click({ clientX: 1, clientY: 1 });
     expect(t.sent.at(-1)).toEqual({ t: 'rules', action: LAND.action, v: 5 });
     t.card('a1').click({ clientX: 1, clientY: 1 });
-    expect(body().find('menu', (el) => el.className.includes('menu')).textContent).toContain('Activate: {2}, {T}: Draw a card.');
-    t.menuItem('Mana: Add {C}{C}').click();
+    expect(body().find('menu', (el) => el.className.includes('menu')).textContent).toContain('Activate: 2, ↷: Draw a card.');
+    t.menuItem('Mana: Add CC').click();
     expect(t.sent.at(-1)).toEqual({ t: 'rules', action: { t: 'manaAbility', obj: 'a1', ability: 0, choice: null }, v: 5 });
   });
 
@@ -143,6 +143,24 @@ describe('the rules table', () => {
     expect(look().hidden).toBe(true);
     expect(t.sent).toEqual([]);
     t.arrive({ t: 'rulesView', view: { ...search, revealed: [obj('l3', 'Forest', { zone: 'library' })], v: 6 }, v: 6 });
+    expect(look().hidden).toBe(false);
+  });
+
+  it('stays closed after Done while cards only leave the library, as when a card is drawn each turn', () => {
+    const forest = obj('l1', 'Forest', { zone: 'library' });
+    const recruit = obj('l2', 'Dawn Recruit', { zone: 'library' });
+    const search = seatView({ ...playable, revealed: [forest, recruit] });
+    const t = open(search);
+    const look = (): FakeElement => t.root.find('look panel', (el) => el.className.includes('look-panel'));
+    const sees = (v: number, ...revealed: (typeof forest)[]): void => t.arrive({ t: 'rulesView', view: { ...search, revealed, v }, v });
+    t.root.button('Done').click();
+    sees(6, recruit); // Forest was drawn
+    expect(look().hidden).toBe(true);
+    sees(7, recruit, obj('l3', 'Forest', { zone: 'library' })); // a card not seen before
+    expect(look().hidden).toBe(false);
+    t.root.button('Done').click();
+    sees(8); // shuffled: nothing is known any more
+    sees(9, recruit);
     expect(look().hidden).toBe(false);
   });
 
@@ -263,6 +281,24 @@ describe("a player's designations and emblems on the seat plate", () => {
     expect(tags[1]?.title).toBe('Emblem: Creatures you control get +1/+1.');
     // No card is drawn for the emblem.
     expect(t.root.elements().filter((el) => el.dataset.iid === 'e1').length).toBe(0);
+  });
+});
+
+describe("the shield by the life total of a player a card is keeping in the game", () => {
+  it('is drawn for them and names the card, above and below the table, and goes when they are safe again', () => {
+    const players = (mine?: string, theirs?: string) => [
+      rulesPlayer(0, { stops: STOPS, ...(mine === undefined ? {} : { life: -3, keptAliveBy: mine }) }),
+      rulesPlayer(1, theirs === undefined ? {} : { life: 0, keptAliveBy: theirs }),
+    ];
+    const view = seatView({ players: players('Test Signet Ring', 'Test Guardian') });
+    const t = open(view);
+    const shields = () => t.root.elements().filter((el) => el.className.includes('life-shield') && !el.hidden).map((el) => el.title);
+    expect(shields()).toStrictEqual([
+      'Test Guardian keeps them from losing the game at 0 life or less.',
+      'Test Signet Ring keeps them from losing the game at 0 life or less.',
+    ]);
+    t.arrive({ t: 'rulesView', view: { ...view, players: players(), v: 6 }, v: 6 });
+    expect(shields()).toStrictEqual([]);
   });
 });
 

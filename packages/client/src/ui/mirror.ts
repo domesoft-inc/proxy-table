@@ -38,11 +38,23 @@ function clipped(el: Element, window: Element | null): boolean {
 }
 
 /**
+ * Whether the copy is without this element: it, or something it sits in, is scrolled out of its own
+ * list. The same rule as describeElement, which keeps the whole of a tile that shows at all, so
+ * that the copy is laid out like the original: its hidden buttons are numbered too.
+ */
+function leftOut(el: Element, panel: Element): boolean {
+  for (let at: Element | null = el; at && at !== panel; at = at.parentElement) {
+    if (at.parentElement && clipped(at, at.parentElement)) return true;
+  }
+  return false;
+}
+
+/**
  * A window's choices, in order: the same list on the player's window and on its copy. `own`: on the
  * player's, where what is scrolled out of sight does not count, as the copy does not have it.
  */
 export const choicesIn = (panel: Element, own = true): Element[] =>
-  Array.from(panel.querySelectorAll(CHOICES)).filter((el) => !el.closest('[hidden]') && el.closest(MIRRORED) === panel && !el.parentElement?.closest('.card') && !(own && clipped(el, panel)));
+  Array.from(panel.querySelectorAll(CHOICES)).filter((el) => !el.closest('[hidden]') && el.closest(MIRRORED) === panel && !el.parentElement?.closest('.card') && !(own && leftOut(el, panel)));
 
 /** The windows that are open, in the order they are described. */
 function openPanels(doc: Pick<Document, 'querySelectorAll'>): { el: HTMLElement; box: DOMRect }[] {
@@ -120,7 +132,10 @@ function describeElement(el: HTMLElement, depth: number, left: { nodes: number }
     const input = el as HTMLInputElement;
     if (input.type === 'checkbox' || input.type === 'radio') {
       if (input.checked) out.on = true;
-    } else out.v = String(input.value ?? '').slice(0, MIRROR_LIMITS.text);
+    } else {
+      out.v = String(input.value ?? '').slice(0, MIRROR_LIMITS.text);
+      if (input.placeholder) out.x = input.placeholder.slice(0, MIRROR_LIMITS.text);
+    }
     return out;
   }
   if (tag === 'select') {
@@ -151,7 +166,11 @@ function describeElement(el: HTMLElement, depth: number, left: { nodes: number }
   if (el.scrollTop > 0 && scrolls(el)) {
     const first = (Array.from(el.children) as HTMLElement[]).find((child) => !child.hidden && !clipped(child, el));
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) out.end = true;
-    else if (first) out.s = Math.min(5000, Math.max(0, Math.round(el.getBoundingClientRect().top - first.getBoundingClientRect().top)));
+    else if (first) {
+      // The list's own padding is part of how far it has scrolled.
+      const padding = parseFloat(globalThis.getComputedStyle?.(el).paddingTop ?? '') || 0;
+      out.s = Math.min(5000, Math.max(0, Math.round(padding + el.getBoundingClientRect().top - first.getBoundingClientRect().top)));
+    }
   }
   if (children.length > 0) out.k = children;
   else if (el.childNodes.length === 0 && el.textContent) out.x = el.textContent.slice(0, MIRROR_LIMITS.text);
@@ -165,7 +184,9 @@ export function capture(doc: Pick<Document, 'querySelectorAll'>, view: { width: 
   const share = (n: number, of: number): number => (of > 0 ? Math.min(1, Math.max(0, n / of)) : 0);
   for (const { el, box } of openPanels(doc)) {
     const node = describeElement(el, 0, left);
-    if (node) panels.push({ x: share(box.left, view.width), y: share(box.top, view.height), w: share(box.width, view.width), h: share(box.height, view.height), node });
+    if (!node) continue;
+    const card = el.querySelector?.<HTMLElement>('.card:not(.hover-card)')?.offsetWidth;
+    panels.push({ x: share(box.left, view.width), y: share(box.top, view.height), w: share(box.width, view.width), h: share(box.height, view.height), ...(view.width > 0 && view.height > 0 ? { vw: view.width, vh: view.height } : {}), ...(card ? { card } : {}), node });
   }
   // Inside the server's message limit: a very long list is cut rather than the lot lost.
   while (panels.length > 0 && JSON.stringify(panels).length > MIRROR_LIMITS.chars) {
@@ -204,7 +225,12 @@ function build(node: MirrorNode, art: MirrorArt): HTMLElement {
     if (node.v === undefined) {
       input.type = 'checkbox';
       input.checked = node.on === true;
-    } else input.value = node.v;
+    } else {
+      // A filter box looks like one.
+      input.type = node.c?.split(' ').includes('search') ? 'search' : 'text';
+      input.value = node.v;
+      if (node.x !== undefined) input.placeholder = node.x;
+    }
     input.disabled = true;
     return el;
   }
@@ -228,6 +254,36 @@ function build(node: MirrorNode, art: MirrorArt): HTMLElement {
   return el;
 }
 
+/**
+ * A window where the player has it. It is laid out at their size, with their card width, and the
+ * whole of it scaled to the watcher's screen: so its rows wrap as theirs do, and their pointer
+ * lands on the same thing.
+ */
+function fit(item: HTMLElement, p: MirrorPanel): void {
+  const place = { left: `${p.x * 100}%`, top: `${p.y * 100}%` };
+  const width = globalThis.innerWidth || 0;
+  const height = globalThis.innerHeight || 0;
+  if (!p.vw || !p.vh || !width || !height || p.w <= 0 || p.h <= 0) {
+    Object.assign(item.style, { ...place, width: `${p.w * 100}%`, maxHeight: `${p.h * 100}%`, transform: '' });
+    return;
+  }
+  const own = { width: p.w * p.vw, height: p.h * p.vh };
+  // A window over their table goes over this table: the side panel beside it is as wide on either
+  // screen, and the copy must not cover the watcher's.
+  const side = globalThis.document?.querySelector?.('aside.side')?.getBoundingClientRect().width ?? 0;
+  const tables = { theirs: p.vw - side, mine: width - side };
+  const over = side > 0 && tables.mine > 0 && (p.x + p.w) * p.vw <= tables.theirs + 1;
+  const across = over ? tables.mine / tables.theirs : width / p.vw;
+  const scale = Math.min(across, (p.h * height) / own.height);
+  if (over) place.left = `${p.x * p.vw * across}px`;
+  Object.assign(item.style, { ...place, width: `${own.width}px`, maxHeight: `${own.height}px`, transform: `scale(${scale})`, transformOrigin: '0 0' });
+  if (!p.card) return;
+  for (const name of ['--pt-card-w', '--card-w']) {
+    if (item.style.setProperty) item.style.setProperty(name, `${p.card}px`);
+    else (item.style as unknown as Record<string, string>)[name] = `${p.card}px`;
+  }
+}
+
 export class MirrorLayer {
   readonly element = h('div.mirror-layer', { ariaHidden: 'true' });
   private shown = '';
@@ -249,7 +305,9 @@ export class MirrorLayer {
     const over = (aim.index === undefined ? panel : choicesIn(panel, false)[aim.index]) as HTMLElement | undefined;
     if (!over) return null;
     copyHoverStyles();
-    over.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    // A window's copy is scrolled as the player's is, and stays so: moving it to show a button they
+    // only half see would put it out of step with theirs. The side panel's copy is another height.
+    if ((item as HTMLElement).dataset?.side) over.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     for (let at: Element | null = over; at && at !== item; at = at.parentElement) {
       at.classList.add('mirror-hover');
       this.lit.push(at);
@@ -269,7 +327,6 @@ export class MirrorLayer {
         const item = h('div.mirror-item', null, h('span.mirror-whose', null, `${whose}'s screen`), build(p.node, art));
         const side = sideOf(p.node);
         if (side) item.dataset.side = side;
-        Object.assign(item.style, { left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: `${p.w * 100}%`, maxHeight: `${p.h * 100}%` });
         return item;
       }),
     );
@@ -288,8 +345,9 @@ export class MirrorLayer {
     const dockTop = dock && under ? under.bottom - dock.h * height : undefined;
     panels.forEach((p, i) => {
       const side = sideOf(p.node);
-      const item = this.element.children?.[i] as HTMLElement | undefined;
-      if (!side || !item) return;
+      const item = this.element.childNodes[i] as HTMLElement | undefined;
+      if (!item) return;
+      if (!side) return fit(item, p);
       const box = own(side);
       // Folded away on this screen: nowhere to put it.
       item.style.display = box && box.width > 0 ? '' : 'none';

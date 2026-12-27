@@ -2,6 +2,7 @@
 // graveyard, exile and command zone as small piles) and a battlefield drawn in lanes: creatures in
 // front, other permanents behind them, lands at the back, nearest the player. Identical cards share
 // a pile. The viewer's own area is the large one at the bottom; opponents get compact plates.
+import { lifeShield } from './lifePanel.js';
 import type { CardView, PlayerSummary, PublicZone } from '@proxytable/shared';
 import { LIMITS } from '@proxytable/shared';
 import { dropZone, setPile } from './cards.js';
@@ -325,6 +326,7 @@ export class OpponentArea {
   private readonly tags = h('span.plate-tags');
   private readonly life = h('span.stat.life-small', { title: 'Life' });
   private readonly lifeValue = h('span.plate-life-val');
+  private readonly shield = lifeShield();
   /** Where the hand of card backs is drawn (opponentHand.ts). */
   private readonly hand = h('span.plate-hand');
   private readonly libraryCount = h('span.plate-lib-val');
@@ -351,7 +353,7 @@ export class OpponentArea {
     };
     this.pileButtons = [button('graveyard', 'Graveyard', 'Gy'), button('exile', 'Exile', 'Ex'), button('command', 'Command', 'Cmd')];
     this.field = new Battlefield(ui, false);
-    this.life.append(h('span.plate-icon', null, '♥'), ' ', this.lifeValue);
+    this.life.append(h('span.plate-icon', null, '♥'), ' ', this.lifeValue, this.shield.element);
     this.head.append(
       h('span.plate-id', null, this.avatar, this.name, h('span.plate-mat', { hidden: true, title: 'Their playmat' }), this.tags),
       this.life,
@@ -390,6 +392,7 @@ export class OpponentArea {
     this.tags.replaceChildren(...tags);
 
     this.showLife(p.life);
+    this.shield.show(ui.rules?.view?.players[p.seat]?.keptAliveBy);
     setText(this.libraryCount, String(p.libraryCount));
     const stats: HTMLElement[] = [];
     for (const [kind, n] of playerCounters(p)) stats.push(h('span.stat.plate-counter', { title: kind, dataset: { kind } }, `${kind} ${n}`));

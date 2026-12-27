@@ -36,10 +36,41 @@ export function h(tagAndClasses: string, props?: Props | null, ...children: Chil
 }
 
 export function append(el: Element, children: Child[]): void {
+  const textOnly = TEXT_ONLY.has(el.tagName?.toLowerCase());
   for (const child of children) {
     if (child === null || child === undefined || child === false) continue;
-    el.append(child instanceof Node ? child : String(child));
+    if (child instanceof Node) el.append(child);
+    else el.append(textOnly ? String(child) : withSymbols(String(child)));
   }
+}
+
+/** Elements that can hold nothing but text. */
+const TEXT_ONLY = new Set(['option', 'optgroup', 'textarea', 'style', 'title']);
+
+/** A mana or tap code as cards write it: {W}, {2}, {X}, {W/U}, {B/P}, {T}. Other braces are left alone. */
+const CODE = /(\{(?:[WUBRGCSXYZTQE]|\d+|[WUBRGC2]\/[WUBRGP](?:\/P)?)\})/i;
+
+/** One symbol, coloured by class as well as data, so that a watcher's copy keeps the colour. */
+export function symbolEl(code: string): HTMLElement {
+  const sym = code.replace(/[{}]/g, '').toUpperCase();
+  const color = /^[WUBRGC]$/.test(sym) ? sym : sym.includes('/') ? 'H' : /^\d+$|^X$/.test(sym) ? 'N' : 'O';
+  const el = document.createElement('span');
+  el.className = 'pip pip-' + color;
+  el.dataset.c = color;
+  el.append(sym === 'T' ? '↷' : sym === 'Q' ? '↶' : sym);
+  return el;
+}
+
+/** Text with its codes drawn as symbols, in one element so that the words stay together; plain text stays a string. */
+function withSymbols(text: string): Node | string {
+  const parts = text.split(CODE);
+  if (parts.length === 1) return text;
+  const wrap = document.createElement('span');
+  wrap.className = 'sym-text';
+  parts.forEach((part, i) => {
+    if (part !== '') wrap.append(i % 2 ? symbolEl(part) : part);
+  });
+  return wrap;
 }
 
 /**
@@ -55,9 +86,19 @@ export function setChildren(el: Element, children: readonly Node[]): void {
   });
 }
 
+/** What setText last drew with symbols: the element's text no longer reads as it was given. */
+const drawn = new WeakMap<Element, string>();
+
 /** Sets text only when it changed. */
 export function setText(el: Element, text: string): void {
-  if (el.textContent !== text) el.textContent = text;
+  if (!CODE.test(text) || TEXT_ONLY.has(el.tagName?.toLowerCase())) {
+    drawn.delete(el);
+    if (el.textContent !== text) el.textContent = text;
+  } else if (drawn.get(el) !== text) {
+    el.textContent = '';
+    append(el, [text]);
+    drawn.set(el, text);
+  }
 }
 
 /** Renders a mana cost string as compact symbols: "{1}{W}" -> pills. Unknown text is kept as is. */
@@ -67,9 +108,7 @@ export function manaCostEl(raw: string): HTMLElement {
     if (wrap.childNodes.length > 0) wrap.append(h('span.mana-sep', null, '//'));
     const tokens = half.match(/\{[^}]*\}|\d+|[A-Za-z]/g) ?? [];
     for (const token of tokens) {
-      const sym = token.replace(/[{}]/g, '').toUpperCase();
-      const color = /^[WUBRGC]$/.test(sym) ? sym : sym.includes('/') ? 'H' : /^\d+$|^X$/.test(sym) ? 'N' : 'O';
-      wrap.append(h('span.pip', { dataset: { c: color } }, sym));
+      wrap.append(symbolEl(token));
     }
   }
   return wrap;

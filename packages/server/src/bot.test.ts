@@ -5,7 +5,7 @@ import { PlaymatSocket } from './playmats.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apply, defaultAnswer, viewFor, waitingOn, type SeatView } from '@proxytable/rules';
 import { scenario, sorcery } from '@proxytable/rules/testing';
-import type { AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
+import type { Aim, AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
 import { BotSeat, BOT_NAME, botName, COLLEAGUES } from './bot.js';
 import { defaultMove, lastView, NAME_PATTERN, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Peer, Room, RoomRegistry } from './rooms.js';
@@ -401,5 +401,28 @@ describe('a watcher of the computer player', () => {
     expect(pov.shared).toBe(true);
     expect(pov.objects.length).toBeGreaterThan(0);
     expect(got.some((m) => m.t === 'playmat' && m.seat === 1 && m.mat?.kind === 'preset')).toBe(true);
+  });
+
+  it('sees its pointer go to the card it is about to play, and carry it to the table first', () => {
+    const t = started();
+    const seen: { aim: Aim | undefined; inHand: string[] }[] = [];
+    const inHand = (): string[] => t.room.game.handOf(1).objects.map((o) => o.id);
+    const watcher = {
+      send: (m: AnyServerMsg) => void (m.t === 'cursors' && seen.push({ aim: m.cursors.find((c) => c.seat === 1)?.aim, inHand: inHand() })),
+      evict() {},
+    };
+    t.room.addSpectator(watcher);
+    t.room.pov.follow(watcher, 1);
+    const carried = () => seen.findIndex((x) => x.aim?.drag);
+    drift(t, () => carried() >= 0);
+    const at = carried();
+    expect(at).toBeGreaterThan(0);
+    const card = seen[at]!.aim!.drag!;
+    expect(seen[at]!.aim).toMatchObject({ seat: 1, zone: 'battlefield' });
+    // Still in its hand: the card moves only after the watcher has seen it carried.
+    expect(seen[at]!.inHand).toContain(card);
+    expect(seen.slice(0, at).some((x) => x.aim?.zone === 'hand' && x.aim.iid === card)).toBe(true);
+    drift(t, () => !inHand().includes(card));
+    expect(inHand()).not.toContain(card);
   });
 });

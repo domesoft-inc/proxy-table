@@ -10,6 +10,19 @@ const PLAYER_COUNTERS = ['poison', 'energy', 'experience'];
 
 type Row = ReturnType<typeof counterControl>;
 
+/** The shield by a life total: a card is keeping this player in the game at 0 or less (rules games). */
+export function lifeShield(): { element: HTMLElement; show(by: string | undefined): void } {
+  const element = h('span.life-shield', { hidden: true, role: 'img' }, '🛡️');
+  return {
+    element,
+    show(by: string | undefined): void {
+      element.hidden = by === undefined;
+      element.title = by === undefined ? '' : `${by} keeps them from losing the game at 0 life or less.`;
+      element.setAttribute('aria-label', element.title);
+    },
+  };
+}
+
 export class LifePanel {
   readonly element = h('div.me-panel.seat-plate.full');
   private readonly avatar = h('span.plate-avatar');
@@ -24,6 +37,7 @@ export class LifePanel {
   private shownSeat = -1;
   private lifeTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly value = h('span.life-val');
+  private readonly shield = lifeShield();
   private readonly counters = h('div.p-counters');
   private readonly parts: HTMLElement[];
   private readonly none = h('div.muted', null, 'You have no seat at this table.');
@@ -47,7 +61,7 @@ export class LifePanel {
     const gain = h('button.life-btn', { type: 'button', onclick: step(1), title: 'Gain 1 life (Shift: 5)', ariaLabel: 'Gain 1 life' }, '+');
     this.controls = [lose, gain, more];
     this.name.addEventListener('click', () => this.ui().pickSeat?.(this.shownSeat));
-    this.life = h('div.life', { title: 'Life. Shift-click for 5.' }, lose, this.value, gain);
+    this.life = h('div.life', { title: 'Life. Shift-click for 5.' }, lose, this.value, this.shield.element, gain);
     this.parts = [
       h('div.me-name', null, this.avatar, this.name, h('span.plate-mat', { hidden: true, title: 'Your playmat' }), this.turn, this.seat),
       this.life,
@@ -81,6 +95,7 @@ export class LifePanel {
     // The plate is narrow: while it is the viewer's turn the turn tag takes the seat number's place.
     this.seat.hidden = !this.turn.hidden;
     setText(this.value, String(me.life));
+    this.shield.show(this.ui().rules?.view?.players[me.seat]?.keptAliveBy);
     this.flash(me.life);
     setText(this.handCount, String(me.handCount));
     setText(this.libraryCount, String(me.libraryCount));

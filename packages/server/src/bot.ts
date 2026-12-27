@@ -4,7 +4,7 @@
 // this file only holds its memory, its pace and its chair. docs/COMPUTER-PLAYER.md.
 import { decide, notDoneRemark, newMemory, newTalk, refused, remark, type BotLevel, type OwnCard } from '@proxytable/rules/bot';
 import type { Action, SeatView } from '@proxytable/rules';
-import type { AnyClientMsg, AnyServerMsg, RulesCard } from '@proxytable/shared';
+import type { Aim, AnyClientMsg, AnyServerMsg, RulesCard } from '@proxytable/shared';
 import type { TimerId, Timers } from './clock.js';
 
 /** The first computer player at a table. Any more are his colleagues. */
@@ -25,6 +25,26 @@ const PACE = { pass: 250, answer: 350, play: 900, attack: 1100 } as const;
 /** Refusals in a row, with nothing accepted between, before it stops asking and leaves the answer to the game. */
 const MAX_REFUSALS = 6;
 
+/** Where its pointer is, without the seat, which only the room knows. */
+export type BotAim = Omit<Aim, 'seat'>;
+
+/** The card as it lies in its hand or elsewhere, for a watcher to find it. */
+function aimOn(view: SeatView, id: string): BotAim {
+  const index = view.hand.findIndex((c) => c.id === id);
+  const zone = index >= 0 ? 'hand' : view.command.some((c) => c.id === id) ? 'command' : 'battlefield';
+  return { zone, iid: id, ...(index >= 0 ? { index } : {}), x: 0.5, y: 0.5 };
+}
+
+/**
+ * What a watcher sees its mouse do on the way to a move, spread over the time it takes anyway: a
+ * card played is picked up and carried to the table; attackers are pointed at one after another.
+ */
+function gestureOf(view: SeatView, action: Action): BotAim[] {
+  if (action.t === 'cast' || action.t === 'playLand') return [aimOn(view, action.obj), { zone: 'battlefield', drag: action.obj, x: 0.5, y: 0.5 }];
+  if (action.t === 'answer' && action.answer.k === 'attackers') return action.answer.attacks.map((a) => aimOn(view, a.id));
+  return [];
+}
+
 const cardKey = (name: string): string => name.trim().toLowerCase();
 
 function paceOf(action: Action): number {
@@ -40,6 +60,8 @@ export interface BotSeatOptions {
   rng(): number;
   /** Sends a message from its seat, as a person's client would. */
   act(msg: AnyClientMsg): void;
+  /** Where its pointer is, for watchers; null: nowhere. */
+  point?(aim: BotAim | null): void;
   /** Gives the game's default answer for its seat; the last resort when its own are refused. Should that fail too, the room says so in the log. */
   giveUp(v: number): void;
   /** Whether anyone is there to play with: it does nothing at an empty table. */
@@ -58,6 +80,8 @@ export class BotSeat {
   private view: SeatView | null = null;
   private v = -1;
   private timer: TimerId | undefined;
+  private gesture: TimerId[] = [];
+  private pointing = 'null';
   private refusals = 0;
   private closed = false;
 
@@ -98,23 +122,41 @@ export class BotSeat {
 
   close(): void {
     this.closed = true;
+    this.stop();
+    this.point(null);
+  }
+
+  /** Drops the move it was about to make. */
+  private stop(): void {
     this.o.timers.clearTimeout(this.timer);
     this.timer = undefined;
+    for (const step of this.gesture) this.o.timers.clearTimeout(step);
+    this.gesture = [];
+  }
+
+  private point(aim: BotAim | null): void {
+    const text = JSON.stringify(aim);
+    if (text === this.pointing) return;
+    this.pointing = text;
+    this.o.point?.(aim);
   }
 
   // ---- playing ---------------------------------------------------------------------------------
 
   /** Looks at the table again: after every change of it, and when somebody has come back to it. */
   wake(): void {
-    this.o.timers.clearTimeout(this.timer);
-    this.timer = undefined;
+    this.stop();
     const { view, v } = this;
     if (this.closed || !view || !this.o.company()) return;
     // Decided now and done in a moment. Should the table change first, this was only a thought: the
     // memory it was thought with is dropped, and the new table is looked at afresh.
     const memory = structuredClone(this.memory);
     const action = decide(view, memory, { level: this.level, own: (name) => this.cards.get(cardKey(name)), dice: this.o.rng });
+    const steps = action ? gestureOf(view, action) : [];
+    this.point(steps[0] ?? null);
     if (!action) return;
+    const pace = paceOf(action);
+    this.gesture = steps.slice(1).map((aim, i) => this.o.timers.setTimeout(() => this.point(aim), Math.round((pace * (i + 1)) / steps.length)));
     this.timer = this.o.timers.setTimeout(() => {
       this.timer = undefined;
       if (this.closed || !this.o.company()) return;
@@ -122,7 +164,7 @@ export class BotSeat {
       this.memory = memory;
       this.mention(view, action);
       this.o.act({ t: 'rules', action, v });
-    }, paceOf(action));
+    }, pace);
   }
 
   // ---- talking ---------------------------------------------------------------------------------

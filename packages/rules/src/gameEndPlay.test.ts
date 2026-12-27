@@ -194,6 +194,15 @@ describe('"you can\'t lose the game, and your opponents can\'t win the game" (CR
     expect(statuses(c)[1]).not.toBe('playing');
   });
 
+  it('tells every viewer which card is keeping a player at 0 life or less in the game, and says nothing above 0', () => {
+    const t = playTable({ players: 3, battlefield: [[], [ring], []] });
+    const kept = (): (string | undefined)[][] => [0, 1, null].map((viewer) => viewFor(t.sc.state, t.sc.lib, viewer).players.map((p) => p.keptAliveBy));
+    expect(kept().flat().filter(Boolean)).toStrictEqual([]);
+    t.d.act(0, { t: 'fix', op: { op: 'life', seat: 1, set: -3 } });
+    const shown = [undefined, 'Test Signet Ring', undefined];
+    expect(kept()).toStrictEqual([shown, shown, shown]);
+  });
+
   it('without the rule the same life total is a loss', () => {
     const t = playTable({ players: 3 });
     t.d.act(0, { t: 'fix', op: { op: 'life', seat: 1, set: 0 } });

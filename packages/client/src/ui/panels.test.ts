@@ -41,6 +41,18 @@ describe('Escape closes floating panels, the top-most first', () => {
   });
 });
 
+describe("each zone's window has its own colour and emblem", () => {
+  it('is marked with the zone it shows, one zone at a time', () => {
+    const t = mountTable();
+    const zones = (name: string): string[] => (t.panel(name).childNodes[0] as unknown as { className: string }).className.split(' ').filter((c) => c.startsWith('zone-'));
+    t.root.byTitle("Look at Birch's graveyard").click();
+    expect(zones('pile-viewer')).toEqual(['zone-graveyard']);
+    t.root.byTitle("Look at Birch's exile").click();
+    expect(zones('pile-viewer')).toEqual(['zone-exile']);
+    expect(zones('look-panel')).toEqual(['zone-library']);
+  });
+});
+
 describe('the reveal banner', () => {
   const closeNote = 'Close this note. Your cards stay revealed to the others.';
   const reveal = (t: ReturnType<typeof mountTable>, card: number): void =>

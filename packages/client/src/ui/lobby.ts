@@ -303,7 +303,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     seats.saveSession({ room, name: playerName, deckFile: deck?.file ?? null, commanders: deck?.commanders ?? [] });
   }
 
-  /** A watcher's chosen side; undefined: the default (an open-handed computer player, else the first seat), so that a hand is on show at once. */
+  /** A watcher's chosen side; undefined: the default (the first seat), so that a hand is on show at once. */
   let side: number | null | undefined;
   /** The turn auto-follow last moved for: a side picked by hand holds until the next one. */
   let followedTurn = '';
@@ -344,10 +344,13 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       // Only the watched player's windows are drawn, so only their pointer can be on one.
       .filter((c) => (all || c.seat === watchedSeat) && players[c.seat] && (c.aim.zone !== 'panel' || c.seat === watchedSeat))
       // Their own enlarged card, when it is drawn, says what they are looking at already.
-      .map((c) => ({ seat: c.seat, name: players[c.seat]!.name, aim: c.aim, preview: c.seat === watchedSeat && !mirrored().some(isPreview), large: getPref(BIG_PREVIEW, true) }));
+      .map((c) => ({ seat: c.seat, name: players[c.seat]!.name, aim: c.aim, preview: c.seat === watchedSeat && !mirrored().some(isWindow), large: getPref(BIG_PREVIEW, true) }));
   }
 
-  const isPreview = (p: MirrorPanel): boolean => p.node.c?.split(' ').includes('hover-preview') === true;
+  const has = (p: MirrorPanel, cls: string): boolean => p.node.c?.split(' ').includes(cls) === true;
+  const isPreview = (p: MirrorPanel): boolean => has(p, 'hover-preview');
+  /** A menu, pop-up or enlarged card of theirs: the side panel is always there and covers nothing. */
+  const isWindow = (p: MirrorPanel): boolean => !['rail-tabs', 'rail-body', 'turn-dock'].some((c) => has(p, c));
 
   /** The followed player's open windows, when they are to be drawn. */
   function mirrored(): MirrorPanel[] {
@@ -430,8 +433,8 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
             side = turn.active;
           }
         }
-        // Someone who has picked nobody looks over the computer player's shoulder when its hand is open.
-        seat = side === undefined ? (info?.bots?.find((b) => b.open)?.seat ?? 0) : side;
+        // Picked nobody yet: the first player. A computer player has no mouse or windows to watch.
+        seat = side === undefined ? 0 : side;
         if (seat !== null && seat >= view.players.length) seat = null;
         client.follow(seat);
         if (room !== '') seats.saveWatch({ room, ...(side === undefined ? {} : { side }) });
