@@ -77,7 +77,7 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
   for (const s of state.shields ?? []) {
     if (s.turn !== state.turn.number || (s.combat && !combat)) continue;
     if (s.left !== undefined) continue;   // a shield that is used up: shields.ts
-    if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null)) continue;
+    if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) continue;
     if (s.seats) {
       if ('player' in hit.to && s.seats.includes(hit.to.player)) return ALL;
       continue;

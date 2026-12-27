@@ -1,0 +1,34 @@
+// More of the wordings homemade cards use, where two effects meet or an effect outlasts its moment:
+// invented cards written as text, compiled, and carried out by engine.apply.
+import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
+import { ruleBoard } from './rules.js';
+import { fight, playTable, readings, written, type PlayTable } from './testing/play.js';
+import { placed, type CardSpec } from './testing/scenario.js';
+
+const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
+  const c = written(name, type, cost, text, pt === undefined ? {} : { pt });
+  expect(readings(c), name + ': ' + text).toStrictEqual(readings(c).map(() => 'understood'));
+  return c;
+};
+const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
+const bear = card('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
+const relic = card('Test Relic', 'Artifact', '{1}', '');
+const insight = card('Test Insight', 'Instant', '{U}', 'Draw a card.');
+const filler = Array.from({ length: 12 }, (_, i) => again(bear, 'Filler ' + i));
+const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
+const on = (t: PlayTable, name: string): boolean => t.names(t.sc.state.zones.battlefield).includes(name);
+const board = (t: PlayTable) => ruleBoard(t.sc.state, t.sc.lib);
+
+describe('prevention (CR 615.1)', () => {
+  it('"by creatures that are equipped" stops only what an equipped creature deals', () => {
+    const ward = card('Test Ward', 'Instant', '{W}', 'Prevent all damage that would be dealt to you this turn by creatures that are equipped.');
+    const blade = card('Test Blade', 'Artifact — Equipment', '{1}', 'Equip {1}');
+    const t = playTable({ battlefield: [[bear, again(bear, 'Bare Bear'), placed(blade, { attachedTo: 'Test Bear' })], []], hands: [[], [ward]] });
+    t.d.act(0, { t: 'pass' });
+    t.cast(1, 'Test Ward');
+    const before = t.life(1);
+    fight(t, [['Test Bear', 1], ['Bare Bear', 1]]);
+    expect(before - t.life(1)).toBe(2);
+  });
+});
