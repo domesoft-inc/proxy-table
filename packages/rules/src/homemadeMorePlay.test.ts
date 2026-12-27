@@ -176,4 +176,12 @@ describe('becoming a target, and what cannot enter', () => {
     t.cast(0, 'Test Barrage', aimAt([1], [1]));
     expect(before - t.life(1)).toBe(1);
   });
+
+  it('a land that cannot enter from the hand is not offered, and says why (CR 614.17a)', () => {
+    const lock = card('Test Lock', 'Enchantment', '{W}', "Lands your opponents control can't enter the battlefield from their hands.");
+    const field = card('Test Field', 'Land', '', '');
+    const t = playTable({ battlefield: [[], [lock]], hands: [[field]] });
+    const no = t.d.refuse(0, { t: 'playLand', obj: t.sc.id('Test Field'), face: 'front' });
+    expect(JSON.stringify(no)).toContain("can't enter the battlefield from there now");
+  });
 });
