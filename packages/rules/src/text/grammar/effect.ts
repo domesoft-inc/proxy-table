@@ -881,7 +881,10 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
         let k = u - 1;
         while (k > else_ && !((toks[k] as Token).k === 'word' && ['and', 'then'].includes((toks[k] as Extract<Token, { k: 'word' }>).w))) k--;
         const first = k > else_ ? chain(text, toks, else_, k, c) : [];
-        const then = chain(text, toks, k > else_ ? k + 1 : else_, u, c);
+        // Read as one sentence, so that "target opponent discards a card and draws a card" is that player's to the end.
+        const whole = chain(text, toks, else_, u, c);
+        if (JSON.stringify(whole.slice(0, first.length)) !== JSON.stringify(first)) break;
+        const then = whole.slice(first.length);
         if (then.length === 0 || [...first, ...then].some((x) => x.op === 'manual')) break;
         out.steps[out.steps.length - 1] = { ...last, otherwise: { steps: [...first, { op: 'if', cond: r.v[1], then: { steps: then } }] } };
         return;

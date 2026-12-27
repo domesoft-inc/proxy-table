@@ -331,3 +331,14 @@ describe('what X is as the targets are chosen (CR 603.3d, 603.10)', () => {
     expect(most(t).every((n) => n === 4 || n === 2)).toBe(true);
   });
 });
+
+describe('the player of an "otherwise" sentence', () => {
+  it('is the one who draws under the condition at its end', () => {
+    const seer = card('Test Judge', 'Sorcery', '{G}', "Reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, target opponent discards a card and draws a card if you control a Dragon.");
+    for (const dragon of [true, false]) {
+      const t = playTable({ battlefield: [dragon ? [drake] : [relic]], hands: [[seer], [again(bear, 'Held A'), again(bear, 'Held B')]], libraries: [filler, filler] });
+      t.cast(0, 'Test Judge', aimAt([1]));
+      expect([t.hand(0).length, t.hand(1).length, (t.sc.state.zones.graveyard[1] ?? []).length]).toStrictEqual([0, dragon ? 2 : 1, 1]);
+    }
+  });
+});
