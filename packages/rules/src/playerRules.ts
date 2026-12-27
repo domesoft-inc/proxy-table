@@ -18,7 +18,7 @@ import { clone } from './clone.js';
 import type { GameEvent } from './events.js';
 import { emit } from './events.js';
 import type { CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
-import { matchesObjectFilter } from './layers.js';
+import { applyFaceDown, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
@@ -253,10 +253,11 @@ export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId):
 }
 
 /** Whether a rule says this object can't be put onto the battlefield under that player's control from the zone it is in (CR 614.17a). */
-export function enterForbidden(state: GameState, lib: CardLibrary, obj: GameObject, under: Seat): boolean {
+export function enterForbidden(state: GameState, lib: CardLibrary, obj: GameObject, under: Seat, faceDown = false): boolean {
   const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === 'enter');
   if (force.length === 0) return false;
   const d = { ...chars(state, lib, obj.id), controller: under };
+  if (faceDown) applyFaceDown(d);
   return force.some((f) => f.rule.k === 'objectCant' && (f.rule.from === undefined || f.rule.from.includes(obj.zone)) && affects(state, f, f.rule, d));
 }
 

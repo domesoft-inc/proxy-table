@@ -291,7 +291,7 @@ function moveOne(
     }
   }
   // CR 101.2, 614.17a: what can't enter from there stays where it is. A fix places it all the same.
-  if (req.to === 'battlefield' && obj.zone !== 'battlefield' && obj.zone !== 'stack' && req.cause !== 'fix' && enterForbidden(state, lib, obj, req.controller ?? obj.owner)) {
+  if (req.to === 'battlefield' && obj.zone !== 'battlefield' && obj.zone !== 'stack' && req.cause !== 'fix' && enterForbidden(state, lib, obj, req.controller ?? obj.owner, req.faceDown)) {
     emit(state, 'public', { k: 'note', text: "A card can't enter the battlefield from there now: it stays where it is." });
     return { k: 'gone' };
   }

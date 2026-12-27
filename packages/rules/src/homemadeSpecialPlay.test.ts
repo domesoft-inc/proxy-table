@@ -285,3 +285,15 @@ describe('turning up a creature card by its mana cost', () => {
     }
   });
 });
+
+describe('cloaking where creatures cannot enter', () => {
+  it('goes by the face-down creature, whatever the card is', () => {
+    const hide = card('Test Hide', 'Sorcery', '{B}', 'Cloak the top card of your library.');
+    for (const [what, enters] of [['Creatures', false], ['Artifacts', true]] as const) {
+      const lock = card('Test Lock', 'Enchantment', '{W}', what + " your opponents control can't enter the battlefield from their libraries.");
+      const t = playTable({ battlefield: [[], [lock]], hands: [[hide]], libraries: [Array.from({ length: 5 }, (_, i) => again(relic, 'Relic ' + i))] });
+      t.cast(0, 'Test Hide');
+      expect(t.sc.state.zones.battlefield.length, what).toBe(enters ? 2 : 1);
+    }
+  });
+});
