@@ -220,7 +220,9 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (!obj) return 'That object is no longer there.';
   const d = chars(state, lib, id);
   const ability = d.abilities[index]?.ir;
-  if (!ability || ability.kind !== 'activated') return 'That is not an ability you can activate.';
+  // The same answer whether the hidden card has one or not (CR 708.5).
+  const hidden = ability?.kind === 'activated' && ability.special?.k === 'turnUp' && controllerOf(state, lib, obj) !== seat;
+  if (!ability || ability.kind !== 'activated' || hidden) return 'That is not an ability you can activate.';
   if (ability.mana) return 'A mana ability does not use the stack: activate it as a mana ability.';
   if (obj.zone !== (ability.zone ?? 'battlefield')) return 'That ability cannot be activated from there.';
   // CR 602.2: the controller of the source, or its owner where it has no controller.

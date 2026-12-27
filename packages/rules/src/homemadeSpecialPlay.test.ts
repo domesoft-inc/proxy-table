@@ -2,6 +2,7 @@
 // written as text, compiled, and carried out by engine.apply.
 import { describe, expect, it } from 'vitest';
 import type { Card } from '@proxytable/shared';
+import { activateProblem } from './casting.js';
 import { chars } from './characteristics.js';
 import type { AbilityIR } from './ir.js';
 import { compileCard, compileText } from './text/compile.js';
@@ -295,5 +296,18 @@ describe('cloaking where creatures cannot enter', () => {
       t.cast(0, 'Test Hide');
       expect(t.sc.state.zones.battlefield.length, what).toBe(enters ? 2 : 1);
     }
+  });
+});
+
+describe('another player asking to turn up a cloaked card', () => {
+  it('is told the same whatever the card is (CR 708.5)', () => {
+    const hide = card('Test Hide', 'Sorcery', '{B}', 'Cloak the top card of your library.');
+    const said = [drake, relic].map((top) => {
+      const t = playTable({ battlefield: [[], []], hands: [[hide]], libraries: [Array.from({ length: 5 }, (_, i) => again(top, 'Card ' + i))] });
+      t.cast(0, 'Test Hide');
+      const state = { ...t.sc.state, turn: { ...t.sc.state.turn, priority: 1 } };
+      return activateProblem(state, t.sc.lib, 1, t.sc.state.zones.battlefield[0] as string, 1);
+    });
+    expect(said).toStrictEqual(['That is not an ability you can activate.', 'That is not an ability you can activate.']);
   });
 });
