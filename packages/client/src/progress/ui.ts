@@ -163,23 +163,31 @@ function chestPicture(chest: Chest, width = 150, height = 150): HTMLCanvasElemen
 const tierColor = (chest: Chest): string => TIERS[tierOf(chest.tier)]!.color;
 
 /** The opening only moves when it is told to: this keeps telling it until it is closed. */
-function openEarned(chest: Chest, from: { x: number; y: number; width: number; height: number }): void {
+let opening = false;
+
+/** One opening at a time: a second press while the first is loading or showing does nothing. */
+export function openEarned(chest: Chest, from: { x: number; y: number; width: number; height: number }): void {
+  if (opening) return;
+  opening = true;
   // Fetched when a chest is first opened: the opening can show any item, so it brings every theme with it.
   void import('../store/chests/opening.js').then(
     ({ openOverlay }) => {
       let open = true;
-      const opening = openOverlay(chest, from, () => (open = false), { once: true });
+      const shown = openOverlay(chest, from, () => ((open = false), (opening = false)), { once: true });
       let last = performance.now();
       const tick = (now: number): void => {
         if (!open) return;
-        opening.frame(now, Math.min(50, now - last));
+        shown.frame(now, Math.min(50, now - last));
         last = now;
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     },
     // Nothing was spent: the chest is still there to open.
-    (error: unknown) => console.error('The chest opening could not be loaded; the chest is kept.', error),
+    (error: unknown) => {
+      opening = false;
+      console.error('The chest opening could not be loaded; the chest is kept.', error);
+    },
   );
 }
 
