@@ -92,8 +92,8 @@ const drawn = new WeakMap<Element, string>();
 /** Sets text only when it changed. */
 export function setText(el: Element, text: string): void {
   if (!CODE.test(text) || TEXT_ONLY.has(el.tagName?.toLowerCase())) {
-    drawn.delete(el);
-    if (el.textContent !== text) el.textContent = text;
+    // What was drawn may read the same as the new text does, so it is written over regardless.
+    if (drawn.delete(el) || el.textContent !== text) el.textContent = text;
   } else if (drawn.get(el) !== text) {
     el.textContent = '';
     append(el, [text]);

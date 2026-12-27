@@ -51,6 +51,14 @@ describe('mana codes in text', () => {
     expect(el.textContent).toBe('Pass');
   });
 
+  it('goes back to plain text that reads the same as the symbol did', () => {
+    const el = h('span', null, '');
+    setText(el, '{W}');
+    setText(el, 'W');
+    expect(pips(el)).toEqual([]);
+    expect(el.textContent).toBe('W');
+  });
+
   it('marks the symbols of a card cost by colour the same way', () => {
     expect(pips(manaCostEl('{1}{U}'))).toEqual([
       ['1', 'pip pip-N'],
