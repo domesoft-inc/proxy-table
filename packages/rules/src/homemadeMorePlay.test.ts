@@ -62,3 +62,16 @@ describe('combat rules of resolved effects (CR 611.2)', () => {
     expect([during, kept()]).toStrictEqual([1, 0]);
   });
 });
+
+describe('"can\'t have its power or toughness increased" and counters (CR 101.2, 613.4c)', () => {
+  const curb = card('Test Curb', 'Sorcery', '{B}', "Target creature can't have its power or toughness increased.");
+  const put = (kind: string): CardSpec => card('Test Mark', 'Sorcery', '{B}', 'Put a ' + kind + ' counter on target creature.');
+  it('each half of a mixed counter is judged by itself', () => {
+    for (const [kind, want] of [['+1/-1', [2, 1]], ['-1/+1', [1, 2]], ['+1/+1', [2, 2]]] as const) {
+      const t = playTable({ battlefield: [[bear]], hands: [[curb, put(kind)]] });
+      t.cast(0, 'Test Curb', aimAt(['Test Bear']));
+      t.cast(0, 'Test Mark', aimAt(['Test Bear']));
+      expect([of(t, 'Test Bear').power, of(t, 'Test Bear').toughness], kind).toStrictEqual(want);
+    }
+  });
+});

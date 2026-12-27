@@ -578,10 +578,10 @@ function runLayers(
           const m = PT_COUNTER.exec(kind);
           if (m) {
             // Under "can't have its power or toughness increased", counters put on it since then add nothing.
-            const kept = kind.startsWith('+') ? noGrowth.filter((p) => 'locked' in p.e.affected && p.e.affected.locked.includes(d.id)).map((p) => (p.e.modify.k === 'noIncrease' ? p.e.modify.counters?.[kind] ?? 0 : 0)) : [];
-            const n = Math.min(all, ...kept);
-            d.power = (d.power ?? 0) + n * Number(m[1]);
-            d.toughness = (d.toughness ?? 0) + n * Number(m[2]);
+            const kept = noGrowth.filter((p) => 'locked' in p.e.affected && p.e.affected.locked.includes(d.id)).map((p) => (p.e.modify.k === 'noIncrease' ? p.e.modify.counters?.[kind] ?? 0 : 0));
+            const change = (by: number): number => (by > 0 ? Math.min(all, ...kept) : all) * by;
+            d.power = (d.power ?? 0) + change(Number(m[1]));
+            d.toughness = (d.toughness ?? 0) + change(Number(m[2]));
           }
         }
       }
