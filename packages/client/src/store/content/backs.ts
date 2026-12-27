@@ -3,7 +3,7 @@ import type { Flavour } from '../../cosmetics/packs/themes.js';
 import { retier } from '../../cosmetics/rarity.js';
 import type { Rarity } from '../types.js';
 import { border, grain, medallion, metal, radial, rect, shade, svg, vignette, type Style, type Texture } from './backArt.js';
-import { PATTERNS, type CardBack } from './backKit.js';
+import { drawnLater, PATTERNS, type CardBack } from './backKit.js';
 import { PACK_BACKS } from './backPack.js';
 
 export type { CardBack };
@@ -62,18 +62,21 @@ const HARDWOOD = new Set<keyof typeof PATTERNS>(['court']);
 const BALL_EMBLEMS = new Set<keyof typeof EMBLEMS>(['ball', 'hoop', 'trophy']);
 const PRICE_TIER: Record<string, number> = { common: 2, rare: 4, epic: 6, legendary: 8 };
 
-function back(name: string, rarity: Rarity, blurb: string, pattern: keyof typeof PATTERNS, emblem: keyof typeof EMBLEMS, ground: string, ink: string, bright: string): CardBack {
+/** A back before it has its picture: `draw` makes it when the back is first shown. */
+type Sketch = Omit<CardBack, 'svg'> & { draw: () => string };
+
+function back(name: string, rarity: Rarity, blurb: string, pattern: keyof typeof PATTERNS, emblem: keyof typeof EMBLEMS, ground: string, ink: string, bright: string): Sketch {
   const style: Style = HARDWOOD.has(pattern) || BALL_EMBLEMS.has(emblem) ? 'court' : 'arcane';
   const surface: Texture = style === 'court' ? 'leather' : pattern === 'waves' || pattern === 'rings' ? 'velvet' : pattern === 'checks' || pattern === 'grid' ? 'steel' : 'cloth';
   const tier = PRICE_TIER[rarity] ?? 3;
-  const body =
+  const body = (): string =>
     `<defs>${radial('bg', 100, 130, 190, [[0, shade(ground, 0.18)], [0.7, ground], [1, shade(ground, -0.6)]])}${metal('em', bright, 46)}</defs>` +
     rect(0, 0, W, H, 'url(#bg)') + `<g opacity="0.3">${PATTERNS[pattern](ink)}</g>` + grain(surface) + vignette(0.7) +
     medallion(style, EMBLEMS[emblem]('url(#em)', shade(ground, -0.3)), ground, bright, ink, tier) + border(style, bright, ink, tier);
-  return { id: `back-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name, rarity, blurb, edge: bright, svg: svg(body) };
+  return { id: `back-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name, rarity, blurb, edge: bright, draw: () => svg(body()) };
 }
 
-const BASE: readonly CardBack[] = [
+const BASE: readonly Sketch[] = [
   back('Game Ball', 'common', 'Leather on hardwood.', 'court', 'ball', '#3a2210', '#c98a45', '#ff9a3c'),
   back('Nothing But Net', 'rare', 'Swish.', 'grid', 'hoop', '#10203a', '#4a74b8', '#f2f6ff'),
   back('Dynasty', 'legendary', 'Five rings and counting.', 'rays', 'crown', '#2a0f45', '#7a3fb0', '#ffd24a'),
@@ -137,4 +140,7 @@ const THEMED: Record<Flavour, readonly string[]> = {
 const TOP = new Set(['Founders Edition', 'The Larry']);
 const themeOf = new Map(Object.entries(THEMED).flatMap(([flavour, names]) => names.map((name) => [name, flavour as Flavour] as const)));
 
-export const BACKS: readonly CardBack[] = [...retier(BASE).map((b) => ({ ...b, flavour: themeOf.get(b.name)!, ...(TOP.has(b.name) ? { rarity: 'super-epic-legendary' as const } : {}) })), ...PACK_BACKS];
+export const BACKS: readonly CardBack[] = [
+  ...retier(BASE).map(({ draw, ...b }) => drawnLater({ ...b, flavour: themeOf.get(b.name)!, ...(TOP.has(b.name) ? { rarity: 'super-epic-legendary' as const } : {}) }, draw)),
+  ...PACK_BACKS,
+];

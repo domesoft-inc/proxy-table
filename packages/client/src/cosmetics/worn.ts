@@ -9,6 +9,8 @@ import { FRAME_BLEED, type FrameEffect, type Rect } from './types.js';
 import './worn.css';
 
 const PREF = 'cardEffects';
+/** The "Card effects" setting: what cards wear, and the looks of their keywords (ui/fx/card.ts). */
+export const EFFECTS_PREF = PREF;
 export const effectsOn = (): boolean => getPref(PREF, true);
 export const setEffectsOn = (on: boolean): void => setPref(PREF, on ? undefined : false);
 const moving = (): boolean => motionLevel() === 'full';
@@ -18,6 +20,13 @@ const STILL_AT = 900;
 /** How long an attack's line is aimed before it strikes. */
 const AIM_MS = 700;
 const AIM_MAX_MS = 4000;
+/**
+ * Borders and auras are painted at most this often, whatever the screen's own rate: each is a few
+ * hundred canvas calls a card, and a look goes on every copy of a card.
+ */
+export const PAINT_MS = 1000 / 30;
+/** How many dressed cards move at once; those past it are drawn and stand still until one leaves. */
+export const MOVING_AT_ONCE = 16;
 
 interface Worn {
   look: Look;
@@ -27,6 +36,8 @@ interface Worn {
   /** The card size the effects were made for; '' before they are made. */
   size: string;
   t: number;
+  /** Has been drawn at least once since its effects were made. */
+  painted: boolean;
   running: { id: string; effect: FrameEffect; canvases: HTMLCanvasElement[]; under: CanvasRenderingContext2D; over: CanvasRenderingContext2D }[];
 }
 
@@ -49,20 +60,56 @@ function fail(id: string, error: unknown): void {
   for (const run of passing) {
     if (run.id !== id) continue;
     passing.delete(run);
-    for (const c of run.canvases) c.remove();
   }
+  // A drawing that stopped half way may have left the shared pictures clipped or turned: new ones
+  // are made for whatever is still playing.
+  dropStage();
 }
 
 const worn = new Map<HTMLElement, Worn>();
-/** Short effects in progress; `draw` returns false when it is done. */
+/** Short effects in progress, drawn on the stage; `draw` returns false when it is done. */
 interface Passing {
   id: string;
-  draw(dt: number): boolean;
-  canvases: HTMLCanvasElement[];
+  /** An entrance, which also draws under its card; an attack draws on `over` alone. */
+  ground: boolean;
+  draw(under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, dt: number): boolean;
 }
 const passing = new Set<Passing>();
+/**
+ * The pictures over the window that every entrance and attack in progress is drawn on: one for
+ * what goes over the cards and, while an entrance plays, one for what goes under them. Each is
+ * the size of the window, so there are two at most however many effects play at once, and none
+ * while nothing plays.
+ */
+interface Layer {
+  el: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+}
+const stage: { under: Layer | null; over: Layer | null; size: string } = { under: null, over: null, size: '' };
+function dropLayer(side: 'under' | 'over'): void {
+  stage[side]?.el.remove();
+  stage[side] = null;
+}
+function dropStage(): void {
+  dropLayer('under');
+  dropLayer('over');
+}
+function layer(side: 'under' | 'over'): CanvasRenderingContext2D | null {
+  if (!stage[side]) {
+    const made = canvas(window.innerWidth, window.innerHeight, `worn-aim worn-aim-${side}`);
+    if (!made) return null;
+    stage[side] = { el: made[0], ctx: made[1] };
+    document.body.append(made[0]);
+  }
+  return stage[side]!.ctx;
+}
 let ticking = false;
 let last = 0;
+/** Time since the dressed cards were last painted, and whether they are to be looked at this frame whatever it is. */
+let owed = 0;
+let due = true;
+/** Whether any dressed card still needs frames: one that moves, or one not on the screen yet. */
+let wearing = false;
 
 function canvas(width: number, height: number, className: string): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
   const el = document.createElement('canvas');
@@ -107,6 +154,7 @@ function make(el: HTMLElement, entry: Worn): void {
   unmake(entry);
   entry.size = `${el.clientWidth}x${el.clientHeight}`;
   entry.t = 0;
+  entry.painted = false;
   // The aura first, so the border is drawn over it.
   for (const item of [AURAS.find((a) => a.id === entry.look.aura), FRAMES.find((f) => f.id === entry.look.border)]) {
     if (!item || broken.has(item.id)) continue;
@@ -123,6 +171,7 @@ function make(el: HTMLElement, entry: Worn): void {
 
 function paint(entry: Worn, dt: number): void {
   entry.t += dt;
+  entry.painted = true;
   for (const { id, effect, under, over } of entry.running) {
     if (broken.has(id)) continue;
     clear(under);
@@ -140,15 +189,19 @@ const onScreen = (el: HTMLElement): boolean => {
   return r.bottom > -100 && r.right > -100 && r.top < window.innerHeight + 100 && r.left < window.innerWidth + 100;
 };
 
-function tick(now: number): void {
-  const dt = Math.max(0, Math.min(50, now - last));
-  last = now;
+/**
+ * Looks at every dressed card: makes what is new or resized, and paints those that move. With a
+ * `dt` below zero it is not time to paint yet, and only what has never been drawn is.
+ */
+function paintWorn(dt: number): void {
   let busy = false;
+  let unmade = false;
+  let movingNow = 0;
   for (const [el, entry] of worn) {
     if (!el.isConnected) {
       // A tile is dressed before it is put on the screen; one that has left it is dropped.
       if (entry.shown) worn.delete(el);
-      else busy = true;
+      else busy = unmade = true;
       continue;
     }
     entry.shown = true;
@@ -157,30 +210,76 @@ function tick(now: number): void {
       make(el, entry);
       if (entry.still) paint(entry, STILL_AT);
     }
+    if (entry.size === '') unmade = true;
     if (entry.still) busy ||= entry.size === '';
     else {
       busy = true;
-      if (entry.size && onScreen(el)) paint(entry, dt);
+      if (!entry.size || !onScreen(el)) continue;
+      // The first few in the order they were dressed move. One past them is drawn once, or stays
+      // as it was last drawn, and moves again when there is room.
+      if (movingNow < MOVING_AT_ONCE) {
+        movingNow++;
+        if (dt >= 0 || !entry.painted) paint(entry, Math.max(0, dt));
+      } else if (!entry.painted) paint(entry, STILL_AT);
     }
   }
-  for (const run of passing) {
+  wearing = busy;
+  // Something with no size yet is looked at again on the very next frame.
+  due = unmade;
+}
+
+/** Draws every entrance and attack in progress on the stage, which goes when the last has ended. */
+function playPassing(dt: number): void {
+  // The pictures are the size the window had when they were made.
+  const size = `${window.innerWidth}x${window.innerHeight}`;
+  if (stage.size !== size) dropStage();
+  stage.size = size;
+  const over = layer('over');
+  // An attack is never handed the lower picture, so the upper one may stand in for it.
+  const grounded = [...passing].some((run) => run.ground);
+  if (!grounded) dropLayer('under');
+  const under = grounded ? layer('under') : over;
+  if (!over || !under) {
+    passing.clear();
+    return dropStage();
+  }
+  clear(over);
+  if (under !== over) clear(under);
+  for (const run of [...passing]) {
     let going = false;
+    over.save();
+    if (under !== over) under.save();
     try {
-      going = run.draw(dt);
+      going = run.draw(under, over, dt);
     } catch (error) {
+      // The stage went with it; what else is playing is drawn again on the next frame.
       fail(run.id, error);
+      break;
     }
-    if (going) continue;
-    passing.delete(run);
-    for (const c of run.canvases) c.remove();
+    if (under !== over) under.restore();
+    over.restore();
+    if (!going) passing.delete(run);
   }
-  if (busy || passing.size) requestAnimationFrame(tick);
+  if (!passing.size) dropStage();
+}
+
+function tick(now: number): void {
+  const dt = Math.max(0, Math.min(50, now - last));
+  last = now;
+  owed += dt;
+  // The frame's own time is rounded by the browser, so a frame a hair early still counts.
+  const paintNow = owed >= PAINT_MS - 2;
+  if (due || paintNow) paintWorn(paintNow ? Math.min(50, owed) : -1);
+  if (paintNow) owed = 0;
+  if (passing.size) playPassing(dt);
+  if (wearing || passing.size) requestAnimationFrame(tick);
   else ticking = false;
 }
 
 function wake(): void {
   if (ticking || typeof requestAnimationFrame !== 'function') return;
   ticking = true;
+  due = true;
   last = performance.now();
   requestAnimationFrame(tick);
 }
@@ -199,7 +298,8 @@ export function dress(el: HTMLElement, look: Look | undefined, { still = false }
   const flat = still || !moving();
   if (before && before.still === flat && before.look.border === look!.border && before.look.aura === look!.aura) return wake();
   if (before) unmake(before);
-  worn.set(el, { look: look!, still: flat, shown: before?.shown ?? false, size: '', t: 0, running: [] });
+  worn.set(el, { look: look!, still: flat, shown: before?.shown ?? false, size: '', t: 0, painted: false, running: [] });
+  due = true;
   wake();
 }
 
@@ -212,9 +312,6 @@ export function playEntrance(el: HTMLElement, id: string | undefined): void {
   if (!item || broken.has(item.id) || !effectsOn() || !moving() || typeof requestAnimationFrame !== 'function') return;
   requestAnimationFrame(() => {
     if (!el.isConnected || !el.clientWidth) return;
-    const under = canvas(window.innerWidth, window.innerHeight, 'worn-aim');
-    const over = canvas(window.innerWidth, window.innerHeight, 'worn-aim');
-    if (!under || !over) return;
     const box = el.getBoundingClientRect();
     const rect: Rect = { x: box.x, y: box.y, width: box.width, height: box.height };
     let effect: ReturnType<typeof item.create>;
@@ -223,18 +320,20 @@ export function playEntrance(el: HTMLElement, id: string | undefined): void {
     } catch (error) {
       return fail(item.id, error);
     }
-    document.body.append(under[0], over[0]);
     let t = 0;
-    const draw = (dt: number): boolean => {
+    const draw = (under: CanvasRenderingContext2D, over: CanvasRenderingContext2D, dt: number): boolean => {
       t += dt;
-      clear(under[1]);
-      clear(over[1]);
-      const going = el.isConnected && effect.draw(under[1], over[1], t, dt);
-      // What belongs under the card is cut away where the card is, so its face stays clear.
-      under[1].clearRect(rect.x, rect.y, rect.width, rect.height);
-      return going;
+      if (!el.isConnected) return false;
+      // What belongs under the card is not drawn where the card is, so its face stays clear. The
+      // lower picture is shared, so this is a clip for this entrance alone, not a rubbing out.
+      under.beginPath();
+      under.rect(0, 0, window.innerWidth, window.innerHeight);
+      under.rect(rect.x, rect.y, rect.width, rect.height);
+      under.clip('evenodd');
+      under.beginPath();
+      return effect.draw(under, over, t, dt);
     };
-    passing.add({ id: item.id, draw, canvases: [under[0], over[0]] });
+    passing.add({ id: item.id, ground: true, draw });
     wake();
   });
 }
@@ -248,9 +347,6 @@ const centre = (el: Element) => {
 export function playAttack(from: Element, to: Element, id: string | undefined): void {
   const item = AIM.find((a) => a.id === id);
   if (!item || broken.has(item.id) || !effectsOn() || !moving()) return;
-  const made = canvas(window.innerWidth, window.innerHeight, 'worn-aim');
-  if (!made) return;
-  const [el, ctx] = made;
   // Where they are now: the elements may be redrawn while it plays.
   const a = centre(from);
   const b = centre(to);
@@ -260,19 +356,17 @@ export function playAttack(from: Element, to: Element, id: string | undefined): 
   } catch (error) {
     return fail(item.id, error);
   }
-  document.body.append(el);
   let t = 0;
   let released = false;
-  const draw = (dt: number): boolean => {
+  const draw = (_under: CanvasRenderingContext2D, ctx: CanvasRenderingContext2D, dt: number): boolean => {
     t += dt;
     if (!released && t > AIM_MS) {
       released = true;
       effect.release();
     }
-    clear(ctx);
     return t < AIM_MAX_MS && effect.draw(ctx, t, dt);
   };
-  passing.add({ id: item.id, draw, canvases: [el] });
+  passing.add({ id: item.id, ground: false, draw });
   wake();
 }
 

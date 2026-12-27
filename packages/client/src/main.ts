@@ -1,48 +1,26 @@
 // The app entry: load the player's cards, then into the lobby.
 import './ui/styles.css';
+// These five are named here only for their place: where two stylesheets say something different
+// about the same thing, the later one wins, and the build puts them in the order they are first
+// imported. They come before the lobby's and the table's, as they always have.
+import './cosmetics/worn.css';
+import './store/store.css';
+import './store/content/emotes.css';
+import './store/wheel.css';
+import './progress/progress.css';
 import type { CardIndex } from './data/cardIndex.js';
 import type { Rescan } from './data/rescan.js';
 import { defaultStore } from './data/kvStore.js';
 import { isDesktopApp } from './net/serverAddress.js';
 import { createSeatStore } from './net/seatStore.js';
-import { openDeckEditor } from './ui/deckEditor/index.js';
 import { startCosmetics } from './store/apply.js';
-import { openStore } from './store/store.js';
-import { openInventory } from './store/inventory.js';
-import { openHub } from './progress/hub.js';
-import { openHistory } from './progress/history.js';
 import { hasStoreKey, itemEntry } from '@proxytable/shared';
 import { browserBacking, onProfile, openProfile, payGameSaved, profile, profileState, type ProfileBacking } from './progress/profile.js';
 import { button, make, xpBar } from './progress/ui.js';
-import { mvpCard } from './progress/mvpCard.js';
-import { showScoreboard } from './progress/scoreboard.js';
-import { backOf } from './ui/cardBacks.js';
+import { deckEditorOpener, openHistoryLayer, openHubLayer, openInventoryLayer, showScoreboardLater, storeOpener } from './screens.js';
 import { loadFromFolder } from './ui/folderScreen.js';
 import { enterLobby } from './ui/lobby.js';
 import { Overrides } from './ui/overrides.js';
-
-/**
- * The home screen's Deck editor button: the editor opens over the whole window and the home screen,
- * with its live room list, is still there underneath when the player comes back.
- */
-function deckEditorOpener(cards: () => CardIndex): () => void {
-  let open = false;
-  return () => {
-    if (open) return;
-    open = true;
-    const layer = document.createElement('div');
-    layer.className = 'deck-editor-layer';
-    layer.style.cssText = 'position:fixed;inset:0;z-index:50;background:var(--pt-bg,#0d1017)';
-    document.body.append(layer);
-    openDeckEditor(layer, {
-      index: cards(),
-      onClose: () => {
-        layer.remove();
-        open = false;
-      },
-    });
-  };
-}
 
 /**
  * The cards of this run, which "Re-scan cards" on the home screen replaces: the lobby gets the
@@ -61,34 +39,14 @@ function cardLibrary(first: CardIndex, rescan: Rescan | undefined): { cards: () 
   };
 }
 
-/** The store, over the lobby the same way the deck editor is. */
-function storeOpener(): (show?: 'all' | 'owned') => void {
-  let open = false;
-  return (show = 'all') => {
-    if (open) return;
-    open = true;
-    const layer = document.createElement('div');
-    layer.className = 'store-layer';
-    document.body.append(layer);
-    openStore(layer, {
-      show,
-      onClose: () => {
-        layer.remove();
-        open = false;
-      },
-    });
-  };
-}
-
 /** The main menu's card (level, XP, Pizza Rolls, inventory), the Store Key and the post-game tally. */
 function progression(openShop: () => void, openDeckEditor: () => void) {
   return {
     storeLocked: () => !hasStoreKey(profile()),
     paid(result: Parameters<typeof payGameSaved>[0], done: () => void, index: CardIndex): void {
-      const { stats, mvp, seconds, table } = result;
       // Shown once saved: another open copy of the app may have changed what the game pays, or have paid it.
       void payGameSaved(result).then((receipt) => {
-        if (receipt) showScoreboard(receipt, done, { stats, mvp, seconds, table, card: mvpCard(index), backs: table.map((_, seat) => backOf(seat)) });
+        if (receipt) void showScoreboardLater(receipt, done, result, index);
       });
     },
     onChange: (fn: () => void) => void onProfile(fn),
@@ -109,21 +67,9 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
       card.append(
         xpBar(),
         purse,
-        button('ptl-btn', 'Inventory', () => {
-          const layer = make('div', 'store-layer');
-          document.body.append(layer);
-          openInventory(layer, { onClose: () => layer.remove(), onShop: openShop, onDeckEditor: openDeckEditor });
-        }),
-        button('ptl-btn', 'XP & Challenges', () => {
-          const layer = make('div', 'store-layer');
-          document.body.append(layer);
-          openHub(layer, () => layer.remove());
-        }),
-        button('ptl-btn', 'Match History', () => {
-          const layer = make('div', 'store-layer');
-          document.body.append(layer);
-          openHistory(layer, () => layer.remove());
-        }),
+        button('ptl-btn', 'Inventory', () => openInventoryLayer(openShop, openDeckEditor)),
+        button('ptl-btn', 'XP & Challenges', openHubLayer),
+        button('ptl-btn', 'Match History', openHistoryLayer),
         note,
       );
       return card;

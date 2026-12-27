@@ -12,6 +12,15 @@ export interface CardBack {
   flavour?: string;
 }
 
+/**
+ * Gives a back its picture, drawn the first time it is asked for and kept. A drawing is a long
+ * string, there are a hundred and fifty of them, and a table shows a handful.
+ */
+export function drawnLater(back: Omit<CardBack, 'svg'>, draw: () => string): CardBack {
+  let made: string | undefined;
+  return Object.defineProperty(back, 'svg', { enumerable: true, configurable: true, get: () => (made ??= draw()) }) as CardBack;
+}
+
 const each = (n: number, make: (i: number) => string): string => Array.from({ length: n }, (_, i) => make(i)).join('');
 const poly = (points: readonly number[], fill: string, extra = ''): string => `<polygon points="${points.join(' ')}" fill="${fill}" ${extra}/>`;
 const circle = (x: number, y: number, r: number, fill: string, extra = ''): string => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${extra}/>`;

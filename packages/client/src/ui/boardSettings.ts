@@ -42,7 +42,7 @@ registerSettingsSection({
   render(body) {
     const input = h('input', { type: 'checkbox', checked: effectsOn() });
     input.addEventListener('change', () => setEffectsOn(input.checked));
-    body.append(h('label', null, input, ' Show borders, auras, entrances and attacks'));
+    body.append(h('label', null, input, ' Show borders, auras, entrances, attacks and the looks of keywords'));
   },
 });
 
