@@ -81,6 +81,23 @@ export function ownName(obj: ObjectView, readings?: Readonly<Record<string, { na
   return read !== undefined && read !== shown ? read : null;
 }
 
+/**
+ * A token that became a copy, as tokenEntries is to look for it: under the name it is shown by, made
+ * as what the engine reads on it now. What it was made as, and the entry the room names for that,
+ * describe what it was before.
+ */
+function asCopied(obj: ObjectView): ObjectView {
+  const r = obj.rules;
+  const name = shownName(obj);
+  if (!obj.def || !r || name === null) return obj;
+  const made: TokenPrint = {
+    supertypes: [...r.supertypes], types: [...r.types], subtypes: [...r.subtypes], colors: [...r.colors],
+    pt: r.basePt ? r.basePt[0] + '/' + r.basePt[1] : null,
+    text: r.abilities.map((a) => a.text),
+  };
+  return { ...obj, def: { key: obj.def.key, name, face: obj.def.face, made } };
+}
+
 /** The manual table's card for an engine object. A card the viewer may not know is face down with no ref. */
 export function cardOf(obj: ObjectView, opts: AdaptOptions = {}): CardView {
   const refs = opts.refs ?? nameOnly;
@@ -91,8 +108,9 @@ export function cardOf(obj: ObjectView, opts: AdaptOptions = {}): CardView {
   }
   // A token is shown as the card-database entry it is, when the viewer's database has one: that
   // entry's picture, instead of a face drawn from what the engine reads.
-  // One that became a copy of something else is not its own entry any more.
-  const entry = obj.def && obj.kind === 'token' && !isCopy(obj) ? (opts.tokenEntry?.(obj) ?? null) : null;
+  // One that became a copy of something else is not its own entry any more: it is the entry of
+  // what it is now, when there is one.
+  const entry = obj.def && obj.kind === 'token' ? (opts.tokenEntry?.(isCopy(obj) ? asCopied(obj) : obj) ?? null) : null;
   // A copy is shown as the card it copies (CR 707.2): that card's picture when the viewer has it,
   // else its name on the face drawn for a card without a picture. Pictures never leave a player's
   // machine, so only the name is used here.

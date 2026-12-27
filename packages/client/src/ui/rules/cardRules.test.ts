@@ -52,7 +52,9 @@ describe('the P/T badge on every creature', () => {
 
 describe('a permanent that became a copy', () => {
   const badgesOf = (o: ReturnType<typeof obj>, zone: 'battlefield' | 'graveyard' = 'battlefield') => {
-    const rules = new RulesController(fakeRulesLink(seatView({ [zone]: [o] })).link, { card: () => undefined });
+    // A graveyard is one of a list by seat; the object must be one the game shows, or nothing is tested.
+    const rules = new RulesController(fakeRulesLink(seatView(zone === 'graveyard' ? { graveyards: [[o], []] } : { battlefield: [o] })).link, { card: () => undefined });
+    expect(rules.object(o.id)).toBe(o);
     return rulesBadges(rules, { iid: o.id, ref: null, owner: 0, tapped: false, faceDown: false, counters: {}, token: false, commander: false }, zone)
       .filter((b) => b.className.includes('r-copy')).map((b) => [b.textContent, b.title]);
   };
@@ -64,7 +66,8 @@ describe('a permanent that became a copy', () => {
 
   it('has no such mark when it is itself, or anywhere but the battlefield', () => {
     expect(badgesOf(obj('a', 'Dawn Recruit', { rules: objRules('Dawn Recruit') }))).toEqual([]);
-    expect(badgesOf(obj('a', 'Dawn Recruit', { zone: 'graveyard', rules: objRules('Dawn Recruit') }), 'graveyard')).toEqual([]);
+    // In a graveyard not even one whose reading still says it is a copy.
+    expect(badgesOf(obj('a', 'Dawn Recruit', { zone: 'graveyard', rules: objRules('Copper Warden', { copy: true }) }), 'graveyard')).toEqual([]);
   });
 });
 
