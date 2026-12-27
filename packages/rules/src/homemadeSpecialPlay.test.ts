@@ -6,6 +6,7 @@ import { activateProblem } from './casting.js';
 import { chars } from './characteristics.js';
 import type { AbilityIR } from './ir.js';
 import { compileCard, compileText } from './text/compile.js';
+import { explainAbility } from './text/explain.js';
 import { aimAt, both, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
@@ -340,5 +341,13 @@ describe('the player of an "otherwise" sentence', () => {
       t.cast(0, 'Test Judge', aimAt([1]));
       expect([t.hand(0).length, t.hand(1).length, (t.sc.state.zones.graveyard[1] ?? []).length]).toStrictEqual([0, dragon ? 2 : 1, 1]);
     }
+  });
+});
+
+describe('explaining the words of power', () => {
+  it('names them for several counters and for life', () => {
+    const say = (text: string): string => compileText(text).map(explainAbility).join(' ');
+    expect(say('Whenever you cast a Shout spell, put two +1/+1 counters on ~ for each word of power used to cast it.')).toContain('put two +1/+1 counters on ~ for each word of power used to cast it');
+    expect(say('Whenever you cast a Shout spell, you gain 1 life for each word of power used to cast it.')).toContain('you gain 1 life for each word of power used to cast it');
   });
 });

@@ -229,6 +229,7 @@ function amountText(q: Quantity): string {
   if (flips) return flips.n;
   if ('bound' in q) return q.bound === 'castWords' ? '1' : 'that many';
   if ('count' in q || 'players' in q || 'spent' in q || 'colorsOf' in q || 'stillExiled' in q) return '1';
+  if ('times' in q && perCastWord(q) && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'stillExiled' in q.of && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'count' in q.of && q.times > 0) return String(q.times);
   if ('result' in q && forEachResult(q) !== null) return '1';
@@ -237,11 +238,17 @@ function amountText(q: Quantity): string {
   return 'X';
 }
 
+/** An amount for each word of power of the spell that was cast, one or several (quantity.ts CAST_WORDS). */
+function perCastWord(q: Quantity): boolean {
+  const each = !isNum(q) && 'times' in q ? q.of : q;
+  return !isNum(each) && 'bound' in each && each.bound === 'castWords';
+}
+
 /** What follows the amount: " for each Soldier you control", " equal to ~'s power". */
 function amountTail(q: Quantity): string {
   const flips = chanceEach(q);
   if (flips) return flips.tail;
-  if (!isNum(q) && 'bound' in q && q.bound === 'castWords') return ' for each word of power used to cast it';
+  if (perCastWord(q)) return ' for each word of power used to cast it';
   if (isNum(q) || 'x' in q || 'bound' in q) return '';
   if ('count' in q) return ' for each ' + filterText(q.count);
   if ('players' in q) return ' for each player being attacked';
@@ -515,7 +522,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const several = s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each ' + v[0] : null;
       const base = several ?? (s.who === 'you' ? 'you ' + v[0] : PLAYER_WORDS[s.who] + ' ' + v[1]);
       if (eq) return one(base + ' life ' + eq);
-      if (!isNum(s.n) && 'bound' in s.n) return one(base + ' that much life');
+      if (!isNum(s.n) && 'bound' in s.n && !perCastWord(s.n)) return one(base + ' that much life');
       return one(base + ' ' + amountText(s.n) + ' life' + amountTail(s.n));
     }
     case 'counters':
