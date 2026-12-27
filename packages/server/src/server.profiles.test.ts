@@ -120,8 +120,18 @@ describe('a finished game\'s room', () => {
     expect(await back.join(ann.room, 'Cat', cat.seatKey, { create: false })).toMatchObject({ t: 'seat', seat: 2 });
     await back.until(() => results(back).length > 0, 'the missed result');
     expect(results(back)).toEqual([expect.objectContaining({ won: true, place: 1, players: 3 })]);
-    // Told, there is nothing left to come back for.
+    // Bob's leaving ended the game, so he was told as he went. Ann conceded before the end: the room is still kept for her.
+    expect(results(bob)).toHaveLength(1);
+    expect(results(ann)).toEqual([]);
     back.ws.close();
+    await back.closed();
+    expect(server.roomCount()).toBe(1);
+    const annBack = await connect(server);
+    await annBack.join(ann.room, 'Ann', ann.seatKey, { create: false });
+    await annBack.until(() => results(annBack).length > 0, 'the result of the game Ann left');
+    expect(results(annBack)).toEqual([expect.objectContaining({ won: false, players: 3 })]);
+    // Everyone told, there is nothing left to come back for.
+    annBack.ws.close();
     await eventually(() => server.roomCount() === 0, 'the room to go');
   });
 
@@ -140,6 +150,73 @@ describe('a finished game\'s room', () => {
     ann.send({ t: 'leave' });
     expect((await ann.closed()).code).toBe(1000);
     expect((await watcher.closed()).code).toBe(1000);
+    expect(server.roomCount()).toBe(0);
+  });
+
+  /** A started rules game of three, each with their own invented deck. */
+  async function three(server: RunningServer) {
+    const ann = await connect(server);
+    await ann.create('Ann', { mode: 'rules' });
+    const bob = await connect(server);
+    await bob.join(ann.room, 'Bob');
+    const cat = await connect(server);
+    await cat.join(ann.room, 'Cat');
+    for (const [i, c] of [ann, bob, cat].entries()) {
+      c.send({ t: 'rulesCards', cards: rulesCards('S' + i), reset: true });
+      c.send(rulesDeck('S' + i));
+    }
+    await ann.until(() => ann.of('rulesSummary').at(-1)!.seats.filter((s) => s.hasDeck).length === 3, 'every deck');
+    ann.send({ t: 'start' });
+    await cat.until(() => cat.of('rulesView').length > 0, 'the game');
+    return { ann, bob, cat };
+  }
+
+  it('is kept for a player who conceded before the end, who is told their loss once on coming back', async () => {
+    const server = await boot(fast());
+    const { ann, bob, cat } = await three(server);
+    // Cat leaves on purpose, which concedes; the other two play on, so there is no result yet.
+    cat.send({ t: 'leave' });
+    expect((await cat.closed()).code).toBe(1000);
+    expect(results(cat)).toEqual([]);
+    await ann.until(() => ann.hasLog(/Cat left the game and conceded/), 'Cat conceding');
+    await concede(bob, ann);
+    for (const p of [ann, bob]) await p.until(() => results(p).length > 0, 'a result');
+    // Both leave: nobody is connected, and Cat has not been told.
+    for (const c of [ann, bob]) {
+      c.send({ t: 'leave' });
+      expect((await c.closed()).code).toBe(1000);
+    }
+    expect(server.roomCount()).toBe(1);
+
+    const back = await connect(server);
+    expect(await back.join(ann.room, 'Cat', cat.seatKey, { create: false })).toMatchObject({ t: 'seat', seat: 2 });
+    await back.until(() => results(back).length > 0, 'the result of the game Cat left');
+    expect(results(back)).toEqual([expect.objectContaining({ gameId: results(ann)[0]!.gameId, won: false, draw: false, players: 3, deck: expect.objectContaining({ name: 'S2K000' }) })]);
+    expect(results(back)[0]!.place).toBeGreaterThan(1);
+    // The same seat a second time is not told a second time on that connection, and the room has nothing left to wait for.
+    back.send({ t: 'chat', text: 'thanks' });
+    await back.until(() => back.hasLog(/thanks/) || back.frames.some((f) => f.includes('thanks')), 'the chat');
+    expect(results(back)).toHaveLength(1);
+    back.ws.close();
+    await eventually(() => server.roomCount() === 0, 'the room to go');
+  });
+
+  it('tells a player who conceded and came back to watch, when the game ends', async () => {
+    const server = await boot(fast());
+    const { ann, bob, cat } = await three(server);
+    cat.send({ t: 'leave' });
+    expect((await cat.closed()).code).toBe(1000);
+    const back = await connect(server);
+    await back.join(ann.room, 'Cat', cat.seatKey, { create: false });
+    expect(results(back)).toEqual([]);
+    await concede(bob, ann);
+    await back.until(() => results(back).length > 0, 'the result');
+    expect(results(back)).toEqual([expect.objectContaining({ gameId: results(ann)[0]!.gameId, won: false, players: 3 })]);
+    // Told already: with everyone gone the room is not kept for Cat.
+    for (const c of [ann, bob, back]) {
+      c.send({ t: 'leave' });
+      expect((await c.closed()).code).toBe(1000);
+    }
     expect(server.roomCount()).toBe(0);
   });
 });

@@ -129,6 +129,42 @@ describe('myriad', () => {
     expect(tokens(t).map((o) => [o.controller, t.sc.state.turn.combat?.attackers.find((a) => a.id === o.id)?.target])).toStrictEqual([[0, { player: 2 }]]);
   });
 
+  it('the creature is destroyed with the trigger on the stack: the tokens are still made, as copies of it as it last was (CR 608.2h)', () => {
+    const bolt = written('Test Ending', 'Instant', '{0}', 'Destroy target creature.');
+    const t = playTable({ players: 3, hands: [[], [], [bolt]], battlefield: [[raider()], [], [wall('Wall C')]], libraries: decks(3) });
+    const attacker = t.sc.id('Test Raider');
+    let destroyed = false;
+    for (let i = 0; i < 200 && !destroyed; i++) {
+      const state = t.sc.state;
+      // Both attack triggers are on the stack and the third player has priority.
+      if (state.zones.stack.length === 2 && !state.pending && state.turn.priority === 2) {
+        destroyed = true;
+        t.d.act(2, { t: 'cast', obj: t.sc.id('Test Ending'), face: 'front' });
+        t.settle(both((p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: attacker }]] } : undefined), tokenFor(2)));
+        break;
+      }
+      const waiting = waitingOn(state)[0];
+      const fallback = waiting ? defaultAnswer(state, t.sc.lib, waiting.seat) : null;
+      if (!waiting || !fallback) break;
+      if (fallback.t !== 'answer') { t.d.act(waiting.seat, fallback); continue; }
+      const prompt = state.pending?.prompts.find((p) => p.id === fallback.prompt) as Prompt;
+      const answer: Answer = prompt.body.k === 'attackers' ? { k: 'attackers', attacks: [{ id: attacker, target: { player: 1 } }] } : fallback.answer;
+      t.d.act(waiting.seat, { t: 'answer', prompt: prompt.id, answer });
+    }
+    expect(destroyed).toBe(true);
+    expect(t.sc.state.objects[attacker]).toBeUndefined();
+    // Nothing was handed to the players, and the token is the creature as it was: its name, its size, its myriad.
+    expect(t.asked.filter((p) => p.body.k === 'resolveByHand')).toStrictEqual([]);
+    expect(tokens(t).map((o) => {
+      const d = chars(t.sc.state, t.sc.lib, o.id);
+      return [d.name, d.power, d.toughness, d.keywords.includes('myriad'), o.controller, o.status.tapped, t.sc.state.turn.combat?.attackers.find((a) => a.id === o.id)?.target];
+    })).toStrictEqual([['Test Raider', 4, 3, true, 0, true, { player: 2 }]]);
+    // It deals its damage and is exiled at end of combat like any other.
+    fight(t, [], [], tokenFor(2));
+    expect([t.life(1), t.life(2)]).toStrictEqual([40, 36]);
+    expect(tokens(t)).toStrictEqual([]);
+  });
+
   it('with one opponent there is nobody else to attack: no token and no question', () => {
     const t = table(2);
     fight(t, [['Test Raider', 1]], [], tokenFor(1));

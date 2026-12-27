@@ -2,10 +2,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEMO_SEAT } from '../demo/demoGame.js';
 import { asFake, type FakeElement } from '../testing/fakeDom.js';
-import { mountRulesView, seatView } from '../testing/rulesKit.js';
+import { mountRulesView, obj, prompt, seatView } from '../testing/rulesKit.js';
 import { fireOnDocument, mountTable, useFakeDom } from '../testing/tableKit.js';
+import { askConfirm, closeConfirm, isConfirmOpen } from './confirm.js';
 import { closeMenu, isMenuOpen, openMenu } from './menus.js';
 import { isFixPanelOpen, openFixPanel } from './rules/fixPanel.js';
+import { closeSettings, isSettingsOpen, openSettings } from './settingsDialog.js';
 
 useFakeDom();
 
@@ -13,6 +15,8 @@ const tables: { close(): void }[] = [];
 const kept = <T extends { close(): void }>(t: T): T => (tables.push(t), t);
 afterEach(() => {
   closeMenu();
+  closeSettings();
+  closeConfirm();
   for (const t of tables.splice(0)) t.close();
 });
 
@@ -23,6 +27,7 @@ const escape = (): void => {
 };
 const body = (): FakeElement => asFake(document.body);
 const attaching = (): boolean => body().elements().some((el) => el.className === 'attach-note');
+const wheelOpen = (): boolean => body().elements().some((el) => el.className === 'wh-overlay');
 
 /** The free table, with "Attach to…" chosen on one of the viewer's permanents. */
 function attachTable() {
@@ -94,6 +99,49 @@ describe('Escape with two things open', () => {
     expect([isMenuOpen(), attaching()]).toEqual([false, true]);
     escape();
     expect(attaching()).toBe(false);
+  });
+
+  it('closes the emote wheel opened over a pile, and leaves the pile for the next press', () => {
+    const t = kept(mountTable());
+    t.root.byTitle("Look at Birch's graveyard").click();
+    t.root.button('😀').click();
+    expect(wheelOpen()).toBe(true);
+    escape();
+    expect([wheelOpen(), t.panel('pile-viewer').hidden]).toEqual([false, false]);
+    escape();
+    expect(t.panel('pile-viewer').hidden).toBe(true);
+  });
+
+  it('does not open the emote wheel over Settings or a question: one press closes that, and nothing is left open', () => {
+    kept(mountTable());
+    const hold = (): void => fireOnDocument('keydown', { key: 'v', target: document.body });
+    openSettings();
+    hold();
+    expect(wheelOpen()).toBe(false);
+    escape();
+    expect([isSettingsOpen(), wheelOpen()]).toEqual([false, false]);
+    askConfirm('Sure?', 'Yes', () => {});
+    hold();
+    expect(wheelOpen()).toBe(false);
+    escape();
+    expect([isConfirmOpen(), wheelOpen()]).toEqual([false, false]);
+    // With nothing over the table the key opens it, and Escape closes it.
+    hold();
+    expect(wheelOpen()).toBe(true);
+    escape();
+    expect(wheelOpen()).toBe(false);
+  });
+
+  it('closes the emote wheel in a rules game, and leaves the blocker being assigned for the next press', () => {
+    const battlefield = [obj('a1', 'Dawn Recruit'), obj('b1', 'Grave Whisperer', { owner: 1 })];
+    const t = kept(mountRulesView(seatView({ battlefield, myActions: [], myPrompt: prompt({ k: 'blockers', options: [{ id: 'a1', canBlock: ['b1'], maxBlocks: 1 }] }, { k: 'blockers', blocks: [] }) })));
+    t.card('a1').click({ clientX: 1, clientY: 1 });
+    t.root.button('😀').click();
+    expect([wheelOpen(), t.controller.draft!.activeBlocker]).toEqual([true, 'a1']);
+    escape();
+    expect([wheelOpen(), t.controller.draft!.activeBlocker]).toEqual([false, 'a1']);
+    escape();
+    expect(t.controller.draft!.activeBlocker).toBeNull();
   });
 
   it('keeps a library look open until the server has ended it', () => {

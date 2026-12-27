@@ -8,7 +8,7 @@
 // The caster keeps turn.priority while casting (CR 117.3c gives it back anyway); nothing else
 // can be started meanwhile because the agenda is not empty.
 import type { CostSymbol } from '@proxytable/shared';
-import { isOfSubtype } from './creatureTypes.js';
+import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore } from './filterMore.js';
 import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer } from './agenda.js';
@@ -20,12 +20,12 @@ import * as costs from './costs.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
 import { emit } from './events.js';
 import { randomModes } from './random.js';
-import type { AbilityIR, AbilityOf, Comparison, Confidence, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
+import type { AbilityIR, AbilityOf, Comparison, Confidence, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, isModalDfc, manaValueOf } from './library.js';
 import { manaSources, xManaSources } from './mana.js';
-import { activateForbidden, castForbidden, landDropsFromEffects, playLandForbidden, reductionAims, targetForbidden } from './playerRules.js';
+import { activateForbidden, castForbidden, landDropsFromEffects, playLandForbidden, reductionAims, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
@@ -35,7 +35,7 @@ import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
   permanentsOf, playerOf, sameTarget, task,
 } from './state.js';
-import { effectText } from './text/explain.js';
+import { costText, effectText } from './text/explain.js';
 import { collect, condition } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
@@ -465,7 +465,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
             body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i)) },
-            default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal) },
+            // A mode whose only targets would cost more than can be paid is not the one suggested (dearTargets).
+            default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal, st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : []) },
           });
           ask(state, prompt, { ...t, stage: 1 });
           return;
@@ -501,7 +502,9 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       }
       const reqs = announcedReqs(state, lib, obj);
       if (reqs.length === 0) return next('divide');
-      const legal = reqs.map((req) => targetCandidates(state, lib, obj, req));
+      // CR 601.2f-h: what would make the spell cost more than its caster could pay is not offered (dearTargets).
+      const dear = st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : [];
+      const legal = reqs.map((req) => targetCandidates(state, lib, obj, req).filter((c) => !('obj' in c && dear.includes(c.obj))));
       const first = firstTargets(reqs, legal);
       if (first === null) {
         // CR 601.2c, 601.2e: a target it requires cannot be chosen, so it cannot be cast: back to before (CR 734.1).
@@ -636,6 +639,64 @@ function withModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, step
     parts.push(...clone(extra.parts));
   }
   return any ? { ...cost, mana, parts } : cost;
+}
+
+/** The permanents a rule in force makes a spell cost more for targeting ("Spells your opponents cast that target ~ cost an additional 3 life to cast", CR 601.2f). */
+function costlySources(state: GameState, lib: CardLibrary): ObjId[] {
+  const out: ObjId[] = [];
+  for (const f of rulesInForce(state, lib)) {
+    if (f.rule.k === 'costChange' && f.rule.targetsSelf && !f.rule.reduce && f.source !== null && !out.includes(f.source)) out.push(f.source);
+  }
+  return out;
+}
+
+/**
+ * The sets of targets a permanent is judged with, for what targeting it would make the spell cost
+ * (dearTargets, dearBefore): by itself; or, when a reduction in force asks the spell to target a
+ * chosen player (reductionAims), with each such player the spell could target along with it, once
+ * for each requirement the permanent could answer. The permanent is costly only if every set is:
+ * a set the player could not really choose errs towards offering it, and the payment then says no.
+ */
+function aimedWith(state: GameState, lib: CardLibrary, as: GameObject, reqs: readonly TargetReq[], id: ObjId): Target[][][] {
+  const alone: Target[][][] = [[[{ obj: id }]]];
+  const players = reductionAims(state, lib);
+  if (players.length === 0) return alone;
+  const legal = reqs.map((req) => targetCandidates(state, lib, as, req));
+  const out: Target[][][] = [];
+  reqs.forEach((req, i) => {
+    if (req.max < 1 || !(legal[i] ?? []).some((c) => 'obj' in c && c.obj === id)) return;
+    const targets: Target[][] = reqs.map((_r, j) => (j === i ? [{ obj: id }] : []));
+    for (const player of players) {
+      const j = reqs.findIndex((r, k) => r.max > (targets[k]?.length ?? 0) && (legal[k] ?? []).some((c) => 'player' in c && c.player === player));
+      if (j >= 0) targets[j]?.push({ player });
+    }
+    out.push(targets);
+  });
+  return out.length > 0 ? out : alone;
+}
+
+/**
+ * Of those, the ones the caster of this spell could not pay for targeting, though they could pay
+ * for the spell aimed elsewhere (CR 601.2f-h, 119.4): asked as its targets are chosen, so that a
+ * choice which could only be taken back is not offered. Each is judged as the spell's only target,
+ * or with the other targets that would bring the cost back down (aimedWith); a spell the caster
+ * could not pay for anyway is left alone (that is the payment's to say).
+ */
+function dearTargets(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, steps: readonly StepIR[]): ObjId[] {
+  const st = obj.stack;
+  const sources = st ? costlySources(state, lib) : [];
+  if (!st || sources.length === 0) return [];
+  const aimed = st.targets;
+  const payable = (targets: Target[][]): boolean => {
+    st.targets = targets;
+    const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+    return costs.couldPayFor(state, lib, seat, cost, obj.id, st.x ?? 0);
+  };
+  const reqs = announcedReqs(state, lib, obj);
+  const sets = sources.map((id) => aimedWith(state, lib, obj, reqs, id));
+  const out = payable([]) ? sources.filter((_id, i) => !(sets[i] ?? []).some(payable)) : [];
+  st.targets = aimed;
+  return out;
 }
 
 /** The most a loyalty ability with "+X" is asked for (its cost puts counters on, so nothing in the game bounds it), and the most any X is. */
@@ -850,9 +911,10 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
  * The modes the suggestion takes (CR 700.2): the first ones whose own targets are there, so that
  * the default answer can be carried through whenever any choice can; else simply the first.
  */
-export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>): number[] {
+export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, without: readonly ObjId[] = []): number[] {
   const min = Math.min(modal.min, modal.modes.length);
-  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => req.min === 0 || targetCandidates(state, lib, as, req).length >= req.min);
+  // without: what its caster could not pay for targeting (dearTargets, dearBefore) is no target a mode can count on.
+  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => req.min === 0 || targetCandidates(state, lib, as, req).filter((c) => !('obj' in c && without.includes(c.obj))).length >= req.min);
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);
   if (able.length >= min) return able.slice(0, min);
@@ -907,8 +969,8 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   const lower = (list: readonly string[]): string[] => list.map((s) => s.toLowerCase());
   if (f.types && !f.types.some((x) => d.types.includes(x))) return false;
   if (f.allTypes && !f.allTypes.every((x) => d.types.includes(x))) return false;
-  if (f.allSubtypes && !f.allSubtypes.every((x) => isOfSubtype(d, x))) return false;
-  if (f.subtypes && !f.subtypes.some((x) => isOfSubtype(d, x))) return false;
+  if (f.allSubtypes && !f.allSubtypes.every((x) => isOfSubtype(d, x, askedTypes(f)))) return false;
+  if (f.subtypes && !f.subtypes.some((x) => isOfSubtype(d, x, askedTypes(f)))) return false;
   if (f.supertypes && !f.supertypes.some((x) => d.supertypes.includes(x))) return false;
   if (f.colors && !f.colors.some((x) => d.colors.includes(x))) return false;
   if (f.colorless && d.colors.length > 0) return false;
@@ -1029,19 +1091,89 @@ export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameOb
 }
 
 /**
+ * What a card itself adds to any way it is cast ("As an additional cost to cast this spell, ...",
+ * CR 601.2b, 118.8), for the question whether it could be paid before it is cast: the mana, and
+ * the parts that can be judged then (life, and things to choose: a sacrifice, a discard). One that
+ * may be declined is left out, and so is one the engine does not read or whose amount is not a
+ * number yet: those are settled as the spell is paid for (costs.totalCost has all of them).
+ */
+function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
+  const mana: CostSymbol[] = [];
+  const parts: CostPart[] = [];
+  for (const a of d.abilities) {
+    if (a.ir.kind !== 'static') continue;
+    for (const m of a.ir.mods) {
+      if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional) continue;
+      mana.push(...clone(m.rule.cost.mana ?? []));
+      for (const part of m.rule.cost.parts) {
+        if (part.k === 'unread' || part.k === 'removeCounters' || typeof part.n !== 'number') continue;
+        if (part.k !== 'life' && part.what.t === 'self') continue;
+        parts.push(clone(part));
+      }
+    }
+  }
+  return { mana, parts };
+}
+
+/**
  * Whether what a spell or ability would need to target is there (CR 601.2c): asked before a cast
  * or an activation is offered, with the object as it would be on the stack. Of a modal effect
  * the modes the default answer takes are looked at, so that what is offered can be carried through.
  */
-function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameObject): boolean {
+function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameObject, without: readonly ObjId[] = []): boolean {
   const steps = effectSteps(state, lib, as);
   const modal = steps.find((s) => s.op === 'modal');
   const caster = { ...as, controller: seat };
-  const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal) : [];
+  const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal, without) : [];
   const reqs = targetReqs(steps, modes);
-  if (!reqs.some((req) => req.apart)) return reqs.every((req) => req.min === 0 || targetCandidates(state, lib, caster, req).length >= req.min);
+  // without: what its caster could not pay for targeting (dearBefore).
+  const candidates = (req: TargetReq): Target[] => {
+    const all = targetCandidates(state, lib, caster, req);
+    return without.length === 0 ? all : all.filter((c) => !('obj' in c && without.includes(c.obj)));
+  };
+  if (!reqs.some((req) => req.apart)) return reqs.every((req) => req.min === 0 || candidates(req).length >= req.min);
   // CR 601.2c, 115.3: with "another target", there must be different ones to choose.
-  return firstTargets(reqs, reqs.map((req) => (req.min === 0 ? [] : targetCandidates(state, lib, caster, req)))) !== null;
+  return firstTargets(reqs, reqs.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
+}
+
+/**
+ * Whether seat could pay for casting this face of a card by one of the ways it may be cast, as far
+ * as that is known before it is cast (CR 601.2b, 118.9): its mana cost, an alternative cost, or
+ * nothing; with the commander tax (CR 903.8), what the card itself adds (CR 118.8) and the cost
+ * changes in force (CR 601.2f). asCast: the card as that face. at: the state the cost changes are
+ * read in, which is the game's, or one in which the card already has a target (dearBefore).
+ */
+function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, asCast: Derived, tax: number, at: GameState = state): boolean {
+  // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
+  const own = ownAdditional(asCast);
+  return waysOf(state, lib, seat, card, face, info).some(({ way }) => {
+    const base = wayCost(way, info.manaCost);
+    // One cost, or each cost a colored-only reduction on hybrid symbols may leave (costs.changedMana): any of them will do.
+    const manas: CostSymbol[][] = costs.changedMana(at, lib, seat, asCast, [...(base.mana ?? []), ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []);
+    // Mana that may only be spent on some spells counts for the card it could pay for (CR 106.6).
+    // Life and the like that a rule in force adds to every such spell count too.
+    const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
+    return manas.some((mana) => costs.canPayFor(state, lib, seat, { mana, parts }, card.id, face === card.face ? card.id : null, null));
+  });
+}
+
+/**
+ * The permanents that a card, were it cast, could not be paid for targeting, though it could be
+ * paid for aimed elsewhere ("Spells your opponents cast that target ~ cost an additional 3 life to
+ * cast", CR 601.2f-h, 119.4): the card is offered only when its targets can be found among the
+ * rest. Each is judged as dearTargets does as the spell is cast (aimedWith); of a modal spell
+ * every mode's targets are looked at, since no mode is chosen yet.
+ */
+function dearBefore(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, asCast: Derived, tax: number, asSpell: GameObject): ObjId[] {
+  const sources = costlySources(state, lib);
+  if (sources.length === 0) return [];
+  const caster = { ...asSpell, controller: seat };
+  const steps = effectSteps(state, lib, caster);
+  const reqs = targetReqs(steps, steps.flatMap((s) => (s.op === 'modal' ? s.modes.map((_m, i) => i) : [])));
+  return sources.filter((id) => !aimedWith(state, lib, caster, reqs, id).some((targets) => {
+    const aimed: GameObject = { ...asSpell, stack: asSpell.stack ? { ...asSpell.stack, targets } : null };
+    return couldPayToCast(state, lib, seat, card, face, info, asCast, tax, { ...state, objects: { ...state.objects, [card.id]: aimed } });
+  }));
 }
 
 export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, answer) => {
@@ -1114,16 +1246,10 @@ export function playableActions(state: GameState, lib: CardLibrary, seat: Seat):
           // The other face of a modal double-faced card is looked at as the card turned over: that
           // is the spell the changes would apply to (CR 712.8b, 712.11b).
           const asCast = face === card.face ? chars(state, lib, card.id) : chars({ ...state, objects: { ...state.objects, [card.id]: { ...card, face } } }, lib, card.id);
-          const payable = waysOf(state, lib, seat, card, face, info).some(({ way }) => {
-            const base = wayCost(way, info.manaCost);
-            const mana: CostSymbol[] = costs.changedMana(state, lib, seat, asCast, tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
-            // Mana that may only be spent on some spells counts for the card it could pay for (CR 106.6).
-            // Life and the like that a rule in force adds to every such spell count too (those that depend on its targets come with the targets).
-            const parts = [...base.parts, ...costs.changedParts(state, lib, seat, asCast)];
-            return costs.canPayFor(state, lib, seat, { mana, parts }, card.id, face === card.face ? card.id : null, null);
-          });
+          const payable = couldPayToCast(state, lib, seat, card, face, info, asCast, tax);
           const asSpell: GameObject = { ...card, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
-          if (payable && (face === 'back' || targetsThere(state, lib, seat, asSpell))) {
+          // What it would cost more to target than its caster could pay is not counted among its targets.
+          if (payable && (face === 'back' || targetsThere(state, lib, seat, asSpell, dearBefore(state, lib, seat, card, face, info, asCast, tax, asSpell)))) {
             hints.push({ action: { t: 'cast', obj: card.id, face }, obj: card.id, label: 'Cast' });
           }
         }
@@ -1206,17 +1332,23 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const def = cardOf(state, card);
   const tax = def && card.zone === 'command' ? commanderTax(state, def.key) : 0;
   const ways = waysOf(state, lib, seat, card, 'front', info);
-  const costsOf = ways.map(({ way }) => {
+  const own = ownAdditional(d);
+  const costsOf = ways.flatMap(({ way }) => {
     const base = wayCost(way, info.manaCost);
-    const mana = costs.changedMana(state, lib, seat, chars(state, lib, id), tax > 0 ? [...(base.mana ?? []), { kind: 'generic', n: tax }] : [...(base.mana ?? [])], way?.less ?? []);
-    return { mana, parts: [...base.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] };
+    const manas = costs.changedMana(state, lib, seat, chars(state, lib, id), [...(base.mana ?? []), ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []);
+    return manas.map((mana) => ({ mana, parts: [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
   });
   const [first] = costsOf;
   // A cost that is no mana (CR 118.8, 119.4: life the player does not have) is said by itself: the mana may well be there.
   const life = first ? first.parts.reduce((sum, part) => sum + (part.k === 'life' && typeof part.n === 'number' ? part.n : 0), 0) : 0;
   const short = life > playerOf(state, seat).life;
   if (short) add('Not enough life: it costs ' + life + ' life and you have ' + playerOf(state, seat).life + '.');
-  const manaOnly = (cost: (typeof costsOf)[number]): (typeof costsOf)[number] => (short ? { ...cost, parts: cost.parts.filter((part) => part.k !== 'life') } : cost);
+  // Each other part likewise (a sacrifice, a discard, CR 601.2h): the one that cannot be paid is named.
+  const unpayable = first ? first.parts.filter((part) => part.k !== 'life' && !costs.canPay(state, lib, seat, { parts: [part] }, id)) : [];
+  for (const part of unpayable) add('You cannot pay its other cost: ' + costText({ parts: [part] }) + '.');
+  // What is left is a question of mana: the parts already said are taken out of every way.
+  const said = new Set(unpayable.map((part) => JSON.stringify(part)));
+  const manaOnly = (cost: (typeof costsOf)[number]): (typeof costsOf)[number] => (short || said.size > 0 ? { ...cost, parts: cost.parts.filter((part) => !(short && part.k === 'life') && !said.has(JSON.stringify(part))) } : cost);
   if (first && !costsOf.some((cost) => costs.canPay(state, lib, seat, manaOnly(cost), id))) {
     const total = manaValueOf(first.mana);
     // The same amount of any mana at all: if that could be paid, only the colours are missing.
@@ -1227,5 +1359,9 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   }
   const asSpell: GameObject = { ...card, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
   if (!targetsThere(state, lib, seat, asSpell)) add('There is nothing legal for it to target.');
+  // Targets there are, but each of them makes it cost more than can be paid (dearBefore). Said only when nothing else is in the way of paying.
+  else if (reasons.length === 0 && !targetsThere(state, lib, seat, asSpell, dearBefore(state, lib, seat, card, 'front', info, d, tax, asSpell))) {
+    add('You cannot pay what it costs more to target the only things it could target.');
+  }
   return reasons;
 }

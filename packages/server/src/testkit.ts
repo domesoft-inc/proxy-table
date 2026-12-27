@@ -232,11 +232,15 @@ export async function startedPair(server: RunningServer, room = 'ABCD') {
   return { a, b };
 }
 
-/** Polls a server-side condition that no client hears about (a close being processed). */
+/**
+ * Polls a server-side condition that no client hears about (a close being processed). The time is
+ * counted on the clock that only goes forward, not the time of day: a computer correcting its
+ * clock can step `Date.now()` forward by more than the whole timeout.
+ */
 export async function eventually(cond: () => boolean, what: string, timeoutMs = 3000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = performance.now() + timeoutMs;
   while (!cond()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    if (performance.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }

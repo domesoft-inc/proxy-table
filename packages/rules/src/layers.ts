@@ -556,6 +556,13 @@ function runLayers(
   const pass: Pass = { state, bf, base, env, settled, retype: new Set<ObjId>() };
   /** The effects of static abilities that permanents were given, found once layer 6 is done (applyGranted). */
   let granted: Prepared[] = [];
+  /** What layer 4 made of each permanent's creature types by changeling, kept while layer 6 gives and takes abilities. */
+  const typedBy4 = new Map<Derived, boolean>();
+  // Changeling a permanent was given ("gains changeling", a keyword counter) makes it every
+  // creature type while it has it; what layer 4 settled stays whatever its abilities become.
+  const givenChangeling = (d: Derived): void => {
+    d.everyCreatureType = typedBy4.get(d) === true || d.abilities.some((a) => a.origin.k !== 'printed' && a.ir.kind === 'keyword' && a.ir.kw === 'changeling');
+  };
 
   for (const [index, layer] of LAYERS.entries()) {
     if (layer === '7c') {
@@ -574,7 +581,14 @@ function runLayers(
       for (const d of bf) {
         const given = keywordCounterAbilities(d);
         if (given.length > 0) { d.abilities = [...d.abilities, ...given]; d.keywords = keywordsOf(d.abilities); }
+        typedBy4.set(d, d.everyCreatureType === true);
+        givenChangeling(d);
       }
+    }
+    if (layer === '4') {
+      // CR 604.3, 613.3: changeling is a characteristic-defining ability, applied first in the layer
+      // of types. From here on what the permanent's abilities become does not undo it (CR 613.6).
+      for (const d of bf) d.everyCreatureType = d.keywords.includes('changeling');
     }
     let list: readonly Prepared[] = plan?.lists[index] ?? [];
     const extra = granted.filter((p) => p.e.layer === layer);
@@ -587,6 +601,11 @@ function runLayers(
         const m = p.e.modify;
         if (m.k === 'removeAbilities' && d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule.startsWith('counter:') && (m.which === 'all' || (a.ir.kind === 'keyword' && m.which.includes(a.ir.kw))))) d.partial = true;
         applyMod(p.e, d, pass.retype);
+        // "Becomes a Frog" comes after the characteristic-defining ability and replaces the creature types (CR 613.3, 205.1a).
+        if (m.k === 'setTypes' && m.subtypes) d.everyCreatureType = false;
+        // Said after each effect of layer 6, not once at its end: the next effect there may ask
+        // what the permanent is ("Other Soldier creatures you control have flying", CR 613.7).
+        if (layer === '6') givenChangeling(d);
         if (loop) d.partial = true;
       }
     };
@@ -608,6 +627,8 @@ function runLayers(
     }
     // CR 306.5b-c: a planeswalker's loyalty is the loyalty counters on it.
     d.loyalty = d.types.includes('planeswalker') ? d.counters['loyalty'] ?? 0 : null;
+    // Kept only when it is not what the keywords say (Derived.everyCreatureType).
+    if (d.everyCreatureType === d.keywords.includes('changeling')) delete d.everyCreatureType;
   }
 }
 

@@ -1,7 +1,8 @@
 // The opponents' hands on the real table, drawn from the real game state on the fake DOM.
 import type { PlayerView } from '@proxytable/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byClass, mountTable, useFakeDom } from '../testing/tableKit.js';
+import { setMotionLevel } from './motion.js';
 import { holdHandAnimation } from './opponentHand.js';
 import { opponentsOf } from './viewModel.js';
 
@@ -21,7 +22,39 @@ function table() {
   return { ...t, start, holding, strips, slots, withClass, count: () => byClass(strips()[0]!, 'opp-hand-count').textContent };
 }
 
+afterEach(() => {
+  setMotionLevel(null);
+  if (typeof window !== 'undefined') delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+  vi.unstubAllGlobals();
+});
+
 describe('opponent hands', () => {
+  it('follows the Motion setting, not the device', () => {
+    const device = (wantsLess: boolean): void => {
+      const matchMedia = () => ({ matches: wantsLess });
+      vi.stubGlobal('matchMedia', matchMedia);
+      (window as unknown as { matchMedia: unknown }).matchMedia = matchMedia;
+    };
+    // Full on a device that asks for less motion: the cards still come and go.
+    device(true);
+    setMotionLevel('full');
+    const moving = table();
+    moving.draw(moving.holding(3));
+    moving.draw(moving.holding(5));
+    expect(moving.withClass('entering')).toHaveLength(2);
+    // Off or Minimal on a device that asks for nothing: they are just there, or gone.
+    device(false);
+    for (const level of ['off', 'minimal'] as const) {
+      setMotionLevel(level);
+      const still = table();
+      still.draw(still.holding(3));
+      still.draw(still.holding(5));
+      expect(still.withClass('entering')).toHaveLength(0);
+      still.draw(still.holding(4));
+      expect([still.slots().length, still.withClass('leaving').length]).toEqual([4, 0]);
+    }
+  });
+
   it('shows the count and one back per card on every opponent seat plate', () => {
     const t = table();
     t.draw(t.start);

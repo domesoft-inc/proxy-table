@@ -11,6 +11,7 @@ import { createMemoryStore } from '../data/kvStore.js';
 import { createInlineParser } from '../data/workerParser.js';
 import { dirFromFileList } from '../fs/fileListFolder.js';
 import { fileListOf, nodeDir } from '../testing/nodeFs.js';
+import { until } from '../testing/until.js';
 import { deckChoice, summarizeDeck } from '../ui/lobbyModel.js';
 import { connect, type SocketLike } from './connection.js';
 import { createRoomClient, type DeckChoice } from './roomClient.js';
@@ -104,19 +105,6 @@ function player(url: string, name: string, deck: DeckChoice | null, storage: Str
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-async function until(condition: () => boolean, what: string, timeoutMs = 5000): Promise<void> {
-  const end = Date.now() + timeoutMs;
-  for (;;) {
-    try {
-      if (condition()) return;
-    } catch {
-      // Not there yet (no view).
-    }
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    await sleep(10);
-  }
-}
 
 type Player = ReturnType<typeof player>;
 const bothHaveDecks = (host: Player) => host.view.players.length === 2 && host.view.players.every((q) => q.hasDeck);

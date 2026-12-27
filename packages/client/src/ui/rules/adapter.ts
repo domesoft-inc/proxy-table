@@ -51,6 +51,53 @@ export interface AdaptOptions {
   looks?: Record<string, Look> | undefined;
 }
 
+/**
+ * Whether a permanent is, for now, a copy of something else (CR 707.2): the engine says so
+ * (`rules.copy`), or, from a server that does not say it yet, its name as the game counts it is not
+ * the name of the card it is. Only a face-up permanent the viewer may know.
+ */
+export function isCopy(obj: ObjectView): boolean {
+  const r = obj.rules;
+  if (!obj.def || !r || obj.zone !== 'battlefield' || obj.faceDown) return false;
+  return r.copy === true || (r.name !== '' && r.name !== obj.def.name);
+}
+
+/** The name the table shows an object under: what it is a copy of while it is one, else its own. null: hidden. */
+export function shownName(obj: ObjectView): string | null {
+  if (!obj.def) return null;
+  return isCopy(obj) && obj.rules!.name !== '' ? obj.rules!.name : obj.def.name;
+}
+
+/**
+ * For a copy, the name of the card or token it is by itself, when that is another name than the one
+ * shown: `def` names it for a permanent that became a copy; for a card that entered as a copy `def`
+ * names what it copies already, and the reading under its key is its own card's. null otherwise.
+ */
+export function ownName(obj: ObjectView, readings?: Readonly<Record<string, { name: string }>>): string | null {
+  if (!isCopy(obj) || !obj.def) return null;
+  const shown = shownName(obj);
+  if (obj.def.name !== shown) return obj.def.name;
+  const read = readings?.[obj.def.key]?.name;
+  return read !== undefined && read !== shown ? read : null;
+}
+
+/**
+ * A token that became a copy, as tokenEntries is to look for it: under the name it is shown by, made
+ * as what the engine reads on it now. What it was made as, and the entry the room names for that,
+ * describe what it was before.
+ */
+function asCopied(obj: ObjectView): ObjectView {
+  const r = obj.rules;
+  const name = shownName(obj);
+  if (!obj.def || !r || name === null) return obj;
+  const made: TokenPrint = {
+    supertypes: [...r.supertypes], types: [...r.types], subtypes: [...r.subtypes], colors: [...r.colors],
+    pt: r.basePt ? r.basePt[0] + '/' + r.basePt[1] : null,
+    text: r.abilities.map((a) => a.text),
+  };
+  return { ...obj, def: { key: obj.def.key, name, face: obj.def.face, made } };
+}
+
 /** The manual table's card for an engine object. A card the viewer may not know is face down with no ref. */
 export function cardOf(obj: ObjectView, opts: AdaptOptions = {}): CardView {
   const refs = opts.refs ?? nameOnly;
@@ -61,10 +108,16 @@ export function cardOf(obj: ObjectView, opts: AdaptOptions = {}): CardView {
   }
   // A token is shown as the card-database entry it is, when the viewer's database has one: that
   // entry's picture, instead of a face drawn from what the engine reads.
-  const entry = obj.def && obj.kind === 'token' ? (opts.tokenEntry?.(obj) ?? null) : null;
+  // One that became a copy of something else is not its own entry any more: it is the entry of
+  // what it is now, when there is one.
+  const entry = obj.def && obj.kind === 'token' ? (opts.tokenEntry?.(isCopy(obj) ? asCopied(obj) : obj) ?? null) : null;
+  // A copy is shown as the card it copies (CR 707.2): that card's picture when the viewer has it,
+  // else its name on the face drawn for a card without a picture. Pictures never leave a player's
+  // machine, so only the name is used here.
+  const name = shownName(obj);
   return {
     iid: obj.id,
-    ref: obj.def ? refs(entry ?? obj.def.name, obj.owner) : null,
+    ref: name !== null ? refs(entry ?? name, obj.owner) : null,
     owner: obj.owner,
     tapped: obj.tapped,
     faceDown: obj.faceDown || obj.def === null,

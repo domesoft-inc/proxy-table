@@ -4,12 +4,20 @@
 // not what the mana may be spent on. A land whose own mana depends on other lands the same way
 // makes what those could, so the answer is worked out for all lands together until nothing changes:
 // two such lands with nothing else between them make nothing.
+//
+// A land whose mana line the reader left to the players still counts (byHand): the mana its line
+// names, or, when the line names none the engine can tell, every colour (every type), so that the
+// player picks rather than being told "none".
+//
+// Not done: an effect that changes what lands produce ("If a land is tapped for mana, it produces
+// ... instead", CR 106.7, 106.12b). The engine reads and carries out no such effect yet, so there
+// is none to apply here either.
 import { allChars } from './characteristics.js';
 import { manaOfChosen } from './chosen.js';
 import { identity } from './commander.js';
 import { countersOf } from './filterMore.js';
 import { matchesObjectFilter } from './layers.js';
-import type { LandsMana, Quantity } from './ir.js';
+import type { AbilityIR, LandsMana, Quantity } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameState, ManaType, Seat } from './state.js';
 import { COLORS, MANA_TYPES } from './state.js';
@@ -38,12 +46,55 @@ function amountNow(state: GameState, lib: CardLibrary, d: Derived, board: readon
   return null;
 }
 
+/**
+ * What a mana line the players carry out by hand could add, from its words; null when the line is
+ * not such a line. Only a line that is a cost, a colon and then "Add ..." is taken for one (CR
+ * 602.1a, 605.1a): the mana symbols that sentence adds, "any color" and "any type" are what it
+ * names. A sentence that names none of those ("mana of the chosen color") could be anything: every
+ * type, for the player to pick from. Its cost and its conditions do not matter (CR 106.7).
+ */
+function byHand(ir: AbilityIR): ManaType[] | null {
+  let text: string;
+  if (ir.kind === 'unread') text = ir.text;
+  else if (ir.kind === 'activated' && !ir.mana && ir.effect.steps.length > 0 && ir.effect.steps.every((s) => s.op === 'manual')) text = ir.span.text;
+  else return null;
+  // The colon between its cost and its effect: one inside quotation marks belongs to an ability the
+  // line gives to something else ('Creatures you control have "{T}: Add {W}."'), which is not the land's.
+  let colon = -1;
+  let quoted = false;
+  for (let i = 0; i < text.length && colon < 0; i++) {
+    const ch = text[i];
+    if (ch === '"') quoted = !quoted;
+    else if (ch === '“') quoted = true;
+    else if (ch === '”') quoted = false;
+    else if (ch === ':' && !quoted) colon = i;
+  }
+  const said = colon < 0 ? null : /^\s*add\b([^.]*)/i.exec(text.slice(colon + 1));
+  if (!said) return null;
+  // What is added is said first: the symbols right after "Add" ("{R} or {G}", "{B}{B}"), and what
+  // the sentence goes on to do is no part of it ("..., then you may pay {G}": that is a payment).
+  // With no symbol there, the words up to such a continuation are read instead.
+  const whole = said[1] ?? '';
+  const first = /^(?:\s|,|\bor\b|\band\b|\{[^}]*\})*/i.exec(whole)?.[0] ?? '';
+  const sentence = whole.split(/\b(?:then|pays?|spend|if|unless|when|whenever)\b/i)[0] ?? '';
+  const out = new Set<ManaType>();
+  for (const symbol of (first.includes('{') ? first : sentence).matchAll(/\{([^}]*)\}/g)) {
+    for (const half of (symbol[1] ?? '').toUpperCase().split('/')) if ((MANA_TYPES as readonly string[]).includes(half)) out.add(half as ManaType);
+  }
+  if (/\bany\b[^.]*\bcolou?rs?\b/i.test(sentence)) for (const m of COLORS) out.add(m);
+  if (/\bany\b[^.]*\btypes?\b/i.test(sentence) || out.size === 0) for (const m of MANA_TYPES) out.add(m);
+  return MANA_TYPES.filter((m) => out.has(m));
+}
+
 /** What one land's mana abilities would add, given what every land is known to make so far. */
 function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly Derived[], known: Readonly<Record<string, ManaType[]>>, board: readonly Derived[]): ManaType[] {
   const out = new Set<ManaType>();
   for (const entry of d.abilities) {
     const ir = entry.ir;
-    // Activated mana abilities (CR 605.1a); what a by-hand line would make is not known to the engine.
+    // A line left to the players: what its words say it adds (byHand).
+    const hand = byHand(ir);
+    if (hand !== null) { for (const m of hand) out.add(m); continue; }
+    // Activated mana abilities (CR 605.1a).
     if (ir.kind !== 'activated' || !ir.mana) continue;
     for (const step of ir.effect.steps) {
       if (step.op !== 'addMana') continue;

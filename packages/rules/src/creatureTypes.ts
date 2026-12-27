@@ -8,9 +8,10 @@ import { OTHER_SUBTYPES } from './ir.js';
 const SPELL_SUBTYPES: ReadonlySet<string> = new Set(['adventure', 'arcane', 'chorus', 'lesson', 'omen', 'trap']);
 
 /**
- * The planeswalker types of the printed game (CR 205.3j), lower case: never creature types, so
- * changeling does not make its object one of them (CR 702.73a). A planeswalker type a homemade set
- * invents is not known here and is still taken for a creature type.
+ * Some planeswalker types of the printed game (CR 205.3j), lower case. The list is neither
+ * complete nor checked, and a homemade set invents its own, so nothing should rest on it alone:
+ * it only answers for a description that names no card type at all ("an Ugin card"). Where a
+ * description says "planeswalker", isOfSubtype goes by that word instead.
  */
 const PLANESWALKER_SUBTYPES: ReadonlySet<string> = new Set([
   'ajani', 'aminatou', 'angrath', 'arlinn', 'ashiok', 'bahamut', 'basri', 'bolas', 'calix', 'chandra', 'comet', 'dack', 'dakkon', 'daretti',
@@ -32,12 +33,20 @@ export function isCreatureType(subtype: string): boolean {
 
 /**
  * What the questions here need of an object: chars() gives keywords, copiable values give the
- * abilities. types: its card types, when the caller has them.
+ * abilities. types: its card types, when the caller has them. everyCreatureType: what the layers
+ * worked out for a permanent, when that is not what its keywords say (Derived.everyCreatureType).
  */
-export interface Typed { subtypes: readonly string[]; types?: readonly string[]; keywords?: readonly string[]; abilities?: readonly unknown[] }
+export interface Typed { subtypes: readonly string[]; types?: readonly string[]; keywords?: readonly string[]; abilities?: readonly unknown[]; everyCreatureType?: boolean }
 
-/** Whether the object has changeling (CR 702.73a): it is every creature type, in every zone (CR 604.3). */
+/**
+ * Whether the object is every creature type by changeling (CR 702.73a), in every zone (CR 604.3).
+ * Only a creature or a kindred has creature types at all (CR 205.3d, 205.3m). For a permanent the
+ * layers say (changeling sets types in layer 4, before abilities are removed in layer 6: CR
+ * 613.1d, 613.1f, 613.6); anywhere else the object has the ability or it does not.
+ */
 export function everyCreatureType(d: Typed): boolean {
+  if (d.types !== undefined && !d.types.includes('creature') && !d.types.includes('kindred')) return false;
+  if (typeof d.everyCreatureType === 'boolean') return d.everyCreatureType;
   if (d.keywords !== undefined) return d.keywords.includes('changeling');
   return (d.abilities ?? []).some((a) => {
     const ir = (a !== null && typeof a === 'object' && 'ir' in a ? (a as { ir: unknown }).ir : a) as AbilityIR | undefined;
@@ -45,10 +54,23 @@ export function everyCreatureType(d: Typed): boolean {
   });
 }
 
-/** Whether the object has the subtype, as written or through changeling. Case-insensitive. */
-export function isOfSubtype(d: Typed, subtype: string): boolean {
+/** The card types a description names next to a subtype ("Ugin planeswalker": planeswalker), for isOfSubtype. */
+export const askedTypes = (f: { types?: readonly string[]; allTypes?: readonly string[] }): string[] => [...(f.types ?? []), ...(f.allTypes ?? [])];
+
+/**
+ * Whether the object has the subtype, as written or through changeling. Case-insensitive.
+ *
+ * asked: the card types the description names with the subtype. Changeling gives creature types
+ * only (CR 702.73a), and a subtype goes with one card type (CR 205.3): in "a Zorbo planeswalker"
+ * the word is a planeswalker type, whatever it is, so a changeling is not one for being every
+ * creature type. That needs no list of planeswalker types. Artifact, enchantment, land and spell
+ * types are closed lists in the rules, so with those card types any other word is a creature type.
+ */
+export function isOfSubtype(d: Typed, subtype: string, asked: readonly string[] = []): boolean {
   const want = subtype.toLowerCase();
-  return d.subtypes.some((s) => s.toLowerCase() === want) || (isCreatureType(want) && everyCreatureType(d));
+  if (d.subtypes.some((s) => s.toLowerCase() === want)) return true;
+  const walkerType = asked.includes('planeswalker') && !asked.includes('creature') && !asked.includes('kindred');
+  return !walkerType && isCreatureType(want) && everyCreatureType(d);
 }
 
 /**

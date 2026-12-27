@@ -11,7 +11,7 @@
 // asks for X and for the mana (the xMana task below). Anything else (a mana cost, "deals damage to you", "for each ...") is reported as
 // unsupported and never offered or planned: the players use a fix for it.
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
-import { isOfSubtype } from './creatureTypes.js';
+import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { isLandsMana, landsCouldProduce } from './couldProduce.js';
 import type { Color } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
@@ -175,9 +175,9 @@ const compare = (cmp: string, a: number, b: number): boolean =>
  */
 export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: Seat; source?: ObjId | null } = {}): boolean {
   if (f.types && !f.types.some((t) => d.types.includes(t))) return false;
-  if (f.subtypes && !f.subtypes.some((s) => isOfSubtype(d, s))) return false;
+  if (f.subtypes && !f.subtypes.some((s) => isOfSubtype(d, s, askedTypes(f)))) return false;
   if (f.allTypes && !f.allTypes.every((t) => d.types.includes(t))) return false;
-  if (f.allSubtypes && !f.allSubtypes.every((s) => isOfSubtype(d, s))) return false;
+  if (f.allSubtypes && !f.allSubtypes.every((s) => isOfSubtype(d, s, askedTypes(f)))) return false;
   if (f.supertypes && !f.supertypes.some((s) => d.supertypes.includes(s))) return false;
   if (f.colors && !f.colors.some((c) => d.colors.includes(c))) return false;
   if (f.colorless && d.colors.length > 0) return false;
