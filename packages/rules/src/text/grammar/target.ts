@@ -1,7 +1,7 @@
 // Targets and object references (CR 115). A target phrase is never guessed: when it cannot be
 // read, the clause fails, and compile.ts marks the ability 'none' (docs section 3.1).
 import { enchantedRef, thatRef } from './referents.js';
-import type { ObjectFilter, Ref, TargetReq } from '../../ir.js';
+import type { ObjectFilter, Quantity, Ref, TargetReq } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, seq, word } from './kit.js';
@@ -16,7 +16,9 @@ const req = (what: TargetReq['what'], min: number, max: number, extra: Partial<T
 export const ANY_NUMBER = 99;
 
 /** "up to two", "two", or nothing (one). */
-const howMany: P<{ min: number; max: number }> = alt(
+const howMany: P<{ min: number; max: number; upTo?: Quantity }> = alt<P<{ min: number; max: number; upTo?: Quantity }>[]>(
+  // "up to X target creatures": X is announced, or said by "where X is ..." (effect.ts defineX puts it here).
+  map(lit('up to x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const } })),
   map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n })),
   map(lit('up to one'), () => ({ min: 0, max: 1 })),
   // "any number of target creatures" (CR 115.1): none, or as many as there are.
@@ -24,6 +26,9 @@ const howMany: P<{ min: number; max: number }> = alt(
   map(number, (n) => (n >= 1 ? { min: n, max: n } : null)),
   map(lit(''), () => ({ min: 1, max: 1 })),
 );
+
+/** The amount only a target of objects takes: the others are not read with it. */
+const fixed: typeof howMany = map(howMany, (n) => (n.upTo ? null : n));
 
 const playerNoun: P<'any' | 'opponent'> = alt(map(word('player', 'players'), () => 'any' as const), map(word('opponent', 'opponents'), () => 'opponent' as const));
 
@@ -33,19 +38,19 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
   const body: P<TargetReq> = alt<P<TargetReq>[]>(
     map(lit('any target'), () => req('any', 1, 1)),
     map(lit('any other target'), () => req('any', 1, 1, { filter: { other: true } })),
-    map(seq(howMany, word('target'), playerNoun, word('or'), word('planeswalker', 'planeswalkers')),
+    map(seq(fixed, word('target'), playerNoun, word('or'), word('planeswalker', 'planeswalkers')),
       ([n, , p]) => req('any', n.min, n.max, { filter: { types: ['planeswalker'] }, ...(p === 'opponent' ? { players: 'opponent' as const } : {}) })),
-    map(seq(howMany, word('target'), word('creature', 'creatures'), word('or'), word('player', 'players')),
+    map(seq(fixed, word('target'), word('creature', 'creatures'), word('or'), word('player', 'players')),
       ([n]) => req('any', n.min, n.max, { filter: { types: ['creature'] } })),
-    map(seq(howMany, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
+    map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
       ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
-    map(seq(howMany, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
+    map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
     map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
-      ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f })),
-    map(seq(howMany, word('target'), word('another', 'other'), filterPhrase),
+      ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}) })),
+    map(seq(fixed, word('target'), word('another', 'other'), filterPhrase),
       ([n, , , f]) => req('object', n.min, n.max, { filter: sortFilter({ ...f.f, other: true }) })),
     // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).
-    map(seq(howMany, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
+    map(seq(fixed, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
   );
   const r = body(t, i, c);
   if (!r) return null;

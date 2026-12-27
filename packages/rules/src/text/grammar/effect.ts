@@ -326,6 +326,12 @@ const oneShotRule: P<Steps> = alt(
   map(seq(objectRef, lit('(attacks|attack) this (turn|combat) if able')), ([what]) => one({ op: 'rule', what, rule: 'mustAttack', dur: 'untilEOT' })),
 );
 
+/** "cloak the top card of target player's library" (CR 701.58). */
+const cloak: P<Steps> = map(seq(lit('cloak the top card of'), alt<P<PlayerRef>[]>(
+  map(lit('your library'), () => 'you' as const), map(lit("target player's library"), () => 'targetPlayer' as const), map(lit("target opponent's library"), () => 'targetOpponent' as const),
+)), ([, who]) => one({ op: 'cloak', who }));
+/** "exile them, then meld them into ~" (CR 701.42): what "them" are is the "if" of the ability (compile.ts settleOwnWords). */
+const meld: P<Steps> = map(seq(lit('exile them'), opt(punct(',')), lit('then meld them into ~')), () => one({ op: 'meld', names: [] }));
 const transform: P<Steps> = map(seq(word('transform'), objectRef), ([, what]) => one({ op: 'transform', what }));
 
 /** "the top card of your library", "the top three cards of your library". */
@@ -470,6 +476,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // "becomes a 3/3 Elk creature", "loses all abilities", "switch its power and toughness" (become.ts).
   ...becomeClauses,
   ...turnClauses,
+  cloak, meld,
   // "you become the monarch", 'you get an emblem with "..."' (designations.ts).
   ...designationClauses,
   // "exile target creature with three time counters on it. If it doesn't have suspend, it gains suspend" (suspend.ts).
@@ -865,7 +872,26 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     const lost = at(t, s, seq(lit('if you lose the flip'), opt(punct(','))), c);
     if (lost !== null && continues((l) => (l.op === 'flip' && !l.lose ? { ...l, lose: body(lost) } : null))) return;
     const else_ = at(t, s, otherwise, c);
-    if (else_ !== null && last && last.op === 'if' && !last.otherwise) { out.steps[out.steps.length - 1] = { ...last, otherwise: body(else_) }; return; }
+    if (else_ !== null && last && last.op === 'if' && !last.otherwise) {
+      // "Otherwise, put that card into your hand and draw a card if you control another Dragon": a condition
+      // at the end is said of the last instruction alone; the one before it is what "otherwise" does.
+      for (let u = else_ + 1; u < e; u++) {
+        const r = seq(opt(punct(',')), effectIf)(t, u, c);
+        if (!r || r.i !== e) continue;
+        let k = u - 1;
+        while (k > else_ && !((toks[k] as Token).k === 'word' && ['and', 'then'].includes((toks[k] as Extract<Token, { k: 'word' }>).w))) k--;
+        const first = k > else_ ? chain(text, toks, else_, k, c) : [];
+        // Read as one sentence, so that "target opponent discards a card and draws a card" is that player's to the end.
+        const whole = chain(text, toks, else_, u, c);
+        if (JSON.stringify(whole.slice(0, first.length)) !== JSON.stringify(first)) break;
+        const then = whole.slice(first.length);
+        if (then.length === 0 || [...first, ...then].some((x) => x.op === 'manual')) break;
+        out.steps[out.steps.length - 1] = { ...last, otherwise: { steps: [...first, { op: 'if', cond: r.v[1], then: { steps: then } }] } };
+        return;
+      }
+      out.steps[out.steps.length - 1] = { ...last, otherwise: body(else_) };
+      return;
+    }
     // "If <condition>, ..." and "Then, if <condition>, ..." inside an effect (CR 608.2c).
     const cnd = seq(opt(seq(word('then'), opt(punct(',')))), effectIf, opt(punct(',')))(t, s, c);
     if (cnd && cnd.i < e) {

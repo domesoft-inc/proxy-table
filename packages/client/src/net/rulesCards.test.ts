@@ -2,9 +2,20 @@
 // it makes, stubs for cards the database lacks, and chunks that fit one message each.
 import { describe, expect, it } from 'vitest';
 import { demoIndex, MISSING_CARD } from '../demo/demoCards.js';
-import { chunkCards, deckCardData, stubCard, toRulesCard } from './rulesCards.js';
+import { chunkCards, deckCardData, namedCards, stubCard, toRulesCard } from './rulesCards.js';
 
 const ref = (name: string) => ({ name, set: 'DMO', num: '' });
+
+describe('cards a text names', () => {
+  const { byName } = demoIndex();
+  it('are those the database has, the longest name first, in the deck or not', () => {
+    expect(namedCards('Search your library for a card named Beacon Keeper, reveal it.', byName)).toEqual(['Beacon Keeper']);
+    expect(namedCards('Spells you cast named Captain Ilsa Vane cost {2} less to cast.', byName)).toEqual(['Captain Ilsa Vane']);
+    const stray = new Map([['Beacon Keeper  ', { ...byName.get('Beacon Keeper')!, name: 'Beacon Keeper  ' }]]);
+    expect(namedCards('Search your library for a card named Beacon Keeper, reveal it.', stray)).toEqual(['Beacon Keeper']);
+    expect(namedCards('Whenever a creature named Nobody At All enters, draw a card.', byName)).toEqual([]);
+  });
+});
 
 describe('the card data of a deck', () => {
   const index = demoIndex();

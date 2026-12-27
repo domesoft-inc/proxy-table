@@ -14,6 +14,7 @@ import {
   describeEvent,
   eventsFor,
   makeLibrary,
+  canSee,
   newGame,
   seedFrom,
   setupEvents,
@@ -408,7 +409,7 @@ export class RulesRoom implements RulesHost {
     const out: Record<string, Look> = {};
     for (const obj of Object.values(state.objects)) {
       const own = obj.owner === seat;
-      const shown = obj.zone === 'battlefield' ? own || !obj.status.faceDown : own && (obj.zone === 'hand' || obj.zone === 'command');
+      const shown = obj.zone === 'battlefield' ? canSee(state, obj, seat) : own && (obj.zone === 'hand' || obj.zone === 'command');
       const card = shown && obj.kind === 'card' && obj.card !== null ? state.cards[obj.card] : undefined;
       const look = card && byDef.get(card.def);
       if (look) out[obj.id] = look;

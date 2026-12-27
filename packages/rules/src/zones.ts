@@ -225,6 +225,7 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
     });
     if (onBattlefield) {
       created.status.tapped = req.tapped;
+      if (req.face) created.face = req.face;
       created.counters = cleanCounters(req.counters);
       const target = req.attachTo;
       if (target !== null) {
@@ -283,14 +284,14 @@ function moveOne(
   if (needsCommanderChoice(state, obj, req)) {
     if (playerOf(state, obj.owner).stops.autoCommanderToCommand) {
       // Answered at once from the owner's stops (CR 903.9b).
-      req = { ...req, to: 'command', cause: 'commander', commanderChoiceMade: true };
+      req = { ...req, asked: req.to, to: 'command', cause: 'commander', commanderChoiceMade: true };
     } else {
       deferForCommander(state, obj, req, memo, queueAt);
       return { k: 'deferred' };
     }
   }
   // CR 101.2, 614.17a: what can't enter from there stays where it is. A fix places it all the same.
-  if (req.to === 'battlefield' && obj.zone !== 'battlefield' && obj.zone !== 'stack' && req.cause !== 'fix' && enterForbidden(state, lib, obj, req.controller ?? obj.owner)) {
+  if (req.to === 'battlefield' && obj.zone !== 'battlefield' && obj.zone !== 'stack' && req.cause !== 'fix' && enterForbidden(state, lib, obj, req.controller ?? obj.owner, req.faceDown)) {
     emit(state, 'public', { k: 'note', text: "A card can't enter the battlefield from there now: it stays where it is." });
     return { k: 'gone' };
   }
@@ -307,7 +308,8 @@ function moveOne(
   // what a planeswalker is, not an effect a fix would be overriding, so a fix move gets it too.
   // CR 310.4b: a battle likewise enters with defense counters, from the number the file gives as loyalty.
   let loyalty: number | 'ask' | null = null;
-  const before = enters ? chars(state, lib, obj.id) : null;
+  // A card that enters face down is a creature and nothing else (CR 708.2a).
+  const before = enters && !req.faceDown ? chars(state, lib, obj.id) : null;
   const kind = before ? startingCounter(before.types) : null;
   if (kind && req.counters[kind] === undefined) {
     loyalty = enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, obj.stack?.x ?? null);
@@ -317,7 +319,20 @@ function moveOne(
   const spell = obj.zone === 'stack' ? obj.stack : null;
   const was = obj.zone === 'battlefield' && req.to !== 'battlefield' ? copiableValuesOf(state, lib, obj) : null;
   if (was !== null) rememberValues(state, obj, was);
-  const result = carryOut(state, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
+  const result: MoveResult = carryOut(state, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
+  // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
+  // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
+  if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {
+    const to = req.asked ?? result.to;
+    const cause = req.cause === 'commander' ? 'effect' : req.cause;
+    const also: ObjId[] = [];
+    for (const id of obj.melded) {
+      if (findObject(state, id)?.zone !== 'exile') continue;
+      const part = moveOne(state, lib, makeMoveRequest(id, to, cause, { pos: req.pos, faceDown: req.faceDown, tapped: req.tapped, controller: req.controller }), null, batch, null, queueAt, batchNo);
+      if (part.k === 'moved' && part.obj !== null) also.push(part.obj);
+    }
+    if (also.length > 0) result.also = also;
+  }
   // What the object had exiled comes back when it leaves the battlefield, and its links are remembered (CR 610.3, 607.2; linked.ts).
   if (obj.linked !== undefined || req.linkTo !== undefined) afterMove(state, lib, obj, req, result, moveObjects);
   // "The amount of mana spent to cast it": the permanent remembers what its spell was paid with (spent.ts).
@@ -629,7 +644,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   } else if (t.stage >= 1) {
     const answer = takeAnswer(state, 'commanderToCommand');
     req = answer.move
-      ? { ...req, to: 'command', cause: 'commander', commanderChoiceMade: true }
+      ? { ...req, asked: req.to, to: 'command', cause: 'commander', commanderChoiceMade: true }
       : { ...req, commanderChoiceMade: true };
   }
   const result = moveOne(state, lib, req, null, new Set([req.obj]), memo, null);

@@ -220,7 +220,9 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (!obj) return 'That object is no longer there.';
   const d = chars(state, lib, id);
   const ability = d.abilities[index]?.ir;
-  if (!ability || ability.kind !== 'activated') return 'That is not an ability you can activate.';
+  // The same answer whether the hidden card has one or not (CR 708.5).
+  const hidden = ability?.kind === 'activated' && ability.special?.k === 'turnUp' && controllerOf(state, lib, obj) !== seat;
+  if (!ability || ability.kind !== 'activated' || hidden) return 'That is not an ability you can activate.';
   if (ability.mana) return 'A mana ability does not use the stack: activate it as a mana ability.';
   if (obj.zone !== (ability.zone ?? 'battlefield')) return 'That ability cannot be activated from there.';
   // CR 602.2: the controller of the source, or its owner where it has no controller.
@@ -228,7 +230,8 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   const who = mayActivate(ability, seat, obj.zone === 'battlefield' ? controllerOf(state, lib, obj) : obj.owner);
   if (who !== null) return who;
   // CR 116.2f, 702.62a: a special action written as an ability (suspend) has its own timing, that of casting the card.
-  if (ability.special) return suspendProblem(state, lib, seat, obj, d);
+  // CR 116.2b: turning a permanent face up, any time its controller has priority.
+  if (ability.special) return ability.special.k === 'turnUp' ? null : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
   const banned = activateForbidden(state, lib, seat, d);
@@ -506,7 +509,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (reqs.length === 0) return next('divide');
       // CR 601.2f-h: what would make the spell cost more than its caster could pay is not offered (dearTargets).
       const dear = st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : [];
-      const legal = reqs.map((req) => targetCandidates(state, lib, obj, req).filter((c) => !('obj' in c && dear.includes(c.obj))));
+      const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req)).filter((c) => !('obj' in c && dear.includes(c.obj))));
       const first = firstTargets(reqs, legal);
       if (first === null) {
         // CR 601.2c, 601.2e: a target it requires cannot be chosen, so it cannot be cast: back to before (CR 734.1).

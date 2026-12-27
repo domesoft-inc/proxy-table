@@ -607,7 +607,7 @@ These sit beside `packages/client/src/ui/overrides.ts` (mana overrides) and use 
 | **2 (compiler slice 1)** | the same words recognised from text; mana abilities; "enters tapped"; "can't block" / "can't be blocked" |
 | **4 (done)** | hexproof (702.11), shroud (702.18), ward (702.21, as a trigger), protection (702.16 DEBT), flash (702.8), equip (702.6), enchant (702.5), partner and "partner with" (702.124), prowess (702.108), undying (702.93), persist (702.79); also fear (702.36), intimidate (702.13), skulk (702.118), shadow (702.28), horsemanship (702.31), infect (702.90), wither (702.80), toxic (702.164), exalted (702.83), devoid (702.114), flashback (702.34), cycling (702.29), transform (701.27); actions create/destroy/exile/sacrifice/discard/draw/mill/scry/surveil/fight/goad/investigate/search/shuffle/tap/untap/counter/reveal (701.x) |
 | **6 (first batch done)** | proliferate (701.34), coin flips (705), Sagas (714), stun counters (122.1d), keyword actions a group invents and explains in reminder text (read from the explanation, like invented keywords). Crew (702.122) and suspend (702.62) are carried out (`keywordCrewSuspend.ts`). Still by hand: cascade (702.85) (named by the reader), storm (702.40), kicker (702.33), convoke (702.51), riot, melee |
-| **Manual permanently** | banding, phasing, morph/disguise/manifest/cloak (708, 701.40/701.58), mutate, companion (needs a sideboard: excluded), dungeons, the Ring, attractions, day/night, sticker cards, subgames, meld (713: transform by hand) |
+| **Manual permanently** | banding, phasing, morph/disguise/manifest (708, 701.40; cloak is built, `cloak.ts`), mutate, companion (needs a sideboard: excluded), dungeons, the Ring, attractions, day/night, sticker cards, subgames (meld is built, `meld.ts`) |
 
 ### 3.5 Tokens
 
@@ -682,7 +682,7 @@ These sit beside `packages/client/src/ui/overrides.ts` (mana overrides) and use 
 | { t: 'fix'; v: number; op: FixOp }
 | { t: 'stops'; stops: StopPrefs }
 | { t: 'actFor'; seat: number }                       // apply the default for a disconnected seat's prompt (mirrors passTurn-for-disconnected)
-// WireCard = Pick<Card, 'name'|'text'|'typeLine'|'mainType'|'manaCost'|'colors'|'colorIdentity'|'pt'|'loyalty'|'layout'|'side'|'isToken'> & { related: string[]; transform?: string }
+// WireCard = Pick<Card, 'name'|'text'|'typeLine'|'mainType'|'manaCost'|'colors'|'colorIdentity'|'pt'|'loyalty'|'layout'|'side'|'isToken'> & { related: string[]; transform?: string }   // the wire adds named?: string[], cards of the owner's database the text names
 // TurnInfo: + step?: Step (Phase stays for the turn bar: map combat steps → 'Combat', end/cleanup → 'End')
 // CardView: + rules?: { controller: number; pt?: [number, number]; basePt?: [number, number]; damage: number; sick: boolean;
 //   attacking?: number | string; blocking?: string[]; keywords: string[]; conf: Confidence;
@@ -1427,8 +1427,8 @@ and "a card at random" from a zone other than a hand are by hand.
 
 - Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
-- Face-down mechanics (708 morph/disguise/manifest/cloak), mutate and merging (731), phasing (702.26), banding.
-- Meld automation (713), subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers, day/night.
+- Face-down mechanics (708 morph/disguise/manifest; cloaking the top card of a library is built), mutate and merging (731), phasing (702.26), banding.
+- Subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers, day/night.
 - The full dependency system (613.8) beyond the flagged approximation.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.
 - AI opponents, rewinding more than one undo step, and per-card hand-written scripts. Real cards from `cards.xml` use the same compiler, with no Oracle-specific code.

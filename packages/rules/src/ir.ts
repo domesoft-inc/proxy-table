@@ -112,7 +112,9 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
        * its cost is paid it is carried out at once, without the stack. suspend: exile the card from
        * its owner's hand with n time counters, any time they could cast it (CR 702.62a; suspend.ts).
        */
-      special?: { k: 'suspend'; n: number } }
+      special?: { k: 'suspend'; n: number }
+      /** Turning a cloaked creature card face up for its mana cost, any time its controller has priority (CR 701.58b, 116.2b; cloak.ts). */
+        | { k: 'turnUp' } }
   /**
    * "When / Whenever / At" (CR 113.3c, 603). ifCond is an intervening "if" (CR 603.4). limit:
    * "This ability triggers only once each turn" (CR 603.2h).
@@ -313,6 +315,10 @@ export type StepIR =
   | { op: 'emblem'; abilities: AbilityIR[] }
   /** CR 701.27. */
   | { op: 'transform'; what: Ref }
+  /** "Cloak the top card of target player's library" (CR 701.58; cloak.ts): who is whose library it is; the controller of the effect puts it onto the battlefield. */
+  | { op: 'cloak'; who: PlayerRef; whoRef?: Ref }
+  /** "Exile them, then meld them into ~" (CR 701.42, 712.4; meld.ts): the permanents of these names and the source, which the ability's "if you both own and control" spoke of. */
+  | { op: 'meld'; names: string[] }
   /**
    * A combat rule made by a resolving effect for a while (CR 611.2): "can't be blocked by creatures
    * with power 3 or greater this turn", "blocks this turn if able", "can't attack or block this turn
@@ -467,6 +473,8 @@ export type StepIR =
   | { op: 'modal'; min: number; max: number; modes: EffectIR[]; costs?: (CostIR | null)[]; freeIf?: ConditionIR;
       /** Each mode in the words of the card, for the prompt that asks which; absent for modes given as data. */
       texts?: string[];
+      /** The name each mode with a cost is written with, '' for none ("Rime Tor — {1} — ..."): its words are the words of power "for each word of power used to cast it" counts. */
+      names?: string[];
       /** "If you control a Plains, you may choose both": while cond holds as the modes are chosen (CR 601.2b, 700.2), up to max of them instead. */
       maxIf?: { cond: ConditionIR; max: number };
       /**
@@ -859,6 +867,8 @@ export type ConditionIR =
   | { c: 'kicked' }
   /** "If you're the monarch" (CR 726.1), "if you have the city's blessing" (CR 702.131c): said of the controller. */
   | { c: 'designated'; as: 'monarch' | 'cityBlessing' }
+  /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */
+  | { c: 'ownAll'; names: string[] }
   | { c: 'manual'; text: string };
 
 /**
@@ -929,6 +939,8 @@ export interface TriggerIR {
    * turn that a spell or ability of such a player (whose) targets that same permanent or player.
    */
   nth?: number;
+  /** For the cast of the spell itself: only when this mode was chosen, by its place ("• ... When you cast this spell, copy it", CR 601.2b, 700.2). */
+  mode?: number;
   /** For becomesTarget: "you or a creature you control becomes the target" (also), "you become the target" (only), CR 115.1. */
   you?: 'also' | 'only';
   /** For dies: only a creature dealt damage this turn by the source, or by what the source is attached to. */
@@ -1242,6 +1254,8 @@ export interface TargetReq {
   players?: 'any' | 'opponent' | 'you';
   min: number;
   max: number;
+  /** "Up to X target creatures": the most is this amount as the targets are chosen (CR 601.2c, 603.3d; division.ts announcedReqs), and max only bounds it. */
+  upTo?: Quantity;
   /**
    * "another target creature", "up to two other target players", said after an earlier "target" of
    * the same spell or ability: none of the targets chosen for the requirements before this one

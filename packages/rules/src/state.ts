@@ -303,6 +303,8 @@ export interface GameObject {
    * 702.33d-e). Absent when it has none.
    */
   designations?: string[];
+  /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
+  melded?: ObjId[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
   linked?: LinkedObjects;
 }
@@ -990,11 +992,15 @@ export interface MoveRequest {
   controller: Seat | null;
   tapped: boolean;
   faceDown: boolean;
+  /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
+  face?: 'back';
   /** Counters it enters with. */
   counters: Record<string, number>;
   attachTo: Target | null;
   /** The commander zone-change choice was already made (CR 903.9b): do not ask again. */
   commanderChoiceMade: boolean;
+  /** Where it was going before its owner chose the command zone: the other cards of a melded permanent still go there (CR 712.21). */
+  asked?: ZoneName;
   /** What the controller of the object answered so far about the order of the replacement effects on this move (CR 616.1; replace.ts). */
   replPicks?: number[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */

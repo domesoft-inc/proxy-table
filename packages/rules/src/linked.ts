@@ -76,7 +76,7 @@ export function afterMove(
   moveObjects: (state: GameState, lib: CardLibrary, requests: MoveRequest[]) => MoveResult[],
 ): void {
   if (result.k !== 'moved') return;
-  if (req.linkTo !== undefined && result.obj !== null && result.to === 'exile') noteLinks(state, req.linkTo, 'exiled', [result.obj]);
+  if (req.linkTo !== undefined && result.obj !== null && result.to === 'exile') noteLinks(state, req.linkTo, 'exiled', [result.obj, ...(result.also ?? [])]);
   const links = old.zone === 'battlefield' ? old.linked : undefined;
   if (!links) return;
   const left: Record<ObjId, LinkedObjects> = { ...(state.leftLinks ?? {}) };

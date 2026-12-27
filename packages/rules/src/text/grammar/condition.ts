@@ -6,7 +6,7 @@ import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { keywordName } from './vocab.js';
-import { namedCondition } from './named.js';
+import { namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
 import { chanceCondition } from './chanceWords.js';
 import { conditionThisWay } from './thisWay.js';
@@ -219,6 +219,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   aboutAttached,
   // "you control Brass Warden", "you control both Brass Warden and Tin Sentry": cards of the pool by name (named.ts).
   namedCondition,
+  ownAllCondition,
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).
   map(seq(lit('you control'), aOrN, word('or'), aOrN), ([, a, , b]) => ({ c: 'any' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   map(seq(lit('you control'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n })),

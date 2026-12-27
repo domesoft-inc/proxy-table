@@ -38,6 +38,8 @@ describe('rules card data', () => {
     expect(rulesCard({ name: 'Owl' })).toBeNull();
     expect(rulesCard({ name: ' ', typeLine: 'Land' })).toBeNull();
     expect(rulesCard({ name: 'Owl', typeLine: 'Land', related: ['A', 7] })).toBeNull();
+    expect(rulesCard({ name: 'Owl', typeLine: 'Land', named: ['Elder Owl'] })?.named).toEqual(['Elder Owl']);
+    expect(rulesCard({ name: 'Owl', typeLine: 'Land', named: 'Elder Owl' })).toBeNull();
   });
 
   it('holds each seat to its total size across chunks', () => {

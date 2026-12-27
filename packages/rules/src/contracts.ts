@@ -190,7 +190,9 @@ export const PROMPT_OWNER: Readonly<Partial<Record<PromptKind, ModuleName>>> = {
 /** What moveObject did. */
 export type MoveResult =
   /** Moved. obj is the NEW object (CR 400.7), or null if it ceased to exist; to is where it really went, after replacement. */
-  | { k: 'moved'; old: ObjId; obj: ObjId | null; to: ZoneName }
+  | { k: 'moved'; old: ObjId; obj: ObjId | null; to: ZoneName;
+    /** The other cards of a melded permanent, which went the same way (CR 712.21). */
+    also?: ObjId[] }
   /**
    * Not moved yet: the owner must first choose whether their commander goes to the command
    * zone instead (CR 903.9b). zones queued a 'move' task and a prompt; the move happens when

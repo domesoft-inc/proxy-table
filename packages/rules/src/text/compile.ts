@@ -57,7 +57,7 @@ import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 
 /** Bumped whenever the same text may compile differently. */
-export const COMPILER_VERSION = 17;
+export const COMPILER_VERSION = 18;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -389,7 +389,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         return w.whoRef ? { ...copied, underRef: w.whoRef } : copied;
       }
       case 'may': return drop({ ...s, body: steps(s.body), ifYouDo: opt(s.ifYouDo), whenYouDo: later(s.whenYouDo), ifYouDont: opt(s.ifYouDont) });
-      case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': return who(s);
+      case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': return who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
       case 'removeFromCombat': case 'suspend': case 'shuffleInto': return { ...s, what: ref(s.what) };
@@ -638,7 +638,7 @@ function finish(unsettled: AbilityBody, span: Span, extraWhy?: string, loose = f
   const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
-  const that = settleThat(numberTargets(body));
+  const that = settleThat(numberTargets(settleOwnWords(body)));
   const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(that.body as AbilityBody)), { conditionText, effectText }));
   const draft = { ...numbered, conf: 'understood', span } as AbilityIR;
   const conf = confidenceOf(draft);
@@ -667,7 +667,43 @@ const MODAL = /^(?:(.*?)[,.]?\s+)?choose (one|two|three|one or both|one or more|
 const PAID_MODES = /^choose (one|two|three|one or both|one or more|any number) and pay the additional cost\.?(?:\s*if (.+?)[,.]\s*cast (?:it|~|this spell) without paying the additional cost)?\.?$/i;
 /** "• Name — {1} — Draw a card.": a mode's flavour name, its additional cost, its text. */
 const MODE_COST = /^(?:[^{}—:]{1,40}?\s*—\s*)?((?:\{[^}]+\})+)\s*—\s*(\S.*)$/;
+/** "When you cast this spell, copy it." in front of what a mode does. */
+const WHEN_CAST = /^when you cast (?:~|this spell), ([^.]+\.)\s+(\S.*)$/i;
 const MODE_LABEL = /^[A-Z][\w' -]{1,40}?:\s+(?=[A-Z~])/;
+
+/** The names of the "if you both own and control ..." a meld stands under, however deep, written on it; null when one stands under none. */
+function bindMeld<T>(x: T, names: readonly string[] | null): T | null {
+  if (typeof x !== 'object' || x === null) return x;
+  if (Array.isArray(x)) {
+    const list = x.map((y) => bindMeld(y as unknown, names));
+    return list.some((y, i) => y === null && x[i] !== null) ? null : list as T;
+  }
+  const o = x as Record<string, unknown>;
+  if (o.op === 'meld') return names ? { ...o, names: [...names] } as T : null;
+  const cond = o.op === 'if' ? o.cond as ConditionIR : null;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o)) {
+    out[k] = bindMeld(v, k === 'then' && cond?.c === 'ownAll' ? cond.names : names);
+    if (out[k] === null && v !== null) return null;
+  }
+  return out as T;
+}
+
+/**
+ * What only one kind of ability can say: "meld them" after its own "if you both own and control ..."
+ * (CR 712.4a), and the words of power of the spell whose cast triggered it. Anywhere else the words stay by hand.
+ */
+function settleOwnWords(body: AbilityBody): AbilityBody {
+  if (body.kind === 'static' && body.cond && JSON.stringify(body.cond).includes('"c":"ownAll"')) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
+  if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
+  const owned = body.kind === 'triggered' && body.ifCond?.c === 'ownAll' ? body.ifCond.names : null;
+  const cast = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or;
+  const steps = body.effect.steps.map((s): StepIR => {
+    const bound = bindMeld(s, owned);
+    return bound === null || (!cast && JSON.stringify(s).includes('"bound":"castWords"')) ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : bound;
+  });
+  return { ...body, effect: { steps } } as AbilityBody;
+}
 
 /** "Choose one —" left as words by the effect grammar, and nothing else: the header of the modes under it. Words before it are kept. */
 const modeHeader = (s: StepIR): boolean => s.op === 'manual' && /^choose (?:one|two|three|one or both|one or more|any number)(?: of them)?\s*[—:.-]?\s*$/i.test(s.text.trim());
@@ -690,7 +726,7 @@ function modalStep(head: string, modes: readonly string[], c: ParseCtx): StepIR 
 }
 
 /** A modal spell whose modes each have an additional cost (CR 601.2b, 700.2); null when the head or a cost does not read. */
-function paidModalStep(head: string, modes: readonly string[], c: ParseCtx): StepIR | null {
+function paidModal(head: string, modes: readonly string[], c: ParseCtx): AbilityBody[] | null {
   const m = PAID_MODES.exec(head.trim());
   if (!m || modes.length === 0) return null;
   const [min, max] = howMany((m[1] as string).toLowerCase(), modes.length);
@@ -698,16 +734,23 @@ function paidModalStep(head: string, modes: readonly string[], c: ParseCtx): Ste
   if (m[2] !== undefined && freeIf === undefined) return null;
   const effects: EffectIR[] = [];
   const costs: (CostIR | null)[] = [];
-  for (const raw of modes) {
+  const names: string[] = [];
+  const casts: AbilityBody[] = [];
+  for (const [i, raw] of modes.entries()) {
     const mc = MODE_COST.exec(raw);
     if (!mc) return null;
     const read = whole(wholeCost)(lex(mc[1] as string), 0, c)?.v;
     if (!read) return null;
     costs.push((read.mana ?? []).length === 0 && read.parts.length === 0 && !read.tap && !read.untap ? null : read);
-    const t = mc[2] as string;
+    // "When you cast this spell, copy it." in a mode: an ability of its own, for a spell cast with that mode (CR 601.2i, 603.2).
+    const said = WHEN_CAST.exec(mc[2] as string);
+    if (said) casts.push({ kind: 'triggered', when: { ev: 'cast', filter: { nameIsSelf: true }, whose: 'your', mode: i }, optional: false, effect: { steps: effectBody(said[1] as string, lex(said[1] as string), c).steps } });
+    names.push(raw.trim().startsWith('{') ? '' : (raw.split('—')[0] as string).trim());
+    const t = said ? said[2] as string : mc[2] as string;
     effects.push({ steps: effectBody(t, lex(t), c).steps });
   }
-  return { op: 'modal', min, max, modes: effects, costs, ...(freeIf ? { freeIf } : {}) };
+  const step: StepIR = { op: 'modal', min, max, modes: effects, costs, ...(names.some((n) => n !== '') ? { names } : {}), ...(freeIf ? { freeIf } : {}) };
+  return [{ kind: 'spell', effect: { steps: [step] } }, ...casts];
 }
 
 /** The index of the first top-level ":" (an activated ability's cost ends there). */
@@ -869,8 +912,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   }
   // Instant and sorcery bodies (CR 113.3a).
   if (f.isSpell) {
-    const paid = paidModalStep(text, modes, c);
-    if (paid) return { bodies: [{ kind: 'spell', effect: { steps: [paid] } }] };
+    const paid = paidModal(text, modes, c);
+    if (paid) return { bodies: paid };
     const m = MODAL.exec(text);
     if (modes.length > 0 && m) {
       const head = m[1] ? effectBody(m[1], lex(m[1]), c).steps : [];

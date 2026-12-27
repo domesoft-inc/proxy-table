@@ -38,6 +38,7 @@ import { happened, readTurnLog, turnLog } from './state.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
 } from './state.js';
+import { ownedTogether } from './meld.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
@@ -135,11 +136,13 @@ function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): Filt
  * this turn the spell was ("if it's the third spell you've cast this turn") gets that number as
  * 'castNth', fixed as it triggers (CR 603.4 looks at the event, not at what was cast since).
  */
-function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
+function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   // Storm (CR 702.40a): the spells cast before it this turn, fixed as it triggers; copies are not cast and never counted.
   if (fact.ev === 'cast' && fact.before !== undefined && JSON.stringify(ir.effect).includes('"bound":"castBefore"')) out.castBefore = { n: fact.before };
   if (fact.ev === 'cast' && fact.nth !== undefined && JSON.stringify(ir.effect).includes('"bound":"castNth"')) out.castNth = { n: fact.nth };
+  // The words of power a Shout was cast with, fixed as it triggers.
+  if (fact.ev === 'cast' && JSON.stringify(ir.effect).includes('"bound":"castWords"')) out.castWords = { n: fact.words ?? 0 };
   return out;
 }
 
@@ -151,13 +154,22 @@ function whoseOk(whose: TriggerIR['whose'], player: Seat, ctx: Ctx): boolean {
 }
 
 /** A number, or null when it cannot be worked out at trigger time. */
-function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): number | null {
+export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): number | null {
   if (typeof q === 'number') return q;
-  if ('count' in q) return battlefieldMatching(state, lib, q.count, ctx);
+  if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   if ('times' in q) {
     const n = quantity(state, lib, q.of, ctx);
     return n === null ? null : n * q.times;
+  }
+  if ('minus' in q) {
+    const [a, b] = q.minus.map((x) => quantity(state, lib, x, ctx));
+    return a === null || b === null || a === undefined || b === undefined ? null : a - b;
+  }
+  if ('total' in q) {
+    if (q.of.controller === 'defendingPlayer' || q.of.controller === 'thatPlayer' || q.of.controller === 'controllerOfIt') return null;
+    const each = characteristics.allChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx, lib)).map((d) => d[q.total] ?? 0);
+    return q.greatest ? (each.length === 0 ? 0 : Math.max(...each)) : each.reduce((a, b) => a + b, 0);
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('happened' in q) return happened(state, q.happened, q.who, ctx.controller);
@@ -178,8 +190,9 @@ function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): nu
   return null;
 }
 
-function battlefieldMatching(state: GameState, lib: CardLibrary, f: ObjectFilter, ctx: Ctx): number {
-  return characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, f, d, ctx, lib)).length;
+/** How many objects match, in the zone the filter names or on the battlefield. */
+function zoneMatching(state: GameState, lib: CardLibrary, f: ObjectFilter, ctx: Ctx): number {
+  return characteristics.allChars(state, lib, f.zone ?? 'battlefield').filter((d) => matchesFilter(state, f, d, ctx, lib)).length;
 }
 
 /** What the source is attached to ("equipped creature", "enchanted creature"), if it is on the battlefield; null when nothing. */
@@ -209,7 +222,7 @@ function factEnv(state: GameState, lib: CardLibrary, ctx: Ctx): import('./turnFa
 export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ctx: Ctx): boolean | null {
   switch (c.c) {
     case 'controls': {
-      const n = battlefieldMatching(state, lib, { ...c.filter, controller: c.filter.controller ?? 'you' }, ctx);
+      const n = zoneMatching(state, lib, { ...c.filter, controller: c.filter.controller ?? 'you' }, ctx);
       return c.n ? compare(n, c.n[0], c.n[1]) : n >= 1;
     }
     case 'compare': {
@@ -283,6 +296,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return by === null ? null : by === ctx.controller;
     }
     // CR 726.1, 702.131c: designations of the controller.
+    case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
     case 'designated': return c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
   }
@@ -324,6 +338,9 @@ interface Fact {
   victim?: Derived | null;
   /** For a cast: which of that player's spells this turn it is (1 for the first). */
   nth?: number;
+  /** For a spell cast: the modes chosen for it, and how many words their names have (StepIR modal.names). */
+  modes?: number[];
+  words?: number;
   /** For a cast: how many spells every player together had cast this turn before it (storm, CR 702.40a). */
   before?: number;
   /** For a draw and a loss of life: the event took that player's count for the turn from above the first number up to the second (turnFacts.ts). */
@@ -556,7 +573,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const from = cast?.castFrom ?? undefined;
       // Who let it be cast from there, for "a spell cast this way" (castWays.ts).
       const via = cast?.way?.via;
-      return [{ ...base, ev: 'cast', subject, player: b.controller, bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
+      const modes = cast?.modes ?? [];
+      const words = modes.length === 0 ? 0 : (subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : []))
+        .reduce((n, s) => n + (s.op === 'modal' ? modes.reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0) : 0), 0);
+      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
     }
     case 'activate': {
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.
@@ -650,6 +670,7 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
   if (when.combat && !fact.combat) return false;
+  if (when.mode !== undefined && !(fact.modes ?? []).includes(when.mode)) return false;   // the mode that says it was chosen (CR 700.2)
   // "Attacks alone", "blocks alone" (CR 506.5): the only creature declared as an attacker, or as a
   // blocker. collect runs once every defending player has declared (priority.ts), so the count is whole.
   if (when.alone && (when.ev === 'blocks' ? state.turn.combat?.blockers.length ?? 0 : state.turn.combat?.attackers.length ?? 0) !== 1) return false;
@@ -1110,7 +1131,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   }
   const reqs = announcedReqs(state, lib, obj);
   if (reqs.length === 0) return;
-  const legal = reqs.map((req) => targetCandidates(state, lib, obj, req));
+  const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req)));
   const first = firstTargets(reqs, legal);
   if (first === null) {
     // CR 603.3d (and CR 115.3 for "another target"): no legal choice for a target it requires: the ability is removed from the stack.

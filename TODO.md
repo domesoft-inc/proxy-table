@@ -85,8 +85,8 @@ State and design are in `docs/RULES-ENGINE.md`; what the text reader cannot read
 - Needs a playtest by people. Scripted browser games with the real decks were played on
   22 December; what they found and is still open is in the next list.
 - Coverage work is on `feature/engine-coverage`; the plan and its measurements are kept outside the
-  repo by whoever runs it. Not built yet: convoke, phasing, cloak, meld. Each resolves by hand.
-  (Built: the monarch, the city's blessing and ascend, emblems, Auras on players, and state
+  repo by whoever runs it. Not built yet: convoke, phasing. Each resolves by hand.
+  (Built: cloak, meld, the monarch, the city's blessing and ascend, emblems, Auras on players, and state
   triggers whose effect takes their own source away; any other state trigger resolves by hand.)
 - Simplified on purpose (see the stage notes in the design doc): dependencies between continuous
   effects (CR 613.8), distinct targets (601.2c), sagas (714.4), "choose another player" read as

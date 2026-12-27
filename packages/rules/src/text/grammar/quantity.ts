@@ -88,6 +88,9 @@ export const equalTo: P<Quantity> = map(seq(lit('equal to'), quantityPhrase), ([
 export const whereLetter: P<{ letter: string; q: Quantity }> = map(seq(opt(tok((tk) => (tk.k === 'punct' && tk.p === ',' ? true : null))), word('where', 'were'), word('x', 'y'), word('is', 'was'), opt(lit('equal to')), quantityPhrase), ([, , letter, , , q]) => ({ letter, q }));
 export const whereX: P<Quantity> = map(whereLetter, (w) => (w.letter === 'x' ? w.q : null));
 
+/** The binding of a cast trigger that holds the words of power of the spell. */
+export const CAST_WORDS = 'castWords';
+
 /** "for each artifact you control": a count that multiplies the amount before it. */
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each player being attacked" (CR 506.2).
@@ -102,6 +105,8 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each of those cards'), alt(lit('that are still exiled'), lit('still exiled'), lit('that remain exiled'))), () => ({ stillExiled: true as const })),
   // "for each of that spell's colors" (CR 105.2).
   map(seq(lit('for each of'), statOwner, word('colors')), ([, of]) => ({ colorsOf: of })),
+  // The group's Shouts: the words in the name of the mode chosen (triggers.ts castBindings; compile.ts keeps it to "whenever you cast").
+  map(lit('for each word of power used to cast it'), () => ({ bound: CAST_WORDS })),
   map(seq(lit('for each'), filterPhrase), ([, f]) => ({ count: f.f })),
 );
 
