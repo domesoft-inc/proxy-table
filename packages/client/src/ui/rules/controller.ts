@@ -168,7 +168,14 @@ export class RulesController {
   private readonly off: () => void;
   private pending: { v: number; action: Action; anchor: Anchor } | null = null;
   private finalSeen = false;
-  private follow: { afterV: number; next: (view: SeatView) => Action | null; rest?: Action[] } | null = null;
+  /**
+   * What to send once the action just sent is accepted. It hangs on that action: the first newer
+   * view either shows the action taken (accepted) and the follow-up is sent on it, or it is of a
+   * table another seat changed first, which the player has not seen, and the follow-up is dropped.
+   * mine: the server's word that the newest action on the table is this seat's own and can be
+   * taken back, when it says.
+   */
+  private follow: { afterV: number; accepted: (view: SeatView, mine: boolean | undefined) => boolean; next: (view: SeatView) => Action | null; rest?: Action[] } | null = null;
   /** Since when the game has been waiting on the viewer without them acting; null when it is not. */
   private waitSince: number | null = null;
   /** The permanent the viewer last tapped for mana, while that can still be taken back with undo. */
@@ -361,7 +368,7 @@ export class RulesController {
     const next = rest[0];
     if (sent && next) {
       const wanted = JSON.stringify(next);
-      this.follow = { afterV: view.v, next: (v) => (v.myActions.some((h) => JSON.stringify(h.action) === wanted) ? next : null), rest: rest.slice(1) };
+      this.follow = { afterV: view.v, accepted: (_v, mine) => mine !== false, next: (v) => (v.myActions.some((h) => JSON.stringify(h.action) === wanted) ? next : null), rest: rest.slice(1) };
     }
     return sent;
   }
@@ -397,8 +404,16 @@ export class RulesController {
     if (!stops) return false;
     const passUntil: StopPrefs['passUntil'] = kind === 'endOfTurn' ? { k: 'endOfTurn', turn: view.turn.number } : { k: 'change', sinceSeq: Math.max(0, this.lastSeq + 1) };
     const sent = this.act({ t: 'setStops', stops: { ...stops, passUntil } }, anchor);
-    // The pass waits for the view that follows, since it needs the new version.
-    if (sent) this.follow = { afterV: view.v, next: (next) => next.myActions.find((h) => h.action.t === 'pass')?.action ?? null };
+    // The pass waits for the view that follows, since it needs the new version: the one that shows
+    // this setting taken. A view another seat's action made first does not, and gets no pass.
+    const wanted = JSON.stringify(passUntil);
+    if (sent) {
+      this.follow = {
+        afterV: view.v,
+        accepted: (next, mine) => mine !== false && JSON.stringify(next.players[me]?.stops?.passUntil ?? null) === wanted,
+        next: (next) => next.myActions.find((h) => h.action.t === 'pass')?.action ?? null,
+      };
+    }
     return sent;
   }
 
@@ -499,7 +514,7 @@ export class RulesController {
   private take(m: RulesIn): void {
     switch (m.t) {
       case 'rulesView':
-        this.viewArrived(m.view);
+        this.viewArrived(m.view, m.undo);
         if (typeof m.undo === 'boolean') this.undoable = m.undo;
         break;
       case 'rulesEvents':
@@ -537,7 +552,7 @@ export class RulesController {
     }
   }
 
-  private viewArrived(view: SeatView): void {
+  private viewArrived(view: SeatView, mine?: boolean): void {
     if (this.pending && view.v === this.pending.v + 1) this.undoable = !this.finalSeen;
     else if (!this.pending || view.v > this.pending.v + 1) this.undoable = false;
     if (this.pending && view.v > this.pending.v) this.pending = null;
@@ -547,6 +562,8 @@ export class RulesController {
     const follow = this.follow;
     if (follow && view.v > follow.afterV) {
       this.follow = null;
+      // Not the answer to the action it hangs on: the table changed under it, so nothing more is sent.
+      if (!follow.accepted(view, mine)) return;
       const next = follow.next(view);
       const rest = follow.rest ?? [];
       if (next) queueMicrotask(() => void (rest.length > 0 ? this.actEach([next, ...rest]) : this.act(next)));

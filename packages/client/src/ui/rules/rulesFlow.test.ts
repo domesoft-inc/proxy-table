@@ -25,6 +25,35 @@ async function firstMain() {
 }
 
 describe('a rules room from the lobby to the first turns', () => {
+  it('passes to the end of the turn against the real room: the setting is taken, and the room does the passing', async () => {
+    const { w, a, me } = await firstMain();
+    const before = rulesSent(me.sent).length;
+    expect(me.rules.passUntil('endOfTurn')).toBe(true);
+    await flush();
+    await flush();
+    expect(rulesSent(me.sent).slice(before).map((m) => m.action.t)).toEqual(['setStops']);
+    expect(me.rules.refusal).toBeNull();
+    expect(w.view(a).turn.priority).not.toBe(a);
+  });
+
+  it('sends no pass when another seat acted first: the setting is refused as stale, and the table it was not chosen on gets nothing', async () => {
+    const { w, a, me } = await firstMain();
+    const other = w.seats[1 - a]!;
+    const before = rulesSent(me.sent).length;
+    const v = w.view(a).v;
+    // Both choose on the same table; the other seat's change of its own settings arrives first.
+    const theirs = w.view(1 - a).players[1 - a]!.stops!;
+    expect(other.rules.setStops({ ...theirs, whenAttacked: !theirs.whenAttacked })).toBe(true);
+    expect(me.rules.passUntil('endOfTurn')).toBe(true);
+    await flush();
+    await flush();
+    expect(rulesSent(me.sent).slice(before).map((m) => [m.action.t, m.v])).toEqual([['setStops', v]]);
+    expect(me.rules.refusal).toMatchObject({ stale: true });
+    // Still this player's priority, on a table they can now look at.
+    expect(w.view(a).turn.priority).toBe(a);
+    expect(w.view(a).v).toBe(v + 1);
+  });
+
   it('sends the card data before the deck, and each player gets their own report', async () => {
     const w = await rulesWorld(2);
     const kinds = w.seats[0]!.sent.map((m) => m.t);
