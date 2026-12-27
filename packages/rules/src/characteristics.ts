@@ -9,6 +9,7 @@
 // compute many objects with one pass.
 import type { CharacteristicsModule } from './contracts.js';
 import { expandKeywords } from './builtin.js';
+import { cloakAbilities } from './cloak.js';
 import { gainedSuspend } from './suspend.js';
 import { applyChosen } from './chosen.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
@@ -70,6 +71,7 @@ export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   // The other permanents are worked out too only when the answer depends on them (CR 613.8, layers.ts).
   applyLayersAmong(state, lib, { [id]: d }, () => objectsIn(state, 'battlefield').filter((o) => o.id !== id).map((o) => baseDerived(state, lib, o)));
   // CR 702: the abilities keywords stand for (ward, prowess, equip, ...), after the layers.
+  cloakAbilities(state, lib, d);   // CR 701.58
   expandKeywords(d);
   gainedSuspend(state, d);   // CR 702.62: an exiled card that was given suspend
   return d;
@@ -98,6 +100,6 @@ export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = '
   const base: Record<ObjId, Derived> = {};
   const out = objects.map((obj) => (base[obj.id] = baseDerived(state, lib, obj)));
   applyLayers(state, lib, base);
-  for (const d of out) { expandKeywords(d); gainedSuspend(state, d); }
+  for (const d of out) { cloakAbilities(state, lib, d); expandKeywords(d); gainedSuspend(state, d); }
   return out;
 };

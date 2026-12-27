@@ -28,6 +28,7 @@ import type { CardLibrary } from './library.js';
 import { printedName } from './library.js';
 import { castForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
+import { turnUp } from './cloak.js';
 import { castOnlyProblem } from './restrictions.js';
 import { newId } from './rng.js';
 import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
@@ -84,12 +85,15 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
   const ability = st?.ability;
   if (!st || !ability || ability.kind !== 'activated' || ability.special === undefined) return false;
   const seat = obj.controller;
-  const n = ability.special.n;
+  const special = ability.special;
   const card = st.source === null ? undefined : findObject(state, st.source);
   // The stand-in ceases to exist: nothing was activated, nothing resolves.
   zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
   if (state.casting?.obj === obj.id) endCast(state, 'finished');
-  if (card && card.zone === 'hand') {
+  if (special.k === 'turnUp') {
+    if (card) turnUp(state, lib, card);
+  } else if (card && card.zone === 'hand') {
+    const n = special.n;
     const exiled = exileWithTime(state, lib, card.id, n, seat);
     if (exiled) emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + ' suspends ' + (printedName(state, lib, exiled) ?? 'a card') + ' with ' + n + ' time counter' + (n === 1 ? '' : 's') + '.' });
   }

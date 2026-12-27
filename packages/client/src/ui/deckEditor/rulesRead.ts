@@ -2,7 +2,7 @@
 // works it out on the server (packages/server/src/game/rules/cards.ts): the same compiler, the same
 // three verdicts, the same Commander deck check. Nothing here is sent anywhere.
 import type { Card, CardRef, RulesCard, RulesCardReport } from '@proxytable/shared';
-import { checkDeck, compileCard, defKey, explainAbility, isAutomatic, learnKeywords, makeDef, makeLibrary, type AbilityIR, type CardDef, type DefKey, type WireCard } from '@proxytable/rules';
+import { checkDeck, compileCard, defKey, explainAbility, isAutomatic, learnKeywords, learnNames, makeDef, makeLibrary, type AbilityIR, type CardDef, type DefKey, type WireCard } from '@proxytable/rules';
 import { deckCardData, type CardSource } from '../../net/rulesCards.js';
 
 const OWNER = 0;
@@ -34,13 +34,14 @@ function readCards(list: readonly RulesCard[]): Map<DefKey, CardDef> {
   const cards = new Map(list.map((c) => [nameKey(c.name), c]));
   const backs = new Set(list.flatMap((c) => (c.transform !== undefined ? [nameKey(c.transform)] : [])));
   const book = learnKeywords(list.map(asCard), {});
+  const names = [...new Set([...learnNames(list.map(asCard)), ...list.flatMap((c) => c.named ?? [])])].sort();
   const defs = new Map<DefKey, CardDef>();
   for (const listed of list) {
     const isBack = listed.side === 'back' && backs.has(nameKey(listed.name));
     const w: RulesCard = isBack ? { ...listed, side: 'front', layout: 'normal' } : listed;
     const backWire = !isBack && w.transform !== undefined ? cards.get(nameKey(w.transform)) : undefined;
     const back = backWire ? asCard(backWire) : undefined;
-    const compiled = compileCard(asCard(w), null, { owner: OWNER, keywords: book, ...(back ? { back } : {}) });
+    const compiled = compileCard(asCard(w), null, { owner: OWNER, keywords: book, names, ...(back ? { back } : {}) });
     const def = makeDef({
       owner: OWNER,
       card: asWire(w),

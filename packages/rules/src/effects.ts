@@ -60,6 +60,8 @@ import { replace } from './effects/replace.js';
 import { cascade, copySpell } from './effects/copies.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
+import { cloak } from './cloak.js';
+import { meld } from './meld.js';
 
 // ---------------------------------------------------------------------------------------------
 // The driver
@@ -269,6 +271,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   copySpell,
   cascade,
   suspend, castSuspended,
+  cloak, meld,
 };
 
 function exec(run: Run, step: QStep, answers: Answer[] | null): Out {

@@ -18,7 +18,7 @@ import { allChars, chars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
 import type { AbilityIR, ObjectFilter, Quantity, ReplacedEvent, ReplacementIR, TokenSpec } from './ir.js';
 import type { Prompt } from './prompts.js';
-import { matchBody } from './layers.js';
+import { applyFaceDown, matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
 import { findObject } from './state.js';
@@ -464,6 +464,7 @@ export function enteringChanges(
 export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false): { req: MoveRequest; later: Entering['later']; reveal: ObjectFilter[] } {
   if (req.to !== 'battlefield' || (obj.zone === 'battlefield' && !returning) || req.cause === 'fix') return { req, later: [], reveal: [] };
   const d = chars(state, lib, obj.id);
+  if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters
   const controller = req.controller ?? obj.owner;
   const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj);
   if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal };

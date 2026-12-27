@@ -7,6 +7,7 @@
 //
 // Every reading here is whole or not at all: a sentence with words left over stays unread.
 import type { Color, CostSymbol } from '@proxytable/shared';
+import { namedSuffix } from './named.js';
 import type { ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
 import type { P } from './kit.js';
@@ -193,6 +194,9 @@ const nthCountable = (f: ObjectFilter): boolean => ['{}', '{"types":["creature"]
 /** "Spells you cast", "Dragon spells your opponents cast", "spells" (everyone's). */
 const castSpells: P<Subject> = alt<P<Subject>[]>(
   // "Creature spells you cast of the chosen type": the choice said after who casts them (CR 614.12; text/enterChoice.ts).
+  // "Spells you cast named Brass Warden": the name said after who casts them (named.ts).
+  map(seq(filterPhrase, casters, namedSuffix), ([f, who, n]) => (f.plural && (f.f.zone === 'stack' || f.f.zone === undefined) && f.f.controller === undefined && f.f.name === undefined
+    ? { spells: withoutZone({ ...f.f, ...n }), who } : null)),
   map(seq(filterPhrase, casters, opt(seq(lit('of the chosen'), opt(word('creature')), word('type')))), ([f, who, chosen]) =>
     (f.plural && (f.f.zone === 'stack' || f.f.zone === undefined) && f.f.controller === undefined && !(chosen && f.f.chosenType)
       ? { spells: withoutZone(chosen ? { ...f.f, chosenType: true } : f.f), who } : null)),

@@ -78,7 +78,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'reach', 'menace', 'deathtouch', 'lifelink', 'indestructible', 'defender', 'hexproof', 'shroud', 'flash', 'prowess',
   'first', 'double', 'strike', 'undying', 'persist', 'cascade', 'there', 'where', 'equal', 'number', 'turn', 'end',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'toxic', 'cycling', 'flashback', 'changeling',
-  'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad',
+  'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad',
 ]);
 
 /**

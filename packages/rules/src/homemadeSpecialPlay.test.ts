@@ -1,0 +1,191 @@
+// Cloak, meld, up to X targets, modes that copy their spell and words of power: invented cards
+// written as text, compiled, and carried out by engine.apply.
+import { describe, expect, it } from 'vitest';
+import type { Card } from '@proxytable/shared';
+import { chars } from './characteristics.js';
+import type { AbilityIR } from './ir.js';
+import { compileCard, compileText } from './text/compile.js';
+import { aimAt, both, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { eventsFor, viewFor } from './view.js';
+
+const understood = (c: CardSpec, text: string): CardSpec => {
+  expect(readings(c), text).toStrictEqual(readings(c).map(() => 'understood'));
+  if (text !== '') expect(c.extra.length, text).toBeGreaterThan(0);
+  return c;
+};
+const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => understood(written(name, type, cost, text, pt === undefined ? {} : { pt }), text);
+/** The same, read in a pool that has cards of these names. */
+const among = (names: string[], c: CardSpec): CardSpec => understood({ ...c, extra: compileCard({ ...c.card, cmc: 0, printings: [] } as unknown as Card, null, { names }).faces[0]?.abilities ?? [] }, c.card.text);
+const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
+const bear = card('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
+const drake = card('Test Drake', 'Creature — Dragon', '{2}{R}', '', '4/4');
+const relic = card('Test Relic', 'Artifact', '{1}', '');
+const bolt = card('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to target creature.');
+const murder = card('Test Murder', 'Instant', '{B}', 'Destroy target permanent.');
+const filler = Array.from({ length: 10 }, (_, i) => again(bear, 'Filler ' + i));
+const on = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
+const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
+const mode = (i: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [i] } : undefined);
+const raw = (texts: string, opts: object = {}): string[] => compileText(texts, opts).map((a: AbilityIR) => a.conf);
+
+describe('cloak (CR 701.58)', () => {
+  const hide = card('Test Hide', 'Sorcery', '{B}', "Cloak the top card of target player's library.");
+  const cloaked = (top: CardSpec, more: CardSpec[] = []): PlayTable => {
+    const t = playTable({ battlefield: [[], []], hands: [[hide], [bolt, ...more]], libraries: [filler, [top, ...filler]] });
+    // The library's first card is its top or its bottom, whichever way the table lays it out.
+    const lib = t.sc.state.zones.library[1] as string[];
+    const at = lib.indexOf(t.sc.id(top.card.name));
+    lib.push(...lib.splice(at, 1));
+    t.cast(0, 'Test Hide', aimAt([1]));
+    return t;
+  };
+  const only = (t: PlayTable): string => t.sc.state.zones.battlefield.find((id) => t.sc.state.objects[id]?.status.faceDown) as string;
+
+  it('is a nameless 2/2 with ward {2} that only its controller can tell', () => {
+    const t = cloaked(drake);
+    const id = only(t);
+    const d = chars(t.sc.state, t.sc.lib, id);
+    expect([d.name, d.power, d.toughness, d.types, d.controller, d.owner, d.keywords]).toStrictEqual(['', 2, 2, ['creature'], 0, 1, ['ward']]);
+    const seen = (seat: number | null) => viewFor(t.sc.state, t.sc.lib, seat).battlefield.find((o) => o.id === id);
+    expect([seen(0)?.def?.name, seen(1)?.def, seen(null)?.def]).toStrictEqual(['Test Drake', null, null]);
+    expect([seen(1)?.rules, JSON.stringify(viewFor(t.sc.state, t.sc.lib, 1)).includes('Test Drake')]).toStrictEqual([null, false]);
+    expect(eventsFor(t.sc.state, t.sc.lib, 1, t.sc.state.events ?? []).some((e) => JSON.stringify(e).includes('Test Drake'))).toBe(false);
+  });
+
+  it('a creature card is turned up for its mana cost, without the stack', () => {
+    const t = cloaked(drake);
+    const id = only(t);
+    t.d.act(0, { t: 'activate', obj: id, ability: 1 });
+    while (t.sc.state.pending) t.settle();
+    const d = chars(t.sc.state, t.sc.lib, id);
+    expect([d.name, d.power, d.keywords, t.sc.state.zones.stack.length]).toStrictEqual(['Test Drake', 4, [], 0]);
+  });
+
+  it('another card cannot be turned up, and enters as nothing but a 2/2', () => {
+    const slow = card('Test Slow Relic', 'Artifact', '{1}', 'Test Slow Relic enters tapped.');
+    const t = cloaked(slow);
+    const id = only(t);
+    expect(t.sc.state.objects[id]?.status.tapped).toBe(false);
+    expect(chars(t.sc.state, t.sc.lib, id).abilities.some((a) => a.ir.kind === 'activated')).toBe(false);
+  });
+
+  it('comes from a trigger about the creature damaged, with its target chosen then', () => {
+    const mask = card('Test Mask', 'Artifact', '{1}', "{T}: Target Dragon you control deals damage equal to its power to target creature. When that creature dies this turn, cloak the top card of target player's library.");
+    const t = playTable({ battlefield: [[mask, drake], [bear]], libraries: [filler, filler] });
+    t.activate(0, 'Test Mask', 0, (p, x) => (p.body.k !== 'targets' ? undefined : p.body.reqs.length === 2 ? aimAt(['Test Drake'], ['Test Bear'])(p, x) : aimAt([1])(p, x)));
+    const d = chars(t.sc.state, t.sc.lib, only(t));
+    expect([d.owner, d.controller]).toStrictEqual([1, 0]);
+  });
+});
+
+describe('meld (CR 701.42, 712.4)', () => {
+  const NAMES = ['Vane 1', 'Orrin 1', 'Test Crown 1'];
+  const back: CardSpec = card('Test Crown 2', 'Legendary Artifact', '', 'Hexproof\nTest Crown enters tapped.');
+  const crown = (): CardSpec => {
+    const c = written('Test Crown 1', 'Artifact', '{1}', 'At the beginning of your end step, if you both own and control Vane, Orrin, and this artifact, exile them, then meld them into Test Crown.', { back });
+    return among(NAMES, c);
+  };
+  const end = (t: PlayTable): void => { t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'end', active: 0 } }); t.settle(); };
+  const vane = again(relic, 'Vane 1');
+  const orrin = again(relic, 'Orrin 1');
+
+  it('all of them leave and one permanent comes back with its other side up; they leave together (CR 712.21)', () => {
+    const t = playTable({ battlefield: [[crown(), vane, orrin]], hands: [[murder]] });
+    end(t);
+    expect([on(t), t.sc.find('Test Crown 2').status.tapped, t.names(t.sc.state.zones.exile).sort()]).toStrictEqual([['Test Crown 2'], true, ['Orrin 1', 'Vane 1']]);
+    t.cast(0, 'Test Murder', aimAt(['Test Crown 2']));
+    expect([t.names(t.sc.state.zones.graveyard[0] ?? []).sort(), t.sc.state.zones.exile.length]).toStrictEqual([['Orrin 1', 'Test Crown 1', 'Test Murder', 'Vane 1'], 0]);
+  });
+
+  it('nothing happens with one of them missing, or owned by somebody else', () => {
+    for (const mine of [[crown(), vane], [crown(), vane, placed(orrin, { controller: 1 } as never)]]) {
+      const t = playTable({ battlefield: [mine] });
+      end(t);
+      expect(on(t)).toContain('Test Crown 1');
+    }
+  });
+
+  it('is left to the players where no such condition says who "them" are', () => {
+    expect(raw('When ~ enters, exile them, then meld them into ~.')).toStrictEqual(['none']);
+  });
+});
+
+describe('up to X targets (CR 601.2c, 603.3d)', () => {
+  const tutor = card('Test Tutor', 'Creature — Wizard', '{U}', "At the beginning of your end step, put a +1/+1 counter on each of up to X target creatures, where X is the number of cards you've drawn this turn minus 1.", '1/1');
+  const deep = card('Test Deep Thought', 'Sorcery', '{U}', 'Draw three cards.');
+  const go = (cast: boolean, choose?: Chooser): PlayTable => {
+    const t = playTable({ battlefield: [[tutor, bear, drake]], hands: [[deep]], libraries: [filler] });
+    if (cast) t.cast(0, 'Test Deep Thought');
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'end', active: 0 } });
+    t.settle(choose);
+    return t;
+  };
+  it('as many as X is when the ability goes on the stack', () => {
+    const t = go(true, aimAt(['Test Bear', 'Test Drake']));
+    const req = t.asked.map((p) => p.body).find((b) => b.k === 'targets');
+    expect(req?.k === 'targets' ? [req.reqs[0]?.min, req.reqs[0]?.max] : null).toStrictEqual([0, 2]);
+    expect([of(t, 'Test Bear').power, of(t, 'Test Drake').power, of(t, 'Test Tutor').power]).toStrictEqual([3, 5, 1]);
+  });
+  it('asks nobody when X is 0 or less', () => {
+    const t = go(false);
+    expect(t.asked.filter((p) => p.body.k === 'targets')).toStrictEqual([]);
+    expect(of(t, 'Test Bear').power).toBe(2);
+  });
+  it('takes the X a spell was cast with', () => {
+    const rally = card('Test Rally', 'Sorcery', '{X}{G}', 'Put a +1/+1 counter on each of up to X target creatures.');
+    const t = playTable({ battlefield: [[bear, drake]], hands: [[rally]] });
+    t.cast(0, 'Test Rally', both((p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined), aimAt(['Test Bear', 'Test Drake'])));
+    expect([of(t, 'Test Bear').power, of(t, 'Test Drake').power]).toStrictEqual([3, 5]);
+  });
+});
+
+describe('modes that copy their spell, and words of power (CR 601.2b, 700.2, 707.10)', () => {
+  const rime = card('Test Rime', 'Sorcery — Shout', '{R}', 'Choose one and pay the additional cost. If you control a Dragon, cast it without paying the additional cost.\n'
+    + "• Rime — {0} — Test Rime deals 1 damage to each opponent.\n• Rime Tor — {1} — When you cast this spell, copy it. Test Rime deals 1 damage to each opponent.\n"
+    + '• Rime Tor Vael — {3} — When you cast this spell, copy it twice. Test Rime deals 1 damage to each opponent.');
+  const wall = card('Test Wall', 'Artifact', '{3}', 'Whenever you cast a Shout spell, put a +1/+1 counter on target creature you control for each word of power used to cast it.');
+  it('copies are made by the mode that says so, and copies make no copies', () => {
+    for (const i of [0, 1, 2]) {
+      const t = playTable({ battlefield: [[drake]], hands: [[rime]] });
+      const before = t.life(1);
+      t.cast(0, 'Test Rime', mode(i));
+      expect(before - t.life(1), 'mode ' + i).toBe(i + 1);
+    }
+  });
+  it('counts the words in the name of the mode chosen, for each spell that is cast', () => {
+    for (const i of [0, 1, 2]) {
+      const t = playTable({ battlefield: [[wall, drake]], hands: [[rime]] });
+      t.cast(0, 'Test Rime', mode(i));
+      expect(t.sc.find('Test Drake').counters['+1/+1'], 'mode ' + i).toBe(i + 1);
+    }
+  });
+  it('is read only where a spell was cast', () => {
+    expect(raw('When ~ enters, put a +1/+1 counter on ~ for each word of power used to cast it.')).toStrictEqual(['none']);
+  });
+});
+
+describe('cards named that are not in the deck (CR 201.2)', () => {
+  it('an emblem makes spells of that name cheaper', () => {
+    const page = among(['Test Drake'], written('Lost Page', 'Creature — Human', '{W}', 'When Lost Page dies, you get an emblem with "Spells you cast named Test Drake cost {2} less to cast."', { pt: '1/1' }));
+    const t = playTable({ pools: ['BR', ''], battlefield: [[page]], hands: [[murder, drake]] });
+    t.cast(0, 'Test Murder', aimAt(['Lost Page']));
+    t.cast(0, 'Test Drake');
+    expect(on(t)).toContain('Test Drake');
+  });
+  it('a name nobody knows is still not guessed', () => {
+    expect(raw('Search your library for a card named Nobody Here, reveal it, put it into your hand, then shuffle.', { isSpell: true })).toStrictEqual(['none']);
+  });
+});
+
+describe('a condition at the end of what "otherwise" does (CR 608.2c)', () => {
+  const seer = card('Test Seer', 'Creature — Dragon', '{G}', "When Test Seer enters, reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put that card into your hand and draw a card if you control another Dragon.", '2/3');
+  it('is said of the last instruction alone', () => {
+    for (const [other, land, hand] of [[true, false, 2], [false, false, 1], [true, true, 0]] as const) {
+      const top = land ? Array.from({ length: 5 }, (_, i) => basic('Forest', 'Forest ' + i)) : filler;
+      const t = playTable({ battlefield: [other ? [drake] : [relic]], hands: [[seer]], libraries: [top] });
+      t.cast(0, 'Test Seer');
+      expect([t.hand(0).length, on(t).some((n) => n.startsWith('Forest'))]).toStrictEqual([hand, land]);
+    }
+  });
+});

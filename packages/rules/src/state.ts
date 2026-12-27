@@ -303,6 +303,8 @@ export interface GameObject {
    * 702.33d-e). Absent when it has none.
    */
   designations?: string[];
+  /** A melded permanent (CR 712.4): the other cards it stands for, which wait in exile and go where it goes (CR 712.21; meld.ts). */
+  melded?: CardKey[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
   linked?: LinkedObjects;
 }
@@ -990,6 +992,8 @@ export interface MoveRequest {
   controller: Seat | null;
   tapped: boolean;
   faceDown: boolean;
+  /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
+  face?: 'back';
   /** Counters it enters with. */
   counters: Record<string, number>;
   attachTo: Target | null;

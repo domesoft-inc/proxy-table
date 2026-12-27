@@ -10,6 +10,7 @@ import {
   explainAbility,
   isAutomatic,
   learnKeywords,
+  learnNames,
   makeDef,
   type AbilityIR,
   type CardDef,
@@ -72,13 +73,15 @@ export function rulesCard(x: unknown): RulesCard | null {
   const pt = x.pt === undefined ? undefined : short(x.pt, null, 20);
   const loyalty = x.loyalty === undefined ? undefined : short(x.loyalty, null, 20);
   const transform = x.transform === undefined ? undefined : name(x.transform);
+  const named = x.named === undefined ? [] : Array.isArray(x.named) && x.named.length <= MAX_RELATED ? x.named.map(name) : null;
   if (n === null || text === null || typeLine === null || mainType === null || manaCost === null || cs === null || identity === null) return null;
   if (layout === null || side === null || isToken === null || related === null || related.some((r) => r === null)) return null;
-  if (pt === null || loyalty === null || transform === null) return null;
+  if (pt === null || loyalty === null || transform === null || named === null || named.some((r) => r === null)) return null;
   const card: RulesCard = { name: n, text, typeLine, mainType, manaCost, colors: cs, colorIdentity: identity, layout, side, isToken, related: related as string[] };
   if (pt !== undefined) card.pt = pt;
   if (loyalty !== undefined) card.loyalty = loyalty;
   if (transform !== undefined) card.transform = transform;
+  if (named.length > 0) card.named = named as string[];
   return card;
 }
 
@@ -134,6 +137,7 @@ export function readSeat(seat: number, cards: ReadonlyMap<string, RulesCard>, ov
   const base: KeywordBook = {};
   for (const [k, val] of Object.entries(overrides?.keywords ?? {})) base[k.trim().toLowerCase()] = val;
   const book = learnKeywords(all.map(asCard), base);
+  const names = [...new Set([...learnNames(all.map(asCard)), ...all.flatMap((c) => c.named ?? [])])].sort();
   const defs = new Map<DefKey, CardDef>();
   for (const listed of all) {
     // A back face joins its front's def. A deck may still list it as a card of its own (players
@@ -143,7 +147,7 @@ export function readSeat(seat: number, cards: ReadonlyMap<string, RulesCard>, ov
     const backWire = !isBack && w.transform !== undefined ? cards.get(nameKey(w.transform)) : undefined;
     const front = asRead(w);
     const back = backWire ? asRead(backWire) : undefined;
-    const compiled = compileCard(front, overrides, { owner: seat, keywords: book, ...(back ? { back } : {}) });
+    const compiled = compileCard(front, overrides, { owner: seat, keywords: book, names, ...(back ? { back } : {}) });
     const def = makeDef({
       owner: seat,
       card: asWire(front, w),

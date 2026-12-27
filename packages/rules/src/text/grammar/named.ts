@@ -10,7 +10,8 @@ import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import { plainCharacters } from '../normalize.js';
 import type { P } from './kit.js';
-import { lit, many, map, opt, seq, word } from './kit.js';
+import { lit, many, map, opt, punct, seq, word } from './kit.js';
+import { sideless } from './sideless.js';
 
 /** One pool name as the words the lexer makes of it; punctuation is left out on both sides. */
 interface Entry { name: string; words: string[] }
@@ -96,6 +97,22 @@ export const bareCardName: P<string> = nameAt(2);
 
 /** "named Brass Warden", after a filter's nouns. */
 export const namedSuffix: P<Partial<ObjectFilter>> = map(seq(word('named'), cardName), ([, name]) => ({ name }));
+
+/** The pool's names without the number that tells the two sides of a card apart in a card file ("Mask 1"). */
+const SIDELESS = new WeakMap<readonly string[], readonly string[]>();
+function sidelessNames(names: readonly string[]): readonly string[] {
+  let list = SIDELESS.get(names);
+  if (!list) SIDELESS.set(names, list = names.map(sideless));
+  return list;
+}
+const meldName: P<string> = (t, i, c) => (c.names ? nameAt(1)(t, i, { ...c, names: sidelessNames(c.names) }) : null);
+
+/**
+ * "you both own and control Mara, Orrin, and ~" (CR 712.4a), of cards that meld. One word is enough
+ * for a name here: nothing but names can stand after "both own and control".
+ */
+export const ownAllCondition: P<ConditionIR> = map(seq(lit('you both own and control'), many(meldName, punct(','), 1), opt(punct(',')), lit('and ~')),
+  ([, names]) => ({ c: 'ownAll' as const, names }));
 
 const controlsNamed = (name: string): ConditionIR => ({ c: 'controls', filter: { name } });
 

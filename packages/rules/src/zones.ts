@@ -225,6 +225,7 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
     });
     if (onBattlefield) {
       created.status.tapped = req.tapped;
+      if (req.face) created.face = req.face;
       created.counters = cleanCounters(req.counters);
       const target = req.attachTo;
       if (target !== null) {
@@ -307,7 +308,8 @@ function moveOne(
   // what a planeswalker is, not an effect a fix would be overriding, so a fix move gets it too.
   // CR 310.4b: a battle likewise enters with defense counters, from the number the file gives as loyalty.
   let loyalty: number | 'ask' | null = null;
-  const before = enters ? chars(state, lib, obj.id) : null;
+  // A card that enters face down is a creature and nothing else (CR 708.2a).
+  const before = enters && !req.faceDown ? chars(state, lib, obj.id) : null;
   const kind = before ? startingCounter(before.types) : null;
   if (kind && req.counters[kind] === undefined) {
     loyalty = enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, obj.stack?.x ?? null);
@@ -318,6 +320,13 @@ function moveOne(
   const was = obj.zone === 'battlefield' && req.to !== 'battlefield' ? copiableValuesOf(state, lib, obj) : null;
   if (was !== null) rememberValues(state, obj, was);
   const result = carryOut(state, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
+  // CR 712.21: the other cards a melded permanent stood for go where it goes.
+  if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && result.to !== 'exile' && result.to !== 'battlefield') {
+    for (const key of obj.melded) {
+      const part = findObject(state, state.cards[key]?.obj ?? '');
+      if (part?.zone === 'exile') carryOut(state, makeMoveRequest(part.id, result.to, req.cause, { pos: req.pos }), lastKnown(state, lib, part.id), batch, batchNo);
+    }
+  }
   // What the object had exiled comes back when it leaves the battlefield, and its links are remembered (CR 610.3, 607.2; linked.ts).
   if (obj.linked !== undefined || req.linkTo !== undefined) afterMove(state, lib, obj, req, result, moveObjects);
   // "The amount of mana spent to cast it": the permanent remembers what its spell was paid with (spent.ts).

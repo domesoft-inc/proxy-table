@@ -41,6 +41,23 @@ export function toRulesCard(card: Card, extra: { name?: string; transform?: stri
   return out;
 }
 
+/**
+ * The cards a text speaks of after "named" that this database has: the longest run of words that is
+ * a card's name. The deck need not hold them ("search your library for a card named ...").
+ */
+export function namedCards(text: string, byName: ReadonlyMap<string, Card>): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/\bnamed\s+/g)) {
+    const words = text.slice(m.index + m[0].length, m.index + m[0].length + MAX_LINE).split(/\s+/).slice(0, 12);
+    for (let n = words.length; n > 0; n--) {
+      const said = words.slice(0, n).join(' ');
+      const hit = byName.get(said) ?? byName.get(said.replace(/[^\p{L}\p{N}]+$/u, ''));
+      if (hit) { out.add(clip(hit.name, MAX_LINE)); break; }
+    }
+  }
+  return [...out].slice(0, MAX_RELATED);
+}
+
 /** A card the player's database does not have: sent with no text, so the deck can still be played (by hand). */
 export function stubCard(name: string): RulesCard {
   return { name: clip(name, MAX_LINE), text: '', typeLine: '', mainType: '', manaCost: '', colors: [], colorIdentity: [], layout: 'normal', side: 'front', isToken: false, related: [] };
@@ -80,6 +97,10 @@ export function deckCardData(deck: { cards: readonly CardRef[]; commanders: read
       const token = index.byName.get(name);
       if (token && !out.has(key(token.name))) add(token);
     }
+  }
+  for (const entry of out.values()) {
+    const named = namedCards(entry.text, index.byName);
+    if (named.length > 0) entry.named = named;
   }
   return { cards: [...out.values()].slice(0, RULES_LIMITS.maxCardsPerSeat), missing };
 }

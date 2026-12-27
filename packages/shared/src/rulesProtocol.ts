@@ -35,6 +35,8 @@ export interface RulesCard {
   isToken: boolean;
   related: string[];
   transform?: string;
+  /** Cards of the owner's database that the text speaks of by name ("a card named ..."), whether or not they are in the deck: the reader takes only known names for names. */
+  named?: string[];
 }
 
 /** Bounds the server enforces on rules-mode input, besides the 64 KiB message limit. */
