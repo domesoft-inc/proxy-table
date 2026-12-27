@@ -272,3 +272,16 @@ describe('a cloaked creature that loses its abilities (CR 613.1f)', () => {
     expect([d.keywords, d.abilities.map((a) => a.ir.kind)]).toStrictEqual([[], ['activated']]);
   });
 });
+
+describe('turning up a creature card by its mana cost', () => {
+  it('{0} is a cost, no mana cost is none', () => {
+    const hide = card('Test Hide', 'Sorcery', '{B}', 'Cloak the top card of your library.');
+    for (const [cost, can] of [['{0}', true], ['', false]] as const) {
+      const mite = card('Test Mite', 'Artifact Creature — Construct', cost, '', '1/1');
+      const t = playTable({ battlefield: [[]], hands: [[hide]], libraries: [Array.from({ length: 5 }, (_, i) => again(mite, 'Mite ' + i))] });
+      t.cast(0, 'Test Hide');
+      const id = t.sc.state.zones.battlefield[0] as string;
+      expect(chars(t.sc.state, t.sc.lib, id).abilities.some((a) => a.ir.kind === 'activated'), cost).toBe(can);
+    }
+  });
+});

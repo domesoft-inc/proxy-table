@@ -12,7 +12,7 @@ import { emit } from './events.js';
 import type { AbilityIR } from './ir.js';
 import { dataSpan } from './ir.js';
 import type { CardLibrary } from './library.js';
-import { printedValues } from './library.js';
+import { faceOf, getDef, printedValues } from './library.js';
 import type { Derived, GameObject, GameState } from './state.js';
 import { getObject } from './state.js';
 
@@ -29,6 +29,12 @@ export function cloak(run: Run, step: StepOf<'cloak'>): Out {
   return 'next';
 }
 
+/** Whether the card has no mana cost at all, which nobody can pay; {0} is one (CR 118.5). */
+function noManaCost(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
+  const def = obj.card === null ? undefined : state.cards[obj.card]?.def;
+  return def === undefined || faceOf(getDef(lib, def), obj.face).noManaCost;
+}
+
 /** Adds the way to turn a cloaked creature card face up: a special action, which no effect on its abilities takes away. Its ward {2} comes with the face-down characteristics (layers.ts). */
 export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived): void {
   if (d.zone !== 'battlefield' || !d.faceDown) return;
@@ -37,7 +43,7 @@ export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived): 
   const add = (ir: AbilityIR): void => { d.abilities = [...d.abilities, { ir, origin: { k: 'rule', rule: 'cloak' } }]; };
   const card = printedValues(state, lib, obj);
   // A card without a mana cost has none to pay (CR 118.6).
-  if (!card || !card.types.includes('creature') || card.manaCost.length === 0) return;
+  if (!card || !card.types.includes('creature') || noManaCost(state, lib, obj)) return;
   add({
     kind: 'activated', conf: 'understood', span: dataSpan('Turn it face up (pay its mana cost)'), cost: { mana: card.manaCost.map((s) => ({ ...s })), parts: [] },
     effect: { steps: [] }, mana: false, timing: 'instant', special: { k: 'turnUp' },
