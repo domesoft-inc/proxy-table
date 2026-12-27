@@ -35,6 +35,14 @@ describe('diffEvents', () => {
     expect(events(view({ started: false, turn: null }), at(0, 1))).toEqual(['yourTurn']);
   });
 
+  it('never tells someone watching from a seat that its turn is theirs', () => {
+    const at = (activeSeat: number, number: number) => view({ turn: { activeSeat, phase: 'Main1', number } });
+    const watching = { watching: true };
+    expect(events(at(1, 2), at(0, 3), watching)).toEqual(['turnEnd']);
+    expect(events(at(0, 1), at(1, 2), watching)).toEqual(['turnEnd']);
+    expect(events(view({ started: false, turn: null }), at(0, 1), watching)).toEqual([]);
+  });
+
   it('marks a new phase within a turn, and not on top of the turn sound', () => {
     const at = (phase: 'Main1' | 'Combat', number: number) => view({ turn: { activeSeat: 0, phase, number } });
     expect(events(at('Main1', 2), at('Combat', 2))).toEqual(['phase']);

@@ -34,8 +34,11 @@ registerTableFeature((_parts, ui) => {
   let lastAttack = -Infinity;
   // Where the viewer sent their own tokens: a token that is gone says nothing of where it went.
   const tokenMoves = new Map<string, { to: Zone; at: number }>();
+  // Someone watching from a player's side is shown that seat as the table's own. Its turn and the
+  // attacks on it are not theirs to be told of.
+  const watching = (): boolean => ui.spectating === true || ui.pov !== undefined || ui.rules?.spectator === true;
   const off = onServerMessage((m) => {
-    if (m.t !== 'cue' || m.cue !== 'attack' || m.to !== ui.view.seat) return;
+    if (m.t !== 'cue' || m.cue !== 'attack' || m.to !== ui.view.seat || watching()) return;
     const now = performance.now();
     if (now - lastAttack < ATTACK_CUE_GAP_MS) return;
     lastAttack = now;
@@ -54,7 +57,7 @@ registerTableFeature((_parts, ui) => {
         if (now - note.at > MOVE_NOTE_MS) tokenMoves.delete(iid);
         else moves.set(iid, note.to);
       }
-      audio().play(coalesce(diffEvents(previous, view, { index: ui.index, overrides: ui.overrides, tokenMoves: moves })));
+      audio().play(coalesce(diffEvents(previous, view, { index: ui.index, overrides: ui.overrides, tokenMoves: moves, watching: watching() })));
       // A note is used up once its token has left the battlefield.
       const onBattlefield = new Set(view.players.flatMap((p) => p.zones.battlefield.map((c) => c.iid)));
       for (const iid of tokenMoves.keys()) if (!onBattlefield.has(iid)) tokenMoves.delete(iid);

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FakeElement } from '../testing/fakeDom.js';
 import { cardView, indexCard, lookup, useFakeDom } from '../testing/tableKit.js';
 import { cancelAttach, cardMenu, CardElements } from './cards.js';
-import { chainPairs } from './chains.js';
+import { chainDrawing, chainPairs } from './chains.js';
 import type { MenuEntry } from './menus.js';
 import type { Ui } from './uiTypes.js';
 
@@ -80,5 +80,64 @@ describe('attacking on the free table', () => {
     entry(cardMenu(ui as unknown as Ui, charging, 'battlefield'), 'Stop attacking')!.action();
     expect(ui.send).toHaveBeenCalledWith({ t: 'attack', seat: null, iid: charging.iid });
     expect(cards.get('main', charging, 'battlefield').textContent).toContain('⚔ Luke');
+  });
+});
+
+describe('when the chains are drawn', () => {
+  function drawing() {
+    const frames: (() => void)[] = [];
+    const draw = vi.fn();
+    const frame = (): void => {
+      for (const fn of frames.splice(0)) fn();
+    };
+    return { draw, frames, frame, chains: chainDrawing(draw, (fn) => frames.push(fn)) };
+  }
+
+  it('draws once a frame while the table scrolls, however many scroll events there are', () => {
+    const { draw, frames, frame, chains } = drawing();
+    for (let i = 0; i < 25; i++) chains.moved();
+    expect(draw).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+    frame();
+    expect(draw).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 25; i++) chains.moved();
+    frame();
+    expect(draw).toHaveBeenCalledTimes(2);
+    // A scroll is where it is: nothing more comes later.
+    vi.advanceTimersByTime(5000);
+    expect(draw).toHaveBeenCalledTimes(2);
+  });
+
+  it('draws a change at once, on the next frame, and once more when the cards have settled', () => {
+    const { draw, frame, chains } = drawing();
+    chains.changed();
+    expect(draw).toHaveBeenCalledTimes(1);
+    frame();
+    expect(draw).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(349);
+    expect(draw).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(1);
+    expect(draw).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks for one frame and one settling for changes that come together', () => {
+    const { draw, frames, frame, chains } = drawing();
+    chains.changed();
+    chains.changed();
+    chains.moved();
+    expect(draw).toHaveBeenCalledTimes(2);
+    expect(frames).toHaveLength(1);
+    frame();
+    vi.advanceTimersByTime(1000);
+    expect(draw).toHaveBeenCalledTimes(4);
+  });
+
+  it('draws nothing more once the table is gone', () => {
+    const { draw, frame, chains } = drawing();
+    chains.changed();
+    chains.stop();
+    frame();
+    vi.advanceTimersByTime(1000);
+    expect(draw).toHaveBeenCalledTimes(1);
   });
 });

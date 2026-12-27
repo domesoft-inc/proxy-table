@@ -1,11 +1,11 @@
 // Plays a store sound or an emote's voice, at the volume the player set for card sounds.
+import { audioContext } from '../audio/context.js';
 import { gainFor } from '../audio/volumes.js';
 import { SOUNDS } from './content/sounds.js';
 import { buildSound } from './sound/builder.js';
 import { RATE } from './sound/dsp.js';
 import { render, type SoundRequest, type Take } from './sound/render.js';
 
-let context: AudioContext | null = null;
 /** The last few sounds, so one spammed in a match is only made once. */
 const ready = new Map<string, AudioBuffer>();
 const KEEP = 24;
@@ -49,9 +49,8 @@ async function awake(ctx: AudioContext): Promise<boolean> {
 
 async function start(id: string): Promise<void> {
   if (gainFor('cards') <= 0) return;
-  context ??= new AudioContext();
-  const ctx = context;
-  if (!(await awake(ctx))) return;
+  const ctx = audioContext();
+  if (!ctx || !(await awake(ctx))) return;
   let buffer = ready.get(id) ?? null;
   let delay = 0;
   if (!buffer) {

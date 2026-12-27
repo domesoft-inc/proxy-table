@@ -1,5 +1,6 @@
 // The few sounds the effects ask for, made in the browser so there are no files to ship.
 import { env, filter, Mix, noise, RATE } from '../../store/sound/dsp.js';
+import { audioContext } from '../../audio/context.js';
 import * as F from '../../store/sound/foley.js';
 
 export type FxSound = 'clank' | 'ping' | 'anvil' | 'snap';
@@ -26,11 +27,10 @@ const BUILD: Record<FxSound, (m: Mix) => void> = {
 };
 
 const takes = new Map<FxSound, [Float32Array, Float32Array]>();
-let context: AudioContext | null = null;
 
 export function fxSound(sound: FxSound, volume: number): void {
-  if (volume <= 0 || typeof AudioContext === 'undefined') return;
-  context ??= new AudioContext();
+  const context = volume > 0 ? audioContext() : null;
+  if (!context) return;
   // Before the first click a browser keeps the context asleep: stay silent instead of queueing.
   if (context.state !== 'running') return void context.resume().catch(() => undefined);
   let take = takes.get(sound);
