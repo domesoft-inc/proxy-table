@@ -154,6 +154,10 @@ describe('applyFix: each op', () => {
     const second = moss().find((o) => o.id !== first.id)!;
     expect(second).toMatchObject({ controller: 1, counters: {}, status: { tapped: false } });
     expect(second.tokenDef!.values).toEqual(first.tokenDef!.values);
+    // For whoever controls it now, also when that is only until the end of the turn.
+    fix(sc, 0, { op: 'control', obj: first.id, to: 0, until: 'endOfTurn' });
+    fix(sc, 0, { op: 'duplicateToken', obj: first.id });
+    expect(moss().find((o) => o.id !== first.id && o.id !== second.id)).toMatchObject({ controller: 0 });
     expect(applyFix(sc.state, sc.lib, 0, { op: 'duplicateToken', obj: sc.id('Bat') })).toMatchObject({ ok: false, reason: 'That is not a token.' });
   });
 

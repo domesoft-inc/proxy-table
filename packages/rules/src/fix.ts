@@ -561,7 +561,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       const obj = findObject(state, op.obj) as GameObject;
       const values = copiableValuesOf(state, lib, obj);
       // CR 707.2: a token that became a copy of something is copied as that; its own entry then no longer names it.
-      if (values) createToken(state, lib, { values: clone(values), def: isCopying(state, obj) ? null : obj.tokenDef?.def ?? null }, obj.controller, { n: 1, tapped: false, attacking: null });
+      if (values) createToken(state, lib, { values: clone(values), def: isCopying(state, obj) ? null : obj.tokenDef?.def ?? null }, controllerOf(state, lib, obj), { n: 1, tapped: false, attacking: null });
       return;
     }
     case 'transform': {
