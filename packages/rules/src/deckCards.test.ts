@@ -914,3 +914,34 @@ describe('damage that is changed', () => {
     expect(t.sc.find('B').zone).toBe('graveyard');
   });
 });
+
+describe('smaller wordings', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  const named = (t: PlayTable, n: string) => t.names(t.sc.state.zones.battlefield).filter((x) => x === n).length;
+
+  it('tokens for each creature a target player controls', () => {
+    const card = read(written('Test Muster', 'Instant', '{1}', 'Create a number of 1/1 red Warrior creature tokens equal to the number of creatures target player controls.'));
+    const t = playTable({ pools: ['C', ''], hands: [[card], []], battlefield: [[man('Mine')], [man('A'), man('B'), man('C')]] });
+    t.cast(0, 'Test Muster', aimAt([1]));
+    expect(named(t, 'Warrior')).toBe(3);
+  });
+  it('counters on an attacking or blocking creature only', () => {
+    const card = () => read(written('Test Dash', 'Instant', '{1}', 'Put two +1/+1 counters on target attacking or blocking creature you control.'));
+    const t = playTable({ pools: ['C', ''], hands: [[card()], []], battlefield: [[man('A')], []] });
+    expect(() => t.cast(0, 'Test Dash')).toThrow();
+  });
+  it('a creature that puts herself back', () => {
+    const card = read(written('Test Goddess', 'Creature — God', '{1}', 'When Test Goddess dies or is put into exile from the battlefield, you may put her into her owner\'s library third from the top.', { pt: '5/6' }));
+    const kill = written('Test Kill', 'Sorcery', '{1}', 'Destroy target creature.');
+    const t = playTable({ pools: ['C', ''], battlefield: [[card], []], hands: [[kill], []], libraries: [[man('1'), man('2'), man('3')], []] });
+    t.cast(0, 'Test Kill', both(aimAt(['Test Goddess']), say(true)));
+    expect(t.sc.find('Test Goddess').zone).toBe('library');
+  });
+  it('tokens that call themselves this token', () => {
+    const card = read(written('Test Hunter', 'Legendary Planeswalker — Garruk', '{1}', '[0]: Create two 2/2 black and green Wolf creature tokens with "When this token dies, put a loyalty counter on each Garruk you control."', { loyalty: '5' }));
+    const t = playTable({ battlefield: [[card], []] });
+    t.activate(0, 'Test Hunter', 0);
+    expect(named(t, 'Wolf')).toBe(2);
+  });
+});

@@ -806,7 +806,8 @@ export interface ObjectFilter {
 export type Quantity =
   | number
   | { x: true }                                                  // the announced X (CR 107.3)
-  | { count: ObjectFilter }                                      // "for each ..."
+  /** of: only those the player of that reference controls ("creatures target player controls"). */
+  | { count: ObjectFilter; of?: Ref }                             // "for each ..."
   | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }
   /** "the total power of attacking creatures", "the greatest power among creatures you control" (CR 208.3). */
   | { total: 'power' | 'toughness' | 'manaValue'; of: ObjectFilter; greatest?: true }

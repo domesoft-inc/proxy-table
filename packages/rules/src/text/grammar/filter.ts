@@ -21,7 +21,7 @@ type Adj =
   | { nonSub: string }
   | { more: Partial<ObjectFilter> };
 
-const adjective: P<Adj> = tok((tk) => {
+const adjectiveWord: P<Adj> = tok((tk) => {
   if (tk.k !== 'word') return null;
   const w = tk.w;
   const more = moreAdjective(tk);
@@ -246,6 +246,12 @@ function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
   if (Object.keys(next).length > 1) return null;
   return { ...f, not: next };
 }
+
+/** "Attacking or blocking" is either; any other adjective is one word. */
+const adjective: P<Adj> = alt<P<Adj>[]>(
+  map(lit('attacking or blocking'), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }] } })),
+  adjectiveWord,
+);
 
 /** The whole phrase. The value also says whether its noun was plural. */
 export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
