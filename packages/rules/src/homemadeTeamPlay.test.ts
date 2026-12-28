@@ -258,6 +258,29 @@ it('mana of any type pays the kicker too (CR 601.2f, 609.4b)', () => {
   expect([on(t), t.sc.state.players[0]?.pool.length]).toStrictEqual([['Test Kicked'], 0]);
 });
 
+it('"you may exile a nonland card with mana value X or less from it" knows X', () => {
+  const probe = card('Test Probe', 'Sorcery', '{X}{B}', 'Target opponent reveals their hand. You may exile a nonland card with mana value X or less from it.');
+  const t = playTable({ hands: [[probe], [bear, ogre, again(bear, 'Lost Bear')]], libraries: [filler, filler] });
+  let offered: string[] = [];
+  t.cast(0, 'Test Probe', both(aimAt([1]), (p, x) => {
+    if (p.body.k === 'x') return { k: 'x', x: 2 };
+    if (p.seat !== 0 || p.body.k !== 'chooseObjects') return undefined;
+    offered = x.names(p.body.from);
+    return { k: 'chooseObjects', objs: [x.sc.id('Test Bear')] };
+  }));
+  expect([offered.sort(), t.sc.find('Test Bear').zone]).toStrictEqual([['Lost Bear', 'Test Bear'], 'exile']);
+});
+
+it('a revealed card moved by hand while the choice waits does not strand the choice', () => {
+  const probe = card('Test Probe', 'Sorcery', '{B}', 'Target opponent reveals their hand. You may exile a nonland card from it.');
+  const t = playTable({ hands: [[probe], [bear, ogre]], libraries: [filler, filler] });
+  t.put(0, 'Test Probe', aimAt([1]));
+  t.d.run((s) => s.pending?.prompts[0]?.body.k === 'chooseObjects' && s.pending.prompts[0].seat === 0, 40);
+  t.d.act(1, { t: 'fix', op: { op: 'move', obj: t.sc.id('Test Ogre'), to: 'graveyard', pos: 'top', controller: null, tapped: false } });
+  t.settle((p, x) => (p.seat === 0 && p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [x.sc.id('Test Bear')] } : undefined));
+  expect(t.sc.find('Test Bear').zone).toBe('exile');
+});
+
 describe('said back in English', () => {
   it.each([
     "~ can't be blocked by more than one creature.",
