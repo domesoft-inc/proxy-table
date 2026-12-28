@@ -234,3 +234,16 @@ describe('before the reports are read', () => {
     expect((named(body(), 'Clear all') as unknown as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe('what saving in a browser says', () => {
+  it('does not claim the file arrived', async () => {
+    const store = reports();
+    await store.add({ id: '1', date: '2026-01-01T00:00:00.000Z', appVersion: 'dev', pick: null, note: '', card: { name: 'Ember Fox', set: '', num: '', text: '', typeLine: '', manaCost: '', pt: null, token: false }, reading: { confidence: null, lines: [] }, game: { turn: 1, step: 'main1', activePlayer: 'Ann', zone: 'battlefield', counters: {}, attachedTo: null, attachments: [], stack: [], log: [] }, refusal: null, fixes: [] });
+    openReportsList(async () => true);
+    await settle();
+    named(body(), 'Save all to a file').click();
+    await settle();
+    expect(body().textContent).toContain('Download started');
+    expect(body().textContent).not.toContain('Saved.');
+  });
+});

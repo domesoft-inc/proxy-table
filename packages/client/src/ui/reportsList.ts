@@ -2,6 +2,7 @@
 // file and hand on. Opened from the home screen.
 import { cardReports, exportCardReports, PICK_WORDS, type CardReport } from '../data/cardReports.js';
 import { saveJsonFile } from '../data/saveJsonFile.js';
+import { isDesktopApp } from '../net/serverAddress.js';
 import { askConfirm } from './confirm.js';
 import { h, setText } from './dom.js';
 import { escapeLayer } from './escape.js';
@@ -61,7 +62,7 @@ export function openReportsList(save: Save = saveToFile): void {
       .list()
       .then((reports) => save(exportCardReports(reports), `proxy-table-card-reports-${day}.json`))
       .then(
-      (saved) => setText(note, saved ? 'Saved.' : ''),
+      (saved) => setText(note, !saved ? '' : isDesktopApp() ? 'Saved.' : 'Download started. Check that the file arrived before clearing.'),
       (error: unknown) => {
         console.warn('The card reports could not be saved to a file.', error);
         setText(note, 'The file could not be saved.');
