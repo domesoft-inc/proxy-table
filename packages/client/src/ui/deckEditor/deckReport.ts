@@ -174,7 +174,8 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     }
     if (land && source.kind === 'unknown') addTo(report.unreadLands, name, count);
 
-    if (typeKeyOf(card) === 'Creature') {
+    // Asked apart from the chart's one-type-each: a land creature is both.
+    if (/\bCreature\b/.test((card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '')) {
       report.creatures.count += count;
       for (const subtype of subtypesOf(card.typeLine)) put(report.creatureTypes, subtype, name, count);
       const [p = '', t = ''] = (card.pt ?? '').split('/');

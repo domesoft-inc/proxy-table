@@ -105,3 +105,8 @@ it('lists a spell held in two rows once', () => {
   const card = cardNamed('Stormcrown Titan');
   expect(buildReport([row(card, 1), row(card, 2)]).costliest).toEqual([{ name: card.name, cmc: 7, count: 3 }]);
 });
+
+it('counts a land creature among the creatures', () => {
+  const arbor = made_('Zz Arbor', 'Land Creature — Forest Dryad', { pt: '1/1' });
+  expect(buildReport([row(arbor, 1)]).creatures.count).toBe(1);
+});
