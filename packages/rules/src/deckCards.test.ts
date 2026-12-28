@@ -1,4 +1,5 @@
 // Keywords, casting conditions and smaller wordings.
+import { asCommander } from './testing/scenario.js';
 import { hasSubtype } from './state.js';
 import { seenTopCards } from './castWays.js';
 import { chars } from './characteristics.js';
@@ -836,5 +837,30 @@ describe('one card, several wordings', () => {
     const none = playTable({ pools: ['C', ''], hands: [[card()], []], libraries: [[bolt('1'), bolt('2'), bolt('3'), man('Guard')], []] });
     none.cast(0, 'Test Grab', both(say(true), pick('Guard')));
     expect([none.sc.find('Guard').zone, foods(none)]).toStrictEqual(['hand', 0]);
+  });
+});
+
+describe('modes with a rule about them', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  const mode = (...m: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: m } : undefined);
+
+  it('one not yet chosen this turn, on a trigger', () => {
+    const card = read(written('Test Orphan', 'Creature — Turtle', '{1}', "Alliance — Whenever another creature you control enters, choose one that hasn't been chosen this turn.\n• You gain 1 life.\n• You gain 2 life.", { pt: '2/2' }));
+    const t = playTable({ pools: ['CCC', ''], battlefield: [[card], []], hands: [[man('A'), man('B'), man('C')], []] });
+    t.cast(0, 'A', mode(1));
+    expect(t.life(0)).toBe(42);
+    t.cast(0, 'B');
+    expect(t.life(0)).toBe(43);
+    t.cast(0, 'C');
+    expect([t.life(0), t.sc.state.zones.stack.length]).toStrictEqual([43, 0]);
+  });
+  it('both with a commander', () => {
+    const card = () => read(written('Test Will', 'Instant', '{1}', 'Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• You gain 1 life.\n• You gain 2 life.'));
+    const t = playTable({ pools: ['C', ''], hands: [[card()], []], battlefield: [[asCommander(man('Boss'))], []] });
+    t.cast(0, 'Test Will', mode(0, 1));
+    expect(t.life(0)).toBe(43);
+    const alone = playTable({ pools: ['C', ''], hands: [[card()], []] });
+    expect(() => alone.cast(0, 'Test Will', mode(0, 1))).toThrow();
   });
 });

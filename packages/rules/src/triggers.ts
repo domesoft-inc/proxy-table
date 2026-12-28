@@ -29,7 +29,7 @@ import { randomModes } from './random.js';
 import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
-import type { AbilityOf, Comparison, ConditionIR, Confidence, ObjectFilter, Quantity, TriggerIR } from './ir.js';
+import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, ObjectFilter, Quantity, TriggerIR } from './ir.js';
 import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
@@ -44,7 +44,7 @@ import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { wasKicked } from './kicker.js';
-import { factPlayers, limitLeft, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
+import { factPlayers, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 
 // ---------------------------------------------------------------------------------------------
 // Matching
@@ -1149,11 +1149,17 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   if (phase === 'modes' && answers) {
     const a = answers[0];
     if (a?.k === 'modes') st.modes = [...new Set(a.modes)].sort((x, y) => x - y);
+    noteModes(state, st);
   } else if (phase !== 'targets') {
     const modal = steps.find((s) => s.op === 'modal');
     // "Choose one at random": the game's generator picks as the ability is put on the stack (random.ts).
     if (modal && modal.op === 'modal' && modal.random && st.modes.length === 0 && modal.modes.length > 0) st.modes = randomModes(state, lib, obj, steps, modal);
     else if (modal && modal.op === 'modal' && st.modes.length === 0 && modal.modes.length > 0) {
+      // "That hasn't been chosen this turn" with every mode chosen: no legal choice, so the ability is removed (CR 700.2, 603.3c).
+      if (noModeLeft(state, st.source ?? '', st.abilityIndex ?? -1, st.ability as AbilityIR)) {
+        zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
+        return;
+      }
       const min = Math.min(modal.min, modal.modes.length);
       if (later()) return;
       ask(state, makePrompt(state, {

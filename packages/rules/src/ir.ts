@@ -532,7 +532,7 @@ export type StepIR =
       /** "If you control a Plains, you may choose both": while cond holds as the modes are chosen (CR 601.2b, 700.2), up to max of them instead. */
       maxIf?: { cond: ConditionIR; max: number };
       /**
-       * "Choose one that hasn't been chosen this turn": of an activated ability of a permanent, a mode
+        * "Choose one that hasn't been chosen this turn": of an activated or triggered ability of a permanent, a mode
        * chosen earlier this turn cannot be chosen again (CR 700.2); with every mode chosen the ability
        * cannot be activated. Remembered in the turn's log (TurnLog.counts).
        */

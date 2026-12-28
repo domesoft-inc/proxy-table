@@ -223,7 +223,7 @@ export function resolvedTimes(state: GameState, st: StackData): number | null {
 
 type Modal = Extract<StepIR, { op: 'modal' }>;
 const unchosenModal = (ability: AbilityIR | null | undefined): Modal | null => {
-  if (!ability || ability.kind !== 'activated') return null;
+  if (!ability || (ability.kind !== 'activated' && ability.kind !== 'triggered')) return null;
   const m = ability.effect.steps.find((s): s is Modal => s.op === 'modal');
   return m && m.unchosenThisTurn ? m : null;
 };

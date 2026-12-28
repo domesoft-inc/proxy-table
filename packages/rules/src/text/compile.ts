@@ -924,7 +924,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const [when, , cond] = th.v;
     const eff = effectBody(text, toks, c, th.i);
     let steps = eff.steps;
-    if (modes.length > 0) steps = [...steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)];
+    if (modes.length > 0) steps = unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]);
     // "triggers only twice each turn"; "if ..., A. Otherwise, B." (grammar/triggerLimits.ts).
     const limited = takeTriggerLimit(steps);
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;
@@ -1036,6 +1036,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   if (override && 'manual' in override) return [unread(p.text, span, 'marked by hand in the override file')];
   if (override && 'ir' in override) return override.ir.map((a) => ({ ...a, span }));
   let piece = p;
+  // "Choose one. If you control a commander as you cast this spell, you may choose both instead.": the second sentence of the header says what a line under the modes says.
+  const inHeader = p.modes.length > 0 && !p.rider ? /^(.*?choose one)\.\s+(if .+, you may choose both(?: instead)?\.?)$/i.exec(p.text) : null;
+  if (inHeader) piece = { ...p, text: (inHeader[1] as string) + ' —', rider: inHeader[2] as string };
   if (override && 'as' in override) {
     const norm = normalizeLine(override.as, { name: f.name, subtypes: f.subtypes, typos: f.typos }, p.line);
     piece = { ...p, text: norm.text, reminders: norm.reminders, modes: [] };
