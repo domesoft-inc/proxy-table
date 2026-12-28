@@ -28,6 +28,10 @@ describe('tokens a text creates by name', () => {
     const { cards } = deckCardData({ commanders: [], cards: [ref('Loose Maker')] }, { byName: all, findCard: (r) => all.get(r.name) });
     expect(cards.map((c) => c.name)).toEqual(['Loose Maker', 'Spirit']);
   });
+  it('are found under "... Token" when a card has the plain name', () => {
+    const both = new Map([...byName, ['Beacon Keeper Token', { ...byName.get('Spirit')!, name: 'Beacon Keeper Token' }]]);
+    expect(namedTokens('Create a Beacon Keeper token.', both).map((c) => c.name)).toEqual(['Beacon Keeper Token']);
+  });
   it('are only tokens this database has', () => {
     expect(names('Create a Beacon Keeper token. Create an Unheard Of token. Sacrifice a token.')).toEqual([]);
   });

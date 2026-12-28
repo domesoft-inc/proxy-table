@@ -71,8 +71,9 @@ export function namedTokens(text: string, byName: ReadonlyMap<string, Card>): Ca
   const out = new Set<Card>();
   for (const m of text.matchAll(/\b(?:an?|one|two|three|four|five|X|that many)\s+((?:tapped\s+)?\p{Lu}[^.,;:"“”]{0,80}?)\s+tokens?\b/gu)) {
     const name = (m[1] as string).replace(/^tapped\s+/, '').replace(/\s+/g, ' ');
-    const hit = byName.get(name) ?? byName.get(name + ' Token');
-    if (hit?.isToken) out.add(hit);
+    // A card of the same name that is no token does not stand in the way of the token.
+    const hit = [byName.get(name), byName.get(name + ' Token')].find((c) => c?.isToken);
+    if (hit) out.add(hit);
   }
   return [...out].slice(0, MAX_RELATED);
 }
