@@ -449,6 +449,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const units = manaSpent(run.state, run.obj, q.of);
     return units === null ? null : units.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   }
+  if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
   const b = run.st.bindings[q.bound];
   return b && 'n' in b ? b.n : null;
 }

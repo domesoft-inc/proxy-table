@@ -389,8 +389,9 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
   const made = info.options[option] as ManaType[];
   // The units another permanent adds (addTapBonuses) are last, and plain.
   const own = made.length - (info.bonus ?? 0);
-  return made.map((type, i) => (i >= own ? { type, snow: false, source: d.id, restriction: null } : {
-    type, snow, source: d.id, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}),
+  const from = d.types.includes('artifact') ? { artifact: true as const } : {};
+  return made.map((type, i) => (i >= own ? { type, snow: false, source: d.id, restriction: null, ...from } : {
+    type, snow, source: d.id, ...from, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}),
     ...(info.whenSpent ? { whenSpent: clone(info.whenSpent) } : {}),
   }));
 }
@@ -600,7 +601,7 @@ export function manaSources(state: GameState, lib: CardLibrary, seat: Seat): Man
 
 export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]): void {
   const pool = playerOf(state, seat).pool;
-  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: true as const } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
+  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: true as const } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
 export function emptyPools(state: GameState, all = true): void {

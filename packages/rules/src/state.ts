@@ -441,6 +441,8 @@ export interface ManaUnit {
   snow: boolean;
   /** The permanent that produced it. null for mana added by a fix. */
   source: ObjId | null;
+  /** That permanent was an artifact as it made the mana (a Treasure is gone by the time the mana is spent). */
+  artifact?: true;
   restriction: SpendRestrictionIR | null;
   /** Stays in the pool as steps and phases end, until the turn does (CR 500.5). */
   keep?: true;

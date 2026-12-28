@@ -822,6 +822,8 @@ export interface ObjectFilter {
 export type Quantity =
   | number
   | { x: true }                                                  // the announced X (CR 107.3)
+  /** "For each mana from an artifact source spent to cast it": asked of the spell as its permanent enters. */
+  | { artifactManaSpent: true }
   /** of: only those the player of that reference controls ("creatures target player controls"). */
   | { count: ObjectFilter; of?: Ref; /** "The number of differently named tokens": each name once. */ distinct?: true }                             // "for each ..."
   | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }

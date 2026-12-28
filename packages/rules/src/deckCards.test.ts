@@ -1210,3 +1210,16 @@ describe('revealing instead of drawing', () => {
     expect(t.names(t.hand(0))).toStrictEqual(['A']);
   });
 });
+
+describe('counters for mana from artifacts', () => {
+  it('adds one for each mana an artifact made', () => {
+    const coin = written('Test Mint', 'Artifact', '{1}', 'Each creature you control enters with an additional +1/+1 counter on it for each mana from an artifact source spent to cast it.');
+    for (const a of coin.extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+    const rock = written('Test Rock', 'Artifact', '{1}', '{T}: Add {C}{C}.');
+    const bear = written('Test Bear', 'Creature — Bear', '{3}', '', { pt: '2/2' });
+    const t = playTable({ pools: ['C', ''], hands: [[bear], []], battlefield: [[coin, rock], []] });
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Rock'), ability: 0, choice: null });
+    t.cast(0, 'Test Bear');
+    expect(t.sc.find('Test Bear').counters['+1/+1']).toBe(2);
+  });
+});
