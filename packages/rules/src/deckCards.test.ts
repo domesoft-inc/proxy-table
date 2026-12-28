@@ -1029,3 +1029,26 @@ describe('cards of another library', () => {
     expect(t.sc.find('Theirs').zone).toBe('battlefield');
   });
 });
+
+describe('doubled draw triggers and counted warriors', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string, pt = '2/2') => written(n, 'Creature — Soldier', '{1}', '', { pt });
+
+  it('a draw trigger happens twice', () => {
+    const krang = read(written('Test Brain', 'Artifact Creature — Robot', '{1}', 'If a player drawing a card causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.', { pt: '1/1' }));
+    const watcher = read(written('Test Watcher', 'Creature — Wizard', '{1}', 'Whenever you draw a card, you gain 1 life.', { pt: '1/1' }));
+    const think = written('Test Think', 'Sorcery', '{1}', 'Draw a card.');
+    const t = playTable({ pools: ['C', ''], hands: [[think], []], battlefield: [[krang, watcher], []], libraries: [[man('1'), man('2')], []] });
+    t.cast(0, 'Test Think');
+    expect(t.life(0)).toBe(42);
+  });
+  it('a shield that sends warriors equal to the wielder\'s power', () => {
+    const shield = read(written('Test Shield', 'Artifact — Equipment', '{1}', 'Equipped creature has menace and mobilize X, where X is its power. (Whenever it attacks, create X tapped and attacking 1/1 red Warrior creature tokens. Sacrifice them at the beginning of the next end step.)\nEquip {1}'));
+    const t = playTable({ pools: ['C', ''], battlefield: [[shield, man('A', '3/3')], []] });
+    const equip = chars(t.sc.state, t.sc.lib, t.sc.id('Test Shield')).abilities.findIndex((x) => x.ir.kind === 'activated');
+    t.activate(0, 'Test Shield', equip, aimAt(['A']));
+    t.settle();
+    fight(t, [['A', 1]]);
+    expect(t.life(1)).toBe(40 - 3 - 3);
+  });
+});

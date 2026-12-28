@@ -1303,6 +1303,8 @@ export interface EventFilter {
   combat?: boolean;
   /** Only this physical card: the commander rule (CR 903.9b). */
   card?: string;
+  /** Trigger doubling: only abilities a player's drawing a card caused to trigger. */
+  drawn?: true;
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */
   source?: ObjectFilter | 'self';
   /** Damage: only damage that would be dealt to a player, or only to a permanent. */

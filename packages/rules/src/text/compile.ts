@@ -1076,6 +1076,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   piece = { ...piece, text: piece.text.replace(/\battacks you and\/or one or more planeswalkers you control\b/i, 'attacks you or a planeswalker you control') };
   // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
+  // "Has mobilize X, where X is its power" (CR 702.181a), written out: the keyword takes only a number.
+  piece = { ...piece, text: piece.text.replace(/\b(Equipped creature has menace) and mobilize X, where X is its power\./i, '$1 and "Whenever this creature attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is this creature\'s power. Sacrifice them at the beginning of the next end step."') };
   // "Create Avacyn, a legendary ... creature token": the token's name said first (CR 111.4).
   piece = { ...piece, text: piece.text.replace(/\bCreate ([A-Z][A-Za-z'-]+), (a legendary [^.]*? creature token)\b/, 'Create $2 named $1') };
   // "Its controller may pay 1 life. If they do, they draw a card": "they" is that controller.
