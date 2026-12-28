@@ -128,7 +128,8 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     costliest: [],
   };
   const names = new Set<string>();
-  const values: number[] = [];
+  /** Copies at each mana value, for the median. */
+  const values = new Map<number, number>();
   let toughness = 0;
   let measured = 0;
   for (const { card, set, num, count } of rows) {
@@ -151,7 +152,7 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     else {
       report.nonlands += count;
       report.totalManaValue += cmc * count;
-      for (let i = 0; i < count; i++) values.push(cmc);
+      values.set(cmc, (values.get(cmc) ?? 0) + count);
       const column = report.curve[Math.min(CURVE_TOP, Math.trunc(cmc))] as CurveColumn;
       column.total += count;
       put(column.byColor, colorKeyOf(card), name, count);
@@ -194,9 +195,12 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
   report.unique = names.size;
   report.avgManaValue = report.cards > 0 ? report.totalManaValue / report.cards : 0;
   report.avgManaValueNonland = report.nonlands > 0 ? report.totalManaValue / report.nonlands : 0;
-  values.sort((a, b) => a - b);
-  const middle = values.length >> 1;
-  report.medianManaValue = values.length === 0 ? 0 : values.length % 2 ? (values[middle] as number) : ((values[middle - 1] as number) + (values[middle] as number)) / 2;
+  const steps = [...values].sort((a, b) => a[0] - b[0]);
+  const at = (index: number): number => {
+    let seen = 0;
+    return steps.find(([, n]) => (seen += n) > index)?.[0] ?? 0;
+  };
+  report.medianManaValue = (at(Math.floor((report.nonlands - 1) / 2)) + at(Math.floor(report.nonlands / 2))) / 2;
   report.creatures.avgPower = measured > 0 ? report.creatures.totalPower / measured : 0;
   report.creatures.avgToughness = measured > 0 ? toughness / measured : 0;
   report.costliest = report.costliest.sort((a, b) => b.cmc - a.cmc || a.name.localeCompare(b.name, 'en')).slice(0, 8);

@@ -115,3 +115,9 @@ it('leaves a variable power and toughness out of the averages', () => {
   const goyf = made_('Zz Goyf', 'Creature — Lhurgoyf', { pt: '1+*/1+*' });
   expect(buildReport([row(goyf, 1)]).creatures).toMatchObject({ totalPower: 0, grid: new Map() });
 });
+
+it('finds the median of a very large deck', () => {
+  const [one, seven] = [cardNamed('Dawn Recruit'), cardNamed('Stormcrown Titan')];
+  expect(buildReport([row(one, 2), row(seven, 2)]).medianManaValue).toBe(4);
+  expect(buildReport([row(one, 1_000_000_000), row(seven, 1)]).medianManaValue).toBe(1);
+});
