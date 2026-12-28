@@ -31,6 +31,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
     out.push(f.colorCount[0] === '>=' ? 'with ' + f.colorCount[1] + ' or more colors' : "that's exactly " + f.colorCount[1] + ' colors');
   }
   if (f.inCombatWith) out.push('blocking or blocked by ' + refText(f.inCombatWith));
+  if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
   if (f.wasDealtDamage) out.push('that was dealt damage this turn');
   if (f.diedThisTurn) out.push('that was put there from the battlefield this turn');
   if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');

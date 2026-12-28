@@ -196,6 +196,9 @@ const thatIs: P<Suffix> = (t, i, c) => alt<P<Suffix>[]>(
 
 const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
+  // "each creature that isn't an Insect, Rat, or Squirrel".
+  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) ? tk.raw : null))), ([, s]) => s), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
+  map(lit('with base power or toughness 1'), () => ({ baseEither: 1 })),
   map(lit('you control'), () => ({ controller: 'you' as const })),
   map(lit("you don't control"), () => ({ controller: 'opponent' as const })),
   map(lit('you do not control'), () => ({ controller: 'opponent' as const })),
@@ -309,7 +312,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
-    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'diedThisTurn', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];
   return out as ObjectFilter;

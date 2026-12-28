@@ -1637,4 +1637,4 @@ a spectator sees
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 927; views 87e9dda63b9d958f 4ad1f461ed99db23 33a3c1ed329e1d16 c0f052e649c349b4 46af19dc2ea960d4
 
-final state 6c62a1c342821217, v 298, turn 20
+final state 120f7cd75c431ffe, v 298, turn 20

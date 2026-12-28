@@ -25,7 +25,7 @@ import { carriedSubject, discardsHand, playerSacrifices, search, shuffle } from 
 import { otherMay, toldTo } from './otherMay.js';
 import { shuffleIntoClauses } from './shuffleInto.js';
 import { becomeCopyClauses, copyIfFound, foundOne } from './becomeCopy.js';
-import { poolToken, tokenPhrase } from './token.js';
+import { amass, eitherToken, poolToken, tokenPhrase } from './token.js';
 import { ifYouDid, joinTokenFollowers } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
 import { moreClauses } from './others.js';
@@ -157,6 +157,8 @@ const create: P<Steps> = alt(
   // "For each opponent, create a ... token that's tapped and attacking that player or a planeswalker they control."
   map(seq(lit('for each opponent'), punct(','), word('create'), tokenPhrase, alt(map(lit('that player or a planeswalker they control'), () => false), map(lit('that player'), () => true))), ([, , , r, playerOnly]) =>
     (r.attacking && !r.attackingPlayer ? one({ op: 'token', ...r, eachOpponent: true, ...(playerOnly ? { attackingPlayer: true as const } : {}) }) : null)),
+  amass,
+  eitherToken,
   map(seq(opt(who), word('create', 'creates'), alt(tokenPhrase, poolToken)), ([p, , r]) => {
     const s: StepIR = { op: 'token', spec: r.spec, n: r.n, ...(p !== undefined && p !== 'you' ? { under: p } : {}), ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}),
       ...(r.attackingPlayer ? { attackingPlayer: true as const } : {}), ...(r.attachTo ? { attachTo: r.attachTo } : {}) };

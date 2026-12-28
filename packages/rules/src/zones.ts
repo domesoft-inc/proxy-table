@@ -271,6 +271,7 @@ function rememberValues(state: GameState, obj: GameObject, values: CopiableValue
 /** The object's last known information (CR 603.10, 608.2h), taken before it moves. */
 function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   const lki = clone(chars(state, lib, id));
+  if (state.turn.combat?.attackers.some((a) => a.id === id)) lki.leftAttacking = true;
   // The engine keeps no copiable values of an object that is gone; that they were another's is kept (CR 707.2).
   const obj = findObject(state, id);
   if (obj && isCopying(state, obj)) lki.copied = true;

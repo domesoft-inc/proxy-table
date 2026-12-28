@@ -766,6 +766,8 @@ export interface ObjectFilter {
   designation?: Designation;
   /** "that entered this turn": a permanent that came onto the battlefield this turn (CR 400.7: as the object it is now), from the turn's log. */
   enteredThisTurn?: true;
+  /** "with base power or toughness N": either of the two, before counters and boosts (CR 613.4). */
+  baseEither?: number;
   /** A graveyard card that was put there from the battlefield this turn (CR 400.7). */
   diedThisTurn?: true;
   /** "exiled with ~", "the chosen creature": only what a linked ability of the source exiled or chose (CR 607.2a, 607.2d; linked.ts). */

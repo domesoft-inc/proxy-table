@@ -178,6 +178,8 @@ export interface Derived {
   /** After layers 7a and 7b only (CR 208.4b). */
   basePower: number | null;
   baseToughness: number | null;
+  /** Last known information of a creature that was attacking as it left (CR 608.2h). */
+  leftAttacking?: true;
   /** Printed loyalty off the battlefield, loyalty counters on it (CR 209.1, 306.5c). */
   loyalty: number | null;
   abilities: DerivedAbility[];

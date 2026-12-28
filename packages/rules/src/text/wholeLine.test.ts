@@ -23,7 +23,7 @@ const byHand = (a: AbilityIR, text: string): void => {
 
 describe('class 1: read instructions never run around an unread part', () => {
   it('a condition that was not read takes the whole line by hand; the event still triggers', () => {
-    const text = 'When ~ dies, draw a card if it was attacking. Otherwise, each opponent loses 1 life.';
+    const text = 'When ~ dies, draw a card if it was blocking. Otherwise, each opponent loses 1 life.';
     const a = one(text);
     expect(a.kind).toBe('triggered');
     expect(a.kind === 'triggered' && a.when).toStrictEqual({ ev: 'dies', filter: { nameIsSelf: true } });

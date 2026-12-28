@@ -1,7 +1,7 @@
 // Token specifications from text: "two 1/1 white Soldier creature tokens with flying", "a
 // Treasure token", "a 2/2 red Dragon creature token named Ember with \"...\"" (CR 111.4, 111.10).
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, Quantity, Ref, TokenSpec } from '../../ir.js';
+import type { AbilityIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TokenSpec } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { CardType, Supertype } from '../../state.js';
 import type { P } from './kit.js';
@@ -119,6 +119,23 @@ const plain: P<TokenSpec> = map(
 /** A token named after a token card of the owner's set: "a Lucky Coin token" (CR 111.4, section 3.5 related links). */
 const byName: P<TokenSpec> = map(seq(many(tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w) ? tk.raw : null)), undefined, 1), tokenWord),
   ([ws]) => ({ name: ws.join(' '), colors: [], supertypes: [], types: [], subtypes: [], abilities: [] }));
+
+/** "Amass Zombies 2" (CR 701.47a): an Army of your own first if you have none, then counters on one and the creature type. */
+export const amass: P<StepIR[]> = map(seq(word('amass'), tok((tk) => (tk.k === 'word' && /^[A-Z].*s$/.test(tk.raw) ? tk.raw.replace(/s$/, '') : null)), count), ([, type, n]): StepIR[] => {
+  const armies: ObjectFilter = { types: ['creature'], subtypes: ['Army'] };
+  return [
+    { op: 'if', cond: { c: 'not', cond: { c: 'controls', filter: { ...armies, controller: 'you' } } }, then: { steps: [{ op: 'token', spec: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: [type, 'Army'], power: 0, toughness: 0, abilities: [] }, n: 1 }] } },
+    { op: 'chooses', who: 'you', filter: armies, n: 1 },
+    { op: 'counters', kind: '+1/+1', n, on: { t: 'it' } },
+    { op: 'become', what: { t: 'it' }, mods: [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [type] } }], dur: 'permanent' },
+  ];
+});
+
+/** "Create a Food token or a Treasure token": which one is chosen as it is made (CR 608.2d). */
+export const eitherToken: P<StepIR[]> = map(seq(word('create'), word('a', 'an'), predefined, word('token'), word('or'), word('a', 'an'), predefined, word('token')), ([, , a, , , , b]): StepIR[] => {
+  const make = (name: string): EffectIR => ({ steps: [{ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name }, n: 1 }] });
+  return [{ op: 'modal', min: 1, max: 1, modes: [make(a), make(b)], texts: ['Create a ' + a + ' token', 'Create a ' + b + ' token'] }];
+});
 
 /** A predefined token: "a Treasure token", "two Food tokens", "a Clue artifact token". */
 const named: P<TokenSpec> = map(seq(predefined, opt(word('artifact')), tokenWord), ([name]) => ({

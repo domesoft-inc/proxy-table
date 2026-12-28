@@ -70,6 +70,8 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.name !== undefined && v.name.toLowerCase() !== f.name.toLowerCase()) return false;
   if (f.power && (v.power === null || !cmp(v.power.n, f.power[0], f.power[1]))) return false;
   if (f.toughness && (v.toughness === null || !cmp(v.toughness.n, f.toughness[0], f.toughness[1]))) return false;
+  // Copiable values are the base ones here (CR 613.4).
+  if (f.baseEither !== undefined && v.power?.n !== f.baseEither && v.toughness?.n !== f.baseEither) return false;
   if (f.keyword && !v.abilities.some((a) => a.kind === 'keyword' && a.kw === f.keyword)) return false;
   if (f.zone !== undefined && f.zone !== 'battlefield' && f.zone !== p.obj.zone) return false;
   if (f.not && matchesPrinted(f.not, p, you, source, that, all)) return false;

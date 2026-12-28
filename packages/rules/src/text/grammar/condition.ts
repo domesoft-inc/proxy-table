@@ -271,6 +271,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   thisTurn,
   kickedCondition,
   lazy(() => escapedCondition),
+  // "draw a card if it was attacking": of a creature that left, as it last was (CR 608.2h).
+  map(lit('it was attacking'), (): ConditionIR => ({ c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { attacking: true } })),
   // "When ~ enters, if you cast it" (settleCast.ts keeps it to that).
   map(lit('you cast it'), () => ({ c: 'youCast' as const })),
   // "you're the monarch", "you have the city's blessing" (designations.ts).
