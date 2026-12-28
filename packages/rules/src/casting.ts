@@ -222,10 +222,12 @@ function landDropProblem(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
  * null: it is still a land played, so only in that player's own turn and only within the number
  * allowed (CR 305.2b, 305.3); the phase and the stack do not matter (CR 608.2g).
  */
-export function playLandNowProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId): string | null {
+export function playLandNowProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back' = 'front'): string | null {
   const obj = findObject(state, id);
   if (!obj || obj.kind !== 'card' || obj.zone === 'battlefield' || obj.zone === 'stack') return 'That is not a card that can be played.';
-  const info = faceInfo(state, lib, obj, 'front');
+  const wrongFace = faceProblem(state, lib, obj, face);
+  if (wrongFace !== null) return wrongFace;
+  const info = faceInfo(state, lib, obj, face);
   if (info === null || !info.types.includes('land')) return 'That is not a land.';
   if (state.turn.active !== seat) return 'You can play a land only during your own turn.';
   return landDropProblem(state, lib, seat, obj, info.name);

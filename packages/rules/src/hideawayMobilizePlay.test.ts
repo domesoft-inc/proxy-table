@@ -126,6 +126,25 @@ describe('hideaway (CR 702.75)', () => {
     expect(t.names(t.hand(0))).toStrictEqual(['Test Ogre']);
   });
 
+  it('the land face of a modal double-faced card: played when the front cannot be cast, asked about when it can (CR 712.11b)', () => {
+    const dfc = (front: CardSpec): CardSpec => {
+      const c = written(front.card.name, front.card.typeLine, front.card.manaCost, front.card.text, { back: { ...basic('Forest'), card: { ...basic('Forest').card, name: 'Test Grove' } } });
+      return { ...c, card: { ...c.card, layout: 'modal_dfc' }, back: { ...(c.back as CardSpec), card: { ...(c.back as CardSpec).card, layout: 'modal_dfc' } } };
+    };
+    const names = (t: PlayTable): string[] => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id).name).sort();
+    const noTarget = hidden(dfc(card('Test Slay', 'Sorcery', '{B}', 'Destroy target creature.')));
+    noTarget.activate(0, 'Test Cave', 1, say(true));
+    expect(names(noTarget)).toStrictEqual(['Test Cave', 'Test Grove']);
+    const gain = dfc(card('Test Gain', 'Sorcery', '{W}', 'You gain 3 life.'));
+    for (const asLand of [true, false]) {
+      const t = hidden(gain);
+      const before = t.life(0);
+      let n = 0;
+      t.activate(0, 'Test Cave', 1, (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: n++ === 0 || asLand } : undefined));
+      expect([names(t).includes('Test Grove'), t.life(0) - before]).toStrictEqual(asLand ? [true, 0] : [false, 3]);
+    }
+  });
+
   it('two of them each speak of their own card', () => {
     const t = playTable({ hands: [[cave, { ...cave, card: { ...cave.card, name: 'Second Cave', text: cave.card.text } }], []], libraries: [filler, filler] });
     t.cast(0, 'Test Cave');
