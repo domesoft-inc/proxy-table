@@ -327,7 +327,8 @@ export class DeckView {
   }
 
   private zone(section: DeckSection): HTMLElement {
-    const id = section.customZone ?? section.title;
+    // The maindeck and sideboard may each have a zone of one name.
+    const id = section.zone + ':' + (section.customZone ?? section.title);
     const groups = h('div.de-stack-groups', null, ...section.groups.map((group) => this.group(id, group)));
     return h('section.de-stack-zone', null, this.heading('h3.de-zone-banner', id, section.title + ' (' + section.count + ')', groups), groups);
   }

@@ -130,3 +130,14 @@ it('offers to move a maybeboard card to the maindeck', () => {
   view.draw();
   expect(asFake(view.element).button('Move to maindeck').disabled).toBe(false);
 });
+
+it('folds one of two zones that share a name', () => {
+  const made = makeCtx();
+  made.state.add(cardNamed('Plains'), { zone: 'main', customZone: 'Extras' });
+  made.state.add(cardNamed('Island'), { zone: 'side', customZone: 'Extras' });
+  const view = new DeckView(made.ctx);
+  view.draw();
+  asFake(view.element).find('a zone heading', (x) => x.classList.contains('de-fold') && x.textContent.startsWith('Extras')).click();
+  view.draw();
+  expect(all(asFake(view.element), 'de-stack-groups').map((g) => g.hidden)).toEqual([true, false]);
+});
