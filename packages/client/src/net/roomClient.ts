@@ -8,7 +8,7 @@ import type { SeatView } from '@proxytable/rules';
 import { tokenArtRefs } from '../data/tokenArt.js';
 import { chunkCards } from './rulesCards.js';
 import { isRulesMessage, type ClientOut, type RulesIn, type ServerIn } from './rulesTypes.js';
-import { emitServerMessage, noteSend } from './serverBus.js';
+import { emitServerMessage, leftRoom, noteSend } from './serverBus.js';
 import type { Connection, ConnectionStatus } from './connection.js';
 import type { SeatStore } from './seatStore.js';
 
@@ -310,6 +310,7 @@ export function createRoomClient(
     },
     retry: () => conn.retry(),
     leave() {
+      leftRoom();
       offMessage();
       offStatus();
       changeListeners.clear();

@@ -1,7 +1,7 @@
 // Whispers this page has sent and been sent. Kept here, so that they are still on the Chat tab after
 // the room becomes a table.
 import type { ClientMsg, ServerMsg } from '@proxytable/shared';
-import { onServerMessage } from '../net/serverBus.js';
+import { onLeftRoom, onServerMessage } from '../net/serverBus.js';
 
 export type Whisper = Extract<ServerMsg, { t: 'whisper' }>;
 
@@ -9,6 +9,12 @@ let send: ((m: ClientMsg) => boolean) | null = null;
 let room = '';
 let kept: Whisper[] = [];
 const listeners = new Set<(w: Whisper) => void>();
+
+// Before the next room's chat is made, which would otherwise be handed these.
+onLeftRoom(() => {
+  room = '';
+  kept = [];
+});
 
 onServerMessage((message, using) => {
   send = using;

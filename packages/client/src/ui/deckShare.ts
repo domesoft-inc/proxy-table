@@ -2,7 +2,7 @@
 import type { ClientMsg, SharedDeck } from '@proxytable/shared';
 import { defaultStore } from '../data/kvStore.js';
 import { createMyDecks, deckListToStored, type StoredDeck } from '../data/myDecks.js';
-import { onServerMessage } from '../net/serverBus.js';
+import { onLeftRoom, onServerMessage } from '../net/serverBus.js';
 import { h } from './dom.js';
 import './deckShare.css';
 
@@ -63,6 +63,11 @@ export function offerSharedDeck(from: string, deck: SharedDeck, save: (deck: Sha
   }
   pile.append(box);
 }
+
+onLeftRoom(() => {
+  room = null;
+  bots = [];
+});
 
 onServerMessage((message, send) => {
   if (message.t === 'state') room = { seat: message.view.seat, players: message.view.players, send };

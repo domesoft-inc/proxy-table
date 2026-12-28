@@ -10,6 +10,17 @@ export function onServerMessage(listener: ServerListener): () => void {
   return () => void listeners.delete(listener);
 }
 
+const leaving = new Set<() => void>();
+
+/** Told when the player leaves the room of their own accord (a lost connection is not that). */
+export function onLeftRoom(listener: () => void): void {
+  leaving.add(listener);
+}
+
+export function leftRoom(): void {
+  for (const listener of [...leaving]) listener();
+}
+
 let sendWent = true;
 
 /** Recorded by whatever sends for the player, so a widget that only sees `send(): void` can ask afterwards. */
