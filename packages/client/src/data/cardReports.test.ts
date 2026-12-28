@@ -47,7 +47,7 @@ describe('the stored card reports', () => {
   it('says so and keeps what it has when the storage is full', async () => {
     const memory = createMemoryStore();
     let full = false;
-    const store: KeyValueStore = { ...memory, set: (k, v) => (full ? Promise.reject(new Error('QuotaExceededError')) : memory.set(k, v)) };
+    const store: KeyValueStore = { ...memory, update: (k, fn) => (full ? Promise.reject(new Error('QuotaExceededError')) : memory.update(k, fn)) };
     const reports = createCardReports(store);
     expect(await reports.add(report('Kept'))).toBe(true);
     full = true;
@@ -59,7 +59,7 @@ describe('the stored card reports', () => {
 
   it('lists nothing and saves nothing over a store that cannot be read', async () => {
     let written = false;
-    const store: KeyValueStore = { get: () => Promise.reject(new Error('blocked')), set: async () => void (written = true), del: async () => {} };
+    const store: KeyValueStore = { get: () => Promise.reject(new Error('blocked')), set: async () => void (written = true), update: () => Promise.reject(new Error('blocked')), del: async () => {} };
     const reports = createCardReports(store);
     expect(await reports.list()).toEqual([]);
     expect(await reports.add(report('Lost'))).toBe(false);
@@ -87,5 +87,14 @@ describe('the saved file', () => {
     expect(file.exported).toBe('2026-02-01T10:00:00.000Z');
     expect(file.cards.map((c: { name: string; count: number }) => [c.name, c.count])).toEqual([['Ember Fox', 2], ['Ash Wolf', 1], ['Brine Crab', 1]]);
     expect(file.cards[0].reports.map((r: CardReport) => r.date)).toEqual(['2026-01-02T00:00:00.000Z', '2026-01-03T00:00:00.000Z']);
+  });
+});
+
+describe('two tabs', () => {
+  it('keeps both reports when they save at once', async () => {
+    const store = createMemoryStore();
+    const [one, two] = [createCardReports(store), createCardReports(store)];
+    await Promise.all([one.add(report('One')), two.add(report('Two'))]);
+    expect((await one.list()).map((r) => r.card.name).sort()).toEqual(['One', 'Two']);
   });
 });

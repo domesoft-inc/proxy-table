@@ -68,17 +68,15 @@ export interface CardReports {
 const isReport = (r: unknown): r is CardReport => typeof (r as CardReport | null)?.card?.name === 'string';
 
 export function createCardReports(store: KeyValueStore): CardReports {
-  const read = async (): Promise<CardReport[]> => {
-    const stored = await store.get<unknown>(KEY);
-    return Array.isArray(stored) ? stored.filter(isReport) : [];
-  };
+  const reportsIn = (stored: unknown): CardReport[] => (Array.isArray(stored) ? stored.filter(isReport) : []);
+  const read = async (): Promise<CardReport[]> => reportsIn(await store.get<unknown>(KEY));
   const listeners = new Set<() => void>();
   // One change at a time, each made to what the one before left.
   let last: Promise<unknown> = Promise.resolve();
   const change = (to: (list: CardReport[]) => CardReport[]): Promise<boolean> => {
     const done = last.then(async () => {
       try {
-        await store.set(KEY, to(await read()));
+        await store.update<unknown>(KEY, (stored) => to(reportsIn(stored)));
         for (const fn of [...listeners]) fn();
         return true;
       } catch (error) {

@@ -128,7 +128,7 @@ describe('the report dialog', () => {
   it('says so when the report cannot be saved', async () => {
     const { t } = start();
     const memory = createMemoryStore();
-    useCardReports(createCardReports({ ...memory, set: () => Promise.reject(new Error('QuotaExceededError')) }));
+    useCardReports(createCardReports({ ...memory, update: () => Promise.reject(new Error('QuotaExceededError')) }));
     named(dialog(), 'Save').click();
     await settle();
     expect(t.controller.notice).toContain('not saved');
