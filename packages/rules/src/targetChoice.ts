@@ -11,6 +11,9 @@ import { sameTarget } from './state.js';
 /** What is wrong with these choices between the requirements; null when nothing is. */
 export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (readonly Target[] | undefined)[]): string | null {
   for (const [i, req] of reqs.entries()) {
+    const of = (t: Target): number => (req.groups ?? []).findIndex((g) => 'obj' in t && g.includes(t.obj));
+    const seen = (chosen[i] ?? []).map(of).filter((g) => g >= 0);
+    if (new Set(seen).size < seen.length) return 'Choose at most one target each of those players controls for ' + req.text + '.';
     if (!req.apart) continue;
     const before = chosen.slice(0, i).flatMap((list) => list ?? []);
     if ((chosen[i] ?? []).some((t) => before.some((b) => sameTarget(b, t)))) return 'Choose a different target for ' + req.text + ': it says "another target".';

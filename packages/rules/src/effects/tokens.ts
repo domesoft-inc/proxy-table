@@ -9,10 +9,12 @@ import { tokenBaseName, tokenEntryFor } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
 import { copiableValuesOf } from '../copyValues.js';
 import type { CopiableValues, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
-import { findObject, opponentsOf } from '../state.js';
+import { findObject, objectsIn, opponentsOf } from '../state.js';
+import { makePrompt } from '../agenda.js';
+import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
 import { attach } from './permanents.js';
-import type { Out, Run } from './context.js';
+import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, objectsOf, players, quantity, whole } from './context.js';
 import type { Answer } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
@@ -90,8 +92,43 @@ function sourceDefOf(run: Run): CardDef | undefined {
   return key ? findDef(lib, key) : undefined;
 }
 
+/** CR 508.4: what each opponent's tokens attack is chosen first; then each lot is made as any tokens are. */
+function tokensPerOpponent(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const plan = opponentsOf(state, run.you).map((seat) => ({
+    seat,
+    walkers: step.attackingPlayer ? [] : objectsIn(state, 'battlefield').map((o) => chars(state, lib, o.id)).filter((d) => d.controller === seat && d.types.includes('planeswalker')).map((d) => d.id),
+  }));
+  const choosing = plan.filter((p) => p.walkers.length > 0);
+  if (!answers && choosing.length > 0 && state.turn.combat && state.turn.active === run.you) {
+    return askFor(run, choosing.map((p) => makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'choosing what a token attacks',
+      body: { k: 'chooseObjects', from: p.walkers, min: 0, max: 1, text: 'A planeswalker of ' + seatWord(p.seat) + ' for the token to attack (none: it attacks the player)' },
+      default: { k: 'chooseObjects', objs: [] },
+    })));
+  }
+  const one: typeof step = { ...step };
+  delete one.eachOpponent;
+  run.memo.them = [];
+  return plan.map((p) => {
+    const a = answers?.[choosing.indexOf(p)];
+    const walker = a && a.k === 'chooseObjects' ? a.objs.find((id) => p.walkers.includes(id)) : undefined;
+    return { op: '_tokenAt' as const, step: one, attacks: walker !== undefined ? { obj: walker } : { player: p.seat } };
+  });
+}
+
+/** One lot of them, counted with the ones made before it ("those tokens"). */
+export function tokenAt(run: Run, step: StepOf<'_tokenAt'>, answers: Answer[] | null): Out {
+  const before = [...run.memo.them];
+  const out = makeTokens(run, step.step, answers, step.attacks);
+  if (out === 'asked') return out;
+  run.memo.them = [...before, ...run.memo.them];
+  return out;
+}
+
 export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null, attacks: Target | null = null): Out {
   const { state, lib, memo } = run;
+  if (step.eachOpponent && !attacks) return tokensPerOpponent(run, step, answers);
   const n = whole(quantity(run, step.n));
   const def = tokenDefOf(run, step.spec);
   if (n === null || !def || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');

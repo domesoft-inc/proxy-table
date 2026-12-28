@@ -36,6 +36,8 @@ export type QStep = StepIR | { op: '_reflexive'; effect: EffectIR; text: string 
   | { op: '_endTurn'; combat: boolean }
   /** Myriad (effects/myriad.ts): one token attacking what was chosen, then the delayed trigger that exiles the tokens made. */
   | { op: '_myriadToken'; attacks: Target } | { op: '_myriadExile' }
+  /** One opponent's tokens of an eachOpponent token instruction, attacking them or their planeswalker. */
+  | { op: '_tokenAt'; step: Extract<StepIR, { op: 'token' }>; attacks: Target }
   /** These players shuffle their libraries: the shuffle of "shuffles it into their library", put off until a move that waits on a choice is done (effects/shuffleInto.ts). */
   | { op: '_shuffleLibraries'; seats: Seat[] };
 

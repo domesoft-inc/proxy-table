@@ -41,7 +41,7 @@ import { tapOrUntap, pump, grant, goad, rule, transform, attachStep } from './ef
 import { control, exchangeControl } from './effects/control.js';
 import { become } from './effects/become.js';
 import { counters, doubleCounters, proliferate } from './effects/counters.js';
-import { makeTokens } from './effects/tokens.js';
+import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
 import { life, damage, fight, prevent } from './effects/damage.js';
 import { modal, may, choosePlayer, playerChooses } from './effects/choices.js';
@@ -241,7 +241,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   shuffleInto,
   _shuffleLibraries: shuffleLibraries,
   becomeCopy,
-  myriad, _myriadToken: myriadToken, _myriadExile: myriadExile,
+  myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt,
   addMana: mana,
   modal,
   choosePlayer,

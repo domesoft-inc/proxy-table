@@ -373,7 +373,9 @@ export type StepIR =
       /** "create a ... token attached to target creature": the token enters attached to it (CR 303.4f, 301.5). */
       attachTo?: Ref;
       /** The targeted player of under ("target player creates ..."), like whoRef. */
-      underRef?: Ref }                                                                    // CR 111
+      underRef?: Ref;
+      /** "For each opponent, create ... tapped and attacking that player": n for each, each attacking its own; attackingPlayer: never a planeswalker. */
+      eachOpponent?: true }                                                                    // CR 111
   | { op: 'pump'; what: Ref; p: Quantity; t: Quantity; dur: Duration }
   | { op: 'grant'; what: Ref; abilities: AbilityIR[]; dur: Duration;
       /** "gains your choice of flying, vigilance, or lifelink": one of abilities, chosen by the controller as the instruction runs (CR 608.2d). */
@@ -1320,6 +1322,10 @@ export interface TargetReq {
    * filter.other.
    */
   apart?: true;
+  /** "For each opponent, ... up to one target ... that player controls": at most one of each such player's (CR 601.2c). */
+  onePer?: 'opponent' | 'player';
+  /** With onePer, filled in as the targets are asked for: what each such player controls (division.ts). */
+  groups?: string[][];
   /** The phrase as written, for the prompt. */
   text: string;
 }
