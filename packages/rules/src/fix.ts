@@ -35,7 +35,7 @@ import { endThisCombat } from './turn.js';
 import { givePriority } from './priority.js';
 import type {
   ContinuousEffect, EffectDuration, GameObject, GameState, Layer, ManaType, Modification, ObjId, Seat, Step, Target, TokenDef, ZoneName } from './state.js';
-import { MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
+import { COLORS, MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
 import { canSee } from './view.js';
 import { completeTokenDef } from './tokenDefs.js';
 import { createStackAbility, createToken, draw, loyaltyAfterTransform, moveObject, moveObjects, shuffleLibrary } from './zones.js';
@@ -95,6 +95,7 @@ function tokenProblem(lib: CardLibrary, def: unknown): string | null {
   if (!v || typeof v.name !== 'string' || v.name.length > 200) return bad;
   const lists = [v.manaCost, v.colors, v.supertypes, v.types, v.subtypes, v.abilities];
   if (!lists.every(Array.isArray)) return bad;
+  if (!v.colors.every((c) => (COLORS as readonly unknown[]).includes(c))) return bad;
   const stat = (s: unknown): boolean => s === null || (typeof s === 'object' && s !== null && isInt((s as { n: unknown }).n) && typeof (s as { star: unknown }).star === 'boolean');
   if (!stat(v.power) || !stat(v.toughness) || !stat(v.loyalty)) return bad;
   const confs = ['understood', 'partial', 'none'];

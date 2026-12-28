@@ -299,6 +299,7 @@ describe('applyFix: refusals', () => {
     ['a malformed token', 0, () => ({ op: 'token', def: { values: { name: 5 }, def: null } as never, controller: 0, n: 1, tapped: false }), 'That token is not well formed.'],
     ['a token with an unreadable ability', 0, () => ({ op: 'token', def: { ...tokenDefOf(token('Imp', 1, 1)), values: { ...tokenDefOf(token('Imp', 1, 1)).values, abilities: [7] } } as never, controller: 0, n: 1, tapped: false }), 'That token is not well formed.'],
     ['attacking a card in a graveyard', 0, (sc) => ({ op: 'addAttacker', obj: sc.id('Ape'), target: { obj: sc.id('Dead') } }), 'That is not a permanent on the battlefield.'],
+    ['a token of no real color', 0, () => ({ op: 'token', def: { ...tokenDefOf(token('Imp', 1, 1)), values: { ...tokenDefOf(token('Imp', 1, 1)).values, colors: ['C'] } } as never, controller: 0, n: 1, tapped: false }), 'That token is not well formed.'],
     ['too many tokens', 0, () => ({ op: 'token', def: tokenDefOf(token('Imp', 1, 1)), controller: 0, n: 1000, tapped: false }), 'That is not a number of tokens.'],
     ['a non-commander card key', 0, (sc) => ({ op: 'commanderCasts', card: sc.card('Ape').key, set: 1 }), 'That is not a commander.'],
     ['nothing to re-ask', 0, () => ({ op: 'reaskPrompt' }), 'No question is waiting.'],
