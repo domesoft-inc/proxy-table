@@ -12,6 +12,7 @@ import { counterRow, openMenu, type MenuEntry } from './menus.js';
 import { faceOf } from './rules/adapter.js';
 import { rulesBadges, rulesCardMenu, rulesClasses, rulesClick, rulesTitle } from './rules/cardRules.js';
 import type { Slot, Ui } from './uiTypes.js';
+import { reportEntry } from './rules/reportDialog.js';
 import { doubleClickTarget, flipRef, flipTarget, lookup, refKey, relatedTokenNames, tokenRefFor, transformChoice } from './viewModel.js';
 
 const DRAG_TYPE = 'application/x-proxytable-card';
@@ -387,7 +388,8 @@ export class CardElements {
       const ui = this.ui();
       clearTimeout(this.hover);
       ui.showDetails(m.card, m.zone);
-      if (ui.spectating) return;
+      // A watcher of a rules game has one thing to do with a card: report it.
+      if (ui.spectating) return watcherMenu(ui, m.card, e);
       if (isSelected(m.card.iid) && selectionSize() > 1 && selection(ui).length > 1) return openMenu(e.clientX, e.clientY, selectionMenu(ui));
       clearSelection();
       const inPile = m.zone === 'battlefield' ? piles.get(el) : undefined;
@@ -466,11 +468,13 @@ export class CardElements {
     const cancel = (): void => clearTimeout(timer);
     el.addEventListener('pointerdown', (e) => {
       const ui = this.ui();
-      if (!ui.rules || ui.spectating || e.pointerType !== 'touch') return;
+      if (!ui.rules || e.pointerType !== 'touch') return;
       cancel();
       timer = setTimeout(() => {
         const m = this.meta.get(el);
-        if (m) openMenu(e.clientX, e.clientY, rulesCardMenu(this.ui(), m.card, m.zone));
+        if (!m) return;
+        if (this.ui().spectating) watcherMenu(this.ui(), m.card, e);
+        else openMenu(e.clientX, e.clientY, rulesCardMenu(this.ui(), m.card, m.zone));
       }, LONG_PRESS_MS);
     });
     el.addEventListener('pointerup', cancel);
@@ -647,4 +651,11 @@ function customCounter(add: (kind: string) => void): HTMLElement {
     if (e.key === 'Enter') go();
   });
   return h('div.menu-field', null, input, h('button.mini', { type: 'button', onclick: go }, 'Add'));
+}
+
+/** What someone watching gets on a card: "Report this card", in a rules game, if they can tell what it is. */
+function watcherMenu(ui: Ui, card: CardView, at: { clientX: number; clientY: number }): void {
+  const report = reportEntry(ui, card.iid, card);
+  const name = ui.rules?.object(card.iid)?.def?.name;
+  if (report.length > 0) openMenu(at.clientX, at.clientY, [{ header: name ?? 'Card' }, ...report]);
 }
