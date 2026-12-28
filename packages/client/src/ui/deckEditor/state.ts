@@ -177,7 +177,8 @@ export class EditorState {
       this.setPref('tokenArt', { ...this.prefs.tokenArt, [card.name]: { set: ref.set, num: ref.num } });
       setTokenArt(this.prefs.tokenArt);
     }
-    this.apply(setAllPrintings(this.deck, card.name, ref.set, ref.num));
+    // With no copy to change there is no deck change, but the choice is new all the same.
+    if (!this.apply(setAllPrintings(this.deck, card.name, ref.set, ref.num))) this.emit(this.deckListeners);
     this.show({ name: card.name, set: ref.set, num: ref.num });
   }
 

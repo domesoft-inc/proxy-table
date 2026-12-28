@@ -222,3 +222,12 @@ it('lights no land bar for a hand of one', () => {
   el.button('Draw a new sample hand').click();
   expect(el.textContent).not.toContain('This one’s count is lit');
 });
+
+it('tells the views of a printing chosen for a card not in the deck', () => {
+  const { state } = makeCtx();
+  let told = 0;
+  state.onDeck(() => told++);
+  state.choosePrinting(cardNamed('Tidecaller Adept'), { name: 'Tidecaller Adept', set: 'DM2', num: '4' });
+  expect(told).toBe(1);
+  expect(state.history.canUndo).toBe(false);
+});
