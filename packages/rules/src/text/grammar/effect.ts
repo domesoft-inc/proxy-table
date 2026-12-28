@@ -478,6 +478,9 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
     ([onePer, , steps]) => perController(steps, onePer)),
   manaStep, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
+  // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
+  map(seq(lit('it gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
+  map(seq(lit('that player loses half their life'), punct(','), word('rounded'), word('down', 'up')), ([, , , way]) => one({ op: 'loseLife', who: 'thatPlayer', n: { half: { lifeOf: 'thatPlayer' }, ...(way === 'up' ? { up: true as const } : {}) } })),
   map(lit('each opponent loses life equal to the number of creatures attacking them'), () => one({ op: 'loseLife', who: 'eachOpponent', n: 1, perAttacker: true })),
   map(seq(lit('double the number of each kind of counter on'), objectRef), ([, on]) => one({ op: 'doubleCounters', on })),
   map(seq(lit('double the number of'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counters on'), objectRef), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),

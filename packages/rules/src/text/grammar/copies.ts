@@ -16,13 +16,13 @@
 // stays a creature is not said), a copy "for each" of anything but the storm count, and "enters
 // as a copy of". ("Becomes a copy of" is read in becomeCopy.ts.)
 import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js';
-import type { CardType, Modification } from '../../state.js';
+import type { CardType, Color, Modification } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, not, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount } from './quantity.js';
 import { objectRef, target } from './target.js';
-import { subtypeWord } from './vocab.js';
+import { COLOR_WORDS, subtypeWord } from './vocab.js';
 import { granted } from './effect.js';
 
 type Steps = StepIR[];
@@ -184,7 +184,17 @@ const numbered: P<Modification[]> = map(
     ...(w ? [{ k: 'addAbilities' as const, abilities: w[1] as AbilityIR[] }] : []),
   ]),
 );
-const exceptions: P<Modification[]> = map(many(alt<P<Modification[]>[]>(numbered, map(exception, (m) => [m])), alt(seq(punct(','), word('and')), word('and'), punct(',')), 1), (l) => l.flat());
+/** "it's a 3/3 black Zombie creature in addition to its other types": that size and colour, and those types as well (CR 707.9b). */
+const sizedAsWell: P<Modification[]> = map(
+  seq(is, word('a', 'an'), ptNumbers, opt(word('white', 'blue', 'black', 'red', 'green')), moreTypes, alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types'))),
+  ([, , [p, tg], color, ts]): Modification[] => [
+    { k: 'setPT', power: p, toughness: tg },
+    ...(color !== undefined ? [{ k: 'setColors' as const, colors: [COLOR_WORDS[color] as Color] }] : []),
+    { k: 'addTypes', supertypes: [], types: ts.types, subtypes: ts.subtypes },
+  ],
+);
+
+const exceptions: P<Modification[]> = map(many(alt<P<Modification[]>[]>(sizedAsWell, numbered, map(exception, (m) => [m])), alt(seq(punct(','), word('and')), word('and'), punct(',')), 1), (l) => l.flat());
 
 /** "create a token that's a copy of target creature, except it isn't legendary and it's a 1/1". */
 const tokenCopy: P<Steps> = map(
