@@ -8,7 +8,7 @@ import { defByName, faceValues, findDef, printedValues } from '../library.js';
 import { tokenBaseName, tokenEntryFor } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
 import { copiableValuesOf } from '../copyValues.js';
-import type { CopiableValues, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
+import type { CopiableValues, Derived, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
 import { findObject, objectsIn, opponentsOf } from '../state.js';
 import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
@@ -40,7 +40,9 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     // "~" whose permanent is gone is still the object the ability came from (run.self is then null).
     // A target that left is still the object chosen, as it last was (CR 608.2h).
     const chosen = spec.copyOf.t === 'target' ? run.st.targets[spec.copyOf.i]?.[0] : undefined;
-    const id = of ?? objectsOf(run, spec.copyOf)[0] ?? (chosen && 'obj' in chosen ? chosen.obj : undefined) ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
+    // One that is still there under the same id was not moved: it is an illegal target and nothing copies it (CR 608.2b).
+    const gone = chosen && 'obj' in chosen && !findObject(state, chosen.obj) ? chosen.obj : undefined;
+    const id = of ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
     const o = id === undefined ? undefined : findObject(state, id);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
     const values = o ? copiableValuesOf(state, lib, o) : null;
@@ -49,13 +51,13 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
       const was = id === undefined ? undefined : state.leftValues?.[id];
       if (!was) return null;
       const made = spec.except ? withExceptions(was.values, spec.except.mods) : (clone(was.values) as CopiableValues);
-      return made === null ? null : { values: spec.except?.halve ? halved(made) : made, def: was.def };
+      return made === null ? null : { values: spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made, def: was.def };
     }
     if (!values) return null;
     // "except it isn't legendary", "except it's a 1/1" (CR 707.9): part of what the token is (copies.ts).
     const made = spec.except ? withExceptions(values, spec.except.mods) : (clone(values) as CopiableValues);
     if (made === null) return null;
-    return { values: spec.except?.halve ? halved(made) : made, def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null };
+    return { values: spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made, def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null };
   }
   const given = spec.def !== undefined ? findDef(lib, spec.def) : undefined;
   // The card-database entries the creating card is linked to come first, then its owner's and its controller's.
@@ -89,9 +91,14 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
 
 /** The card definition of the spell, or of the source of the ability, that is resolving; undefined when it has none. */
 /** "Half that creature's power and toughness, rounded up" (CR 707.9b). */
-function halved(v: CopiableValues): CopiableValues {
-  const half = (s: StatValue | null): StatValue | null => (s === null ? null : { n: Math.ceil(s.n / 2), star: false });
-  return { ...v, power: half(v.power), toughness: half(v.toughness) };
+function halved(v: CopiableValues, was: Derived | null): CopiableValues {
+  const half = (s: StatValue | null, last: number | null | undefined): StatValue | null => (s === null ? null : { n: Math.ceil((last ?? s.n) / 2), star: false });
+  return { ...v, power: half(v.power, was?.power), toughness: half(v.toughness, was?.toughness) };
+}
+
+/** "Half that creature's power and toughness": as it last was on the battlefield, counters and all (CR 608.2h). */
+function sizeAsItLeft(run: Run, id: ObjId): Derived | null {
+  return (run.memo.res?.objs ?? []).find((item) => item.now === id || item.was === id)?.lki ?? null;
 }
 
 /** The card definition of the spell, or of the source of the ability, that is resolving. */
@@ -105,7 +112,10 @@ function sourceDefOf(run: Run): CardDef | undefined {
 function tokensPerOpponent(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null): Out {
   const { state, lib } = run;
   const source = state.turn.combat?.attackers.find((a) => a.id === (run.self ?? run.st.source));
-  const plan = opponentsOf(state, run.you).filter((seat) => !(step.otherOpponents && source?.defender === seat)).map((seat) => ({
+  // The source may have left since it attacked: the player it attacked is still the one left out (CR 608.2h).
+  const bound = run.st.bindings.defender;
+  const attacked = source?.defender ?? (bound && 'player' in bound ? bound.player : null);
+  const plan = opponentsOf(state, run.you).filter((seat) => !(step.otherOpponents && attacked === seat)).map((seat) => ({
     seat,
     walkers: step.attackingPlayer ? [] : objectsIn(state, 'battlefield').map((o) => chars(state, lib, o.id)).filter((d) => d.controller === seat && d.types.includes('planeswalker')).map((d) => d.id),
   }));

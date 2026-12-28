@@ -137,13 +137,14 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   ]);
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
   // for a creature, the loyalty of a planeswalker, the defense of a battle.
-  const pre = new Map<ObjId, { left: number | null; walker: number | null }>();
+  const pre = new Map<ObjId, { left: number | null; creature: boolean; walker: number | null }>();
   for (const h of hits) {
     const o = 'obj' in h.to && !pre.has(h.to.obj) ? findObject(state, h.to.obj) : undefined;
     if (!o) continue;
     const d = chars(state, lib, o.id);
     pre.set(o.id, {
       left: hasType(d, 'creature') ? Math.max(0, (d.toughness ?? 0) - o.damage) : null,
+      creature: hasType(d, 'creature'),
       walker: hasType(d, 'planeswalker') ? countersOn(o, 'loyalty') : hasType(d, 'battle') ? countersOn(o, 'defense') : null,
     });
   }
@@ -174,7 +175,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
       sum.excess = over;
       sums.set(h.to.obj, sum);
     }
-    resultLog(run).damage.push({ to: h.to, n: n1, excess });
+    resultLog(run).damage.push({ to: h.to, n: n1, excess, ...('obj' in h.to && pre.get(h.to.obj)?.creature ? { creature: true as const } : {}) });
   });
   // (Not between the two halves of one sentence whose source is "it": the second half speaks of the same source.)
   if (objs.length > 0 && !(step.keepIt && step.from?.t === 'it')) memo.them = objs;

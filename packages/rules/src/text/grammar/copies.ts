@@ -213,7 +213,7 @@ const copyEach: P<Steps> = map(
 /** "For each other opponent, create a token that's a copy of ~ tapped and attacking that player, except it isn't legendary" (CR 508.4). */
 const copyForOthers: P<Steps> = map(
   seq(lit('for each other opponent'), punct(','), word('create'), lit("a token that's a copy of ~ tapped and attacking that player"), punct(','), word('except'), exceptions),
-  ([, , , , , , mods]): Steps => [{ op: 'token', n: 1, tapped: true, attacking: true, eachOpponent: true, otherOpponents: true, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' }, except: { mods } } }],
+  ([, , , , , , mods]): Steps => [{ op: 'token', n: 1, tapped: true, attacking: true, attackingPlayer: true, eachOpponent: true, otherOpponents: true, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' }, except: { mods } } }],
 );
 
 /**

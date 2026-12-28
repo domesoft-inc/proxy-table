@@ -2474,3 +2474,32 @@ describe('review: convoke, targets and mana', () => {
     expect(matchesObjectFilter(t.sc.state, { manaValueAmong: true } as never, { ...d, manaValue: 6 }, 0, null, { lib: t.sc.lib })).toBe(true);
   });
 });
+
+describe('review: counters, copies and tokens', () => {
+  const beast = (n: string, pt = '2/2', text = '') => written(n, 'Creature — Beast', '{1}', text, { pt });
+  const sorcery = (text: string, name = 'Test Spell') => written(name, 'Sorcery', '{0}', text);
+  const counters = (t: PlayTable, name: string) => t.sc.find(name).counters['+1/+1'] ?? 0;
+  const tokens = (t: PlayTable) => t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.kind === 'token');
+
+  it('counters made of prevented damage are doubled like any others', () => {
+    const wall = written('Test Vim', 'Enchantment', '{0}', 'If damage would be dealt to another creature you control, prevent that damage. Put a +1/+1 counter on that creature for each 1 damage prevented this way.');
+    const twice = written('Test Season', 'Enchantment', '{0}', 'If one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on it instead.');
+    const t = playTable({ hands: [[sorcery('Test Spell deals 3 damage to target creature.')], []], battlefield: [[wall, twice, beast('Ox', '2/9')], []] });
+    t.cast(0, 'Test Spell', aimAt(['Ox']));
+    expect(counters(t, 'Ox')).toBe(6);
+  });
+  it('a planeswalker dealt damage is no creature dealt damage', () => {
+    const card = sorcery('Test Spell deals 2 damage to any target. Create a 1/1 green Squirrel creature token for each creature dealt damage this way.');
+    const walker = written('Test Walker', 'Legendary Planeswalker — Test', '{1}', '', { loyalty: '5' });
+    const t = playTable({ hands: [[card], []], battlefield: [[], [placed(walker, { counters: { loyalty: 5 } })]] });
+    t.cast(0, 'Test Spell', aimAt(['Test Walker']));
+    expect(tokens(t).length).toBe(0);
+  });
+  it('half-sized copies are half of what it was as it died', () => {
+    const card = sorcery("Destroy target creature. If that creature dies this way, its controller creates two tokens that are copies of that creature, except their power is half that creature's power and their toughness is half that creature's toughness. Round up each time.");
+    expect(card.extra.map((a) => a.conf)).toStrictEqual(['understood']);
+    const t = playTable({ hands: [[card], []], battlefield: [[], [placed(beast('Ox', '2/2'), { counters: { '+1/+1': 4 } })]] });
+    t.cast(0, 'Test Spell', aimAt(['Ox']));
+    expect(tokens(t).map((id) => chars(t.sc.state, t.sc.lib, id).power)).toStrictEqual([3, 3]);
+  });
+});

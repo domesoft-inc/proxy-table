@@ -14,7 +14,7 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead } from './replace.js';
+import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
@@ -310,7 +310,12 @@ function moveOne(
   if (instead) {
     const t = instead.spec;
     const stat = (n: unknown): StatValue | null => (typeof n === 'number' ? { n, star: false } : null);
-    createToken(state, lib, { values: { name: t.name ?? (t.subtypes.join(' ') || 'Token'), manaCost: [], colors: [...t.colors], supertypes: [...t.supertypes], types: [...t.types], subtypes: [...t.subtypes], power: stat(t.power), toughness: stat(t.toughness), loyalty: null, abilities: clone(t.abilities) }, def: null }, instead.seat, { n: 1, tapped: false, attacking: null });
+    const defOf = (s: typeof t) => ({ values: { name: s.name ?? (s.subtypes.join(' ') || 'Token'), manaCost: [], colors: [...s.colors], supertypes: [...s.supertypes], types: [...s.types], subtypes: [...s.subtypes], power: stat(s.power), toughness: stat(s.toughness), loyalty: null, abilities: clone(s.abilities) }, def: null });
+    // CR 614.1a: "twice that many" and the like meet it too; two or more apply in the order listed (nothing can be asked mid-move).
+    const plan = tokenPlan(state, lib, instead.seat, [{ def: defOf(t), n: 1 }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' ? { def: defOf(s as typeof t), n: q } : null));
+    for (const c of plan.applied) markUsed(state, c);
+    for (const g of plan.groups) createToken(state, lib, g.def, instead.seat, { n: g.n, tapped: false, attacking: null });
+    for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });
   }
   req = entering.req;
   const enters = req.to === 'battlefield' && (obj.zone !== 'battlefield' || leaving.returned);

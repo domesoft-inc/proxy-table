@@ -16,9 +16,11 @@ import { putCounters } from '../replaceTasks.js';
 export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.on).filter((id) => findObject(state, id)?.zone === 'battlefield');
+  // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
+  const force = rulesInForce(state, run.lib);
   for (const id of ids) {
     for (const [kind, n] of Object.entries(getObject(state, id).counters)) {
-      if (n > 0 && (step.kind === undefined || step.kind === kind)) putCounters(state, run.lib, id, kind, n, run.you);
+      if (n > 0 && (step.kind === undefined || step.kind === kind) && !countersForbidden(state, run.lib, { obj: id }, kind, force)) putCounters(state, run.lib, id, kind, n, run.you);
     }
   }
   memo.them = ids;

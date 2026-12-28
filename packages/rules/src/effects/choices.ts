@@ -167,7 +167,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (!answers && max > 0 && (from.length > max || min < max)) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'choosing for an effect', ...(hand ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max, text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + '.' },
+      body: { k: 'chooseObjects', from, min, max, ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (step.differentNames ? ', each with a different name' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }

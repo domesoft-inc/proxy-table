@@ -94,7 +94,7 @@ function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { 
   const left = typeof t.memo.left === 'number' ? t.memo.left : 0;
   const plain = typeof t.memo.plain === 'number' ? t.memo.plain : 0;
   if (left + plain <= 0) return;
-  if (revealsInstead(state, lib, seat)) { runRevealInstead(state, lib, t, seat, draw, left, plain); return; }
+  if (!t.memo.noReveal && revealsInstead(state, lib, seat)) { runRevealInstead(state, lib, t, seat, draw, left, plain); return; }
   const from = untapInstead(state, lib, seat);
   const a = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
   if (a === undefined && from.length > 0) {
@@ -120,12 +120,13 @@ function runRevealInstead(state: GameState, lib: CardLibrary, t: Extract<Task, {
   if (a === undefined) {
     ask(state, makePrompt(state, {
       seat, title: 'drawing a card or revealing for one instead',
-      body: { k: 'modes', min: 1, max: 1, texts: ['Draw the card', 'Reveal until a land card', 'Reveal until a nonland card'] },
+      body: { k: 'modes', min: 1, max: 1, texts: ['Draw the card', 'Reveal until a land card', 'Reveal until a nonland card', ...(untapInstead(state, lib, seat).length > 0 ? ['Untap a permanent instead'] : [])] },
       default: { k: 'modes', modes: [0] },
     }), { ...t, stage: t.stage + 1 });
     return;
   }
   const mode = a.k === 'modes' ? a.modes[0] : 0;
+  if (mode === 3) { start(state, lib, { k: 'custom', module: 'zones', name: 'replUntap', stage: 0, memo: { seat, left, plain, noReveal: true } }, draw); return; }
   if (mode !== 1 && mode !== 2) { draw(state, lib, seat, left, [], true, plain); return; }
   const top = [...zoneList(state, 'library', seat)].reverse();
   const at = top.findIndex((id) => chars(state, lib, id).types.includes('land') === (mode === 1));
