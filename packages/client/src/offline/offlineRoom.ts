@@ -56,7 +56,8 @@ export function connectOffline(name: string, roomName: string, options: OfflineO
   function apply(m: ClientOut): void {
     const msg = m as unknown as Record<string, unknown> & { t: string };
     const seat = room.seatOf(peer);
-    if (msg.t === 'leave' || msg.t === 'pov' || msg.t === 'share' || msg.t === 'point' || msg.t === 'mirror' || msg.t === 'shareDeck' || msg.t === 'whisper') return;
+    if (msg.t === 'leave' || msg.t === 'share' || msg.t === 'point' || msg.t === 'mirror' || msg.t === 'shareDeck' || msg.t === 'whisper') return;
+    if (msg.t === 'pov') return void room.pov.follow(peer, msg.seat as number | null);
     if (msg.t === 'ding') return void room.ding(seat, msg.seat as number);
     if (msg.t === 'back') return void room.backs.receive(seat, peer, msg);
     if (msg.t === 'playmat') {
