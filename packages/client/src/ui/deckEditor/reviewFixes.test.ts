@@ -157,3 +157,14 @@ it('switches decks once for a bulk import, and reports a failed save as one', as
   await flush();
   expect(made.layer.textContent).toContain('Decks that could not be savedc.txt: the disk is full');
 });
+
+it('finds the games of a padded or unnamed deck', () => {
+  for (const [deck, recorded] of [[' A ', ' A '], ['', 'Untitled deck']] as const) {
+    const made = makeCtx();
+    made.state.deck = { ...made.state.deck, name: deck };
+    const game = { id: '1', at: 1, seconds: 60, outcome: 'win', players: 2, place: 1, deck: recorded, table: [], score: 0, xp: 0, rolls: 0, stats: { played: {}, ownTurns: 1 } };
+    const view = new RecordView(made.ctx, () => ({ people: [game as never], bots: [] }));
+    view.setVisible(true);
+    expect(asFake(view.element).textContent).toContain('1 won');
+  }
+});
