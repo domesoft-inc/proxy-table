@@ -974,7 +974,10 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             const def = fact.bindings.defender;
             const seen: Ctx = { ...ctx, it: fact.subject, ...(def && 'player' in def ? { defender: def.player } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
-            if (holds === false) return;
+            if (holds === false) {
+              if (limited && ir.spentByEvent) limited.usedAbilities.push(index);
+              return;
+            }
             if (holds === null) confidence = minConfidence(confidence, 'partial');
             // "if a creature you control dealt combat damage to a player this turn, ... that player ...":
             // the one player it was; with several, or none known, who is meant is the controller's to say.
