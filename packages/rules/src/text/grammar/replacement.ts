@@ -25,7 +25,7 @@ import { alt, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
-import { tokenPhrase } from './token.js';
+import { predefinedList, tokenPhrase } from './token.js';
 import { COLOR_WORDS } from './vocab.js';
 
 type Rep = ReplacementIR;
@@ -77,6 +77,10 @@ const tokensInstead: P<ReplacementOutcome> = alt<P<ReplacementOutcome>[]>(
   map(seq(opt(word('create')), lit('those tokens plus'), additionalToken, opt(lit('are created')), word('instead')), ([, , more]): ReplacementOutcome => ({ k: 'also', token: more.token, n: more.n })),
 );
 const tokensCreated: P<Rep> = alt<P<Rep>[]>(
+  map(seq(lit('if one or more'), whichTokens, lit('would be created under your control'), comma, tokenPhrase, lit('are created instead')), ([, what, , , r]): Rep | null =>
+    (r.tapped || r.attacking || r.attachTo || r.spec.copyOf ? null : { event: 'token', match: { player: 'you', ...(what ? { what } : {}) }, apply: { k: 'otherTokens', tokens: [r.spec] } })),
+  map(seq(lit('if you would create'), predefinedList, comma, lit('instead create one of each')), ([, specs]): Rep =>
+    ({ event: 'token', match: { player: 'you', what: { token: true, subtypes: specs.flatMap((s) => s.subtypes) } }, apply: { k: 'otherTokens', tokens: specs } })),
   map(seq(lit('if one or more'), whichTokens, lit('would be created under your control'), comma, tokensInstead), ([, what, , , apply]): Rep =>
     ({ event: 'token', match: { player: 'you', ...(what ? { what } : {}) }, apply })),
   map(seq(lit('if an effect would create one or more'), whichTokens, lit('under your control'), comma, tokensInstead), ([, what, , , apply]): Rep =>

@@ -113,6 +113,7 @@ function outcomeWords(rep: ReplacementIR): string {
       if (rep.event === 'triggerFires') return 'it triggers an additional time';
       return (times === 2 ? 'twice that' : times !== 1 ? times + ' times that' : 'that') + (rep.event === 'damage' || rep.event === 'life' ? ' much' : ' many') + (by > 0 ? ' plus ' + by : '') + ' instead';
     }
+    case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
     case 'instead': return 'something else happens instead';
@@ -269,7 +270,7 @@ export function tokenPlan(
 ): { groups: TokenGroup[]; ask: string[] | null; byHand: string[]; applied: Applicable[] } {
   let groups = wanted.filter((g) => g.n > 0).map((g) => ({ ...g }));
   const byHand: string[] = [];
-  const all = effectsOn(state, lib, 'token').filter((c) => (c.rep.apply.k === 'change' || c.rep.apply.k === 'also') && seatFits(state, lib, c, seat));
+  const all = effectsOn(state, lib, 'token').filter((c) => (c.rep.apply.k === 'change' || c.rep.apply.k === 'also' || c.rep.apply.k === 'otherTokens') && seatFits(state, lib, c, seat));
   const fits = (c: Applicable, g: TokenGroup): boolean => {
     const what = c.rep.match.what;
     return what === undefined || (what !== 'self' && matchBody(state, what, tokenAs(g.def, seat), c.controller, c.source));
@@ -286,7 +287,18 @@ export function tokenPlan(
     applied.push(c);
     const a = c.rep.apply;
     if (a.k === 'change') groups = groups.map((g) => (fits(c, g) ? { ...g, n: changed(g.n, c.rep) } : g));
-    else if (a.k === 'also') {
+    else if (a.k === 'otherTokens') {
+      const other: TokenGroup[] = [];
+      for (const g of groups) {
+        if (!fits(c, g)) { other.push(g); continue; }
+        for (const spec of a.tokens) {
+          const made = make(spec, g.n);
+          if (made) other.push({ ...made, ...(g.added ? { added: true } : {}) });
+          else byHand.push('Create the token ' + c.name + ' makes instead: the engine could not work out what it is.');
+        }
+      }
+      groups = other;
+    } else if (a.k === 'also') {
       const more = make(a.token, a.n);
       if (more && more.n > 0) groups.push({ ...more, added: true });
       else if (!more) byHand.push('Create the additional token ' + c.name + ' adds: the engine could not work out what it is.');

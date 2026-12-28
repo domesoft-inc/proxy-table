@@ -1284,6 +1284,8 @@ export type ReplacementOutcome =
   | { k: 'untapInstead'; filter: ObjectFilter }
   /** Tokens: "those tokens plus an additional 1/1 Soldier token" (CR 111.1, 614.1a). */
   | { k: 'also'; token: TokenSpec; n: Quantity }
+  /** Tokens: "that many ... tokens are created instead", "instead create one of each": each of these, as many as the group had. */
+  | { k: 'otherTokens'; tokens: TokenSpec[] }
   /** "would scry, that player instead loses 2 life": these instructions take the event's place; "that player" is the player of the event. */
   | { k: 'instead'; effect: EffectIR }
   /** "As ~ enters, choose an opponent. ~ enters under their control" (CR 110.2, 614.12): its controller chooses as it enters (control.ts). */

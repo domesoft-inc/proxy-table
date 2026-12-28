@@ -156,6 +156,12 @@ const numbered: P<TokenRead> = map(
   ([, tapped, spec, , n]) => ({ spec, n, ...(tapped !== undefined ? { tapped: true } : {}) }),
 );
 
+/** "a Clue, Food, or Treasure token": the predefined tokens named. */
+export const predefinedList: P<TokenSpec[]> = map(
+  seq(word('a', 'an'), many(predefined, alt(seq(punct(','), opt(word('or'))), word('or')), 2), tokenWord),
+  ([, names]) => names.map((name) => ({ colors: [], supertypes: [], types: ['artifact' as const], subtypes: [name], abilities: [], predefined: name })),
+);
+
 export const tokenPhrase: P<TokenRead> = alt(numbered, map(
   seq(alt(count, thatMany), opt(word('tapped')), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
