@@ -253,6 +253,7 @@ it('a name in quotation marks before "As long as" is a name, and a quotation is 
 it('mana of any type changes the type and never the amount (CR 609.4b)', () => {
   const way = { cost: 'normal', label: '', anyMana: true } as const;
   expect(payableWith(way, [{ kind: 'phyrexian', options: [2] }])).toStrictEqual([{ kind: 'phyrexian', options: [2] }]);
+  expect(payableWith(way, [{ kind: 'phyrexian', options: [2, 'W'] }])).toStrictEqual([{ kind: 'phyrexian', options: [2, 'W', 'U', 'B', 'R', 'G', 'C'] }]);
   expect(payableWith(way, [{ kind: 'color', c: 'R' }, { kind: 'hybrid', options: [2, 'W'] }, { kind: 'generic', n: 1 }])).toStrictEqual([{ kind: 'generic', n: 3 }]);
 });
 
