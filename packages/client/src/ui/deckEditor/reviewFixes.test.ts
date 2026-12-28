@@ -141,3 +141,19 @@ it('folds one of two zones that share a name', () => {
   view.draw();
   expect(all(asFake(view.element), 'de-stack-groups').map((g) => g.hidden)).toEqual([true, false]);
 });
+
+it('switches decks once for a bulk import, and reports a failed save as one', async () => {
+  const made = makeCtx();
+  const file = (name: string) => ({ name, text: async () => '1 Plains' });
+  let switches = 0;
+  made.state.onDeck(() => switches++);
+  await importDeckFiles(made.ctx, [file('a.txt'), file('b.txt')]);
+  await flush();
+  expect(switches).toBe(1);
+  made.state.decks.save = async () => {
+    throw new Error('the disk is full');
+  };
+  await importDeckFiles(made.ctx, [file('c.txt')]);
+  await flush();
+  expect(made.layer.textContent).toContain('Decks that could not be savedc.txt: the disk is full');
+});

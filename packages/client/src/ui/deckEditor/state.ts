@@ -295,11 +295,17 @@ export class EditorState {
 
   /** A deck that came from outside (a folder deck, a file, pasted text) becomes a new one of My decks, saved at once. */
   async adopt(list: DeckList, copiedFrom?: string): Promise<StoredDeck> {
+    const deck = await this.keep(list, copiedFrom);
+    await this.replace(deck, true);
+    return deck;
+  }
+
+  /** Saves a deck from outside as a new one of My decks, leaving the open deck where it is. */
+  async keep(list: DeckList, copiedFrom?: string): Promise<StoredDeck> {
     await this.saveNow();
     const names = (await this.decks.list()).map((d) => d.name);
     const deck = deckListToStored(list, { now: this.timers.now(), name: freeName(list.name, names), ...(copiedFrom !== undefined ? { copiedFrom } : {}) });
     await this.decks.save(deck);
-    await this.replace(deck, true);
     return deck;
   }
 
