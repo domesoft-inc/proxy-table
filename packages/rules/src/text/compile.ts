@@ -197,7 +197,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'encore', 'enlist', 'foretell', 'haunt', 'improvise', 'jump-start', 'living weapon', 'modular', 'mutate',
   'outlast', 'phasing', 'poisonous', 'rebound', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second', 'sunburst',
   'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
-  'exploit', 'fabricate', 'frenzy', 'graft', 'read ahead', 'ravenous', 'compleated', 'islandwalk',
+  'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath', 'embalm', 'eternalize',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning', 'discover',
 ];

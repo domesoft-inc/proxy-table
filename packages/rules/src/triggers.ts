@@ -484,7 +484,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         if (f) out.push(...enteredWith(f, e.seq, around));
         // CR 714.3a: a Saga enters with a lore counter, which is its first chapter.
         const lore = f?.subject?.counters.lore ?? 0;
-        if (f && lore > 0) out.push({ ...f, ev: 'chapter', lore: [0, lore] });
+        // CR 702.155b: with read ahead the counters are put after it enters, and only that event triggers a chapter.
+        if (f && lore > 0 && !f.subject?.keywords.includes('readAhead')) out.push({ ...f, ev: 'chapter', lore: [0, lore] });
       }
       if (b.from === 'battlefield' && b.to !== 'battlefield') {
         const it: Record<string, Binding> = { itLki: { lki: clone(b.lki) } };

@@ -33,6 +33,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   // A cost of mana only, or one with other parts after a dash; "{1} and/or {2}" (CR 702.33b) does not read and stays by hand.
   map(seq(word('kicker'), dash, cost), ([, , c]) => ({ kw: 'kicker' as const, cost: c })),
   map(word('convoke'), () => ({ kw: 'convoke' as const })),
+  map(lit('read ahead'), () => ({ kw: 'readAhead' as const })),
   // Only a card can be promised here; other gifts are not read.
   map(seq(word('gift'), lit('a card')), () => ({ kw: 'gift' as const })),
   map(seq(word('squad'), dash, cost), ([, , c]) => ({ kw: 'squad' as const, cost: c })),

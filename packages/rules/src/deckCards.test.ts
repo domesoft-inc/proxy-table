@@ -608,3 +608,26 @@ describe('gift', () => {
     expect([t.sc.find('Big').zone, t.sc.find('Top').zone, t.sc.find('Dead').zone]).toStrictEqual(['graveyard', 'library', 'graveyard']);
   });
 });
+
+describe('read ahead', () => {
+  const saga = () => written('Test Song', 'Enchantment — Saga', '{1}', 'Read ahead\nI — You gain 1 life.\nII — You gain 2 life.\nIII — You gain 4 life.');
+  const at = (n: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined);
+  it('is read', () => {
+    for (const a of saga().extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]);
+  });
+  it('starts at the chosen chapter, skipping those before it', () => {
+    const t = playTable({ hands: [[saga()], []] });
+    t.cast(0, 'Test Song', at(2));
+    expect([t.life(0), t.sc.find('Test Song').counters.lore]).toStrictEqual([42, 2]);
+  });
+  it('starting at the last chapter, it is then sacrificed', () => {
+    const t = playTable({ hands: [[saga()], []] });
+    t.cast(0, 'Test Song', at(3));
+    expect([t.life(0), t.sc.find('Test Song').zone]).toStrictEqual([44, 'graveyard']);
+  });
+  it('the first chapter by default', () => {
+    const t = playTable({ hands: [[saga()], []] });
+    t.cast(0, 'Test Song');
+    expect([t.life(0), t.sc.find('Test Song').counters.lore]).toStrictEqual([41, 1]);
+  });
+});

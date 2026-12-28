@@ -76,7 +76,9 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   // Creatures tapped to help pay (convoke.ts, CR 702.51).
   'convoke',
   // A card promised to an opponent as the spell is cast (kicker.ts, CR 702.174).
-  'gift', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk'] as const;
+  'gift',
+  // A Saga entered at a chosen chapter (keywordEnters.ts, CR 702.155).
+  'readAhead', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk'] as const;
 export const KEYWORD_IDS: readonly KeywordId[] = [...STAGE1_KEYWORDS, ...STAGE4_KEYWORDS, ...MORE_KEYWORDS];
 export type Stage1Keyword = (typeof STAGE1_KEYWORDS)[number];
 export type Stage4Keyword = (typeof STAGE4_KEYWORDS)[number];

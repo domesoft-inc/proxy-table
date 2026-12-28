@@ -30,12 +30,51 @@ export function vanishingCounters(own: readonly AbilityIR[]): number {
  * another permanent gives ("Creatures you control have riot") counts (CR 614.12).
  */
 export function riotAfterEntering(state: GameState, lib: CardLibrary, id: ObjId): void {
+  readAheadAfterEntering(state, lib, id);
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield') return;
   const d = chars(state, lib, id);
   if (!d.keywords.includes('riot')) return;
   const n = d.abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'riot').length;
   if (n > 0) queue(state, { k: 'custom', module: 'zones', name: 'riot', stage: 0, memo: { obj: id, left: n } });
+}
+
+/** CR 702.155b: queues the choice of chapter for a Saga with read ahead that has just entered. */
+export function readAheadAfterEntering(state: GameState, lib: CardLibrary, id: ObjId): void {
+  const obj = findObject(state, id);
+  if (!obj || obj.zone !== 'battlefield') return;
+  const d = chars(state, lib, id);
+  // A spell's permanent is looked at twice (stack.ts): it is asked once.
+  const asking = state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'readAhead' && t.memo.obj === id);
+  if (!asking && d.keywords.includes('readAhead') && d.subtypes.includes('Saga') && lastChapter(d.abilities) > 0) queue(state, { k: 'custom', module: 'zones', name: 'readAhead', stage: 0, memo: { obj: id } });
+}
+
+const lastChapter = (abilities: ReturnType<typeof chars>['abilities']): number =>
+  Math.max(0, ...abilities.flatMap((a) => (a.ir.kind === 'triggered' && a.ir.when.ev === 'chapter' ? a.ir.when.chapters ?? [] : [])));
+
+export function runReadAhead(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const obj = findObject(state, id);
+  if (!obj || obj.zone !== 'battlefield') {
+    if (state.pending !== null && t.stage > 0) state.pending = null;
+    return;
+  }
+  const d = chars(state, lib, id);
+  const last = lastChapter(d.abilities);
+  if (t.stage >= 1) {
+    const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
+    const n = answer?.k === 'chooseNumber' ? Math.min(last, Math.max(1, Math.trunc(answer.n))) : 1;
+    // CR 702.155b, 714.2b: the counters below the chosen chapter are simply there, so that skipped
+    // chapters do not trigger; the last one is put, so that the chosen chapter does.
+    if (n > 1) obj.counters.lore = n - 1;
+    putCounters(state, lib, obj.id, 'lore', 1, d.controller);
+    return;
+  }
+  ask(state, makePrompt(state, {
+    seat: d.controller, for: obj.id, title: 'choosing a chapter to start at',
+    body: { k: 'chooseNumber', min: 1, max: last, text: 'Read ahead: which chapter does ' + d.name + ' start at?' },
+    default: { k: 'chooseNumber', n: 1 },
+  }), { ...t, stage: 1 });
 }
 
 /** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */
