@@ -1,7 +1,7 @@
 // Effect clauses: what a spell or ability does (CR 608.2c, 701). A sentence is a chain of
 // clauses joined by ", then", "and", "," and the full stop; effectBody reads a whole effect and
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
-import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, StepIR, TriggerIR, TargetReq } from '../../ir.js';
+import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, EffectIR, StepIR, TriggerIR, TargetReq } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { sliceText } from '../lexer.js';
@@ -579,6 +579,8 @@ const mayPay: P<{ who: PlayerRef; cost: CostIR }> = map(seq(opt(who), lit('may p
 const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that player does'), lit('if the player does')), opt(punct(',')));
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));
+/** A reflexive "when you do" after an instruction that was no choice (CR 603.12): done without asking. */
+const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
 const otherwise = seq(word('otherwise'), opt(punct(',')));
 
 /** "at the beginning of the next end step", "at the beginning of your next upkeep" (CR 603.7). */
@@ -919,7 +921,7 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     const didNot = at(t, s, ifTheyDont, c);
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);
-    if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, reflexive) } : null))) return;
+    if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win ? { ...l, win: body(won) } : null))) return;

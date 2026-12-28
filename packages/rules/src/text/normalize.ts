@@ -137,7 +137,7 @@ const OBJECT_WORDS = ['creature', 'artifact', 'enchantment', 'land', 'permanent'
 const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLowerCase()), 'the', 'of', 'card', 'lord', 'king', 'queen', 'sir', 'lady']);
 
 /** How a card's text may name the card: exact names, short forms, and the name's words. */
-export interface SelfNames { exact: string[]; short: string[]; words: string[]; /** The words of the name before its title break, in order. */ base?: string[] }
+export interface SelfNames { exact: string[]; short: string[]; words: string[]; /** Names that are also a type of the card, in lower case. */ kinds?: string[]; /** The words of the name before its title break, in order. */ base?: string[] }
 
 /** The ways the text may name its own card: full names any case, short forms capitalised only. */
 export function selfNames(rawName: string, subtypes: readonly string[] = []): SelfNames {
@@ -173,7 +173,8 @@ export function selfNames(rawName: string, subtypes: readonly string[] = []): Se
   }
   const byLength = (a: string, b: string): number => b.length - a.length;
   const nameWords = [...new Set(name.toLowerCase().split(/[^a-z0-9'-]+/).filter((x) => x.length >= 2 && !RULES_WORDS.has(x) || ['of', 'the'].includes(x)))];
-  return { exact: [...exact].sort(byLength), short: [...short].sort(byLength), words: nameWords, base: base.split(/\s+/).filter((x) => x !== '') };
+  const kinds = [...exact].map((x) => x.toLowerCase()).filter((x) => own.has(x));
+  return { exact: [...exact].sort(byLength), short: [...short].sort(byLength), words: nameWords, base: base.split(/\s+/).filter((x) => x !== ''), kinds };
 }
 
 /** Words of the card's name standing next to "~" are part of the same reference. */
@@ -212,7 +213,14 @@ const AS_A_KIND_AFTER = new Set(['creature', 'creatures', 'token', 'tokens', 'ca
 /** Replaces self-references with "~" (CR 201.5): names, "this creature" and the like, pronouns. */
 export function replaceSelf(s: string, names: SelfNames): string {
   let out = s;
-  for (const n of names.exact) out = out.replace(nameRe(n), '~');
+  for (const n of names.exact) {
+    // "Each Garruk you control" on a card named Garruk: the planeswalker type, not the card (CR 205.3j).
+    out = out.replace(nameRe(n), (hit: string, ...rest: unknown[]) => {
+      const at = rest[rest.length - 2] as number;
+      const src = rest[rest.length - 1] as string;
+      return names.kinds?.includes(n.toLowerCase()) && /\beach $/i.test(src.slice(0, at)) ? hit : '~';
+    });
+  }
   out = misspelledName(out, names);
   // A short form at the very start followed by a colon is a keyword being defined ("Leech: When ~
   // ..." on a card named Leech Bat), not the card naming itself.

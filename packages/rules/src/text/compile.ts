@@ -1071,6 +1071,10 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     const only = base[0];
     if (base.length === 1 && only && only.kind === 'triggered' && only.conf === 'understood' && !steps.some((s) => s.op === 'manual')) return [{ ...only, optional: false, effect: { steps }, span }];
   }
+  // "Create Avacyn, a legendary ... creature token": the token's name said first (CR 111.4).
+  piece = { ...piece, text: piece.text.replace(/\bCreate ([A-Z][A-Za-z'-]+), (a legendary [^.]*? creature token)\b/, 'Create $2 named $1') };
+  // "Its controller may pay 1 life. If they do, they draw a card": "they" is that controller.
+  piece = { ...piece, text: piece.text.replace(/(its controller may pay [^.]*\. If they do, )they draw\b/i, '$1its controller draws') };
   // A quoted ability of a creature token that calls itself "this token" says "this creature" (CR 201.4).
   const tokenSelf = /(creature tokens? with "[^"]*?)\bthis token\b/i;
   if (tokenSelf.test(piece.text)) piece = { ...piece, text: piece.text.replace(tokenSelf, '$1this creature') };

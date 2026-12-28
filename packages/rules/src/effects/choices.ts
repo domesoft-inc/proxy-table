@@ -48,6 +48,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // by the id the ability keeps after the source has left (CR 113.7a); a spell has only its own.
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
   if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
+  if (step.must) return [...step.body.steps, ...(step.whenYouDo ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo) }] : [])];
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to do something optional',

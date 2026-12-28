@@ -967,3 +967,39 @@ describe('a land that taps for more', () => {
     expect(() => u.cast(0, 'Test Ox')).toThrow();
   });
 });
+
+describe('more small wordings', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  const zap = () => written('Test Zap', 'Instant', '{1}', 'Test Zap deals 3 damage to any target.');
+  const named = (t: PlayTable, n: string) => t.names(t.sc.state.zones.battlefield).filter((x) => x === n).length;
+
+  it('a planeswalker whose tokens feed each of its type', () => {
+    const card = read(written('Garruk, Test Hunter', 'Legendary Planeswalker — Garruk', '{1}', '[0]: Create two 2/2 black and green Wolf creature tokens with "When this token dies, put a loyalty counter on each Garruk you control."', { loyalty: '5' }));
+    const t = playTable({ pools: ['C', ''], hands: [[zap()], []], battlefield: [[placed(card, { counters: { loyalty: 5 } })], []] });
+    t.activate(0, 'Garruk, Test Hunter', 0);
+    t.settle();
+    const wolf = t.sc.state.zones.battlefield.find((id) => t.names([id])[0] === 'Wolf') as string;
+    t.cast(0, 'Test Zap', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: wolf }]] } : undefined));
+    expect(t.sc.find('Garruk, Test Hunter').counters.loyalty).toBe(6);
+  });
+  it('a named legendary token', () => {
+    const card = read(written('Test Call', 'Sorcery', '{1}', 'Create Testra, a legendary 8/8 white Angel creature token with flying, vigilance, and indestructible.'));
+    const t = playTable({ pools: ['C', ''], hands: [[card], []] });
+    t.cast(0, 'Test Call');
+    expect(named(t, 'Testra')).toBe(1);
+  });
+  it('its controller pays life to draw', () => {
+    const card = read(written('Test Praetor', 'Creature — Praetor', '{1}', 'Whenever a creature deals combat damage to one of your opponents, its controller may pay 1 life. If they do, they draw a card.', { pt: '3/3' }));
+    const t = playTable({ battlefield: [[card, man('A')], []], libraries: [[man('1')], []] });
+    fight(t, [['A', 1]], [], say(true));
+    expect([t.life(0), t.hand(0).length]).toStrictEqual([39, 1]);
+  });
+  it('counters, then when you do', () => {
+    const card = read(written('Test Beast', 'Creature — Beast', '{1}', 'When Test Beast enters, put two +1/+1 counters on target creature. When you do, destroy target creature.', { pt: '2/2' }));
+    const t = playTable({ pools: ['C', ''], hands: [[card], []], battlefield: [[man('A')], [man('B')]] });
+    let n = 0;
+    t.cast(0, 'Test Beast', (p, table) => (p.body.k === 'targets' ? aimAt([n++ === 0 ? 'A' : 'B'])(p, table) : undefined));
+    expect([t.sc.find('A').counters['+1/+1'], t.sc.find('B').zone]).toStrictEqual([2, 'graveyard']);
+  });
+});
