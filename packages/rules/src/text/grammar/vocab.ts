@@ -26,7 +26,7 @@ export const KNOWN_SUBTYPES: readonly string[] = [
   'Hydra', 'Illusion', 'Insect', 'Knight', 'Merfolk', 'Minotaur', 'Monk', 'Mouse', 'Mutant', 'Ninja', 'Noble', 'Ogre',
   'Orc', 'Ox', 'Peasant', 'Pegasus', 'Pirate', 'Plant', 'Rabbit', 'Rat', 'Robot', 'Rogue', 'Saproling', 'Scout',
   'Serpent', 'Shaman', 'Shark', 'Skeleton', 'Snake', 'Soldier', 'Sphinx', 'Spider', 'Spirit', 'Squirrel', 'Thopter',
-  'Treefolk', 'Troll', 'Vampire', 'Vehicle', 'Wall', 'Warlock', 'Warrior', 'Wizard', 'Wolf', 'Wurm', 'Zombie',
+  'Treefolk', 'Troll', 'Turtle', 'Vampire', 'Vehicle', 'Wall', 'Warlock', 'Warrior', 'Wizard', 'Wolf', 'Wurm', 'Zombie',
   'Citizen', 'Food', 'Treasure', 'Clue', 'Blood', 'Gold', 'Map', 'Powerstone', 'Junk', 'Forest', 'Island', 'Mountain',
   'Plains', 'Swamp', 'Gate', 'Cave', 'Desert', 'Town', 'Shrine', 'Saga', 'Curse', 'Role', 'Rune', 'Shard',
 ];

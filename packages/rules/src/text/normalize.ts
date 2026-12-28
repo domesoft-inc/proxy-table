@@ -7,7 +7,7 @@
 // The original line is kept beside the result for display (Span.text).
 import type { TypoRule } from './typos.js';
 import { TYPOS } from './typos.js';
-import { KNOWN_SUBTYPES, RULES_WORDS } from './grammar/vocab.js';
+import { KNOWN_SUBTYPES, RULES_WORDS, singular } from './grammar/vocab.js';
 
 export interface NormContext {
   name: string;
@@ -277,7 +277,8 @@ function misspelledName(s: string, names: SelfNames): string {
     }
     if (k === 0 || slips === 0) continue;
     const lower = bare(first);
-    if (k === 1 && (lower.length < 6 || NEVER_SHORT.has(lower) || /'s$/.test(first.replace(/[.,:;]+$/, '')))) continue;
+    // (The plural of a kind is that kind: "Squirrels" on a card named Squirrel Keeper.)
+    if (k === 1 && (lower.length < 6 || NEVER_SHORT.has(lower) || NEVER_SHORT.has(singular(lower).w) || /'s$/.test(first.replace(/[.,:;]+$/, '')))) continue;
     const lastTok = toks[i + 2 * (k - 1)] as string;
     const tail = /[.,:;]+$/.exec(lastTok)?.[0] ?? '';
     for (let j = i; j <= i + 2 * (k - 1); j++) toks[j] = '';
