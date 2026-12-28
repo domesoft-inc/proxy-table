@@ -78,6 +78,7 @@ export const restriction: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(
 
 /** The whole clause: "add {G} or {U}", with "for each" and a restriction sentence after it. */
 export const addMana: P<StepIR> = map(
-  seq(word('add'), alt<P<AddBody>[]>(combination, chosenColor, anyColor, amountOf, map(seq(choiceList, opt(forEach)), ([choices, each]) => ({ choices, n: each ?? 1 })))),
+  seq(word('add'), alt<P<AddBody>[]>(combination, chosenColor, anyColor, amountOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
+    map(seq(choiceList, opt(forEach)), ([choices, each]): AddBody => ({ choices, n: each ?? 1, ...(each && choices.length > 1 ? { combination: true as const } : {}) })))),
   ([, body]): StepIR => ({ op: 'addMana', choices: body.choices, n: body.n, ...(body.combination ? { combination: true as const } : {}) }),
 );

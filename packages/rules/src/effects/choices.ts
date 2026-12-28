@@ -42,7 +42,7 @@ const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded',
 
 export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Out {
   const { state } = run;
-  const seat = players(run, step.who)[0];
+  const seat = players(run, step.who, step.whoRef)[0];
   if (seat === undefined) return 'next';
   if (!answers) {
     return askFor(run, makePrompt(state, {

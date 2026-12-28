@@ -127,6 +127,8 @@ const PERSIST = returning('Persist', '-1/-1');
 
 const EQUIP_TARGET: TargetReq = { what: 'object', filter: { types: ['creature'], controller: 'you' }, min: 1, max: 1, text: 'target creature you control' };
 
+const ANY_PLAYER: TargetReq = { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' };
+
 /** The ability a keyword stands for, or null when the keyword works some other way (evasion, damage, casting). */
 function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
   switch (a.kw) {
@@ -148,6 +150,13 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
         kind: 'activated', cost: a.cost, mana: false, timing: 'sorcery',
         effect: { steps: [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: EQUIP_TARGET } }] },
       });
+    case 'partnerWith':
+      // CR 702.124j: as it enters, a target player may search for the named card.
+      if (!a.arg) return null;
+      return understood<Triggered>(a.span.text, {
+        kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+        effect: { steps: [{ op: 'may', who: 'targetPlayer', whoRef: { t: 'target', i: 0, req: ANY_PLAYER }, body: { steps: [{ op: 'search', who: 'targetPlayer', filter: { name: a.arg }, to: 'hand', n: 1, reveal: true }] } }] },
+      });
     case 'cycling':
       // CR 702.29a: "<cost>, Discard this card: Draw a card", from hand.
       if (!a.cost) return null;
@@ -160,7 +169,7 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
 }
 
 /** Keywords whose ability keywordAbilityOf makes. */
-export const ABILITY_KEYWORDS: readonly KeywordId[] = ['prowess', 'exalted', 'undying', 'persist', 'ward', 'equip', 'cycling', ...MORE_ABILITY_KEYWORDS];
+export const ABILITY_KEYWORDS: readonly KeywordId[] = ['prowess', 'exalted', 'undying', 'persist', 'ward', 'equip', 'cycling', 'partnerWith', ...MORE_ABILITY_KEYWORDS];
 
 /**
  * Adds, after the abilities an object has, the ability each of its keywords stands for (origin
