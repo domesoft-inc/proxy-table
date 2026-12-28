@@ -129,6 +129,9 @@ const damageGroup: P<Ref> = alt<P<Ref>[]>(
 );
 
 const damage: P<Steps> = longest(
+  // "each creature deals damage equal to its power to another creature chosen at random".
+  map(seq(damageSource, word('deal', 'deals'), word('damage'), equalTo, word('to'), lit('another creature chosen at random')),
+    ([from, , , n]) => (from.t !== 'each' ? null : one({ op: 'damage', n, from, to: { t: 'each', filter: { types: ['creature'] } }, random: true }))),
   map(seq(opt(damageSource), word('deal', 'deals'), amountEach, word('damage'), word('to'), damageRecipient),
     ([from, , n, , , to]) => one(withFrom({ op: 'damage', n, to }, from))),
   // "deals 4 damage to any target and 3 damage to each of up to two other targets": each amount to its own targets (CR 115.3, 120.1).
@@ -164,9 +167,11 @@ const create: P<Steps> = alt(
   map(word('investigate'), () => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1 })),
 );
 
+/** "each of them": what the instruction before was about. */
+const onWhat: P<Ref> = alt<P<Ref>[]>(map(lit('each of them'), () => ({ t: 'it' as const })), objectRef);
 const counters: P<Steps> = alt(
   map(seq(word('put'), thatMany, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on]) => one({ op: 'counters', kind, n, on })),
-  map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), objectRef, opt(forEach)), ([, n, kind, , , on, each]) => {
+  map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), onWhat, opt(forEach)), ([, n, kind, , , on, each]) => {
     const q = withForEach(n, each);
     return q === null ? null : one({ op: 'counters', kind, n: q, on });
   }),

@@ -274,7 +274,24 @@ const choiceFirst: P<Steps> = (t, i, c) => {
 /** For the linked choices and exiles of grammar/linked.ts. */
 export { chosen as chosenAmong, howMany as chosenHowMany };
 
+/**
+ * "Target opponent reveals their hand. You may exile a nonland card from it.", "... You choose a
+ * nonland card from it. Exile that card.": chosen as the effect resolves among the cards shown (CR 608.2d).
+ */
+const fromShownHand: P<Steps> = map(
+  seq(looks, stop, opt(word('you')), opt(word('may')), alt(
+    map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it')), ([, , f]) => f),
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => f),
+  )),
+  ([shown, , , may, f]): Steps | null => {
+    const hand = shown[0];
+    const filter = cardOnly(f.f);
+    if (shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || f.plural || filter === null) return null;
+    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may !== undefined ? { upTo: true as const } : {}), among: true }, { op: 'exile', what: { t: 'it' } }];
+  },
+);
+
 /** Clauses of one sentence (effect.ts clause). */
 export const libraryClauses: P<Steps>[] = [looks, putAway, searches, chosenVerb];
 /** Instructions that run over a full stop (effect.ts acrossSentences). */
-export const libraryAcross: P<Steps> = alt(revealUntil, choiceFirst);
+export const libraryAcross: P<Steps> = alt(revealUntil, fromShownHand, choiceFirst);

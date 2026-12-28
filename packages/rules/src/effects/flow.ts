@@ -13,7 +13,7 @@ import { manaSpent, spentFrom } from '../spent.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, THOSE, askFor, derivedOf, describe, filterEnv, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
+import { MANUAL, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
 import { isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
@@ -67,7 +67,7 @@ export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
     kind: 'triggered', conf: run.st.confidence, span: dataSpan(step.text), when: { ev: 'step' }, optional: false, effect: clone(step.effect),
   };
   const bindings = clone(run.st.bindings);
-  if (memo.them[0] !== undefined) bindings.it = { obj: memo.them[0] };
+  handOn(bindings, memo.them);
   const made = zones.createStackAbility(state, lib, {
     kind: 'triggered', controller: run.you, source: run.st.source ?? (run.st.kind === 'spell' ? run.obj.id : null), ability, abilityIndex: null,
     text: step.text, confidence: run.st.confidence, bindings, sourceLki: sourceDerived(run),
@@ -98,7 +98,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     when.objs = [memo.shield];
   }
   const bindings = clone(run.st.bindings);
-  if (memo.them[0] !== undefined) bindings.it = { obj: memo.them[0] };
+  handOn(bindings, memo.them);
   // "... for each of those cards that are still exiled": the cards the instruction before exiled, each by its id there (CR 603.7c, 400.7).
   // A delayed trigger that was handed those cards and sets up another one (it exiled none itself)
   // hands the same cards on, all of them: "it" alone would be one card.

@@ -24,7 +24,7 @@ import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, TaskO
 import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
 import { kickerNotes } from './kicker.js';
-import { wayCost, wayNotes } from './castWays.js';
+import { payableWith, wayCost, wayNotes } from './castWays.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -269,7 +269,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
     // "Spells that target ~ cost an additional 3 life to cast": a cost that is not mana (CR 118.8, 601.2f).
     if (changes.parts && changes.parts.length > 0) base = { ...base, parts: [...base.parts, ...clone(changes.parts)] };
   }
-  const mana: CostSymbol[] = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
+  const mana = payableWith(sd.way, [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest]);
   return costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
 };
 

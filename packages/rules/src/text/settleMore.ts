@@ -100,6 +100,8 @@ const namesPlayer = (w: TriggerIR | undefined): boolean =>
 const NESTED = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'then', 'otherwise', 'win', 'lose'] as const;
 
 interface Around {
+  /** The instruction before put the cards a search found into a hand: "one of them" is one of those. */
+  found?: boolean;
   when?: TriggerIR;
   /** Exactly one permanent is sacrificed to pay for the ability, or was by the instruction this one hangs on. */
   sacrificed: boolean;
@@ -140,13 +142,17 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
   return steps.map((step, index): StepIR => {
     const rec = step as unknown as Rec;
     const before = steps[index - 1];
-    around = { ...around, eachIt: before !== undefined && before.op === 'grant' && before.what.t === 'each' };
+    // Nothing but the shuffle has come since the search: "them" is still what it found.
+    const since = steps.slice(0, index).filter((s) => s.op !== 'shuffle').pop();
+    around = { ...around, eachIt: before !== undefined && before.op === 'grant' && before.what.t === 'each',
+      ...(since !== undefined ? { found: since.op === 'search' && since.to === 'hand' } : {}) };
     // The instruction itself, without the groups of instructions it carries: those are settled one by one.
     const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(NESTED as readonly string[]).includes(k) && k !== 'modes')));
     let out: StepIR = step;
     if (own.includes('"eachOtherOpponent"') && !namesPlayer(around.when)) return byHand(step);
     // "One of them" is one of the cards of the event (effects/pick.ts finds them): only a mill event keeps them together.
-    if (own.includes('"t":"oneOf"') && !(around.when?.ev === 'mills' && around.when.oneOrMore)) return byHand(step);
+    // Or one of the cards a search just put into a hand.
+    if (own.includes('"t":"oneOf"') && !around.found && !(around.when?.ev === 'mills' && around.when.oneOrMore)) return byHand(step);
     if (own.includes('"name":"' + SACRIFICED + '"') && !around.sacrificed) return byHand(step);
     // "Tap target creature. ..., where X is the tapped creature's power": what the instruction before tapped.
     if (own.includes('"name":"' + TAPPED + '"')) {

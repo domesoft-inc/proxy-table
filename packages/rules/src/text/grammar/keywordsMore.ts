@@ -20,12 +20,15 @@ const atLeastOne: P<number> = map(number, (n) => (Number.isInteger(n) && n >= 1 
 export const moreGrantable: P<KeywordRead>[] = [
   map(seq(word('rampage'), atLeastOne), ([, n]) => ({ kw: 'rampage' as const, n })),
   map(seq(word('renown'), atLeastOne), ([, n]) => ({ kw: 'renown' as const, n })),
+  map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
 ];
 
 /** Keyword lines of a card. Vanishing with no number has no counters of its own (CR 702.63b). */
 export const moreKeywordReads: P<KeywordRead>[] = [
   ...moreGrantable,
   map(seq(word('vanishing'), opt(atLeastOne)), ([, n]) => (n === undefined ? { kw: 'vanishing' as const } : { kw: 'vanishing' as const, n })),
+  // With no number it is the four cards it was first printed with (CR 702.75a).
+  map(seq(word('hideaway'), opt(atLeastOne)), ([, n]) => ({ kw: 'hideaway' as const, n: n ?? 4 })),
   // A cost of mana only, or one with other parts after a dash; "{1} and/or {2}" (CR 702.33b) does not read and stays by hand.
   map(seq(word('kicker'), dash, cost), ([, , c]) => ({ kw: 'kicker' as const, cost: c })),
 ];

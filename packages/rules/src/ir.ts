@@ -66,7 +66,9 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   // The group's own keyword (keywordAbilities.ts).
   'syphon',
   // Token copies attacking each other opponent (effects/myriad.ts, CR 702.116).
-  'myriad'] as const;
+  'myriad',
+  // Mobilize N (keywordAbilities.ts, CR 702.181) and hideaway N (effects/hideaway.ts, CR 702.75): both take n.
+  'mobilize', 'hideaway'] as const;
 export const KEYWORD_IDS: readonly KeywordId[] = [...STAGE1_KEYWORDS, ...STAGE4_KEYWORDS, ...MORE_KEYWORDS];
 export type Stage1Keyword = (typeof STAGE1_KEYWORDS)[number];
 export type Stage4Keyword = (typeof STAGE4_KEYWORDS)[number];
@@ -200,7 +202,12 @@ export type StepIR =
        * damage to each creature and each opponent"): what it damages does not become "it", so the
        * second has the same source (CR 120.1). Means nothing with any other source.
        */
-      keepIt?: true }
+      keepIt?: true;
+      /**
+       * "to another creature chosen at random": of what to describes, the generator picks one for
+       * each source, never the source itself; the damage is dealt all at once (CR 120.1).
+       */
+      random?: true }
   | { op: 'destroy' | 'exile' | 'tap' | 'untap' | 'sacrifice' | 'returnToHand'; what: Ref;
       /** On tap only, "tap or untap target permanent": the controller chooses which as the effect resolves (CR 608.2d, 701.26). */
       orUntap?: true;
@@ -271,16 +278,27 @@ export type StepIR =
    * A permission to cast (play: or play, lands too) the cards what names, for a while (CR 601.2a,
    * 601.3, 305.1): "you may cast that card this turn", "for as long as it remains exiled"
    * ('permanent': the permission is the object's, and a card that changes zones is a new object,
-   * CR 400.7). free: without paying its mana cost (CR 118.9). Only the controller's own cards.
+   * CR 400.7). free: without paying its mana cost (CR 118.9). The controller's own cards, or any
+   * player's card that lies face up in exile.
    */
-  | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent'; play?: true; free?: true }
+  | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent'; play?: true; free?: true;
+      /** "and mana of any type can be spent to cast it" (CR 609.4b). */
+      anyMana?: true }
   /**
    * "You may cast that card without paying its mana cost": the controller casts one of the cards
    * what names while this effect resolves (CR 608.2g: timing by card type does not matter), or does
    * not when optional. The spell is "it" afterwards; "if you do" after it is the condition couldNot.
    */
   /** transformed: cast with its back face up (CR 310.12b, 712.8a), whatever its layout allows from hand. */
-  | { op: 'castNow'; what: Ref; free?: true; optional?: true; transformed?: true }
+  | { op: 'castNow'; what: Ref; free?: true; optional?: true; transformed?: true;
+      /** "You may play ...": a land among them may be played instead, where a land could be (CR 305.2, 305.3). */
+      play?: true }
+  /**
+   * What hideaway does as its permanent enters (CR 702.75a): look at the top n cards of your
+   * library, exile one face down, the rest on the bottom in a random order. The card is linked to
+   * the source ("the exiled card"), and whoever controls the source may look at it.
+   */
+  | { op: 'hideaway'; n: Quantity }
   /**
    * "Copy target instant or sorcery spell", "copy that spell", "copy it for each ..." (CR 707.10):
    * n copies (one when absent) of the spell what names are put onto the stack. A copy is not cast.
@@ -506,7 +524,9 @@ export type StepIR =
        * written, relative to the controller of the ability. In graveyards with no controller said,
        * the cards come from one graveyard, which the chooser names first (CR 608.2d, 404.2).
        */
-      any?: true }
+      any?: true;
+      /** "a nonland card from it", after a hand was revealed: only among the cards the instruction before showed. */
+      among?: true }
   /**
    * Look at, or reveal, cards of a hidden zone (CR 701.20, 401.2, 402.3): the top n cards of who's
    * library, or who's hand (n is then not used). by 'you': the controller of the ability looks
@@ -1029,6 +1049,10 @@ export type RuleModIR =
   | { k: 'lure'; affected: { filter: ObjectFilter } | Ref }
   /** "can block an additional creature each combat" (n more), "can block any number of creatures" (n null), CR 509.1a. */
   | { k: 'extraBlocks'; affected: { filter: ObjectFilter } | Ref; n: number | null }
+  /** "can't be blocked by more than one creature" (CR 509.1b): at most n creatures block it. */
+  | { k: 'maxBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
+  /** "~ can't be put into the command zone from exile": its owner is not offered the move of CR 903.9a from there. Works in exile (CR 113.6b). */
+  | { k: 'staysExiled'; affected: Ref }
   /**
    * A cost to attack or to block (CR 508.1g-h, 509.1d-e): the affected creatures can't unless their
    * controller pays cost for each of them. defender 'you': only for attacking the controller of the
@@ -1145,6 +1169,10 @@ export type CombatRuleIR =
   | { k: 'lure' }
   | { k: 'attackCost' | 'blockCost'; cost: CostIR; /** "can't attack or block unless ...": the same cost to block as well. */ alsoBlock?: true }
   | { k: 'extraBlocks'; n: number | null }
+  /** "can't be blocked by more than one creature this turn" (CR 509.1b). */
+  | { k: 'maxBlockers'; n: number }
+  /** "attack you this turn if able" (CR 508.1d): a requirement to attack the player who made the effect. */
+  | { k: 'mustAttackYou' }
   | { k: 'cantAttackYou' };
 
 /**

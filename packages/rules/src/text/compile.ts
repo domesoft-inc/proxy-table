@@ -57,7 +57,7 @@ import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 
 /** Bumped whenever the same text may compile differently. */
-export const COMPILER_VERSION = 18;
+export const COMPILER_VERSION = 19;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -193,10 +193,10 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'echo', 'emerge', 'entwine', 'evoke',
   'madness', 'morph', 'overload', 'prowl', 'replicate', 'retrace', 'splice', 'surge', 'transmute', 'unearth', 'buyback',
   'champion', 'delve', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
-  'encore', 'enlist', 'foretell', 'haunt', 'hideaway', 'improvise', 'jump-start', 'living weapon', 'modular', 'mutate',
+  'encore', 'enlist', 'foretell', 'haunt', 'improvise', 'jump-start', 'living weapon', 'modular', 'mutate',
   'outlast', 'phasing', 'poisonous', 'rebound', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second', 'sunburst',
   'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
-  'exploit', 'fabricate', 'frenzy', 'graft', 'read ahead', 'ravenous', 'squad', 'compleated', 'mobilize', 'islandwalk',
+  'exploit', 'fabricate', 'frenzy', 'graft', 'read ahead', 'ravenous', 'squad', 'compleated', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath', 'embalm', 'eternalize',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning', 'discover',
 ];
@@ -1008,6 +1008,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     const split = splitAbilities([norm]).pieces;
     if (split.length > 1) return split.flatMap((q) => compilePiece({ ...q, raw: p.raw, line: p.line }, f));
   }
+  // "Mobilize X, where X is its power": the number is worked out as the trigger resolves, so it is read as the trigger it stands for (CR 702.181a).
+  const mobilized = /^mobilize x, where x is (.+?)\.?$/i.exec(piece.text);
+  if (mobilized) piece = { ...piece, text: 'Whenever ~ attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is ' + (mobilized[1] as string) + '. Sacrifice them at the beginning of the next end step.', reminders: [] };
   const told = explainedAction(piece.text, piece.reminders, f.book);
   if (told) f.book[told.word] = told.def;
   const c = parseCtxFor(f);
@@ -1084,7 +1087,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
 }
 
 /** "If you control a Plains, you may choose both." under the modes: how many may be chosen while the condition holds. */
-const RIDER = /^if (.+?), you may choose (both|two|three|all three|any number|up to (\w+))(?: instead)?\.?$/i;
+const RIDER = /^if (.+?)(?: as you cast (?:~|this spell))?, you may choose (both|two|three|all three|any number|up to (\w+))(?: instead)?\.?$/i;
 
 /**
  * Puts a line about the number of modes into the modal instruction (StepIR modal.maxIf, CR 700.2).

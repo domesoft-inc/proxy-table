@@ -16,7 +16,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
   cmp === '<' ? a < b : cmp === '<=' ? a <= b : cmp === '=' ? a === b : cmp === '>=' ? a >= b : cmp === '>' ? a > b : a !== b;
 
 /** The permanent whose ability this is, while it is still on the battlefield as the object it was (CR 400.7). */
-function sourceHere(run: Run): ObjId | null {
+export function sourceHere(run: Run): ObjId | null {
   if (run.st.kind === 'spell' || run.self === null) return null;
   return findObject(run.state, run.self)?.zone === 'battlefield' ? run.self : null;
 }

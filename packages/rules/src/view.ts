@@ -27,7 +27,7 @@ import type { CardLibrary, DefKey } from './library.js';
 import { findDef, printedValues } from './library.js';
 import type { CombatState, GameObject, GameState, ObjId, Seat, Target } from './state.js';
 import { HIDDEN_ZONES, findObject, hasKeyword, hasType, isSummoningSick, objectsIn, zoneList } from './state.js';
-import { exiledWith } from './linked.js';
+import { exiledWith, hiddenFor } from './linked.js';
 
 /**
  * Whether a seat (null: a spectator) may know which card an object is, where it is now. The one
@@ -43,7 +43,8 @@ export function canSee(state: GameState, obj: GameObject, seat: Seat | null): bo
   if (obj.zone === 'hand') return seat !== null && seat === obj.owner;
   // CR 708.5: the controller of a face-down permanent or spell may look at it; a card exiled
   // face down is its owner's to look at (its controller off the battlefield, CR 406.3).
-  if (obj.status.faceDown) return seat !== null && seat === obj.controller;
+  // What a permanent hid away is for the player who controls that permanent (CR 702.75a).
+  if (obj.status.faceDown) return seat !== null && (seat === obj.controller || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
   return true;
 }
 

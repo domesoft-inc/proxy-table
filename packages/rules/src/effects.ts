@@ -30,7 +30,7 @@ import type { Answer } from './prompts.js';
 import type { GameState, Json, ObjId, TaskOf } from './state.js';
 import { findObject } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
-import { describe } from './effects/context.js';
+import { describe, handedOn } from './effects/context.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, scry, search, dig } from './effects/cards.js';
 import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
@@ -55,6 +55,7 @@ import { becomeMonarchStep, designate, emblem } from './effects/designations.js'
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
 import { castNow, mayCast } from './effects/casts.js';
+import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
 import { cascade, copySpell } from './effects/copies.js';
@@ -99,8 +100,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     memo.asked = null;
     // A permanent spell changes the game by entering, after its instructions (an Aura's are only its target).
     memo.mark = memo.q.length > 0 && !(obj.stack.kind === 'spell' && isPermanentSpell(chars(state, lib, obj.id))) ? fingerprint(state, obj.id) : null;
-    const it = obj.stack.bindings.it;
-    memo.them = it && 'obj' in it ? [it.obj] : [];
+    memo.them = handedOn(obj.stack.bindings);
   }
   const st = obj.stack;
   const run: Run = {
@@ -267,6 +267,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   extraTurn, extraPhase, endTurn, endCombat: endTurn, _endTurn: endTurn, skip, removeFromCombat,
   mayCast,
   castNow,
+  hideaway,
   replace,
   copySpell,
   cascade,

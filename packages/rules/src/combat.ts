@@ -29,7 +29,7 @@ import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
 import {
-  attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, goadedBy, hasRule, isLure, mayBlock, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
+  attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, goadedBy, hasRule, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
@@ -158,6 +158,8 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
  * What of the targets d may be declared attacking: not those a rule keeps it off (CR 508.1c,
  * "can't attack you"), and, goaded, a player who did not goad it if there is one to attack for
  * nothing (CR 701.15b, 508.1d). With several goaders, the players who are the fewest of them.
+ * "Attack you if able" is one more requirement of the same kind: the players who meet the most of
+ * them together are left.
  */
 function openTargets(state: GameState, b: Board, rb: RuleBoard, d: Derived, targets: readonly Target[]): Target[] {
   const kept = protectedDefenders(state, rb, d);
@@ -167,8 +169,9 @@ function openTargets(state: GameState, b: Board, rb: RuleBoard, d: Derived, targ
     return !(pw && hasType(pw, 'planeswalker') && kept.planeswalkers.has(pw.controller));
   });
   const goaders = goadedBy(state, rb, d);
-  if (goaders.size === 0) return open;
-  const others = (seat: Seat): number => goaders.size - (goaders.has(seat) ? 1 : 0);
+  const wanted = mustAttackPlayers(state, rb, d);
+  if (goaders.size === 0 && wanted.size === 0) return open;
+  const others = (seat: Seat): number => goaders.size - (goaders.has(seat) ? 1 : 0) + (wanted.has(seat) ? 1 : 0);
   const best = Math.max(0, ...open.map((t) => ('player' in t && attackCost(state, rb, d, t) === null ? others(t.player) : 0)));
   return best === 0 ? open : open.filter((t) => 'player' in t && others(t.player) >= best);
 }
@@ -206,7 +209,11 @@ function loneAttacker(state: GameState, b: Board, rb: RuleBoard, ids: readonly O
 function mustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[]): ObjId[] {
   return options.filter((o) => {
     const d = at(b, o.id);
-    if (d === undefined || !hasRule(state, rb, 'mustAttack', d)) return false;
+    if (d === undefined) return false;
+    // "Attack you this turn if able" asks nothing of a creature that cannot attack that player for nothing.
+    const wanted = mustAttackPlayers(state, rb, d);
+    const reachesThem = o.targets.some((t, i) => 'player' in t && wanted.has(t.player) && (o.costs?.[i] ?? null) === null);
+    if (!hasRule(state, rb, 'mustAttack', d) && !reachesThem) return false;
     if (o.costs && o.costs.every((c) => c !== null)) return false;
     // One that may only attack beside another is left to the players: the log says when it stays home.
     return !staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) !== null);
@@ -429,7 +436,9 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
   // CR 702.111b: an attacker that too few of these creatures could block can't be blocked by them at all.
   for (const a of attackers) {
     const could = options.filter((o) => o.canBlock.includes(a.id)).length;
-    if (could < minBlockers((at(b, a.id) as Derived).keywords)) {
+    const need = minBlockers((at(b, a.id) as Derived).keywords);
+    // (Menace on a creature that no more than one may block: nothing can block it, CR 509.1b.)
+    if (could < need || mostBlockers(state, rb, at(b, a.id) as Derived) < need) {
       for (const o of options) o.canBlock = o.canBlock.filter((x) => x !== a.id);
     }
   }
@@ -492,9 +501,14 @@ export const MAX_BLOCK_SEARCH = 20000;
  * allowed, enough blockers for menace) and nobody pays to block. null when there are too many
  * declarations to look through: the caller then lets any legal declaration stand and says so.
  */
-function bestBlocks(b: Board, options: readonly BlockOption[], reqs: readonly BlockReq[]): { n: number; blocks: Blocks } | null {
+function bestBlocks(state: GameState, lib: CardLibrary, b: Board, options: readonly BlockOption[], reqs: readonly BlockReq[]): { n: number; blocks: Blocks } | null {
   const need: Record<ObjId, number> = {};
-  for (const o of options) for (const a of o.canBlock) need[a] ??= minBlockers(at(b, a)?.keywords ?? []);
+  const most: Record<ObjId, number> = {};
+  const rb = ruleBoard(state, lib, Object.values(b));
+  for (const o of options) for (const a of o.canBlock) {
+    need[a] ??= minBlockers(at(b, a)?.keywords ?? []);
+    most[a] ??= mostBlockers(state, rb, at(b, a) as Derived);
+  }
   const menace = Object.values(need).some((n) => n > 1);
   // Creatures without a requirement only matter as the second blocker of a creature with menace.
   const involved = options.filter((o) => o.cost === undefined && (menace || reqs.some((r) => r.blocker === o.id)));
@@ -521,7 +535,7 @@ function bestBlocks(b: Board, options: readonly BlockOption[], reqs: readonly Bl
   const walk = (i: number): boolean => {
     if (++nodes > MAX_BLOCK_SEARCH) return false;
     if (i === involved.length) {
-      if (Object.entries(count).some(([a, n]) => n > 0 && n < (need[a] ?? 1))) return true;
+      if (Object.entries(count).some(([a, n]) => n > 0 && (n < (need[a] ?? 1) || n > (most[a] ?? Infinity)))) return true;
       const n = reqs.filter((r) => obeys(cur, r)).length;
       if (!best || n > best.n) best = { n, blocks: cur.map((x) => ({ id: x.id, attackers: [...x.attackers] })) };
       return true;
@@ -565,16 +579,20 @@ function blockersProblem(state: GameState, lib: CardLibrary, seat: Seat, body: P
       count[a] = (count[a] ?? 0) + 1;
     }
   }
+  const rules = ruleBoard(state, lib, Object.values(b));
   // CR 702.111b, 802.4b: counted among this player's blockers only.
   for (const [a, n] of Object.entries(count)) {
     const need = minBlockers(at(b, a)?.keywords ?? []);
     if (n < need) return nameOf(b, a) + " has menace: it can't be blocked except by " + need + ' or more creatures.';
+    // CR 509.1b.
+    const most = mostBlockers(state, rules, at(b, a) as Derived);
+    if (n > most) return nameOf(b, a) + " can't be blocked by more than " + (most === 1 ? 'one creature.' : most + ' creatures.');
   }
   // CR 509.1c: as many requirements as possible are obeyed. When that cannot be worked out, or
   // none can be obeyed, the declaration stands (finishBlocks says so in the log).
-  const reqs = blockRequirements(state, b, ruleBoard(state, lib, Object.values(b)), now);
+  const reqs = blockRequirements(state, b, rules, now);
   if (reqs.length > 0) {
-    const best = bestBlocks(b, now, reqs);
+    const best = bestBlocks(state, lib, b, now, reqs);
     if (best !== null && reqs.filter((r) => obeys(answer.blocks, r)).length < best.n) {
       const miss = reqs.find((r) => !obeys(answer.blocks, r) && obeys(best.blocks, r)) ?? (reqs.find((r) => !obeys(answer.blocks, r)) as BlockReq);
       return nameOf(b, miss.blocker) + ' blocks ' + (miss.attacker === null ? 'this combat' : nameOf(b, miss.attacker)) + ' if able. (More of the creatures that have to block can do so.)';
@@ -588,7 +606,7 @@ function defaultBlocks(state: GameState, lib: CardLibrary, options: readonly Blo
   if (!options.some((o) => o.must)) return [];
   const b = board(state, lib);
   const reqs = blockRequirements(state, b, ruleBoard(state, lib, Object.values(b)), options);
-  return reqs.length === 0 ? [] : bestBlocks(b, options, reqs)?.blocks ?? [];
+  return reqs.length === 0 ? [] : bestBlocks(state, lib, b, options, reqs)?.blocks ?? [];
 }
 
 /** Records one player's declaration; first names, in the log, requirements the engine let go without checking (CR 509.1c). */
@@ -596,7 +614,7 @@ function finishBlocks(state: GameState, lib: CardLibrary, seat: Seat, blocks: Bl
   const b = board(state, lib);
   const options = blockOptions(state, lib, seat);
   const reqs = blockRequirements(state, b, ruleBoard(state, lib, Object.values(b)), options);
-  if (reqs.length > 0 && bestBlocks(b, options, reqs) === null) {
+  if (reqs.length > 0 && bestBlocks(state, lib, b, options, reqs) === null) {
     for (const id of new Set(reqs.filter((r) => !obeys(blocks, r)).map((r) => r.blocker))) emit(state, 'public', { k: 'requirement', obj: id, what: 'block' });
   }
   recordBlocks(state, blocks);

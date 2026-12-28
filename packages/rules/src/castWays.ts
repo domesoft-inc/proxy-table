@@ -89,6 +89,25 @@ function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
   return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && e.objs.includes(id));
 }
 
+/** Whether seat may have to do with casting this card at all: its own, or one an effect lets it cast that lies in exile (CR 601.2a, 611.2). */
+export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject): boolean => obj.owner === seat || (obj.zone === 'exile' && grants(state, seat, obj.id).length > 0);
+
+/** "Mana of any type can be spent to cast it" (CR 609.4b): the cost as mana of any type pays it, after everything that changes it (CR 601.2f). */
+export function payableWith(way: CastWay | null | undefined, mana: readonly CostSymbol[]): CostSymbol[] {
+  if (!way?.anyMana) return [...mana];
+  let generic = 0;
+  const rest: CostSymbol[] = [];
+  for (const s of mana) {
+    if (s.kind === 'generic') generic += s.n;
+    else if (s.kind === 'color' || s.kind === 'colorless') generic += 1;
+    else if (s.kind === 'hybrid') generic += Math.min(...s.options.map((o) => (typeof o === 'number' ? o : 1)));
+    // One mana of any type, or still 2 life (CR 107.4f).
+    else if (s.kind === 'phyrexian') rest.push({ kind: 'phyrexian', options: ['W', 'U', 'B', 'R', 'G', 'C'] });
+    else rest.push(s);
+  }
+  return [...(generic > 0 ? [{ kind: 'generic', n: generic } as CostSymbol] : []), ...rest];
+}
+
 /** "Once during each of your turns, you may cast ...": whether the permission can be used now. */
 function inForceNow(state: GameState, rule: CastFrom, controller: Seat, key: string): boolean {
   if (rule.yourTurn && state.turn.active !== controller) return false;
@@ -154,7 +173,7 @@ function grantedYardKeywords(state: GameState, obj: GameObject): AbilityIR[] {
   return out;
 }
 
-interface Permission { via?: ObjId; free?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
+interface Permission { via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
 
 const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash' };
 
@@ -162,6 +181,7 @@ function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   const way: CastWay = { cost: 'alt', alt: clone(cost), tag, label: 'for its ' + (WORDS[tag] ?? tag) + ' cost, ' + costText(cost) + ', rather than its mana cost' };
   if (p.via !== undefined) way.via = p.via;
   if (p.less) way.less = clone(p.less);
+  if (p.anyMana) way.anyMana = true;
   if (p.once) way.once = true;
   if (p.once && p.key !== undefined) way.perm = p.key;
   return { way, text: 'Pay its ' + (WORDS[tag] ?? tag) + ' cost ' + costText(cost) + ' rather than its mana cost' };
@@ -176,7 +196,7 @@ function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
  */
 export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived, abilities: readonly AbilityIR[], manaCost: readonly CostSymbol[], noManaCost: boolean): WayOption[] {
   const out: WayOption[] = [];
-  if (obj.kind !== 'card' || obj.owner !== seat) return out;
+  if (obj.kind !== 'card' || !mayBeCastBy(state, seat, obj)) return out;
   const zone = obj.zone;
   const perms: Permission[] = [];
   if (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) perms.push({ plain: true });
@@ -194,6 +214,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (e.cast?.source !== undefined) p.via = e.cast.source;
       if (e.cast?.free) p.free = true;
       if (e.cast?.less) p.less = e.cast.less;
+      if (e.cast?.anyMana) p.anyMana = true;
       perms.push(p);
     }
   }
@@ -210,9 +231,10 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (p.plain) out.push({ way: null, text });
       else {
         // Said on the spell even with nothing more to say: a card with flashback cast from the graveyard by another permission is not exiled (CR 702.34a).
-        const way: CastWay = { cost: 'normal', label: p.less ? 'cast this way: ' + costText({ mana: p.less, parts: [] }) + ' less' : '' };
+        const way: CastWay = { cost: 'normal', label: p.less ? 'cast this way: ' + costText({ mana: p.less, parts: [] }) + ' less' : p.anyMana ? 'mana of any type can be spent' : '' };
         if (p.via !== undefined) way.via = p.via;
         if (p.less) way.less = clone(p.less);
+        if (p.anyMana) way.anyMana = true;
         if (p.once) way.once = true;
         if (p.once && p.key !== undefined) way.perm = p.key;
         out.push({ way, text });
@@ -246,7 +268,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
 
 /** Whether anything at all could let seat cast or play this card from where it is: the quick question before the exact one. */
 export function zonePermits(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): boolean {
-  if (obj.kind !== 'card' || obj.owner !== seat) return false;
+  if (obj.kind !== 'card' || !mayBeCastBy(state, seat, obj)) return false;
   if (obj.zone === 'hand') return true;
   if (obj.zone === 'command') return isCommander(state, obj);
   if (obj.zone === 'stack' || obj.zone === 'battlefield') return false;
@@ -290,7 +312,7 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
     if (abilities.some((a) => a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape')) || ownZoneRule(o, abilities)) out.push(o);
   }
   const exiled = mods.some((m) => m.rule.zone === 'exile');
-  for (const o of objectsIn(state, 'exile')) if (o.owner === seat && (exiled || grants(state, seat, o.id).length > 0)) out.push(o);
+  for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && exiled) || grants(state, seat, o.id).length > 0) out.push(o);
   const top = topCard(state, seat);
   const topObj = top === null ? undefined : findObject(state, top);
   // CR 401.2: never a card of the library that seat may not see, not even as an offer.

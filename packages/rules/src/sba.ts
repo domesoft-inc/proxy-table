@@ -243,6 +243,8 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
       const objs = zone === 'graveyard' ? objectsIn(state, zone, seat) : objectsIn(state, zone).filter((o) => o.owner === seat);
       for (const obj of objs) {
         if (!isCommander(state, obj) || obj.commanderStays || queued.has(obj.id)) continue;
+        // "~ can't be put into the command zone from exile" (CR 101.1: the card says otherwise than CR 903.9a).
+        if (zone === 'exile' && characteristics.chars(state, lib, obj.id).abilities.some(({ ir }) => ir.kind === 'static' && ir.mods.some((m) => 'rule' in m && m.rule.k === 'staysExiled'))) continue;
         if (playerOf(state, seat).stops.autoCommanderToCommand) move(obj.id, 'command', 'sba', '704.6d');
         else found.commanderAsk.push(obj.id);
       }

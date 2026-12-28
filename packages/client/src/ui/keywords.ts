@@ -152,6 +152,7 @@ export const KEYWORDS: readonly Keyword[] = [
   kw('Metalcraft', 'A bonus while you control three or more artifacts.'),
   kw('Mill', 'Put that many cards from the top of a library into its owner’s graveyard.', ['mills']),
   kw('Miracle', 'If it is the first card you draw this turn, you may cast it for its miracle cost.'),
+  kw('Mobilize', 'When it attacks, make that many 1/1 Warriors tapped and attacking; sacrifice them at the end of the turn.'),
   kw('Modular', 'Enters with +1/+1 counters, which move to an artifact creature when it dies.'),
   kw('Monarch', 'The monarch draws a card at their end step. Deal combat damage to the monarch to take the crown.'),
   kw('Monstrosity', 'Pay once to put +1/+1 counters on it and make it monstrous, often with a bonus.', ['monstrous']),

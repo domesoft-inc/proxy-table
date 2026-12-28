@@ -63,8 +63,9 @@ describe('effect wordings: zone moves, counters by name, other players (CR 110.2
     ["return it to the battlefield under its owner's control tapped", [{ op: 'move', what: { t: 'it' }, to: 'battlefield', tapped: true, under: 'owner' }]],
     ['return it to the battlefield tapped tapped', null],
     ['put a land card from your hand onto the battlefield tapped', [{ op: 'chooses', who: 'you', filter: { types: ['land'], zone: 'hand' }, n: 1 }, { op: 'move', what: { t: 'it' }, to: 'battlefield', tapped: true }]],
-    // A card from anywhere else is not chosen this way.
-    ['put a land card from your graveyard onto the battlefield', null],
+    ['put a land card from your graveyard onto the battlefield', [{ op: 'chooses', who: 'you', filter: { types: ['land'], zone: 'graveyard', controller: 'you' }, n: 1, any: true }, { op: 'move', what: { t: 'it' }, to: 'battlefield' }]],
+    // A card of another player's is not chosen this way.
+    ["put a land card from an opponent's graveyard onto the battlefield", null],
     ['put a storm cloud counter on ~', [{ op: 'counters', kind: 'storm cloud', n: 1, on: { t: 'self' } }]],
     ['put two storm cloud counters on ~', [{ op: 'counters', kind: 'storm cloud', n: 2, on: { t: 'self' } }]],
     ['put a charge counter on ~', [{ op: 'counters', kind: 'charge', n: 1, on: { t: 'self' } }]],
