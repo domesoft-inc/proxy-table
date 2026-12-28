@@ -112,18 +112,20 @@ export interface MyDecks {
   duplicate(id: string): Promise<StoredDeck | undefined>;
 }
 
+/** One queue for each store, shared by everything that keeps decks in it. */
+const queues = new WeakMap<KeyValueStore, Promise<unknown>>();
+
 export function createMyDecks(store: KeyValueStore, now: () => number = () => Date.now()): MyDecks {
   const readIndex = async (): Promise<MyDeckInfo[]> => {
     const saved = await store.get<MyDeckInfo[]>(INDEX_KEY);
     return Array.isArray(saved) ? saved.filter((d) => d && typeof d.id === 'string') : [];
   };
   // One change to the list at a time, so two saves in a row cannot overwrite each other's entry.
-  let queue: Promise<unknown> = Promise.resolve();
   const changeIndex = (change: (list: MyDeckInfo[]) => MyDeckInfo[]): Promise<void> => {
-    const job = queue.then(async () => {
+    const job = (queues.get(store) ?? Promise.resolve()).then(async () => {
       await store.set(INDEX_KEY, change(await readIndex()));
     });
-    queue = job.catch(() => undefined);
+    queues.set(store, job.catch(() => undefined));
     return job;
   };
   const decks: MyDecks = {
