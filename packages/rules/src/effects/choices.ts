@@ -157,7 +157,9 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     const yard = scr.yard ?? yards[0];
     from = from.filter((id) => getObject(state, id).owner === yard);
   }
-  const max = Math.min(n, from.length);
+  /** One of each name, the first of each. */
+  const byName = (ids: readonly ObjId[]): ObjId[] => ids.filter((id, i) => ids.findIndex((x) => chars(state, lib, x).name === chars(state, lib, id).name) === i);
+  const max = Math.min(n, step.differentNames ? byName(from).length : from.length);
   const min = step.upTo ? 0 : max;
   if (!answers && max > 0 && (from.length > max || min < max)) {
     return askFor(run, makePrompt(state, {
@@ -168,6 +170,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   }
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id));
   if (chosen.length < min) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))];
+  if (step.differentNames) chosen = byName(chosen);
   memo.them = chosen.slice(0, answers || !step.upTo ? max : 0);
   return 'next';
 }

@@ -165,6 +165,13 @@ const othersLibrary: P<Ref> = alt<P<Ref>[]>(
 const spendAny = seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), word('it')));
 
 export const castsAcross: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('exile a number of cards from the top of your library equal to the number of differently named tokens you control'), punct('.'), lit('during any turn you attacked with a commander'), opt(punct(',')), lit('you may play those cards')), (): Steps =>
+    [{ op: 'impulse', who: 'you', n: { count: { token: true, controller: 'you' }, distinct: true }, dur: 'permanent', commanderTurns: true }]),
+  // "Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that's a copy of it."
+  map(seq(lit('choose any number of artifact tokens and'), punct('/'), lit('or creature tokens you control with different names'), punct('.'), lit('for each of them'), punct(','), lit("create a token that's a copy of it")), (): Steps => {
+    const filter: ObjectFilter = { token: true, controller: 'you', anyOf: [{ types: ['artifact'] }, { types: ['creature'] }] };
+    return [{ op: 'chooses', who: 'you', filter, n: { count: filter }, upTo: true, differentNames: true }, { op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: IT }, n: 1, every: true }];
+  }),
   // "Choose target creature with a counter on it. When that creature dies this turn, return that card to its owner's hand."
   map(seq(word('choose'), target, punct('.'), lit('when that creature dies this turn'), opt(punct(',')), lit("return that card to its owner's hand")), ([, on]): Steps =>
     [{ op: 'delayed', when: { ev: 'dies' }, on, watch: 'object', body: { steps: [{ op: 'move', what: IT, to: 'hand' }] }, dur: 'untilEOT' }]),

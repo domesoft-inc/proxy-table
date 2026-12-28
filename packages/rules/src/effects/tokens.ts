@@ -141,7 +141,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   if (step.eachOpponent && !attacks) return tokensPerOpponent(run, step, answers);
   const n = whole(quantity(run, step.n));
   // Copies of several: one lot for each object that matches as the instruction runs.
-  const each = step.spec.copyOf?.t === 'each' ? objectsOf(run, step.spec.copyOf) : null;
+  const each = step.spec.copyOf && (step.spec.copyOf.t === 'each' || step.every) ? objectsOf(run, step.spec.copyOf) : null;
   const defs = each ? each.map((id) => tokenDefOf(run, step.spec, id)) : [tokenDefOf(run, step.spec)];
   if (each && each.length === 0) { memo.them = []; return 'next'; }
   if (n === null || defs.some((d) => !d) || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');

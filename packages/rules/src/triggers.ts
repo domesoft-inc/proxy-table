@@ -426,6 +426,7 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
       const log = turnLog(state);
       const d = find(b.obj);
       if (d) bump(log.attackedWith, d.controller);
+      if (d?.commander && !log.commanderAttacked?.includes(d.controller)) (log.commanderAttacked ??= []).push(d.controller);
       if (d && 'player' in b.target) {
         const all = (log.playersAttacked ??= Array.from({ length: state.seats }, (): Seat[] => []));
         const seats = all[d.controller] ??= [];

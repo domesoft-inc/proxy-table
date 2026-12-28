@@ -641,6 +641,8 @@ export interface TurnLog {
   /** Creatures each seat attacked with (CR 508.1), and the attackers themselves. */
   attackedWith: number[];
   attacked: ObjId[];
+  /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
+  commanderAttacked?: Seat[];
   /** For each object dealt damage this turn, the objects that dealt it (CR 120). */
   damagedBy: Record<ObjId, ObjId[]>;
   /** The same for combat damage only (CR 510.2); absent until combat damage is dealt to an object. */
@@ -875,7 +877,7 @@ export interface RuleEffect {
    */
   cast?: { free?: true; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). */
-    anyMana?: true };
+    anyMana?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true };
 }
 
 /**

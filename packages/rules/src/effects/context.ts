@@ -377,7 +377,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (seen === null) return null;
     const zone = seen.filter.zone ?? 'battlefield';
     const theirs = q.of ? playersOfRef(run, q.of) : null;
-    return allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run))).length;
+    const found = allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
+    return q.distinct ? new Set(found.map((d) => d.name)).size : found.length;
   }
   if ('half' in q) {
     const v = quantity(run, q.half);

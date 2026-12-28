@@ -1113,3 +1113,27 @@ describe('a saga that holds one permanent of each player', () => {
     expect([t.sc.find('A').zone, t.sc.find('B').zone]).toStrictEqual(['exile', 'exile']);
   });
 });
+
+describe('tokens counted by name', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const make = (n: string) => written('Test Make ' + n, 'Sorcery', '{1}', 'Create a 1/1 white ' + n + ' creature token.');
+  const count = (t: PlayTable, n: string) => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === n).length;
+
+  it('copies one of each name chosen', () => {
+    const card = read(written('Test Battle', 'Sorcery', '{1}', 'Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that\'s a copy of it.'));
+    const t = playTable({ pools: ['CCCC', ''], hands: [[make('Soldier'), make('Elf'), card], []] });
+    t.cast(0, 'Test Make Soldier');
+    t.cast(0, 'Test Make Elf');
+    t.cast(0, 'Test Battle', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined));
+    expect([count(t, 'Soldier'), count(t, 'Elf')]).toStrictEqual([2, 2]);
+  });
+  it('exiles a card for each name, playable only when the commander attacked', () => {
+    const card = read(written('Test Vanguard', 'Creature — Dragon', '{1}', 'Whenever Test Vanguard attacks, exile a number of cards from the top of your library equal to the number of differently named tokens you control. During any turn you attacked with a commander, you may play those cards.', { pt: '4/4' }));
+    const t = playTable({ pools: ['CCC', ''], hands: [[make('Soldier'), make('Elf')], []], battlefield: [[card], []], libraries: [[make('A'), make('B'), make('C')], []] });
+    t.cast(0, 'Test Make Soldier');
+    t.cast(0, 'Test Make Elf');
+    fight(t, [['Test Vanguard', 1]]);
+    expect(t.sc.state.zones.exile.length).toBe(2);
+    expect(() => t.cast(0, 'Test Make A')).toThrow();
+  });
+});

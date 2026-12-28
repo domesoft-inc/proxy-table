@@ -302,6 +302,8 @@ export type StepIR =
       of?: Ref;
       /** "And you may spend mana as though it were mana of any color to cast it". castOnly: "cast", so no lands. */
       anyMana?: true; castOnly?: true;
+      /** "During any turn you attacked with a commander, you may play those cards". */
+      commanderTurns?: true;
       /** No permission for a while: the cards are played as this effect resolves (a castNow follows, CR 608.2g). */
       now?: true;
       /** "You may play that card without paying its mana cost" (CR 118.9). */
@@ -391,7 +393,7 @@ export type StepIR =
       kinds?: string[];
       /** "distribute n counters among ...": as damage.divide (CR 601.2d); on is one target requirement. */
       divide?: true }                                                                     // CR 122
-  | { op: 'token'; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
+  | { op: 'token'; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
       /** "attacking defending player": with attacking, the player the source attacks, never a planeswalker or battle it attacks (CR 508.4, 506.2). */
       attackingPlayer?: true;
       /** "create a ... token attached to target creature": the token enters attached to it (CR 303.4f, 301.5). */
@@ -570,6 +572,8 @@ export type StepIR =
        * the cards come from one graveyard, which the chooser names first (CR 608.2d, 404.2).
        */
       any?: true;
+      /** "With different names": no two of those chosen may share one (CR 201.2). */
+      differentNames?: true;
       /** "a nonland card from it", after a hand was revealed: only among the cards the instruction before showed. */
       among?: true }
   /**
@@ -815,7 +819,7 @@ export type Quantity =
   | number
   | { x: true }                                                  // the announced X (CR 107.3)
   /** of: only those the player of that reference controls ("creatures target player controls"). */
-  | { count: ObjectFilter; of?: Ref }                             // "for each ..."
+  | { count: ObjectFilter; of?: Ref; /** "The number of differently named tokens": each name once. */ distinct?: true }                             // "for each ..."
   | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }
   /** "the total power of attacking creatures", "the greatest power among creatures you control" (CR 208.3). */
   | { total: 'power' | 'toughness' | 'manaValue'; of: ObjectFilter; greatest?: true }
