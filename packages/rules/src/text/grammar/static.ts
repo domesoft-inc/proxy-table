@@ -15,8 +15,8 @@ import { asLongAs, condition, unless } from './condition.js';
 import { cost } from './cost.js';
 import { granted } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { count } from './quantity.js';
-import { xPump } from './staticMore.js';
+import { count, equalTo, forEach } from './quantity.js';
+import { staticAmount, xPump } from './staticMore.js';
 import { controlStatic, entersUnder } from './control.js';
 import { castOnly } from './activateOnly.js';
 import { combatChange, combatStatic, otherThan } from './combatRules.js';
@@ -75,6 +75,12 @@ const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 /** One change: "gets +1/+1", "has flying and ward {2}", "can't block", "attacks each combat if able". */
 const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   combatChange(who),
+  // "gets +1/+1 for each blessing counter on ~": the change, so many times over (CR 613.4c).
+  map(seq(word('get', 'gets'), addPT, forEach), ([, [p, t], n]) => {
+    if (!staticAmount(n) || typeof p !== 'number' || typeof t !== 'number') return null;
+    const times = (k: number): Quantity => (k === 0 ? 0 : k === 1 ? n : { times: k, of: n });
+    return [pumpMod(who, [times(p), times(t)])];
+  }),
   // "gains +0/+4" is a slip for "gets".
   map(seq(word('get', 'gets', 'gain', 'gains'), addPT), ([, pt]) => [pumpMod(who, pt)]),
   map(seq(word('have', 'has', 'gain', 'gains'), granted), ([, ab]) => [grantMod(who, ab)]),
@@ -176,7 +182,22 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
 const notCreature: P<StaticRead> = map(seq(lit("~ isn't a creature"), unless), ([, cond]) =>
   ({ mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }], cond }));
 
-export const staticAbility: P<StaticRead> = longest(notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+/** "~'s power and toughness are each equal to ...": a characteristic-defining ability (CR 604.3, 613.4a). */
+const definedSize: P<StaticRead> = map(
+  seq(alt(map(lit("~ 's power and toughness are each"), () => 'both' as const), map(lit("~ 's power is"), () => 'power' as const), map(lit("~ 's toughness is"), () => 'toughness' as const)), equalTo),
+  ([which, q]) => (staticAmount(q)
+    ? { mods: [{ layer: '7a' as const, affected: { t: 'self' as const }, modify: { k: 'setPT' as const, power: which === 'toughness' ? null : q, toughness: which === 'power' ? null : q } }] }
+    : null));
+
+/** "As long as your devotion to white is less than five, ~ isn't a creature" (CR 700.5, 205.1b). */
+const littleDevotion: P<StaticRead> = map(
+  seq(lit('as long as your devotion to'), word('white', 'blue', 'black', 'red', 'green'), lit('is less than'), number, punct(','), lit("~ isn't a creature")),
+  ([, c, , n]) => ({
+    mods: [{ layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'removeTypes' as const, supertypes: [], types: ['creature' as const], subtypes: [] } }],
+    cond: { c: 'compare' as const, a: { devotion: (COLOR_WORDS as Record<string, Color>)[c] as Color }, cmp: '<' as const, b: n },
+  }));
+
+export const staticAbility: P<StaticRead> = longest(definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
@@ -211,6 +232,10 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt to'), alt(map(lit('~'), () => 'self' as const), map(filterPhrase, (f) => (f.plural ? f.f : null)))), ([, combat, , what]) =>
     [{ event: 'damage' as const, match: combat ? { what, combat: true } : { what }, apply: { k: 'prevent' as const, n: 'all' as const } }]),
   map(seq(filterPhrase, lit('enter tapped')), ([f]) => (f.plural ? [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersTapped' as const } }] : null)),
+  map(seq(lit('~ enters with a'), counterKind, lit('counter on it'), forEach), ([, kind, , n]) =>
+    (staticAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
+  map(seq(lit('~ enters with a number of'), counterKind, lit('counters on it'), equalTo), ([, kind, , n]) =>
+    (staticAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   map(seq(lit('~ enters with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on it')), ([, n, , kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n } }]),
   // "Instead" in general: zone changes, tokens, counters, damage, life, cards (grammar/replacement.ts).

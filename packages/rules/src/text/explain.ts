@@ -206,6 +206,9 @@ function quantityText(q: Quantity): string {
   if ('colorsOf' in q) return 'the number of ' + (q.colorsOf.t === 'self' ? "~'s" : 'its') + ' colors';
   if ('stillExiled' in q) return 'the number of those cards that are still exiled';
   if ('countersOn' in q) return 'the number of ' + (q.kind === '*' ? '' : q.kind + ' ') + 'counters on ' + (q.countersOn.t === 'self' ? '~' : 'it');
+  if ('devotion' in q) return 'your devotion to ' + COLOR_NAMES[q.devotion];
+  if ('commanderCasts' in q) return "the number of times you've cast your commander from the command zone this game";
+  if ('minus' in q && !isNum(q.minus[1]) && 'times' in q.minus[1] && q.minus[1].times === -1) return quantityText(q.minus[0]) + ' plus ' + quantityText(q.minus[1].of);
   if ('minus' in q) return quantityText(q.minus[0]) + (isNum(q.minus[1]) && q.minus[1] < 0 ? ' plus ' + (0 - q.minus[1]) : ' minus ' + quantityText(q.minus[1]));
   if ('players' in q) return q.players === 'opponents' ? 'the number of opponents you have' : 'the number of players being attacked';
   if ('spent' in q) return 'the amount of ' + (q.spent === 'any' ? 'mana' : '{' + q.spent + '}') + spentOn(q.of);
@@ -767,6 +770,17 @@ const DURING_YOUR_TURN: ReadonlySet<string> = new Set(['playerCant', 'objectCant
  * rules read elsewhere (combat, CR 508.1c and 509.1b; a skipped step, CR 614.10), whose readers
  * take only those words, so that what is said here always reads back to the same thing.
  */
+/** "~'s power is equal to ...": a characteristic-defining ability (CR 613.4a). */
+function definedSizeText(mods: readonly StaticIR[]): string | null {
+  const m = mods.length === 1 ? mods[0] : undefined;
+  if (!m || 'rule' in m || m.layer !== '7a' || m.modify.k !== 'setPT') return null;
+  const { power, toughness } = m.modify;
+  const q = power ?? toughness;
+  if (q === null || isNum(q)) return null;
+  const what = power !== null && toughness !== null ? "~'s power and toughness are each" : power !== null ? "~'s power is" : "~'s toughness is";
+  return what + ' equal to ' + quantityText(q);
+}
+
 function whileText(a: Extract<AbilityIR, { kind: 'static' }>): string {
   if (!a.cond) return '';
   if (a.cond.c === 'yourTurn' && a.mods.length > 0 && a.mods.every((m) => 'rule' in m && DURING_YOUR_TURN.has(m.rule.k))) return ' during your turn';
@@ -1007,6 +1021,8 @@ export function conditionText(c: ConditionIR): string {
         const { controller: _c, ...f } = c.a.of;
         return filterText(f, true) + ' you control have total power ' + c.b + ' or greater';
       }
+      if (typeof c.a === 'object' && 'players' in c.a && typeof c.b === 'number' && c.cmp === '>=') return 'you have ' + c.b + ' or more opponents';
+      if (typeof c.a === 'object' && 'devotion' in c.a && typeof c.b === 'number' && c.cmp === '<') return quantityText(c.a) + ' is less than ' + c.b;
       return statCompareText(c, quantityText) ?? 'a condition';
     case 'all': return c.conds.map(conditionText).join(' and ');
     case 'any': {
@@ -1286,7 +1302,8 @@ function replacementText(r: ReplacementIR): string {
       }
       return subject + ' tapped' + (r.unless ? ' unless ' + conditionText(r.unless) : '');
     }
-    case 'entersWithCounters': return subject + ' with ' + (r.apply.n === 1 ? 'a' : amountText(r.apply.n)) + ' ' + r.apply.kind + ' ' + (r.apply.n === 1 ? 'counter' : 'counters') + ' on it';
+    case 'entersWithCounters': if (!isNum(r.apply.n) && !('x' in r.apply.n)) return subject + ' with a number of ' + r.apply.kind + ' counters on it equal to ' + quantityText(r.apply.n);
+      return subject + ' with ' + (r.apply.n === 1 ? 'a' : amountText(r.apply.n)) + ' ' + r.apply.kind + ' ' + (r.apply.n === 1 ? 'counter' : 'counters') + ' on it';
     case 'manual': return r.apply.text;
     case 'entersUnder': return 'As ' + subject + ", choose an opponent. It enters under that player's control";
     default: return subject;
@@ -1372,6 +1389,10 @@ export function explainAbility(a: AbilityIR): string {
       // "+X/+0, where X is ...": what X is follows the sentence (ptText leaves it in pendingX).
       const outer = pendingX;
       pendingX = null;
+      const only = a.mods.length === 1 ? a.mods[0] : undefined;
+      if (only && !('rule' in only) && only.modify.k === 'removeTypes' && only.modify.types.length === 1 && only.modify.types[0] === 'creature' && 't' in only.affected && only.affected.t === 'self') return "~ isn't a creature" + whileText(a) + '.';
+      const size = definedSizeText(a.mods);
+      if (size !== null) return size + whileText(a) + '.';
       const said = staticText(a.mods);
       const x = pendingX as Quantity | null;
       pendingX = outer;

@@ -15,6 +15,7 @@
 //    (the dependency of CR 613.8). Counters and control changes are therefore not seen by them.
 //  - Who "you" is for a static ability is its permanent's base controller, corrected for
 //    stored control effects that name the permanent (CR 613.1b).
+import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { worksIn } from './ir.js';
@@ -70,7 +71,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.power && (v.power === null || !cmp(v.power.n, f.power[0], f.power[1]))) return false;
   if (f.toughness && (v.toughness === null || !cmp(v.toughness.n, f.toughness[0], f.toughness[1]))) return false;
   if (f.keyword && !v.abilities.some((a) => a.kind === 'keyword' && a.kw === f.keyword)) return false;
-  if (f.zone !== undefined && f.zone !== 'battlefield') return false;
+  if (f.zone !== undefined && f.zone !== 'battlefield' && f.zone !== p.obj.zone) return false;
   if (f.not && matchesPrinted(f.not, p, you, source, that, all)) return false;
   // Counters, damage and the number of colours are read as they are; what is attached, from the
   // other permanents when the caller has them. Combat and comparisons with another object are not
@@ -91,12 +92,46 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   return true;
 }
 
+/** The devotion of a player to a colour (CR 700.5): each mana symbol of it among the costs of their permanents. */
+function devotionIn(all: readonly Printed[], you: Seat, color: Color): number {
+  let n = 0;
+  for (const p of all) {
+    if (p.controller !== you) continue;
+    for (const s of p.v.manaCost) if (('c' in s && s.c === color) || ('options' in s && s.options?.includes(color))) n += 1;
+  }
+  return n;
+}
+
+/** How many times a player has cast a commander of theirs from the command zone (CR 903.8). */
+export function commanderCasts(state: GameState, you: Seat): number {
+  return Object.values(state.cards).reduce((n, c) => (c.owner === you && c.commander ? n + c.castsFromCommand : n), 0);
+}
+
+export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color): number {
+  return devotionIn(everyoneOf(state, lib)(), you, color);
+}
+
+/** The cards of a zone off the battlefield that a filter names, by their printed values (CR 208.2); their owner stands for the controller (CR 108.4a). */
+function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat, source: ObjId | null, that?: Seat): Printed[] {
+  const out: Printed[] = [];
+  for (const o of objectsIn(state, f.zone as 'graveyard' | 'hand' | 'exile')) {
+    const v = printedValues(state, lib, o);
+    if (!v) continue;
+    const p = { obj: o, v, controller: o.owner };
+    if (matchesPrinted(f, p, you, source, that)) out.push(p);
+  }
+  return out;
+}
+
 /** A number for a static ability; null when it cannot be worked out here. */
 function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, lib?: CardLibrary): number | null {
   if (typeof q === 'number') return q;
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
+  if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? cardsIn(state, lib, q.count, you, source, that).length : null;
   if ('count' in q) return all.filter((p) => matchesPrinted(q.count, p, you, source, that, all)).length;
+  if ('devotion' in q) return devotionIn(all, you, q.devotion);
+  if ('commanderCasts' in q) return commanderCasts(state, you);
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
@@ -127,6 +162,11 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
   if ('happened' in q) return happened(state, q.happened, q.who, you);
   return null;
+}
+
+/** A number as a permanent enters ("enters with a counter on it for each ...", CR 614.1c, 614.12). */
+export function quantityAsEntering(state: GameState, lib: CardLibrary, q: Quantity, you: Seat, self: ObjId): number | null {
+  return quantityPrinted(state, q, everyoneOf(state, lib)(), you, self, undefined, lib);
 }
 
 /** An "as long as" condition (CR 611.3a) from copiable values; null when it cannot be told. */

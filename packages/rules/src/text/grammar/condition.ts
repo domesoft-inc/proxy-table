@@ -243,6 +243,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('it is your turn'), () => ({ c: 'yourTurn' as const })),
   map(lit("it's not your turn"), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),
   map(lit('it is not your turn'), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),
+  // "unless you have two or more opponents" (CR 102.2).
+  map(seq(lit('you have'), number, lit('or more opponents')), ([, n]) => ({ c: 'compare' as const, a: { players: 'opponents' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or more life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or less life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),
   map(seq(lit('your life total is'), number, lit('or greater')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),

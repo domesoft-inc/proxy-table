@@ -792,7 +792,11 @@ export type Quantity =
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
   | { minus: [Quantity, Quantity] }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
-  | { players: 'attacked' | 'opponents' }   // opponents: the ones you have, still in the game (CR 102.2, 800.4a)
+  | { players: 'attacked' | 'opponents' }
+  /** "your devotion to black": that colour's symbols among the mana costs of your permanents (CR 700.5). */
+  | { devotion: Color }
+  /** "each time you've cast your commander from the command zone this game" (CR 903.8). */
+  | { commanderCasts: 'you' }   // opponents: the ones you have, still in the game (CR 102.2, 800.4a)
   /** In a cost change on the spell itself: its targets beyond the first ("for each target beyond the first", CR 601.2f). */
   | { targets: 'beyondFirst' }
   /**

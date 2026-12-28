@@ -211,6 +211,8 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(word('without'), keywordName), ([, kw]) => ({ not: { keyword: kw as KeywordId } })),
   map(lit('(in|from) your graveyard'), () => ({ zone: 'graveyard' as const, controller: 'you' as const })),
   map(lit('(in|from) a graveyard'), () => ({ zone: 'graveyard' as const })),
+  map(lit('(in|from) all graveyards'), () => ({ zone: 'graveyard' as const })),
+  map(lit("(in|from) your opponents' graveyards"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
   map(lit("(in|from) an opponent's graveyard"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
   // Your cards in exile, where nobody controls them: the owner stands for the controller (CR 108.4).
   map(lit('you own (in|from) exile'), () => ({ zone: 'exile' as const, controller: 'you' as const })),

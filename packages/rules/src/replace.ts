@@ -24,13 +24,14 @@ import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValu
 import { findObject } from './state.js';
 import { condition } from './triggers.js';
 import { vanishingCounters } from './keywordEnters.js';
+import { quantityAsEntering } from './statics.js';
 
-function amount(state: GameState, q: Quantity, obj: GameObject | null): number {
+function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   if (typeof q === 'number') return Math.max(0, Math.floor(q));
   // CR 107.3m: X is the value chosen as the spell was cast.
   if ('x' in q) return obj?.stack?.x ?? 0;
-  if ('count' in q) return 0;
-  return 0;
+  // Counted as the permanent is about to enter, so without it (CR 614.12).
+  return Math.max(0, quantityAsEntering(state, lib, q, you, self) ?? 0);
 }
 
 /** Whether "unless ..." lets the replacement off (CR 614.1c). Unknown: it applies, and the table corrects. */
@@ -417,7 +418,7 @@ export function enteringChanges(
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersWithCounters') {
-      const n = amount(state, rep.apply.n, from);
+      const n = amount(state, lib, rep.apply.n, from, controller, d.id);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
   };

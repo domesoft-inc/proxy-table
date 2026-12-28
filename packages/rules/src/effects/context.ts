@@ -18,6 +18,7 @@ import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, stamp, zoneList } from '../state.js';
+import { commanderCasts, devotion } from '../statics.js';
 import { syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import { manaSpent } from '../spent.js';
@@ -419,6 +420,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     const b = quantity(run, q.minus[1]);
     return a === null || b === null ? null : a - b;
   }
+  if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
+  if ('commanderCasts' in q) return commanderCasts(run.state, run.you);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.
