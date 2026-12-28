@@ -281,6 +281,13 @@ it('a revealed card moved by hand while the choice waits does not strand the cho
   expect(t.sc.find('Test Bear').zone).toBe('exile');
 });
 
+it('"creatures your opponents control attack you this turn if able. Untap them." untaps those creatures', () => {
+  const taunt = card('Test Taunt', 'Sorcery', '{R}', 'Creatures your opponents control attack you this turn if able. Untap them.');
+  const t = playTable({ battlefield: [[placed(ogre, { tapped: true })], [placed(bear, { tapped: true })]], hands: [[taunt], []] });
+  t.cast(0, 'Test Taunt');
+  expect(['Test Bear', 'Test Ogre'].map((n) => t.sc.find(n).status.tapped)).toStrictEqual([false, true]);
+});
+
 describe('said back in English', () => {
   it.each([
     "~ can't be blocked by more than one creature.",
