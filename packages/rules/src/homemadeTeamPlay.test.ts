@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card } from '@proxytable/shared';
 import { payableWith } from './castWays.js';
+import { castProblem } from './casting.js';
 import { chars } from './characteristics.js';
 import { waitingOn } from './engine.js';
 import { compileCard, compileText } from './text/compile.js';
@@ -116,11 +117,17 @@ describe("a card taken from another player's hand (CR 608.2d, 609.4b)", () => {
     t.cast(0, 'Test Ogre');
     expect([of(t, 'Test Ogre').controller, of(t, 'Test Ogre').owner, on(t)]).toStrictEqual([0, 1, ['Test Ogre']]);
   });
-  it('its owner cannot cast it, and it still costs what it costs', () => {
-    const t = table(['BUUU', 'RRRRRR']);
+  it('it still costs what it costs', () => {
+    const t = table(['BUUU', '']);
     t.cast(0, 'Test Heist', takeOgre);
     expect(() => t.put(0, 'Test Ogre')).toThrow();
-    expect(() => t.put(1, 'Test Ogre')).toThrow();
+  });
+  it('its owner cannot cast it, in their own main phase either', () => {
+    const t = table(['BUUUU', '']);
+    t.cast(0, 'Test Heist', takeOgre);
+    t.d.run((s) => s.turn.active === 1 && s.turn.step === 'main1' && s.pending === null && waitingOn(s)[0]?.seat === 1, 200);
+    expect(castProblem(t.sc.state, t.sc.lib, 1, t.sc.id('Test Ogre'), 'front')).toMatch(/from your hand/);
+    expect(() => t.d.act(1, { t: 'cast', obj: t.sc.id('Test Ogre'), face: 'front' })).toThrow(/from your hand/);
   });
   it('may be declined', () => {
     const t = table(['BUUUU', '']);
