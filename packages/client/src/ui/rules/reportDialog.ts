@@ -61,7 +61,7 @@ export function openReportDialog(ui: Ui, id: string, card?: CardView): void {
   );
   panel.addEventListener('keydown', (e: KeyboardEvent) => {
     // Enter saves from anywhere in the dialog; on Cancel it stays Cancel.
-    if (e.key !== 'Enter' || e.target === cancel) return;
+    if (e.key !== 'Enter' || e.isComposing || e.target === cancel) return;
     e.preventDefault();
     e.stopPropagation();
     save();

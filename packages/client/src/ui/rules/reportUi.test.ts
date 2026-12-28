@@ -262,3 +262,16 @@ describe('the report dialog\'s class', () => {
     expect(body().elements().filter((el) => el.classList.contains('r-report'))).toEqual([]);
   });
 });
+
+describe('typing with an input method', () => {
+  it('keeps the dialog open on the Enter that ends a composition', async () => {
+    const store = reports();
+    const t = open(table);
+    t.card('a1').dispatch('contextmenu', event);
+    t.menuItem('Report this card…').click();
+    const panel = body().find('the report dialog', (el) => el.getAttribute('role') === 'dialog');
+    panel.dispatch('keydown', { key: 'Enter', isComposing: true, target: panel, preventDefault() {}, stopPropagation() {} });
+    await settle();
+    expect(await store.list()).toEqual([]);
+  });
+});
