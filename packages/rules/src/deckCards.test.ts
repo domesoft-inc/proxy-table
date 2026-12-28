@@ -1102,3 +1102,14 @@ describe('a shot at one creature of each opponent', () => {
     expect([t.sc.find('A').zone, t.sc.find('B').zone, t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Mutagen').length]).toStrictEqual(['graveyard', 'graveyard', 2]);
   });
 });
+
+describe('a saga that holds one permanent of each player', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  it('exiles them and makes a named angel later', () => {
+    const card = read(written('Test Vault', 'Enchantment — Saga', '{1}', 'I, II — For each player, exile up to one target non-Saga, nonland permanent that player controls until this Saga leaves the battlefield.\nIII — Create Testra, a legendary 8/8 white Angel creature token with flying, vigilance, and indestructible.'));
+    const t = playTable({ pools: ['C', ''], hands: [[card], []], battlefield: [[man('A')], [man('B')]] });
+    t.cast(0, 'Test Vault', (p, table) => (p.body.k === 'targets' ? aimAt(['A', 'B'])(p, table) : undefined));
+    expect([t.sc.find('A').zone, t.sc.find('B').zone]).toStrictEqual(['exile', 'exile']);
+  });
+});

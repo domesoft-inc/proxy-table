@@ -235,6 +235,10 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
 
 function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
   const prev = f.not ?? {};
+  // Exclusions of two kinds ("non-Saga, nonland"): it is none of either.
+  const kinds = prev.anyOf ?? Object.entries(prev).map(([k, v]) => ({ [k]: v }) as ObjectFilter);
+  const fresh = Object.keys(part)[0] as keyof ObjectFilter;
+  if (kinds.length > 0 && kinds.some((x) => Object.keys(x)[0] !== fresh)) return { ...f, not: { anyOf: [...kinds, part] } };
   const next: ObjectFilter = { ...prev };
   for (const [key, value] of Object.entries(part) as [keyof ObjectFilter, unknown][]) {
     const old = prev[key];

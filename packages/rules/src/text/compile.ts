@@ -1106,6 +1106,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   // "For each opponent, choose up to one target creature that player controls. ~ deals X damage to each of those creatures."
   piece = { ...piece, text: piece.text.replace(/\bFor each opponent, choose up to one target creature that player controls\. (.+?) deals X damage to each of those creatures\. You create\b/i, 'For each opponent, $1 deals X damage to up to one target creature that player controls. Create') };
+  // "Non-Saga, nonland permanent": two exclusions, read without the comma between them.
+  piece = { ...piece, text: piece.text.replace(/\b(non-?[A-Za-z]+), (?=non-?[A-Za-z]+ (?:permanent|creature|card|spell)s?\b)/gi, '$1 ') };
   // "Create Avacyn, a legendary ... creature token": the token's name said first (CR 111.4).
   piece = { ...piece, text: piece.text.replace(/\bCreate ([A-Z][A-Za-z'-]+), (a legendary [^.]*? creature token)\b/, 'Create $2 named $1') };
   // "Its controller may pay 1 life. If they do, they draw a card": "they" is that controller.
