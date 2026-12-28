@@ -190,3 +190,10 @@ describe('a custom card sharing a real card\'s name', () => {
     expect(made!.card.text).toBe('The printed words.');
   });
 });
+
+describe('a player named like a turn heading', () => {
+  it('cannot get their chat into a report', () => {
+    const room = { ...roomOf('Ann', 'Turn 7 (Ann)'), log: ['Turn 7 (Ann): upkeep.', 'Turn 8 (Ann): draw step.'] };
+    expect(make(fakeRules(view(), { room })).game.log).toEqual(['Turn 8 (Ann): draw step.']);
+  });
+});

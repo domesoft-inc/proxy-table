@@ -382,7 +382,9 @@ export class RulesController {
   get publicLog(): string[] {
     const confirmed = new Set(this.ruleLines);
     const players = new Set(this.names.players);
+    // Chat starts with its speaker's name: "Turn 7 (Bob): upkeep." is chat if a player is called "Turn 7 (Bob)".
     const isStep = (line: string): boolean => {
+      if ([...players].some((name) => line.startsWith(name + ': '))) return false;
       const step = STEP.exec(line);
       return step !== null && players.has(step[2]!) && STEP_WORDS.has(step[3]!);
     };
