@@ -1170,3 +1170,20 @@ describe('tapping any number as it attacks', () => {
     expect(t.life(1)).toBe(40 - 2 - 6);
   });
 });
+
+describe('exiled until another permanent leaves', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  it('comes back when the named enchantment goes, not the source', () => {
+    const walker = read(written('Test Weaver', 'Legendary Planeswalker — Weaver', '{1}', '−3: Exile target creature or enchantment you don\'t control until target enchantment you control leaves the battlefield.', { loyalty: '5' }));
+    const charm = written('Test Charm', 'Enchantment', '{1}', '');
+    const unmake = written('Test Unmake', 'Sorcery', '{0}', 'Destroy target enchantment.');
+    const bear = written('Test Bear', 'Creature — Bear', '{1}', '', { pt: '2/2' });
+    const t = playTable({ pools: ['C', ''], hands: [[walker, unmake], []], battlefield: [[charm], [bear]] });
+    t.cast(0, 'Test Weaver');
+    t.activate(0, 'Test Weaver', 0, aimAt(['Test Bear'], ['Test Charm']));
+    expect(t.names(t.sc.state.zones.exile)).toStrictEqual(['Test Bear']);
+    t.cast(0, 'Test Unmake', aimAt(['Test Charm']));
+    t.settle();
+    expect(t.names(t.sc.state.zones.battlefield).sort()).toStrictEqual(['Test Bear', 'Test Weaver']);
+  });
+});

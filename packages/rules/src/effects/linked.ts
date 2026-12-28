@@ -26,7 +26,8 @@ export function exileLinked(run: Run, step: StepOf<'exile'>): Out {
   const { state, memo } = run;
   // Only a permanent can be waited for: a spell that says so is the players' to work out.
   if (step.until && run.st.kind === 'spell') return MANUAL('Exile it until this leaves the battlefield (the engine only reads that on a permanent).');
-  const before = sourceHere(run);
+  const named = step.holder ? objectsOf(run, step.holder)[0] : undefined;
+  const before = step.holder ? (named !== undefined && findObject(state, named)?.zone === 'battlefield' ? named : null) : sourceHere(run);
   if (step.until && before === null) {
     // CR 610.3: the source left before this resolved, so the duration is already over and nothing is exiled.
     began(run, 'exiled');

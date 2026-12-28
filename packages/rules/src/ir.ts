@@ -238,7 +238,9 @@ export type StepIR =
        * card speaks of what this one exiled ("the exiled card", "exiled with ~", CR 607.2a), so the
        * source remembers it. faceDown: "exile ... face down" (CR 406.3).
        */
-      until?: 'sourceLeaves'; linked?: true; faceDown?: true }   // CR 701
+      until?: 'sourceLeaves'; linked?: true; faceDown?: true;   // CR 701
+      /** With until: the permanent waited for when it is not the source ("until target enchantment you control leaves the battlefield"). */
+      holder?: Ref }
   /** The source remembers what what names as "the chosen creature" for its other abilities (CR 607.2d); nothing else happens. */
   | { op: 'link'; what: Ref; as: 'chosen' }
   /** CR 701.6. unless: "unless its controller pays ..." (CR 118.12): that player may pay to stop it. */
