@@ -298,8 +298,9 @@ const ALSO = /^also\d+$/;
 
 /** Hands what "it" means now on to a later ability, all of it: "create two tokens. Sacrifice them at the beginning of the next end step" (CR 603.7c). */
 export function handOn(bindings: StackData['bindings'], them: readonly ObjId[]): void {
+  // Nothing is "it" now (no token was made): not what the ability was about before, either.
+  for (const name of Object.keys(bindings)) if (name === 'it' || ALSO.test(name)) delete bindings[name];
   if (them[0] === undefined) return;
-  for (const name of Object.keys(bindings)) if (ALSO.test(name)) delete bindings[name];
   bindings.it = { obj: them[0] };
   them.slice(1).forEach((id, i) => { bindings['also' + (i + 1)] = { obj: id }; });
 }

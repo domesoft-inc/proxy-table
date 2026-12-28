@@ -50,6 +50,14 @@ describe('mobilize (CR 702.181)', () => {
   });
 });
 
+it('mobilize X with no power makes nothing, and the attacker is not sacrificed for it', () => {
+  const meek = card('Test Meek', 'Creature — Orc', '{R}', "Mobilize X, where X is Test Meek's power.", '0/3');
+  const t = playTable({ battlefield: [[meek], []], libraries: [filler, filler] });
+  fight(t, [['Test Meek', 1]]);
+  turnOver(t);
+  expect(on(t)).toStrictEqual(['Test Meek']);
+});
+
 describe('hideaway (CR 702.75)', () => {
   const ogre = card('Test Ogre', 'Creature — Ogre', '{6}{R}', '', '5/5');
   const cave = card('Test Cave', 'Artifact', '{1}', 'Hideaway 4\n{T}: You may play the exiled card without paying its mana cost.');
