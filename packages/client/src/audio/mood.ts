@@ -36,6 +36,8 @@ export const phasesPlayed = (turn: PlayerView['turn']): number => (turn ? turn.n
 
 /** Half of the heat is gone after this many phases: one whole turn. */
 const HALF_LIFE = PHASES.length;
+/** The most phases an undo is taken to go back. */
+const UNDO_REACH = 2 * PHASES.length;
 const MOST = 24;
 /** Heat that reaches a level, and heat under which it is given up again (so it does not flicker). */
 const ENTER = [0, 3, 7, 12.5, 18.5] as const;
@@ -48,7 +50,9 @@ export class MoodTracker {
   private current: Level = 0;
 
   private cool(now: number): void {
-    // Backwards after an undo or a second combat: nothing cools for that.
+    // A little backwards after an undo or a second combat: those phases have cooled it already, so the
+    // mark stays. Far backwards is a new game, which is counted from its own start.
+    if (now < this.at && this.at - now <= UNDO_REACH) return;
     if (this.at >= 0) this.heat *= 0.5 ** (Math.max(0, now - this.at) / HALF_LIFE);
     this.at = now;
   }

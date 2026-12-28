@@ -61,6 +61,18 @@ describe('how heated the game is', () => {
     expect(wipe.level(0, fine)).toBe(2);
   });
 
+  it('does not cool twice for phases played again after an undo, and starts afresh in a new game', () => {
+    const after = (steps: number[]): number => {
+      const mood = new MoodTracker();
+      mood.note(stir({ attacksOnMe: 5 }), 10 * TURN);
+      for (const now of steps) mood.level(now, fine);
+      return (mood as unknown as { heat: number }).heat;
+    };
+    const straight = after([10 * TURN + 2]);
+    expect(after([10 * TURN + 2, 10 * TURN, 10 * TURN + 1, 10 * TURN + 2])).toBe(straight);
+    expect(after([10 * TURN + 2, TURN, 2 * TURN])).toBeCloseTo(straight / 2);
+  });
+
   it('is only nudged by what happens to others', () => {
     const mood = new MoodTracker();
     mood.note(stir({ otherAttacks: 2, otherLoss: 6 }), 0);
