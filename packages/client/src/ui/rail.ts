@@ -115,9 +115,12 @@ export class Rail {
   }
 
   private seenChat = 0;
+  /** How much has been said, as last told. */
+  private heardChat = 0;
 
   /** Told how much has been said: a dot marks the Chat tab while some of it is unread. */
   noteChat(said: number): void {
+    this.heardChat = said;
     if (!this.collapsed && this.tab === 'chat') this.seenChat = said;
     this.tabs.chat.classList.toggle('unread', said > this.seenChat);
   }
@@ -150,7 +153,10 @@ export class Rail {
     this.toggle.title = this.collapsed ? 'Show the log, chat and card details' : 'Hide this panel to give the table the whole width';
     this.toggle.setAttribute('aria-label', this.collapsed ? 'Show the side panel' : 'Hide the side panel');
     this.toggle.setAttribute('aria-expanded', String(!this.collapsed));
-    if (!this.collapsed && this.tab === 'chat') this.tabs.chat.classList.remove('unread');
+    if (!this.collapsed && this.tab === 'chat') {
+      this.tabs.chat.classList.remove('unread');
+      this.seenChat = this.heardChat;
+    }
     if (!this.collapsed && this.tab === 'log') {
       this.tabs.log.classList.remove('unread');
       this.toggle.classList.remove('unread');
