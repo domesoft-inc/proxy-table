@@ -63,6 +63,20 @@ export function namedCards(text: string, byName: ReadonlyMap<string, Card>): str
   return [...out].slice(0, MAX_RELATED);
 }
 
+/**
+ * The tokens a text creates by name alone ("create a Lucky Coin token", "two Lucky Coin tokens") that
+ * this database has: a card file may lack the link to its token.
+ */
+export function namedTokens(text: string, byName: ReadonlyMap<string, Card>): Card[] {
+  const out = new Set<Card>();
+  for (const m of text.matchAll(/\b(?:an?|one|two|three|four|five|X|that many)\s+((?:tapped\s+)?\p{Lu}[^.,;:"“”]{0,80}?)\s+tokens?\b/gu)) {
+    const name = (m[1] as string).replace(/^tapped\s+/, '').replace(/\s+/g, ' ');
+    const hit = byName.get(name) ?? byName.get(name + ' Token');
+    if (hit?.isToken) out.add(hit);
+  }
+  return [...out].slice(0, MAX_RELATED);
+}
+
 /** A card the player's database does not have: sent with no text, so the deck can still be played (by hand). */
 export function stubCard(name: string): RulesCard {
   return { name: clip(name, MAX_LINE), text: '', typeLine: '', mainType: '', manaCost: '', colors: [], colorIdentity: [], layout: 'normal', side: 'front', isToken: false, related: [] };
@@ -102,6 +116,7 @@ export function deckCardData(deck: { cards: readonly CardRef[]; commanders: read
       const token = index.byName.get(name);
       if (token && !out.has(key(token.name))) add(token);
     }
+    for (const token of namedTokens(entry.text, index.byName)) if (!out.has(key(token.name))) add(token);
   }
   for (const entry of out.values()) {
     const named = namedCards(entry.text, index.byName);
