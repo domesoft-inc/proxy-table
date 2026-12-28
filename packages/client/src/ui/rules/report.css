@@ -1,0 +1,11 @@
+/* "Report this card" and the list of reports. */
+.r-report, .r-reports { position: fixed; left: 50%; translate: -50% 0; z-index: 90; border: 1px solid var(--pt-accent); border-radius: var(--pt-radius); background: var(--pt-surface); box-shadow: var(--pt-shadow); }
+.r-report { top: 18vh; width: min(420px, calc(100vw - 24px)); }
+.r-report-body { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.r-report-field { display: flex; flex-direction: column; gap: 4px; }
+.r-reports { top: 8vh; width: min(560px, calc(100vw - 24px)); max-height: 84vh; }
+.r-reports .float-head { gap: 10px; }
+.r-reports-hint { margin: 0; padding: 8px 12px 0; font-size: var(--pt-fs-sm); }
+.r-reports-list { list-style: none; margin: 0; padding: 8px 12px; overflow: auto; min-height: 0; }
+.r-reports-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--pt-border); }
+.r-reports-what { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }

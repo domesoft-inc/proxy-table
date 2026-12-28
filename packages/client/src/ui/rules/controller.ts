@@ -6,8 +6,9 @@ import type { Card, ClientMsg, PlayerView, Print } from '@proxytable/shared';
 import type { Action, ActionHint, Answer, FixOp, GameEvent, ObjectView, Prompt, SeatView, StopPrefs, Target } from '@proxytable/rules';
 import type { ClientOut, RulesIn } from '../../net/rulesTypes.js';
 import type { RulesRoomState } from '../../net/roomClient.js';
-import { commanderSeatsOf, objectsById } from './adapter.js';
+import { commanderSeatsOf, objectsById, shownName } from './adapter.js';
 import { PromptDraft } from './draft.js';
+import { STEP } from './logLines.js';
 import { translateManual, type TranslateContext } from './translate.js';
 import { answerText, type Names } from './words.js';
 
@@ -88,6 +89,27 @@ export function primaryLabel(names: Names, prompt: Prompt, answer: Answer, own: 
     default:
       return 'OK';
   }
+}
+
+/** How much of the public log, and how many of the player's fixes, a card report can look back on. */
+const LOG_KEPT = 30;
+/** Lines the rules events have confirmed, to tell them from chat: more than are reported, as chat lies between them. */
+const LOG_CONFIRMED = 200;
+const FIXES_KEPT = 20;
+const FIXES_REPORTED = 5;
+
+interface MadeFix {
+  turn: number;
+  /** The objects it named, and their names to find it again: a card that moves gets a new id. */
+  ids: string[];
+  names: string[];
+  op: Record<string, string | number | boolean>;
+}
+
+/** Every string anywhere in a value: a fix names objects under several keys. */
+function stringsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return value && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [];
 }
 
 /** How long a changed card glows after an event. */
@@ -190,6 +212,12 @@ export class RulesController {
 
   /** The last refusal, until it is dismissed or the table changes. */
   refusal: Refusal | null = null;
+  private readonly ruleLines: string[] = [];
+  /** The last refusal, also once it is gone: what a card report looks back on. */
+  lastRefusal: { reason: string; turn: number } | null = null;
+  private fixes: MadeFix[] = [];
+  /** The fix sent and not answered yet: a refused one is forgotten. */
+  private sentFix: MadeFix | null = null;
   /**
    * Whether the server will take an undo now. A server that says so with each view (rulesView.undo)
    * is believed; an older one is guessed at: the viewer acted last and nothing final happened.
@@ -329,7 +357,11 @@ export class RulesController {
     if (this.spectator) return this.say('Spectators can only watch.');
     this.refusal = null;
     this.notice = null;
+    // Noted before the send: the answer may come back at once, with the card already moved.
+    const fix = action.t === 'fix' ? this.noteFix(action.op) : null;
+    this.sentFix = fix;
     const sent = this.link.send({ t: 'rules', action, v: view.v });
+    if (!sent && fix) this.fixes = this.fixes.filter((f) => f !== fix);
     if (sent) {
       this.lastManaTap = action.t === 'manaAbility' ? action.obj : null;
       this.waitSince = null;
@@ -338,6 +370,42 @@ export class RulesController {
     }
     this.changed();
     return sent;
+  }
+
+  /**
+   * The newest public lines of the rules log. The room's log has chat in it, which is always
+   * "Name: words": a line of that shape is kept only when the rules events have said it too, or it
+   * is a turn's step. So it also reaches back to before a reload.
+   */
+  get publicLog(): string[] {
+    const confirmed = new Set(this.ruleLines);
+    return (this.link.view?.log ?? []).filter((l) => confirmed.has(l) || STEP.test(l) || !l.includes(': ')).slice(-LOG_KEPT);
+  }
+
+  private noteFix(op: FixOp): MadeFix {
+    const known = new Set([...this.names.objects.keys(), ...this.names.stack.map((s) => s.id)]);
+    const ids = [...new Set(stringsIn(op).filter((s) => known.has(s)))];
+    const names = ids.flatMap((id) => {
+      const o = this.object(id);
+      const name = o ? shownName(o) : (this.names.stack.find((s) => s.id === id)?.source?.name ?? null);
+      return name === null ? [] : [name];
+    });
+    // Only the plain settings of the fix: never an id, so never which other cards it named.
+    const plain = Object.entries(op).filter((e): e is [string, string | number | boolean] => e[0] !== 'obj' && e[0] !== 'card' && ['string', 'number', 'boolean'].includes(typeof e[1]) && !known.has(String(e[1])));
+    const made: MadeFix = { turn: this.view?.turn.number ?? 0, ids, names, op: Object.fromEntries(plain) };
+    this.fixes = [...this.fixes, made].slice(-FIXES_KEPT);
+    return made;
+  }
+
+  /** The fixes this player just made to a card. */
+  fixesOn(id: string, name: string): { turn: number; op: MadeFix['op'] }[] {
+    return this.fixes.filter((f) => f.ids.includes(id) || f.names.includes(name)).slice(-FIXES_REPORTED).map((f) => ({ turn: f.turn, op: { ...f.op } }));
+  }
+
+  /** A line for the player, such as "Report saved". */
+  tell(text: string): void {
+    this.notice = text;
+    this.changed();
   }
 
   answer(answer: Answer, anchor: Anchor = null): boolean {
@@ -513,8 +581,7 @@ export class RulesController {
   }
 
   private say(text: string): false {
-    this.notice = text;
-    this.changed();
+    this.tell(text);
     return false;
   }
 
@@ -538,12 +605,17 @@ export class RulesController {
         if (typeof m.undo === 'boolean') this.undoable = m.undo;
         break;
       case 'rulesEvents':
+        this.ruleLines.push(...(m.lines ?? []));
+        this.ruleLines.splice(0, this.ruleLines.length - LOG_CONFIRMED);
         this.events(m.events);
         break;
       case 'rulesRefused': {
         const anchor = this.pending?.anchor ?? null;
         this.pending = null;
         this.follow = null;
+        if (this.sentFix) this.fixes = this.fixes.filter((f) => f !== this.sentFix);
+        this.sentFix = null;
+        if (!m.stale) this.lastRefusal = { reason: m.reason, turn: this.view?.turn.number ?? 0 };
         if (m.stale) {
           // The view in it already replaced ours: the click was for a table that is gone.
           this.undoable = false;

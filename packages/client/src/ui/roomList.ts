@@ -8,6 +8,7 @@ import { h, setChildren, setText } from './dom.js';
 import { BOT_NAME } from './botPanel.js';
 import { brand } from './lobbyKit.js';
 import { roomRow, type RoomRow } from './lobbyModel.js';
+import { reportsButton } from './reportsList.js';
 import { settingsButton } from './settingsDialog.js';
 
 /** How often the "5 minutes ago" of each row is brought up to date. */
@@ -244,6 +245,7 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
       options.onStore
         ? h('button.ptl-btn.ptl-store', { type: 'button', disabled: options.storeLocked === true, title: options.storeLocked ? 'Finish your first game to earn the Store Key' : 'Borders, emojis, themes and card backs', onclick: () => options.onStore?.() }, options.storeLocked ? '🔒 Store' : 'Store')
         : null,
+      reportsButton(),
       settingsButton(),
     ),
     h(

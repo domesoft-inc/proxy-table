@@ -3,7 +3,7 @@
 // turn, and "Every step" shows them again. Pure.
 
 /** "Turn 4 (Ann): first main phase." */
-const STEP = /^Turn (\d+) \((.+)\): ([a-z -]+)\.$/;
+export const STEP = /^Turn (\d+) \((.+)\): ([a-z -]+)\.$/;
 /** "Plains becomes tapped.", "Ann adds {W} (white) from Plains." (no colon, so never a chat line). */
 const DETAIL = /^[^:]+ (becomes tapped|becomes untapped|adds (\{[^}]+\})+( \([a-z, ]+\))?( from [^:]+)?)\.$/;
 /** "Bear moves from Ann's graveyard to exile and ceases to exist." (tokens, and a leaving player's cards) */

@@ -753,6 +753,25 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 2. Tell the host which card it was and what went wrong. The host can load a card-reading file in the
    waiting room of the next game that tells the game how to read it. Until then, play that card by hand.
 
+**Report a card**
+
+When a card misbehaves in a rules game, save what happened and keep playing. It takes a few seconds
+and does not pause or change the game.
+
+1. Right-click the card (or the spell or ability on the stack) and pick **Report this card…**. The same
+   button is beside **Fix…** when the game asks you to do something by hand.
+2. If you like, say what went wrong, and pick **Did nothing**, **Did the wrong thing**, **Had to do it by
+   hand**, **Wouldn't let me** or **Other**.
+3. Press **Save** or Enter. The dock says **Report saved**.
+
+To hand your reports on, leave the game and press **Card reports** at the top of the first screen. There
+you can delete one, **Clear all**, or **Save all to a file** and send that file to whoever fixes the cards.
+
+A report holds the card, how the game read it, and what you could see of the game then: the turn, the
+stack, counters, attached cards and the newest lines of the log. It holds no hands, no libraries, no
+hidden cards and no chat. Your note is saved as you typed it. Reports stay on your own computer until
+you send the file yourself. The app keeps the newest 200. The free table has no card reports.
+
 ## Table extras
 
 The gear button (**Settings**) has three tabs:
