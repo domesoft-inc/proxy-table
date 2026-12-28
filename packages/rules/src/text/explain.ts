@@ -961,6 +961,7 @@ export function conditionText(c: ConditionIR): string {
     case 'spentFrom': return 'you spent mana from ' + aFilter(c.filter) + (c.of === 'this' ? ' to activate this ability' : ' to cast it');
     case 'kicked': return '~ was kicked';
     case 'gifted': return 'the gift was promised';
+    case 'halfLife': return "a player's life total is less than or equal to half their starting life total";
     case 'ownAll': return 'you both own and control ' + c.names.join(', ') + ', and ~';
     case 'designated': return c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
     case 'escaped': return '~ escaped';

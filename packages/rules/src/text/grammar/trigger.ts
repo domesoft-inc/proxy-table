@@ -152,6 +152,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "untaps" is "becomes untapped" (CR 701.26b, 603.2e).
   map(seq(subject, alt(lit('becomes untapped'), word('untaps'))), ([f]) => ({ ev: 'untapped' as const, filter: f })),
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
+  map(seq(subject, word('enters'), word('untapped')), ([f]) => ({ ev: 'enters' as const, filter: f, untapped: true as const })),
   map(seq(subject, word('enters'), theBattlefield, underYourControl), ([f, , , y]) => ({ ev: 'enters' as const, filter: withController(f, y) })),
   map(seq(subject, word('dies'), punct(','), lit("if it wasn't sacrificed")), ([f]) => ({ ev: 'dies' as const, filter: f, unsacrificed: true as const })),
   map(seq(subject, word('dies')), ([f]) => ({ ev: 'dies' as const, filter: f })),

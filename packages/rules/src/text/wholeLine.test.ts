@@ -161,7 +161,7 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
 
   it('an event with words the reader has no place for never triggers by itself', () => {
     for (const text of [
-      'When ~ enters untapped, create a Food token.',
+      'When ~ enters face down, create a Food token.',
       'Whenever a land you control enters tapped, choose one —\n• Untap that land.\n• Draw a card.',
       'Whenever you cast a spell with {X} in its mana cost, draw a card.',
       'Whenever ~ attacks while you control no other creatures, put a stun counter on it.',

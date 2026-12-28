@@ -340,7 +340,7 @@ export function cantWin(state: GameState, lib: CardLibrary, seat: Seat): boolean
 // ---------------------------------------------------------------------------------------------
 
 /** A number a cost change counts, worked out now; null when it cannot be. */
-function counted(state: GameState, lib: CardLibrary, q: Quantity, controller: Seat, source: ObjId | null, targets: number): number | null {
+export function counted(state: GameState, lib: CardLibrary, q: Quantity, controller: Seat, source: ObjId | null, targets: number): number | null {
   if (typeof q === 'number') return q;
   if ('targets' in q) return Math.max(0, targets - 1);
   const ctx = { controller, source };

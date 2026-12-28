@@ -654,6 +654,8 @@ export interface TurnLog {
   lifeLossTimes?: number[];
   /** Tokens each seat created (CR 111.1). */
   tokensCreated?: number[];
+  /** The players each seat attacked (CR 508.1), each once. */
+  playersAttacked?: Seat[][];
   /** Permanents each seat sacrificed (CR 701.21), by card type; '*' counts them all. */
   sacrificed?: Record<string, number>[];
   /** Damage dealt to players (CR 120.3): [the seat that controlled the source][the seat dealt it]. */
@@ -707,6 +709,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   const log = readTurnLog(state);
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
+  if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);
   if (what === 'damageToOpponents') return seats.reduce((n, s) => n + (log.damageToPlayers?.[s] ?? []).reduce((m, d, to) => m + (to === s ? 0 : d), 0), 0);

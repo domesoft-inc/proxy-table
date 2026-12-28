@@ -176,6 +176,7 @@ function countable(q: Quantity): boolean {
 
 const perEach: P<Quantity> = alt<P<Quantity>[]>(
   forEachCounter,
+  map(lit('for each opponent you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
   map(lit('for each target beyond the first'), () => ({ targets: 'beyondFirst' as const })),
   map(alt(lit('for each spell you have already cast this turn'), lit("for each spell you've already cast this turn"),
     lit("for each other spell you've cast this turn"), lit('for each other spell you have cast this turn')), () => ({ happened: 'spell' as const, who: 'you' as const })),

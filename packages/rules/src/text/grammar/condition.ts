@@ -277,6 +277,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('you cast it'), () => ({ c: 'youCast' as const })),
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
+  map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
 );
 
 /** A condition inside an effect, which may also speak of "it" (CR 608.2c). */

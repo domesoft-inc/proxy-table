@@ -631,3 +631,62 @@ describe('read ahead', () => {
     expect([t.life(0), t.sc.find('Test Song').counters.lore]).toStrictEqual([41, 1]);
   });
 });
+
+describe('costs that fall', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const abilityOf = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated');
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+
+  it('an ability, by one for each counter', () => {
+    const card = () => read(written('Test Keg', 'Artifact', '{1}', '{3}: You gain 2 life. This ability costs {1} less to activate for each charge counter on Test Keg.'));
+    for (const [n, pool] of [[0, 'CCC'], [2, 'C'], [5, '']] as const) {
+      const t = playTable({ pools: [pool, ''], battlefield: [[placed(card(), n > 0 ? { counters: { charge: n } } : {})], []] });
+      t.activate(0, 'Test Keg', abilityOf(t, 'Test Keg'));
+      expect(t.life(0)).toBe(42);
+    }
+    const t = playTable({ pools: ['CC', ''], battlefield: [[card()], []] });
+    expect(() => t.activate(0, 'Test Keg', abilityOf(t, 'Test Keg'))).toThrow();
+  });
+  it('an ability, on a condition', () => {
+    const card = () => read(written('Test Keg', 'Artifact', '{1}', '{3}: You gain 2 life. This ability costs {3} less to activate if you control a Soldier.'));
+    const t = playTable({ pools: ['', ''], battlefield: [[card(), man('A')], []] });
+    t.activate(0, 'Test Keg', abilityOf(t, 'Test Keg'));
+    expect(t.life(0)).toBe(42);
+  });
+  it('a spell, for each opponent attacked this turn', () => {
+    const card = () => read(written('Test Rush', 'Sorcery', '{2}', 'This spell costs {1} less to cast for each opponent you attacked this turn.\nYou gain 2 life.'));
+    const t = playTable({ players: 3, pools: ['', '', ''], hands: [[card()], [], []], battlefield: [[man('A'), man('B')], [], []] });
+    fight(t, [['A', 1], ['B', 2]]);
+    t.cast(0, 'Test Rush');
+    expect(t.life(0)).toBe(42);
+    const still = playTable({ pools: ['', ''], hands: [[card()], []] });
+    expect(() => still.cast(0, 'Test Rush')).toThrow();
+  });
+  it('a spell, when somebody is at half life', () => {
+    const card = () => read(written('Test End', 'Sorcery', '{2}', "This spell costs {2} less to cast if a player's life total is less than or equal to half their starting life total.\nYou gain 2 life."));
+    const t = playTable({ pools: ['', ''], hands: [[card()], []] });
+    expect(() => t.cast(0, 'Test End')).toThrow();
+    const low = playTable({ pools: ['', ''], hands: [[card()], []] });
+    low.sc.state.players[1]!.life = 20;
+    low.cast(0, 'Test End');
+    expect(low.life(0)).toBe(42);
+  });
+  it('a cost of removing counters and sacrificing it', () => {
+    const card = () => read(written('Test Trek', 'Enchantment', '{1}', 'Remove three quest counters from Test Trek and sacrifice it: You gain 5 life.'));
+    const t = playTable({ battlefield: [[placed(card(), { counters: { quest: 3 } })], []] });
+    t.activate(0, 'Test Trek', abilityOf(t, 'Test Trek'));
+    expect([t.life(0), t.sc.find('Test Trek').zone]).toStrictEqual([45, 'graveyard']);
+  });
+  it('a land that enters untapped', () => {
+    const card = () => read(written('Test Hut', 'Land', '', 'When Test Hut enters untapped, you gain 2 life.'));
+    const t = playTable({ hands: [[card()], []] });
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Hut') } as never);
+    t.settle();
+    expect(t.life(0)).toBe(42);
+    const tapped = written('Test Den', 'Land', '', 'Test Den enters tapped.\nWhen Test Den enters untapped, you gain 2 life.');
+    const u = playTable({ hands: [[tapped], []] });
+    u.d.act(0, { t: 'playLand', obj: u.sc.id('Test Den') } as never);
+    u.settle();
+    expect(u.life(0)).toBe(40);
+  });
+});

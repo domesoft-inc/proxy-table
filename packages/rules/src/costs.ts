@@ -18,7 +18,8 @@ import {
 } from './mana.js';
 import { exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import type { CostChanges } from './playerRules.js';
-import { cantBeSacrificed, lifeLocked, spellCostChanges } from './playerRules.js';
+import { cantBeSacrificed, counted, lifeLocked, spellCostChanges } from './playerRules.js';
+import { condition } from './triggers.js';
 import type { PaymentPlan, Prompt } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, TaskOf, ZoneName } from './state.js';
 import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, zoneList } from './state.js';
@@ -268,6 +269,15 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
     }
     // "Spells that target ~ cost an additional 3 life to cast": a cost that is not mana (CR 118.8, 601.2f).
     if (changes.parts && changes.parts.length > 0) base = { ...base, parts: [...base.parts, ...clone(changes.parts)] };
+  }
+  // "This ability costs {1} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f).
+  const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
+  if (less) {
+    const source = sourceOf(state, id);
+    const ctx = { controller: obj.controller, source };
+    const holds = !less.cond || condition(state, lib, less.cond, ctx) === true;
+    const times = less.per === undefined ? 1 : counted(state, lib, less.per, obj.controller, source, 0) ?? 0;
+    if (holds) reduceBy(sum, { kind: 'generic', n: less.n * Math.max(0, Math.floor(times)) });
   }
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
   return costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));

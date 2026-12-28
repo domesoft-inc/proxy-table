@@ -110,6 +110,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
   | { kind: 'activated'; cost: CostIR; effect: EffectIR; mana: boolean; loyalty?: number;
       /** A loyalty cost of X counters, "-X:" or "+X:" (CR 606.4, 107.3); loyalty is then 0 and X is announced. */
       loyaltyX?: '+' | '-';
+      /** "This ability costs {N} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f): n generic less, per each, while cond holds. */
+      less?: { n: number; per?: Quantity; cond?: ConditionIR };
       timing: 'instant' | 'sorcery'; limit?: 'oncePerTurn'; zone?: ZoneName;
       /** "Activate only if ..." (CR 602.5): the ability cannot be activated while this does not hold. */
       cond?: ConditionIR;
@@ -853,6 +855,8 @@ export type Quantity =
 export type Happening = 'spell' | 'noncreatureSpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
+  /** playersAttacked: the players the player attacked with creatures. */
+  | 'playersAttacked'
   /**
    * cardDrawn: cards the player drew (CR 121.1). sacrificed: permanents the player sacrificed (CR
    * 701.21), of one card type when the condition names one. damageToOpponents: damage dealt to the
@@ -938,6 +942,8 @@ export type ConditionIR =
   | { c: 'kicked' }
   /** "If the gift was promised" (CR 702.174), settled as the spell is cast like 'kicked'. */
   | { c: 'gifted' }
+  /** "A player's life total is less than or equal to half their starting life total". */
+  | { c: 'halfLife' }
   /** "If you're the monarch" (CR 726.1), "if you have the city's blessing" (CR 702.131c): said of the controller. */
   | { c: 'designated'; as: 'monarch' | 'cityBlessing' }
   /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */
@@ -957,6 +963,7 @@ export interface TriggerIR {
     | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
+    /* untapped (below) is said only of 'enters'. */
     /**
      * More events. sacrificed: a player sacrificed a permanent (CR 701.21). discards: a card was
      * discarded (CR 701.9). countersPut and counterRemoved: counters went on or came off a permanent
@@ -1006,6 +1013,8 @@ export interface TriggerIR {
   eachVictim?: { counter: string };
   /** For a chapter: the chapter numbers that have this ability ("II, III"). */
   chapters?: number[];
+  /** "Enters untapped": it did not enter tapped. */
+  untapped?: true;
   /**
    * Only the nth such event of the turn for that player (CR 603.2h): for a cast, their nth spell
    * ("your second spell each turn"); for draws, their nth card ("you draw your first card each

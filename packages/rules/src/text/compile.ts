@@ -8,7 +8,7 @@ import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
-import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, EffectIR, PlayerRef, Ref, Span, StepIR, TargetReq } from '../ir.js';
+import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, EffectIR, PlayerRef, Quantity, Ref, Span, StepIR, TargetReq } from '../ir.js';
 import { minConfidence } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
@@ -17,6 +17,7 @@ import type { CardOverride, LineOverride, OverrideFile } from '../overrides.js';
 import { applyCharOverrides, cardOverride } from '../overrides.js';
 import type { Token } from './lexer.js';
 import { lex, sliceText } from './lexer.js';
+import { costChangeStatic } from './grammar/playerRules.js';
 import type { NormContext } from './normalize.js';
 import { normalizeLine, normalizeText, stripLabel } from './normalize.js';
 import type { Piece } from './split.js';
@@ -765,7 +766,26 @@ function colonAt(toks: readonly Token[]): number {
 }
 
 /** Reads "cost: effect". null when the part before the colon is not a cost. */
-function readActivated(text: string, toks: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody | null {
+/** "This ability costs {1} less to activate for each ..." or "... if ...": the sentence of its own after an activated ability's effect. */
+const LESS_TO_ACTIVATE = /\s*(?:this ability|~) costs (\{\d+\}) less to activate (if|for each) ([^.]+)\./i;
+
+/** That sentence read as the same cost change said of a spell (grammar/playerRules.ts), or null when it is not read whole. */
+function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR } | null {
+  const read = whole(costChangeStatic)(lex('~ costs ' + mana + ' less to cast ' + how + ' ' + what), 0, c)?.v;
+  const mod = read?.mods[0];
+  if (!read || !mod || !('rule' in mod) || mod.rule.k !== 'costChange') return null;
+  const { delta, per } = mod.rule;
+  const generic = delta[0];
+  if (delta.length !== 1 || generic?.kind !== 'generic') return null;
+  return { n: generic.n, ...(per !== undefined ? { per } : {}), ...(read.cond ? { cond: read.cond } : {}) };
+}
+
+function readActivated(printed: string, lexed: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody | null {
+  const said = LESS_TO_ACTIVATE.exec(printed);
+  const less = said ? abilityLess(said[1] as string, said[2] as string, said[3] as string, c) : null;
+  if (said && !less) return null;
+  const text = said ? printed.replace(LESS_TO_ACTIVATE, '') : printed;
+  const toks = said ? lex(text) : lexed;
   const before = toks.slice(0, colon);
   const first = before[0];
   // A loyalty ability: "+1:", "-2:", "0:" (CR 606.4).
@@ -799,7 +819,7 @@ function readActivated(text: string, toks: readonly Token[], colon: number, c: P
     let any = false;
     for (const [s, e] of parts) {
       const slice = before.slice(s, e);
-      const r = whole(seq(opt(word('and')), many(costPart, undefined, 1)))(slice, 0, c);
+      const r = whole(seq(opt(word('and')), many(costPart, opt(word('and')), 1)))(slice, 0, c);
       if (r) { read.push(...r.v[1]); any = true; } else unreadParts.push({ k: 'unread', text: sliceText(text, toks, s, e) });
     }
     if (!any && !before.some((tk) => tk.k === 'sym')) return null;
@@ -810,7 +830,7 @@ function readActivated(text: string, toks: readonly Token[], colon: number, c: P
   const steps = modes.length > 0 ? unchosenModes([...eff.steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]) : eff.steps;
   const effect: EffectIR = { steps };
   const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect);
-  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant' };
+  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}) };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).
   if (pieces.parts.some((p) => p.k === 'discard' && p.what.t === 'self')) {

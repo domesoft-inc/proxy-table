@@ -29,6 +29,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(lit('{T}'), () => ({ tap: true as const })),
   map(lit('{Q}'), () => ({ untap: true as const })),
   map(manaRun, (mana) => ({ mana })),
+  // "Remove three quest counters from ~ and sacrifice it": "it" is the card whose cost this is.
+  map(lit('sacrifice it'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
   map(lit('sacrifice ~'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(word('sacrifice'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('sacrifice'), word('another'), filterPhrase),
