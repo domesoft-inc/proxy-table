@@ -307,7 +307,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
     if (limit !== null) return refuse(limit);
     if (ir.cond && condition(state, lib, ir.cond, { controller: seat, source: id }) === false) return refuse('That ability cannot be activated now: its condition does not hold.');
   }
-  if (info.life > playerOf(state, seat).life) return refuse('You do not have enough life.');
+  if (info.life > 0 && info.life > playerOf(state, seat).life) return refuse('You do not have enough life.');
   // CR 602.5, 605.1a, 101.2: rules in force about activating, paying life (CR 119.8) and sacrificing (CR 614.17b).
   const banned = activateForbidden(state, lib, seat, d, true);
   if (banned !== null) return refuse(banned);

@@ -841,8 +841,8 @@ export interface CommanderModule {
 
 export interface MulliganModule {
   /**
-   * Runs a 'mulligan' task (CR 103.5): declare, players who have not kept decide in turn order from
-   * the starting player (sequential 'mulligan' prompts, default keep); redraw, those who
+   * Runs a 'mulligan' task (CR 103.5): declare, players who have not kept decide, all
+   * at the same time (parallel 'mulligan' prompts, default keep); redraw, those who
    * mulligan shuffle their hand in and draw a new one, all at once; bottom, each puts as many
    * cards on the bottom as mulligans taken, minus one if the first was free (103.5c), in
    * parallel 'bottom' prompts. Queues the next round while anyone has not kept, then 'beginGame'.

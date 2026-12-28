@@ -203,6 +203,33 @@ describe('"you can\'t lose the game, and your opponents can\'t win the game" (CR
     expect(kept()).toStrictEqual([shown, shown, shown]);
   });
 
+  it('a player kept in the game below 0 life plays on: lands, mana abilities and spells, but no life to pay (CR 119.4)', () => {
+    const bolt = read('Test Spark', 'Instant', '{G}', 'Test Spark deals 1 damage to any target.');
+    const toll = read('Test Toll', 'Artifact', '{0}', 'Pay 1 life: Draw a card.');
+    const t = playTable({ life: [-3, 40], hands: [[bolt, basic('Forest', 'Test Grove')], []], battlefield: [[ring, toll, basic('Forest', 'Test Wood')], []], pools: ['', ''], libraries: [deck('A'), deck('B')] });
+    const can = (): string[] => viewFor(t.sc.state, t.sc.lib, 0).myActions.map((h) => h.action.t + ' ' + ('obj' in h.action ? t.names([h.action.obj]).join() : ''));
+    expect(can()).toEqual(expect.arrayContaining(['playLand Test Grove', 'manaAbility Test Wood', 'cast Test Spark']));
+    expect(can()).not.toContain('activate Test Toll');
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Grove'), face: 'front' });
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Grove'), ability: 0, choice: null });
+    t.cast(0, 'Test Spark', aimAt([1]));
+    expect(t.life(1)).toBe(39);
+    expect(statuses(t)).toStrictEqual(['playing', 'playing']);
+  });
+
+  it('"you don\'t lose the game for having 0 or less life" stops only that loss, and damage may come as poison then', () => {
+    const veil = read('Test Unveil', 'Enchantment', '{2}{W}', "You don't lose the game for having 0 or less life.\nAs long as you have 0 or less life, all damage is dealt to you as though its source had infect.");
+    const bolt = read('Test Spark', 'Instant', '{R}', 'Test Spark deals 5 damage to any target.');
+    const t = playTable({ life: [40, 4], hands: [[bolt, { ...bolt, card: { ...bolt.card, name: 'Test Spark Two' } }, { ...bolt, card: { ...bolt.card, name: 'Test Spark Three' } }], []], battlefield: [[], [veil]], libraries: [deck('A'), deck('B')] });
+    t.cast(0, 'Test Spark', aimAt([1]));
+    expect([t.life(1), t.sc.state.players[1]?.poison, statuses(t)[1]]).toStrictEqual([-1, 0, 'playing']);
+    expect(viewFor(t.sc.state, t.sc.lib, 0).players[1]?.keptAliveBy).toBe('Test Unveil');
+    t.cast(0, 'Test Spark Two', aimAt([1]));
+    expect([t.life(1), t.sc.state.players[1]?.poison, statuses(t)[1]]).toStrictEqual([-1, 5, 'playing']);
+    t.cast(0, 'Test Spark Three', aimAt([1]));
+    expect([statuses(t)[1], t.sc.state.players[1]?.lossReason]).toStrictEqual(['lost', 'poison']);
+  });
+
   it('without the rule the same life total is a loss', () => {
     const t = playTable({ players: 3 });
     t.d.act(0, { t: 'fix', op: { op: 'life', seat: 1, set: 0 } });

@@ -54,11 +54,11 @@ const hand = (s: GameState, seat: Seat): number => s.zones.hand[seat]!.length;
 const askedSeats = (s: GameState): Seat[] => s.pending?.prompts.map((p) => p.seat) ?? [];
 
 describe('London mulligan, two players (no free mulligan, CR 103.5)', () => {
-  it('asks in turn order, redraws, and has the keeper bottom one card per mulligan', () => {
+  it('asks everyone at once, redraws, and has the keeper bottom one card per mulligan', () => {
     const sc = start(2, 1);
     drive(sc);
     expect(askedSeats(sc.state)).toStrictEqual([1, 0]);
-    expect(sc.state.pending?.order).toBe('sequential');
+    expect(sc.state.pending?.order).toBe('parallel');
     expect(sc.state.pending?.prompts.map((p) => p.body)).toStrictEqual([
       { k: 'mulligan', handSize: 7, free: false }, { k: 'mulligan', handSize: 7, free: false },
     ]);
@@ -132,6 +132,15 @@ describe('London mulligan, four players (first mulligan free, CR 103.5c)', () =>
     answer(sc, [[0, p.default]]);
     expect([0, 1, 2, 3].map((s) => hand(sc.state, s))).toStrictEqual([6, 7, 7, 7]);
     expect(sc.state.agenda.map((t) => t.k)).toStrictEqual(['beginGame']);
+  });
+
+  it('nobody waits for another player to decide: all may answer at once, in any order', () => {
+    const sc = start(4, 1);
+    drive(sc);
+    expect(openPrompts(sc.state).map((p) => p.seat)).toStrictEqual([1, 2, 3, 0]);
+    answer(sc, [[0, mull], [3, keep], [1, mull], [2, keep]]);
+    expect(sc.state.players.map((p) => p.kept)).toStrictEqual([false, false, true, true]);
+    expect(askedSeats(sc.state)).toStrictEqual([1, 0]);
   });
 
   it('two players bottom at once, in parallel prompts', () => {

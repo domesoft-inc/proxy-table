@@ -397,7 +397,8 @@ function checkPlan(
     tapLife += info.life;
     virtual.push(...unitsOf(d, info, picked));
   }
-  if (plan.life + tapLife > playerOf(state, seat).life) return refuse('You do not have enough life.');
+  // (CR 119.4: a cost of no life can be paid at any life total, 0 or less included.)
+  if (plan.life + tapLife > 0 && plan.life + tapLife > playerOf(state, seat).life) return refuse('You do not have enough life.');
   if (plan.life + tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
   const seen = new Set<number>();
   const target = payTargetOf(state, lib, forObj);
@@ -452,7 +453,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   const checked = checkPlan(state, lib, seat, symbols, plan, x, forObj, cost.tap ? source : null);
   if (!checked.ok) return checked;
   const lifeTotal = checked.life + parts.life;
-  if (lifeTotal + checked.tapLife > playerOf(state, seat).life) return refuse('You do not have enough life.');
+  if (lifeTotal + checked.tapLife > 0 && lifeTotal + checked.tapLife > playerOf(state, seat).life) return refuse('You do not have enough life.');
   if (lifeTotal + checked.tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
 
   // 2. Doing it.
@@ -529,7 +530,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower) === null) return false;
     } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'self' ? 1 : n)) return false;
   }
-  if (life > playerOf(state, seat).life) return false;
+  if (life > 0 && life > playerOf(state, seat).life) return false;
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
   const extra: PlanExtra = { exclude: cost.tap && source !== null ? [source] : [], reserveLife: life };
   return planPaymentWith(state, lib, seat, cost, { x, forObj }, extra) !== null;
