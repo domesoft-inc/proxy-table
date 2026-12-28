@@ -249,6 +249,15 @@ it('mana of any type changes the type and never the amount (CR 609.4b)', () => {
   expect(payableWith(way, [{ kind: 'color', c: 'R' }, { kind: 'hybrid', options: [2, 'W'] }, { kind: 'generic', n: 1 }])).toStrictEqual([{ kind: 'generic', n: 3 }]);
 });
 
+it('mana of any type pays the kicker too (CR 601.2f, 609.4b)', () => {
+  const heist = card('Test Heist', 'Sorcery', '{B}', 'Target opponent reveals their hand. You may exile a nonland card from it. For as long as that card remains exiled, you may cast it, and mana of any type can be spent to cast it.');
+  const kicked = card('Test Kicked', 'Creature — Ogre', '{1}', 'Kicker {R}', '2/2');
+  const t = playTable({ pools: ['BUU', ''], hands: [[heist], [kicked]], libraries: [filler, filler] });
+  t.cast(0, 'Test Heist', both(aimAt([1]), (p, x) => (p.seat === 0 && p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [x.sc.id('Test Kicked')] } : undefined)));
+  t.cast(0, 'Test Kicked', say(true));
+  expect([on(t), t.sc.state.players[0]?.pool.length]).toStrictEqual([['Test Kicked'], 0]);
+});
+
 describe('said back in English', () => {
   it.each([
     "~ can't be blocked by more than one creature.",

@@ -567,7 +567,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       return next('totalCost');
     case 'totalCost': {
       // CR 601.2f: the total cost is locked in; 601.2g-h: costs.ts takes the payment.
-      const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+      const cost = wholeCost(state, lib, obj, steps);
       pushTasks(state, [task({ k: 'pay', obj: obj.id, seat, cost }), task({ k: 'cast', obj: obj.id, sub: 'finish' })]);
       return;
     }
@@ -649,6 +649,12 @@ function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, mo
   return modal.freeIf !== undefined && condition(state, lib, modal.freeIf, { controller: obj.controller, source: obj.id }) === true;
 }
 
+/** The total cost with what the modes and the kickers chosen add (CR 601.2f), as mana of any type pays it when that is allowed (CR 609.4b). */
+function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
+  const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+  return obj.stack?.way?.anyMana && cost.mana ? { ...cost, mana: payableWith(obj.stack.way, cost.mana) } : cost;
+}
+
 /** CR 601.2b, 601.2f: the additional costs of the modes chosen join the total cost. */
 function withModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[], cost: ReturnType<typeof costs.totalCost>): ReturnType<typeof costs.totalCost> {
   const modal = steps.find((s): s is Extract<StepIR, { op: 'modal' }> => s.op === 'modal' && s.costs !== undefined);
@@ -719,7 +725,7 @@ function dearTargets(state: GameState, lib: CardLibrary, seat: Seat, obj: GameOb
   const aimed = st.targets;
   const payable = (targets: Target[][]): boolean => {
     st.targets = targets;
-    const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+    const cost = wholeCost(state, lib, obj, steps);
     return costs.couldPayFor(state, lib, seat, cost, obj.id, st.x ?? 0);
   };
   const reqs = announcedReqs(state, lib, obj);
@@ -755,7 +761,7 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
   }
   const payable = (x: number): boolean => {
     st.x = x;
-    const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+    const cost = wholeCost(state, lib, obj, steps);
     return costs.couldPayFor(state, lib, seat, cost, obj.id, x);
   };
   // Seldom is X above the mana there could be and a little that cost reductions take off: looked for there first.
