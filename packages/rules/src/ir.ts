@@ -1113,12 +1113,12 @@ export type RuleModIR =
    */
   | { k: 'objectCant'; affected: { filter: ObjectFilter } | Ref; what: 'beSacrificed' | 'getCounters' | 'beTargeted' | 'beCountered' | 'enter' | 'becomeUnattached';
       from?: ZoneName[]; counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone' } }
+  /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
+  | { k: 'damageAsInfect'; who: PlayerRef }
   /**
    * "Your life total can't change" (CR 119.7, 119.8). only: just gains or just losses.
    * exceptCombatDamage: combat damage still takes life ("can't be reduced by sources other than combat damage").
    */
-  /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
-  | { k: 'damageAsInfect'; who: PlayerRef }
   | { k: 'lifeCantChange'; who: PlayerRef; only?: 'gain' | 'lose'; exceptCombatDamage?: true }
   | { k: 'maxHandSize'; who: PlayerRef; n: number | null }                              // CR 402.2; null is no maximum
   /** "Skip your draw step", "players skip their untap steps" (CR 500.11, 614.10): each such step or phase of those players does not happen. */
