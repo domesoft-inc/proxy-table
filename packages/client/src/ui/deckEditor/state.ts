@@ -136,6 +136,7 @@ export class EditorState {
   async loadPrefs(): Promise<void> {
     const saved = await this.store.get<Partial<EditorPrefs>>(PREFS_KEY).catch(() => undefined);
     if (saved && typeof saved === 'object') this.prefs = { ...this.prefs, ...saved };
+    setTokenArt(this.prefs.tokenArt);
   }
   setPref<K extends keyof EditorPrefs>(key: K, value: EditorPrefs[K]): void {
     this.prefs = { ...this.prefs, [key]: value };
