@@ -228,6 +228,7 @@ export class Room {
         const error = kept.find((x) => x.t === 'error');
         if (error?.t === 'error') return error.text;
         if (give.t === 'rulesCards') bot.learn((give as Extract<AnyClientMsg, { t: 'rulesCards' }>).cards, give.reset === true);
+        else this.startIfAllReady(0);
         return null;
       }
       default:
@@ -310,12 +311,16 @@ export class Room {
     if (!peer || this.started) return;
     if (on) this.readied.add(peer);
     else this.readied.delete(peer);
+    if (on) this.startIfAllReady(from);
+  }
+
+  private startIfAllReady(from: number): void {
+    if (this.started || this.readied.size === 0) return;
     const ready = new Set(this.readySeats());
-    if (on && this.game.roster().every((_, seat) => ready.has(seat))) {
-      this.game.applyMessage(from, { t: 'start' });
-      // Refused (a deck is missing): the votes stand, and the game has said why.
-      if (this.started) this.readied.clear();
-    }
+    if (!this.game.roster().every((_, seat) => ready.has(seat))) return;
+    this.game.applyMessage(from, { t: 'start' });
+    // Refused (a deck is missing): the votes stand, and the game has said why.
+    if (this.started) this.readied.clear();
   }
 
   /** A new deck or new settings are something else to agree to. */
@@ -470,6 +475,7 @@ export class Room {
     if (!this.game.removeSeat(seat)) return false;
     const gone = this.peers.get(seat);
     if (gone instanceof BotSeat) gone.close();
+    if (gone) this.readied.delete(gone);
     closeGap(this.peers, seat);
     closeGap(this.awaySince, seat);
     this.playmats.removeSeat(seat);
@@ -477,6 +483,8 @@ export class Room {
     this.pov.removeSeat(seat);
     // A computer player is its host's guest: it is never left to be the host itself.
     if (this.presence(0) === 'bot') this.free(0);
+    // Whoever held the game up may be the one who went.
+    this.startIfAllReady(0);
     return true;
   }
 
@@ -511,6 +519,7 @@ export class Room {
   attach(seat: number, peer: Peer): Peer | undefined {
     const previous = this.peers.get(seat);
     this.peers.set(seat, peer);
+    if (previous && previous !== peer) this.readied.delete(previous);
     if (previous !== peer) this.pov.reset(seat);
     this.awaySince.delete(seat);
     this.left.delete(seat);
@@ -529,6 +538,7 @@ export class Room {
   detach(seat: number, peer: Peer): boolean {
     if (this.peers.get(seat) !== peer) return false;
     this.peers.delete(seat);
+    this.readied.delete(peer);
     this.awaySince.set(seat, this.now());
     if (this.connected === 0) this.nobodySince ??= this.now();
     this.pov.reset(seat);

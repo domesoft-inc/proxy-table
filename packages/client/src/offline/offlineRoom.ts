@@ -72,7 +72,7 @@ export function connectOffline(name: string, roomName: string, options: OfflineO
       if (refused !== null) error(refused);
     } else {
       if (msg.t === 'deck') room.unready(seat);
-      if (msg.t === 'settings') room.unready(null);
+      if (msg.t === 'settings' || msg.t === 'rulesOverrides') room.unready(null);
       room.game.applyMessage(seat, m as unknown as AnyClientMsg);
     }
     room.broadcast();

@@ -390,7 +390,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     if (type === 'matchReceipt') return room.takeReceipt(room.seatOf(conn), msg as Record<string, unknown>);
     if (type === 'myLevel') return room.setLevel(room.seatOf(conn), (msg as { level?: unknown }).level);
     if (type === 'deck') room.unready(room.seatOf(conn));
-    if (type === 'settings') room.unready(null);
+    if (type === 'settings' || type === 'rulesOverrides') room.unready(null);
     if (type === 'bot') {
       const refused = room.commandBot(room.seatOf(conn), msg as Record<string, unknown>);
       if (refused !== null) reply(conn, refused);
