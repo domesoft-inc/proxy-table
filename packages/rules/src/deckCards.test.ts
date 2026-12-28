@@ -1278,3 +1278,18 @@ describe('class levels', () => {
     expect(raccoons(t)).toBe(1);
   });
 });
+
+describe('abilities of the cards it exiled', () => {
+  it('are had by the Foods, from creature cards only', () => {
+    const brew = written('Test Brewer', 'Creature — Squirrel', '{1}', 'Whenever Test Brewer enters or attacks, exile up to one target card from a graveyard and create a Food token.\nFoods you control have all activated abilities of all creature cards exiled with this creature.', { pt: '3/3' });
+    for (const a of brew.extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+    const pinger = written('Test Pinger', 'Creature — Wizard', '{1}', '{T}: Each opponent loses 1 life.', { pt: '1/1' });
+    const t = playTable({ pools: ['C', ''], hands: [[brew], []], graveyards: [[pinger], []] });
+    t.cast(0, 'Test Brewer', aimAt(['Test Pinger']));
+    const food = t.sc.id('Food');
+    const mine = chars(t.sc.state, t.sc.lib, food).abilities;
+    expect(mine.length).toBe(2);
+    t.activate(0, 'Food', 1);
+    expect(t.life(1)).toBe(39);
+  });
+});

@@ -23,7 +23,7 @@ import type { CardLibrary } from './library.js';
 import { faceOf, findDef, manaValueOf, printedValues } from './library.js';
 import { chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
-import { linkedCount } from './linked.js';
+import { linkedCount, linkedIds } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
 import { LAYERS, apnapOrder, happened, isPlaying, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { turnFact } from './turnFacts.js';
@@ -312,6 +312,15 @@ function abilityEffects(
       affected = { locked: [obj.attachedTo.obj] };
     } else continue;
     let modify = mod.modify;
+    if (modify.k === 'addLinkedActivated') {
+      const theirs = linkedIds(state, obj.id, 'exiled').flatMap((id) => {
+        const card = state.objects[id];
+        const v = card ? printedValues(state, lib, card) : null;
+        return v?.types.includes('creature') ? v.abilities.filter((x) => x.kind === 'activated') : [];
+      });
+      if (theirs.length === 0) continue;
+      modify = { k: 'addAbilities', abilities: theirs };
+    }
     // "You control enchanted creature" (CR 613.1b): the controller of the ability's source, whoever that is now.
     if (modify.k === 'control') modify = { k: 'control', to: you };
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.

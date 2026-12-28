@@ -773,6 +773,8 @@ export type Modification =
       creatureTypes?: true }
   /** "Are every creature type" (CR 205.3m). elsewhere: also its controller's creature spells and owned creature cards off the battlefield. */
   | { k: 'everyCreatureType'; elsewhere?: true }
+  /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
+  | { k: 'addLinkedActivated' }
   | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
   | { k: 'setColors'; colors: Color[] }                                              // 5

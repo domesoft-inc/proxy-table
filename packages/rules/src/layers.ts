@@ -230,6 +230,7 @@ function writesOf(m: Modification): number {
     case 'removeTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'setColors':
     case 'addColors': return COLORS;
+    case 'addLinkedActivated':
     case 'addAbilities':
     case 'removeAbilities': return ABILITIES;
     case 'setPT': return (m.power !== null ? POWER : 0) | (m.toughness !== null ? TOUGHNESS : 0);
