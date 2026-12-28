@@ -435,7 +435,8 @@ export class DbView {
             onclick: () => {
               this.facets.jobs.clear();
               this.facets.types.clear();
-              if (goal.label === 'Lands') this.facets.types.add('Land');
+              // A land has no mana value to filter by.
+              if (goal.label === 'Lands') (this.facets.manaValues.clear(), this.facets.types.add('Land'));
               else this.facets.jobs.add(goal.label as Role);
               if (this.commanderIdentity() !== null) this.fitsCommander = true;
               this.filtersChanged();

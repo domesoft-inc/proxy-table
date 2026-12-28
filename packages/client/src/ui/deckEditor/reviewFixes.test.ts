@@ -83,3 +83,14 @@ it('lets a maybeboard copy be taken out from the database', () => {
   const less = asFake(view.element).byTitle('Take out a copy of Plains');
   expect(less.disabled).toBe(false);
 });
+
+it('shows lands from the shortcut even with a mana value picked', () => {
+  const made = makeCtx();
+  made.state.setPref('dbRefine', true);
+  made.state.add(cardNamed('Dawn Recruit'), MAIN);
+  const view = new DbView(made.ctx, { viewportHeight: () => 2000 });
+  const el = asFake(view.element);
+  el.find('mana value 2', (x) => x.getAttribute('aria-label') === 'Mana value 2').click();
+  el.find('lands', (x) => x.classList.contains('de-db-need') && x.textContent.startsWith('Lands')).click();
+  expect(view.results.map((c) => c.name)).toContain('Plains');
+});
