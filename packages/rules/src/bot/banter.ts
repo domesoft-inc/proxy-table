@@ -103,7 +103,7 @@ export interface TalkOptions {
  * said. A built-in one gets an opener and a sign-off.
  */
 function pick(built: readonly string[], key: string, talk: TalkMemory, o: TalkOptions, dress: boolean, without?: string): string {
-  const own = o.extra?.[o.persona ?? '']?.[key] ?? [];
+  const own = o.extra?.[o.persona ?? 'butler']?.[key] ?? [];
   const all = [...built, ...own].filter((l) => without === undefined || !l.includes(without));
   const fresh = all.filter((l) => !talk.used.includes(l));
   const from = fresh.length > 0 ? fresh : all;
