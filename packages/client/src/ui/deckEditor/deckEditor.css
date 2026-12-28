@@ -333,7 +333,7 @@
 @media (max-width: 900px) {
   .de-panes { display: flex; }
   .de-main { grid-template-columns: minmax(0, 1fr) !important; }
-  .de-main > .de-splitter { display: none; }
+  .de-main > .de-splitter, .de-info-grip { display: none; }
   .de-main > [data-part] { display: none; }
   .de-main[data-pane='Cards'] > [data-part='Cards'], .de-main[data-pane='Card'] > [data-part='Card'], .de-main[data-pane='Deck'] > [data-part='Deck'] { display: flex; }
   .de-bar h1, .de-foot { display: none; }
