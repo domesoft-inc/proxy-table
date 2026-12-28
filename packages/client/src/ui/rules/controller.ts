@@ -102,7 +102,6 @@ interface MadeFix {
   turn: number;
   /** The objects it named, and their names to find it again: a card that moves gets a new id. */
   ids: string[];
-  names: string[];
   /** The commander card key the fix named, if it named one. */
   key: string | null;
   op: Record<string, string | number | boolean>;
@@ -393,24 +392,19 @@ export class RulesController {
   private noteFix(op: FixOp): MadeFix {
     const known = new Set([...this.names.objects.keys(), ...this.names.stack.map((s) => s.id)]);
     const ids = [...new Set(stringsIn(op).filter((s) => known.has(s)))];
-    const names = ids.flatMap((id) => {
-      const o = this.object(id);
-      const name = o ? shownName(o) : (this.names.stack.find((s) => s.id === id)?.source?.name ?? null);
-      return name === null ? [] : [name];
-    });
     // Only the plain settings of the fix: never an id, so never which other cards it named.
     const plain = Object.entries(op).filter((e): e is [string, string | number | boolean] => e[0] !== 'obj' && e[0] !== 'card' && ['string', 'number', 'boolean'].includes(typeof e[1]) && !known.has(String(e[1])));
     // Commander fixes name the card by its key, which stays with it from zone to zone.
     const key = 'card' in op && typeof op.card === 'string' ? op.card : null;
-    const made: MadeFix = { turn: this.view?.turn.number ?? 0, ids, names, key, op: Object.fromEntries(plain) };
+    const made: MadeFix = { turn: this.view?.turn.number ?? 0, ids, key, op: Object.fromEntries(plain) };
     this.fixes = [...this.fixes, made].slice(-FIXES_KEPT);
     return made;
   }
 
   /** The fixes this player just made to a card. */
-  fixesOn(id: string, name: string): { turn: number; op: MadeFix['op'] }[] {
+  fixesOn(id: string): { turn: number; op: MadeFix['op'] }[] {
     const key = this.object(id)?.card;
-    return this.fixes.filter((f) => f.ids.includes(id) || f.names.includes(name) || (f.key !== null && f.key === key)).slice(-FIXES_REPORTED).map((f) => ({ turn: f.turn, op: { ...f.op } }));
+    return this.fixes.filter((f) => f.ids.includes(id) || (f.key !== null && f.key === key)).slice(-FIXES_REPORTED).map((f) => ({ turn: f.turn, op: { ...f.op } }));
   }
 
   /** A line for the player, such as "Report saved". */
@@ -681,6 +675,10 @@ export class RulesController {
       this.lastSeq = Math.max(this.lastSeq, e.seq);
       if (this.pending && isFinalEvent(e)) this.finalSeen = true;
       const b = e.e as Record<string, unknown> & { k: string };
+      // A card that changes zone becomes a new object (CR 400.7): its fixes go with it.
+      if (b.k === 'zone' && typeof b.new === 'string') {
+        for (const f of this.fixes) if (f.ids.includes(String(b.old))) f.ids.push(b.new);
+      }
       if (b.k === 'cancelled') {
         // CR 734.1: the cast was taken back; what was shown for it no longer holds.
         const obj = String(b.obj);

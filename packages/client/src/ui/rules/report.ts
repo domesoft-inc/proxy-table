@@ -111,6 +111,6 @@ export function buildReport(rules: RulesController, index: Pick<CardIndex, 'byNa
       log: rules.publicLog,
     },
     refusal: rules.lastRefusal ? { ...rules.lastRefusal } : null,
-    fixes: rules.fixesOn(id, name),
+    fixes: rules.fixesOn(id),
   };
 }

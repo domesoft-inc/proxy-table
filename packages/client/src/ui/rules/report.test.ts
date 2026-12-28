@@ -110,6 +110,7 @@ describe('what a report contains', () => {
     f.controller.fix({ op: 'tap', obj: 'a1', tapped: true });
     f.controller.fix({ op: 'counters', on: { obj: 'a2' }, kind: 'charge', delta: 1 });
     f.controller.fix({ op: 'move', obj: 'a1', to: 'graveyard', pos: 'top', controller: null, tapped: false });
+    f.receive({ t: 'rulesEvents', events: [{ seq: 1, vis: 'public', e: { k: 'zone', from: 'battlefield', to: 'graveyard', old: 'a1', new: 'g9' } } as never], lines: [] });
     // The card has a new id in the graveyard.
     f.rules.view = view({ battlefield: [aura], graveyards: [[obj('g9', 'Dawn Recruit', { zone: 'graveyard' })], []] });
     expect(make(f, 'g9').fixes).toEqual([
@@ -168,5 +169,14 @@ describe('fixes that name a commander by its key', () => {
     const f = game({ battlefield: [boss] });
     f.controller.fix({ op: 'commanderCasts', card: '0:boss', set: 2 });
     expect(make(f, 'c1').fixes).toEqual([{ turn: 7, op: { op: 'commanderCasts', set: 2 } }]);
+  });
+});
+
+describe('two cards of one name', () => {
+  it('keep their own fixes', () => {
+    const twin = obj('a3', 'Dawn Recruit', { rules: objRules('Dawn Recruit') });
+    const f = game({ battlefield: [recruit, twin] });
+    f.controller.fix({ op: 'tap', obj: 'a1', tapped: true });
+    expect(make(f, 'a3').fixes).toEqual([]);
   });
 });
