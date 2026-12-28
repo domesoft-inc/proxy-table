@@ -87,3 +87,12 @@ describe('"tokens you created this turn"', () => {
     expect(named(t, 'Spirit')).toBe(2);
   });
 });
+
+describe('the first token of a turn', () => {
+  it('counts as soon as it is there, so a creature living on it survives', () => {
+    const spawn = written('Test Spawn', 'Instant', '{G}', 'Create a 0/0 green Ooze creature token with "This creature gets +1/+1 as long as you created a token this turn."');
+    const t = playTable({ hands: [[spawn], []] });
+    t.cast(0, 'Test Spawn');
+    expect(t.sc.state.zones.battlefield.filter((id) => t.names([id])[0]!.startsWith('Ooze'))).toHaveLength(1);
+  });
+});
