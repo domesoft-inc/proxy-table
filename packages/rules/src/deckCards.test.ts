@@ -1137,3 +1137,14 @@ describe('tokens counted by name', () => {
     expect(() => t.cast(0, 'Test Make A')).toThrow();
   });
 });
+
+describe('the same mode more than once', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text.split('\n')[0]]).toStrictEqual(['understood', true, a.span?.text.split('\n')[0]]); return c; };
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  it('chosen twice with a target each time', () => {
+    const card = read(written('Test Rite', 'Sorcery', '{1}', 'Choose three. You may choose the same mode more than once.\n• Put two +1/+1 counters on target creature.\n• Target player creates a 1/1 green Squirrel creature token.\n• Target opponent loses 1 life.'));
+    const t = playTable({ pools: ['C', ''], hands: [[card], []], battlefield: [[man('A'), man('B')], []] });
+    t.cast(0, 'Test Rite', (p, table) => (p.body.k === 'modes' ? { k: 'modes', modes: [0, 1, 6] } : p.body.k === 'targets' ? aimAt(['A'], ['B'], [1])(p, table) : undefined));
+    expect([t.sc.find('A').counters['+1/+1'], t.sc.find('B').counters['+1/+1'], t.life(1)]).toStrictEqual([2, 2, 39]);
+  });
+});
