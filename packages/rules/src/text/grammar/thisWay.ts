@@ -48,6 +48,7 @@ export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each 1 life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
   map(seq(lit('for each 1 life'), word('lost'), THIS_WAY), () => ({ result: 'lifeLost' as const })),
   map(seq(lit('for each 1 damage dealt'), THIS_WAY), () => ({ result: 'damage' as const })),
+  map(seq(lit('for each creature dealt damage'), THIS_WAY), () => ({ result: 'damaged' as const })),
 );
 
 const amountOf = opt(alt(lit('the amount of'), lit('the total'), word('the')));
@@ -173,7 +174,7 @@ function leaves(s: StepIR): Kind[] {
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
     case 'counters': return s.remove ? ['countersRemoved'] : [];
-    case 'damage': return ['damage', 'excess', 'dealt'];
+    case 'damage': return ['damage', 'excess', 'dealt', 'damaged'];
     default: return [];
   }
 }

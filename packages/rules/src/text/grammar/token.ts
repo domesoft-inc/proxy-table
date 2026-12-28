@@ -13,7 +13,7 @@ import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantit
 import { COLOR_WORDS, RULES_WORDS, singular, subtypeWord, titleCase } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
-export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard'];
+export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen'];
 
 export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attachTo?: Ref }
 

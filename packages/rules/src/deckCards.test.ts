@@ -1091,3 +1091,14 @@ describe('a death watched by name', () => {
     expect(t.sc.find('A').zone).toBe('hand');
   });
 });
+
+describe('a shot at one creature of each opponent', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  it('deals X to each and makes a token for each one hit', () => {
+    const card = read(written('Test Shock', 'Instant', '{X}{R}', 'For each opponent, choose up to one target creature that player controls. Test Shock deals X damage to each of those creatures. You create a Mutagen token for each creature dealt damage this way. (They\'re artifacts with "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.")'));
+    const t = playTable({ players: 3, pools: ['RCC', '', ''], hands: [[card], [], []], battlefield: [[], [man('A')], [man('B')]] });
+    t.cast(0, 'Test Shock', (p, table) => (p.body.k === 'x' ? { k: 'x', x: 2 } : p.body.k === 'targets' ? aimAt(['A', 'B'])(p, table) : undefined));
+    expect([t.sc.find('A').zone, t.sc.find('B').zone, t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Mutagen').length]).toStrictEqual(['graveyard', 'graveyard', 2]);
+  });
+});

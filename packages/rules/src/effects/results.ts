@@ -161,6 +161,7 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
     case 'countersRemoved': return log?.countersRemoved ?? 0;
     case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
     case 'excess': return (log?.damage ?? []).reduce((a, d) => a + d.excess, 0);
+    case 'damaged': return damagedObjects(run).length;
     default: return resultItems(run, q.result, q.filter, q.paid)?.length ?? null;
   }
 }
