@@ -9,7 +9,7 @@ import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
-import { count, forEach, thatMany, withForEach } from './quantity.js';
+import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantity.js';
 import { COLOR_WORDS, RULES_WORDS, singular, subtypeWord, titleCase } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
@@ -150,7 +150,13 @@ const role: P<TokenSpec> = map(
 );
 
 /** What follows "create": how many, which token, and how it enters. */
-export const tokenPhrase: P<TokenRead> = map(
+/** "a number of 1/1 black Rat creature tokens equal to ..." (CR 107.3): the amount said after the token. */
+const numbered: P<TokenRead> = map(
+  seq(lit('a number of'), opt(word('tapped')), alt(named, described, plain), lit('equal to'), quantityPhrase),
+  ([, tapped, spec, , n]) => ({ spec, n, ...(tapped !== undefined ? { tapped: true } : {}) }),
+);
+
+export const tokenPhrase: P<TokenRead> = alt(numbered, map(
   seq(alt(count, thatMany), opt(word('tapped')), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);
@@ -162,4 +168,4 @@ export const tokenPhrase: P<TokenRead> = map(
     if (to) out.attachTo = to;
     return out;
   },
-);
+));

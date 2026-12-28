@@ -71,6 +71,10 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       if (b.zone !== 'battlefield') return;
       const entered = (turnLog(state).entered ??= []);
       if (!entered.includes(b.obj)) entered.push(b.obj);
+      if (inRange(b.controller)) {
+        const made = (turnLog(state).tokensCreated ??= zeros());
+        made[b.controller] = (made[b.controller] ?? 0) + 1;
+      }
       return;
     }
     case 'damage': {

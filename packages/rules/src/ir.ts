@@ -790,7 +790,7 @@ export type Quantity =
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
   | { minus: [Quantity, Quantity] }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
-  | { players: 'attacked' }
+  | { players: 'attacked' | 'opponents' }   // opponents: the ones you have, still in the game (CR 102.2, 800.4a)
   /** In a cost change on the spell itself: its targets beyond the first ("for each target beyond the first", CR 601.2f). */
   | { targets: 'beyondFirst' }
   /**
@@ -803,6 +803,8 @@ export type Quantity =
 /** A condition: an intervening "if" (CR 603.4) or "as long as" (CR 611.3a). */
 /** What the turn's log counts (state.ts TurnLog). */
 export type Happening = 'spell' | 'noncreatureSpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
+  /** tokenCreated: tokens the player created (CR 111.1). */
+  | 'tokenCreated'
   /**
    * cardDrawn: cards the player drew (CR 121.1). sacrificed: permanents the player sacrificed (CR
    * 701.21), of one card type when the condition names one. damageToOpponents: damage dealt to the

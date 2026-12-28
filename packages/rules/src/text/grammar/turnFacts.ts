@@ -48,6 +48,7 @@ const deed: P<{ cond: ConditionIR; fresh: boolean }> = alt<P<{ cond: ConditionIR
     const of = sacrificedKind(f.f);
     return of === null || f.plural ? null : { cond: did('sacrificed', 'you', undefined, of), fresh: true };
   }),
+  map(seq(word('created'), lit('a token'), opt(thisTurn)), () => ({ cond: did('tokenCreated', 'you'), fresh: true })),
   map(seq(word('dealt'), atLeast, lit('damage to'), opt(word('your')), word('opponents'), opt(thisTurn)), ([, n]) => ({ cond: did('damageToOpponents', 'you', n), fresh: true })),
   map(seq(lit('dealt damage to'), alt(lit('an opponent'), seq(opt(word('your')), word('opponents'))), opt(thisTurn)), () => ({ cond: did('damageToOpponents', 'you'), fresh: true })),
   map(seq(word('cast'), atLeast, spellKind, opt(thisTurn)), ([, n, what]) => ({ cond: did(what, 'you', n), fresh: false })),

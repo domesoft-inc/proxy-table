@@ -420,6 +420,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     return a === null || b === null ? null : a - b;
   }
   if ('players' in q) {
+    if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.
     const seats = new Set<Seat>();
     for (const a of run.state.turn.combat?.attackers ?? []) if (a.target && 'player' in a.target) seats.add(a.target.player);
