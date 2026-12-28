@@ -63,6 +63,19 @@ describe('a player who is out while the others play on', () => {
     expect(pov(ann)).toMatchObject({ shared: false, objects: [] });
   });
 
+  it('cannot be brought back by an undo, knowing a hand they were shown: their library left with them, which is final', () => {
+    const { room, ann, bob, cam, does } = three();
+    for (const p of [ann, bob, cam]) does(p, { t: 'answer', prompt: lastView(p.got)!.myPrompt!.id, answer: { k: 'mulligan', keep: true } });
+    const active = lastView(ann.got)!.turn.active;
+    const loser = (active + 1) % 3;
+    const actor = [ann, bob, cam][active]!;
+    does(actor, { t: 'fix', op: { op: 'life', seat: loser, set: 0 } });
+    expect(room.game.isOut(loser)).toBe(true);
+    act(room, actor, { t: 'undo' });
+    expect(errorsOf(actor.got).at(-1)).toMatch(/^Nothing to undo/);
+    expect(room.game.isOut(loser)).toBe(true);
+  });
+
   it('stops being shown it when they are back in the game', () => {
     const { room, ann, bob, does, pov } = three();
     room.pov.share(1, true);

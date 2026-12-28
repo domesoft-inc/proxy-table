@@ -239,7 +239,8 @@ export function withPrinting(index: Pick<CardIndex, 'findCard'>, ref: CardRef): 
 /**
  * Whether this player's own database has that printing of a card, as another player's deck names it.
  * One it does not have may be the other's homemade version, whose set and number nobody else is told:
- * the card is then shown as this player has it.
+ * the card is then shown as this player has it. The set decides: a real set's picture is fetched by set
+ * and number whether or not this database, perhaps an older one, lists that very number.
  */
 export function knowsPrinting(index: Pick<CardIndex, 'findCard' | 'customSets'>, name: string, print: { set: string; num: string }): boolean {
   const set = print.set.trim().toLowerCase();
