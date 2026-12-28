@@ -202,7 +202,9 @@ export class EditorState {
     return this.apply(addCard(this.deck, this.toAdd(card, ref), zone));
   }
   decrement(card: IndexCard, zone: ZoneRef, ref?: CardRef): boolean {
-    return this.apply(decrementCard(this.deck, this.toAdd(card, ref), zone));
+    const wanted = this.toAdd(card, ref);
+    // Asked for no printing: the usual one, else whichever the zone holds.
+    return this.apply(decrementCard(this.deck, wanted, zone) ?? (ref ? null : decrementCard(this.deck, { ...wanted, set: '', num: '' }, zone)));
   }
   addAsCommander(card: IndexCard, slot?: number): boolean {
     return this.apply(addCommander(this.deck, this.toAdd(card), slot));

@@ -231,3 +231,12 @@ it('tells the views of a printing chosen for a card not in the deck', () => {
   expect(told).toBe(1);
   expect(state.history.canUndo).toBe(false);
 });
+
+it('takes a sideboard copy out though the maindeck has another printing', () => {
+  const { state } = makeCtx();
+  const card = cardNamed('Tidecaller Adept');
+  state.add(card, MAIN, { name: card.name, set: 'DM2', num: '4' });
+  state.add(card, SIDE, { name: card.name, set: 'DMO', num: '16' });
+  expect(state.decrement(card, SIDE)).toBe(true);
+  expect(state.deck.entries.map((e) => e.zone)).toEqual(['main']);
+});
