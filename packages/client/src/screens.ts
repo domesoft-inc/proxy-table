@@ -69,15 +69,17 @@ function layerOf(className: string, cssText = ''): HTMLElement {
  * The home screen's Deck editor button: the editor opens over the whole window and the home screen,
  * with its live room list, is still there underneath when the player comes back.
  */
-export function deckEditorOpener(cards: () => CardIndex): () => void {
+export function deckEditorOpener(cards: () => CardIndex): (closed?: () => void) => void {
   let open = false;
-  return () => {
+  return (closed) => {
     if (open) return;
     open = true;
     const layer = layerOf('deck-editor-layer', 'position:fixed;inset:0;z-index:50;background:var(--pt-bg,#0d1017)');
     const onClose = (): void => {
       layer.remove();
       open = false;
+      // Also used straight as a click handler, which hands over the click.
+      if (typeof closed === 'function') closed();
     };
     openLayer(layer, async () => {
       const { openDeckEditor } = await import('./ui/deckEditor/index.js');

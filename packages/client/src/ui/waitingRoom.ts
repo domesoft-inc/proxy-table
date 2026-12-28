@@ -33,7 +33,7 @@ export interface WaitingRoomOptions {
   /** Something typed in the room's chat. */
   onChat?(text: string): void;
   /** Opens the deck editor over the room; its "Send to a player" reaches the others here. */
-  onDeckEditor?: (() => void) | undefined;
+  onDeckEditor?: ((closed?: () => void) => void) | undefined;
   /** The player picked a different deck or commander. */
   onDeck(deck: DeckSelection): void;
   /** The player changed a game setting. */
@@ -187,7 +187,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       null,
       brand(),
       h('span.ptl-spacer'),
-      options.onDeckEditor && !options.spectator ? h('button.ptl-btn.ghost', { type: 'button', onclick: () => options.onDeckEditor?.() }, 'Deck editor') : null,
+      options.onDeckEditor && !options.spectator ? h('button.ptl-btn.ghost', { type: 'button', onclick: () => options.onDeckEditor?.(() => void (picker.inForce ? picker.show(picker.inForce) : picker.open())) }, 'Deck editor') : null,
       settingsButton(),
       h('button.ptl-btn.ghost', { type: 'button', onclick: () => options.onLeave() }, 'Leave room'),
     ),

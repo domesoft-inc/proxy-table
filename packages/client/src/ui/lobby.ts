@@ -50,7 +50,7 @@ export interface LobbyServices {
    * Opens the deck editor; the home screen shows its "Deck editor" button only when this is given.
    * Whoever opens something over the home screen calls `showHome()` of the returned Lobby to come back.
    */
-  onDeckEditor?: () => void;
+  onDeckEditor?: (closed?: () => void) => void;
   onStore?: () => void;
   /** Reads the card folder again; the home screen shows "Re-scan cards" only when this is given. */
   rescan?: Rescan;
