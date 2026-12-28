@@ -13,9 +13,10 @@ import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { lifeLocked } from './playerRules.js';
 import type { OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, drawEffects, lifeGainEffects, markUsed, orderPrompt, untapInstead } from './replace.js';
+import { amountPlan, counterEffects, drawEffects, lifeGainEffects, markUsed, orderPrompt, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
-import { findObject, isPlaying, untapOrUnstun } from './state.js';
+import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
+import * as zones from './zones.js';
 
 const NAMES: readonly string[] = ['replCounters', 'replLife', 'replDraw', 'replUntap'];
 export const isReplaceTask = (t: Task): boolean => t.k === 'custom' && NAMES.includes(t.name);
@@ -93,6 +94,7 @@ function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { 
   const left = typeof t.memo.left === 'number' ? t.memo.left : 0;
   const plain = typeof t.memo.plain === 'number' ? t.memo.plain : 0;
   if (left + plain <= 0) return;
+  if (revealsInstead(state, lib, seat)) { runRevealInstead(state, lib, t, seat, draw, left, plain); return; }
   const from = untapInstead(state, lib, seat);
   const a = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
   if (a === undefined && from.length > 0) {
@@ -109,6 +111,29 @@ function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { 
   // CR 122.1d: a stun counter goes instead of untapping.
   if (untapOrUnstun(chosen)) emit(state, 'public', { k: 'untap', obj: chosen.id });
   else emit(state, 'public', { k: 'counters', on: { obj: chosen.id }, kind: 'stun', delta: -1 });
+  if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1); } else if (left > 1) draw(state, lib, seat, left - 1, []);
+}
+
+/** "You may instead choose land or nonland and reveal ...": not a draw, so nothing that watches draws sees it (CR 121.5). */
+function runRevealInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { k: 'custom' }>, seat: Seat, draw: DrawOn, left: number, plain: number): void {
+  const a = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
+  if (a === undefined) {
+    ask(state, makePrompt(state, {
+      seat, title: 'drawing a card or revealing for one instead',
+      body: { k: 'modes', min: 1, max: 1, texts: ['Draw the card', 'Reveal until a land card', 'Reveal until a nonland card'] },
+      default: { k: 'modes', modes: [0] },
+    }), { ...t, stage: t.stage + 1 });
+    return;
+  }
+  const mode = a.k === 'modes' ? a.modes[0] : 0;
+  if (mode !== 1 && mode !== 2) { draw(state, lib, seat, left, [], true, plain); return; }
+  const top = [...zoneList(state, 'library', seat)].reverse();
+  const at = top.findIndex((id) => chars(state, lib, id).types.includes('land') === (mode === 1));
+  const seen = at < 0 ? top : top.slice(0, at + 1);
+  if (seen.length > 0) emit(state, 'public', { k: 'note', text: 'Revealed: ' + seen.map((id) => chars(state, lib, id).name).join(', ') + '.' });
+  const rest = seen.filter((_, i) => i !== at);
+  if (at >= 0) zones.moveObject(state, lib, makeMoveRequest(top[at] as ObjId, 'hand', 'effect'));
+  for (const id of rest) zones.moveObject(state, lib, makeMoveRequest(id, 'library', 'effect', { pos: 'bottom' }));
   if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1); } else if (left > 1) draw(state, lib, seat, left - 1, []);
 }
 

@@ -1187,3 +1187,26 @@ describe('exiled until another permanent leaves', () => {
     expect(t.names(t.sc.state.zones.battlefield).sort()).toStrictEqual(['Test Bear', 'Test Weaver']);
   });
 });
+
+describe('revealing instead of drawing', () => {
+  const TEXT = 'If you would draw a card, you may instead choose land or nonland and reveal cards from the top of your library until you reveal a card of the chosen kind. Put that card into your hand and put all other cards revealed this way on the bottom of your library in any order.';
+  const charm = () => written('Test Bounty', 'Enchantment', '{1}', TEXT);
+  const look = () => written('Test Look', 'Sorcery', '{1}', 'Draw a card.');
+  const spell = (n: string) => written(n, 'Sorcery', '{1}', '');
+  const land = () => written('Test Field', 'Land', '', '');
+  const table = () => playTable({ pools: ['C', ''], hands: [[look()], []], battlefield: [[charm()], []], libraries: [[spell('A'), spell('B'), land(), spell('C')], []] });
+  const answer = (mode: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [mode] } : undefined);
+  it('finds the chosen kind and puts the rest below', () => {
+    const c = charm();
+    for (const a of c.extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+    const t = table();
+    t.cast(0, 'Test Look', answer(1));
+    expect(t.names(t.hand(0))).toStrictEqual(['Test Field']);
+    expect(t.names([...t.sc.state.zones.library[0]!].reverse())).toStrictEqual(['C', 'A', 'B']);
+  });
+  it('can be declined, and draws as usual', () => {
+    const t = table();
+    t.cast(0, 'Test Look', answer(0));
+    expect(t.names(t.hand(0))).toStrictEqual(['A']);
+  });
+});

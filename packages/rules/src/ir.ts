@@ -1351,6 +1351,8 @@ export type ReplacementOutcome =
   | { k: 'returnInstead'; tapped?: true; counters?: { kind: string; n: number } }
   /** "If you would draw a card, you may untap a permanent instead" (CR 121.6, 614.1a): asked for each draw while a tapped permanent fits filter. */
   | { k: 'untapInstead'; filter: ObjectFilter }
+  /** "You may instead choose land or nonland and reveal cards until you reveal a card of the chosen kind": asked for each draw. */
+  | { k: 'revealKindInstead' }
   /** Tokens: "those tokens plus an additional 1/1 Soldier token" (CR 111.1, 614.1a). */
   | { k: 'also'; token: TokenSpec; n: Quantity }
   /** Tokens: "that many ... tokens are created instead", "instead create one of each": each of these, as many as the group had. */

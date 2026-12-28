@@ -150,6 +150,10 @@ const cardDrawn: P<Rep> = map(seq(lit('if you would draw a card'), comma, opt(wo
 const untapNotDraw: P<Rep> = map(seq(lit('if you would draw a card'), comma, lit('you may untap'), word('a', 'an'), filterPhrase, word('instead')), ([, , , , f]): Rep | null =>
   (f.plural || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null : { event: 'draw', match: { player: 'you' }, apply: { k: 'untapInstead', filter: f.f }, optional: true }));
 
+const revealNotDraw: P<Rep> = map(seq(lit('if you would draw a card'), comma, lit('you may instead choose land or nonland and reveal cards from the top of your library until you reveal a card of the chosen kind'), punct('.'),
+  lit('put that card into your hand and put all other cards revealed this way on the bottom of your library in any order')),
+  (): Rep => ({ event: 'draw', match: { player: 'you' }, apply: { k: 'revealKindInstead' }, optional: true }));
+
 const loses = (n: number): ReplacementOutcome => ({ k: 'instead', effect: { steps: [{ op: 'loseLife', who: 'thatPlayer', n }] } });
 const wouldScry: P<Rep> = alt<P<Rep>[]>(
   map(seq(word('if', 'whenever'), lit("enchanted creature's controller would scry"), comma,
@@ -176,7 +180,7 @@ const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a trig
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, wouldScry, triggersAgain, drawnAgain), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

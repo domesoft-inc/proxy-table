@@ -220,6 +220,11 @@ export function untapInstead(state: GameState, lib: CardLibrary, seat: Seat): Ob
     .filter((d) => d.tapped && offers.some((c) => c.rep.apply.k === 'untapInstead' && matchBody(state, c.rep.apply.filter, d, c.controller, c.source))).map((d) => d.id);
 }
 
+/** Whether this player may reveal for a land or a nonland card instead of drawing (CR 614.11). */
+export function revealsInstead(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return effectsOn(state, lib, 'draw').some((c) => c.rep.apply.k === 'revealKindInstead' && seatFits(state, lib, c, seat));
+}
+
 /** The effects that replace this player's scry with something else (CR 701.22, 614.1a). */
 export function scryEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
   return effectsOn(state, lib, 'scry').filter((c) => c.rep.apply.k === 'instead' && seatFits(state, lib, c, seat));

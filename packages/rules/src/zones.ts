@@ -14,7 +14,7 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, untapInstead } from './replace.js';
+import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
@@ -542,6 +542,9 @@ export function createSpellCopy(state: GameState, init: { values: CopiableValues
  * draw first that were already replaced; sure: the player chose to draw the first card rather than
  * untap a permanent instead (asked once for each draw, and for each card one draw became, CR 614.5).
  */
+/** Whether a draw may be something else instead, so that the player is asked first. */
+const offersInstead = (state: GameState, lib: CardLibrary, seat: Seat): boolean => revealsInstead(state, lib, seat) || untapInstead(state, lib, seat).length > 0;
+
 function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: readonly number[] = [], plain = 0, sure = false): ObjId[] {
   const drawn: ObjId[] = [];
   const player = playerOf(state, seat);
@@ -551,7 +554,7 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
   let settled = sure;
   for (let i = 0; i < n || owed > 0;) {
     if (owed === 0) {
-      if (!settled && untapInstead(state, lib, seat).length > 0) {
+      if (!settled && offersInstead(state, lib, seat)) {
         askUntapInstead(state, lib, seat, n - i, 0, resumeDraw);
         break;
       }
@@ -566,7 +569,7 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
       if (several) settled = false;
       if (owed === 0) { settled = false; continue; }
     }
-    if (several && !settled && untapInstead(state, lib, seat).length > 0) {
+    if (several && !settled && offersInstead(state, lib, seat)) {
       askUntapInstead(state, lib, seat, n - i, owed, resumeDraw);
       break;
     }
