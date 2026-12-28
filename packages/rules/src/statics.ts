@@ -24,7 +24,7 @@ import { chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
-import { LAYERS, apnapOrder, happened, isPlaying, objectsIn, readTurnLog } from './state.js';
+import { LAYERS, apnapOrder, happened, isPlaying, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
