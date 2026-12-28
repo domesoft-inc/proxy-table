@@ -41,8 +41,8 @@ export function openReportsList(save: Save = saveToFile): void {
   const list = h('ul.r-reports-list');
   const note = h('p.muted');
   let shown: CardReport[] = [];
-  const all = h('button.btn.accent', { type: 'button' }, 'Save all to a file');
-  const clear = h('button.btn', { type: 'button' }, 'Clear all');
+  const all = h('button.btn.accent', { type: 'button', disabled: true }, 'Save all to a file');
+  const clear = h('button.btn', { type: 'button', disabled: true }, 'Clear all');
   const draw = (): void => {
     void cardReports()
       .list()

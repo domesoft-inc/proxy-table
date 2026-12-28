@@ -225,3 +225,12 @@ describe('saving after another tab changed the reports', () => {
     expect(JSON.parse((save.mock.calls[0] as unknown as [string])[0]).cards).toHaveLength(2);
   });
 });
+
+describe('before the reports are read', () => {
+  it('cannot save or clear an empty-looking list', () => {
+    reports();
+    openReportsList();
+    expect((named(body(), 'Save all to a file') as unknown as HTMLButtonElement).disabled).toBe(true);
+    expect((named(body(), 'Clear all') as unknown as HTMLButtonElement).disabled).toBe(true);
+  });
+});
