@@ -238,7 +238,7 @@ export class BotSeat {
       if (this.closed || this.quiet || this.rang !== undefined || !this.o.company()) return;
       this.hush();
       this.o.ring?.(to, 'slow');
-    }, RING_AFTER_MS + Math.floor(this.o.rng() * RING_SPREAD_MS));
+    }, RING_AFTER_MS + Math.floor(this.flavor() * RING_SPREAD_MS));
   }
 
   /** No bell from it for a while. */
@@ -282,7 +282,9 @@ export class BotSeat {
     if (!this.pest || this.resting || this.o.isBot?.(name) === true) return;
     this.resting = true;
     const times = 3 + Math.floor(this.flavor() * 4);
-    this.rings = Array.from({ length: times }, (_, i) => this.o.timers.setTimeout(() => this.closed || this.o.ring?.(this.names.indexOf(name), why), 600 + i * RING_GAP_MS));
+    // A bell for being slow means nothing once they have moved, or the game is over.
+    const due = (): boolean => why !== 'slow' || (!!this.view && !this.view.result && this.view.waiting.some((w) => this.names[w.seat] === name));
+    this.rings = Array.from({ length: times }, (_, i) => this.o.timers.setTimeout(() => this.closed || !due() || this.o.ring?.(this.names.indexOf(name), why), 600 + i * RING_GAP_MS));
     this.rings.push(this.o.timers.setTimeout(() => (this.resting = false), BURST_REST_MS));
   }
 

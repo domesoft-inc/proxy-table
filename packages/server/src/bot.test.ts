@@ -376,7 +376,10 @@ describe('a game against it', () => {
   it('rings for a person the table has waited on for a good while, not again soon, and not when quiet', () => {
     const rings = (quiet: boolean): AnyServerMsg[] => {
       const t = started();
-      if (quiet) (t.room as unknown as { peers: Map<number, BotSeat> }).peers.get(1)!.quiet = true;
+      // A rude one rings sooner and more: the personality drawn for the seat must not decide this test.
+      const bot = (t.room as unknown as { peers: Map<number, BotSeat> }).peers.get(1)!;
+      bot.persona = 'butler';
+      if (quiet) bot.quiet = true;
       drift(t, () => t.ann.view.waiting.length === 1 && t.ann.view.waiting[0]!.seat === 0 && t.ann.view.turn.number > 0);
       t.clock.advance(30_000);
       expect(t.ann.of('cue')).toEqual([]);
