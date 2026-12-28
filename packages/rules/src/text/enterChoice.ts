@@ -17,13 +17,18 @@
 //
 // Nothing is guessed: a line that speaks of a choice the card is not seen to make, or speaks of it
 // where the engine could not look it up, is left for its controller to confirm (partial).
+import type { Color } from '@proxytable/shared';
 import type { AbilityIR, ReplacementOutcome, Span } from '../ir.js';
 import { anchored } from './anchors.js';
 import type { Piece } from './split.js';
 
 type Choice = Extract<ReplacementOutcome, { k: 'chooseAsEnters' }>;
 
-const HEAD = /^(as|when) ~ enters(?: the battlefield)?,? choose\s+(.*?)\s*[.:—–-]*\s*$/i;
+const COLOR_LETTER: Readonly<Record<string, Color>> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+/** "~ enters tapped. As it enters, choose a color." is two abilities on one line. */
+const TAPPED_THEN_CHOOSE = /^(~ enters(?: the battlefield)? tapped\.)\s+(as (?:~|it) enters,? choose .*)$/i;
+
+const HEAD = /^(as|when) (?:~|it) enters(?: the battlefield)?,? choose\s+(.*?)\s*[.:—–-]*\s*$/i;
 // (The last "choose" of the line: a card's own name may hold the word.)
 const RAW_OPTIONS = /^.*\bchoose\s+(.*?)\s*[.:—–-]*\s*$/i;
 const WORD = /^[A-Z][\w'’-]*(?: (?:[A-Z][\w'’-]*|and|of|the|&))*$/;
@@ -34,6 +39,8 @@ const NUMBER: Readonly<Record<string, number>> = { a: 1, one: 1, two: 2, three: 
 function plainChoice(body: string): Choice | null {
   const b = body.toLowerCase().replace(/\s+/g, ' ').trim();
   if (/^(?:a|one) colou?r$/.test(b)) return { k: 'chooseAsEnters', of: 'color' };
+  const except = /^a colou?r other than (white|blue|black|red|green)$/.exec(b);
+  if (except) return { k: 'chooseAsEnters', of: 'color', except: COLOR_LETTER[except[1] as string] as Color };
   // ("creatures types" is a slip for "creature types".)
   const types = /^(a|one|two|three) creatures? types?$/.exec(b);
   if (types) {
@@ -151,6 +158,11 @@ export function anchoredTo(made: AbilityIR[], label: string | undefined, offered
  * read whole: two static abilities written on one line are two abilities all the same (CR 113.3d).
  */
 export function chosenSentences(p: Piece, read: (q: Piece) => AbilityIR[]): AbilityIR[] {
+  const two = p.modes.length === 0 ? TAPPED_THEN_CHOOSE.exec(p.text) : null;
+  if (two) {
+    const [first, second] = [two[1] as string, two[2] as string].map((text): Piece => ({ ...p, text, reminders: [], notes: [] })) as [Piece, Piece];
+    return [...read(first), ...(enterChoiceLine(second, { line: p.line, from: 0, to: p.raw.length, text: p.raw }, []) ?? read(second))];
+  }
   const whole = read(p);
   if (whole.length !== 1 || whole[0]?.kind !== 'unread' || p.modes.length > 0 || !/\bthe chosen\b/i.test(p.text)) return whole;
   const sentences = p.text.split(/(?<=\.)\s+(?=[A-Z~])/).map((s) => s.trim()).filter((s) => s !== '');
@@ -238,7 +250,8 @@ const NUMBER_WORDS = ['zero', 'a', 'two', 'three', 'four', 'five'];
 
 /** "As ~ enters, choose a color.", in the words this file reads back. */
 export function enterChoiceText(c: Choice): string {
-  const what = c.of === 'color' ? 'a color'
+  const colorName = c.except === undefined ? undefined : Object.keys(COLOR_LETTER).find((k) => COLOR_LETTER[k] === c.except);
+  const what = c.of === 'color' ? 'a color' + (colorName ? ' other than ' + colorName : '')
     : c.of === 'creatureType' ? ((c.n ?? 1) === 1 ? 'a creature type' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' creature types')
     : c.of === 'cardName' ? 'a card name' : c.of === 'player' ? 'a player' : c.of === 'opponent' ? 'an opponent'
     : (c.options ?? []).length > 2 ? (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1] : (c.options ?? []).join(' or ');

@@ -105,7 +105,7 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       if (n !== null && n <= 0) continue;
       const c = step.choices;
       if (c === 'anyColor') for (const m of COLORS) out.add(m);
-      else if (c === 'chosenColor') for (const g of manaOfChosen(d)) for (const m of g) out.add(m as ManaType);
+      else if (c === 'chosenColor') for (const g of [...(step.or ?? []), ...manaOfChosen(d)]) for (const m of g) out.add(m as ManaType);
       else if (c === 'commanderIdentity') {
         for (const m of identity(lib, Object.values(state.cards).filter((card) => card.commander && card.owner === d.controller).map((card) => card.def))) out.add(m);
       } else if (isLandsMana(c)) {

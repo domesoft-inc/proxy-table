@@ -472,6 +472,8 @@ export type StepIR =
   | { op: 'addMana';
       /** chosenColor: "one mana of the chosen color", the colour chosen for the source as it entered (CR 614.12); no mana while none was (CR 106.5). */
       choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana; n: Quantity; restriction?: SpendRestrictionIR;
+      /** With chosenColor: "{G} or one mana of the chosen color", what may be added instead. */
+      or?: ManaChoice[];
       /**
        * "When that mana is spent to cast a creature spell that shares a creature type with your
        * commander, scry 1" (CR 106.6a, 603.7): each unit of this mana carries a delayed trigger for the
@@ -1249,7 +1251,9 @@ export type ReplacementOutcome =
    * with the permanent (GameObject.chosen, chosen.ts) for its other abilities (CR 607.2d). n: how
    * many creature types ("choose two creature types"), one when absent.
    */
-  | { k: 'chooseAsEnters'; of: 'color' | 'creatureType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[] }
+  | { k: 'chooseAsEnters'; of: 'color' | 'creatureType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[];
+      /** "a color other than green": the colour that may not be chosen. */
+      except?: Color }
   /** "If it would die, instead return it to the battlefield tapped": it comes back as a new object and never was in a graveyard (CR 614.6, 400.7). */
   | { k: 'returnInstead'; tapped?: true; counters?: { kind: string; n: number } }
   /** "If you would draw a card, you may untap a permanent instead" (CR 121.6, 614.1a): asked for each draw while a tapped permanent fits filter. */
