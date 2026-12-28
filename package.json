@@ -1,6 +1,6 @@
 {
   "name": "proxy-table",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "private": true,
   "license": "GPL-2.0-only",
   "type": "module",
