@@ -106,8 +106,9 @@ export class RecordView {
     const { state } = this.ctx;
     const { people, bots } = this.matches();
     const all = this.against === 'People only' ? people : this.against === 'Bots only' ? bots : [...people, ...bots];
-    const name = state.deck.name.trim();
-    const mine = this.scope === 'All my games' ? all : all.filter((m) => name !== '' && m.deck === name);
+    // As the lobby records it: trimmed here on both sides, and an unnamed deck by its stand-in name.
+    const named = (deck: string): string => deck.trim() || 'Untitled deck';
+    const mine = this.scope === 'All my games' ? all : all.filter((m) => named(m.deck) === named(state.deck.name));
     if (mine.length === 0) {
       return setChildren(this.body, [
         h('p.de-empty', null, this.scope === 'This deck' && all.length > 0 ? 'No finished game with a deck of this name yet.' : 'No games recorded yet.'),

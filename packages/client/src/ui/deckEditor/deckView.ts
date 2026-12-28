@@ -183,7 +183,8 @@ export class DeckView {
     if (!entry) return [];
     const token = entry.zone === 'tokens';
     const commander = entry.zone === 'commander';
-    const swap = entry.zone === 'side' ? 'Move to maindeck' : 'Move to sideboard';
+    // As swapEntry decides it.
+    const swap = entry.zone === 'main' && entry.customZone === undefined ? 'Move to sideboard' : 'Move to maindeck';
     return [
       { label: 'Add one', short: '+', disabled: commander, run: () => state.apply(changeCount(state.deck, key, 1)) },
       { label: 'Remove one', short: '−', run: () => state.apply(changeCount(state.deck, key, -1)) },
@@ -326,7 +327,8 @@ export class DeckView {
   }
 
   private zone(section: DeckSection): HTMLElement {
-    const id = section.customZone ?? section.title;
+    // The maindeck and sideboard may each have a zone of one name.
+    const id = section.zone + ':' + (section.customZone ?? section.title);
     const groups = h('div.de-stack-groups', null, ...section.groups.map((group) => this.group(id, group)));
     return h('section.de-stack-zone', null, this.heading('h3.de-zone-banner', id, section.title + ' (' + section.count + ')', groups), groups);
   }

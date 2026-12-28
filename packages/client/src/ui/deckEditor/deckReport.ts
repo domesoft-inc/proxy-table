@@ -2,6 +2,7 @@
 // The roles and keywords are read from rules text with simple patterns, so they are estimates.
 import { MANA_LETTERS, drawProbability, isLand, parseManaSource, pipsOf, type Color, type ManaLetter } from '@proxytable/shared';
 import type { IndexCard } from '../../data/cardIndex.js';
+import { normalizeCollectorNumber } from '../../data/collectorNumber.js';
 
 export interface ReportRow {
   card: IndexCard;
@@ -127,7 +128,8 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     costliest: [],
   };
   const names = new Set<string>();
-  const values: number[] = [];
+  /** Copies at each mana value, for the median. */
+  const values = new Map<number, number>();
   let toughness = 0;
   let measured = 0;
   for (const { card, set, num, count } of rows) {
@@ -139,7 +141,8 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     names.add(name);
     if (/\bLegendary\b/.test(card.typeLine)) report.legendary += count;
     put(report.types, typeKeyOf(card), name, count);
-    const printing = card.printings.find((p) => p.set === set && p.num === num) ?? card.printings[0];
+    const inSet = card.printings.filter((p) => p.set.trim().toLowerCase() === set.trim().toLowerCase());
+    const printing = (num === '' ? inSet[0] : inSet.find((p) => normalizeCollectorNumber(p.num) === normalizeCollectorNumber(num))) ?? card.printings[0];
     put(report.rarities, (printing?.rarity ?? '').toLowerCase() || 'unknown', name, count);
     put(report.sets, printing?.set || 'No set', name, count);
     for (const role of rolesOf(card, identity)) put(report.roles, role, name, count);
@@ -149,13 +152,15 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     else {
       report.nonlands += count;
       report.totalManaValue += cmc * count;
-      for (let i = 0; i < count; i++) values.push(cmc);
+      values.set(cmc, (values.get(cmc) ?? 0) + count);
       const column = report.curve[Math.min(CURVE_TOP, Math.trunc(cmc))] as CurveColumn;
       column.total += count;
       put(column.byColor, colorKeyOf(card), name, count);
       put(column.byType, typeKeyOf(card), name, count);
       put(report.colors, colorKeyOf(card), name, count);
-      report.costliest.push({ name, cmc, count });
+      const listed = report.costliest.find((c) => c.name === name);
+      if (listed) listed.count += count;
+      else report.costliest.push({ name, cmc, count });
     }
 
     const pips = pipsOf(card.manaCost);
@@ -170,12 +175,15 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     }
     if (land && source.kind === 'unknown') addTo(report.unreadLands, name, count);
 
-    if (typeKeyOf(card) === 'Creature') {
+    // Asked apart from the chart's one-type-each: a land creature is both.
+    if (/\bCreature\b/.test((card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '')) {
       report.creatures.count += count;
       for (const subtype of subtypesOf(card.typeLine)) put(report.creatureTypes, subtype, name, count);
       const [p = '', t = ''] = (card.pt ?? '').split('/');
-      const power = Number.parseInt(p, 10);
-      const tough = Number.parseInt(t, 10);
+      // The whole of each, so that 1+* is not read as 1.
+      const whole = (v: string): number => (/^\s*-?\d+\s*$/.test(v) ? Number(v) : Number.NaN);
+      const power = whole(p);
+      const tough = whole(t);
       if (!Number.isNaN(power) && !Number.isNaN(tough)) {
         measured += count;
         report.creatures.totalPower += power * count;
@@ -187,9 +195,12 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
   report.unique = names.size;
   report.avgManaValue = report.cards > 0 ? report.totalManaValue / report.cards : 0;
   report.avgManaValueNonland = report.nonlands > 0 ? report.totalManaValue / report.nonlands : 0;
-  values.sort((a, b) => a - b);
-  const middle = values.length >> 1;
-  report.medianManaValue = values.length === 0 ? 0 : values.length % 2 ? (values[middle] as number) : ((values[middle - 1] as number) + (values[middle] as number)) / 2;
+  const steps = [...values].sort((a, b) => a[0] - b[0]);
+  const at = (index: number): number => {
+    let seen = 0;
+    return steps.find(([, n]) => (seen += n) > index)?.[0] ?? 0;
+  };
+  report.medianManaValue = (at(Math.floor((report.nonlands - 1) / 2)) + at(Math.floor(report.nonlands / 2))) / 2;
   report.creatures.avgPower = measured > 0 ? report.creatures.totalPower / measured : 0;
   report.creatures.avgToughness = measured > 0 ? toughness / measured : 0;
   report.costliest = report.costliest.sort((a, b) => b.cmc - a.cmc || a.name.localeCompare(b.name, 'en')).slice(0, 8);

@@ -87,21 +87,31 @@ export async function importDeckFiles(ctx: DialogDeps, files: readonly Pick<File
   let added = 0;
   const unread: string[] = [];
   const missing: string[] = [];
+  const unsaved: string[] = [];
+  let last = '';
   for (const file of files) {
+    let list: DeckList | null = null;
     try {
-      const list = readDeckText(await file.text(), nameFromFile(file.name));
-      if (!list) {
-        unread.push(file.name);
-        continue;
-      }
-      const matched = matchCards(list, state.index, bookOf(state.index));
-      const deck = await state.adopt(matched.deck, file.name);
-      added += 1;
-      if (matched.unmatched.length > 0) missing.push(deck.name + ': ' + matched.unmatched.map((u) => u.entry.name).join(', '));
+      list = readDeckText(await file.text(), nameFromFile(file.name));
     } catch {
+      // Listed below with the other unreadable files.
+    }
+    if (!list) {
       unread.push(file.name);
+      continue;
+    }
+    try {
+      const matched = matchCards(list, state.index, bookOf(state.index));
+      const deck = await state.keep(matched.deck, file.name);
+      added += 1;
+      last = deck.id;
+      if (matched.unmatched.length > 0) missing.push(deck.name + ': ' + matched.unmatched.map((u) => u.entry.name).join(', '));
+    } catch (error) {
+      unsaved.push(file.name + ': ' + (error instanceof Error ? error.message : String(error)));
     }
   }
+  // Only now does the editor move, and only once: to the last deck that came in.
+  if (last !== '') await state.open(last);
   const part = (title: string, lines: readonly string[]): HTMLElement[] => (lines.length === 0 ? [] : [h('h3', null, title), h('ul.de-unmatched', null, ...lines.map((line) => h('li', null, line)))]);
   const d = dialog(
     ctx,
@@ -111,6 +121,7 @@ export async function importDeckFiles(ctx: DialogDeps, files: readonly Pick<File
       null,
       h('p', null, plural(added, 'deck') + ' added to My decks.'),
       ...part('Files with no deck that could be read', unread),
+      ...part('Decks that could not be saved', unsaved),
       ...part('Cards not in your card database (the decks keep them)', missing),
       h('div.de-dialog-actions', null, h('button.btn', { type: 'button', onclick: () => d.close() }, 'Done')),
     ),

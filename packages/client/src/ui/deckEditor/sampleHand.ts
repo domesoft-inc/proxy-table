@@ -8,7 +8,7 @@
 //   cockatrice/src/interface/widgets/deck_analytics/analyzer_modules/draw_probability/draw_probability_widget.cpp
 // Different on purpose: the commanders are left out of the hand and of the odds (they start in the
 // command zone).
-import { MANA_LETTERS, drawProbability, isLand, pipsOf, type CardRef, type Color, type ManaLetter } from '@proxytable/shared';
+import { MANA_LETTERS, drawProbability, isLand, parseManaCost, type CardRef, type Color, type ManaLetter } from '@proxytable/shared';
 import type { IndexCard } from '../../data/cardIndex.js';
 import { h, setChildren } from '../dom.js';
 import { chances, pip, type ChartHost } from './charts.js';
@@ -74,8 +74,12 @@ export function handSummary(hand: readonly LibraryCard[], identity?: readonly Co
   const asked = new Set<ManaLetter>();
   for (const { card } of hand) {
     if (!card || isLand(card)) continue;
-    const pips = pipsOf(card.manaCost);
-    for (const letter of MANA_LETTERS) if (pips[letter] > 0) asked.add(letter);
+    for (const symbol of parseManaCost((card.manaCost.split(' // ')[0] ?? '').trim()) ?? []) {
+      if (symbol.kind === 'color') asked.add(symbol.c);
+      else if (symbol.kind === 'colorless') asked.add('C');
+      // A hybrid asks for a color only when no way of paying it is here. Life pays a Phyrexian one.
+      else if (symbol.kind === 'hybrid' && !symbol.options.some((o) => typeof o === 'number' || makes.includes(o))) for (const o of symbol.options) if (typeof o === 'string') asked.add(o);
+    }
   }
   const lands = report.lands;
   return {
@@ -116,8 +120,11 @@ export class SampleHand {
   private library_: LibraryCard[] = [];
   private mulligans = 0;
   private turn = 0;
+  /** The deck the hand was drawn from. */
+  private deckId = '';
   private bottoming = false;
   private readonly marked = new Set<Held>();
+  private refocus: Held | null = null;
   /** The cards already drawn on screen: only a new one is seen arriving. */
   private readonly dealt = new WeakSet<Held>();
 
@@ -228,6 +235,7 @@ export class SampleHand {
       .sort((a, b) => (a.card?.cmc ?? 0) - (b.card?.cmc ?? 0) || a.ref.name.localeCompare(b.ref.name, 'en'))
       .map((c) => ({ ...c, turn: 0 }));
     this.library_ = library;
+    this.deckId = this.ctx.state.deck.id;
     this.turn = 0;
     this.marked.clear();
     this.bottoming = this.owed() > 0;
@@ -253,12 +261,24 @@ export class SampleHand {
 
   /** The deck was edited under the hand: the odds are read again, and held cards take their new art. */
   private deckChanged(): void {
+    // Another deck is another game.
+    if (this.deckId !== this.ctx.state.deck.id) return this.draw();
     const now = this.library();
     this.held = this.held.map((c) => {
       const same = now.find((n) => n.ref.name === c.ref.name && n.ref.set === c.ref.set && n.ref.num === c.ref.num);
       const other = same ?? now.find((n) => n.ref.name === c.ref.name);
       return other && !same ? { ...c, ref: other.ref } : c;
     });
+    // The rest of the library: what the deck has now, less the hand, in the order it was shuffled.
+    const pool = [...now];
+    const take = (name: string): LibraryCard | undefined => {
+      const i = pool.findIndex((n) => n.ref.name === name);
+      return i < 0 ? undefined : pool.splice(i, 1)[0];
+    };
+    for (const c of this.held) take(c.ref.name);
+    const rest = this.library_.flatMap((c) => take(c.ref.name) ?? []);
+    for (const added of pool) rest.splice(Math.floor(this.random() * (rest.length + 1)), 0, added);
+    this.library_ = rest;
     this.marked.clear();
     this.drawAll();
   }
@@ -280,6 +300,7 @@ export class SampleHand {
       const ref = { name: e.name, set: e.set, num: e.num };
       return h('figure.de-hand-slot.command', null, this.tile(ref, this.ctx.state.cardOf(e), 'de-hand-command'), h('figcaption', null, 'Command zone'));
     });
+    let back: HTMLElement | undefined;
     setChildren(this.hand, [
       ...this.held.map((held, i) => {
         const tile = this.tile(held.ref, held.card, 'de-hand-card');
@@ -288,21 +309,24 @@ export class SampleHand {
           tile.classList.add('deal');
           tile.style.animationDelay = (held.turn === 0 ? i * 45 : 0) + 'ms';
         }
+        if (this.refocus === held) back = tile;
         const marked = this.marked.has(held);
         if (this.bottoming) {
           tile.setAttribute('role', 'button');
           tile.setAttribute('aria-pressed', String(marked));
-          const toggle = (): void => {
+          const toggle = (keyboard = false): void => {
             if (!this.marked.delete(held) && this.marked.size < this.owed()) this.marked.add(held);
+            // The tiles are made again, so the keyboard is put back on the same card.
+            this.refocus = keyboard ? held : null;
             this.drawHand();
             this.drawPrompt();
           };
-          tile.addEventListener('click', toggle);
+          tile.addEventListener('click', () => toggle());
           tile.addEventListener('keydown', (e: Event) => {
             const { key } = e as KeyboardEvent;
             if (key !== 'Enter' && key !== ' ') return;
             e.preventDefault();
-            toggle();
+            toggle(true);
           });
         }
         const slot = h('figure.de-hand-slot', null, tile, held.turn > 0 ? h('figcaption.de-hand-turn', null, 'Turn ' + held.turn) : null);
@@ -311,6 +335,8 @@ export class SampleHand {
       }),
       ...commanders,
     ]);
+    if (this.refocus) back?.focus();
+    this.refocus = null;
   }
 
   private tile(ref: CardRef, card: IndexCard | undefined, className: string): HTMLElement {
@@ -366,7 +392,7 @@ export class SampleHand {
     if (cards.length === 0) return setChildren(this.opening, []);
     const odds = buildOdds(cards, this.identity());
     const host: ChartHost = { tip: (el, text) => void (el.title = text), drill: () => {} };
-    const lands = this.turn === 0 ? handSummary(this.held).lands : -1;
+    const lands = this.turn === 0 && this.held.length === OPENING ? handSummary(this.held).lands : -1;
     const panel = (title: string, note: string, chart: HTMLElement): HTMLElement => h('section.de-an-panel', null, h('header', null, h('h3', null, title)), h('p.de-dim', null, note), chart);
     setChildren(this.opening, [
       panel(

@@ -136,6 +136,7 @@ export class EditorState {
   async loadPrefs(): Promise<void> {
     const saved = await this.store.get<Partial<EditorPrefs>>(PREFS_KEY).catch(() => undefined);
     if (saved && typeof saved === 'object') this.prefs = { ...this.prefs, ...saved };
+    setTokenArt(this.prefs.tokenArt);
   }
   setPref<K extends keyof EditorPrefs>(key: K, value: EditorPrefs[K]): void {
     this.prefs = { ...this.prefs, [key]: value };
@@ -176,7 +177,8 @@ export class EditorState {
       this.setPref('tokenArt', { ...this.prefs.tokenArt, [card.name]: { set: ref.set, num: ref.num } });
       setTokenArt(this.prefs.tokenArt);
     }
-    this.apply(setAllPrintings(this.deck, card.name, ref.set, ref.num));
+    // With no copy to change there is no deck change, but the choice is new all the same.
+    if (!this.apply(setAllPrintings(this.deck, card.name, ref.set, ref.num))) this.emit(this.deckListeners);
     this.show({ name: card.name, set: ref.set, num: ref.num });
   }
 
@@ -200,7 +202,9 @@ export class EditorState {
     return this.apply(addCard(this.deck, this.toAdd(card, ref), zone));
   }
   decrement(card: IndexCard, zone: ZoneRef, ref?: CardRef): boolean {
-    return this.apply(decrementCard(this.deck, this.toAdd(card, ref), zone));
+    const wanted = this.toAdd(card, ref);
+    // Asked for no printing: the usual one, else whichever the zone holds.
+    return this.apply(decrementCard(this.deck, wanted, zone) ?? (ref ? null : decrementCard(this.deck, { ...wanted, set: '', num: '' }, zone)));
   }
   addAsCommander(card: IndexCard, slot?: number): boolean {
     return this.apply(addCommander(this.deck, this.toAdd(card), slot));
@@ -294,11 +298,17 @@ export class EditorState {
 
   /** A deck that came from outside (a folder deck, a file, pasted text) becomes a new one of My decks, saved at once. */
   async adopt(list: DeckList, copiedFrom?: string): Promise<StoredDeck> {
+    const deck = await this.keep(list, copiedFrom);
+    await this.replace(deck, true);
+    return deck;
+  }
+
+  /** Saves a deck from outside as a new one of My decks, leaving the open deck where it is. */
+  async keep(list: DeckList, copiedFrom?: string): Promise<StoredDeck> {
     await this.saveNow();
     const names = (await this.decks.list()).map((d) => d.name);
     const deck = deckListToStored(list, { now: this.timers.now(), name: freeName(list.name, names), ...(copiedFrom !== undefined ? { copiedFrom } : {}) });
     await this.decks.save(deck);
-    await this.replace(deck, true);
     return deck;
   }
 

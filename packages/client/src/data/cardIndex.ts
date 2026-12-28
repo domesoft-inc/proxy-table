@@ -31,7 +31,7 @@ import { createDefaultParser, type FileParser } from './workerParser.js';
  * Bump when `parseCardDatabase` or the `Card` shape changes in a way that makes saved parses wrong;
  * every saved file is then parsed again once.
  */
-export const CACHE_VERSION = 1;
+export const CACHE_VERSION = 2;
 
 /** What identifies a version of a file without reading it. A `File` satisfies this. */
 export interface FileSignature {

@@ -135,8 +135,7 @@ export function heatmap(corner: string, heads: readonly string[], rows: readonly
             null,
             h('th', { scope: 'row' }, ...row.head),
             ...row.cells.map((cell) => {
-              const td = h(cell.open ? 'td.open' : 'td', { style: { background: 'color-mix(in srgb, var(--de-heat) ' + Math.round(Math.max(0, Math.min(1, cell.strength)) * 75) + '%, transparent)' } }, cell.text);
-              if (cell.open) td.addEventListener('click', cell.open);
+              const td = h(cell.open ? 'td.open' : 'td', { style: { background: 'color-mix(in srgb, var(--de-heat) ' + Math.round(Math.max(0, Math.min(1, cell.strength)) * 75) + '%, transparent)' } }, cell.open ? h('button.de-heat-open', { type: 'button', 'aria-label': cell.title, onclick: cell.open }, cell.text) : cell.text);
               host.tip(td, cell.title);
               return td;
             }),

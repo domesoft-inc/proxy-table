@@ -335,8 +335,9 @@ export class DbView {
   /** The card's copies with a button either side. The signs are drawn by the style sheet. */
   private copies(card: DbCard): HTMLElement {
     const { deck } = this.ctx.state;
-    const count = copiesOf(deck, card.name);
     const held = deck.entries.filter((e) => e.name === card.name);
+    // Tokens and the maybeboard are not played, but they are what there is to take out.
+    const count = copiesOf(deck, card.name) || held.reduce((sum, e) => sum + e.count, 0);
     const where = held.map((e) => e.count + ' in ' + ({ main: 'the deck', side: 'the sideboard', maybe: 'the maybeboard', tokens: 'tokens', commander: 'the command zone' }[e.zone])).join(', ');
     const button = (cls: `button.${string}`, label: string, run: () => void, disabled = false): HTMLElement =>
       h(cls, {
@@ -434,7 +435,8 @@ export class DbView {
             onclick: () => {
               this.facets.jobs.clear();
               this.facets.types.clear();
-              if (goal.label === 'Lands') this.facets.types.add('Land');
+              // A land has no mana value to filter by.
+              if (goal.label === 'Lands') (this.facets.manaValues.clear(), this.facets.types.add('Land'));
               else this.facets.jobs.add(goal.label as Role);
               if (this.commanderIdentity() !== null) this.fitsCommander = true;
               this.filtersChanged();

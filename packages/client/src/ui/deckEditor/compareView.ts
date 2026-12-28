@@ -1,12 +1,12 @@
 // The compare tab: this deck beside another of your decks, or beside itself a few changes ago.
 // What each has that the other does not, how their numbers differ, and one press to take a card
 // across or leave it out.
-import type { DeckEntry } from '@proxytable/shared';
+import type { Color, DeckEntry } from '@proxytable/shared';
 import type { StoredDeck } from '../../data/myDecks.js';
 import { h, setChildren } from '../dom.js';
 import { CURVE_TOP, buildReport, sizeOf, type Report, type ReportRow } from './deckReport.js';
 import type { EditorCtx } from './kit.js';
-import { MAIN } from './model.js';
+import { MAIN, changeCount, entryKey } from './model.js';
 
 export interface Difference {
   name: string;
@@ -55,6 +55,9 @@ export class CompareView {
   private chosen = '';
   private visible = false;
   private drawing = 0;
+  /** A number for each snapshot of this deck, so that a choice stays on the same one as more are made. */
+  private readonly snapshots = new WeakMap<object, number>();
+  private nextSnapshot = 0;
   private readonly offs: (() => void)[] = [];
 
   constructor(private readonly ctx: EditorCtx) {
@@ -81,7 +84,11 @@ export class CompareView {
       const deck: StoredDeck | undefined = (await state.decks.load(info.id)) ?? undefined;
       if (deck) others.set('deck:' + deck.id, { name: deck.name || 'Unnamed deck', entries: deck.entries });
     }
-    state.history.versions().slice(0, 15).forEach((v, i) => others.set('was:' + (i + 1), { name: 'This deck before “' + v.reason + '”', entries: v.deck.entries }));
+    for (const v of state.history.versions().slice(0, 15)) {
+      const id = this.snapshots.get(v.deck) ?? ++this.nextSnapshot;
+      this.snapshots.set(v.deck, id);
+      others.set('was:' + id, { name: 'This deck before “' + v.reason + '”', entries: v.deck.entries });
+    }
     // A later call overtook this one while the decks were being read.
     if (turn !== this.drawing) return;
     this.others = others;
@@ -106,8 +113,13 @@ export class CompareView {
     const other = this.others.get(this.chosen);
     if (!other) return setChildren(this.body, [h('p.de-empty', null, 'There is nothing to compare with yet. Save a second deck, or change this one.')]);
     const { state } = this.ctx;
-    const mine = buildReport(this.rows(state.deck.entries));
-    const theirs = buildReport(this.rows(other.entries));
+    const report = (entries: readonly DeckEntry[]): Report => {
+      const rows = this.rows(entries);
+      const own = [...new Set(rows.filter((r) => r.commander).flatMap((r) => r.card.colorIdentity))] as Color[];
+      return buildReport(rows, own.length > 0 ? own : undefined);
+    };
+    const mine = report(state.deck.entries);
+    const theirs = report(other.entries);
     const all = compareDecks(state.deck.entries, other.entries);
     const panel = (title: string, ...children: HTMLElement[]): HTMLElement => h('section.de-an-panel', null, h('header', null, h('h3', null, title)), ...children);
     const shown = (n: number): string => String(Math.round(n * 100) / 100);
@@ -165,12 +177,10 @@ export class CompareView {
     const drop = (d: Difference): HTMLElement | null =>
       d.here > d.there
         ? button('Take out', 'Take ' + (d.here - d.there) + ' out of this deck', () => {
-            const card = state.index.byName.get(d.name)!;
-            for (const entry of state.deck.entries.filter((e) => e.name === d.name && e.zone === 'main')) {
-              for (let i = 0; i < entry.count && (compareDecks(state.deck.entries, other.entries).find((x) => x.name === d.name)?.here ?? 0) > d.there; i++) {
-                state.decrement(card, MAIN, { name: entry.name, set: entry.set, num: entry.num });
-              }
-            }
+            let over = d.here - d.there;
+            // The very rows that were counted, the main deck before the command zone.
+            const rows = state.deck.entries.filter((e) => e.name === d.name && playing(e)).sort((a, b) => Number(a.zone === 'commander') - Number(b.zone === 'commander'));
+            for (const entry of rows) for (let i = 0; i < entry.count && over > 0; i++, over--) state.apply(changeCount(state.deck, entryKey(entry), -1));
           })
         : null;
 
