@@ -11,7 +11,7 @@ import type { Answer } from '../prompts.js';
 import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, describe, filterEnv, players, quantity, spokenOf, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, spokenOf, whole } from './context.js';
 
 export function modal(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
@@ -49,6 +49,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
   if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
   if (step.again !== undefined && zoneList(state, 'graveyard', seat).length < step.again) return 'next';
+  // "Put counters on it, or create tokens": with the permanent gone there is nothing to choose (CR 608.2d, 702.123a).
+  const lone = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
+  if (step.ifYouDont && lone?.op === 'counters' && lone.on.t === 'self' && !objectsOf(run, lone.on).some((id: ObjId) => state.objects[id]?.zone === 'battlefield')) return [...step.ifYouDont.steps];
   if (step.must) return [...step.body.steps, ...(step.whenYouDo ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo) }] : [])];
   if (!answers) {
     return askFor(run, makePrompt(state, {

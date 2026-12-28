@@ -36,6 +36,14 @@ const MAX_TRIES = 20000;
  */
 export function firstTargets(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[]): Target[][] | null {
   if (reqs.some((req, i) => (legal[i] ?? []).length < req.min)) return null;
+  // Of a requirement that takes at most one from each group ("that player controls"), the first of each group stands for it.
+  legal = legal.map((list, i) => {
+    const groups = reqs[i]?.groups;
+    if (!groups) return list;
+    const of = (t: Target): number => groups.findIndex((g) => 'obj' in t && g.includes(t.obj));
+    return list.filter((t, k) => of(t) < 0 || list.findIndex((u) => of(u) === of(t)) === k);
+  });
+  if (reqs.some((req, i) => (legal[i] ?? []).length < req.min)) return null;
   const plain = reqs.map((req, i) => (legal[i] ?? []).slice(0, req.min));
   if (!reqs.some((r) => r.apart)) return plain;
   const found = search(reqs, legal);

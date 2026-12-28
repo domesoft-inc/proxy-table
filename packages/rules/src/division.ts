@@ -58,7 +58,8 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   const upTo = (req: TargetReq): TargetReq => {
     if (req.onePer) {
       const seats = req.onePer === 'opponent' ? opponentsOf(state, obj.controller) : state.players.map((_p, i) => i as Seat);
-      const board = allChars(state, lib, 'battlefield');
+      // "Counter up to one target spell that player controls": the groups are of the zone the targets come from.
+      const board = allChars(state, lib, req.filter?.zone ?? 'battlefield');
       return { ...req, max: seats.length, groups: seats.map((seat) => board.filter((c) => c.controller === seat).map((c) => c.id)) };
     }
     if (req.upTo === undefined || !st) return req;

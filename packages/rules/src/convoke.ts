@@ -28,11 +28,22 @@ export function convokeReduce(mana: readonly CostSymbol[], creatures: readonly {
   const left = clone(mana) as CostSymbol[];
   const paid: ObjId[] = [];
   const rest: ObjId[] = [];
+  // Which creature pays for which colored symbol: as many symbols as can be paid at once, moving an
+  // earlier creature to another of its colors when that lets a later one pay too.
+  const taken = new Map<number, { id: ObjId; colors: readonly Color[] }>();
+  const place = (c: { id: ObjId; colors: readonly Color[] }, seen: Set<number>): boolean => left.some((s, i) => {
+    if (s.kind !== 'color' || !c.colors.includes(s.c) || seen.has(i)) return false;
+    seen.add(i);
+    const holder = taken.get(i);
+    if (holder && !place(holder, seen)) return false;
+    taken.set(i, c);
+    return true;
+  });
   for (const c of [...creatures].sort((a, b) => a.colors.length - b.colors.length)) {
-    const i = left.findIndex((s) => s.kind === 'color' && c.colors.includes(s.c));
-    if (i < 0) rest.push(c.id);
-    else { left.splice(i, 1); paid.push(c.id); }
+    if (place(c, new Set())) paid.push(c.id);
+    else rest.push(c.id);
   }
+  for (const i of [...taken.keys()].sort((a, b) => b - a)) left.splice(i, 1);
   for (const id of rest) {
     const i = left.findIndex((s) => s.kind === 'generic' && s.n > 0);
     const g = left[i];

@@ -2,6 +2,9 @@ import { asCommander, basic, placed, type CardSpec } from './testing/scenario.js
 import { hasSubtype } from './state.js';
 import { seenTopCards } from './castWays.js';
 import { playableActions } from './casting.js';
+import { matchesObjectFilter } from './layers.js';
+import { convokeReduce } from './convoke.js';
+import { firstTargets } from './targetChoice.js';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { GameEvent } from './events.js';
@@ -2418,5 +2421,56 @@ describe('review: targets, costs and what a permanent keeps', () => {
     let max = -1;
     t.cast(0, 'Test March', (p) => (p.body.k === 'x' ? (max = p.body.max ?? 0, { k: 'x', x: max }) : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from } : undefined));
     expect([max, t.life(0)]).toStrictEqual([3, 43]);
+  });
+});
+
+describe('review: convoke, targets and mana', () => {
+  const beast = (n: string, pt = '2/2', text = '') => written(n, 'Creature — Beast', '{1}', text, { pt });
+  const pool = (t: PlayTable) => t.sc.state.players[0]!.pool;
+  const tap = (t: PlayTable, name: string, choose?: Chooser) => {
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id(name), ability: 0, choice: null });
+    t.settle(choose);
+  };
+
+  it('convoke finds the creature for each colour whatever order they are in', () => {
+    const creature = (id: string, colors: ('W' | 'U' | 'B')[]) => ({ id, colors });
+    const paid = convokeReduce([{ kind: 'color', c: 'W' }, { kind: 'color', c: 'U' }, { kind: 'color', c: 'B' }], [creature('a', ['W', 'U']), creature('b', ['W', 'B']), creature('c', ['W', 'B'])]);
+    expect([paid.mana, paid.paid.length]).toStrictEqual([[], 3]);
+  });
+  it('the first choice offered takes at most one of each group', () => {
+    const req = { what: 'object' as const, min: 2, max: 2, text: 't', groups: [['a', 'b'], ['c']] };
+    expect(firstTargets([req], [[{ obj: 'a' }, { obj: 'b' }, { obj: 'c' }]])).toStrictEqual([[{ obj: 'a' }, { obj: 'c' }]]);
+  });
+  it('fabricate makes the Servo when the creature has left', () => {
+    const maker = written('Test Maker', 'Creature — Artificer', '{0}', 'Fabricate 1', { pt: '1/1' });
+    const zap = written('Test Zap', 'Instant', '{0}', 'Destroy target creature.');
+    const t = playTable({ hands: [[maker, zap], []] });
+    let zapped = false;
+    t.d.act(0, { t: 'cast', obj: t.sc.id('Test Maker'), face: 'front' });
+    t.d.act(0, { t: 'pass' });
+    t.d.act(1, { t: 'pass' });
+    if (!zapped) { zapped = true; t.cast(0, 'Test Zap', (p, tb) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : aimAt(['Test Maker'])(p, tb))); }
+    t.settle(say(true));
+    expect(t.sc.state.zones.battlefield.length).toBe(1);
+  });
+  it('a sacrificed creature is not counted for the mana it gives', () => {
+    const seed = beast('Test Seed', '1/1', '{T}, Sacrifice this creature: Add {G} for each creature you control.');
+    const t = playTable({ pools: ['', ''], battlefield: [[placed(seed, {})], []] });
+    tap(t, 'Test Seed');
+    expect(pool(t).length).toBe(0);
+  });
+  it('a land with X counters gets the extra mana of its aura, and an artifact is remembered', () => {
+    const store = written('Test Store', 'Artifact Land', '', '{T}, Remove X charge counters from Test Store: Add X mana of any one color.');
+    const bloom = written('Test Bloom', 'Enchantment — Aura', '{G}', 'Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional {G}.');
+    const t = playTable({ pools: ['', ''], battlefield: [[placed(store, { counters: { charge: 3 } }), bloom], []] });
+    t.sc.find('Test Bloom').attachedTo = { obj: t.sc.id('Test Store') };
+    tap(t, 'Test Store', (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: 3 } : undefined));
+    expect(pool(t).map((u) => [u.type, u.artifact === true])).toStrictEqual([['W', true], ['W', true], ['W', true], ['G', false]]);
+  });
+  it('counters are counted on what you control now', () => {
+    const t = playTable({ battlefield: [[placed(beast('Mine'), { counters: { '+1/+1': 2 } })], [placed(beast('Theirs'), { counters: { '+1/+1': 5 } })]] });
+    t.sc.find('Theirs').controller = 0;
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Mine'));
+    expect(matchesObjectFilter(t.sc.state, { manaValueAmong: true } as never, { ...d, manaValue: 6 }, 0, null, { lib: t.sc.lib })).toBe(true);
   });
 });

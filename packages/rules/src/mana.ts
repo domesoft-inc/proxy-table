@@ -57,6 +57,8 @@ export interface ManaAbilityInfo {
   oncePerTurn: boolean;
   /** How many units at the end of each option another permanent adds ("is tapped for mana"). */
   bonus?: number;
+  /** The permanent that produces each of those units, in order. */
+  bonusFrom?: { source: ObjId; snow: boolean; artifact: boolean }[];
   /** null when this module can carry the ability out; otherwise why not. */
   unsupported: string | null;
   /**
@@ -135,7 +137,9 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     // "Add {R} for each charge counter on ~": counted as the ability is activated, before its cost is paid (CR 605.3b, 608.2h).
     const counted = typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(d.counters, step.n.kind) : null;
     // A count of permanents or a number of its own is worked out as it is activated (CR 605.3b, 608.2h).
-    const worked = counted === null && typeof step.n === 'object' && ('count' in step.n || 'stat' in step.n) ? amountNow(state, lib, d, allChars(state, lib, 'battlefield'), step.n) : null;
+    // What is sacrificed to pay is not there to be counted (CR 608.2h).
+    const board = (): Derived[] => allChars(state, lib, 'battlefield').filter((o) => !(info.sacrificeSelf && o.id === d.id));
+    const worked = counted === null && typeof step.n === 'object' && ('count' in step.n || 'stat' in step.n) ? amountNow(state, lib, d, board(), step.n) : null;
     const n = num(step.n) ?? counted ?? (worked === null ? null : Math.max(0, worked));
     if (n === null && isX(step.n) && info.x && info.x.made === null && ir.effect.steps.length === 1) {
       // "Add X mana": X is the X of the cost (CR 107.3a). What it comes to is asked when X is known.
@@ -197,7 +201,10 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
           for (const x of extras) next.set([...o, ...x].join(','), [...o, ...x]);
         }
         if (next.size === 0) continue;
-        info.bonus = (info.bonus ?? 0) + (rule.add === 'produced' ? 1 : rule.add.length);
+        const added = rule.add === 'produced' ? 1 : rule.add.length;
+        info.bonus = (info.bonus ?? 0) + added;
+        const producer = { source: src.id, snow: src.supertypes.includes('snow'), artifact: src.types.includes('artifact') };
+        info.bonusFrom = [...(info.bonusFrom ?? []), ...Array.from({ length: added }, () => producer)];
         info.options = [...next.values()];
       }
     }
@@ -390,7 +397,11 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
   // The units another permanent adds (addTapBonuses) are last, and plain.
   const own = made.length - (info.bonus ?? 0);
   const from = d.types.includes('artifact') ? { artifact: true as const } : {};
-  return made.map((type, i) => (i >= own ? { type, snow: false, source: d.id, restriction: null, ...from } : {
+  const added = (type: ManaType, i: number): ManaUnit => {
+    const by = info.bonusFrom?.[i - own];
+    return { type, snow: by?.snow ?? false, source: by?.source ?? d.id, restriction: null, ...(by?.artifact ? { artifact: true as const } : {}) };
+  };
+  return made.map((type, i) => (i >= own ? added(type, i) : {
     type, snow, source: d.id, ...from, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}),
     ...(info.whenSpent ? { whenSpent: clone(info.whenSpent) } : {}),
   }));
@@ -517,8 +528,10 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
     // The amount does not depend on X ("Remove X counters: Add {C}"): the one thing it adds.
     produce = [...(info.options[0] ?? [])];
   }
-  const snow = d.supertypes.includes('snow');
-  const units: ManaUnit[] = produce.map((type) => ({ type, snow, source: d.id, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}), ...(info.whenSpent ? { whenSpent: clone(info.whenSpent) } : {}) }));
+  // Built as any other ability's mana is, with what other permanents add to it (CR 605.4a).
+  const full: ManaAbilityInfo = { ...info, options: [produce], bonus: 0, bonusFrom: [] };
+  if (full.tap && d.types.includes('land') && Object.values(lib.defs).some(givesTapBonus)) addTapBonuses(state, lib, d, full);
+  const units = unitsOf(d, full, 0);
   carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, x);
 }
 
