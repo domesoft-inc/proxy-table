@@ -1381,7 +1381,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const [first] = costsOf;
   // A cost that is no mana (CR 118.8, 119.4: life the player does not have) is said by itself: the mana may well be there.
   const life = first ? first.parts.reduce((sum, part) => sum + (part.k === 'life' && typeof part.n === 'number' ? part.n : 0), 0) : 0;
-  const short = life > playerOf(state, seat).life;
+  const short = life > 0 && life > playerOf(state, seat).life;
   if (short) add('Not enough life: it costs ' + life + ' life and you have ' + playerOf(state, seat).life + '.');
   // Each other part likewise (a sacrifice, a discard, CR 601.2h): the one that cannot be paid is named.
   const unpayable = first ? first.parts.filter((part) => part.k !== 'life' && !costs.canPay(state, lib, seat, { parts: [part] }, id)) : [];

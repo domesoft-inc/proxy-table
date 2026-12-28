@@ -216,12 +216,36 @@ export function scryfallImageUrl(set: string, num: string, options: { back?: boo
 }
 
 /** The set and number to ask Scryfall for: what the deck line says, else the card's first printing. */
-function scryfallTarget(card: IndexCard, ref: CardRef): { set: string; num: string } | null {
+function scryfallTarget(card: IndexCard, ref: CardRef, customSets: { has(set: string): boolean }): { set: string; num: string } | null {
   const set = ref.set.trim();
   const num = ref.num.trim();
   if (set !== '' && num !== '') return { set, num };
-  const printing = card.printings.find((p) => p.set.trim() !== '' && p.num.trim() !== '');
+  const printing = card.printings.find((p) => p.set.trim() !== '' && p.num.trim() !== '' && !customSets.has(p.set.trim().toLowerCase()));
   return printing ? { set: printing.set.trim(), num: printing.num.trim() } : null;
+}
+
+/**
+ * A deck line with the printing this player sees for it: what the line says, else the first printing
+ * their own database has. Said to the server, so that everyone at the table sees the same one.
+ */
+export function withPrinting(index: Pick<CardIndex, 'findCard'>, ref: CardRef): CardRef {
+  if (ref.set.trim() !== '' && ref.num.trim() !== '') return ref;
+  const set = ref.set.trim().toLowerCase();
+  const known = (index.findCard(ref)?.printings ?? []).filter((p) => p.set.trim() !== '' && p.num.trim() !== '');
+  const printing = known.find((p) => p.set.trim().toLowerCase() === set) ?? (set === '' ? known[0] : undefined);
+  return printing ? { ...ref, set: printing.set.trim(), num: printing.num.trim() } : ref;
+}
+
+/**
+ * Whether this player's own database has that printing of a card, as another player's deck names it.
+ * One it does not have may be the other's homemade version, whose set and number nobody else is told:
+ * the card is then shown as this player has it. The set decides: a real set's picture is fetched by set
+ * and number whether or not this database, perhaps an older one, lists that very number.
+ */
+export function knowsPrinting(index: Pick<CardIndex, 'findCard' | 'customSets'>, name: string, print: { set: string; num: string }): boolean {
+  const set = print.set.trim().toLowerCase();
+  if (set === '' || index.customSets.has(set)) return true;
+  return [index.findCard({ name, ...print }), index.findCard({ name, set: '', num: '' })].some((card) => card?.printings.some((p) => p.set.trim().toLowerCase() === set));
 }
 
 /** Appends `value` unless it is blank or already there. */
@@ -258,7 +282,7 @@ export async function imageUrl(index: CardIndex, ref: CardRef): Promise<string |
   // A card this database does not know is not looked up: Scryfall would answer 404 for a custom or
   // misspelled name, and the text face already says "missing in your database".
   if (card === undefined) return null;
-  const target = scryfallTarget(card, ref);
+  const target = scryfallTarget(card, ref, index.customSets);
   if (!target) return null;
   const back = card.side === 'back' && TWO_FACED.has(card.layout);
   // Scryfall keeps tokens in their own sets: "t" plus the parent set code.

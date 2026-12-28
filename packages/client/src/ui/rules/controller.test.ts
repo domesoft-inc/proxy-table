@@ -205,10 +205,33 @@ describe('the rules controller', () => {
     expect(theirs.sent).toHaveLength(1);
   });
 
+  it('makes a fix to several cards one after another, though no fix is among the offered actions', async () => {
+    const fix = (id: string) => ({ t: 'fix' as const, op: { op: 'tap' as const, obj: id, tapped: true } });
+    const view = seatView({ v: 3 });
+    const f = fakeRules(view);
+    f.controller.actEach([fix('a'), fix('b'), fix('c')]);
+    for (const v of [4, 5, 6]) {
+      f.receive({ t: 'rulesView', view: { ...view, v }, v, undo: true });
+      await flush();
+    }
+    expect(f.sent.map((m) => (m.t === 'rules' && m.action.t === 'fix' && m.action.op.op === 'tap' ? [m.action.op.obj, m.v] : null))).toEqual([['a', 3], ['b', 4], ['c', 5]]);
+  });
+
   it('answers for an away player with rulesActFor', () => {
     const f = fakeRules(seatView());
     f.controller.actFor(1);
     expect(f.sent).toEqual([{ t: 'rulesActFor', seat: 1 }]);
+  });
+
+  it('names a hand again as soon as a player who is out stops watching the others', () => {
+    const { controller } = fakeRules(seatView({ hand: [obj('mine', 'Plains')] }));
+    const id = 'mine';
+    controller.onlooking = true;
+    expect(controller.names.objects.has(id)).toBe(false);
+    controller.onlooking = false;
+    expect(controller.names.objects.has(id)).toBe(true);
+    controller.onlooking = true;
+    expect(controller.names.objects.has(id)).toBe(false);
   });
 
   it('lets a spectator send nothing', () => {

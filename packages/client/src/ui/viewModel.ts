@@ -77,13 +77,15 @@ export function pileKey(card: CardView, signature = ''): string | null {
 /**
  * Arranges one player's battlefield into lanes. Identical cards with no counters and nothing
  * attached share a pile, placed where its first member was; an attached card goes under its host.
- * Piles whose key is in `fanned` are kept together but drawn card by card.
+ * A pile with a card in `fanned` (by iid) is kept together but drawn card by card. Not `grouped`:
+ * every card stands alone.
  */
 export function arrangeBattlefield(
   cards: readonly CardView[],
   index: CardLookup,
   facts: BattlefieldFacts = {},
   fanned: ReadonlySet<string> = new Set(),
+  grouped = true,
 ): Record<Lane, BattlefieldUnit[]> {
   const here = new Map(cards.map((c) => [c.iid, c]));
   /** The card at the bottom of an attachment chain; itself when it is attached to nothing here. */
@@ -112,13 +114,14 @@ export function arrangeBattlefield(
   for (const card of roots) {
     const lane = facts.lane?.(card) ?? laneOf(card, index);
     const attachments = attached.get(card.iid) ?? [];
-    const key = attachments.length > 0 ? null : pileKey(card, facts.signature?.(card) ?? '');
+    const key = attachments.length > 0 || !grouped ? null : pileKey(card, facts.signature?.(card) ?? '');
     const pile = key === null ? undefined : piles.get(key);
     if (pile) {
       pile.cards.push(card);
+      pile.fanned ||= fanned.has(card.iid);
       continue;
     }
-    const unit: BattlefieldUnit = { key: key ?? `card:${card.iid}`, cards: [card], attachments, fanned: key !== null && fanned.has(key) };
+    const unit: BattlefieldUnit = { key: key ?? `card:${card.iid}`, cards: [card], attachments, fanned: key !== null && fanned.has(card.iid) };
     if (key !== null) piles.set(key, unit);
     lanes[lane].push(unit);
   }

@@ -90,6 +90,16 @@ describe('keys at the rules table', () => {
     expect(q.sent).toEqual([{ t: 'rules', action: { t: 'answer', prompt: 'p1', answer: { k: 'yesNo', yes: true } }, v: 5 }]);
   });
 
+  it('Space does not answer whether to play a card for free; Yes and No do', () => {
+    const t = open(seatView({ myActions: [], myPrompt: prompt({ k: 'yesNo', text: 'Play that card without paying its mana cost?', pick: true }, { k: 'yesNo', yes: false }) }));
+    const big = t.root.find('the big button', (el) => el.classList.contains('r-primary'));
+    expect([big.textContent, big.disabled, t.root.button('No').className.includes('dflt')]).toEqual(['Choose Yes or No', true, false]);
+    expect([key(' '), key('Enter')]).toEqual([false, false]);
+    expect(t.sent).toEqual([]);
+    key('1');
+    expect(t.sent).toEqual([{ t: 'rules', action: { t: 'answer', prompt: 'p1', answer: { k: 'yesNo', yes: true } }, v: 5 }]);
+  });
+
   it('does nothing while typing in a box, for any key', () => {
     const t = open(mine({ myPrompt: prompt({ k: 'yesNo', text: 'Draw?' }, { k: 'yesNo', yes: true }), myActions: [{ action: { t: 'cancel' }, obj: null, label: 'Cancel' }] }));
     const box = asElement(new FakeElement('input'));

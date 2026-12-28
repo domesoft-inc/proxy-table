@@ -18,6 +18,13 @@ export interface Nerve {
 /** Damage a creature deals in one combat when nothing stops it. */
 export const swing = (o: ObjectView): number => power(o) * (has(o, 'doubleStrike') ? 2 : 1);
 
+/** How many attacking Warriors come along when this attacks (mobilize, CR 702.181a); X counts as its power. */
+export const mobilized = (o: ObjectView): number =>
+  (o.rules?.abilities ?? []).reduce((n, a) => {
+    const m = /\bmobilize (\d+|x)\b/i.exec(a.text)?.[1];
+    return n + (m === undefined ? 0 : /x/i.test(m) ? power(o) : Number(m));
+  }, 0);
+
 /** A guess at whether blocker may block attacker; for my own blocks the engine says so exactly. */
 export function mayBlock(blocker: ObjectView, attacker: ObjectView): boolean {
   if (blocker.tapped) return false;
@@ -103,6 +110,8 @@ export function chooseAttacks(t: Table, body: PromptBodyOf<'attackers'>, nerve: 
       const seat = isObj(target) ? goal?.protector ?? goal?.controller : target.player;
       if (seat === undefined) continue;
       const life = Math.max(1, lifeOf(t, seat));
+      // The Warriors of mobilize attack too, and are gone at end of turn whatever happens to them: what they do is on top.
+      const along = mobilized(m.it) * (0.22 + 3 / life) * 0.8;
       const walker = goal ? Math.min(1, swing(m.it) / Math.max(1, goal.rules?.loyalty ?? goal.counters.defense ?? 3)) * worthOf(goal) * 0.8 : 0;
       const damage = goal ? walker : swing(m.it) * (0.22 + 3 / life) + (m.it.rules?.abilities.some((a) => /combat damage to a player|whenever [^.]*attacks/i.test(a.text)) ? 1.2 : 0);
       const blockers = creaturesOf(t, seat).filter((b) => mayBlock(b, m.it));
@@ -117,12 +126,12 @@ export function chooseAttacks(t: Table, body: PromptBodyOf<'attackers'>, nerve: 
         const crowd = Math.min(0.75, total > 0 ? (mine.length - blockers.length) / (mine.length + 1) : 0);
         if (crowd > 0) worst += (damage - worst) * crowd;
       }
-      const gain = worst < 0 ? damage * 0.3 * nerve.boldness + worst : worst;
+      const gain = (worst < 0 ? damage * 0.3 * nerve.boldness + worst : worst) + along;
       // Of equal fights, the player who is the bigger threat, then the lower life.
       const bias = isObj(target) ? 0 : 0.02 * creaturesOf(t, seat).length + 0.3 / life;
       if (!best || gain + bias > best.gain) best = { target, gain: gain + bias };
     }
-    if (best && (m.must || (best.gain > 0.05 && swing(m.it) > 0))) plan.push({ it: m.it, target: best.target, gain: best.gain, must: m.must });
+    if (best && (m.must || (best.gain > 0.05 && swing(m.it) + mobilized(m.it) > 0))) plan.push({ it: m.it, target: best.target, gain: best.gain, must: m.must });
   }
 
   // 3. Keep enough at home for the swing back: the least useful attackers stay until it is safe.

@@ -2,7 +2,7 @@
 // APIs. The transport (Task 8) calls join / applyMessage / disconnect, then sends viewFor(seat) to
 // every seat plus whatever takeMessages(seat) returns. The rules live in game/, one module per part,
 // as functions taking the game's state first; this class holds that state and routes each message.
-import type { AnyClientMsg, AnyServerMsg, GameSettings, PlayerView, RoomMode, RulesServerMsg, ServerMsg } from '@proxytable/shared';
+import type { AnyClientMsg, AnyServerMsg, GameSettings, PlayerView, Print, RoomMode, RulesServerMsg, ServerMsg } from '@proxytable/shared';
 import { LIMITS } from '@proxytable/shared';
 import { libraryHandlers } from './game/library.js';
 import { lobbyHandlers } from './game/lobby.js';
@@ -149,9 +149,9 @@ export class Game {
   }
 
   /** The seat's own hand, for a watcher its player allows: cards at a free table, objects in a rules game. */
-  handOf(seat: number): { hand: PlayerView['hand']; objects: HandObjects } {
+  handOf(seat: number): { hand: PlayerView['hand']; objects: HandObjects; prints?: Record<string, Print> } {
     const rules = this.g.rules;
-    return rules ? { hand: [], objects: rules.hand(seat) } : { hand: this.viewFor(seat).hand, objects: [] };
+    return rules ? { hand: [], ...rules.hand(seat) } : { hand: this.viewFor(seat).hand, objects: [] };
   }
 
   /** The ids of every card all players can see. */
@@ -320,6 +320,11 @@ export class Game {
     } catch {
       return false;
     }
+  }
+
+  /** Whether the seat is out of a rules game that goes on without it. */
+  isOut(seat: number): boolean {
+    return this.g.rules?.isOut(seat) ?? false;
   }
 
   /** A rules room's game that has a verdict, counted; null otherwise. */

@@ -7,7 +7,9 @@ import { motionLevel } from './motion.js';
 import { showKeywords } from './fx/card.js';
 import { h, setChildren } from './dom.js';
 import { escapeLayer } from './escape.js';
+import { clearSelection, isSelected, pruneSelection, selection, selectionMenu, selectionSize, toggleSelection } from './selection.js';
 import { counterRow, openMenu, type MenuEntry } from './menus.js';
+import { faceOf } from './rules/adapter.js';
 import { rulesBadges, rulesCardMenu, rulesClasses, rulesClick, rulesTitle } from './rules/cardRules.js';
 import type { Slot, Ui } from './uiTypes.js';
 import { doubleClickTarget, flipRef, flipTarget, lookup, refKey, relatedTokenNames, tokenRefFor, transformChoice } from './viewModel.js';
@@ -146,10 +148,17 @@ export function pileMenu(ui: Ui, pile: PileInfo): MenuEntry[] {
         for (const card of pile.cards) ui.send({ t: 'tap', iid: card.iid, tapped: !first.tapped });
       },
     },
-    { label: 'Fan out the pile', action: () => pile.fanOut() },
+    { label: 'Split into single cards', action: () => pile.fanOut() },
     { separator: true },
   ];
 }
+
+/** The menu of a card in a rules game, with splitting the pile it is the face of right under the card's name. */
+const withSplit = (menu: MenuEntry[], pile: PileInfo | undefined): MenuEntry[] =>
+  pile ? [menu[0]!, { label: `Split this pile of ${pile.cards.length} into single cards`, action: () => pile.fanOut() }, ...menu.slice(1)] : menu;
+
+/** Where cards can be picked with Ctrl+Click. */
+const PICKABLE: ReadonlySet<Zone> = new Set<Zone>(['battlefield', 'hand', 'graveyard', 'exile', 'command']);
 
 export class CardElements {
   // Without the delay, moving the pointer to the panel (to press Flip) would switch cards on the way.
@@ -167,6 +176,7 @@ export class CardElements {
   constructor(private readonly ui: () => Ui) {}
 
   beginRender(): void {
+    pruneSelection(this.ui());
     this.used = new Set();
     this.places = this.drawn && motionLevel() === 'full' ? this.measure() : new Map();
   }
@@ -208,12 +218,14 @@ export class CardElements {
     const other = zone === 'hand' && mine && !card.faceDown && data ? flipTarget(data, ui.index.byName as Parameters<typeof flipTarget>[1]) : null;
     const turned = other !== null && this.turnedOver.has(card.iid);
     const shown: CardView = turned ? { ...card, ref: flipRef(card.ref!, ui.index.byName.get(other!), other!) } : card;
-    const artKey = hidden ? `back:${card.ref ? refKey(card.ref) : ''}` : `face:${refKey(shown.ref!)}`;
+    const drawn = hidden ? undefined : faceOf(ui, shown);
+    // Two tokens of one name may be of different colors.
+    const artKey = hidden ? `back:${card.ref ? refKey(card.ref) : ''}` : `face:${refKey(shown.ref!)}${card.token ? ':' + (drawn?.colors.join('') ?? '') : ''}`;
 
     let entry = this.entries.get(key);
     let arrived = false;
     if (!entry || entry.artKey !== artKey) {
-      const art = hidden ? cardBack() : cardArt(shown.ref!, lookup(ui.index, shown), ui.images);
+      const art = hidden ? cardBack() : cardArt(shown.ref!, drawn, ui.images);
       if (entry) {
         entry.art.replaceWith(art);
         entry.art = art;
@@ -242,6 +254,7 @@ export class CardElements {
     el.classList.toggle('facedown', card.faceDown);
     el.classList.toggle('token', card.token);
     el.classList.toggle('mine', mine);
+    el.classList.toggle('multi', isSelected(card.iid));
     const info = mine ? ui.casts.get(card.iid) : undefined;
     el.classList.toggle('v-castable', info?.verdict.status === 'castable');
     el.classList.toggle('v-check', info?.verdict.status === 'check');
@@ -333,6 +346,12 @@ export class CardElements {
         cancelAttach();
         return;
       }
+      if (m && (e.ctrlKey || e.metaKey) && !ui.spectating && (ui.rules || m.mine) && PICKABLE.has(m.zone)) {
+        // Picked for the menu of several cards; a pile is picked whole.
+        e.stopPropagation();
+        toggleSelection(ui, (m.zone === 'battlefield' ? piles.get(el)?.cards : undefined) ?? [m.card]);
+        return;
+      }
       // The Card tab shows the card last pointed at or clicked.
       if (m) ui.showDetails(m.card, m.zone);
       if (ui.spectating) return;
@@ -346,7 +365,7 @@ export class CardElements {
       this.ui().send({ t: 'tap', iid: m.card.iid, tapped: !m.card.tapped });
     });
     el.addEventListener('dblclick', (e) => {
-      if (this.ui().spectating) return;
+      if (this.ui().spectating || e.ctrlKey || e.metaKey) return;
       if (this.ui().rules) {
         // A rules game: double-click plays a card from hand or the command zone, as a drag would.
         const m = this.meta.get(el);
@@ -369,10 +388,13 @@ export class CardElements {
       clearTimeout(this.hover);
       ui.showDetails(m.card, m.zone);
       if (ui.spectating) return;
+      if (isSelected(m.card.iid) && selectionSize() > 1 && selection(ui).length > 1) return openMenu(e.clientX, e.clientY, selectionMenu(ui));
+      clearSelection();
+      const inPile = m.zone === 'battlefield' ? piles.get(el) : undefined;
       // In a rules game every card has a menu: its actions and the fixes, whoever owns it.
-      if (ui.rules) openMenu(e.clientX, e.clientY, rulesCardMenu(ui, m.card, m.zone));
+      if (ui.rules) openMenu(e.clientX, e.clientY, withSplit(rulesCardMenu(ui, m.card, m.zone), inPile));
       else if (m.mine) {
-        const pile = m.zone === 'battlefield' ? piles.get(el) : undefined;
+        const pile = inPile;
         // Every card menu starts with the card's name; a pile's own section follows it.
         const own = cardMenu(ui, m.card, m.zone);
         openMenu(e.clientX, e.clientY, pile ? [own[0]!, ...pileMenu(ui, pile), { header: 'This card' }, ...own.slice(1)] : own);
@@ -457,7 +479,7 @@ export class CardElements {
   }
 
   private face(ui: Ui, card: CardView): HTMLElement {
-    return card.ref === null || card.faceDown ? cardBack() : cardArt(card.ref, lookup(ui.index, card), ui.images);
+    return card.ref === null || card.faceDown ? cardBack() : cardArt(card.ref, faceOf(ui, card), ui.images);
   }
 }
 
@@ -599,6 +621,7 @@ export function cardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
     }
   }
 
+  if (card.token && zone === 'battlefield' && card.ref) entries.push({ separator: true }, { label: 'Duplicate token', action: () => ui.send({ t: 'token', ref: card.ref! }) });
   const tokens = data ? relatedTokenNames(data) : [];
   if (tokens.length > 0) {
     entries.push({ separator: true }, { header: 'Create token' });

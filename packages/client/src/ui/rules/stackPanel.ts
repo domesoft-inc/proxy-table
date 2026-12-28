@@ -46,7 +46,9 @@ export class StackPanel {
     const view = this.rules.view;
     if (!view) return;
     const names = this.rules.names;
-    const key = JSON.stringify(view.stack) + '|' + names.players.join(',') + '|' + this.rules.spectator;
+    // The printings too: a source that left the battlefield may lose its own while its name stays.
+    const prints = view.stack.map((item) => (item.source ? this.rules.printOf(item.id, item.source.name) : null));
+    const key = JSON.stringify([view.stack, prints]) + '|' + names.players.join(',') + '|' + this.rules.spectator;
     this.element.hidden = view.stack.length === 0;
     if (key === this.key) return;
     this.key = key;
@@ -60,7 +62,8 @@ export class StackPanel {
     const names = rules.names;
     const name = objName(names, item.id);
     const targets = item.targets.flat();
-    const thumb = h('div.r-stack-thumb.card', null, item.source ? cardArt(rules.printOf(item.id, item.source.name), ui.index.findCard(rules.printOf(item.id, item.source.name)), ui.images) : h('div.card-back'));
+    const ref = item.source && { name: item.source.name, ...rules.printOf(item.id, item.source.name) };
+    const thumb = h('div.r-stack-thumb.card', null, ref ? cardArt(ref, ui.index.findCard(ref), ui.images) : h('div.card-back'));
     const el = h(
       'li.r-stack-item',
       { dataset: { kind: item.kind, id: item.id, seat: String(item.controller % 6) }, class: top ? 'top' : '', title: item.text },

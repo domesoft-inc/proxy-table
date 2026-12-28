@@ -161,7 +161,7 @@ describe('a whole four-player Commander game', () => {
     const g = table();
 
     // --- Mulligans (CR 103.5): Dawn takes the free one, Elm goes down to six. -------------
-    expect(waitingOn(g.state)).toStrictEqual([{ seat: 0, what: 'deciding whether to keep their opening hand' }]);
+    expect(waitingOn(g.state)).toStrictEqual([0, 1, 2, 3].map((seat) => ({ seat, what: 'deciding whether to keep their opening hand' })));
     g.answer(0, { k: 'mulligan', keep: true });
     g.answer(1, { k: 'mulligan', keep: true });
     g.answer(2, { k: 'mulligan', keep: false });

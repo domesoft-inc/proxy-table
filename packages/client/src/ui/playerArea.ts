@@ -7,6 +7,7 @@ import type { CardView, PlayerSummary, PublicZone } from '@proxytable/shared';
 import { LIMITS } from '@proxytable/shared';
 import { dropZone, setPile } from './cards.js';
 import { h, setChildren, setText } from './dom.js';
+import { groupsCards } from './grouping.js';
 import { LifePanel } from './lifePanel.js';
 import { numberField, openMenu, type MenuEntry } from './menus.js';
 import { rulesBadges, rulesClasses } from './rules/cardRules.js';
@@ -60,7 +61,7 @@ interface Wrapper {
 export class Battlefield {
   readonly element: HTMLElement;
   private readonly lanes: Record<Lane, HTMLElement>;
-  /** Pile keys the player fanned out. */
+  /** The cards (iids) of the piles the player split up: they stay loose when one of them is tapped. */
   private readonly fanned = new Set<string>();
   /** Pile, fan and attachment wrappers by unit key: kept across renders so a click on them is never lost. */
   private readonly wrappers = new Map<string, Wrapper>();
@@ -81,7 +82,7 @@ export class Battlefield {
   render(cards: readonly CardView[]): void {
     const ui = this.ui();
     const slot: Slot = this.mine ? 'main' : 'opp';
-    const lanes = arrangeBattlefield(cards, ui.index, factsOf(ui), this.fanned);
+    const lanes = arrangeBattlefield(cards, ui.index, factsOf(ui), this.fanned, groupsCards());
     const live = new Set<string>();
     for (const lane of LANES) {
       const units = lanes[lane];
@@ -91,7 +92,8 @@ export class Battlefield {
       this.lanes[lane].dataset.span = units.reduce((sum, u) => sum + unitSpan(u), 0).toFixed(2);
     }
     for (const key of this.wrappers.keys()) if (!live.has(key)) this.wrappers.delete(key);
-    for (const key of this.fanned) if (!live.has(`fan:${key}`)) this.fanned.delete(key);
+    const here = new Set(cards.map((c) => c.iid));
+    for (const iid of this.fanned) if (!here.has(iid)) this.fanned.delete(iid);
     this.element.classList.toggle('empty', cards.length === 0);
     this.element.dataset.cards = String(cards.length);
   }
@@ -117,17 +119,17 @@ export class Battlefield {
     const count = unit.cards.length;
     if (unit.fanned) {
       const w = this.wrapper(`fan:${unit.key}`, 'div.bf-fan', live, () =>
-        h('button.pile-restack', { type: 'button', ariaLabel: 'Stack into one pile', onclick: () => this.fan(unit.key, false) }, '⧉'),
+        h('button.pile-restack', { type: 'button', ariaLabel: 'Stack into one pile', onclick: () => this.fan(this.wrappers.get(`fan:${unit.key}`)?.cards ?? [], false) }, '⧉'),
       );
       w.cards = unit.cards;
       w.control.title = `Stack these ${count} cards into one pile again`;
       setChildren(w.el, [...unit.cards.map(card), w.control]);
       return w.el;
     }
-    const w = this.wrapper(`pile:${unit.key}`, 'div.bf-pile', live, () => h('button.pile-badge', { type: 'button', onclick: () => this.fan(unit.key, true) }));
+    const w = this.wrapper(`pile:${unit.key}`, 'div.bf-pile', live, () => h('button.pile-badge', { type: 'button', onclick: () => this.fan(this.wrappers.get(`pile:${unit.key}`)?.cards ?? [], true) }));
     w.cards = unit.cards;
     const top = card(first);
-    setPile(top, { cards: unit.cards, fanOut: () => this.fan(unit.key, true) });
+    setPile(top, { cards: unit.cards, fanOut: () => this.fan(unit.cards, true) });
     w.el.dataset.count = String(count);
     w.el.classList.toggle('tapped-pile', first.tapped);
     setText(w.control, `×${count}`);
@@ -161,9 +163,11 @@ export class Battlefield {
     return w;
   }
 
-  private fan(key: string, out: boolean): void {
-    if (out) this.fanned.add(key);
-    else this.fanned.delete(key);
+  private fan(cards: readonly CardView[], out: boolean): void {
+    for (const { iid } of cards) {
+      if (out) this.fanned.add(iid);
+      else this.fanned.delete(iid);
+    }
     this.ui().rerender();
   }
 

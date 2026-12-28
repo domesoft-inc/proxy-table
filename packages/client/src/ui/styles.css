@@ -266,6 +266,7 @@ section.me { position: relative; display: flex; flex-direction: column; min-heig
 .card.tapped::after { content: ''; position: absolute; z-index: 4; top: 3px; right: 3px; width: clamp(9px, 14%, 16px); aspect-ratio: 1; border-radius: 50%; background: rgb(8 11 16 / 88%) center / 70% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8a5 5 0 1 0 1.6-3.7' fill='none' stroke='%23f3c24f' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M2.2 1.8v4h4' fill='none' stroke='%23f3c24f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); box-shadow: 0 0 0 1px rgb(243 194 79 / 45%); pointer-events: none; }
 .hover-card.tapped::after, .pile .card.tapped::after, .plate-commanders .card.tapped::after { display: none; }
 /* Tokens: a pale frame, clipped corners, and the word. */
+.card.multi { outline: 3px solid #ffd257; outline-offset: 2px; border-radius: 6px; }
 .card.token { box-shadow: 0 0 0 2px #dfe6f5, 0 1px 3px rgb(0 0 0 / 60%); border-radius: calc(var(--card-w) * 0.14); }
 .card.token .card-art { border-radius: calc(var(--card-w) * 0.14); }
 .card.v-castable { box-shadow: 0 0 0 2px var(--pt-ok), 0 0 12px 3px rgb(79 213 140 / 70%); }
@@ -441,6 +442,7 @@ body.pt-motion-off .ghost-cursor, body.pt-motion-minimal .ghost-cursor { transit
 .ghost-cursor.across .ghost-arrow { width: 12px; height: 12px; border-radius: 50%; clip-path: none; transform: translate(-50%, -50%); }
 @keyframes ghost-look { from { opacity: 0; } }
 .pov-slot:empty { display: none; }
+.pov-choice.out { opacity: 0.5; filter: grayscale(1); text-decoration: line-through; }
 .pov-choice[aria-pressed='true'] { background: var(--pt-accent); color: #14101f; }
 .pov-point { outline: 3px solid var(--ghost, var(--pt-accent-2)); outline-offset: 2px; box-shadow: 0 0 14px 4px var(--ghost, var(--pt-accent-2)); }
 .kw-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }

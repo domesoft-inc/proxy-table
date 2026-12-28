@@ -2,6 +2,7 @@
 // and Sound). Importing this keeps <body>'s motion class in step with the setting.
 import { effectsOn, setEffectsOn } from '../cosmetics/worn.js';
 import { h } from './dom.js';
+import { groupsCards, setGroupsCards } from './grouping.js';
 import { MOTION_HINT, MOTION_LABEL, MOTION_LEVELS, motionLevel, setMotionLevel, watchMotion } from './motion.js';
 import { registerSettingsSection } from './settingsDialog.js';
 
@@ -31,6 +32,18 @@ registerSettingsSection({
     group.setAttribute('aria-label', 'Animations');
     show();
     body.append(group, hint);
+  },
+});
+
+registerSettingsSection({
+  id: 'grouping',
+  title: 'Identical cards',
+  group: 'board',
+  order: 24,
+  render(body) {
+    const input = h('input', { type: 'checkbox', checked: groupsCards() });
+    input.addEventListener('change', () => setGroupsCards(input.checked));
+    body.append(h('label', null, input, ' Stack identical cards into one pile with a number on it'), h('p.muted', null, 'Only on your screen. A single pile can be split from its right-click menu.'));
   },
 });
 

@@ -1,5 +1,5 @@
 // A bell on every other player's plate: ring it to get their attention. Everyone sees the plate
-// flash; the chime is for the two it concerns. The server limits how often it can be rung.
+// flash; the chime is for the two it concerns, and for those who only watch. The server limits how often it can be rung.
 import type { PlayerView, ServerMsg } from '@proxytable/shared';
 import { audio } from '../audio/engine.js';
 import { onServerMessage } from '../net/serverBus.js';
@@ -14,7 +14,7 @@ export const bellFor = (seat: number, mySeat: number, watching: boolean): boolea
 /** What a message from the server means for the bell, or null when it is not about it. */
 export function ringFor(m: ServerMsg, mySeat: number, watching: boolean): { seat: number; chime: boolean } | null {
   if (m.t !== 'cue' || m.cue !== 'ding') return null;
-  return { seat: m.to, chime: !watching && (m.to === mySeat || m.from === mySeat) };
+  return { seat: m.to, chime: watching || (m.to === mySeat || m.from === mySeat) };
 }
 
 /** Who rang whom, in words for the reader in `mySeat`. */

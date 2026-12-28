@@ -69,7 +69,7 @@ export function notePrints(seen: SeenPrints, ui: Pick<Ui, 'view' | 'rules'>): vo
   };
   for (const item of ui.rules?.view?.stack ?? []) {
     if (!item.source) continue;
-    const ref = ui.rules!.printOf(item.id, item.source.name);
+    const ref = { name: item.source.name, ...ui.rules!.printOf(item.id, item.source.name) };
     if (ref.set !== '') note(item.controller, ref);
   }
   for (const player of ui.view.players) {

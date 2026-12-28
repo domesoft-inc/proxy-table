@@ -232,7 +232,7 @@ export function fakeRulesLink(view: SeatView | null, options: { spectator?: bool
   };
   /** A message from the server, as the room client passes it on (a view or a refusal's view replaces the held one). */
   const receive = (m: RulesIn): void => {
-    if (m.t === 'rulesView') rules.view = m.view;
+    if (m.t === 'rulesView') Object.assign(rules, { view: m.view, prints: m.prints });
     if (m.t === 'rulesRefused' && m.view) rules.view = m.view;
     for (const cb of [...listeners]) cb(m);
   };

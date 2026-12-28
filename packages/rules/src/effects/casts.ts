@@ -94,7 +94,7 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
       const name = nameOf(cands[0] as ObjId);
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'deciding whether to ' + verb + ' a card', private: secret,
-        body: { k: 'yesNo', text: cap(verb) + ' ' + (secret ? 'that card' : name) + how + '?' }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: cap(verb) + ' ' + (secret ? 'that card' : name) + how + '?', ...(free ? { pick: true as const } : {}) }, default: { k: 'yesNo', yes: false },
       }));
     }
     chosen = cands[0];

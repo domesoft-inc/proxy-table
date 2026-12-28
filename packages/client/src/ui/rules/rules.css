@@ -198,6 +198,9 @@
 .badge.r-refund { background: var(--pt-surface-3); color: var(--pt-text); }
 .badge.r-pick { background: var(--pt-gold); color: #2a1f00; }
 .badge.r-sick { color: var(--muted); }
+.badge.r-colors { display: inline-flex; gap: 2px; padding: 1px 3px; }
+.badge.r-colors .pip { font-size: 10px; line-height: 1; }
+.fix-panel .check .pip { margin-right: 4px; }
 .badge.r-exiled-with { color: var(--muted); }
 .badge.r-check { color: var(--warn); }
 /* A permanent shown as the card it is a copy of for now. */

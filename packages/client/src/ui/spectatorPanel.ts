@@ -4,6 +4,8 @@ import { h, setChildren } from './dom.js';
 
 export interface SpectatorState {
   names: readonly string[];
+  /** Which of them are out of the game: their buttons stay, greyed. */
+  out?: readonly boolean[];
   /** The side watched from; null: the whole table. */
   chosen: number | null;
   /** The whole table can be chosen (a free table). */
@@ -49,7 +51,15 @@ export function createSpectatorPanel(actions: SpectatorActions): { element: HTML
         buttons = new Map([...(state.whole ? [[null, button(null, 'Whole table')] as const] : []), ...state.names.map((name, seat) => [seat, button(seat, name)] as const)]);
         setChildren(row, [h('span.muted', null, 'View'), ...buttons.values()]);
       }
-      for (const [seat, button] of buttons) button.setAttribute('aria-pressed', String(seat === state.chosen));
+      for (const [seat, button] of buttons) {
+        button.setAttribute('aria-pressed', String(seat === state.chosen));
+        if (seat === null) continue;
+        const out = state.out?.[seat] === true;
+        const label = state.names[seat] + (out ? ' (out)' : '');
+        if (button.textContent !== label) button.textContent = label;
+        button.classList.toggle('out', out);
+        button.title = out ? 'Out of the game. You can still look from their side.' : '';
+      }
       all.box.checked = state.allCursors;
       follow.box.checked = state.autoFollow;
       windows.box.checked = state.windows;

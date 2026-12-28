@@ -350,7 +350,7 @@ describe('a game against it', () => {
     expect(stuck()).toEqual([BOT_NAME + ' is stuck: the game accepts nothing it tries and has no default answer for it. Move the game on with a fix.']);
   });
 
-  it('two people and a computer player finish a game, and it is still practice', () => {
+  it('two people and a computer player finish a game, and it counts for the two people', () => {
     const t = table(6);
     const bob = new Person(t.room, 'Bob');
     for (const [p, tag] of [[t.ann, 'S0'], [bob, 'S1']] as const) {
@@ -368,7 +368,27 @@ describe('a game against it', () => {
       else t.clock.advance(100);
     }
     expect(t.ann.view.result?.winners).toEqual([2]);
-    expect([...t.ann.of('gameResult'), ...bob.of('gameResult')]).toEqual([]);
+    expect(t.ann.of('gameResult')).toEqual([expect.objectContaining({ won: false })]);
+    expect(bob.of('gameResult')).toEqual([expect.objectContaining({ won: false })]);
+    expect(t.ann.of('gameResult')[0]!.table).toHaveLength(3);
+  });
+
+  it('rings for a person the table has waited on for a good while, not again soon, and not when quiet', () => {
+    const rings = (quiet: boolean): AnyServerMsg[] => {
+      const t = started();
+      if (quiet) (t.room as unknown as { peers: Map<number, BotSeat> }).peers.get(1)!.quiet = true;
+      drift(t, () => t.ann.view.waiting.length === 1 && t.ann.view.waiting[0]!.seat === 0 && t.ann.view.turn.number > 0);
+      t.clock.advance(30_000);
+      expect(t.ann.of('cue')).toEqual([]);
+      t.clock.advance(100_000);
+      const soon = t.ann.of('cue');
+      // Still nothing after a few minutes more: once again.
+      t.clock.advance(200_000);
+      expect(t.ann.of('cue')).toHaveLength(quiet ? 0 : 2);
+      return soon;
+    };
+    expect(rings(false)).toEqual([{ t: 'cue', cue: 'ding', from: 1, to: 0, why: 'slow' }]);
+    expect(rings(true)).toEqual([]);
   });
 });
 

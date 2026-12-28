@@ -1,7 +1,7 @@
 // The fix tool: one window for every correction the engine has (fixOps.ts). Anything the engine got
 // wrong, or cannot do yet, is put right here; each fix is logged for everyone and can be undone.
 import type { FixKind, Target } from '@proxytable/rules';
-import { h, setChildren } from '../dom.js';
+import { h, setChildren, symbolEl } from '../dom.js';
 import { escapeLayer } from '../escape.js';
 import type { RulesController } from './controller.js';
 import { buildFixOp, FIX_FORMS, FIX_KINDS, initialValue, KEYWORDS, STEP_LIST, ZONES, type FieldSpec } from './fixOps.js';
@@ -124,6 +124,21 @@ export function fieldControl(field: FieldSpec, values: Record<string, unknown>, 
       const keys = [...names.objects.values()].filter((o) => o.card !== null).map((o) => ({ value: o.card!, label: objName(names, o.id) + ' (' + seatName(names, o.owner) + ')' }));
       const unique = [...new Map(keys.map((k) => [k.value, k])).values()];
       control = select([{ value: '', label: '(choose)' }, ...unique], typeof value === 'string' ? value : '', (v) => set(v === '' ? null : v));
+      break;
+    }
+    case 'colors': {
+      const chosen = new Set(Array.isArray(value) ? (value as string[]) : []);
+      const names = [['W', 'White'], ['U', 'Blue'], ['B', 'Black'], ['R', 'Red'], ['G', 'Green']] as const;
+      control = h('div.fix-seats', null, ...names.map(([c, label]) => {
+        const box = h('input', { type: 'checkbox', checked: chosen.has(c) });
+        box.addEventListener('change', () => {
+          if (box.checked) chosen.add(c);
+          else chosen.delete(c);
+          set([...chosen]);
+        });
+        // The symbol the token will show.
+        return h('label.check', null, box, symbolEl(c), label);
+      }));
       break;
     }
     case 'bool': {

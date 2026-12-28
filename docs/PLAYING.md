@@ -379,8 +379,12 @@ Good to know:
   are used.
 - None of this changes how they play; only **Plays: Gentle / Steady** does.
 - After a game everyone, watchers too, can open each player's XP receipt, with levels by the names.
-- It is practice: no XP, no Pizza Rolls, and nothing in your match history. A finished game does count
-  in the deck editor's **Record** tab, where you can show or hide games against the computer.
+- Alone against computer players it is practice: no XP, no Pizza Rolls, no challenges, and nothing in
+  your match history. As soon as **two people** play, the game counts for both of them, however many
+  computer players fill the other seats. Finished games count in the deck editor's **Record** tab, where
+  you can show or hide games against the computer.
+- If the table waits on you for a long time a computer player may ring your bell, now and then. Not when
+  it is told to be quiet.
 - He never does anything by hand. When one of **his** cards has a part the game cannot do itself, that
   part is not done, and he says so in the log each time: which card, and the words that were left
   out. If you care, do it for him with a fix. When the game is unsure how to read one of his cards,
@@ -504,7 +508,14 @@ nobody hosting.
 - Battlefields are sorted into rows: creatures in front, other permanents, lands at the back. Identical
   cards share one **pile** with a number (**×3**); click the number to spread them out, Shift-click the
   pile to tap or untap all of them, or right-click for **Tap all**. Hold the pointer over the number for a
-  reminder.
+  reminder. To break one pile up, right-click it and choose **Split into single cards**. To never have
+  piles, untick **Stack identical cards into one pile** under **Settings**, **Board**.
+- **Several cards at once:** hold **Ctrl** and click each card (a click on a pile takes all of it). Then
+  right-click any of them to tap, untap or move them all together. A click elsewhere or **Esc** lets go.
+- **A token's color:** tick it under **Fix… → Create tokens**. The token shows its colors as small
+  symbols, and in its frame when it has no picture. No symbol means it is colorless.
+- **Another of the same token:** right-click it and choose **Duplicate token**. The new one is untapped
+  and has no counters.
 - A **tapped** card lies on its side with room of its own and a small turning-arrow mark in its corner.
 - When a battlefield gets crowded, its cards become small **tiles**: the picture (or the card's colour)
   with its name on one line and its power and toughness. Point at a tile to read the whole card.
@@ -627,6 +638,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   turns; on someone else's turn they are the stops for other players' turns. **Stops…** has the rest.
 - **The big button always says what it will do**: **Pass**, **Keep**, **Pay**, **Confirm targets**,
   **Attack with 2**, **No blocks**, **Done** and so on. **Space** (or **Enter**) presses it.
+  When a card offers to play another card for free, the big button does nothing: click **Yes** or **No**
+  (or press **1** or **2**), so that you cannot turn it down by accident.
 - Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until something
   happens** keeps passing until something changes (press it again to stop). **Cancel** appears while you
   are casting something and takes it back. **Undo** appears while you can take back your last action.
@@ -742,6 +755,12 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 - **Concede** (under **More**) leaves the game: you lose and the others play on. Your cards leave the game with you.
 - If a player disconnects and the game waits for them, **Answer for …** gives their usual answer so the
   game can go on. They press **Rejoin** on the room in the list to come back.
+- **Out of the game?** You stay at the table and watch the others, like someone who pressed **Watch**. Under
+  **View** you choose whom to follow; players who are out stay in the list in grey. Press your own name to
+  see your own side again, where you can chat and where **Fix…** can bring you back. You still get your XP and Pizza Rolls when the
+  game ends.
+- **Card art** is the printing its owner put in the deck, for everybody at the table. A custom card's picture
+  shows only if you have that picture too.
 - **Watch** in the list of rooms lets someone follow a rules game without a seat; they see a hand only
   if its player allows it (see **What watchers see of your hand**). The
   dock then only says whom the game is waiting for: there is nothing to press, and a watcher is never

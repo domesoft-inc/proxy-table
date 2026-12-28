@@ -159,16 +159,22 @@ export function cardBack(): HTMLElement {
 export function cardArt(ref: CardRef, data: Card | undefined, images: ImageCache, alt?: string): HTMLElement {
   const art = h('div.card-art');
   const face = textFace(data, ref);
-  const showImage = (url: string): void => {
+  // A printing its owner has and this player cannot get: any picture of the card is better than none.
+  const plain: CardRef | null = ref.set || ref.num ? { name: ref.name, set: '', num: '' } : null;
+  const showOther = (): void => {
+    if (plain) void images.load(plain).then((url) => url && showImage(url, plain));
+  };
+  const showImage = (url: string, of: CardRef = ref): void => {
     const img = h('img', { alt: alt ?? data?.name ?? ref.name, draggable: false, decoding: 'async' });
     img.onerror = () => {
-      images.markBroken(ref);
+      images.markBroken(of);
       img.remove();
       if (!face.isConnected) art.prepend(face);
+      if (of === ref) showOther();
     };
     img.onload = () => {
       face.remove();
-      images.markLoaded(ref);
+      images.markLoaded(of);
     };
     img.src = url;
     art.prepend(img);
@@ -180,8 +186,9 @@ export function cardArt(ref: CardRef, data: Card | undefined, images: ImageCache
     if (known === undefined) {
       void images.load(ref).then((url) => {
         if (url) showImage(url);
+        else showOther();
       });
-    }
+    } else showOther();
   }
   // On a compact battlefield a picture is cropped to its art: this strip names it.
   art.append(h('span.art-name', { ariaHidden: 'true' }, data?.name ?? ref.name));

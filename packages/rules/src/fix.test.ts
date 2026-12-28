@@ -143,6 +143,24 @@ describe('applyFix: each op', () => {
     expect(applyFix(sc.state, sc.lib, 0, { op: 'transform', obj: sc.id('Bat') })).toMatchObject({ ok: false, reason: 'That card has only one face.' });
   });
 
+  it('duplicateToken makes one more of a token, colors and all, with no counters and untapped (CR 707.2)', () => {
+    const sc = table();
+    const values = { name: 'Moss', manaCost: [], colors: ['G', 'W'], supertypes: [], types: ['creature'], subtypes: ['Plant'], power: { n: 2, star: false }, toughness: { n: 3, star: false }, loyalty: null, abilities: [] };
+    fix(sc, 0, { op: 'token', def: { values, def: null } as never, controller: 1, n: 1, tapped: true });
+    const moss = () => Object.values(sc.state.objects).filter((o) => o.tokenDef?.values.name === 'Moss');
+    const first = moss()[0]!;
+    fix(sc, 0, { op: 'counters', on: { obj: first.id }, kind: '+1/+1', delta: 1 });
+    fix(sc, 0, { op: 'duplicateToken', obj: first.id });
+    const second = moss().find((o) => o.id !== first.id)!;
+    expect(second).toMatchObject({ controller: 1, counters: {}, status: { tapped: false } });
+    expect(second.tokenDef!.values).toEqual(first.tokenDef!.values);
+    // For whoever controls it now, also when that is only until the end of the turn.
+    fix(sc, 0, { op: 'control', obj: first.id, to: 0, until: 'endOfTurn' });
+    fix(sc, 0, { op: 'duplicateToken', obj: first.id });
+    expect(moss().find((o) => o.id !== first.id && o.id !== second.id)).toMatchObject({ controller: 0 });
+    expect(applyFix(sc.state, sc.lib, 0, { op: 'duplicateToken', obj: sc.id('Bat') })).toMatchObject({ ok: false, reason: 'That is not a token.' });
+  });
+
   it('removeFromCombat, addAttacker and addBlocker edit combat', () => {
     const sc = table();
     const [ape, bat] = [sc.id('Ape'), sc.id('Bat')];
@@ -281,6 +299,7 @@ describe('applyFix: refusals', () => {
     ['a malformed token', 0, () => ({ op: 'token', def: { values: { name: 5 }, def: null } as never, controller: 0, n: 1, tapped: false }), 'That token is not well formed.'],
     ['a token with an unreadable ability', 0, () => ({ op: 'token', def: { ...tokenDefOf(token('Imp', 1, 1)), values: { ...tokenDefOf(token('Imp', 1, 1)).values, abilities: [7] } } as never, controller: 0, n: 1, tapped: false }), 'That token is not well formed.'],
     ['attacking a card in a graveyard', 0, (sc) => ({ op: 'addAttacker', obj: sc.id('Ape'), target: { obj: sc.id('Dead') } }), 'That is not a permanent on the battlefield.'],
+    ['a token of no real color', 0, () => ({ op: 'token', def: { ...tokenDefOf(token('Imp', 1, 1)), values: { ...tokenDefOf(token('Imp', 1, 1)).values, colors: ['C'] } } as never, controller: 0, n: 1, tapped: false }), 'That token is not well formed.'],
     ['too many tokens', 0, () => ({ op: 'token', def: tokenDefOf(token('Imp', 1, 1)), controller: 0, n: 1000, tapped: false }), 'That is not a number of tokens.'],
     ['a non-commander card key', 0, (sc) => ({ op: 'commanderCasts', card: sc.card('Ape').key, set: 1 }), 'That is not a commander.'],
     ['nothing to re-ask', 0, () => ({ op: 'reaskPrompt' }), 'No question is waiting.'],

@@ -2,7 +2,7 @@
 // refusals ("Do it anyway"), undo, "pass until", answering for an away player, and the prompt
 // being answered. No DOM: the rules features draw from it (docs/RULES-ENGINE.md section 6, Stage 3,
 // "What the client does with a view").
-import type { Card, CardRef, ClientMsg, PlayerView } from '@proxytable/shared';
+import type { Card, ClientMsg, PlayerView, Print } from '@proxytable/shared';
 import type { Action, ActionHint, Answer, FixOp, GameEvent, ObjectView, Prompt, SeatView, StopPrefs, Target } from '@proxytable/rules';
 import type { ClientOut, RulesIn } from '../../net/rulesTypes.js';
 import type { RulesRoomState } from '../../net/roomClient.js';
@@ -34,7 +34,7 @@ export interface Refusal {
 /** How long the game waits on the viewer before the dock says so in as many words. */
 export const NAG_MS = 30_000;
 
-const COLOR_WORD: Readonly<Record<string, string>> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+export const COLOR_WORD: Readonly<Record<string, string>> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 
 /**
  * The words on the big button for an answer it would send. own: the answer is the player's own
@@ -181,7 +181,7 @@ export class RulesController {
   /** The permanent the viewer last tapped for mana, while that can still be taken back with undo. */
   lastManaTap: string | null = null;
   private draftOf: PromptDraft | null = null;
-  private namesFor: { v: number; names: Names } | null = null;
+  private namesFor: { of: SeatView; players: readonly unknown[] | undefined; names: Names } | null = null;
   private seats = new Map<string, number>();
   private readonly castsFromCommand = new Map<string, number>();
   private readonly castObj = new Map<string, string>();
@@ -207,7 +207,7 @@ export class RulesController {
   constructor(
     private readonly link: RulesLink,
     /** The card database, for tokens made with the fix tool. */
-    private readonly translateContext: Pick<TranslateContext, 'card'> = {},
+    private readonly translateContext: Pick<TranslateContext, 'card'> & { knows?: (name: string, print: Print) => boolean } = {},
     private readonly now: () => number = () => Date.now(),
   ) {
     this.off = link.onRules((m) => this.take(m));
@@ -242,14 +242,21 @@ export class RulesController {
     return this.whys.get(obj)?.reasons ?? [];
   }
 
-  get view(): SeatView | null {
-    return this.link.rules.view;
+  /** The printing of the card a stack item is of, when the server says and this player's database knows it. */
+  printOf(id: string, name: string): Print {
+    const print = this.link.rules.prints?.[id];
+    return print && this.translateContext.knows?.(name, print) !== false ? print : { set: '', num: '' };
   }
 
-  /** The card to draw for an object shown by name: the printing it was brought as, when it is that card's. */
-  printOf(id: string, name: string): CardRef {
-    const print = this.link.rules.prints?.[id];
-    return print?.name === name ? print : { name, set: '', num: '' };
+  /** The player is out and watches the others: the game is then shown and answered as a spectator's. */
+  onlooking = false;
+  private onlooked: { of: SeatView; as: SeatView } | null = null;
+
+  get view(): SeatView | null {
+    const view = this.link.rules.view;
+    if (!this.onlooking || !view || view.viewer === null) return view;
+    if (this.onlooked?.of !== view) this.onlooked = { of: view, as: { ...view, viewer: null, hand: [], myPrompt: null, myActions: [] } };
+    return this.onlooked.as;
   }
 
   get spectator(): boolean {
@@ -264,9 +271,10 @@ export class RulesController {
   get names(): Names {
     const view = this.view;
     if (!view) return { players: [], objects: new Map(), stack: [] };
-    if (this.namesFor?.v !== view.v) {
+    // By the view itself, not its number: a player who is out has two of the same number, with and without a hand.
+    if (this.namesFor?.of !== view || this.namesFor.players !== this.link.view?.players) {
       this.seats = commanderSeatsOf(view, this.seats);
-      this.namesFor = { v: view.v, names: { players: (this.link.view?.players ?? []).map((p) => p.name), objects: objectsById(view), stack: view.stack } };
+      this.namesFor = { of: view, players: this.link.view?.players, names: { players: (this.link.view?.players ?? []).map((p) => p.name), objects: objectsById(view), stack: view.stack } };
     }
     return this.namesFor.names;
   }
@@ -342,10 +350,16 @@ export class RulesController {
     return this.act({ t: 'fix', op }, anchor);
   }
 
-  /** What the big button does now: the prompt's default, cancel a payment that cannot be made, or pass. */
+  /** The question must be answered on its own buttons: Space, pressed to move the game along, would turn down a free card. */
+  get mustPick(): boolean {
+    const body = this.view?.myPrompt?.body;
+    return body?.k === 'yesNo' && body.pick === true;
+  }
+
+  /** What the big button does now: the prompt's default, cancel a payment that cannot be made, or pass. Null: nothing. */
   primaryAction(): { action: Action; label: string } | null {
     const view = this.view;
-    if (!view || this.spectator) return null;
+    if (!view || this.spectator || this.mustPick) return null;
     const prompt = view.myPrompt;
     if (prompt) {
       // A cost to attack or block is no cast to cancel: its default takes the declaration back.
@@ -364,7 +378,7 @@ export class RulesController {
   /**
    * Sends several actions one after another, each on the view that follows the one before (an
    * action names the version it was chosen on). It stops at the first that the game no longer offers
-   * or refuses. For a pile of lands tapped at once: the same actions as a click on each.
+   * or refuses. For a pile of lands tapped at once, and a fix made to several cards: the same actions as one on each.
    */
   actEach(actions: readonly Action[], anchor: Anchor = null): boolean {
     const [first, ...rest] = actions;
@@ -374,7 +388,7 @@ export class RulesController {
     const next = rest[0];
     if (sent && next) {
       const wanted = JSON.stringify(next);
-      this.follow = { afterV: view.v, accepted: (_v, mine) => mine !== false, next: (v) => (v.myActions.some((h) => JSON.stringify(h.action) === wanted) ? next : null), rest: rest.slice(1) };
+      this.follow = { afterV: view.v, accepted: (_v, mine) => mine !== false, next: (v) => (next.t === 'fix' || v.myActions.some((h) => JSON.stringify(h.action) === wanted) ? next : null), rest: rest.slice(1) };
     }
     return sent;
   }

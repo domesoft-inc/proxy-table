@@ -286,6 +286,8 @@ function trickScore(t: Table, text: string): number {
   return 0;
 }
 
+const COUNT_WORDS: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4, five: 5, six: 6 };
+
 function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, memory: BotMemory, o: BotOptions): number {
   const v = t.view;
   const times = memory.used[key(h.action)] ?? 0;
@@ -307,6 +309,17 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
   if (crew > creaturesOf(t, t.me).filter((c) => !c.tapped && c.id !== obj.id).reduce((n, c) => n + power(c), 0)) return 0;
   if (/^crew\b/.test(words)) return main && v.turn.step === 'main1' && times === 0 && !obj.tapped && !is(obj, 'creature') ? 2 : 0;
   if (/^cycling\b|cycling \{/.test(words)) return !main && v.turn.step === 'end' ? (boardOf(t, t.me).filter((l) => is(l, 'land')).length < 5 ? 1.2 : 0.6) : 0;
+
+  // The card a hideaway permanent hid (CR 702.75a): free, so worth nearly anything, once what it waits for has happened.
+  if (/play the exiled card without paying its mana cost/.test(effect)) {
+    if (times > 0 || v.turn.active !== t.me) return 0;
+    const need = /attacked with (\w+) or more creatures/.exec(effect)?.[1];
+    if (need !== undefined) {
+      const mine = v.combat?.attackers.filter((a) => find(t, a.id)?.controller === t.me).length ?? 0;
+      return mine >= (COUNT_WORDS[need] ?? Number(need)) ? 8 : 0;
+    }
+    return !main ? 0 : /\bif\b/.test(effect) ? (v.turn.step === 'main2' ? 2 : 0) : 8;
+  }
 
   const loyal = /^\s*\[?([+-]?\d+|0)\]?$/.exec(cost);
   let score = Math.max(0, gainIn(effect));
@@ -533,9 +546,12 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     }
     return n >= b.totalPower ? { k: 'chooseObjects', objs: crew } : null;
   }
+  // Hideaway: the card that costs the most is the one to get for free; a land saves nothing.
+  const hiding = /hide away/.test(plain(p.title));
   const worth = (id: ObjId): number => {
     const o = find(t, id);
     if (!o) return 0;
+    if (hiding) return is(o, 'land') ? 0 : 1 + manaValue((o.def && t.own(o.def.name)?.manaCost) ?? '');
     if (o.zone === 'hand' && o.owner === t.me) return keepWorth(t, o);
     if (o.zone === 'battlefield') return worthOf(o) + (o.tapped ? -0.1 : 0);
     // Searching or looking at cards: land while I need it, else the best card.
@@ -543,7 +559,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     return is(o, 'land') ? (lands < 5 ? 4 : 1) + (o.def ? colorsFrom(t.own(o.def.name)?.text ?? '', t.own(o.def.name)?.typeLine ?? '').size * 0.2 : 0) : keepWorth(t, o) + 1;
   };
   const about = s + ' ' + plain(p.title);
-  const giving = /sacrifice|discard|(?:on|to) the bottom|into (?:your|their) graveyard|return [^.]* you control|tap (?:an|two|any)/.test(about) || (/exile/.test(about) && seen.every((o) => o.owner === t.me && o.zone !== 'library'));
+  // ("The rest go on the bottom" is of the others: the one chosen is kept.)
+  const giving = !hiding && (/sacrifice|discard|(?:on|to) the bottom|into (?:your|their) graveyard|return [^.]* you control|tap (?:an|two|any)/.test(about) || (/exile/.test(about) && seen.every((o) => o.owner === t.me && o.zone !== 'library')));
   const theirs = seen.length > 0 && seen.every((o) => o.zone === 'battlefield' && o.controller !== t.me);
   const n = giving && !theirs ? b.min : b.max;
   const ranked = [...b.from].sort((x, y) => (giving && !theirs ? worth(x) - worth(y) : worth(y) - worth(x)));

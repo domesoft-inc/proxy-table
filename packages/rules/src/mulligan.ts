@@ -1,8 +1,9 @@
 // The London mulligan (CR 103.5, 103.5c), as agenda tasks.
 //
 // Stage 1 item E. One round is three tasks, all of kind 'mulligan':
-//   declare: every player who has not kept says keep or mulligan, in turn order from the
-//            starting player (one sequential prompt group: later players see earlier answers);
+//   declare: every player who has not kept says keep or mulligan, all at the same time (one
+//            parallel prompt group: nobody waits for, or is told, another's answer before
+//            everyone has answered; CR 103.5 has them declare in turn order);
 //   redraw:  everyone who took a mulligan shuffles their hand into their library and draws a
 //            new hand, all at the same time;
 //   bottom:  everyone who kept this round puts as many cards from their hand on the bottom of
@@ -66,7 +67,7 @@ export const runTask: MulliganModule['runTask'] = (state, lib, t) => {
 
 function declare(state: GameState, t: MulliganTask): void {
   if (t.stage === 0) {
-    // CR 103.5: the starting player first, then the others in turn order.
+    // Listed from the starting player on (CR 103.5); all of them are asked at once.
     const order = apnapOrder(state, state.turn.startingPlayer).filter((s) => !playerOf(state, s).kept);
     const newlyForced = order.filter((s) => mustKeep(state, s));
     for (const s of newlyForced) keep(state, s);
@@ -87,7 +88,7 @@ function declare(state: GameState, t: MulliganTask): void {
       },
       default: { k: 'mulligan', keep: true },
     }));
-    ask(state, prompts, { ...t, stage: 1, memo: { kept: forced } });
+    ask(state, prompts, { ...t, stage: 1, memo: { kept: forced } }, 'parallel');
     return;
   }
   const { prompts, answers } = takeAnswers(state);

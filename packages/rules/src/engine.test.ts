@@ -84,10 +84,11 @@ describe('newGame (CR 103)', () => {
       expect(zoneList(state, 'hand', seat)).toHaveLength(7);
       expect(zoneList(state, 'library', seat)).toHaveLength(33);
     }
-    // In turn order from the starting player.
-    expect(engine.waitingOn(state)).toStrictEqual([{ seat: state.turn.startingPlayer, what: 'deciding whether to keep their opening hand' }]);
-    expect(engine.defaultAnswer(state, lib, state.turn.startingPlayer)).toMatchObject({ t: 'answer', answer: { k: 'mulligan', keep: true } });
-    expect(engine.defaultAnswer(state, lib, (state.turn.startingPlayer + 1) % players)).toBeNull();
+    // All of them at once.
+    const waiting = engine.waitingOn(state);
+    expect(waiting.map((w) => w.seat).sort()).toStrictEqual(Array.from({ length: players }, (_, i) => i));
+    expect(new Set(waiting.map((w) => w.what))).toStrictEqual(new Set(['deciding whether to keep their opening hand']));
+    for (let seat = 0; seat < players; seat++) expect(engine.defaultAnswer(state, lib, seat)).toMatchObject({ t: 'answer', answer: { k: 'mulligan', keep: true } });
   });
 
   it('takes the settings and the starting player it is given, and does not keep the seed object', () => {
