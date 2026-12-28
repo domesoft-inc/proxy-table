@@ -183,11 +183,16 @@ describe('the Card reports list', () => {
 
   it('has a button that carries the count', async () => {
     const store = await two();
-    const button = asFake(reportsButton());
+    const { element, destroy } = reportsButton();
+    const button = asFake(element);
     body().append(button);
     await settle();
     expect(button.textContent).toBe('Card reports (2)');
     await store.clear();
+    await settle();
+    expect(button.textContent).toBe('Card reports');
+    destroy();
+    await store.add({ id: '9', date: '2026-01-09T00:00:00.000Z', appVersion: 'dev', pick: null, note: '', card: { name: 'Late', set: '', num: '', text: '', typeLine: '', manaCost: '', pt: null, token: false }, reading: { confidence: null, lines: [] }, game: { turn: 1, step: 'main1', activePlayer: 'Ann', zone: 'battlefield', counters: {}, attachedTo: null, attachments: [], stack: [], log: [] }, refusal: null, fixes: [] });
     await settle();
     expect(button.textContent).toBe('Card reports');
     button.remove();

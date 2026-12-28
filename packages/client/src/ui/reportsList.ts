@@ -96,20 +96,15 @@ export function openReportsList(save: Save = saveToFile): void {
 }
 
 /** The home screen's button, with how many reports there are. */
-export function reportsButton(): HTMLButtonElement {
+export function reportsButton(): { element: HTMLButtonElement; destroy(): void } {
   const button = h('button.ptl-btn.ptl-reports', { type: 'button', title: 'What you have reported about cards that misbehaved', onclick: () => openReportsList() }, 'Card reports');
   const count = (): void => {
     void cardReports()
       .list()
       .then((reports) => setText(button, reports.length === 0 ? 'Card reports' : `Card reports (${reports.length})`));
   };
-  // The home screen is built anew each time it is shown: a button that left the page stops listening.
-  let onPage = false;
-  const off = cardReports().onChange(() => {
-    if (button.isConnected) onPage = true;
-    else if (onPage) return off();
-    count();
-  });
+  const off = cardReports().onChange(count);
   count();
-  return button;
+  // The home screen is built anew each time it is shown, and calls this as it goes.
+  return { element: button, destroy: off };
 }
