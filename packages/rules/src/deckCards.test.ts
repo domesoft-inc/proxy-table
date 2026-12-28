@@ -1,4 +1,5 @@
 // Keywords, casting conditions and smaller wordings.
+import { hasSubtype } from './state.js';
 import { seenTopCards } from './castWays.js';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
@@ -759,5 +760,48 @@ describe('permissions to cast', () => {
     expect(t.life(0)).toBe(37);
     t.cast(0, 'B', life);
     expect(t.life(0)).toBe(37);
+  });
+});
+
+describe('effects that change what things are', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const at = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+
+  it('lands of every basic type', () => {
+    const card = read(written('Test Dryad', 'Creature — Dryad', '{1}', 'Lands you control are every basic land type in addition to their other types.', { pt: '2/4' }));
+    const t = playTable({ battlefield: [[card, written('Test Waste', 'Land', '', '')], [written('Test Other', 'Land', '', '')]] });
+    expect(at(t, 'Test Waste').subtypes.sort()).toStrictEqual(['Forest', 'Island', 'Mountain', 'Plains', 'Swamp']);
+    expect(at(t, 'Test Waste').abilities.filter((a) => a.origin.k === 'intrinsic')).toHaveLength(5);
+    expect(at(t, 'Test Other').subtypes).toStrictEqual([]);
+  });
+  it('enchantments that are creatures while there are enough', () => {
+    const card = () => read(written('Test Nyx', 'Enchantment', '{5}', 'As long as you control five or more enchantments, each other non-Aura enchantment you control is a creature in addition to its other types and has base power and base toughness each equal to its mana value.'));
+    const plain = (n: string) => written(n, 'Enchantment', '{3}', '');
+    const t = playTable({ battlefield: [[card(), plain('A'), plain('B'), plain('C'), plain('D')], []] });
+    expect([at(t, 'A').types.includes('creature'), at(t, 'A').power, at(t, 'A').toughness]).toStrictEqual([true, 3, 3]);
+    expect(at(t, 'Test Nyx').types).toStrictEqual(['enchantment']);
+    const few = playTable({ battlefield: [[card(), plain('A'), plain('B'), plain('C')], []] });
+    expect(at(few, 'A').types).toStrictEqual(['enchantment']);
+  });
+  it('an enchantment that wakes for a turn', () => {
+    const card = read(written('Test Dread', 'Enchantment', '{1}', "Whenever Test Dread or another enchantment you control enters, until end of turn, Test Dread becomes a legendary 6/6 Nightmare God creature with menace and deathtouch. It's still an enchantment."));
+    const t = playTable({ hands: [[card], []], pools: ['C', ''] });
+    t.cast(0, 'Test Dread');
+    const d = at(t, 'Test Dread');
+    expect([d.types.sort(), d.supertypes, d.power, d.toughness, d.keywords.sort()]).toStrictEqual([['creature', 'enchantment'], ['legendary'], 6, 6, ['deathtouch', 'menace']]);
+  });
+  it('a land that becomes a creature as big as a count', () => {
+    const card = read(written('Test Spinner', 'Enchantment Creature — Human', '{1}', "{3}: Target land you control becomes an X/X Elemental creature with trample and haste until end of turn, where X is the number of enchantments you control. It's still a land.", { pt: '2/3' }));
+    const t = playTable({ pools: ['CCC', ''], battlefield: [[card, written('Test Waste', 'Land', '', ''), written('More', 'Enchantment', '{1}', '')], []] });
+    t.activate(0, 'Test Spinner', 0, aimAt(['Test Waste']));
+    const d = at(t, 'Test Waste');
+    expect([d.types.sort(), d.power, d.toughness]).toStrictEqual([['creature', 'land'], 2, 2]);
+  });
+  it('creatures of every creature type, wherever they are', () => {
+    const card = read(written('Test Nexus', 'Artifact', '{4}', "Creatures you control are every creature type. The same is true for creature spells you control and creature cards you own that aren't on the battlefield."));
+    const t = playTable({ battlefield: [[card, man('A')], [man('B')]], hands: [[man('C')], []], graveyards: [[man('D')], [man('E')]] });
+    const goblin = (n: string) => hasSubtype(at(t, n), 'Goblin');
+    expect([goblin('A'), goblin('C'), goblin('D'), goblin('B'), goblin('E')]).toStrictEqual([true, true, true, false, false]);
   });
 });

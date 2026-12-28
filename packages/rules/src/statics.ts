@@ -314,7 +314,9 @@ function abilityEffects(
     let modify = mod.modify;
     // "You control enchanted creature" (CR 613.1b): the controller of the ability's source, whoever that is now.
     if (modify.k === 'control') modify = { k: 'control', to: you };
-    if (modify.k === 'addPT' || modify.k === 'setPT') {
+    // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
+    const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
+    if (modify.k === 'addPT' || (modify.k === 'setPT' && !ofEach(modify.power))) {
       // CR 613.4: a number that depends on the game is worked out each time.
       const p = modify.power === null ? null : quantityPrinted(state, modify.power, everyone(), you, obj.id, undefined, lib);
       const t = modify.toughness === null ? null : quantityPrinted(state, modify.toughness, everyone(), you, obj.id, undefined, lib);

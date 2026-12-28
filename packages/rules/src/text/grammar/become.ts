@@ -32,6 +32,8 @@ type Affected = Extract<StaticIR, { layer: unknown }>['affected'];
 
 /** "3/3" as a base power and toughness: plain numbers, no sign. */
 const basePT: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] : null));
+/** The same, or "X/X" with a "where X is ..." to say what X is (CR 107.3). */
+const sizePT: P<[Quantity, Quantity]> = alt<P<[Quantity, Quantity]>[]>(basePT, tok((tk) => (tk.k === 'pt' && tk.p.toLowerCase() === 'x' && tk.t.toLowerCase() === 'x' ? [{ x: true }, { x: true }] : null)));
 
 const colorWord: P<Color> = tok((tk) => (tk.k === 'word' && Object.hasOwn(COLOR_WORDS, tk.w) ? (COLOR_WORDS as Record<string, Color>)[tk.w] ?? null : null));
 /** "red", "red and white", "white, blue, and black". */
@@ -60,7 +62,7 @@ const KNOWN = new Set(KNOWN_SUBTYPES.map((s) => s.toLowerCase()));
 
 interface Spec {
   article: boolean;
-  pt: [number, number] | null;
+  pt: [Quantity, Quantity] | null;
   colors: Color[];
   subtypes: string[];
   types: CardType[];
@@ -68,6 +70,7 @@ interface Spec {
   keeps: 'types' | 'colorsAndTypes' | null;
   /** "with haste": keywords it has for as long (CR 613.1f). */
   keywords: KeywordId[];
+  legendary: boolean;
 }
 
 const inAddition: P<'types' | 'colorsAndTypes'> = alt(
@@ -82,8 +85,10 @@ const spec: P<Spec> = (t, i, c) => {
   let at = i;
   const article = word('a', 'an')(t, at, c);
   if (article) at = article.i;
-  let pt: [number, number] | null = null;
-  const lead = basePT(t, at, c);
+  const legendary = word('legendary')(t, at, c);
+  if (legendary) at = legendary.i;
+  let pt: [Quantity, Quantity] | null = null;
+  const lead = sizePT(t, at, c);
   if (lead) { pt = lead.v; at = lead.i; }
   const colors = colorList(t, at, c);
   if (colors) at = colors.i;
@@ -119,7 +124,7 @@ const spec: P<Spec> = (t, i, c) => {
   // A capitalised word with no article, no card type and nothing else that says a type is meant
   // may be an adjective of the card's own making ("is Unblockable"): only subtypes known as such.
   if (!article && !known && types.length === 0 && keeps === null && pt === null) return null;
-  return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords }, i: at };
+  return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords, legendary: legendary !== null }, i: at };
 };
 
 const gains = (ks: readonly KeywordId[]): BecomeMod => ({ layer: '6', modify: { k: 'addAbilities', abilities: ks.map((k) => keywordAbility(k)) } });
@@ -132,7 +137,8 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
   const keepsTypes = s.keeps !== null || still || isArtifactCreature(s.types);
   // "becomes a black Zombie in addition to its other types": black as well, or black only? Not guessed.
   if (s.keeps === 'types' && s.colors.length > 0) return null;
-  if (keepsTypes) out.push({ layer: '4', modify: { k: 'addTypes', supertypes: [], types: s.types, subtypes: s.subtypes } });
+  if (s.legendary && !keepsTypes) return null;
+  if (keepsTypes) out.push({ layer: '4', modify: { k: 'addTypes', supertypes: s.legendary ? ['legendary'] : [], types: s.types, subtypes: s.subtypes } });
   else if (s.types.length === 0) {
     // "becomes a Treasure", "becomes a Forest": an artifact or land type, not a creature type (CR 205.3, 305.7). Not read.
     if (s.subtypes.some((x) => OTHER_SUBTYPES.has(x.toLowerCase()))) return null;
@@ -155,6 +161,10 @@ const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abiliti
 const losesKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList), ([, ks]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks } }]);
 const setPT = (power: Quantity | null, toughness: Quantity | null): BecomeMod[] => [{ layer: '7b', modify: { k: 'setPT', power, toughness } }];
 const hasBase: P<BecomeMod[]> = alt(
+  map(seq(word('has', 'have'), lit('base power and base toughness each equal to (its|their) mana value')), () => {
+    const own: Quantity = { stat: 'manaValue', of: { t: 'self' } };
+    return setPT(own, own);
+  }),
   map(seq(word('has', 'have'), lit('base power and toughness'), basePT), ([, , [p, t]]) => setPT(p, t)),
   map(seq(word('has', 'have'), lit('base power'), number), ([, , n]) => setPT(n, null)),
   map(seq(word('has', 'have'), lit('base toughness'), number), ([, , n]) => setPT(null, n)),

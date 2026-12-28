@@ -225,6 +225,7 @@ function writesOf(m: Modification): number {
     case 'copy': return TYPES | SUBTYPES | SUPERTYPES | COLORS | ABILITIES | POWER | TOUGHNESS | NAME | VALUE;
     case 'control': return CONTROLLER;
     case 'setTypes': return (m.types ? TYPES : 0) | (m.subtypes ? SUBTYPES : 0) | (m.supertypes ? SUPERTYPES : 0);
+    case 'everyCreatureType': return SUBTYPES;
     case 'addTypes':
     case 'removeTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'setColors':
@@ -317,6 +318,8 @@ const unique = <T>(a: readonly T[]): T[] => a.filter((x, i) => a.indexOf(x) === 
 /** A number from a Quantity. Stage 1 stores fixed numbers only (CR 611.2d); anything else counts as 0 and flags the object. */
 function number_(q: Quantity, d: Derived): number {
   if (typeof q === 'number') return q;
+  // "Each equal to its mana value": the affected permanent's own.
+  if ('stat' in q && q.stat === 'manaValue' && q.of.t === 'self') return d.manaValue;
   d.partial = true;
   return 0;
 }
@@ -335,6 +338,10 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
         // CR 305.7: a land set to a basic land type loses the abilities of its rules text.
         if (d.types.includes('land') && d.subtypes.some((s) => Object.hasOwn(BASIC_LAND_MANA, s))) d.abilities = [];
       }
+      abilitiesAtLayer4.add(d.id);
+      break;
+    case 'everyCreatureType':
+      d.everyCreatureType = true;
       abilitiesAtLayer4.add(d.id);
       break;
     case 'addTypes':

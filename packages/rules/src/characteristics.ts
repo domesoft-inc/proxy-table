@@ -8,6 +8,7 @@
 // abilities, nothing more.) The cost is one pass over the effects per call; use allChars to
 // compute many objects with one pass.
 import type { CharacteristicsModule } from './contracts.js';
+import type { StaticIR } from './ir.js';
 import { expandKeywords } from './builtin.js';
 import { cloakAbilities } from './cloak.js';
 import { gainedSuspend } from './suspend.js';
@@ -66,6 +67,22 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
   return d;
 }
 
+const saysEveryType = (abilities: readonly { kind: string; mods?: readonly StaticIR[] }[]): boolean =>
+  abilities.some((a) => a.kind === 'static' && (a.mods ?? []).some((m) => 'modify' in m && m.modify.k === 'everyCreatureType' && m.modify.elsewhere === true));
+
+/** "The same is true for creature spells you control and creature cards you own that aren't on the battlefield." */
+function everyTypeElsewhere(state: GameState, lib: CardLibrary, id: ObjId, d: Derived): void {
+  const obj = getObject(state, id);
+  if (obj.zone === 'battlefield' || !d.types.includes('creature')) return;
+  const whose = obj.zone === 'stack' ? obj.controller : obj.owner;
+  const says = objectsIn(state, 'battlefield').some((o) => {
+    if (!saysEveryType((printedValues(state, lib, o)?.abilities ?? []).map((x) => x))) return false;
+    const source = chars(state, lib, o.id);
+    return source.controller === whose && saysEveryType(source.abilities.map((x) => x.ir));
+  });
+  if (says) d.everyCreatureType = true;
+}
+
 export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   const d = baseDerived(state, lib, getObject(state, id));
   // The other permanents are worked out too only when the answer depends on them (CR 613.8, layers.ts).
@@ -73,6 +90,7 @@ export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   // CR 702: the abilities keywords stand for (ward, prowess, equip, ...), after the layers.
   cloakAbilities(state, lib, d);   // CR 701.58
   expandKeywords(d);
+  everyTypeElsewhere(state, lib, id, d);
   gainedSuspend(state, d);   // CR 702.62: an exiled card that was given suspend
   return d;
 };
