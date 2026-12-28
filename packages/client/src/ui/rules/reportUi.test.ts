@@ -193,3 +193,18 @@ describe('the Card reports list', () => {
     button.remove();
   });
 });
+
+describe('clearing while another report arrives', () => {
+  it('keeps the report saved while the question was open', async () => {
+    const store = reports();
+    const one = { id: '1', date: '2026-01-01T00:00:00.000Z', appVersion: 'dev', pick: null, note: '', card: { name: 'Ember Fox', set: '', num: '', text: '', typeLine: '', manaCost: '', pt: null, token: false }, reading: { confidence: null, lines: [] }, game: { turn: 1, step: 'main1', activePlayer: 'Ann', zone: 'battlefield', counters: {}, attachedTo: null, attachments: [], stack: [], log: [] }, refusal: null, fixes: [] };
+    await store.add(one);
+    openReportsList();
+    await settle();
+    named(body(), 'Clear all').click();
+    await store.add({ ...one, id: '2' });
+    named(body(), 'Delete them all').click();
+    await settle();
+    expect((await store.list()).map((r) => r.id)).toEqual(['2']);
+  });
+});

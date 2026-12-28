@@ -65,7 +65,10 @@ export function openReportsList(save: Save = saveToFile): void {
       },
     );
   });
-  clear.addEventListener('click', () => askConfirm('Delete all ' + counted(shown.length) + '? This cannot be undone.', 'Delete them all', () => void cardReports().clear()));
+  clear.addEventListener('click', () => {
+    const ids = shown.map((r) => r.id);
+    askConfirm('Delete all ' + counted(ids.length) + '? This cannot be undone.', 'Delete them all', () => void cardReports().clear(ids));
+  });
   const panel = h(
     'div.r-reports.float-panel',
     { role: 'dialog', ariaLabel: 'Card reports' },

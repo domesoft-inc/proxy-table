@@ -60,7 +60,8 @@ export interface CardReports {
   /** False when it could not be saved (full or blocked storage); what was stored stays. */
   add(report: CardReport): Promise<boolean>;
   remove(id: string): Promise<boolean>;
-  clear(): Promise<boolean>;
+  /** ids: delete only these, such as the ones the player was shown. */
+  clear(ids?: readonly string[]): Promise<boolean>;
   /** Runs after each change that was saved. Returns what stops it. */
   onChange(fn: () => void): () => void;
 }
@@ -91,7 +92,7 @@ export function createCardReports(store: KeyValueStore): CardReports {
     list: () => last.then(read).catch(() => []),
     add: (report) => change((list) => [...list, report].slice(-MAX_REPORTS)),
     remove: (id) => change((list) => list.filter((r) => r.id !== id)),
-    clear: () => change(() => []),
+    clear: (ids) => change((list) => (ids ? list.filter((r) => !ids.includes(r.id)) : [])),
     onChange: (fn) => {
       listeners.add(fn);
       return () => void listeners.delete(fn);
