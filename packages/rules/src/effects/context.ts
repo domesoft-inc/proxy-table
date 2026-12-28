@@ -377,6 +377,10 @@ export function quantity(run: Run, q: Quantity): number | null {
     const zone = seen.filter.zone ?? 'battlefield';
     return allChars(run.state, run.lib, zone).filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run))).length;
   }
+  if ('half' in q) {
+    const v = quantity(run, q.half);
+    return v === null ? null : (q.up ? Math.ceil(v / 2) : Math.floor(v / 2));
+  }
   if ('times' in q) {
     const n = quantity(run, q.of);
     return n === null ? null : n * q.times;

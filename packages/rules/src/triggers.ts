@@ -159,6 +159,10 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if (typeof q === 'number') return q;
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
+  if ('half' in q) {
+    const v = quantity(state, lib, q.half, ctx);
+    return v === null ? null : (q.up ? Math.ceil(v / 2) : Math.floor(v / 2));
+  }
   if ('times' in q) {
     const n = quantity(state, lib, q.of, ctx);
     return n === null ? null : n * q.times;
@@ -1003,6 +1007,14 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             hit.forEach((id, i) => { struck['struck' + i] = { obj: id }; });
             effect = { ...ir.effect, steps: [...ir.effect.steps, ...hit.map((_, i) => ({ op: 'counters' as const, kind: counter, n: 1, on: { t: 'bound' as const, name: 'struck' + i } }))] };
           }
+          // "One or more creatures ... deal combat damage": "them" is every one that did (CR 603.2c).
+          const together: Record<string, Binding> = {};
+          if (when.oneOrMore && e.e.k === 'damage' && e.e.combat && when.filter) {
+            const filter = when.filter;
+            const dealt = [...new Set(events.flatMap((x) => (x.e.k === 'damage' && x.e.combat && 'player' in x.e.to ? [x.e.src] : [])))]
+              .filter((id) => id !== fact.subject?.id && (() => { const d = find(id); return d !== null && matchesFilter(state, filter, d, ctx); })());
+            dealt.forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
+          }
           const times = limited || when.oneOrMore || when.last || when.nth !== undefined ? 1 : Math.min(fact.times, left);
           if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);
           for (let i = 0; i < times; i++) {
@@ -1021,6 +1033,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 // The player the intervening "if" spoke of, not the one whose step it is.
                 ...thatPlayer,
                 ...struck,
+                ...together,
               },
             });
           }

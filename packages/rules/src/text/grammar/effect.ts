@@ -171,7 +171,7 @@ const create: P<Steps> = alt(
 );
 
 /** "each of them": what the instruction before was about. */
-const onWhat: P<Ref> = alt<P<Ref>[]>(map(lit('each of them'), () => ({ t: 'it' as const })), objectRef);
+const onWhat: P<Ref> = alt<P<Ref>[]>(map(alt(lit('each of them'), lit('each of those creatures')), () => ({ t: 'it' as const })), objectRef);
 const counters: P<Steps> = alt(
   map(seq(word('put'), thatMany, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on]) => one({ op: 'counters', kind, n, on })),
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), onWhat, opt(forEach)), ([, n, kind, , , on, each]) => {
@@ -478,6 +478,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
     ([onePer, , steps]) => perController(steps, onePer)),
   manaStep, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
+  map(lit('each opponent loses life equal to the number of creatures attacking them'), () => one({ op: 'loseLife', who: 'eachOpponent', n: 1, perAttacker: true })),
   map(seq(lit('double the number of each kind of counter on'), objectRef), ([, on]) => one({ op: 'doubleCounters', on })),
   map(seq(lit('double the number of'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counters on'), objectRef), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),
   // Support N (CR 701.41a).
@@ -666,7 +667,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       }
     }
     // "... can't be blocked this turn and gains flying": the object of the clause before goes on ("it").
-    if (before && ['rule', 'pump', 'grant', 'tap', 'untap', 'counters'].includes(before.op) && verb && verb.k === 'word' && ['gains', 'gets', 'gain', 'get', 'loses', 'becomes'].includes(verb.w)) {
+    if (before && ['rule', 'pump', 'grant', 'tap', 'untap', 'counters'].includes(before.op) && verb && verb.k === 'word' && ['gains', 'gets', 'gain', 'get', 'loses', 'becomes', 'attacks'].includes(verb.w)) {
       const it: Token = { k: 'word', w: 'it', raw: 'it', from: verb.from, to: verb.from };
       const t2 = [...t.slice(0, i), it, ...t.slice(i)];
       const r2 = clause(t2, i, c);

@@ -45,6 +45,8 @@ export const affected: P<Affected> = alt<P<Affected>[]>(
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
   map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ filter: f.f })),
   otherThan,
+  // "Skeletons you control and other Zombies you control": either.
+  map(seq(filterPhrase, word('and'), filterPhrase), ([a, , b]) => (a.plural && b.plural ? { filter: { anyOf: [a.f, b.f] } } : null)),
   map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null)),
 );
 

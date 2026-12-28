@@ -243,7 +243,9 @@ export type StepIR =
       filter?: ObjectFilter;
       /** On discard only, "discards a card at random" (CR 701.9b): the game's generator picks, nobody chooses. */
       random?: true }
-  | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity }            // CR 119
+  | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity;
+      /** "equal to the number of creatures attacking them": n for each creature attacking that player. */
+      perAttacker?: true }            // CR 119
   /** "Each opponent sacrifices a creature": the player chooses what (CR 701.21). */
   | { op: 'playerSacrifices'; who: PlayerRef; whoRef?: Ref; filter: ObjectFilter; n: Quantity;
       /** "sacrifices all creatures they control": every one that fits, whatever n says; nothing is chosen. */
@@ -809,6 +811,8 @@ export type Quantity =
   | { minus: [Quantity, Quantity] }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   | { players: 'attacked' | 'opponents' }
+  /** "half X, rounded down" (up: rounded up). */
+  | { half: Quantity; up?: true }
   /** "your devotion to black": that colour's symbols among the mana costs of your permanents (CR 700.5). */
   | { devotion: Color }
   /** "each time you've cast your commander from the command zone this game" (CR 903.8). */

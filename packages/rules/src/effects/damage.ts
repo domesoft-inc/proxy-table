@@ -10,7 +10,7 @@ import { newId } from '../rng.js';
 import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
 import { lifeLocked } from '../playerRules.js';
-import type { Derived, ObjId } from '../state.js';
+import type { Derived, ObjId, Seat } from '../state.js';
 import { hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, derivedOf, objectsOf, players, playersOfRef, quantity, sourceDerived, whole } from './context.js';
@@ -31,7 +31,8 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
   const seats = players(run, step.who, step.whoRef).filter((seat) => state.players[seat] && !lifeLocked(state, run.lib, seat, step.op === 'gainLife' ? 'gain' : 'lose'));
   // "If you would gain life, you gain that much plus 1 instead" (CR 614.1a): each player's amount,
   // in the order that player chose when two or more effects change it (CR 616.1; picks in memo.scr).
-  const amounts = seats.map(() => n);
+  const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).length;
+  const amounts = seats.map((seat) => (step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n));
   if (step.op === 'gainLife') {
     const picks = Array.isArray(run.memo.scr) ? [...(run.memo.scr as number[])] : [];
     if (answers && answers[0]?.k === 'replacement') picks.push(answers[0].choice);

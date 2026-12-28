@@ -225,6 +225,10 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you control a commander": any player's (CR 903.3d).
   map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
   // "Lieutenant": a commander that is yours (CR 903.3d).
+  map(lit('you control a creature with the greatest power among creatures on the battlefield'), () => ({ c: 'all' as const, conds: [
+    { c: 'controls' as const, filter: { types: ['creature' as const] } },
+    { c: 'compare' as const, a: { total: 'power' as const, of: { types: ['creature' as const], controller: 'you' as const }, greatest: true as const }, cmp: '>=' as const, b: { total: 'power' as const, of: { types: ['creature' as const] }, greatest: true as const } },
+  ] })),
   map(lit('you control your commander'), () => ({ c: 'controls' as const, filter: { commander: true, owner: 'you' as const } })),
   // "you control both a legendary Elf and a legendary Druid": one of each (one permanent may be both).
   map(seq(lit('you control both'), aOrN, word('and'), aOrN), ([, a, , b]) => ({ c: 'all' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
