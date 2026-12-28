@@ -379,7 +379,11 @@ describe('a game against it', () => {
       t.clock.advance(30_000);
       expect(t.ann.of('cue')).toEqual([]);
       t.clock.advance(100_000);
-      return t.ann.of('cue');
+      const soon = t.ann.of('cue');
+      // Still nothing after a few minutes more: once again.
+      t.clock.advance(200_000);
+      expect(t.ann.of('cue')).toHaveLength(quiet ? 0 : 2);
+      return soon;
     };
     expect(rings(false)).toEqual([{ t: 'cue', cue: 'ding', from: 1, to: 0 }]);
     expect(rings(true)).toEqual([]);

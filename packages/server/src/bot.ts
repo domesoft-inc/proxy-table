@@ -200,7 +200,13 @@ export class BotSeat {
   /** No bell from it for a while. */
   private hush(): void {
     this.o.timers.clearTimeout(this.rang);
-    this.rang = this.o.timers.setTimeout(() => (this.rang = undefined), RING_COOLDOWN_MS);
+    this.o.timers.clearTimeout(this.nudge);
+    this.nudge = undefined;
+    this.rang = this.o.timers.setTimeout(() => {
+      this.rang = undefined;
+      // Still the same wait, with nothing of its own to do: it may ring again after another good while.
+      if (!this.closed && this.view && this.timer === undefined && this.o.company()) this.wait(this.view);
+    }, RING_COOLDOWN_MS);
   }
 
   // ---- talking ---------------------------------------------------------------------------------
