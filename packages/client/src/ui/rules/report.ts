@@ -64,16 +64,17 @@ const stamp = (): ReportStamp => {
  * The report on a card or a thing on the stack, as things stand now, without the player's pick and
  * note. null when the player cannot tell what it is. card: the table's card, for its printing.
  */
-export function buildReport(rules: RulesController, index: Pick<CardIndex, 'byName'>, id: string, card?: CardView, at: ReportStamp = stamp()): CardReport | null {
+export function buildReport(rules: RulesController, index: Pick<CardIndex, 'byName' | 'findCard'>, id: string, card?: CardView, at: ReportStamp = stamp()): CardReport | null {
   const view = rules.view;
   const name = subjectName(rules, id);
   if (!view || name === null) return null;
   const obj = rules.object(id);
   const item = obj ? undefined : stackItem(rules, id);
-  const own = index.byName.get(name);
-  const data = own ?? (obj?.rules ? engineCard(obj.rules) : undefined);
   const told = rules.printOf(id, name);
   const print = told.set ? told : (card?.ref ?? told);
+  // The printing first: a custom card may share a real card's name.
+  const own = print.set ? index.findCard({ name, set: print.set, num: print.num }) : index.byName.get(name);
+  const data = own ?? (obj?.rules ? engineCard(obj.rules) : undefined);
   const r = obj?.rules;
   return {
     id: at.id,

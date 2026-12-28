@@ -180,3 +180,13 @@ describe('two cards of one name', () => {
     expect(make(f, 'a3').fixes).toEqual([]);
   });
 });
+
+describe('a custom card sharing a real card\'s name', () => {
+  it('is not mistaken for the printing in play', () => {
+    const custom = index.byName.get('Dawn Recruit')!;
+    const printed = { ...custom, text: 'The printed words.' };
+    const both = { byName: index.byName, findCard: (ref: { set: string }) => (ref.set === 'REA' ? printed : custom) };
+    const made = buildReport(game().controller, both, 'a1', { ref: { name: 'Dawn Recruit', set: 'REA', num: '1' } } as never);
+    expect(made!.card.text).toBe('The printed words.');
+  });
+});
