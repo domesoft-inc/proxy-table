@@ -114,6 +114,17 @@
 // creatures have base power and toughness 1/1", "enchanted land is a 4/4 Giant creature. It's
 // still a land." and "equipped creature gets +10/+0 and loses all abilities".
 
+// Also closed, with a batch of wordings from the decks (none were in the survey above): a whole
+// graveyard ("exile target player's graveyard", "shuffle your graveyard into your library"),
+// "return a land you control to its owner's hand", "sacrifices ... of their choice" and "each other
+// player sacrifices", "the number of opponents you have" and "for each opponent you have", tokens
+// created this turn, "a number of ... tokens equal to", "a color other than green" and "{G} or one
+// mana of the chosen color", typecycling and "discard this card" costs from hand, "Partner" followed
+// by a word, the search of "Partner with", "your second main phase" (read as the first postcombat
+// one) and "Do this only once each turn". Also fixed: "Add {B} or {G} for each ..." chooses a colour
+// for each mana; a card named for a creature type still speaks of that type; a Saga stays until its
+// last chapter has resolved (CR 714.4).
+
 export interface IrGap {
   id: string;
   what: string;

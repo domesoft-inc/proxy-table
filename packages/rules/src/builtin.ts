@@ -1,7 +1,6 @@
 // What the rules themselves define: the predefined tokens (CR 111.10) and the abilities that
 // keywords stand for (CR 702). Both are written as ability IR, so the same executor, trigger
-// matcher and activation code that run a card's own text run these.
-import { SIEGE_DEFEAT } from './battles.js';
+// matcher and activation code that run a card's own text run these.import { SIEGE_DEFEAT } from './battles.js';
 import type { AbilityIR, AbilityOf, CostIR, KeywordId, ObjectFilter, TargetReq } from './ir.js';
 import { dataSpan, keywordAbility } from './ir.js';
 import type { CopiableValues, Derived, DerivedAbility } from './state.js';

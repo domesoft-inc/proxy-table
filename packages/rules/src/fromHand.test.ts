@@ -6,18 +6,18 @@ import type { GameEvent } from './events.js';
 import { pick, playTable, written } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 
-const barrens = () => written('Test Flats', 'Land', '', '{T}: Add {C}.\nBasic landcycling {1} ({1}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)');
+const flats = () => written('Test Flats', 'Land', '', '{T}: Add {C}.\nBasic landcycling {1} ({1}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)');
 const beast = () => written('Test Beast', 'Creature — Beast', '{4}{G}{G}', 'Trample\nChannel — {2}{G}, Discard this card: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.', { pt: '6/5' });
 const lib = (): CardSpec[] => [written('Test Ogre', 'Creature — Ogre', '{2}{R}', '', { pt: '3/3' }), basic('Forest', 'My Forest'), written('Test Tower', 'Land', '', '{T}: Add {C}.')];
 const shuffles = (events: readonly GameEvent[]): number[] => events.flatMap((e) => (e.e.k === 'shuffle' ? [e.e.seat] : []));
 
 describe('basic landcycling', () => {
   it('reads whole', () => {
-    for (const a of barrens().extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+    for (const a of flats().extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
   });
 
   it('discards the card and fetches a basic land to hand', () => {
-    const t = playTable({ hands: [[barrens()], []], libraries: [lib(), []] });
+    const t = playTable({ hands: [[flats()], []], libraries: [lib(), []] });
     const offered: string[] = [];
     const events = t.activate(0, 'Test Flats', 2, (p, tt) => { if (p.body.k === 'chooseObjects') offered.push(...tt.names(p.body.from)); return pick('My Forest')(p, tt); });
     expect(t.sc.find('Test Flats').zone).toBe('graveyard');
@@ -27,7 +27,7 @@ describe('basic landcycling', () => {
   });
 
   it('cannot be activated from the battlefield', () => {
-    const t = playTable({ battlefield: [[barrens()], []], libraries: [lib(), []] });
+    const t = playTable({ battlefield: [[flats()], []], libraries: [lib(), []] });
     expect(() => t.activate(0, 'Test Flats', 2)).toThrow(/refused/);
   });
 });

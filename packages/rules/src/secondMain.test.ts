@@ -21,11 +21,11 @@ const toMain2 = (t: PlayTable) => {
   }
 };
 
-describe('"Partner—Character select"', () => {
-  const card = (name: string) => written(name, 'Legendary Creature — Turtle', '{1}{G}', 'Partner—Character select (You can have two commanders if both have this ability.)', { pt: '2/2' });
+describe('"Partner—Arcade crew"', () => {
+  const card = (name: string) => written(name, 'Legendary Creature — Turtle', '{1}{G}', 'Partner—Arcade crew (You can have two commanders if both have this ability.)', { pt: '2/2' });
   it('reads whole, as a deck rule', () => {
-    expect(card('Test One').extra).toStrictEqual([expect.objectContaining({ kind: 'deckRule', rule: 'partner', arg: 'character select', conf: 'understood' })]);
-    expect(explainAbility(card('Test One').extra[0]!)).toBe('Partner—Character select');
+    expect(card('Test One').extra).toStrictEqual([expect.objectContaining({ kind: 'deckRule', rule: 'partner', arg: 'arcade crew', conf: 'understood' })]);
+    expect(explainAbility(card('Test One').extra[0]!)).toBe('Partner—Arcade crew');
   });
 });
 
