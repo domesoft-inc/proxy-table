@@ -34,7 +34,7 @@ export interface Refusal {
 /** How long the game waits on the viewer before the dock says so in as many words. */
 export const NAG_MS = 30_000;
 
-const COLOR_WORD: Readonly<Record<string, string>> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+export const COLOR_WORD: Readonly<Record<string, string>> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 
 /**
  * The words on the big button for an answer it would send. own: the answer is the player's own

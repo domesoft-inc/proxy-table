@@ -492,6 +492,8 @@ nobody hosting.
   piles, untick **Stack identical cards into one pile** under **Settings**, **Board**.
 - **Several cards at once:** hold **Ctrl** and click each card (a click on a pile takes all of it). Then
   right-click any of them to tap, untap or move them all together. A click elsewhere or **Esc** lets go.
+- **A token's color:** tick it under **Fix… → Create tokens**. The token shows its colors as small
+  symbols, and in its frame when it has no picture. No symbol means it is colorless.
 - **Another of the same token:** right-click it and choose **Duplicate token**. The new one is untapped
   and has no counters.
 - A **tapped** card lies on its side with room of its own and a small turning-arrow mark in its corner.

@@ -1,7 +1,7 @@
 // The fix tool: one window for every correction the engine has (fixOps.ts). Anything the engine got
 // wrong, or cannot do yet, is put right here; each fix is logged for everyone and can be undone.
 import type { FixKind, Target } from '@proxytable/rules';
-import { h, setChildren } from '../dom.js';
+import { h, setChildren, symbolEl } from '../dom.js';
 import { escapeLayer } from '../escape.js';
 import type { RulesController } from './controller.js';
 import { buildFixOp, FIX_FORMS, FIX_KINDS, initialValue, KEYWORDS, STEP_LIST, ZONES, type FieldSpec } from './fixOps.js';
@@ -136,7 +136,8 @@ export function fieldControl(field: FieldSpec, values: Record<string, unknown>, 
           else chosen.delete(c);
           set([...chosen]);
         });
-        return h('label.check', null, box, label);
+        // The symbol the token will show.
+        return h('label.check', null, box, symbolEl(c), label);
       }));
       break;
     }

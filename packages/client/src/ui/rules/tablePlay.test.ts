@@ -53,6 +53,20 @@ describe('several cards at once', () => {
     expect(multi(t)).toEqual([]);
   });
 
+  it('tokens of one name show their own colors, on the frame and as symbols, and do not share a pile', () => {
+    // The database knows only the red Goblin; the green one, and the one that is both, are made with the fix tool.
+    const goblin = (id: string, colors: ('W' | 'U' | 'B' | 'R' | 'G')[]) => {
+      const made = { supertypes: [], types: ['creature'], subtypes: ['Goblin'], colors, pt: '1/1', text: [] };
+      return obj(id, 'Goblin', { kind: 'token', def: { key: '', name: 'Goblin', face: 'front', made } as never, rules: objRules('Goblin', { token: true, types: ['creature'], subtypes: ['Goblin'], colors, pt: [1, 1], basePt: [1, 1] }) });
+    };
+    const t = open(seatView({ battlefield: [goblin('g1', ['G']), goblin('g2', ['R', 'G']), goblin('g3', [])] }));
+    const look = (id: string) => {
+      const card = t.root.find(id, (el) => el.dataset.iid === id);
+      return [card.elements().find((el) => el.classList.contains('text-face'))!.dataset.frame, card.elements().find((el) => el.classList.contains('r-colors'))?.textContent ?? ''];
+    };
+    expect([look('g1'), look('g2'), look('g3')]).toEqual([['G', 'G'], ['M', 'RG'], ['C', '']]);
+  });
+
   it('a pile is picked whole, and its menu splits it; a token can be duplicated', () => {
     const t = open(seatView({ battlefield: [land('f1'), land('f2'), obj('k1', 'Dawn Recruit', { kind: 'token' })] }));
     const face = t.root.elements().find((el) => pileOf(asElement(el)))!;

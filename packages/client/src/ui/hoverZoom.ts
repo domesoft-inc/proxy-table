@@ -13,7 +13,7 @@ import { getPref, onPref, setPref } from '../prefs.js';
 import { registerSettingsSection } from './settingsDialog.js';
 import { registerTableFeature } from './tableFeatures.js';
 import type { Ui } from './uiTypes.js';
-import { lookup } from './viewModel.js';
+import { faceOf } from './rules/adapter.js';
 
 const PREF = 'hoverZoom';
 const DELAY_MS = 140;
@@ -112,8 +112,8 @@ export function takeTooltips(card: HTMLElement): () => void {
  * The enlarged card: its picture when the table has one, else the card written out from the card
  * database. A card the viewer may not see is drawn as a back.
  */
-export function buildPreview(ui: Pick<Ui, 'index' | 'images'>, card: CardView, size: { width: number; height: number }): HTMLElement {
-  const face = card.ref === null ? cardBack() : cardArt(card.ref, lookup(ui.index, card), ui.images);
+export function buildPreview(ui: Pick<Ui, 'index' | 'images'> & Partial<Pick<Ui, 'rules'>>, card: CardView, size: { width: number; height: number }): HTMLElement {
+  const face = card.ref === null ? cardBack() : cardArt(card.ref, faceOf(ui, card), ui.images);
   const big = h('div.card.hover-card', { style: { width: `${size.width}px`, height: `${size.height}px` } }, face);
   // Says which card this is, for a watcher's copy of it (mirror.ts).
   setCardInfo(big, { card, zone: 'battlefield', mine: false });

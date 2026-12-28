@@ -361,6 +361,19 @@ export function engineCard(r: ObjectRulesView): IndexCard {
   };
 }
 
+/**
+ * What a card on the table is drawn from: this database's entry, except for a token the database only
+ * has another of by that name (a red Soldier where it knows a white one). Such a token is drawn as it was made.
+ */
+export function faceOf(ui: { index: Pick<CardIndex, 'findCard'>; rules?: { object(id: string): ObjectView | undefined } | undefined }, card: CardView): IndexCard | undefined {
+  if (card.ref === null) return undefined;
+  const found = ui.index.findCard(card.ref);
+  const obj = card.token ? ui.rules?.object(card.iid) : undefined;
+  const made = obj?.def?.made;
+  if (!obj?.rules || !made || isCopy(obj) || (found?.isToken && isSameToken(found, made))) return found;
+  return { ...engineCard(obj.rules), colors: [...made.colors], colorIdentity: [...made.colors] };
+}
+
 /** The card index, with what the engine knows for any card on the table the index does not have. */
 export function withEngineCards(index: CardIndex, view: () => SeatView | null): CardIndex {
   const wrapped = Object.create(index) as CardIndex;

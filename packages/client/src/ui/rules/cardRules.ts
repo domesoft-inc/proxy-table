@@ -6,11 +6,11 @@ import type { CardView, Zone } from '@proxytable/shared';
 import { chosenWords } from '@proxytable/rules';
 import type { Action, ActionHint, ObjectView } from '@proxytable/rules';
 import { pileOf } from '../cards.js';
-import { h } from '../dom.js';
+import { h, symbolEl } from '../dom.js';
 import { counterRow, openMenu, type MenuEntry } from '../menus.js';
 import type { Ui } from '../uiTypes.js';
 import { isCopy, ownName, shownName } from './adapter.js';
-import type { RulesController } from './controller.js';
+import { COLOR_WORD, type RulesController } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
 import { objName, seatName, targetName } from './words.js';
 
@@ -74,6 +74,10 @@ export function rulesBadges(rules: RulesController, card: CardView, zone: Zone):
   if (obj?.exiledWith !== undefined) out.push(h('span.badge.r-exiled-with', { title: 'Exiled with ' + objName(names, obj.exiledWith) }, 'with ' + objName(names, obj.exiledWith)));
   if (!obj || !r) return out;
   if (zone === 'battlefield') {
+    // A token's colors show over any picture: many tokens share a name, and some have no picture. As the game counts them now.
+    if (obj.kind === 'token' && !obj.faceDown && r.colors.length > 0) {
+      out.push(h('span.badge.r-colors', { title: 'Color: ' + r.colors.map((c) => COLOR_WORD[c]!.toLowerCase()).join(' and ') }, ...r.colors.map((c) => symbolEl(c))));
+    }
     if (r.pt && isCreature(obj) && !obj.faceDown) {
       const changed = r.basePt !== null && (r.basePt[0] !== r.pt[0] || r.basePt[1] !== r.pt[1]);
       out.push(h('span.badge.r-pt', { class: changed ? 'changed' : '', title: 'Power/toughness as the game counts it (the card says ' + (printedPt(rules, obj) ?? 'none') + ')' }, r.pt[0] + '/' + r.pt[1]));

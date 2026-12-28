@@ -9,6 +9,7 @@ import { h, setChildren } from './dom.js';
 import { escapeLayer } from './escape.js';
 import { clearSelection, isSelected, pruneSelection, selection, selectionMenu, selectionSize, toggleSelection } from './selection.js';
 import { counterRow, openMenu, type MenuEntry } from './menus.js';
+import { faceOf } from './rules/adapter.js';
 import { rulesBadges, rulesCardMenu, rulesClasses, rulesClick, rulesTitle } from './rules/cardRules.js';
 import type { Slot, Ui } from './uiTypes.js';
 import { doubleClickTarget, flipRef, flipTarget, lookup, refKey, relatedTokenNames, tokenRefFor, transformChoice } from './viewModel.js';
@@ -217,12 +218,14 @@ export class CardElements {
     const other = zone === 'hand' && mine && !card.faceDown && data ? flipTarget(data, ui.index.byName as Parameters<typeof flipTarget>[1]) : null;
     const turned = other !== null && this.turnedOver.has(card.iid);
     const shown: CardView = turned ? { ...card, ref: flipRef(card.ref!, ui.index.byName.get(other!), other!) } : card;
-    const artKey = hidden ? `back:${card.ref ? refKey(card.ref) : ''}` : `face:${refKey(shown.ref!)}`;
+    const drawn = hidden ? undefined : faceOf(ui, shown);
+    // Two tokens of one name may be of different colors.
+    const artKey = hidden ? `back:${card.ref ? refKey(card.ref) : ''}` : `face:${refKey(shown.ref!)}${card.token ? ':' + (drawn?.colors.join('') ?? '') : ''}`;
 
     let entry = this.entries.get(key);
     let arrived = false;
     if (!entry || entry.artKey !== artKey) {
-      const art = hidden ? cardBack() : cardArt(shown.ref!, lookup(ui.index, shown), ui.images);
+      const art = hidden ? cardBack() : cardArt(shown.ref!, drawn, ui.images);
       if (entry) {
         entry.art.replaceWith(art);
         entry.art = art;
@@ -476,7 +479,7 @@ export class CardElements {
   }
 
   private face(ui: Ui, card: CardView): HTMLElement {
-    return card.ref === null || card.faceDown ? cardBack() : cardArt(card.ref, lookup(ui.index, card), ui.images);
+    return card.ref === null || card.faceDown ? cardBack() : cardArt(card.ref, faceOf(ui, card), ui.images);
   }
 }
 
