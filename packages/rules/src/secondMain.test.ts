@@ -76,3 +76,27 @@ describe('"you may ... Do this only once each turn"', () => {
     expect([asked(), counters(t, 'Test Leader')]).toStrictEqual([2, 1]);
   });
 });
+
+describe('two abilities of one permanent that are each done once a turn', () => {
+  const twice = () => written('Test Steward', 'Enchantment', '{W}',
+    'Whenever a token you control enters, you may gain 1 life. Do this only once each turn.\nWhenever a token you control enters, you may put a +1/+1 counter on each creature you control. Do this only once each turn.');
+
+  it('each is done once: doing one does not use up the other', () => {
+    const t = playTable({ hands: [[make('Make One')], []], battlefield: [[twice(), written('Test Bear', 'Creature — Bear', '{G}', '', { pt: '2/2' })], []] });
+    const before = t.life(0);
+    t.cast(0, 'Make One', say(true));
+    expect([t.life(0) - before, counters(t, 'Test Bear')]).toStrictEqual([1, 1]);
+  });
+});
+
+describe('the second main phase goes by whether or not the condition held', () => {
+  it('a later main phase of the turn is not a second one', () => {
+    const drums = written('Test Drums', 'Instant', '{R}', 'After this main phase, there is an additional combat phase followed by an additional main phase.');
+    const t = playTable({ hands: [[drums], []], battlefield: [[placed(raid(), {})], []] });
+    toMain2(t);
+    t.cast(0, 'Test Drums');
+    fight(t, [['Test Raider', 1]]);
+    toMain2(t);
+    expect([named(t, 'Food'), counters(t, 'Test Raider')]).toStrictEqual([0, 0]);
+  });
+});

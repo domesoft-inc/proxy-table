@@ -45,7 +45,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const seat = players(run, step.who, step.whoRef)[0];
   if (seat === undefined) return 'next';
   // "Do this only once each turn" (CR 603.2h): kept in the turn's log, for this object of the source.
-  const onceKey = step.once ? run.self + ':done' : null;
+  const onceKey = step.once ? run.self + ':' + run.st.abilityIndex + ':done' : null;
   if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
   if (!answers) {
     return askFor(run, makePrompt(state, {
