@@ -70,7 +70,7 @@ type Given = Pick<Sacrifice, 'filter' | 'n' | 'all'>;
 /** What one player gives up: "a land", "two creatures", "all legendary creatures", each with an optional "they control". */
 const given: P<Given> = alt<P<Given>[]>(
   map(seq(word('all'), filterPhrase, opt(lit('they control'))), ([, f]): Given => ({ filter: f.f, n: 0, all: true })),
-  map(seq(count, filterPhrase, opt(lit('they control'))), ([n, f]): Given => ({ filter: f.f, n })),
+  map(seq(count, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given => ({ filter: f.f, n })),
 );
 
 /**
@@ -79,7 +79,7 @@ const given: P<Given> = alt<P<Given>[]>(
  * control": the player chooses which (CR 701.21); with "all" there is nothing to choose.
  */
 export const playerSacrifices: P<Steps> = map(
-  seq(opt(player), word('sacrifice', 'sacrifices'), given, opt(seq(word('and'), given))),
+  seq(opt(alt(player, map(lit('each other player'), () => 'eachOpponent' as const))), word('sacrifice', 'sacrifices'), given, opt(seq(word('and'), given))),
   ([p, verb, first, more]): Steps | null => {
     const who = p ?? 'you';
     // With nobody named it is an order to you: "sacrifice a creature".

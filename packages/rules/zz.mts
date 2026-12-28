@@ -1,2 +1,0 @@
-import { compileText } from './src/text/compile.ts';
-for (const t of ['Exile all creatures target player controls.', 'Destroy all creatures target player controls.', 'Choose target player. Exile all creature cards from their graveyard.', 'Each player returns all land cards from their graveyard to the battlefield.']) for (const a of compileText(t, { isSpell: true })) console.log(t, a.conf, JSON.stringify((a as any).effect?.steps));
