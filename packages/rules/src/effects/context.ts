@@ -143,7 +143,8 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
       const seen = spokenOf(run, ref.filter);
       if (seen === null) return [];
       const zone = seen.filter.zone ?? 'battlefield';
-      return allChars(state, lib, zone).filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+      const owners = ref.of ? playersOfRef(run, ref.of) : null;
+      return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
     }
     // The driver asks which one before the instruction runs (effects/pick.ts); reached any other way, nobody was asked.
     case 'oneOf': run.blind = 'which one was meant'; return [];
