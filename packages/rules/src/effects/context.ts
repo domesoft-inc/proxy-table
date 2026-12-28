@@ -288,7 +288,7 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
   }
   // What left the battlefield is spoken of as it last was there (CR 603.10a, 608.2h), not as the card it is now.
   const itLki = run.st.bindings.itLki;
-  const past = ref.t === 'self' ? run.st.sourceLki : ref.t === 'it' && itLki && 'lki' in itLki ? itLki.lki : null;
+  const past = ref.t === 'self' ? run.st.sourceLki : (ref.t === 'it' || (ref.t === 'bound' && ref.name === 'itLki')) && itLki && 'lki' in itLki ? itLki.lki : null;
   if (past && (!here || here.zone !== 'battlefield')) return past;
   if (id !== undefined) return chars(run.state, run.lib, id);
   // "It" entered and has left again before this resolved: it is spoken of as it last was on the battlefield (CR 113.7a, 608.2h).

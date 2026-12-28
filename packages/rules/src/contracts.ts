@@ -688,7 +688,7 @@ export interface CostsModule {
    * plus and minus cost changes from rule mods. The result is locked in: later changes to the
    * board do not alter it.
    */
-  totalCost(state: GameState, lib: CardLibrary, obj: ObjId): CostIR;
+  totalCost(state: GameState, lib: CardLibrary, obj: ObjId, assemble?: (cost: CostIR) => CostIR): CostIR;
   /**
    * Pays a cost in full or not at all (CR 601.2h, 118.3): validates everything first, and on a
    * Refusal the state is untouched. Carries out plan.taps through mana.activateManaAbility,

@@ -367,7 +367,17 @@ function numberEffect(effect: EffectIR): EffectIR {
     switch (s.op) {
       case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }
-      case 'if': return drop({ ...s, then: steps(s.then), otherwise: opt(s.otherwise) });
+      case 'if': {
+        if (s.cond.c !== 'is' || s.cond.what.t !== 'target') return drop({ ...s, then: steps(s.then), otherwise: opt(s.otherwise) });
+        // "... a copy of target token, two if it is a Squirrel": the branches speak of the one target the condition asks about.
+        const phrase = JSON.stringify(s.cond.what.req);
+        const what = ref(s.cond.what);
+        const same = (x: StepIR): boolean => x.op === 'token' && x.spec.copyOf?.t === 'target' && JSON.stringify(x.spec.copyOf.req) === phrase;
+        const branch = (e: EffectIR): EffectIR => ({ steps: e.steps.map((x) => (x.op === 'token' && same(x) ? { ...x, spec: { ...x.spec, copyOf: what } } : step(x))) });
+        return drop({ ...s, cond: { ...s.cond, what }, then: branch(s.then), otherwise: s.otherwise === undefined ? undefined : branch(s.otherwise) });
+      }
+      case 'doubleCounters': return { ...s, on: ref(s.on) };
+      case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': return { ...s, what: ref(s.what) };
       case 'combatRule': { const what = ref(s.what); return s.rule.k === 'mustBlock' && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
       case 'becomeBlocked': return { ...s, what: ref(s.what) };
@@ -1353,6 +1363,23 @@ function typosFrom(file: OverrideFile | null | undefined): TypoRule[] {
 }
 
 /** One face of a card, read. */
+/** How many target slots these instructions use. */
+function targetsIn(steps: readonly StepIR[]): number {
+  let n = 0;
+  JSON.stringify(steps, (_k, v: unknown) => {
+    const r = v as { t?: unknown; i?: unknown } | null;
+    if (r && typeof r === 'object' && r.t === 'target' && typeof r.i === 'number') n = Math.max(n, r.i + 1);
+    return v;
+  });
+  return n;
+}
+
+/** The same instructions with every target slot moved up by n. */
+const shiftTargets = (steps: StepIR[], n: number): StepIR[] => JSON.parse(JSON.stringify(steps, (_k, v: unknown) => {
+  const r = v as { t?: unknown; i?: unknown } | null;
+  return r && typeof r === 'object' && r.t === 'target' && typeof r.i === 'number' ? { ...r, i: r.i + n } : v;
+})) as StepIR[];
+
 /**
  * A split card with fuse (CR 702.102, 709), as one spell that chooses one or both of its halves,
  * each with its own cost. Null when either half was not read whole: the card is then read as it
@@ -1367,7 +1394,8 @@ function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileO
   for (const text of texts) {
     const read = compileFace({ ...card, layout: 'normal', text }, file, opts).abilities;
     if (read.length === 0 || read.some((a) => a.kind !== 'spell' || a.conf !== 'understood')) return null;
-    modes.push({ steps: read.flatMap((a) => (a.kind === 'spell' ? a.effect.steps : [])) });
+    const steps = read.flatMap((a) => (a.kind === 'spell' ? a.effect.steps : []));
+    modes.push({ steps: shiftTargets(steps, targetsIn(modes[0]?.steps ?? [])) });
   }
   return [{
     kind: 'spell', conf: 'understood', span: { line: 0, from: 0, to: card.text.length, text: card.text },

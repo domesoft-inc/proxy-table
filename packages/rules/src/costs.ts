@@ -11,8 +11,9 @@ import { clone } from './clone.js';
 import { tax } from './commander.js';
 import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contracts.js';
 import { emit } from './events.js';
-import type { CostIR, CostPart, ObjectFilter, Quantity } from './ir.js';
+import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity } from './ir.js';
 import type { CardLibrary } from './library.js';
+import { halfCosts } from './library.js';
 import {
   activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, unitsOf,
 } from './mana.js';
@@ -199,6 +200,18 @@ export function changedParts(state: GameState, lib: CardLibrary, seat: Seat, d: 
   return d === null ? [] : clone(spellCostChanges(state, lib, d, seat, 0).parts ?? []);
 }
 
+/** An activated ability's cost with what makes it cheaper taken off (CR 602.2b, 601.2f), as the permanent stands. */
+export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, ir: AbilityOf<'activated'>): CostIR {
+  const less = ir.less;
+  if (!less || !ir.cost.mana) return ir.cost;
+  const ctx = { controller: seat, source };
+  if (less.cond && condition(state, lib, less.cond, ctx) !== true) return ir.cost;
+  const times = less.per === undefined ? 1 : counted(state, lib, less.per, seat, source, 0) ?? 0;
+  const sum = split(ir.cost.mana, 0);
+  reduceBy(sum, { kind: 'generic', n: less.n * Math.max(0, Math.floor(times)) });
+  return { ...ir.cost, mana: [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest] };
+}
+
 /** Builds a cost without absent-or-undefined fields: state must stay plain JSON. */
 function costOf(mana: CostSymbol[] | null, tap: boolean, untap: boolean, parts: CostPart[]): CostIR {
   const cost: CostIR = { parts };
@@ -208,7 +221,7 @@ function costOf(mana: CostSymbol[] | null, tap: boolean, untap: boolean, parts: 
   return cost;
 }
 
-export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
+export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) => {
   const obj = getObject(state, id);
   const sd = obj.stack;
   if (!sd) throw new Error('totalCost: ' + id + ' is not on the stack');
@@ -219,7 +232,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
       const d = chars(state, lib, id);
       // CR 601.2b, 118.9: the way it is cast says what is paid: the mana cost, another cost
       // (flashback, escape, spectacle), or nothing in its place (castWays.ts).
-      base = wayCost(sd.way, d.manaCost);
+      base = wayCost(sd.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost);
       // A spell put on the stack with no way said (a scenario, a fix): cast from a graveyard with
       // flashback, the flashback cost is paid rather than the mana cost (CR 702.34a).
       const flashback = sd.way === undefined && sd.castFrom === 'graveyard' ? d.abilities.find((a) => a.ir.kind === 'keyword' && a.ir.kw === 'flashback')?.ir : undefined;
@@ -245,6 +258,8 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
       if (remove !== null) base = { ...base, parts: [...base.parts, { k: 'removeCounters', kind: 'loyalty', n: remove }] };
     }
   }
+  // What the modes, kickers and the like add joins the cost before any increase or reduction (CR 601.2f).
+  if (assemble) base = assemble(base);
   const hasMana = base.mana !== undefined;
   const sum = split(base.mana ?? [], x);
   // Additional costs and cost increases, then reductions (CR 601.2f).

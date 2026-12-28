@@ -10,7 +10,7 @@ import { endCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } fro
 import { fingerprint, fullyAutomatic, runEffects } from './effects.js';
 import { condition, itOf } from './triggers.js';
 import { noteResolving } from './turnFacts.js';
-import { worksIn } from './ir.js';
+import { dataSpan, worksIn } from './ir.js';
 import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
@@ -207,6 +207,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = obj.stack?.way?.tag === DASH_TAG;
+    const giftTo = obj.stack?.giftTo ?? null;
+    const caster = obj.controller;
+    const text = d.name + ': the promised gift';
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 712.10: it enters with the face up that was up on the stack.
@@ -224,6 +227,16 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed) dashedEnters(state, now);
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
+    // CR 702.174b: for a permanent, the gift is given by an ability that triggers as it enters.
+    if (now && giftTo !== null) {
+      const made = zones.createStackAbility(state, lib, {
+        kind: 'triggered', controller: caster, source: now.id, abilityIndex: null, text, confidence: 'understood', bindings: {}, sourceLki: null,
+        ability: { kind: 'triggered', conf: 'understood', span: dataSpan(text), when: { ev: 'step' }, optional: false, effect: { steps: [{ op: 'draw', who: 'giftee', n: 1 }] } },
+      });
+      const onStack = findObject(state, made)?.stack;
+      if (onStack) onStack.giftTo = giftTo;
+      emit(state, 'public', { k: 'trigger', obj: made, controller: caster });
+    }
   } else {
     // CR 608.2n: an instant or sorcery is put into its owner's graveyard; CR 702.34a: one cast
     // with flashback is exiled instead.

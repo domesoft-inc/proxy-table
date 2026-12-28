@@ -15,7 +15,7 @@ import { gainedSuspend } from './suspend.js';
 import { applyChosen } from './chosen.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { printedValues } from './library.js';
+import { colorsOfCost, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
 import { staticControl } from './statics.js';
@@ -60,6 +60,13 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
     partial: false,
   };
   setCopiable(d, printedValues(state, lib, obj) ?? NO_VALUES);
+  // A fused card on the stack has the characteristics of the halves chosen only (CR 709.3b, 702.102c).
+  const halves = obj.zone === 'stack' && obj.stack && obj.stack.modes.length > 0 ? halfCosts(d.abilities.map((a) => a.ir)) : null;
+  if (halves && obj.stack) {
+    d.manaCost = obj.stack.modes.flatMap((i) => halves[i] ?? []);
+    d.manaValue = manaValueOf(d.manaCost);
+    d.colors = colorsOfCost(d.manaCost);
+  }
   // What was chosen for it as it entered: an anchor word's abilities, and the choice for last known information (chosen.ts).
   applyChosen(d, obj);
   // An ability on the stack is named after its source as it was (CR 113.7a).
@@ -118,6 +125,6 @@ export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = '
   const base: Record<ObjId, Derived> = {};
   const out = objects.map((obj) => (base[obj.id] = baseDerived(state, lib, obj)));
   applyLayers(state, lib, base);
-  for (const d of out) { cloakAbilities(state, lib, d); expandKeywords(d); gainedSuspend(state, d); }
+  for (const d of out) { cloakAbilities(state, lib, d); expandKeywords(d); everyTypeElsewhere(state, lib, d.id, d); gainedSuspend(state, d); }
   return out;
 };

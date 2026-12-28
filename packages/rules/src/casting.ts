@@ -17,13 +17,14 @@ import { clone } from './clone.js';
 import { tax as commanderTax } from './commander.js';
 import type { ActionHint, CastingModule, Refusal } from './contracts.js';
 import * as costs from './costs.js';
+import { reducedActivation } from './costs.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
 import { emit } from './events.js';
 import { randomModes } from './random.js';
 import type { AbilityIR, AbilityOf, Comparison, Confidence, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
-import { faceOf, getDef, isModalDfc, manaValueOf } from './library.js';
+import { faceOf, getDef, halfCosts, isModalDfc, manaValueOf } from './library.js';
 import { manaSources, xManaSources } from './mana.js';
 import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects, playLandForbidden, reductionAims, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -109,7 +110,8 @@ function faceInfo(state: GameState, lib: CardLibrary, obj: GameObject, face: 'fr
     name: d ? d.name : printed.name,
     types,
     keywords: d ? d.keywords : printed.abilities.flatMap((a) => (a.kind === 'keyword' ? [a.kw] : [])),
-    manaCost: d ? d.manaCost : printed.manaCost,
+    // A fused card is cast for the halves chosen, which join the cost as modes' costs do (CR 702.102b).
+    manaCost: halfCosts(abilities) ? [] : d ? d.manaCost : printed.manaCost,
     noManaCost: printed.noManaCost,
     // The printed rules text; a card that came as data only is described by its abilities.
     text: printed.text !== '' ? printed.text : abilities.map((a) => a.span.text).join('\n'),
@@ -667,7 +669,7 @@ function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, mo
 
 /** The total cost with what the modes and the kickers chosen add (CR 601.2f), as mana of any type pays it when that is allowed (CR 609.4b). */
 function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
-  const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+  const cost = costs.totalCost(state, lib, obj.id, (base) => withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, base)));
   // CR 702.51a: what the creatures tapped for convoke pay for is no longer paid with mana.
   const convoked = obj.stack?.convoked ?? [];
   if (convoked.length > 0 && cost.mana) {
@@ -783,7 +785,9 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
   }
   const payable = (x: number): boolean => {
     st.x = x;
-    const cost = wholeCost(state, lib, obj, steps);
+    let cost = wholeCost(state, lib, obj, steps);
+    // CR 702.51a: untapped creatures may pay part of it, X included.
+    if (cost.mana && chars(state, lib, obj.id).keywords.includes('convoke')) cost = { ...cost, mana: convokeReduce(cost.mana, convokers(state, lib, seat)).mana };
     return costs.couldPayFor(state, lib, seat, cost, obj.id, x);
   };
   // Seldom is X above the mana there could be and a little that cost reductions take off: looked for there first.
@@ -823,7 +827,10 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const st = obj.stack;
   if (!st) return false;
   // CR 107.3b: a spell cast without paying its mana cost, or for another cost without X, has an X of 0 and nobody is asked.
-  const mana = st.kind === 'spell' ? wayCost(st.way, chars(state, lib, obj.id).manaCost).mana ?? [] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
+  const d = st.kind === 'spell' ? chars(state, lib, obj.id) : null;
+  const modal = effectSteps(state, lib, obj).find((s): s is Extract<StepIR, { op: 'modal' }> => s.op === 'modal' && s.costs !== undefined);
+  const ofModes = modal && !modeCostsWaived(state, lib, obj, modal) ? st.modes.flatMap((i) => modal.costs?.[i]?.mana ?? []) : [];
+  const mana = d ? [...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
   // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
   return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && st.ability.loyaltyX !== undefined)
     || wholeCost(state, lib, obj, []).parts.some((p) => 'n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n);
@@ -1212,7 +1219,9 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
   return waysOf(state, lib, seat, card, face, info).some(({ way }) => {
     const base = wayCost(way, info.manaCost);
     // One cost, or each cost a colored-only reduction on hybrid symbols may leave (costs.changedMana): any of them will do.
-    const manas: CostSymbol[][] = costs.changedMana(at, lib, seat, asCast, [...(base.mana ?? []), ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []);
+    // A fused card may be cast as either half alone (CR 702.102a).
+    const halves = way?.cost === 'free' ? null : halfCosts(asCast.abilities.map((x) => x.ir));
+    const manas: CostSymbol[][] = (halves ?? [[]]).flatMap((half) => costs.changedMana(at, lib, seat, asCast, [...(base.mana ?? []), ...half, ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []));
     // Mana that may only be spent on some spells counts for the card it could pay for (CR 106.6).
     // Life and the like that a rule in force adds to every such spell count too.
     const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
@@ -1329,7 +1338,7 @@ export function playableActions(state: GameState, lib: CardLibrary, seat: Seat):
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || a.ir.mana) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPay(state, lib, seat, a.ir.cost, perm.id)) return;
+        if (!costs.canPay(state, lib, seat, reducedActivation(state, lib, seat, perm.id, a.ir), perm.id)) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,
@@ -1400,7 +1409,8 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const own = ownAdditional(d);
   const costsOf = ways.flatMap(({ way }) => {
     const base = wayCost(way, info.manaCost);
-    const manas = costs.changedMana(state, lib, seat, chars(state, lib, id), [...(base.mana ?? []), ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []);
+    const halves = way?.cost === 'free' ? null : halfCosts(d.abilities.map((x) => x.ir));
+    const manas = (halves ?? [[]]).flatMap((half) => costs.changedMana(state, lib, seat, chars(state, lib, id), [...(base.mana ?? []), ...half, ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []));
     return manas.map((mana) => ({ mana: payableWith(way, mana), parts: [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
   });
   const [first] = costsOf;

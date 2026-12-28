@@ -1,6 +1,7 @@
 import { asCommander, basic, placed, type CardSpec } from './testing/scenario.js';
 import { hasSubtype } from './state.js';
 import { seenTopCards } from './castWays.js';
+import { playableActions } from './casting.js';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { GameEvent } from './events.js';
@@ -2335,5 +2336,87 @@ describe('tokens', () => {
         expect(tokens(t, 'Goblin').length).toBe(0);
       });
     });
+  });
+});
+
+describe('review: targets, costs and what a permanent keeps', () => {
+  const beast = (n: string, pt = '2/2', text = '') => written(n, 'Creature — Beast', '{1}', text, { pt });
+  const counters = (t: PlayTable, name: string) => t.sc.find(name).counters['+1/+1'] ?? 0;
+
+  it('a token that was attacking when it left draws a card', () => {
+    const lord = written('Test Warlord', 'Enchantment', '{0}', 'Whenever a creature token you control leaves the battlefield, draw a card if it was attacking. Otherwise, each opponent loses 1 life.');
+    const raise = written('Test Raise', 'Sorcery', '{0}', 'Create a 1/1 red Goblin creature token with haste.');
+    const t = playTable({ hands: [[raise], []], battlefield: [[lord], [beast('Wall', '1/9')]], libraries: [[beast('Top')], []] });
+    t.cast(0, 'Test Raise');
+    fight(t, [['Goblin', 1]], [['Wall', 'Goblin']]);
+    t.settle();
+    expect([t.hand(0).length, t.life(1)]).toStrictEqual([1, 40]);
+  });
+  it('both halves of a fused card have targets of their own', () => {
+    const card = written('Test Hop', 'Instant', '{U} // {R}', 'Destroy target creature.\nFuse (You may cast one or both halves of this card from your hand.)\n\n---\n\nDestroy target artifact.\nFuse (You may cast one or both halves of this card from your hand.)', { layout: 'split' });
+    const rock = written('Rock', 'Artifact', '{1}', '');
+    const t = playTable({ pools: ['UR', ''], hands: [[card], []], battlefield: [[], [beast('Ox'), rock]] });
+    t.cast(0, 'Test Hop', both((p) => (p.body.k === 'modes' ? { k: 'modes', modes: [0, 1] } : undefined), aimAt(['Ox'], ['Rock'])));
+    expect(t.names(t.sc.state.zones.graveyard[1]!).sort()).toStrictEqual(['Ox', 'Rock']);
+  });
+  it('a split card has the mana value of both halves, and on the stack that of the half cast', () => {
+    const card = written('Test Hop', 'Instant', '{1}{U} // {1}{R}', 'You gain 2 life.\nFuse (You may cast one or both halves of this card from your hand.)\n\n---\n\nYou lose 3 life.\nFuse (You may cast one or both halves of this card from your hand.)', { layout: 'split' });
+    const t = playTable({ hands: [[card], []] });
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Hop')).manaValue).toBe(4);
+  });
+  it('a promised gift is given when a creature enters, and not otherwise', () => {
+    for (const [yes, cards] of [[true, 1], [false, 0]] as const) {
+      const card = written('Test Giver', 'Creature — Beast', '{1}', 'Gift a card', { pt: '2/2' });
+      const t = playTable({ hands: [[card], []], libraries: [[], [beast('Top')]] });
+      t.cast(0, 'Test Giver', say(yes));
+      expect(t.hand(1).length).toBe(cards);
+    }
+  });
+  it('a card copied twice if it is a Squirrel asks for one target', () => {
+    const card = written('Test Twin', 'Sorcery', '{0}', "Create a token that's a copy of target token you control. If that token is a Squirrel, instead create two tokens that are copies of it.");
+    const raise = written('Test Raise', 'Sorcery', '{0}', 'Create a 1/1 green Squirrel creature token.');
+    expect(card.extra.map((a) => a.conf)).toStrictEqual(['understood']);
+    const t = playTable({ hands: [[raise, card], []] });
+    t.cast(0, 'Test Raise');
+    const asked: number[] = [];
+    t.cast(0, 'Test Twin', (p, tb) => { if (p.body.k === 'targets') { asked.push(p.body.reqs.length); return aimAt(['Squirrel'])(p, tb); } return undefined; });
+    expect([asked, t.sc.state.zones.battlefield.length]).toStrictEqual([[1], 3]);
+  });
+  it('doubling counters or regenerating, then tapping: two targets', () => {
+    const rock = () => written('Rock', 'Artifact', '{1}', '');
+    for (const text of ['Double the number of +1/+1 counters on target creature. Tap target artifact.', 'Regenerate target creature. Tap target artifact.']) {
+      const card = written('Test Spell', 'Sorcery', '{0}', text);
+      const t = playTable({ hands: [[card], []], battlefield: [[placed(beast('Ox'), { counters: { '+1/+1': 1 } }), rock()], []] });
+      t.cast(0, 'Test Spell', aimAt(['Ox'], ['Rock']));
+      expect(t.sc.find('Rock').status.tapped).toBe(true);
+      if (text.startsWith('Double')) expect(counters(t, 'Ox')).toBe(2);
+    }
+  });
+  it('an ability made cheaper by a condition is offered at that price', () => {
+    const tool = written('Test Tool', 'Artifact', '{1}', '{4}: You gain 2 life. This ability costs {3} less to activate if you control a Soldier.');
+    const man = written('Man', 'Creature — Soldier', '{1}', '', { pt: '1/1' });
+    const t = playTable({ pools: ['C', ''], battlefield: [[tool, man], []] });
+    expect(playableActions(t.sc.state, t.sc.lib, 0).filter((h) => h.action.t === 'activate').length).toBe(1);
+  });
+  it('a reduction comes off the halves and the additional costs too', () => {
+    const cheap = written('Test Sage', 'Enchantment', '{0}', 'Instant and sorcery spells you cast cost {1} less to cast.');
+    const card = written('Test Hop', 'Instant', '{1}{U} // {1}{R}', 'You gain 2 life.\nFuse (You may cast one or both halves of this card from your hand.)\n\n---\n\nYou lose 3 life.\nFuse (You may cast one or both halves of this card from your hand.)', { layout: 'split' });
+    const t = playTable({ pools: ['U', ''], hands: [[card], []], battlefield: [[cheap], []] });
+    t.cast(0, 'Test Hop', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [0] } : undefined));
+    expect(t.life(0)).toBe(42);
+  });
+  it('X in the half chosen is asked for', () => {
+    const card = written('Test Blaze', 'Sorcery', '{X}{R} // {1}{U}', 'You gain X life.\nFuse (You may cast one or both halves of this card from your hand.)\n\n---\n\nYou lose 3 life.\nFuse (You may cast one or both halves of this card from your hand.)', { layout: 'split' });
+    expect(card.extra.map((a) => a.conf)).toStrictEqual(['understood']);
+    const t = playTable({ pools: ['RCC', ''], hands: [[card], []] });
+    t.cast(0, 'Test Blaze', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [0] } : p.body.k === 'x' ? { k: 'x', x: 2 } : undefined));
+    expect(t.life(0)).toBe(42);
+  });
+  it('convoking creatures count towards the largest X', () => {
+    const card = written('Test March', 'Sorcery', '{X}{W}', 'Convoke\nYou gain X life.');
+    const t = playTable({ pools: ['W', ''], hands: [[card], []], battlefield: [[beast('A'), beast('B'), beast('C')], []] });
+    let max = -1;
+    t.cast(0, 'Test March', (p) => (p.body.k === 'x' ? (max = p.body.max ?? 0, { k: 'x', x: max }) : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from } : undefined));
+    expect([max, t.life(0)]).toStrictEqual([3, 43]);
   });
 });
