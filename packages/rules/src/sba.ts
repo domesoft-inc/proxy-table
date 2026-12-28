@@ -14,7 +14,7 @@ import { chooseProtector, protectorOptions } from './battles.js';
 import * as characteristics from './characteristics.js';
 import { leaveCombatUnlessCreature } from './combat.js';
 import type { AnswerChecker, SbaModule } from './contracts.js';
-import { emit } from './events.js';
+import { emit, eventsSince } from './events.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Leaving } from './multiplayer.js';
@@ -27,7 +27,7 @@ import {
   apnapOrder, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isCommander, isPlaying, makeMoveRequest,
   objectsIn, playerOf, task,
 } from './state.js';
-import { collect } from './triggers.js';
+import { collect, syncTurnLog } from './triggers.js';
 import * as zones from './zones.js';
 
 /** The state-based actions this module performs, by rule number. */
@@ -274,7 +274,7 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   // The same for a Saga: the chapter its new lore counter set off must be seen as waiting (CR 714.4).
   if (state.zones.battlefield.some((id) => (findObject(state, id)?.counters.lore ?? 0) > 0)) collect(state, lib);
   // What happened this turn is brought up to date first: a creature may live on it ("as long as you created a token").
-  syncTurnLog(state, lib);
+  if (eventsSince(state, state.triggerCursor).some((e) => e.e.k === 'created' && e.e.zone === 'battlefield')) syncTurnLog(state, lib);
   const found = findSBAs(state, lib);
 
   // The flags are consumed by this check whether or not anything happens (CR 704.5b, 704.5h).

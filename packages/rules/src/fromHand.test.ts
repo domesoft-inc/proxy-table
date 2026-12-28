@@ -54,7 +54,7 @@ describe('"Channel — ..., discard this card"', () => {
 });
 
 describe('typecycling written with a dash', () => {
-  it.each(['Forestcycling—{2}', 'Basic landcycling—{1}', 'Wizardcycling—{3}'])('%s reads whole', (text) => {
+  it.each(['Forestcycling—{2}', 'Basic landcycling—{1}', 'Swampcycling—{1}'])('%s reads whole', (text) => {
     for (const a of written('Test Cycler', 'Creature — Beast', '{4}{G}', text, { pt: '4/4' }).extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
   });
 });

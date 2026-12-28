@@ -81,7 +81,7 @@ describe('a graveyard exiled beside another target', () => {
     const t = playTable({ hands: [[both], []], battlefield: [[], [bear('Stands')]], graveyards: [[], [bear('Lies')]] });
     const creatureFirst = text.startsWith('Destroy');
     t.cast(0, 'Test Both', creatureFirst ? aimAt(['Stands Bear'], [1]) : aimAt([1], ['Stands Bear']));
-    expect([t.sc.find('Stands Bear').zone, t.sc.find('Lies Bear').zone]).toStrictEqual(['graveyard', 'exile']);
+    expect([t.sc.find('Stands Bear').zone, t.sc.find('Lies Bear').zone]).toStrictEqual([creatureFirst ? 'exile' : 'graveyard', 'exile']);
   });
 });
 

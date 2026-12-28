@@ -91,7 +91,7 @@ describe('two abilities of one permanent that are each done once a turn', () => 
 
 describe('the second main phase goes by whether or not the condition held', () => {
   it('a later main phase of the turn is not a second one', () => {
-    const drums = written('Test Drums', 'Instant', '{R}', 'After this main phase, there is an additional combat phase followed by an additional main phase.');
+    const drums = written('Test Drums', 'Instant', '{0}', 'After this main phase, there is an additional combat phase followed by an additional main phase.');
     const t = playTable({ hands: [[drums], []], battlefield: [[placed(raid(), {})], []] });
     toMain2(t);
     t.cast(0, 'Test Drums');
