@@ -3,8 +3,9 @@
 // only, and only while the game has not started, so rejoining can never disturb a game.
 import { profile, type GameResultMsg } from '../progress/profile.js';
 import { lookOf, type CursorsMsg, type MirrorMsg, type Look, type PovMsg } from '@proxytable/shared';
-import type { BotInfo, CardRef, PlayerView, RulesCard, RulesServerMsg, ServerMsg } from '@proxytable/shared';
+import type { BotInfo, BotOptions, CardRef, PlayerView, RulesCard, RulesServerMsg, ServerMsg } from '@proxytable/shared';
 import type { SeatView } from '@proxytable/rules';
+import { tokenArtRefs } from '../data/tokenArt.js';
 import { chunkCards } from './rulesCards.js';
 import { isRulesMessage, type ClientOut, type RulesIn, type ServerIn } from './rulesTypes.js';
 import { emitServerMessage, noteSend } from './serverBus.js';
@@ -40,6 +41,8 @@ export interface RulesRoomState {
   view: SeatView | null;
   /** What the cards of the view wear, by object id. */
   looks?: Record<string, Look> | undefined;
+  /** The printing of each card of the view, by object id. */
+  prints?: Record<string, CardRef> | undefined;
   /** The answer to the last override file sent. */
   overridesResult: Extract<RulesServerMsg, { t: 'rulesOverridesResult' }> | null;
 }
@@ -49,6 +52,8 @@ export interface RoomClientOptions {
   cardData?: (deck: DeckChoice) => RulesCard[];
   /** What this seat did in a finished rules game. May arrive again after a reconnect. */
   onGameResult?: (result: GameResultMsg) => void;
+  /** A finished game with a computer player in it, which pays nothing. */
+  onBotResult?: (result: GameResultMsg) => void;
 }
 
 /** What the server says about the room itself (its `room` message). */
@@ -60,6 +65,10 @@ export interface RoomInfo {
   spectators: number;
   /** The computer players of a rules room; undefined where the server has none to offer. */
   bots?: BotInfo[] | undefined;
+  /** The seats that have readied up; undefined from a server that takes no votes. */
+  ready?: number[] | undefined;
+  /** What the computer players show. */
+  botOptions?: BotOptions | undefined;
 }
 
 export interface RoomClient {
@@ -145,7 +154,8 @@ export function createRoomClient(
       for (const [i, cards] of chunks.entries()) if (!conn.send(i === 0 ? { t: 'rulesCards', cards, reset: true } : { t: 'rulesCards', cards })) return;
     }
     const looks = looksOf(deck);
-    if (conn.send({ t: 'deck', cards: deck.cards, commanders: deck.commanders, ...(looks ? { looks } : {}) })) {
+    const tokens = tokenArtRefs();
+    if (conn.send({ t: 'deck', cards: deck.cards, commanders: deck.commanders, ...(looks ? { looks } : {}), ...(tokens.length ? { tokens } : {}) })) {
       unsent = false;
       offered = true;
     }
@@ -162,6 +172,7 @@ export function createRoomClient(
       case 'rulesView':
         rules.view = message.view;
         rules.looks = message.looks;
+        rules.prints = message.prints;
         break;
       case 'rulesRefused':
         // A stale action: the view in it is the table as it is now.
@@ -201,6 +212,7 @@ export function createRoomClient(
         changed();
       }
     } else if (message.t === 'gameResult') options.onGameResult?.(message);
+    else if (message.t === 'botResult') options.onBotResult?.(message.result);
     else if (message.t === 'error') failed(message.text);
     else if (message.t === 'cursors') {
       cursors = message.cursors;
@@ -214,7 +226,7 @@ export function createRoomClient(
       pov = message;
       changed();
     } else if (message.t === 'room') {
-      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots };
+      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, botOptions: message.botOptions };
       changed();
     } else if (message.t === 'roomList') return;
     else if (message.t === 'state') {

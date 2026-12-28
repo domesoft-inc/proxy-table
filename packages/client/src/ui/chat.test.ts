@@ -5,6 +5,7 @@ import { noteSend } from '../net/serverBus.js';
 import { asFake } from '../testing/fakeDom.js';
 import { byClass, useFakeDom } from '../testing/tableKit.js';
 import { ChatPanel, groupLog, logText } from './chat.js';
+import { ChatTab } from './chatTab.js';
 import type { Ui } from './uiTypes.js';
 
 useFakeDom();
@@ -19,7 +20,7 @@ function send(text: string, went: boolean | 'not reported') {
       if (went !== 'not reported') noteSend(went);
     },
   } as unknown as Ui;
-  const element = asFake(new ChatPanel(() => ui).element);
+  const element = asFake(new ChatTab((t) => ui.send({ t: 'chat', text: t })).element);
   const input = byClass(element, 'chat-input');
   input.value = text;
   element.find('chat form', (el) => el.tagName === 'form').dispatch('submit');
@@ -73,7 +74,7 @@ describe('the manual table\'s log', () => {
     ]);
   });
 
-  it('draws the grouped lines and the dividers in the panel', () => {
+  it('draws the grouped lines and the dividers in the panel, without what was said', () => {
     const ui = { view: { log: ['The game starts. Ann goes first.', 'Ann taps Forest', 'Ann taps Forest', 'Ann: gg'], players: [{ name: 'Ann' }], settings: { mode: 'manual' } } } as unknown as Ui;
     const panel = new ChatPanel(() => ui);
     panel.render();
@@ -83,7 +84,6 @@ describe('the manual table\'s log', () => {
       ['log-line', 'The game starts. Ann goes first.'],
       ['log-line log-turn', 'Turn 1 · Ann'],
       ['log-line', 'Ann taps Forest ×2'],
-      ['log-line said', 'Ann: gg'],
     ]);
   });
 });

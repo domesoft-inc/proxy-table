@@ -8,6 +8,7 @@ import type { CardRef, CardView, Phase, PlayerSummary, PlayerView } from '@proxy
 import { parsePT, parseTypeLine } from '@proxytable/rules';
 import type { ObjectRulesView, ObjectView, SeatView, Step, TokenPrint } from '@proxytable/rules';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
+import { flipRef } from '../viewModel.js';
 
 /** The manual table's phase for each step (CR 500.1): the turn bar and sounds read phases. */
 export const STEP_PHASE: Readonly<Record<Step, Phase>> = {
@@ -49,6 +50,25 @@ export interface AdaptOptions {
   commanderSeats?: ReadonlyMap<string, number>;
   /** What cards wear, by object id (the server sends it beside the view). */
   looks?: Record<string, Look> | undefined;
+  /** The printing each card was brought as, by object id (the server sends it beside the view). */
+  prints?: Record<string, CardRef> | undefined;
+  /** The viewer's card database by name, to find the same printing of a card's other face. */
+  cards?: ReadonlyMap<string, IndexCard> | undefined;
+}
+
+/**
+ * The printing an object was brought as, when it is shown as that card: under its own name, or as
+ * another face of it. A copy of something else, or a token, is not.
+ */
+function printed(obj: ObjectView, name: string, opts: AdaptOptions): CardRef | null {
+  const print = opts.prints?.[obj.id];
+  if (!print) return null;
+  // A token's printing goes with the card-database entry it is drawn as.
+  if (obj.kind === 'token') return print.name === name ? print : null;
+  if (print.name === name) return print;
+  if (isCopy(obj)) return null;
+  const other = flipRef(print, opts.cards?.get(name), name);
+  return other.set === '' ? null : other;
 }
 
 /**
@@ -117,7 +137,7 @@ export function cardOf(obj: ObjectView, opts: AdaptOptions = {}): CardView {
   const name = shownName(obj);
   return {
     iid: obj.id,
-    ref: name !== null ? refs(entry ?? name, obj.owner) : null,
+    ref: name !== null ? (printed(obj, entry ?? name, opts) ?? refs(entry ?? name, obj.owner)) : null,
     owner: obj.owner,
     tapped: obj.tapped,
     faceDown: obj.faceDown || obj.def === null,

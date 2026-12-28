@@ -1,0 +1,19 @@
+/* The tokens tab: each token large, with what makes it and its other art. */
+.de-tokens { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.de-tokens > .de-db-tools { align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--pt-border); }
+.de-tokens > .de-db-tools .btn { margin-left: auto; }
+.de .de-tokens .de-an-scroll { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+.de-token { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--pt-border); border-radius: 12px; background: linear-gradient(160deg, var(--pt-surface-2), var(--pt-surface) 70%); }
+.de .de-token-art { flex: 0 0 132px; width: 132px; height: auto; aspect-ratio: 63 / 88; border-radius: 8px; cursor: pointer; box-shadow: var(--pt-shadow); }
+.de-token-main { flex: 1; display: grid; gap: 6px; align-content: start; justify-items: start; min-width: 0; }
+.de-token-main h3 { font-size: var(--pt-fs-md); }
+.de-token-main p { margin: 0; font-size: var(--pt-fs-sm); }
+.de-token-text { color: var(--pt-text-dim); white-space: pre-line; }
+.de-token-makers { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--pt-text-dim); }
+.de-token-maker { padding: 1px 8px; border: 1px solid var(--pt-border); border-radius: 999px; background: none; color: var(--pt-text); font-size: var(--pt-fs-xs); cursor: pointer; }
+.de-token-maker:hover { border-color: var(--pt-accent); }
+.de-token-prints { display: flex; gap: 6px; max-width: 100%; overflow-x: auto; padding: 3px; }
+.de-token-print { flex: 0 0 48px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.de-token-print .de-card { width: 48px; height: 67px; }
+.de-token-print[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--pt-ok); }
+.de-token-print:hover { box-shadow: 0 0 0 2px var(--pt-accent-2); }

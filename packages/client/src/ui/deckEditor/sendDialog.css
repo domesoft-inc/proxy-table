@@ -1,0 +1,6 @@
+.de-send { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; }
+.de-send-column header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.de-send-column h3 { margin: 0 0 6px; }
+.de-send-list { max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; }
+.de-send-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; overflow-wrap: anywhere; cursor: pointer; }
+@media (max-width: 560px) { .de-send { grid-template-columns: minmax(0, 1fr); } }

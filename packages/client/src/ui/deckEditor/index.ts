@@ -9,6 +9,14 @@
 //   cockatrice/src/interface/widgets/tabs/abstract_tab_deck_editor.cpp
 //   cockatrice/src/interface/widgets/menus/deck_editor/deck_editor_menu.cpp
 import './deckEditor.css';
+import './analytics.css';
+import './deckView.css';
+import './dbView.css';
+import './printings.css';
+import './sampleHand.css';
+import './tokensView.css';
+import './compareView.css';
+import './recordView.css';
 import type { CardIndex } from '../../data/cardIndex.js';
 import { imageUrl } from '../../data/imageResolver.js';
 import { defaultStore, type KeyValueStore } from '../../data/kvStore.js';
@@ -23,7 +31,11 @@ import { WHERE_DECKS_LIVE, confirmDialog, copyTextDialog, editAsTextDialog, expo
 import { deckAsCod } from './importDeck.js';
 import { closePopover, menu, type EditorCtx, type MenuItem } from './kit.js';
 import { RulesReader } from './rulesRead.js';
+import { sendDialog } from './sendDialog.js';
 import { SampleHand } from './sampleHand.js';
+import { CompareView } from './compareView.js';
+import { RecordView } from './recordView.js';
+import { TokensView } from './tokensView.js';
 import { DEFAULT_PREFS, EditorState, type SavedState, type Timers } from './state.js';
 import { codFileName } from '@proxytable/shared';
 
@@ -45,7 +57,7 @@ export interface DeckEditorDeps {
   timers?: Timers;
 }
 
-const TABS = ['Visual Deck View', 'Visual Database Display', 'Deck Analytics', 'Sample Hand'] as const;
+const TABS = ['Visual Deck View', 'Visual Database Display', 'Deck Analytics', 'Sample Hand', 'Tokens', 'Compare', 'Record'] as const;
 type Tab = (typeof TABS)[number];
 const PANES = ['Cards', 'Card', 'Deck'] as const;
 
@@ -122,12 +134,16 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
   const deckView = new DeckView(ctx);
   const analytics = new AnalyticsView(ctx);
   const sample = new SampleHand(ctx);
-  const info = new CardInfo(ctx);
+  const tokens = new TokensView(ctx);
+  const compare = new CompareView(ctx);
+  const record = new RecordView(ctx);
+  const grip = h('div.de-info-grip', { role: 'separator', tabIndex: 0, 'aria-orientation': 'horizontal', 'aria-label': 'Resize the card picture', title: 'Drag down to make the card bigger, up to make it smaller' });
+  const info = new CardInfo(ctx, grip);
   const dock = new DeckDock(ctx);
-  disposers.push(() => db.dispose(), () => deckView.dispose(), () => analytics.dispose(), () => sample.dispose(), () => info.dispose(), () => dock.dispose());
+  disposers.push(() => db.dispose(), () => deckView.dispose(), () => analytics.dispose(), () => sample.dispose(), () => tokens.dispose(), () => compare.dispose(), () => record.dispose(), () => info.dispose(), () => dock.dispose());
 
   // ---- the tabs at the left ----
-  const tabBodies: Record<Tab, HTMLElement> = { 'Visual Deck View': deckView.element, 'Visual Database Display': db.element, 'Deck Analytics': analytics.element, 'Sample Hand': sample.element };
+  const tabBodies: Record<Tab, HTMLElement> = { 'Visual Deck View': deckView.element, 'Visual Database Display': db.element, 'Deck Analytics': analytics.element, 'Sample Hand': sample.element, Tokens: tokens.element, Compare: compare.element, Record: record.element };
   const tabStrip = h('div.de-tabs', { role: 'tablist', 'aria-label': 'Views' });
   const tabBody = h('div.de-tab-body', { role: 'tabpanel' });
   // As in Cockatrice: an empty deck starts at the database, any other at the deck's pictures.
@@ -146,6 +162,9 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     tabBody.setAttribute('aria-label', tab);
     analytics.setVisible(tab === 'Deck Analytics');
     sample.setVisible(tab === 'Sample Hand');
+    tokens.setVisible(tab === 'Tokens');
+    compare.setVisible(tab === 'Compare');
+    record.setVisible(tab === 'Record');
     if (tab === 'Visual Database Display') db.deckChanged();
     if (focus) (Array.from(tabStrip.childNodes) as HTMLElement[])[TABS.indexOf(tab)]?.focus();
   };
@@ -194,6 +213,8 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     ctx.toast(state.saved === 'empty' ? 'Nothing to save yet: the deck is empty.' : WHERE_DECKS_LIVE);
   };
 
+  const sendToPlayer = (): void => void sendDialog(ctx, state.deck);
+
   const deckMenu = (anchor: HTMLElement): void => {
     const items: MenuItem[] = [
       { label: 'New deck', run: () => void newDeck() },
@@ -209,6 +230,7 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
       { label: 'Save deck to clipboard: Not Annotated (No set info)', run: () => copyTextDialog(ctx, 'Not Annotated (No set info)') },
       { label: 'Export as a .cod file', hint: 'Ctrl+E', separator: true, run: () => void exportCod() },
       { label: 'Export all my decks', run: () => void exportAll(ctx) },
+      { label: 'Send to a player…', separator: true, run: sendToPlayer },
       { label: 'Delete deck…', separator: true, run: () => void deleteDeck() },
       { label: 'Clear all filters', run: () => db.clearAll() },
       { label: 'Close', separator: true, run: () => (close(), deps.onClose()) },
@@ -223,18 +245,18 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     main.style.setProperty?.('--de-deck-w', state.prefs.deckWidth + 'px');
     main.dataset.hidden = state.prefs.hidden.join(' ');
   };
-  const splitter = (key: 'infoWidth' | 'deckWidth', label: string): HTMLElement => {
-    const bar = h('div.de-splitter', { role: 'separator', tabIndex: 0, 'aria-orientation': 'vertical', 'aria-label': label, title: 'Drag to resize (or use the arrow keys)' });
-    const set = (width: number): void => {
-      state.setPref(key, Math.max(220, Math.min(640, Math.round(width))));
-      applyLayout();
-    };
-    bar.addEventListener('pointerdown', (event: Event) => {
+  const setWidth = (key: 'infoWidth' | 'deckWidth', width: number): void => {
+    state.setPref(key, Math.max(220, Math.min(640, Math.round(width))));
+    applyLayout();
+  };
+  /** Widens or narrows a column while the pointer is held; `change` says by how much for a move of (dx, dy). */
+  const dragWidth = (handle: HTMLElement, key: 'infoWidth' | 'deckWidth', change: (dx: number, dy: number) => number): void => {
+    handle.addEventListener('pointerdown', (event: Event) => {
       const e = event as PointerEvent;
       e.preventDefault();
-      const from = e.clientX;
+      const from = { x: e.clientX, y: e.clientY };
       const width = state.prefs[key];
-      const move = (m: Event): void => set(width - ((m as PointerEvent).clientX - from));
+      const move = (m: Event): void => setWidth(key, width + change((m as PointerEvent).clientX - from.x, (m as PointerEvent).clientY - from.y));
       const up = (): void => {
         document.removeEventListener('pointermove', move);
         document.removeEventListener('pointerup', up);
@@ -244,13 +266,25 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
       document.addEventListener('pointermove', move);
       document.addEventListener('pointerup', up);
     });
+  };
+  const splitter = (key: 'infoWidth' | 'deckWidth', label: string): HTMLElement => {
+    const bar = h('div.de-splitter', { role: 'separator', tabIndex: 0, 'aria-orientation': 'vertical', 'aria-label': label, title: 'Drag to resize (or use the arrow keys)' });
+    dragWidth(bar, key, (dx) => -dx);
     bar.addEventListener('keydown', (event: Event) => {
       const k = (event as KeyboardEvent).key;
-      if (k === 'ArrowLeft') set(state.prefs[key] + 20);
-      else if (k === 'ArrowRight') set(state.prefs[key] - 20);
+      if (k === 'ArrowLeft') setWidth(key, state.prefs[key] + 20);
+      else if (k === 'ArrowRight') setWidth(key, state.prefs[key] - 20);
     });
     return bar;
   };
+  // The picture keeps a card's shape, so dragging its height is dragging the column's width.
+  dragWidth(grip, 'infoWidth', (_dx, dy) => dy / 1.396);
+  grip.addEventListener('keydown', (event: Event) => {
+    const k = (event as KeyboardEvent).key;
+    if (k !== 'ArrowDown' && k !== 'ArrowUp') return;
+    event.preventDefault();
+    setWidth('infoWidth', state.prefs.infoWidth + (k === 'ArrowDown' ? 20 : -20));
+  });
   const viewMenu = (anchor: HTMLElement): void => {
     const flip = (name: string): void => {
       const hidden = state.prefs.hidden.includes(name) ? state.prefs.hidden.filter((x) => x !== name) : [...state.prefs.hidden, name];
@@ -301,6 +335,7 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     h('button.btn', { type: 'button', title: 'Paste a deck list (Ctrl+Shift+V)', onclick: () => importDialog(ctx) }, 'Import…'),
     h('button.btn', { type: 'button', title: 'Download this deck as a .cod file that Cockatrice opens (Ctrl+E)', onclick: () => void exportCod() }, 'Export .cod'),
     h('button.btn', { type: 'button', title: 'The deck as text, to copy (Ctrl+Shift+C)', onclick: () => copyTextDialog(ctx) }, 'Copy as text'),
+    h('button.btn', { type: 'button', title: 'Send one or more of your decks to the other players in your room', onclick: () => sendToPlayer() }, 'Send deck to player'),
     h('span.de-bar-grow'),
     savedEl,
   );

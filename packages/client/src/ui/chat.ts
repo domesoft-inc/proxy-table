@@ -1,12 +1,10 @@
-// Game log and chat. The input box is built once, so typing survives every state update.
-import { LIMITS } from '@proxytable/shared';
+// Game log. What people say is on the Chat tab (chatTab.ts).
 import { h, setChildren } from './dom.js';
 import type { Ui } from './uiTypes.js';
-import { nameLinker } from './logNames.js';
+import { nameLinker, notePrints, type SeenPrints } from './logNames.js';
 import { compactLog } from './rules/logLines.js';
 import { isChatLine } from './viewModel.js';
-import { lastSendWent, noteSend } from '../net/serverBus.js';
-import { added, announce, emotePicker, logContent, matchLine } from '../store/match.js';
+import { added, announce, matchLine } from '../store/match.js';
 
 /** One row of the manual table's log: a line (shown once with a count when repeated) or a turn divider. */
 export type LogEntry = { kind: 'line'; text: string; count: number } | { kind: 'turn'; text: string };
@@ -44,7 +42,6 @@ export class ChatPanel {
   readonly element: HTMLElement;
   private readonly list = h('div.log');
   private readonly notices = h('div.notices');
-  private readonly input = h('input.chat-input', { type: 'text', placeholder: 'Say something…', maxLength: LIMITS.maxChat });
   private shown: readonly string[] = [];
   /** Rules rooms: show every step and mana line (otherwise one heading per turn). */
   private everyStep = true;
@@ -54,24 +51,13 @@ export class ChatPanel {
   private pointing = false;
   /** False until the first log arrives, so joining a game does not replay its emotes. */
   private heard = false;
-  /** Lets go of what listens beyond the panel. */
-  readonly destroy: () => void;
   private readonly stepsBox = h('input', { type: 'checkbox', checked: true });
   private readonly stepsToggle = h('label.log-steps', { title: 'Show a line for every step of every turn and every land tapped for mana' }, this.stepsBox, ' Every step');
 
+  /** The printings seen this game, for the names in the log. */
+  private readonly seen: SeenPrints = new Map();
+
   constructor(private readonly ui: () => Ui) {
-    const picker = emotePicker((text) => this.ui().send({ t: 'chat', text }));
-    this.destroy = picker.dispose;
-    const form = h('form.chat-form', null, this.input, picker, h('button.btn.small', { type: 'submit' }, 'Send'));
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const text = this.input.value.trim();
-      if (!text) return;
-      noteSend(true); // a sender that does not report (the demo) counts as sent
-      this.ui().send({ t: 'chat', text: text.slice(0, LIMITS.maxChat) });
-      // Not connected: the message did not go, so it stays in the box to be sent again (an error is shown).
-      if (lastSendWent()) this.input.value = '';
-    });
     const onName = (e: Event): boolean => (e.target as HTMLElement).classList?.contains('log-card') === true;
     this.list.addEventListener('pointerover', (e) => {
       this.pointing = onName(e);
@@ -84,7 +70,7 @@ export class ChatPanel {
       this.render();
     });
     this.stepsToggle.hidden = true;
-    this.element = h('section.chat', null, h('div.panel-head', null, h('span.panel-title', null, 'Table log'), this.stepsToggle), this.list, this.notices, form);
+    this.element = h('section.chat', null, h('div.panel-head', null, h('span.panel-title', null, 'Table log'), this.stepsToggle), this.list, this.notices);
   }
 
   /**
@@ -112,6 +98,7 @@ export class ChatPanel {
     const rules = settings.mode === 'rules';
     this.stepsToggle.hidden = !rules;
     this.list.classList.toggle('manual', !rules);
+    notePrints(this.seen, this.ui());
     if (this.shownSteps === this.everyStep && log.length === this.shown.length && log.every((line, i) => line === this.shown[i])) return;
     if (this.heard) {
       for (const line of added(this.shown, log)) {
@@ -120,25 +107,23 @@ export class ChatPanel {
       }
     }
     this.heard = true;
-    const link = nameLinker(this.ui());
-    const said = (text: string): (HTMLElement | string)[] => {
-      const code = isChatLine(text, names) ? matchLine(text) : null;
-      return code ? [logContent(code)] : link(text);
-    };
+    const link = nameLinker(this.ui(), this.seen);
     const atBottom = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 24;
     type Line = { key: string; make: () => HTMLElement };
     const line = (key: string, make: () => HTMLElement): Line => ({ key, make });
+    // Emotes are still played above as they arrive; the lines themselves stay out of the log.
+    const happened = log.filter((text) => !isChatLine(text, names));
     const wanted = rules
-      ? compactLog(log, this.everyStep).map((e) =>
+      ? compactLog(happened, this.everyStep).map((e) =>
           line(`${e.kind}|${e.text}`, () =>
-            e.kind === 'turn' ? h('div.log-line.log-turn', null, e.text) : h('div.log-line', { class: e.kind === 'detail' ? 'log-detail' : isChatLine(e.text, names) ? 'said' : '' }, ...said(e.text)),
+            e.kind === 'turn' ? h('div.log-line.log-turn', null, e.text) : h('div.log-line', { class: e.kind === 'detail' ? 'log-detail' : '' }, ...link(e.text)),
           ),
         )
-      : groupLog(log).map((e) =>
+      : groupLog(happened).map((e) =>
           line(`${e.kind}|${logText(e)}`, () =>
             e.kind === 'turn'
               ? h('div.log-line.log-turn', { role: 'separator' }, e.text)
-              : h('div.log-line', { class: isChatLine(e.text, names) ? 'said' : '', title: e.count > 1 ? `${e.count} times in a row` : '' }, ...(matchLine(e.text) ? said(e.text) : link(logText(e)))),
+              : h('div.log-line', { title: e.count > 1 ? `${e.count} times in a row` : '' }, ...link(logText(e))),
           ),
         );
     const drawn = this.keep(wanted);

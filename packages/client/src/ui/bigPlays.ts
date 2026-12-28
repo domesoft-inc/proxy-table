@@ -5,6 +5,7 @@ import type { ClientMsg, PlayerView } from '@proxytable/shared';
 import { newLogLines, typeSlot } from '../audio/events.js';
 import { getPref, setPref } from '../prefs.js';
 import './bigPlays.css';
+import { refOnTable } from './viewModel.js';
 import { cardArt } from './cardFace.js';
 import { h } from './dom.js';
 import { registerSettingsSection } from './settingsDialog.js';
@@ -100,7 +101,8 @@ registerTableFeature(({ root }, ui) => {
       'div.big-plays',
       { ariaLive: 'polite' },
       ...found.map((play) => {
-        const ref = { name: play.name, set: '', num: '' };
+        // In the printing its owner plays it in.
+        const ref = refOnTable(view, play.name, play.seat);
         const who = view.players.find((p) => p.seat === play.seat)?.name ?? 'Someone';
         return h('figure.big-play', null, h('div.big-play-card.card', null, cardArt(ref, ui.index.findCard(ref), ui.images)), h('figcaption', null, `${who} plays ${play.name}`));
       }),

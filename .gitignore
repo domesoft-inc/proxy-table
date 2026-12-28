@@ -8,3 +8,6 @@ release/
 MagicCompRules*.txt
 # Card pictures for the playground: local only, never committed.
 packages/client/playground-art/
+
+# Made by tools/bot-lines/generate.mjs; far too big for git.
+/bot-lines.txt

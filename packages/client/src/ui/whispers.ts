@@ -1,0 +1,31 @@
+// Whispers this page has sent and been sent. Kept here, so that they are still on the Chat tab after
+// the room becomes a table.
+import type { ClientMsg, ServerMsg } from '@proxytable/shared';
+import { onServerMessage } from '../net/serverBus.js';
+
+export type Whisper = Extract<ServerMsg, { t: 'whisper' }>;
+
+let send: ((m: ClientMsg) => boolean) | null = null;
+let room = '';
+let kept: Whisper[] = [];
+const listeners = new Set<(w: Whisper) => void>();
+
+onServerMessage((message, using) => {
+  send = using;
+  if (message.t === 'room' && message.id !== room) {
+    room = message.id;
+    kept = [];
+  } else if (message.t === 'whisper') {
+    kept.push(message);
+    for (const listener of [...listeners]) listener(message);
+  }
+});
+
+/** Hands over every whisper of this room, those already here first. Returns how to stop. */
+export function followWhispers(listener: (w: Whisper) => void): () => void {
+  kept.forEach(listener);
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+export const sendWhisper = (to: number, text: string): boolean => send?.({ t: 'whisper', to, text }) ?? false;

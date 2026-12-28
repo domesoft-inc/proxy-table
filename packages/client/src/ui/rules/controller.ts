@@ -2,7 +2,7 @@
 // refusals ("Do it anyway"), undo, "pass until", answering for an away player, and the prompt
 // being answered. No DOM: the rules features draw from it (docs/RULES-ENGINE.md section 6, Stage 3,
 // "What the client does with a view").
-import type { Card, ClientMsg, PlayerView } from '@proxytable/shared';
+import type { Card, CardRef, ClientMsg, PlayerView } from '@proxytable/shared';
 import type { Action, ActionHint, Answer, FixOp, GameEvent, ObjectView, Prompt, SeatView, StopPrefs, Target } from '@proxytable/rules';
 import type { ClientOut, RulesIn } from '../../net/rulesTypes.js';
 import type { RulesRoomState } from '../../net/roomClient.js';
@@ -244,6 +244,12 @@ export class RulesController {
 
   get view(): SeatView | null {
     return this.link.rules.view;
+  }
+
+  /** The card to draw for an object shown by name: the printing it was brought as, when it is that card's. */
+  printOf(id: string, name: string): CardRef {
+    const print = this.link.rules.prints?.[id];
+    return print?.name === name ? print : { name, set: '', num: '' };
   }
 
   get spectator(): boolean {

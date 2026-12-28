@@ -249,6 +249,26 @@ export function setPrinting(deck: StoredDeck, key: string, set: string, num: str
   return { deck: withEntries(deck, entries), reason: 'Added (' + zoneName(refOf(entry)) + '): ' + entry.name + printingOf(changed), focus: entryKey(changed) };
 }
 
+/** Ours: every copy of a card, in every zone, becomes one printing, in one step. */
+export function setAllPrintings(deck: StoredDeck, name: string, set: string, num: string): Change | null {
+  const entries: DeckEntry[] = [];
+  let changed = false;
+  for (const entry of deck.entries) {
+    let next = entry;
+    if (entry.name === name && (entry.set !== set || entry.num !== num)) {
+      const { uuid: _dropped, ...rest } = entry;
+      next = { ...rest, set, num };
+      changed = true;
+    }
+    const twin = entries.findIndex((e) => entryKey(e) === entryKey(next));
+    const known = entries[twin];
+    if (known) entries[twin] = { ...known, count: known.count + next.count };
+    else entries.push(next);
+  }
+  if (!changed) return null;
+  return { deck: withEntries(deck, entries), reason: 'Chose printing: ' + name + printingOf({ set, num } as DeckEntry) };
+}
+
 /** Ours: swaps a row's card for another (an import's unmatched name for the card that was meant), keeping its count and zone. */
 export function replaceCard(deck: StoredDeck, key: string, card: CardToAdd): Change | null {
   const entry = deck.entries.find((e) => entryKey(e) === key);
@@ -323,6 +343,11 @@ export class DeckHistory {
       ...this.redoStack.map((m, i) => ({ kind: 'redo' as const, reason: m.reason, steps: this.redoStack.length - i })),
       ...this.undoStack.map((m, i) => ({ kind: 'undo' as const, reason: m.reason, steps: this.undoStack.length - i })).reverse(),
     ];
+  }
+
+  /** The deck as it was before each change that can be undone, the newest change first. */
+  versions(): { reason: string; deck: StoredDeck }[] {
+    return [...this.undoStack].reverse();
   }
 
   clear(): void {

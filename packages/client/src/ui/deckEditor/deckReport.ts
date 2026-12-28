@@ -1,0 +1,266 @@
+// Everything the analytics tab says about a deck, worked out from its cards. Pure: no DOM.
+// The roles and keywords are read from rules text with simple patterns, so they are estimates.
+import { MANA_LETTERS, drawProbability, isLand, parseManaSource, pipsOf, type Color, type ManaLetter } from '@proxytable/shared';
+import type { IndexCard } from '../../data/cardIndex.js';
+
+export interface ReportRow {
+  card: IndexCard;
+  set: string;
+  num: string;
+  count: number;
+  /** A commander is counted in the deck's make-up but never drawn. */
+  commander?: boolean;
+}
+
+/** Cards behind a number: each name with its copies. */
+export type Group = Map<string, number>;
+export const sizeOf = (group: Group | undefined): number => [...(group?.values() ?? [])].reduce((sum, n) => sum + n, 0);
+
+export const COLOR_KEYS = ['W', 'U', 'B', 'R', 'G', 'Multi', 'Colorless'] as const;
+export type ColorKey = (typeof COLOR_KEYS)[number];
+export const TYPE_KEYS = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land', 'Other'] as const;
+export type TypeKey = (typeof TYPE_KEYS)[number];
+/** The curve's last column holds this mana value and everything above it. */
+export const CURVE_TOP = 7;
+export const PT_TOP = 7;
+
+export const ROLES = ['Ramp', 'Card draw', 'Removal', 'Board wipes', 'Counterspells', 'Tutors', 'Recursion', 'Tokens', 'Protection', 'Life gain'] as const;
+export type Role = (typeof ROLES)[number];
+
+const ROLE_PATTERNS: Record<Exclude<Role, 'Ramp'>, RegExp> = {
+  'Card draw': /\bdraws? (?:a|an|one|two|three|four|five|x|that many|cards equal)\b[^.]*\bcards?\b|\bdraws? (?:a card|cards)\b/,
+  Removal: /\b(?:destroy|exile) (?:up to \w+ )?(?:other )?target (?:[\w-]+ )?(?:creature|artifact|enchantment|planeswalker|permanent|nonland)|deals? (?:\w+ )?damage to (?:any target|target creature)|target creature gets -/,
+  'Board wipes': /\b(?:destroy|exile) (?:all|each)\b(?![^.]*graveyard)|damage to each (?:creature|other creature)|(?:all|each) creatures? gets? -/,
+  Counterspells: /\bcounter target\b/,
+  Tutors: /search your library for (?![^.]*\bland\b)/,
+  Recursion: /(?:return|put)\b[^.]*\bfrom (?:your|a) graveyard\b/,
+  Tokens: /\bcreates?\b[^.]*\btokens?\b/,
+  Protection: /\b(?:hexproof|indestructible|shroud|protection from)\b|\bward\b/,
+  'Life gain': /\bgains? (?:\w+ )?life\b|\blifelink\b/,
+};
+
+export const KEYWORDS = ['Flying', 'Trample', 'Haste', 'Vigilance', 'Deathtouch', 'Lifelink', 'First strike', 'Double strike', 'Menace', 'Reach', 'Flash', 'Hexproof', 'Indestructible', 'Ward', 'Defender', 'Prowess', 'Scry', 'Surveil', 'Equip', 'Cycling', 'Kicker', 'Flashback', 'Cascade'] as const;
+
+export function rolesOf(card: IndexCard, identity?: readonly Color[]): Role[] {
+  const text = card.text.toLowerCase();
+  const roles: Role[] = [];
+  const makesMana = !isLand(card) && parseManaSource(card, identity).kind === 'known';
+  if (makesMana || /search your library for [^.]*\bland\b[^.]*battlefield|\bcreates? [^.]*\btreasure\b|additional lands?\b/.test(text)) roles.push('Ramp');
+  for (const role of ROLES) if (role !== 'Ramp' && ROLE_PATTERNS[role].test(text)) roles.push(role);
+  return roles;
+}
+
+/** A keyword counts when the card has it as its own: at the start of a line or in a list of keywords. */
+export function keywordsOf(card: Pick<IndexCard, 'text'>): string[] {
+  const starts = card.text.toLowerCase().split(/\n|[,;] ?/).map((part) => part.trim());
+  return KEYWORDS.filter((k) => starts.some((part) => part === k.toLowerCase() || part.startsWith(k.toLowerCase() + ' ') || part.startsWith(k.toLowerCase() + ' {') || part.startsWith(k.toLowerCase() + '(')));
+}
+
+export const colorKeyOf = (card: Pick<IndexCard, 'colors'>): ColorKey => (card.colors.length === 0 ? 'Colorless' : card.colors.length > 1 ? 'Multi' : (card.colors[0] as ColorKey));
+
+export function typeKeyOf(card: Pick<IndexCard, 'typeLine'>): TypeKey {
+  const front = (card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
+  // A card of two types counts once, under the one that matters most.
+  return (['Land', 'Creature', 'Planeswalker', 'Instant', 'Sorcery', 'Artifact', 'Enchantment'] as const).find((t) => front.includes(t)) ?? 'Other';
+}
+
+const subtypesOf = (typeLine: string): string[] => {
+  const front = typeLine.split(' // ')[0] ?? '';
+  const dash = front.search(/\s[\u{2014}-]\s/u);
+  return dash < 0 ? [] : front.slice(dash + 3).split(' ').filter(Boolean);
+};
+
+export interface CurveColumn {
+  total: number;
+  byColor: Map<ColorKey, Group>;
+  byType: Map<TypeKey, Group>;
+}
+
+export interface Report {
+  cards: number;
+  unique: number;
+  lands: number;
+  nonlands: number;
+  legendary: number;
+  avgManaValue: number;
+  avgManaValueNonland: number;
+  medianManaValue: number;
+  totalManaValue: number;
+  /** Nonland cards, by mana value 0..CURVE_TOP. */
+  curve: CurveColumn[];
+  colors: Map<ColorKey, Group>;
+  types: Map<TypeKey, Group>;
+  creatureTypes: Map<string, Group>;
+  rarities: Map<string, Group>;
+  sets: Map<string, Group>;
+  /** Symbols in costs, and the cards asking. */
+  pips: Record<ManaLetter, number>;
+  pipCards: Record<ManaLetter, Group>;
+  landSources: Record<ManaLetter, Group>;
+  otherSources: Record<ManaLetter, Group>;
+  unreadLands: Group;
+  roles: Map<Role, Group>;
+  keywords: Map<string, Group>;
+  creatures: { count: number; avgPower: number; avgToughness: number; totalPower: number; grid: Map<string, Group> };
+  costliest: { name: string; cmc: number; count: number }[];
+}
+
+const emptyColumn = (): CurveColumn => ({ total: 0, byColor: new Map(), byType: new Map() });
+
+function put<K>(map: Map<K, Group>, key: K, name: string, count: number): void {
+  const group = map.get(key) ?? new Map<string, number>();
+  map.set(key, group);
+  group.set(name, (group.get(name) ?? 0) + count);
+}
+
+const perLetter = (): Record<ManaLetter, Group> => ({ W: new Map(), U: new Map(), B: new Map(), R: new Map(), G: new Map(), C: new Map() });
+const addTo = (group: Group, name: string, count: number): void => void group.set(name, (group.get(name) ?? 0) + count);
+
+export function buildReport(rows: readonly ReportRow[], identity?: readonly Color[]): Report {
+  const report: Report = {
+    cards: 0, unique: 0, lands: 0, nonlands: 0, legendary: 0, avgManaValue: 0, avgManaValueNonland: 0, medianManaValue: 0, totalManaValue: 0,
+    curve: Array.from({ length: CURVE_TOP + 1 }, emptyColumn),
+    colors: new Map(), types: new Map(), creatureTypes: new Map(), rarities: new Map(), sets: new Map(),
+    pips: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }, pipCards: perLetter(), landSources: perLetter(), otherSources: perLetter(), unreadLands: new Map(),
+    roles: new Map(), keywords: new Map(),
+    creatures: { count: 0, avgPower: 0, avgToughness: 0, totalPower: 0, grid: new Map() },
+    costliest: [],
+  };
+  const names = new Set<string>();
+  const values: number[] = [];
+  let toughness = 0;
+  let measured = 0;
+  for (const { card, set, num, count } of rows) {
+    if (count < 1) continue;
+    const { name } = card;
+    const land = isLand(card);
+    const cmc = Number.isFinite(card.cmc) && card.cmc > 0 ? card.cmc : 0;
+    report.cards += count;
+    names.add(name);
+    if (/\bLegendary\b/.test(card.typeLine)) report.legendary += count;
+    put(report.types, typeKeyOf(card), name, count);
+    const printing = card.printings.find((p) => p.set === set && p.num === num) ?? card.printings[0];
+    put(report.rarities, (printing?.rarity ?? '').toLowerCase() || 'unknown', name, count);
+    put(report.sets, printing?.set || 'No set', name, count);
+    for (const role of rolesOf(card, identity)) put(report.roles, role, name, count);
+    for (const keyword of keywordsOf(card)) put(report.keywords, keyword, name, count);
+
+    if (land) report.lands += count;
+    else {
+      report.nonlands += count;
+      report.totalManaValue += cmc * count;
+      for (let i = 0; i < count; i++) values.push(cmc);
+      const column = report.curve[Math.min(CURVE_TOP, Math.trunc(cmc))] as CurveColumn;
+      column.total += count;
+      put(column.byColor, colorKeyOf(card), name, count);
+      put(column.byType, typeKeyOf(card), name, count);
+      put(report.colors, colorKeyOf(card), name, count);
+      report.costliest.push({ name, cmc, count });
+    }
+
+    const pips = pipsOf(card.manaCost);
+    const source = parseManaSource(card, identity);
+    const made = source.kind === 'known' ? new Set<ManaLetter>(source.choices.flat()) : new Set<ManaLetter>();
+    for (const letter of MANA_LETTERS) {
+      if (pips[letter] > 0) {
+        report.pips[letter] += pips[letter] * count;
+        addTo(report.pipCards[letter], name, count);
+      }
+      if (made.has(letter)) addTo((land ? report.landSources : report.otherSources)[letter], name, count);
+    }
+    if (land && source.kind === 'unknown') addTo(report.unreadLands, name, count);
+
+    if (typeKeyOf(card) === 'Creature') {
+      report.creatures.count += count;
+      for (const subtype of subtypesOf(card.typeLine)) put(report.creatureTypes, subtype, name, count);
+      const [p = '', t = ''] = (card.pt ?? '').split('/');
+      const power = Number.parseInt(p, 10);
+      const tough = Number.parseInt(t, 10);
+      if (!Number.isNaN(power) && !Number.isNaN(tough)) {
+        measured += count;
+        report.creatures.totalPower += power * count;
+        toughness += tough * count;
+        put(report.creatures.grid, Math.max(0, Math.min(PT_TOP, power)) + '/' + Math.max(0, Math.min(PT_TOP, tough)), name, count);
+      }
+    }
+  }
+  report.unique = names.size;
+  report.avgManaValue = report.cards > 0 ? report.totalManaValue / report.cards : 0;
+  report.avgManaValueNonland = report.nonlands > 0 ? report.totalManaValue / report.nonlands : 0;
+  values.sort((a, b) => a - b);
+  const middle = values.length >> 1;
+  report.medianManaValue = values.length === 0 ? 0 : values.length % 2 ? (values[middle] as number) : ((values[middle - 1] as number) + (values[middle] as number)) / 2;
+  report.creatures.avgPower = measured > 0 ? report.creatures.totalPower / measured : 0;
+  report.creatures.avgToughness = measured > 0 ? toughness / measured : 0;
+  report.costliest = report.costliest.sort((a, b) => b.cmc - a.cmc || a.name.localeCompare(b.name, 'en')).slice(0, 8);
+  return report;
+}
+
+// ---- the odds -----------------------------------------------------------------------------------
+
+export interface Odds {
+  librarySize: number;
+  /** The chance of exactly 0..7 lands in an opening hand of seven. */
+  openingLands: number[];
+  /** The chance of two to four lands in the opening hand. */
+  keepable: number;
+  /** For turns 1..TURNS on the play: the chance of having made every land drop. */
+  landDrops: number[];
+  /** For each color the deck asks for: the chance of having a source of it by each turn. */
+  colorByTurn: { letter: ManaLetter; chances: number[] }[];
+  /** For each role the deck has: the chance of having drawn one by each turn. */
+  roleByTurn: { role: Role; copies: number; chances: number[] }[];
+}
+
+export const TURNS = 8;
+
+/** The chances are over the cards that can be drawn: the main deck without its commanders. */
+export function buildOdds(rows: readonly ReportRow[], identity?: readonly Color[]): Odds {
+  const library = buildReport(rows.filter((r) => !r.commander), identity);
+  const size = library.cards;
+  const seen = (turn: number): number => 7 + turn - 1;
+  const atLeastOne = (copies: number, turn: number): number => drawProbability(size, copies, seen(turn), 1, false);
+  const turns = Array.from({ length: TURNS }, (_, i) => i + 1);
+  const openingLands = Array.from({ length: 8 }, (_, n) => drawProbability(size, library.lands, 7, n, true));
+  const asked = buildReport(rows, identity).pips;
+  return {
+    librarySize: size,
+    openingLands,
+    keepable: (openingLands[2] ?? 0) + (openingLands[3] ?? 0) + (openingLands[4] ?? 0),
+    landDrops: turns.map((turn) => drawProbability(size, library.lands, seen(turn), turn, false)),
+    colorByTurn: MANA_LETTERS.filter((c) => asked[c] > 0).map((letter) => {
+      const copies = sizeOf(library.landSources[letter]) + sizeOf(library.otherSources[letter]);
+      return { letter, chances: turns.map((turn) => atLeastOne(copies, turn)) };
+    }),
+    roleByTurn: ROLES.filter((role) => library.roles.has(role)).map((role) => {
+      const copies = sizeOf(library.roles.get(role));
+      return { role, copies, chances: turns.map((turn) => atLeastOne(copies, turn)) };
+    }),
+  };
+}
+
+// ---- the health check ---------------------------------------------------------------------------
+
+export interface Goal {
+  label: string;
+  value: number;
+  low: number;
+  high: number;
+  state: 'low' | 'good' | 'high';
+}
+
+/** Common rules of thumb for a 100-card deck, scaled to the deck's size. They are advice, not rules. */
+export function goalsOf(report: Report): Goal[] {
+  const scale = report.cards >= 40 ? report.cards / 100 : 1;
+  const goal = (label: string, value: number, low: number, high: number): Goal => {
+    const [from, to] = [Math.round(low * scale), Math.round(high * scale)];
+    return { label, value, low: from, high: to, state: value < from ? 'low' : value > to ? 'high' : 'good' };
+  };
+  return [
+    goal('Lands', report.lands, 35, 39),
+    goal('Ramp', sizeOf(report.roles.get('Ramp')), 8, 12),
+    goal('Card draw', sizeOf(report.roles.get('Card draw')), 8, 12),
+    goal('Removal', sizeOf(report.roles.get('Removal')), 6, 10),
+    goal('Board wipes', sizeOf(report.roles.get('Board wipes')), 2, 4),
+  ];
+}

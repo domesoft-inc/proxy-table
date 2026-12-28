@@ -89,13 +89,13 @@ describe('room settings in the lobby', () => {
 });
 
 describe('the first player skipping the first draw', () => {
-  it('is on for one or two players and off for three or four, unless someone chose', () => {
+  it('is on for any number of players, unless someone chose otherwise', () => {
     const game = room();
     const skips = ['Ann', 'Bob', 'Cat', 'Dee'].map((name) => {
       joined(game, name);
       return settings(game).skipFirstDraw;
     });
-    expect(skips).toEqual([true, true, false, false]);
+    expect(skips).toEqual([true, true, true, true]);
     game.removeSeat(3);
     game.removeSeat(2);
     expect(settings(game).skipFirstDraw).toBe(true);
@@ -103,6 +103,7 @@ describe('the first player skipping the first draw', () => {
 
   it('keeps an explicit choice whatever the number of players', () => {
     const on = room('Ann', 'Bob', 'Cat');
+    change(on, 0, { skipFirstDraw: false });
     change(on, 0, { skipFirstDraw: true });
     on.join('Dee');
     expect(settings(on).skipFirstDraw).toBe(true);

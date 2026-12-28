@@ -6,17 +6,29 @@
 //   cockatrice/src/interface/widgets/visual_deck_editor/visual_deck_editor_widget.cpp
 //   cockatrice/src/interface/widgets/visual_deck_editor/visual_deck_display_options_widget.cpp
 //   cockatrice/src/interface/widgets/cards/card_group_display_widgets/*.cpp (overlapped and flat groups)
-import { lookOf } from '@proxytable/shared';
+// The summary strip, highlighting, folding and card buttons are this app's own.
+import { lookOf, type Card, type CardRef } from '@proxytable/shared';
 import { dress } from '../../cosmetics/worn.js';
 import { onProfile, profile } from '../../progress/profile.js';
 import { h, setChildren } from '../dom.js';
-import { preferredRef, type DbCard } from './cardDb.js';
-import { GROUP_BYS, SORT_KEYS, groupDeck, type SortKey } from './deckGroups.js';
-import { cardBox, draggable, dropTarget, select, slider, type EditorCtx } from './kit.js';
-import { MAIN, SIDE, changeCount, entryKey, swapEntry } from './model.js';
+import type { DbCard } from './cardDb.js';
+import { GROUP_BYS, SORT_KEYS, groupDeck, type DeckGroup, type DeckSection, type SortKey } from './deckGroups.js';
+import { buildReport, type ReportRow } from './deckReport.js';
+import { cardBox, draggable, dropTarget, menu, plural, select, slider, type EditorCtx, type MenuItem } from './kit.js';
+import { MAIN, SIDE, changeCount, entryKey, removeEntry, setCommander, swapEntry } from './model.js';
 
 const CARD_RATIO = 1.396;
 const SUGGESTIONS = 15;
+const COLORS = [['W', 'white'], ['U', 'blue'], ['B', 'black'], ['R', 'red'], ['G', 'green'], ['C', 'colorless']] as const;
+type ColorFilter = (typeof COLORS)[number][0];
+
+interface Tile {
+  element: HTMLElement;
+  name: string;
+  card: Card | undefined;
+}
+
+const hasColor = (card: Card, letter: ColorFilter): boolean => (letter === 'C' ? card.colors.length === 0 : card.colors.includes(letter));
 
 export class DeckView {
   readonly element: HTMLElement;
@@ -29,11 +41,17 @@ export class DeckView {
   });
   private readonly suggestions = h('div.de-suggest', { role: 'listbox', hidden: true });
   private readonly body = h('div.de-stacks');
-  private readonly layoutToggle = h('button.btn.mini', { type: 'button', onclick: () => this.toggleLayout() });
+  private readonly layouts = h('div.de-seg', { role: 'group', 'aria-label': 'Layout' });
+  private readonly summary = h('div.de-dv-summary');
+  private readonly find = h('input.de-search.de-dv-find', { type: 'search', placeholder: 'Highlight: name, type or text', autocomplete: 'off', spellcheck: false, 'aria-label': 'Highlight cards in this deck' });
+  private readonly chips = h('div.de-dv-chips');
+  private readonly matched = h('span.de-dim.de-dv-matched');
+  private readonly bar = h('div.de-dv-bar', { hidden: true });
+  private readonly wanted = new Set<ColorFilter>();
   private found: DbCard[] = [];
   private picked = 0;
   /** The card pictures now on screen, to mark the selected one without drawing them again. */
-  private tiles: HTMLElement[] = [];
+  private tiles: Tile[] = [];
   private readonly offs: (() => void)[] = [];
 
   constructor(private readonly ctx: EditorCtx) {
@@ -44,11 +62,12 @@ export class DeckView {
       null,
       h('label.de-inline', null, 'Group by:', select('Group by', GROUP_BYS, state.prefs.groupBy, (value) => (state.setPref('groupBy', value), this.draw()))),
       h('label.de-inline', null, 'Sort by:', select('Sort by', SORT_KEYS, state.prefs.sortBy, (value) => (state.setPref('sortBy', value), this.draw()))),
-      this.layoutToggle,
+      this.layouts,
       slider('Card Size', 50, 250, state.prefs.deckCardSize, (value) => (state.setPref('deckCardSize', value), this.draw())),
     );
     const add = h('button.btn.mini', { type: 'button', onclick: () => this.addPicked(false) }, 'Quick search and add card');
-    this.element = h('section.de-deckview', { 'aria-label': 'Visual Deck View' }, h('div.de-db-tools', null, h('div.de-search-wrap.de-quick', null, this.quick, this.suggestions), add), tools, this.body);
+    this.element = h('section.de-deckview', { 'aria-label': 'Visual Deck View' }, h('div.de-db-tools', null, h('div.de-search-wrap.de-quick', null, this.quick, this.suggestions), add), this.summary, tools, h('div.de-dv-filters', null, this.find, this.chips, this.matched), this.body, this.bar);
+    this.find.addEventListener('input', () => this.markMatches());
     this.sortOrder = sortOrder;
     this.quick.addEventListener('input', () => this.suggest());
     this.quick.addEventListener('keydown', (event: Event) => this.quickKeys(event as KeyboardEvent));
@@ -71,9 +90,147 @@ export class DeckView {
 
   private readonly sortOrder: (first: SortKey) => SortKey[];
 
-  private toggleLayout(): void {
-    this.ctx.state.setPref('deckLayout', this.ctx.state.prefs.deckLayout === 'Overlap' ? 'Flat' : 'Overlap');
-    this.draw();
+  private drawLayouts(): void {
+    const { state } = this.ctx;
+    setChildren(
+      this.layouts,
+      ([['Overlap', 'Stacks', 'The cards of a group overlap'], ['Flat', 'Grid', 'The cards lie side by side']] as const).map(([layout, label, title]) => {
+        const button = h('button.de-seg-btn', { type: 'button', title, onclick: () => (state.setPref('deckLayout', layout), this.draw()) }, label);
+        button.setAttribute('aria-selected', String(state.prefs.deckLayout === layout));
+        return button;
+      }),
+    );
+  }
+
+  // ---- the numbers over the pictures ----
+
+  private drawSummary(): void {
+    const { state } = this.ctx;
+    const rows: ReportRow[] = state.deck.entries.flatMap((e) => {
+      const card = e.zone === 'main' || e.zone === 'commander' ? state.cardOf(e) : undefined;
+      return card ? [{ card, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }] : [];
+    });
+    const report = buildReport(rows);
+    const creatures = report.creatures.count;
+    const stat = (value: string, label: string): HTMLElement => h('div.de-dv-stat', null, h('b', null, value), h('span', null, label));
+    const tallest = Math.max(1, ...report.curve.map((c) => c.total));
+    const curve = h(
+      'div.de-dv-curve',
+      { role: 'img', 'aria-label': 'Mana curve of the spells: ' + report.curve.map((c, i) => c.total + ' at ' + i).join(', ') },
+      ...report.curve.map((column, i) =>
+        h(
+          'div.de-dv-col',
+          { title: plural(column.total, 'spell') + ' at mana value ' + i + (i === report.curve.length - 1 ? ' or more' : '') },
+          h('div.de-dv-track', null, h('div.de-dv-fill', { style: { height: (column.total / tallest) * 100 + '%' } })),
+          h('span', null, i === report.curve.length - 1 ? i + '+' : String(i)),
+        ),
+      ),
+    );
+    setChildren(this.summary, [
+      stat(String(report.cards), 'cards'),
+      stat(String(report.lands), 'lands'),
+      stat(String(creatures), 'creatures'),
+      stat(String(Math.round(report.avgManaValueNonland * 100) / 100), 'average mana value'),
+      curve,
+    ]);
+    this.summary.hidden = report.cards === 0;
+  }
+
+  // ---- highlighting ----
+
+  private drawChips(): void {
+    const { state } = this.ctx;
+    setChildren(
+      this.chips,
+      COLORS.flatMap(([letter, name]) => {
+        const count = state.deck.entries.reduce((sum, e) => {
+          const card = state.cardOf(e);
+          return sum + (card && hasColor(card, letter) ? e.count : 0);
+        }, 0);
+        if (count === 0 && !this.wanted.has(letter)) return [];
+        const chip = h('button.de-dv-chip', { type: 'button', title: plural(count, name + ' card'), 'aria-label': 'Highlight ' + name + ' cards', onclick: () => this.toggleColor(letter) }, '{' + letter + '}', h('span', null, String(count)));
+        chip.setAttribute('aria-pressed', String(this.wanted.has(letter)));
+        return [chip];
+      }),
+    );
+  }
+
+  private toggleColor(letter: ColorFilter): void {
+    if (!this.wanted.delete(letter)) this.wanted.add(letter);
+    this.drawChips();
+    this.markMatches();
+  }
+
+  /** Dims what does not match; nothing moves, so the deck keeps its shape. */
+  private markMatches(): void {
+    const typed = this.find.value.trim().toLowerCase();
+    const filtering = typed !== '' || this.wanted.size > 0;
+    let matches = 0;
+    for (const { element, name, card } of this.tiles) {
+      const words = [name, card?.typeLine ?? '', card?.text ?? ''].join('\n').toLowerCase();
+      const match = words.includes(typed) && (this.wanted.size === 0 || (card !== undefined && [...this.wanted].some((c) => hasColor(card, c))));
+      element.classList.toggle('dim', !match);
+      if (match) matches++;
+    }
+    this.matched.textContent = filtering ? matches + ' of ' + plural(this.tiles.length, 'card') : '';
+  }
+
+  // ---- actions on a card ----
+
+  private actions(key: string): (MenuItem & { short: string })[] {
+    const { state } = this.ctx;
+    const entry = state.deck.entries.find((e) => entryKey(e) === key);
+    if (!entry) return [];
+    const token = entry.zone === 'tokens';
+    const commander = entry.zone === 'commander';
+    const swap = entry.zone === 'side' ? 'Move to maindeck' : 'Move to sideboard';
+    return [
+      { label: 'Add one', short: '+', disabled: commander, run: () => state.apply(changeCount(state.deck, key, 1)) },
+      { label: 'Remove one', short: '−', run: () => state.apply(changeCount(state.deck, key, -1)) },
+      { label: swap, short: swap, disabled: token, run: () => state.apply(swapEntry(state.deck, key)) },
+      { label: 'Set as commander', short: 'Commander', disabled: token || commander, run: () => state.apply(setCommander(state.deck, key)) },
+      { label: 'Remove all copies', short: 'Remove', separator: true, run: () => state.apply(removeEntry(state.deck, key)) },
+    ];
+  }
+
+  private drawBar(): void {
+    const { state } = this.ctx;
+    const key = state.currentRow;
+    const entry = key === null ? undefined : state.deck.entries.find((e) => entryKey(e) === key);
+    this.bar.hidden = !entry;
+    setChildren(
+      this.bar,
+      entry && key !== null
+        ? [
+            h('span.de-dv-name', null, h('b', null, entry.name), h('span.de-dim', null, ' ×' + entry.count)),
+            ...this.actions(key).map((a) => h('button.btn.mini', { type: 'button', title: a.label, 'aria-label': a.label, disabled: a.disabled === true, onclick: () => a.run?.() }, a.short)),
+          ]
+        : [],
+    );
+  }
+
+  // ---- folding ----
+
+  /** A heading that opens and folds what is under it. */
+  private heading(tag: 'h3.de-zone-banner' | 'h4.de-group-banner', id: string, text: string, under: HTMLElement): HTMLElement {
+    const { state } = this.ctx;
+    under.hidden = state.prefs.foldedStacks.includes(id);
+    const button = h(
+      'button.de-fold',
+      {
+        type: 'button',
+        onclick: (event: Event) => {
+          event.stopPropagation?.();
+          under.hidden = !under.hidden;
+          const others = state.prefs.foldedStacks.filter((x) => x !== id);
+          state.setPref('foldedStacks', under.hidden ? [...others, id] : others);
+          button.setAttribute('aria-expanded', String(!under.hidden));
+        },
+      },
+      text,
+    );
+    button.setAttribute('aria-expanded', String(!under.hidden));
+    return h(tag, null, button);
   }
 
   // ---- quick add ----
@@ -105,12 +262,12 @@ export class DeckView {
       this.found.map((card, i) => {
         const option = h('button.de-suggest-item', { type: 'button', role: 'option', tabIndex: -1, onclick: () => ((this.picked = i), this.addPicked(false)) }, h('span', null, card.name), h('span.de-dim', null, card.card.typeLine));
         option.setAttribute('aria-selected', String(i === this.picked));
-        option.addEventListener('mouseenter', () => this.ctx.state.show(preferredRef(card.card)));
+        option.addEventListener('mouseenter', () => this.ctx.state.show(this.ctx.state.printingOf(card.card)));
         return option;
       }),
     );
     const card = this.found[this.picked];
-    if (card) this.ctx.state.show(preferredRef(card.card));
+    if (card) this.ctx.state.show(this.ctx.state.printingOf(card.card));
   }
 
   private quickKeys(event: KeyboardEvent): void {
@@ -140,15 +297,17 @@ export class DeckView {
   // ---- the cards ----
 
   private markCurrent(): void {
-    for (const tile of this.tiles) tile.classList.toggle('current', tile.dataset.key === this.ctx.state.currentRow);
+    for (const { element } of this.tiles) element.classList.toggle('current', element.dataset.key === this.ctx.state.currentRow);
+    this.drawBar();
   }
 
   draw(): void {
     const { state } = this.ctx;
     this.tiles = [];
     const overlap = state.prefs.deckLayout === 'Overlap';
-    this.layoutToggle.textContent = 'Toggle Layout: ' + state.prefs.deckLayout;
-    this.layoutToggle.title = overlap ? 'Cards of a group overlap. Press for a flat grid.' : 'Cards lie side by side. Press to overlap them.';
+    this.drawLayouts();
+    this.drawSummary();
+    this.drawChips();
     const width = Math.round(1.2 * state.prefs.deckCardSize);
     const height = Math.round(width * CARD_RATIO);
     this.body.dataset.layout = overlap ? 'overlap' : 'flat';
@@ -157,63 +316,63 @@ export class DeckView {
     const sections = groupDeck(state.deck.entries, state.cardOf, state.prefs.groupBy, this.sortOrder(state.prefs.sortBy));
     if (sections.length === 0) {
       setChildren(this.body, [h('p.de-empty', null, 'Add cards using the search bar or database tab to have them appear here')]);
+      this.matched.textContent = '';
+      this.drawBar();
       return;
     }
-    setChildren(
-      this.body,
-      sections.map((section) =>
-        h(
-          'section.de-stack-zone',
-          null,
-          h('h3.de-zone-banner', null, section.title + ' (' + section.count + ')'),
-          h(
-            'div.de-stack-groups',
-            null,
-            ...section.groups.map((group) =>
-              h(
-                'div.de-stack-group',
-                null,
-                h('h4.de-group-banner', null, (group.name === '' ? '' : group.name + ' ') + '(' + group.count + ')'),
-                h(
-                  'div.de-stack-cards',
-                  null,
-                  ...group.rows.flatMap((row) => {
-                    const key = entryKey(row.entry);
-                    const ref = { name: row.entry.name, set: row.entry.set, num: row.entry.num };
-                    // Every copy is its own picture, as in Cockatrice.
-                    return Array.from({ length: Math.min(row.entry.count, 99) }, () => {
-                      const tile = cardBox(this.ctx, ref, row.card, 'de-stack-card');
-                      tile.dataset.key = key;
-                      dress(tile, lookOf(profile(), ref.name), { still: true });
-                      tile.tabIndex = -1;
-                      if (state.currentRow === key) tile.classList.add('current');
-                      tile.addEventListener('click', (event: Event) => {
-                        if ((event as MouseEvent).altKey) return void state.apply(changeCount(state.deck, key, 1));
-                        // A second click on the selected card lets it go.
-                        state.show(ref);
-                        state.setCurrentRow(state.currentRow === key ? null : key);
-                      });
-                      tile.addEventListener('dblclick', () => state.apply(swapEntry(state.deck, key)));
-                      tile.addEventListener('contextmenu', (event: Event) => {
-                        if (!(event as MouseEvent).altKey) return;
-                        event.preventDefault();
-                        state.apply(changeCount(state.deck, key, -1));
-                      });
-                      tile.addEventListener('mouseenter', () => {
-                        if (state.currentRow === null) state.show(ref);
-                      });
-                      draggable(tile, () => ({ kind: 'row', key }));
-                      this.tiles.push(tile);
-                      return tile;
-                    });
-                  }),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    setChildren(this.body, sections.map((section) => this.zone(section)));
+    this.markMatches();
+    this.drawBar();
+  }
+
+  private zone(section: DeckSection): HTMLElement {
+    const id = section.customZone ?? section.title;
+    const groups = h('div.de-stack-groups', null, ...section.groups.map((group) => this.group(id, group)));
+    return h('section.de-stack-zone', null, this.heading('h3.de-zone-banner', id, section.title + ' (' + section.count + ')', groups), groups);
+  }
+
+  private group(zone: string, group: DeckGroup): HTMLElement {
+    const cards = h(
+      'div.de-stack-cards',
+      null,
+      ...group.rows.flatMap((row) => {
+        const ref = { name: row.entry.name, set: row.entry.set, num: row.entry.num };
+        // Every copy is its own picture, as in Cockatrice.
+        return Array.from({ length: Math.min(row.entry.count, 99) }, () => this.tile(entryKey(row.entry), ref, row.card));
+      }),
     );
+    const label = (group.name === '' ? '' : group.name + ' ') + '(' + group.count + ')';
+    return h('div.de-stack-group', null, this.heading('h4.de-group-banner', zone + '/' + group.name, label, cards), cards);
+  }
+
+  private tile(key: string, ref: CardRef, card: Card | undefined): HTMLElement {
+    const { state } = this.ctx;
+    const tile = cardBox(this.ctx, ref, card, 'de-stack-card');
+    tile.dataset.key = key;
+    dress(tile, lookOf(profile(), ref.name), { still: true });
+    tile.tabIndex = -1;
+    if (state.currentRow === key) tile.classList.add('current');
+    tile.addEventListener('click', (event: Event) => {
+      if ((event as MouseEvent).altKey) return void state.apply(changeCount(state.deck, key, 1));
+      // A second click on the selected card lets it go.
+      state.show(ref);
+      state.setCurrentRow(state.currentRow === key ? null : key);
+    });
+    tile.addEventListener('dblclick', () => state.apply(swapEntry(state.deck, key)));
+    tile.addEventListener('contextmenu', (event: Event) => {
+      const mouse = event as MouseEvent;
+      event.preventDefault();
+      if (mouse.altKey) return void state.apply(changeCount(state.deck, key, -1));
+      state.show(ref);
+      state.setCurrentRow(key);
+      menu(this.ctx, { x: mouse.clientX, y: mouse.clientY }, this.actions(key));
+    });
+    tile.addEventListener('mouseenter', () => {
+      if (state.currentRow === null) state.show(ref);
+    });
+    draggable(tile, () => ({ kind: 'row', key }));
+    this.tiles.push({ element: tile, name: ref.name, card });
+    return tile;
   }
 
   dispose(): void {

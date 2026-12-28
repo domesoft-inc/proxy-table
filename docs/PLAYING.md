@@ -260,15 +260,17 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
 5. In the waiting room, pick your deck. Each player has a plate that shows **Deck chosen** or
    **Choosing a deck…**, whether they are connected, and their commander's card (point at it to see
    it larger); the line beside
-   **Start game** says whom it is waiting for. The top of the waiting room names the room and its host.
+   **Ready up** says whom it is waiting for. The top of the waiting room names the room and its host.
    If the host leaves before the start, the next player becomes the host.
 6. In the waiting room anyone can change the **game settings**, and everyone sees them:
    - **Starting life:** 20, 30 or 40. It is 40 unless changed.
    - **Untap automatically** at the start of a turn, and **draw automatically** in the draw step. Both
      are on.
-   - **The first player skips the first draw:** on with 2 players and off with 3 or 4, until someone
-     ticks or unticks it.
-7. When everyone has a deck, anyone presses **Start game**. Rooms hold up to 4 players, and nobody new
+   - **The first player skips the first draw:** on, until someone unticks it.
+7. When you have a deck, press **Ready up**. The game starts by itself once **everyone** has. Choosing
+   another deck takes back your Ready, and changing a setting takes back everyone's. There is a
+   **Room chat** beside the settings, a **Deck editor** button at the top (its menu has **Send to a
+   player…**, which opens a box to tick any number of players and decks), and a **Chat** tab at the table next to **Log**. Rooms hold up to 4 players, and nobody new
    can take a seat after the start (they can still watch). The room stays in the list as
    **In progress**. You can start alone to try things out.
 
@@ -330,6 +332,10 @@ Nobody online, and a deck to try? Press **Play against J.A.R.V.I.S.** on the fir
 a **Rules table** with him in the second seat. He brings his own deck. Pick yours and press **Start
 game**.
 
+This game runs on your own computer, so it **needs no server**: nobody has to be hosting. Nobody else
+can join or watch it, and it is not saved: if you leave or reload the page, it is gone. To have friends
+watch or join, open a room as described below.
+
 **Only two or three of you tonight?** Open a **Rules table** as usual, let your friends join, and press
 **Play against J.A.R.V.I.S.** in the waiting room before the start. He takes the empty seat. He lays out one of the built-in playmats, and anyone watching can see his
 hand unless the host closes it.
@@ -355,19 +361,32 @@ In the waiting room the host has a **Computer player** box:
   E.D.I.T.H. or F.R.I.D.A.Y.), to test a deck in a pod. They play as he does, and each can have her own
   decks and mats: `Veronica plays Faeries.cod`, `Veronica roses.png`. **Remove** frees the seat.
 
-Friends can still join a free seat before the start, or watch.
+In a room on the server, friends can still join a free seat before the start, or watch.
 
 Good to know:
 
 - He cannot see your hand or your library. He sees what a person in his seat would.
-- It is practice: no XP, no Pizza Rolls, and nothing in your match history.
+- **Level and kit.** Each computer player has a hidden player level, shown only on the end-of-game screen, from 1 to 1,000,000 (usually near the
+  players' own, very high ones rare), and wears the card backs, borders and emotes someone of that
+  level would have collected.
+- **Personality.** Each one gets its own at random; you cannot pick it. Some are kind, some are **very
+  rude**: rude, mean and evil ones swear at you. They answer the chat, and each other.
+- **Personalities**, **Bot chat** and **Bot cosmetics** can each be turned off.
+- **Your own lines (desktop app):** put a text file named `bot-lines.txt` in the group's shared card
+  folder to give computer players more to say. `docs/bot-lines.example.txt` shows how to write it. It can be as
+  big as you like: the app only reads small random pieces of it when you add a computer player, so
+  nobody downloads the whole file. It needs an internet connection; without one, the built-in lines
+  are used.
+- None of this changes how they play; only **Plays: Gentle / Steady** does.
+- After a game everyone, watchers too, can open each player's XP receipt, with levels by the names.
+- It is practice: no XP, no Pizza Rolls, and nothing in your match history. A finished game does count
+  in the deck editor's **Record** tab, where you can show or hide games against the computer.
 - He never does anything by hand. When one of **his** cards has a part the game cannot do itself, that
   part is not done, and he says so in the log each time: which card, and the words that were left
   out. If you care, do it for him with a fix. When the game is unsure how to read one of his cards,
   he does not use that reading: the card then counts as one to do by hand. Your own cards that need
   a hand work as they always do.
-- He needs a Rules table. If the first screen has the button but the room says the server is older,
-  whoever hosts needs to update.
+- He needs a Rules table.
 
 ## Your profile: level, Pizza Rolls and chests
 
@@ -495,7 +514,7 @@ nobody hosting.
 - **Keywords:** the **Card** tab lists the shown card's keywords; click one to read what it means. The
   **Keywords** tab has them all, with a search box. Drag the bar under the card art to make the art
   bigger or smaller (double-click it to reset), and drag the panel's left edge for a wider panel.
-- The right side of the screen has tabs: **Log** (with chat), **Card**, **Keywords** and **Mana** (a rules game
+- The right side of the screen has tabs: **Log**, **Chat** (where you type; `/whisper` opens a box to send one player a private message, which is all a watcher can send), **Card**, **Keywords** and **Mana** (a rules game
   has no **Mana** tab: the game works out your mana itself). The turn bar sits under them. The **▸** button
   folds the side panel away; the turn bar (in a rules game, the dock and the stack) then floats in the
   bottom right corner, and **◂ Log** brings the panel back.
@@ -756,7 +775,8 @@ The gear button (**Settings**) has three tabs:
   needs you on another turn** (when the game waits on you during someone else's turn).
 
 - **Ring a bell:** the 🔔 on another player's name plate chimes for them and flashes their plate, to get
-  their attention. You can ring once every five seconds. Watchers cannot ring.
+  their attention. A message says who rang. You can ring once every five seconds. Watchers cannot ring.
+  A rude, mean or evil computer player rings yours over and over, and the notice says which one and why (you are slow, or you insulted it). Ring a computer player's bell and it answers in the chat; turning **Bot chat** off stops it.
 - **Big plays:** when someone else puts a card onto the battlefield (or, in a rules game, casts a
   spell), it is shown large for a moment. Lands, tokens and face-down cards are left out. Turn it off
   under **Settings, Board, Big plays**.

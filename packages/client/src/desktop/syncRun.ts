@@ -65,6 +65,18 @@ export async function fetchBytes(url: string): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/** A part of one file, both ends included. Refused unless only that part is sent. */
+export async function fetchRange(url: string, from: number, to: number): Promise<Uint8Array> {
+  const { fetch } = await import('@tauri-apps/plugin-http');
+  const response = await fetch(url, { headers: { Range: `bytes=${from}-${to}` } });
+  if (response.status !== 206) {
+    // The whole file would follow: let it go.
+    await response.body?.cancel();
+    throw new Error(`the download answered ${response.status}`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 /** Does what the plan says. `state` is updated as files land, and saved along the way. */
 export async function applyPlan(
   plan: SyncPlan,

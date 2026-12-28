@@ -42,7 +42,7 @@ async function watcher(server: RunningServer, room: string): Promise<TestClient>
 async function startGame(players: TestClient[]): Promise<void> {
   players.forEach((p, i) => p.send(deck('DECK' + i)));
   await players[0]!.until(() => players[0]!.view.players.every((p) => p.hasDeck), 'every deck');
-  players[0]!.send({ t: 'start' });
+  for (const p of players) p.send({ t: 'start' });
   await Promise.all(players.map((p) => p.until(() => p.view.started, 'the start')));
 }
 

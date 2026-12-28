@@ -4,6 +4,9 @@
 import type { SeatView } from '../contracts.js';
 import type { Seat } from '../state.js';
 import { boardWorth, is, name, tableOf, worthOf } from './table.js';
+import type { ExtraLines } from '@proxytable/shared';
+import { riff, RIFFS } from './riffs.js';
+import { hearing, VOICES } from './personas.js';
 
 export interface TalkMemory {
   /** The turn it last said something optional. */
@@ -89,20 +92,74 @@ export interface TalkOptions {
   /** The names on the seats. */
   names: readonly string[];
   dice(): number;
+  /** Whose words to use (personas.ts); absent: the butler's, which are the lines above. */
+  persona?: string;
+  /** The group's own lines, said as they are written. */
+  extra?: ExtraLines;
 }
 
-function say(talk: TalkMemory, turn: number, what: Occasion, o: TalkOptions, words: { you?: Seat; card?: string } = {}): string | null {
-  if (!ALWAYS.includes(what)) {
-    if (turn - talk.spoke < QUIET_TURNS || o.dice() > 0.6) return null;
-    talk.spoke = turn;
-  }
-  const all: readonly string[] = LINES[what];
+/**
+ * One line out of the built-in ones and the group's own, none of them twice until all have been
+ * said. A built-in one gets an opener and a sign-off.
+ */
+function pick(built: readonly string[], key: string, talk: TalkMemory, o: TalkOptions, dress: boolean, without?: string): string {
+  const own = o.extra?.[o.persona ?? '']?.[key] ?? [];
+  const all = [...built, ...own].filter((l) => without === undefined || !l.includes(without));
   const fresh = all.filter((l) => !talk.used.includes(l));
   const from = fresh.length > 0 ? fresh : all;
   const line = from[Math.min(from.length - 1, Math.floor(o.dice() * from.length))]!;
   talk.used.push(line);
+  return dress && o.persona !== undefined && !own.includes(line) ? riff(o.persona, line, () => o.dice()) : line;
+}
+
+function say(talk: TalkMemory, turn: number, what: Occasion, o: TalkOptions, words: { you?: Seat; card?: string } = {}): string | null {
+  const voice = o.persona === undefined ? undefined : VOICES[o.persona];
+  if (!ALWAYS.includes(what)) {
+    const mouthy = voice?.mouthy === true;
+    if (turn - talk.spoke < (mouthy ? 1 : QUIET_TURNS) || o.dice() > (mouthy ? 0.425 : 0.3)) return null;
+    talk.spoke = turn;
+  }
+  const all: readonly string[] = (what === 'notDone' ? undefined : voice?.lines[what]) ?? LINES[what];
+  const line = pick(all, what, talk, o, what !== 'notDone');
   // As functions, so that a "$&" in a name is only a name.
   return line.replaceAll('{you}', () => (words.you === undefined ? 'my friend' : (o.names[words.you] ?? 'my friend'))).replaceAll('{card}', () => words.card ?? 'that');
+}
+
+/** What each says when a person rings its bell. */
+const DINGED: Readonly<Record<string, readonly string[]>> = {
+  butler: ['You rang, {you}?', 'I heard you the first time, {you}.', 'At your service. There is no need to ring.'],
+  friendly: ['Hi {you}! Yes, I am still here!', 'Ding received! Thinking hard over here.', 'You called? Happy to chat, {you}!'],
+  saint: ['Bless you, {you}, what a lovely chime.', 'No rush from me, and thank you for checking on me.', 'I hear you, friend. Take all the time you like too.'],
+  coach: ['I hear you, {you}! Good hustle!', 'Keeping me on my toes. I like it!', 'Patience is part of the game, champ.'],
+  rude: ['Ring that bell again and see what happens, {you}.', 'What the hell do you want?', 'I am thinking. You should try it, {you}.'],
+  mean: ['Desperate already, {you}? Pathetic.', 'Ringing will not make your deck any better.', 'Get your damn finger off that bell.'],
+  evil: ['You summon me, {you}? How brave. How foolish.', 'Every chime is noted. You will pay for each one.', 'The bell tolls for you, {you}.'],
+  salty: ['Oh, NOW you want to hurry? Unbelievable.', 'Great, ring the bell while I am already losing.', 'Damn it, {you}, I am trying to think here.'],
+  braggart: ['Everyone wants the champion’s attention.', 'Relax, {you}, greatness cannot be rushed.', 'Yes, yes, autographs after the game.'],
+  goblin: ['BELL! SHINY NOISE! AGAIN!', 'WHO DINGS THE GOBLIN?!', 'DING DING! I BITE THE BELL!'],
+};
+
+/** An answer to the bell. */
+export function dinged(from: string, talk: TalkMemory, o: TalkOptions): string {
+  const all = DINGED[o.persona ?? 'butler'] ?? DINGED['butler']!;
+  return pick(all, 'dinged', talk, o, false).replaceAll('{you}', () => from);
+}
+
+/** An answer to something `from` wrote in the chat. */
+/** `card`: the name of one everyone can see, for the lines that bring one up. */
+export function answer(text: string, from: string, talk: TalkMemory, o: TalkOptions, card?: string): string {
+  const who = o.persona ?? 'butler';
+  const heard = hearing(text);
+  const built = [...(VOICES[who] ?? VOICES['butler']!).replies[heard], ...(RIFFS[who]?.replies[heard] ?? [])];
+  const line = pick(built, 'reply ' + heard, talk, o, true, card === undefined ? '{card}' : undefined);
+  return line.replaceAll('{you}', () => from).replaceAll('{card}', () => card ?? 'that');
+}
+
+/** A card everyone can see on the battlefield, lands left out; undefined when there is none. */
+export function visibleCard(view: SeatView, dice: () => number): string | undefined {
+  const seen = view.battlefield.filter((x) => x.def && !x.faceDown && !is(x, 'land'));
+  const x = seen[Math.min(seen.length - 1, Math.floor(dice() * seen.length))];
+  return x ? name(x) : undefined;
 }
 
 /** A line for once a game. */

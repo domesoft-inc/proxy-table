@@ -5,7 +5,7 @@
 //
 // Card text stays in memory here for the room's lifetime: it is never written anywhere or logged.
 import type { CardRef, RulesCard, RulesCardReport, RulesSeatSummary, RulesServerMsg, Look } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, type DeckProfile } from '@proxytable/shared';
+import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, type DeckProfile, type Mvp } from '@proxytable/shared';
 import {
   apply,
   defaultAnswer,
@@ -15,6 +15,7 @@ import {
   eventsFor,
   makeLibrary,
   canSee,
+  knownSource,
   newGame,
   seedFrom,
   setupEvents,
@@ -60,6 +61,11 @@ interface Running {
   undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[] } | null;
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
+  /** The printing each card was brought as, and the first one of each name for what comes from it. */
+  prints: ReadonlyMap<string, CardRef>;
+  byDef: ReadonlyMap<DefKey, CardRef>;
+  /** The printing each seat chose for its tokens. */
+  tokens: readonly (readonly CardRef[])[];
   /**
    * The counts as they were when the cast now being paid for began, for a cancel to put back.
    * Present only while the state has a cast in progress (CR 601.2), so it is never an earlier cast's.
@@ -69,6 +75,46 @@ interface Running {
 
 type ViewMsg = Extract<RulesServerMsg<SeatView>, { t: 'rulesView' }>;
 type ReportMsg = Extract<RulesServerMsg, { t: 'rulesReport' }>;
+
+/** "Beast Token " and "Beast" are one name: card files tell tokens apart by such endings. */
+const tokenBase = (name: string): string => name.trim().replace(/ token$/i, '').trim().toLowerCase();
+
+/** The owner's chosen art for a token: the entry it was made from, else one of its name. */
+function tokenPrint(chosen: readonly CardRef[], def: { name: string; entry?: string } | undefined): CardRef | undefined {
+  if (!def) return undefined;
+  return chosen.find((c) => c.name === def.entry) ?? chosen.find((c) => tokenBase(c.name) === tokenBase(def.name));
+}
+
+/** The best card of a game with the printing its player brought it as. A token is no card of the deck. */
+export function printedMvp(mvp: Mvp | null, deck: { cards: CardRef[]; commanders: CardRef[] } | null | undefined): Mvp | null {
+  if (!mvp || mvp.token || !deck) return mvp;
+  const print = [...deck.commanders, ...deck.cards].find((c) => c.name === mvp.name);
+  return print ? { ...mvp, set: print.set, num: print.num } : mvp;
+}
+
+/**
+ * Which printing each of the game's cards is. The engine knows a card by name only, so the copies of
+ * one name take the deck's printings of that name in turn: which copy gets which does not matter.
+ */
+function printingsOf(state: EngineState, decks: readonly { cards: CardRef[]; commanders: CardRef[] }[]): Pick<Running, 'prints' | 'byDef'> {
+  const waiting = new Map<DefKey, CardRef[]>();
+  const byDef = new Map<DefKey, CardRef>();
+  decks.forEach((deck, seat) => {
+    for (const ref of [...deck.commanders, ...libraryOf(deck)]) {
+      const key = defKey(seat, ref.name);
+      const list = waiting.get(key);
+      if (list) list.push(ref);
+      else waiting.set(key, [ref]);
+      if (!byDef.has(key)) byDef.set(key, ref);
+    }
+  });
+  const prints = new Map<string, CardRef>();
+  for (const card of Object.values(state.cards)) {
+    const ref = waiting.get(card.def)?.shift();
+    if (ref) prints.set(card.key, ref);
+  }
+  return { prints, byDef };
+}
 
 /** Defaults the timers may give in a row with nobody acting; then they wait for a player. */
 const MAX_AUTOMATIC_IN_A_ROW = 200;
@@ -227,14 +273,14 @@ export class RulesRoom implements RulesHost {
     const s = g.chosen;
     let state: EngineState;
     try {
-      state = newGame(lib, { decks, settings: { startingLife: s.startingLife, skipFirstDraw: s.skipFirstDraw ?? g.seats.length <= 2, ...(s.freeMulligans !== undefined ? { freeMulligans: s.freeMulligans } : {}) }, startingPlayer: null }, seed);
+      state = newGame(lib, { decks, settings: { startingLife: s.startingLife, skipFirstDraw: s.skipFirstDraw ?? true, ...(s.freeMulligans !== undefined ? { freeMulligans: s.freeMulligans } : {}) }, startingPlayer: null }, seed);
     } catch {
       throw new Refused('The rules engine could not set up this game.');
     }
     g.table.started = true;
     g.table.turn = null;
     g.undoSlot = null;
-    this.game = { lib, state, undo: null, counts: g.seats.map(newCount) };
+    this.game = { lib, state, undo: null, counts: g.seats.map(newCount), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []), ...printingsOf(state, g.seats.map((_, seat) => player(g, seat).deck!)) };
     this.automaticInARow = 0;
     log(g, 'The game starts with the rules engine. ' + name(g, viewFor(state, lib, null).turn.active) + ' goes first.');
     // The setup's shuffles and opening draws, once, to every seat as the first events (a reconnect does not get them again).
@@ -394,9 +440,37 @@ export class RulesRoom implements RulesHost {
       if (seat !== null) msg.undo = game.undo?.seat === seat;
       const looks = this.looksFor(seat, game.state);
       if (looks) msg.looks = looks;
+      const prints = this.printsFor(seat, game, msg.view);
+      if (prints) msg.prints = prints;
       this.views.set(k, msg);
     }
     return msg;
+  }
+
+  /**
+   * The printing of every card this seat may see, by object id. An ability or a copy on the stack
+   * shows the printing of the card it came from.
+   */
+  private printsFor(seat: number | null, game: Running, view: SeatView): Record<string, CardRef> | undefined {
+    const { state } = game;
+    const out: Record<string, CardRef> = {};
+    for (const obj of Object.values(state.objects)) {
+      if (!canSee(state, obj, seat)) continue;
+      let print: CardRef | undefined;
+      if (obj.kind === 'card' && obj.card !== null) print = game.prints.get(obj.card);
+      else {
+        const source = knownSource(state, obj, seat);
+        if (source) print = game.byDef.get(source.key);
+      }
+      if (print) out[obj.id] = print;
+    }
+    // Tokens are on the battlefield alone, and the view already says what each may be told to be.
+    for (const token of view.battlefield) {
+      if (token.kind !== 'token' || !token.def) continue;
+      const print = tokenPrint(game.tokens[token.owner] ?? [], token.def);
+      if (print) out[token.id] = print;
+    }
+    return Object.keys(out).length ? out : undefined;
   }
 
   /** What the cards this seat may see wear, by object id: the battlefield, and its own hand and command zone. */
@@ -490,7 +564,7 @@ export class RulesRoom implements RulesHost {
       seats: game.counts.map((count, seat) => ({
         seat,
         stats: finalStats(count, seat, view.turn.number, this.now()),
-        mvp: mvpOf(count, seat, view.turn.number),
+        mvp: printedMvp(mvpOf(count, seat, view.turn.number), player(this.g, seat).deck),
         won: over.winners.includes(seat),
         draw: over.draw,
         players: game.counts.length,

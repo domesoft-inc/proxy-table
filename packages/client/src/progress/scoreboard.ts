@@ -1,7 +1,8 @@
 // The screen after a game: the verdict, the card of the match, the XP receipt tallying up and
 // everything that happened, over everything until closed.
 import './scoreboard.css';
-import { MANA, manaTotal, type MatchStats, type Mvp, type Receipt, type ResultPlayer } from '@proxytable/shared';
+import { MANA, manaTotal, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
+import { onReceipts, tableReceipts } from './social.js';
 import { backUrl } from '../store/apply.js';
 import type { BACKS } from '../store/content/backs.js';
 import { motionLevel } from '../ui/motion.js';
@@ -18,6 +19,72 @@ export interface MatchReport {
   card?: (name: string) => HTMLElement;
   /** Each player's card back, in the table's order; a player without one gets the stock back. */
   backs?: ((typeof BACKS)[number] | undefined)[];
+  /** Which game this was, to show the others' receipts as they arrive. */
+  gameId?: string;
+  /** A game with a computer player: the receipt is only what it would have been worth. */
+  practice?: boolean;
+}
+
+/** A player's name with their level, when the room has told it. */
+const levelled = (rows: readonly ReceiptRow[], name: string): string => {
+  const level = rows.find((r) => r.name === name)?.level;
+  return level === undefined ? '' : `Lv ${level.toLocaleString('en-US')}`;
+};
+
+/**
+ * Everyone's end of the match: a name and level each, and the receipt of whichever is picked. It
+ * fills in as the others' apps send theirs. Returns the panel and what stops it listening.
+ */
+function everyonePanel(gameId: string): { element: HTMLElement; stop(): void } {
+  const tabs = make('div', 'sb-players');
+  const shown = make('div', 'sb-theirs');
+  const element = panel('sb-everyone', 'Everyone’s experience', tabs, shown);
+  let picked: number | null = null;
+  let drawn = '';
+  const draw = (): void => {
+    const rows = tableReceipts(gameId);
+    element.hidden = rows.length === 0;
+    tabs.replaceChildren(
+      ...rows.map((row) => {
+        const tab = button(`sb-player${row.seat === picked ? ' on' : ''}${row.won ? ' won' : ''}`, `${row.won ? '♛ ' : ''}${row.name}`, () => {
+          picked = picked === row.seat ? null : row.seat;
+          draw();
+        });
+        tab.append(make('span', 'sb-lv', `Lv ${n(row.level)}`));
+        return tab;
+      }),
+    );
+    const row = rows.find((r) => r.seat === picked);
+    const key = row ? `${row.seat}|${row.receipt ? 1 : 0}` : '';
+    if (key === drawn) return;
+    drawn = key;
+    shown.replaceChildren(...(!row ? [] : [row.receipt ? xpPanel(row.receipt, true) : make('p', 'sb-dim', 'Their receipt has not arrived yet.')]));
+  };
+  draw();
+  return { element, stop: onReceipts(draw) };
+}
+
+/** For someone who only watched: everyone's receipts and levels, and nothing of their own. */
+export function showTableResults(gameId: string): void {
+  const root = make('div', 'sb-over draw still');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-label', 'Match results');
+  const scroll = make('div', 'sb-scroll');
+  const sheet = make('div', 'sb-sheet');
+  const everyone = everyonePanel(gameId);
+  const head = make('header', 'sb-head');
+  head.append(make('h2', 'sb-verdict', 'Match over'), make('p', 'sb-facts', 'Pick a player to see their receipt'));
+  sheet.append(head, everyone.element);
+  const foot = make('footer', 'sb-foot');
+  const go = button('sb-continue', 'Continue', () => {
+    everyone.stop();
+    root.remove();
+  });
+  foot.append(go);
+  scroll.append(sheet);
+  root.append(scroll, foot);
+  document.body.append(root);
+  go.focus({ preventScroll: true });
 }
 
 function cardBack(back: (typeof BACKS)[number] | undefined, className: string): HTMLElement {
@@ -273,7 +340,9 @@ export function showScoreboard(r: Receipt, onClose: () => void = () => {}, match
     for (const [index, player] of match.table.entries()) {
       const seat = make('div', `sb-seat${player.won ? ' won' : ''}${player.you ? ' you' : ''}`);
       const words = make('div', 'sb-who');
-      words.append(make('b', '', `${player.won ? '♛ ' : ''}${player.name}`), make('small', '', player.deck || 'No commander'), make('span', '', `${n(player.life)} life`));
+      const level = make('em', 'sb-lv', levelled(tableReceipts(match.gameId ?? ''), player.name));
+      level.dataset.player = player.name;
+      words.append(make('b', '', `${player.won ? '♛ ' : ''}${player.name}`), level, make('small', '', player.deck || 'No commander'), make('span', '', `${n(player.life)} life`));
       seat.append(cardBack(match.backs?.[index], 'small'), words);
       seats.append(seat);
     }
@@ -286,7 +355,16 @@ export function showScoreboard(r: Receipt, onClose: () => void = () => {}, match
   if (match) main.append(mvpPanel(match));
   main.append(xpPanel(r, still));
 
+  const everyone = match?.gameId ? everyonePanel(match.gameId) : null;
+  // Levels beside the names fill in when the room's list arrives.
+  const relevel = match?.gameId
+    ? onReceipts(() => {
+        for (const el of head.querySelectorAll<HTMLElement>('.sb-lv')) el.textContent = levelled(tableReceipts(match.gameId!), el.dataset.player ?? '');
+      })
+    : null;
   const close = (): void => {
+    everyone?.stop();
+    relevel?.();
     root.remove();
     onClose();
   };
@@ -294,7 +372,9 @@ export function showScoreboard(r: Receipt, onClose: () => void = () => {}, match
   const go = button('sb-continue', 'Continue', close);
   foot.append(go);
 
+  if (match?.practice) head.append(make('p', 'sb-practice', 'Practice game: nothing here is added to your profile.'));
   sheet.append(head, bar, main);
+  if (everyone) sheet.append(everyone.element);
   if (match) sheet.append(statsPanel(match, r));
   scroll.append(sheet);
   root.append(sky, scroll, foot);

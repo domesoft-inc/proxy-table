@@ -315,6 +315,29 @@ function pay(result: GameResultMsg): (p: Profile) => Receipt | null {
   };
 }
 
+/**
+ * Notes a game with a computer player in it, for the record of its deck alone: no XP, no rolls, no
+ * streak. One that replaces an ending told before takes its place.
+ */
+export const noteBotGame = (result: GameResultMsg): void =>
+  void change((p) => {
+    if (p.botMatches.some((m) => m.id === result.gameId)) return null;
+    p.botMatches = [...p.botMatches.filter((m) => m.id !== result.supersedes), ...normalizeMatches([{
+      id: result.gameId,
+      at: Date.now(),
+      ...told(result),
+      deck: result.deck?.name ?? '',
+      score: 0,
+      xp: 0,
+      rolls: 0,
+      ...(result.mvp ? { mvp: result.mvp } : {}),
+    }])].slice(-HISTORY_KEPT);
+    return true;
+  });
+
+/** What a game against the computer would have been worth, worked out on a copy: nothing is kept. */
+export const practiceReceipt = (result: GameResultMsg): Receipt => finishGame(structuredClone(profile()), result.stats, result);
+
 /** Puts a restored backup in place of the profile. */
 export function replaceProfile(next: Profile): void {
   if (!mine) return setPref(TEST_KEY, next);

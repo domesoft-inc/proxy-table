@@ -60,7 +60,7 @@ export class StackPanel {
     const names = rules.names;
     const name = objName(names, item.id);
     const targets = item.targets.flat();
-    const thumb = h('div.r-stack-thumb.card', null, item.source ? cardArt({ name: item.source.name, set: '', num: '' }, ui.index.findCard({ name: item.source.name, set: '', num: '' }), ui.images) : h('div.card-back'));
+    const thumb = h('div.r-stack-thumb.card', null, item.source ? cardArt(rules.printOf(item.id, item.source.name), ui.index.findCard(rules.printOf(item.id, item.source.name)), ui.images) : h('div.card-back'));
     const el = h(
       'li.r-stack-item',
       { dataset: { kind: item.kind, id: item.id, seat: String(item.controller % 6) }, class: top ? 'top' : '', title: item.text },

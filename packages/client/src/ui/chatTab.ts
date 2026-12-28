@@ -1,0 +1,121 @@
+// Chat on its own: in the room before the game, and as the table's Chat tab. It keeps what has been
+// said itself, since the log it is read from drops its oldest lines as a game goes on.
+import { LIMITS } from '@proxytable/shared';
+import { lastSendWent, noteSend } from '../net/serverBus.js';
+import { added, emotePicker, logContent, matchLine } from '../store/match.js';
+import './chatTab.css';
+import { watchingRoom } from './deckShare.js';
+import { h } from './dom.js';
+import { isChatLine } from './viewModel.js';
+import { openWhisper } from './whisperDialog.js';
+import { followWhispers, type Whisper } from './whispers.js';
+
+const KEPT = 200;
+
+export class ChatTab {
+  readonly element: HTMLElement;
+  private readonly list = h('div.ct-lines', { role: 'log', 'aria-label': 'Chat' });
+  private readonly notices = h('div.notices');
+  private readonly empty = h('p.ct-empty', null, 'Nobody has said anything yet.');
+  private readonly input = h('input.chat-input', { type: 'text', placeholder: 'Say something…', maxLength: LIMITS.maxChat });
+  private log: readonly string[] = [];
+  private count = 0;
+  private readonly form: HTMLElement;
+  /** Told when something arrives between two updates of the log. */
+  onSaid?: () => void;
+  readonly destroy: () => void;
+
+  /** `events`: show what happened too (joins, decks, settings), not only what was said. */
+  constructor(
+    send: (text: string) => void,
+    private readonly events = false,
+    /** At the table the emote wheel answers its key; the room before the game has none. */
+    hotkey = false,
+  ) {
+    const picker = emotePicker(send, Date.now, hotkey);
+    picker.classList.add('ct-emotes');
+    const form = h('form.chat-form', null, this.input, picker, h('button.btn.small', { type: 'submit' }, 'Send'));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = this.input.value.trim();
+      if (!text) return;
+      const said = text.slice(0, LIMITS.maxChat);
+      // "/whisper" asks who and what. Someone watching cannot say anything aloud, so whatever they
+      // type goes the same way.
+      const command = /^\/(?:whisper|w)(?:\s+|$)/i.exec(said);
+      if (command || watchingRoom()) {
+        if (openWhisper(said.slice(command?.[0].length ?? 0))) this.input.value = '';
+        else this.notice('There is nobody here to whisper to.');
+        return;
+      }
+      noteSend(true);
+      send(said);
+      if (lastSendWent()) this.input.value = '';
+    });
+    this.form = form;
+    this.element = h('section.ct', null, this.empty, this.list, this.notices, form);
+    const stop = followWhispers((w) => this.showWhisper(w));
+    this.destroy = () => {
+      stop();
+      picker.dispose();
+    };
+    this.forWatcher();
+  }
+
+  /** A watcher keeps a box to type in, for whispers alone. */
+  private forWatcher(): void {
+    const watching = watchingRoom();
+    this.form.classList.toggle('whisper-only', watching);
+    (this.input as HTMLInputElement).placeholder = watching ? 'Type /whisper to message a player' : 'Say something…';
+  }
+
+  private showWhisper(w: Whisper): void {
+    const who = w.mine ? `To ${w.to} (whisper)` : `${w.from} whispers`;
+    this.add(h('div.ct-line.ct-whisper', null, h('b.ct-who', null, who), h('span', null, w.text)));
+    if (!w.mine) {
+      this.count += 1;
+      this.onSaid?.();
+    }
+  }
+
+  private add(line: HTMLElement): void {
+    const atBottom = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 24;
+    this.list.append(line);
+    while (this.list.childElementCount > KEPT) this.list.firstElementChild?.remove();
+    this.empty.hidden = true;
+    if (atBottom) this.list.scrollTop = this.list.scrollHeight;
+  }
+
+  /** How many chat lines have been said since this was made. */
+  get said(): number {
+    return this.count;
+  }
+
+  /** Shows a server error briefly over the box, such as a message that was not taken. */
+  notice(text: string): void {
+    const line = h('div.ct-line.error', { role: 'alert' }, text);
+    this.notices.append(line);
+    setTimeout(() => line.remove(), 8000);
+  }
+
+  update(log: readonly string[], names: readonly string[]): void {
+    this.forWatcher();
+    const fresh = added(this.log, log).filter((line) => this.events || isChatLine(line, names));
+    this.log = [...log];
+    if (fresh.length === 0) return;
+    const atBottom = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 24;
+    for (const line of fresh) {
+      if (!isChatLine(line, names)) {
+        this.list.append(h('div.ct-line.ct-event', null, line));
+        continue;
+      }
+      const code = matchLine(line);
+      const who = names.find((n) => line.startsWith(`${n}: `)) ?? '';
+      this.list.append(h('div.ct-line', null, ...(code ? [logContent(code)] : [h('b.ct-who', null, who), h('span', null, line.slice(who.length + 2))])));
+      this.count += 1;
+    }
+    while (this.list.childElementCount > KEPT) this.list.firstElementChild?.remove();
+    this.empty.hidden = true;
+    if (atBottom) this.list.scrollTop = this.list.scrollHeight;
+  }
+}

@@ -1,10 +1,11 @@
 // The room before the game starts: its name and kind, who is seated (and who is host) and who has
 // a deck, how many are watching, the game settings, your deck, and Start.
-import { LIMITS, type BotInfo, type BotMsg, type CardRef, type GameSettings, type PlayerView } from '@proxytable/shared';
+import { LIMITS, PERSONAS, type BotInfo, type BotMsg, type CardRef, type GameSettings, type PlayerView } from '@proxytable/shared';
 import { imageUrl } from '../data/imageResolver.js';
 import { cardArt, cardBack, ImageCache } from './cardFace.js';
 import type { CardIndex } from '../data/cardIndex.js';
 import { createBotPanel, type BotMatMsg } from './botPanel.js';
+import { ChatTab } from './chatTab.js';
 import { DeckPicker } from './deckPicker.js';
 import { h, setChildren, setText } from './dom.js';
 import { brand, heading } from './lobbyKit.js';
@@ -12,10 +13,10 @@ import { heldDeckNotice, KIND_LABEL, roomLink, seatRows, shareHint, startState, 
 import { createRoomSettings } from './roomSettings.js';
 import { settingsButton } from './settingsDialog.js';
 import type { RoomInfo, RulesRoomState } from '../net/roomClient.js';
+import './lobby.css';
+import './waitingRoom.css';
 import { createRulesLobby, type RulesLobby } from './rules/lobbyPanel.js';
 
-/** How many recent log lines the waiting room shows. */
-const LOG_SHOWN = 6;
 const ERROR_MS = 8000;
 
 export interface WaitingRoomOptions {
@@ -27,6 +28,12 @@ export interface WaitingRoomOptions {
   /** The deck in force (what was last sent), shown in the picker; null when it could not be read. */
   deck: DeckSelection | null;
   onStart(): void;
+  /** Where the room takes votes: ready, or not after all. */
+  onReady?(on: boolean): void;
+  /** Something typed in the room's chat. */
+  onChat?(text: string): void;
+  /** Opens the deck editor over the room; its "Send to a player" reaches the others here. */
+  onDeckEditor?: (() => void) | undefined;
   /** The player picked a different deck or commander. */
   onDeck(deck: DeckSelection): void;
   /** The player changed a game setting. */
@@ -34,6 +41,8 @@ export interface WaitingRoomOptions {
   onLeave(): void;
   /** Watching the room: no deck, no start, no settings. */
   spectator?: boolean;
+  /** The room runs in this page, with no server: nobody else can come to it. */
+  offline?: boolean;
   /** The host picked a card-reading file for a rules room (null: remove it). */
   onOverrides?(file: unknown | null): void;
   /** The host's word to or about the computer player. */
@@ -55,8 +64,9 @@ export interface WaitingRoom {
 }
 
 /** One seat as a plate: initial, name, badges, deck state, connection and commanders. */
-export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (ref: CardRef) => HTMLElement): HTMLElement {
+export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (ref: CardRef) => HTMLElement, ready?: boolean): HTMLElement {
   const badges = [
+    bot?.persona ? h('span.ptl-tag', { title: 'How it talks' }, PERSONAS.find((p) => p.id === bot.persona)?.label ?? '') : null,
     bot ? h('span.ptl-tag.bot', { title: 'Played by the computer' }, 'Computer') : null,
     // Everyone at the table is told: an opponent could be watching in a second window.
     bot?.open ? h('span.ptl-tag', { title: 'Anyone watching can see this hand' }, 'Open hand') : null,
@@ -77,16 +87,21 @@ export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (re
         'span.ptl-plate-status',
         null,
         h(row.ready ? 'span.ptl-status.ok' : 'span.ptl-status.wait', null, row.ready ? 'Deck chosen' : 'Choosing a deck…'),
+        ready === undefined ? null : h(ready ? 'span.ptl-status.ok' : 'span.ptl-status.wait', null, ready ? 'Ready' : 'Not ready'),
         row.offline ? h('span.ptl-status.off', null, 'Disconnected') : h('span.ptl-status.on', null, 'Connected'),
       ),
       row.commanders.length > 0 ? h('span.ptl-plate-cmdr', { title: row.commanders.join(' & ') }, row.commanders.join(' & ')) : null,
     ),
-    // The commanders' cards, so the table sees them before the game; pointing at one enlarges it.
-    art && row.commanderRefs.length > 0
-      ? h('span.ptl-cmdr-cards', null, ...row.commanderRefs.map((ref) => h('span.ptl-cmdr-card', { tabindex: '0', title: ref.name }, art(ref))))
-      : null,
-    // The player's own card back (cardBacks.ts paints it), where everyone sees it before the game.
-    h('span.ptl-back', { 'aria-hidden': 'true' }, cardBack()),
+    h(
+      'span.ptl-stage',
+      null,
+      // The commanders' cards, so the table sees them before the game; pointing at one enlarges it.
+      art && row.commanderRefs.length > 0
+        ? h('span.ptl-cmdr-cards', null, ...row.commanderRefs.map((ref) => h('span.ptl-cmdr-card', { tabindex: '0', title: ref.name }, art(ref))))
+        : null,
+      // The player's own card back (cardBacks.ts paints it), where everyone sees it before the game.
+      h('span.ptl-back', { 'aria-hidden': 'true' }, cardBack()),
+    ),
     h('span.ptl-seat-no', { title: `Seat ${row.seat + 1}` }, String(row.seat + 1)),
   );
 }
@@ -99,10 +114,14 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
   const seats = h('ul.ptl-plates');
   const seatCount = h('span.ptl-head-note');
   const startText = h('p.start-text');
-  const start = h('button.ptl-btn.primary.big.ptl-start', { type: 'button', onclick: () => options.onStart() }, 'Start game');
+  const readiness = h('div.ptl-ready');
+  /** Whether this player's Ready is in; null: the room takes no votes, and Start deals at once. */
+  let voted: boolean | null = null;
+  const start = h('button.ptl-btn.primary.big.ptl-start', { type: 'button', onclick: () => (voted === null ? options.onStart() : options.onReady?.(!voted)) }, 'Start game');
+  const chat = new ChatTab((text) => options.onChat?.(text), true);
+  const chatCard = h('section.ptl-card.ptl-chatcard', null, heading('Room chat', null, 'h3'), chat.element);
   const errors = h('div.errors');
   const notice = h('p.ptl-alert.warn.room-notice', { hidden: true });
-  const recent = h('div.recent');
   const held = h('p.ptl-alert.warn', { hidden: true });
   /** Why the server did not take this player's deck: it stays until the deck is taken or chosen again. */
   const refused = h('p.form-error.ptl-alert.danger.deck-refused', { role: 'alert', hidden: true });
@@ -128,34 +147,37 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
   const roomCard = h(
     'section.ptl-card.ptl-roomcard',
     { hidden: true },
-    h('span.ptl-label', null, options.spectator ? 'Watching' : 'Room'),
+    h('span.ptl-label', null, options.spectator ? 'Watching' : options.offline ? 'Offline game' : 'Room'),
     h('div.ptl-room-line', null, roomName, kind),
     h('p.ptl-room-facts', null, hostLine, watchers),
-    h('p.share.ptl-hint', null, shareHint(page)),
-    linkLine,
+    ...(options.offline
+      ? [h('p.ptl-offline-line', null, 'Playing on this computer. No server needed, and nobody else can join.')]
+      : [h('p.share.ptl-hint', null, shareHint(page)), linkLine]),
   );
 
   const yourDeck = h('section.ptl-card.your-deck', null, heading('Your deck'), held, refused, picker.element);
-  const startBox = h('div.ptl-startbox', null, startText, start);
+  const startBox = h('div.ptl-startbox', null, readiness, startText, start);
+  // (Someone watching can type only whispers: ChatTab sees to that.)
   const watching = h('p.ptl-alert.info.r-mode', { hidden: !options.spectator }, 'You are watching this room. The game appears here when it starts.');
-  const activity = h('section.ptl-card.ptl-activity', null, heading('Room activity', null, 'h3'), recent);
   let rulesLobby: RulesLobby | null = null;
   if (options.spectator) {
     yourDeck.hidden = true;
     startBox.hidden = true;
   }
-  // Two columns: the room on the left, your deck (and in a rules room how the game reads it) on the
-  // right. A narrow window stacks them as players, deck, rules report, settings, activity.
+  // The seats across the top; under them your deck (and in a rules room how the game reads it) beside
+  // the computer player, the settings and what happened; Start along the bottom.
   const seated = h(
     'div.ptl-seated',
     { hidden: true },
     watching,
+    h('section.ptl-card.ptl-players', null, heading('Players', seatCount), seats),
     h(
       'div.ptl-room-grid',
       null,
-      h('div.ptl-col.left', null, h('section.ptl-card.ptl-players', null, heading('Players', seatCount), seats, startBox), bots.element, settings.element, activity),
-      h('div.ptl-col.right', null, yourDeck, rulesSlot),
+      h('div.ptl-col.left', null, yourDeck, rulesSlot),
+      h('div.ptl-col.right', null, chatCard, bots.element, settings.element),
     ),
+    startBox,
   );
   const element = h(
     'div.ptl.ptl-room',
@@ -165,6 +187,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       null,
       brand(),
       h('span.ptl-spacer'),
+      options.onDeckEditor && !options.spectator ? h('button.ptl-btn.ghost', { type: 'button', onclick: () => options.onDeckEditor?.() }, 'Deck editor') : null,
       settingsButton(),
       h('button.ptl-btn.ghost', { type: 'button', onclick: () => options.onLeave() }, 'Leave room'),
     ),
@@ -176,11 +199,13 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
   );
   void (deck ? picker.show(deck) : picker.open());
 
-  let shownLog = '';
   let seatedNow = false;
   return {
     element,
-    destroy: () => bots.destroy(),
+    destroy: () => {
+      bots.destroy();
+      chat.destroy();
+    },
     update(view, connected, rules, info) {
       roomCard.hidden = !info;
       if (info) {
@@ -193,6 +218,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
         const to = roomLink(page, info.id);
         setText(link, to ?? '');
         linkLine.hidden = to === null;
+        watchers.hidden = options.offline === true;
       }
       const hostName = view?.players.find((p) => p.seat === 0)?.name;
       setText(hostLine, hostName === undefined ? '' : view?.seat === 0 ? 'You are the host' : `Host: ${hostName}`);
@@ -203,16 +229,22 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       if (!view) return;
       const rulesRoom = view.settings.mode === 'rules';
       const rows = seatRows(view);
+      const votes = info?.ready;
+      chat.update(view.log, view.players.map((p) => p.name));
       const open = Math.max(0, LIMITS.maxPlayers - rows.length);
       setChildren(seats, [
-        ...rows.map((row) => seatPlate(row, rulesRoom, info?.bots?.find((b) => b.seat === row.seat), art)),
+        ...rows.map((row) => seatPlate(row, rulesRoom, info?.bots?.find((b) => b.seat === row.seat), art, votes?.includes(row.seat))),
         ...Array.from({ length: open }, () => h('li.ptl-plate.open', null, h('span.ptl-avatar', { 'aria-hidden': 'true' }), h('span.ptl-plate-body', null, h('span.ptl-dim', null, 'Open seat')))),
       ]);
       setText(seatCount, `${rows.length} of ${LIMITS.maxPlayers} seats`);
+      setChildren(readiness, [
+        ...rows.map((row) => h((votes ? votes.includes(row.seat) : row.ready) ? 'span.ptl-ready-dot.ok' : 'span.ptl-ready-dot', { title: row.name })),
+        h('span.ptl-ready-count', null, `${rows.filter((row) => (votes ? votes.includes(row.seat) : row.ready)).length} of ${rows.length} ready`),
+      ]);
       // Without a connection what the plates say may be out of date.
       seats.classList.toggle('stale', !connected);
       settings.update(view.settings, connected && !options.spectator);
-      bots.update(view, options.spectator ? undefined : info?.bots, connected);
+      bots.update(view, options.spectator ? undefined : info?.bots, connected, info?.botOptions);
       if (rulesRoom && rules) {
         if (!rulesLobby) {
           rulesLobby = createRulesLobby((file) => options.onOverrides?.(file));
@@ -228,15 +260,20 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       startText.classList.toggle('ready', state.canStart && connected);
       start.disabled = !state.canStart || !connected;
       start.title = start.disabled ? state.text + offline : 'Deal everyone in and begin';
+      voted = votes ? votes.includes(view.seat) : null;
+      if (voted !== null) {
+        // A vote, not a button for one player: the game starts when the last one is in.
+        const haveOwn = view.players.find((p) => p.seat === view.seat)?.hasDeck === true;
+        setText(start, voted ? 'Not ready after all' : 'Ready up');
+        start.disabled = !connected || !haveOwn;
+        start.title = haveOwn ? 'The game starts when everyone is ready' : 'Choose a deck first';
+        start.classList.toggle('primary', !voted);
+        const missing = rows.filter((row) => !votes!.includes(row.seat)).map((row) => (row.you ? 'you' : row.name));
+        if (state.canStart) setText(startText, `The game starts when everyone is ready. Waiting for ${missing.join(', ')}.`.replace(/\.\./g, '.') + offline);
+      }
       const notice = heldDeckNotice(view, picker.inForce);
       held.hidden = notice === null;
       setText(held, notice ?? '');
-      const lines = view.log.slice(-LOG_SHOWN);
-      if (lines.join('\n') !== shownLog) {
-        shownLog = lines.join('\n');
-        recent.replaceChildren(...lines.map((line) => h('div.log-line', null, line)));
-      }
-      activity.hidden = lines.length === 0;
     },
     showNotice(text) {
       notice.hidden = false;

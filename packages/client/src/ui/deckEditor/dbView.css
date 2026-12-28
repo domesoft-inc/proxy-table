@@ -1,0 +1,81 @@
+/* The card database: quick filters, the chips of what is in use, copy buttons and a polished
+   table and picture grid. The basic layout is in deckEditor.css. */
+.de-db { container-type: inline-size; }
+
+.de-db-active { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 10px 0; }
+.de-db-active[hidden] { display: none; }
+.de-db-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 2px 8px 2px 11px; border: 1px solid var(--pt-accent); border-radius: 999px; background: color-mix(in srgb, var(--pt-accent) 16%, var(--pt-surface)); color: var(--pt-text); font-size: var(--pt-fs-xs); font-weight: 600; cursor: pointer; }
+.de-db-chip span { color: var(--pt-text-dim); font-size: var(--pt-fs-md); line-height: 1; }
+.de-db-chip:hover { border-color: var(--pt-danger); }
+.de-db-chip:hover span { color: var(--pt-danger); }
+
+.de-db-refine { display: flex; gap: 14px; margin: 8px 10px 0; padding: 8px 12px 10px; border: 1px solid var(--pt-border); border-radius: var(--pt-radius); background: linear-gradient(160deg, var(--pt-surface-2), var(--pt-surface)); }
+.de-db-refine[hidden] { display: none; }
+.de-db-refine h4 { margin: 0 0 4px; color: var(--pt-text-dim); font-size: var(--pt-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.de-db-group.curve { display: flex; flex: 0 0 190px; flex-direction: column; }
+.de-db-groups { display: grid; flex: 1; gap: 6px; align-content: start; min-width: 0; }
+.de-db-picks { display: flex; flex-wrap: wrap; gap: 4px; }
+.de-db-curve { display: flex; flex: 1; gap: 3px; min-height: 74px; }
+.de-db-bar { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 2px 0; border: 1px solid transparent; border-radius: var(--pt-radius-sm); background: none; color: var(--pt-text-dim); font-size: var(--pt-fs-xs); font-variant-numeric: tabular-nums; cursor: pointer; }
+.de-db-bar:hover { background: var(--pt-surface-3); color: var(--pt-text); }
+.de-db-bar[aria-pressed='true'] { border-color: var(--pt-accent); background: color-mix(in srgb, var(--pt-accent) 18%, transparent); color: var(--pt-text); }
+.de-db-track { display: flex; flex: 1; align-items: flex-end; width: 70%; min-height: 40px; }
+.de-db-fill { width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--pt-accent) 65%, var(--pt-surface-3)); transition: height var(--pt-fast); }
+.de-db-bar[aria-pressed='true'] .de-db-fill { background: var(--pt-accent); }
+.de-db-pick, .de-db-need { padding: 2px 9px; border: 1px solid var(--pt-border); border-radius: 999px; background: var(--pt-surface); color: var(--pt-text); font-size: var(--pt-fs-xs); cursor: pointer; }
+.de-db-pick[data-n]::after { content: attr(data-n); margin-left: 6px; color: var(--pt-text-dim); font-variant-numeric: tabular-nums; }
+.de-db-pick:hover { border-color: var(--pt-accent); }
+.de-db-pick[aria-pressed='true'] { border-color: var(--pt-accent); background: var(--pt-accent); color: var(--pt-accent-ink); }
+.de-db-pick[aria-pressed='true']::after { color: inherit; }
+.de-db-need { border-color: var(--pt-warn); color: var(--pt-warn); font-weight: 700; }
+.de-db-need:hover { background: color-mix(in srgb, var(--pt-warn) 18%, var(--pt-surface)); }
+
+.de-db-none { display: grid; justify-items: center; gap: 8px; padding: 28px 16px; color: var(--pt-text-dim); text-align: center; }
+.de-db-none[hidden] { display: none; }
+
+/* The copies: a count, and a button either side that shows when the card is under the pointer. */
+.de-copies { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; vertical-align: middle; }
+.de-less, .de-more { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 1px solid var(--pt-border); border-radius: 50%; background: var(--pt-surface-3); color: var(--pt-text); font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer; opacity: 0; }
+.de-less::before { content: '−'; }
+.de-more::before { content: '+'; }
+.de-less:hover { border-color: var(--pt-danger); color: var(--pt-danger); }
+.de-more:hover { border-color: var(--pt-ok); color: var(--pt-ok); }
+.de-less:disabled { visibility: hidden; }
+.de-copies .de-indeck, .de-nocopy { min-width: 24px; margin: 0; text-align: center; }
+.de-row:hover .de-less, .de-row:hover .de-more, .de-row.current .de-less, .de-row.current .de-more, .de-tile:hover .de-less, .de-tile:hover .de-more { opacity: 1; }
+/* No pointer to hover with: the buttons are always there. */
+@media (hover: none) { .de-less, .de-more { opacity: 1; } }
+
+/* The table: a stripe of the card's color, and the held cards picked out. */
+.de-db .de-row::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 2px; width: 3px; border-radius: 2px; background: #7f8a9c; }
+.de-db .de-row[data-color='W']::before { background: #d9b84a; }
+.de-db .de-row[data-color='U']::before { background: #338ced; }
+.de-db .de-row[data-color='B']::before { background: #8d86a8; }
+.de-db .de-row[data-color='R']::before { background: #eb6263; }
+.de-db .de-row[data-color='G']::before { background: #0aac23; }
+.de-db .de-row[data-color='M']::before { background: #c78f3f; }
+.de-db .de-row:has(.de-copies.held) { background: color-mix(in srgb, var(--pt-ok) 9%, transparent); }
+.de-db .de-row.current { background: color-mix(in srgb, var(--pt-accent) 22%, var(--pt-surface)); }
+
+/* Pictures: the copy buttons sit across the art. */
+.de-tile .de-copies { position: absolute; top: 42%; left: 0; right: 0; z-index: 2; justify-content: center; gap: 6px; margin: 0; pointer-events: none; }
+.de-tile .de-copies > * { pointer-events: auto; }
+.de-tile .de-less, .de-tile .de-more { width: 28px; height: 28px; font-size: 18px; box-shadow: 0 2px 8px rgb(0 0 0 / 60%); }
+.de-tile .de-copies .de-indeck { position: static; padding: 2px 8px; font-size: var(--pt-fs-md); }
+.de-tile .de-nocopy { display: none; }
+.de-tile:has(.de-copies.held) { box-shadow: 0 0 0 2px var(--pt-ok); }
+.de-tile.current { box-shadow: 0 0 0 3px var(--pt-accent); }
+
+/* A narrow column: the curve goes above the choices, and the table keeps what matters. */
+@container (max-width: 640px) {
+  .de-db-refine { flex-direction: column; gap: 6px; max-height: 132px; overflow: auto; }
+  .de-db-group.curve { flex: none; }
+  .de-db-curve { min-height: 56px; }
+  .de-db-track { min-height: 26px; }
+  .de-db .de-thead, .de-db .de-row { grid-template-columns: minmax(0, 1.7fr) 64px minmax(0, 0.7fr); column-gap: 5px; }
+  /* The names keep the room: the buttons only take theirs on the row in hand. */
+  .de-row:not(:hover):not(.current) .de-less, .de-row:not(:hover):not(.current) .de-more, .de-row .de-nocopy { display: none; }
+  .de-row .de-copies { margin-right: 3px; }
+  .de-row .de-copies:not(.held) { margin: 0; }
+  .de-db .sets, .de-db .pt, .de-db .colors { display: none; }
+}

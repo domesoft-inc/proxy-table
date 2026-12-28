@@ -32,14 +32,16 @@ function setDeck(g: GameState, seat: number, m: Record<string, unknown>): void {
     throw new Refused('A deck holds at most 400 cards.');
   }
   const looks = parseLooks(m.looks, [...cards, ...commanders]);
-  player(g, seat).deck = { cards, commanders, ...(looks ? { looks } : {}) };
+  // Only art: a list that does not read is left out, not refused.
+  const tokens = m.tokens === undefined ? null : v.cardRefs(m.tokens, LIMITS.maxDeckSize);
+  player(g, seat).deck = { cards, commanders, ...(looks ? { looks } : {}), ...(tokens?.length ? { tokens } : {}) };
   const cmdr = commanders.length ? `; commander: ${commanders.map((c) => c.name).join(', ')}` : '';
   log(g, `${name(g, seat)} chose a deck (${cards.length} cards${cmdr})`);
 }
 
 function changeSettings(g: GameState, seat: number, m: Record<string, unknown>): void {
   if (g.table.started) throw new Refused('Settings can only be changed before the game starts.');
-  const result = applySettings(g.chosen, m, g.seats.length);
+  const result = applySettings(g.chosen, m);
   if (!result) throw new Refused('Malformed settings.');
   g.chosen = result.chosen;
   for (const p of g.table.players) p.life = g.chosen.startingLife;

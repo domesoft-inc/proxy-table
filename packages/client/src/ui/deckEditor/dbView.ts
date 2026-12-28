@@ -6,15 +6,18 @@
 //   cockatrice/src/interface/widgets/visual_database_display/*.cpp (layout, colour buttons, filter buttons, mouse)
 //   cockatrice/src/interface/widgets/deck_editor/deck_editor_database_display_widget.cpp (search box keys, menu)
 //   cockatrice/src/interface/widgets/deck_editor/deck_editor_filter_dock_widget.cpp (the filter builder)
-// The three switches at the right of the tools (custom sets only, tokens, fits my commander) are ours.
+// The switches beside them (custom sets only, tokens, fits my commander, not in the deck), the
+// quick filters, the chips naming what is in use and the copy buttons on each card are ours.
 import type { CardRef } from '@proxytable/shared';
 import { h, manaCostEl, setChildren, setText } from '../dom.js';
 import { relatedTokenNames } from '../viewModel.js';
-import { DB_COLUMNS, preferredRef, type DbCard, type DbColumn, type DbSort } from './cardDb.js';
+import { DB_COLUMNS, type DbCard, type DbColumn, type DbSort } from './cardDb.js';
+import { facetCount, noFacets, refine, type Refined } from './dbFacets.js';
+import { ROLES, TYPE_KEYS, buildReport, goalsOf, type ReportRow, type Role, type TypeKey } from './deckReport.js';
 import { parseFilterString } from './filterString.js';
 import { COLOR_MODES, COLOR_MODE_HELP, FILTER_ATTRS, FILTER_TYPES, FilterTree, applyColorFilter, type ColorMode, type FilterAttr, type FilterType } from './filterTree.js';
 import { cardBox, closePopover, colorPips, draggable, menu, plural, popover, select, slider, type EditorCtx, type MenuItem } from './kit.js';
-import { MAIN, MAYBE, SIDE, commandersOf, copiesOf, type ZoneRef } from './model.js';
+import { MAIN, MAYBE, SIDE, changeCount, commandersOf, copiesOf, entryKey, type ZoneRef } from './model.js';
 import { SEARCH_HELP, SEARCH_HELP_INTRO } from './searchHelp.js';
 import { VirtualList } from './virtual.js';
 
@@ -45,6 +48,17 @@ export class DbView {
   private customOnly = false;
   private hideTokens = false;
   private fitsCommander = false;
+  private notInDeck = false;
+  private readonly facets = noFacets();
+  private counted: Refined | null = null;
+  private readonly chipRow = h('div.de-db-active', { hidden: true, 'aria-label': 'Filters in use' });
+  private readonly refinePanel = h('div.de-db-refine');
+  private readonly none = h(
+    'div.de-db-none',
+    { hidden: true },
+    h('p', null, 'No card matches all of that.'),
+    h('button.btn.mini', { type: 'button', onclick: () => this.clearAll() }, 'Clear the filters'),
+  );
   private columns = 1;
   private readonly list: VirtualList;
   private readonly header = h('div.de-thead', { role: 'row' });
@@ -84,6 +98,8 @@ export class DbView {
       { 'aria-label': 'Card database' },
       h('div.de-db-tools', null, this.colorRow, h('div.de-search-wrap', null, this.search, clear, help), this.viewToggle),
       h('div.de-db-tools.second', null, this.filterButtons, this.count),
+      this.chipRow,
+      this.refinePanel,
       this.visualTools,
       this.error,
       this.body,
@@ -121,8 +137,11 @@ export class DbView {
 
   /** The deck changed: the copies shown beside each card, and the commander filter, follow. */
   deckChanged(): void {
-    if (this.fitsCommander) this.runSearch(true);
-    else this.list.refresh();
+    if (this.fitsCommander || this.notInDeck) this.runSearch(true);
+    else {
+      this.list.refresh();
+      this.drawRefine();
+    }
   }
 
   // ---- searching ----
@@ -141,17 +160,21 @@ export class DbView {
     const treeEmpty = this.tree.isEmpty;
     const identity = this.fitsCommander ? this.commanderIdentity() : null;
     const { customOnly, hideTokens } = this;
-    const plain = parsed.empty && treeEmpty && !customOnly && !hideTokens && identity === null;
+    const held = this.notInDeck ? new Set(this.ctx.state.deck.entries.map((e) => e.name)) : null;
+    const plain = parsed.empty && treeEmpty && !customOnly && !hideTokens && identity === null && held === null;
     const accept = plain
       ? null
       : (card: DbCard): boolean => {
           if (hideTokens && card.card.isToken) return false;
           if (customOnly && !card.card.isCustom) return false;
+          if (held?.has(card.name)) return false;
           if (identity !== null) for (const letter of card.colorIdentity) if (!identity.includes(letter)) return false;
           return parsed.accept(card) && (treeEmpty || tree(card));
         };
     const before = keepPlace ? this.results[this.current] : undefined;
-    this.results = this.ctx.state.db.search(accept, this.sort);
+    const at = this.current;
+    this.counted = refine(this.ctx.state.db.search(accept, this.sort), this.facets);
+    this.results = this.counted.results;
     this.lastSearchMs = now() - started;
     this.element.dataset.searchMs = this.lastSearchMs.toFixed(1);
     this.error.hidden = parsed.error === null;
@@ -159,8 +182,12 @@ export class DbView {
     setText(this.count, this.results.length === this.ctx.state.db.cards.length ? plural(this.results.length, 'card') : this.results.length + ' of ' + plural(this.ctx.state.db.cards.length, 'card'));
     const kept = before ? this.results.indexOf(before) : -1;
     // As in Cockatrice: after a search the first card is current.
-    this.current = kept >= 0 ? kept : this.results.length > 0 ? 0 : -1;
+    // A card that left the list (added while "Not in deck" is on) leaves its place to the next one.
+    this.current = kept >= 0 ? kept : this.results.length > 0 ? (keepPlace ? Math.max(0, Math.min(at, this.results.length - 1)) : 0) : -1;
     if (!keepPlace) this.list.scrollToTop();
+    this.none.hidden = this.results.length > 0;
+    this.drawChips();
+    this.drawRefine();
     this.layout();
     if (!this.visual || keepPlace) this.showCurrent(false);
     else if (this.current >= 0) this.showCurrent(false);
@@ -189,14 +216,14 @@ export class DbView {
     this.viewToggle.title = view === 'Visual' ? 'Show the cards as a table' : 'Show the cards as pictures';
     this.element.dataset.view = view;
     this.visualTools.hidden = view !== 'Visual';
-    setChildren(this.body, view === 'Visual' ? [this.list.element] : [this.header, this.list.element]);
+    setChildren(this.body, view === 'Visual' ? [this.none, this.list.element] : [this.header, this.none, this.list.element]);
     this.layout();
   }
 
   // ---- the current card ----
 
   private refOf(card: DbCard): CardRef {
-    return preferredRef(card.card);
+    return this.ctx.state.printingOf(card.card);
   }
 
   setCurrent(index: number, reveal = true): void {
@@ -305,9 +332,150 @@ export class DbView {
 
   // ---- rows ----
 
-  private inDeck(card: DbCard): HTMLElement | null {
-    const copies = copiesOf(this.ctx.state.deck, card.name);
-    return copies > 0 ? h('span.de-indeck', { title: copies + ' in the deck' }, '×' + copies) : null;
+  /** The card's copies with a button either side. The signs are drawn by the style sheet. */
+  private copies(card: DbCard): HTMLElement {
+    const { deck } = this.ctx.state;
+    const count = copiesOf(deck, card.name);
+    const held = deck.entries.filter((e) => e.name === card.name);
+    const where = held.map((e) => e.count + ' in ' + ({ main: 'the deck', side: 'the sideboard', maybe: 'the maybeboard', tokens: 'tokens', commander: 'the command zone' }[e.zone])).join(', ');
+    const button = (cls: `button.${string}`, label: string, run: () => void, disabled = false): HTMLElement =>
+      h(cls, {
+        type: 'button',
+        tabIndex: -1,
+        title: label,
+        'aria-label': label,
+        disabled,
+        // The list keeps the keyboard while its buttons are clicked.
+        onmousedown: (event: Event) => event.preventDefault(),
+        // The row and the picture have their own clicks; these keep to themselves.
+        onclick: (event: Event) => (event.stopPropagation?.(), run()),
+        ondblclick: (event: Event) => event.stopPropagation?.(),
+      });
+    return h(
+      count > 0 ? 'span.de-copies.held' : 'span.de-copies',
+      null,
+      button('button.de-less', 'Take out a copy of ' + card.name, () => this.takeOut(card.name), count === 0),
+      count > 0 ? h('span.de-indeck', { title: where }, '×' + count) : h('span.de-nocopy', null),
+      button('button.de-more', 'Add a copy of ' + card.name, () => this.add(card, MAIN)),
+    );
+  }
+
+  /** One copy fewer, from the main deck first, whatever printing it is. */
+  private takeOut(name: string): void {
+    const { state } = this.ctx;
+    const held = state.deck.entries.filter((e) => e.name === name);
+    const entry = (['main', 'side', 'maybe'] as const).flatMap((zone) => held.filter((e) => e.zone === zone))[0] ?? held[0];
+    if (entry) state.apply(changeCount(state.deck, entryKey(entry), -1));
+  }
+
+  // ---- quick filters ----
+
+  private drawRefine(): void {
+    const { state } = this.ctx;
+    this.refinePanel.hidden = !state.prefs.dbRefine;
+    const made = this.counted;
+    if (this.refinePanel.hidden || !made) return;
+    const flip = <T,>(set: Set<T>, value: T): void => {
+      if (!set.delete(value)) set.add(value);
+      this.filtersChanged();
+    };
+    const choice = <T,>(set: Set<T>, value: T, label: string, n: number | null): HTMLElement => {
+      const button = h('button.de-db-pick', { type: 'button', onclick: () => flip(set, value), ...(n === null ? {} : { dataset: { n: String(n) }, title: plural(n, 'card') }) }, label);
+      button.setAttribute('aria-pressed', String(set.has(value)));
+      return button;
+    };
+    const top = made.manaValues.length - 1;
+    const tallest = Math.max(1, ...made.manaValues);
+    const curve = h(
+      'div.de-db-curve',
+      { role: 'group', 'aria-label': 'Filter by mana value' },
+      ...made.manaValues.map((n, value) => {
+        const button = h(
+          'button.de-db-bar',
+          { type: 'button', title: plural(n, 'spell') + ' at mana value ' + value + (value === top ? ' or more' : ''), 'aria-label': 'Mana value ' + value + (value === top ? ' or more' : ''), onclick: () => flip(this.facets.manaValues, value) },
+          h('span.de-db-track', null, h('span.de-db-fill', { style: { height: (n / tallest) * 100 + '%' } })),
+          h('span', null, value === top ? value + '+' : String(value)),
+        );
+        button.setAttribute('aria-pressed', String(this.facets.manaValues.has(value)));
+        return button;
+      }),
+    );
+    const types = TYPE_KEYS.filter((t) => (made.types.get(t) ?? 0) > 0 || this.facets.types.has(t));
+    const group = (label: string, ...children: (HTMLElement | null)[]): HTMLElement => h('div.de-db-group', null, h('h4', null, label), h('div.de-db-picks', null, ...children));
+    const needs = this.needs();
+    setChildren(this.refinePanel, [
+      h('div.de-db-group.curve', null, h('h4', null, 'Mana value'), curve),
+      h(
+        'div.de-db-groups',
+        null,
+        group('Type', ...types.map((t: TypeKey) => choice(this.facets.types, t, t, made.types.get(t) ?? 0))),
+        group('What it does', ...ROLES.map((role: Role) => choice(this.facets.jobs, role, role, null))),
+        needs.length > 0 ? group('Your deck is short of', ...needs) : null,
+      ),
+    ]);
+  }
+
+  /** The jobs (and lands) the deck has fewer of than the usual rule of thumb. */
+  private needs(): HTMLElement[] {
+    const { state } = this.ctx;
+    const rows: ReportRow[] = state.deck.entries.flatMap((e) => {
+      const card = e.zone === 'main' || e.zone === 'commander' ? state.cardOf(e) : undefined;
+      return card ? [{ card, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }] : [];
+    });
+    if (rows.length === 0) return [];
+    return goalsOf(buildReport(rows))
+      .filter((goal) => goal.state === 'low')
+      .map((goal) =>
+        h(
+          'button.de-db-need',
+          {
+            type: 'button',
+            title: 'You have ' + goal.value + '; ' + goal.low + ' to ' + goal.high + ' is usual. Show cards for this.',
+            onclick: () => {
+              this.facets.jobs.clear();
+              this.facets.types.clear();
+              if (goal.label === 'Lands') this.facets.types.add('Land');
+              else this.facets.jobs.add(goal.label as Role);
+              if (this.commanderIdentity() !== null) this.fitsCommander = true;
+              this.filtersChanged();
+            },
+          },
+          goal.label + ' ' + goal.value + '/' + goal.low,
+        ),
+      );
+  }
+
+  /** Every filter in use as a chip that takes itself off. */
+  private drawChips(): void {
+    const chips: [label: string, off: () => void][] = [];
+    const typed = this.search.value.trim();
+    if (typed !== '') chips.push(['Search: ' + typed, () => ((this.search.value = ''), this.runSearch())]);
+    if (this.colors.length > 0) chips.push(['Colors: ' + this.colors.join('') + ' (' + this.colorMode + ')', () => ((this.colors = []), this.colorsChanged())]);
+    for (const [source, label] of [['name', 'Names'], ['maintype', 'Main type'], ['subtype', 'Sub type'], ['set', 'Sets']] as const) {
+      const terms = this.termsOf(source);
+      if (terms.length === 0) continue;
+      const shown = terms.length > 3 ? terms.slice(0, 3).join(', ') + ' +' + (terms.length - 3) : terms.join(', ');
+      chips.push([label + ': ' + shown, () => (this.tree.removeSource(source), this.filtersChanged())]);
+    }
+    for (const term of this.tree.terms) {
+      if (term.source !== undefined || !term.enabled) continue;
+      chips.push([term.attr + ' ' + term.type + ' ' + term.term, () => (this.tree.remove(term), this.filtersChanged())]);
+    }
+    const switches: [boolean, string, () => void][] = [
+      [this.customOnly, 'Custom only', () => (this.customOnly = false)],
+      [this.hideTokens, 'No tokens', () => (this.hideTokens = false)],
+      [this.fitsCommander, 'Fits commander', () => (this.fitsCommander = false)],
+      [this.notInDeck, 'Not in deck', () => (this.notInDeck = false)],
+    ];
+    for (const [on, label, off] of switches) if (on) chips.push([label, () => (off(), this.filtersChanged())]);
+    for (const value of this.facets.manaValues) chips.push(['Mana value ' + value + (value === 7 ? '+' : ''), () => (this.facets.manaValues.delete(value), this.filtersChanged())]);
+    for (const type of this.facets.types) chips.push([type, () => (this.facets.types.delete(type), this.filtersChanged())]);
+    for (const job of this.facets.jobs) chips.push([job, () => (this.facets.jobs.delete(job), this.filtersChanged())]);
+    this.chipRow.hidden = chips.length === 0;
+    setChildren(
+      this.chipRow,
+      chips.map(([label, off]) => h('button.de-db-chip', { type: 'button', title: 'Remove this filter', 'aria-label': 'Remove ' + label, onclick: off }, label, h('span', { 'aria-hidden': 'true' }, '×'))),
+    );
   }
 
   private tableRow(i: number): HTMLElement {
@@ -315,8 +483,8 @@ export class DbView {
     if (!card) return h('div.de-row');
     const row = h(
       'div.de-row',
-      { role: 'row', dataset: { name: card.name }, 'aria-rowindex': String(i + 1) },
-      h('span.de-cell.name', { role: 'gridcell', title: card.name }, this.inDeck(card), card.name, card.card.isCustom ? h('span.de-custom', { title: 'From a custom set' }, '★') : null),
+      { role: 'row', dataset: { name: card.name, color: card.colors.length > 1 ? 'M' : card.colors || 'C' }, 'aria-rowindex': String(i + 1) },
+      h('span.de-cell.name', { role: 'gridcell', title: card.name }, this.copies(card), card.name, card.card.isCustom ? h('span.de-custom', { title: 'From a custom set' }, '★') : null),
       h('span.de-cell.sets', { role: 'gridcell', title: card.sets }, card.sets),
       h('span.de-cell.cost', { role: 'gridcell' }, card.card.manaCost === '' ? null : manaCostEl(card.card.manaCost)),
       h('span.de-cell.pt', { role: 'gridcell' }, card.card.pt ?? ''),
@@ -355,8 +523,7 @@ export class DbView {
       tile.setAttribute('role', 'gridcell');
       tile.dataset.name = card.name;
       if (i === this.current) tile.classList.add('current');
-      const badge = this.inDeck(card);
-      if (badge) tile.append(badge);
+      tile.append(this.copies(card));
       // Cockatrice's mouse: a click adds (Ctrl to the sideboard, Shift to the maybeboard), a right click takes one out.
       const zoneOf = (e: MouseEvent): ZoneRef => (e.ctrlKey || e.metaKey ? SIDE : e.shiftKey ? MAYBE : MAIN);
       tile.addEventListener('click', (event: Event) => {
@@ -411,8 +578,8 @@ export class DbView {
   }
 
   private drawColorRow(): void {
-    const names: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
-    const buttons = [...'WUBRG'].map((color) => {
+    const names: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+    const buttons = [...'WUBRGC'].map((color) => {
       const on = this.colors.includes(color);
       const button = h(
         'button.de-color',
@@ -466,7 +633,7 @@ export class DbView {
       return el;
     };
     const builder = this.tree.terms.filter((t) => t.source === undefined).length;
-    const any = !this.tree.isEmpty || this.search.value !== '' || this.customOnly || this.hideTokens || this.fitsCommander;
+    const any = !this.tree.isEmpty || this.search.value !== '' || this.customOnly || this.hideTokens || this.fitsCommander || this.notInDeck || facetCount(this.facets) > 0;
     setChildren(this.filterButtons, [
       button('Name', this.termsOf('name').length, (a) => this.namePopup(a)),
       button('Main Type', this.termsOf('maintype').length, (a) => this.typePopup(a, 'maintype')),
@@ -486,6 +653,16 @@ export class DbView {
         if (this.fitsCommander && this.commanderIdentity() === null) this.ctx.toast('This deck has no commander yet, so every card fits.');
         this.filtersChanged();
       }),
+      toggle('Not in deck', 'Leave out the cards this deck already has', this.notInDeck, () => {
+        this.notInDeck = !this.notInDeck;
+        this.filtersChanged();
+      }),
+      toggle('Refine', 'Show or hide the quick filters: mana value, type and what a card does', this.ctx.state.prefs.dbRefine, () => {
+        this.ctx.state.setPref('dbRefine', !this.ctx.state.prefs.dbRefine);
+        this.drawFilterButtons();
+        this.drawRefine();
+        this.layout();
+      }),
       h('button.btn.mini.de-clear', { type: 'button', title: 'Clear all filters and the search', disabled: !any, onclick: () => this.clearAll() }, 'Clear all'),
     ]);  }
 
@@ -496,6 +673,10 @@ export class DbView {
     this.customOnly = false;
     this.hideTokens = false;
     this.fitsCommander = false;
+    this.notInDeck = false;
+    this.facets.manaValues.clear();
+    this.facets.types.clear();
+    this.facets.jobs.clear();
     this.search.value = '';
     closePopover();
     this.drawColorRow();
@@ -628,6 +809,8 @@ export class DbView {
 
   private builderAttr: FilterAttr = 'Mana Value';
   private builderType: FilterType = 'AND';
+  /** Under Mana Value the term is a mana type, picked from a list. */
+  private builderMana = 'W';
 
   /** Cockatrice's filter builder: an attribute, how it joins, and a term; the terms so far below, each with a tick and a delete. */
   private builderPopup(anchor: HTMLElement): void {
@@ -638,7 +821,7 @@ export class DbView {
       setChildren(
         listEl,
         terms.length === 0
-          ? [h('p.de-dim', null, 'No filters yet. Pick what to filter on, type a term and press Enter. Numbers take <, <=, >, >= and =, as in "<=3".')]
+          ? [h('p.de-dim', null, 'No filters yet. Pick what to filter on, then type or choose a term and press Add. Numbers take <, <=, >, >= and =, as in "<=3".')]
           : terms.map((term) => {
               const tick = h('input', { type: 'checkbox', checked: term.enabled, 'aria-label': 'Use this filter' });
               tick.addEventListener('change', () => {
@@ -660,9 +843,16 @@ export class DbView {
             }),
       );
     };
+    const manaWords: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+    const manaType = select('Mana type', Object.keys(manaWords), this.builderMana, (value) => (this.builderMana = value), (value) => manaWords[value] ?? value);
+    const slot = h('span.de-builder-slot');
+    const picked = (): boolean => this.builderAttr === 'Mana Value';
+    const drawSlot = (): void => setChildren(slot, [picked() ? manaType : input]);
     const add = (): void => {
-      if (input.value.trim() === '') return;
-      this.tree.add(this.builderAttr, this.builderType, input.value);
+      if (!picked() && input.value.trim() === '') return;
+      // A mana type is matched against the card's colors, as the color buttons match it.
+      if (picked()) this.tree.add('Color', this.builderType, this.builderMana);
+      else this.tree.add(this.builderAttr, this.builderType, input.value);
       input.value = '';
       draw();
       this.filtersChanged();
@@ -673,14 +863,18 @@ export class DbView {
     const form = h(
       'div.de-builder-form',
       null,
-      select('What to filter on', FILTER_ATTRS, this.builderAttr, (value) => (this.builderAttr = value)),
+      select('What to filter on', FILTER_ATTRS, this.builderAttr, (value) => {
+        this.builderAttr = value;
+        drawSlot();
+      }),
       select('How it joins the other filters', FILTER_TYPES, this.builderType, (value) => (this.builderType = value)),
-      input,
+      slot,
       h('button.btn.mini', { type: 'button', onclick: add }, 'Add'),
     );
     draw();
+    drawSlot();
     popover(this.ctx, anchor, h('div.de-pop-body.de-builder', null, h('h3', null, 'Filters'), form, listEl, h('div.de-pop-actions', null, h('button.btn.mini', { type: 'button', onclick: () => this.clearAll() }, 'Clear all filters'))));
-    input.focus();
+    if (!picked()) input.focus();
   }
 
   dispose(): void {

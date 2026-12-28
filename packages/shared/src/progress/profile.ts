@@ -26,6 +26,8 @@ export interface Profile extends Progress {
   paidGames: string[];
   /** The finished games, oldest first. */
   matches: MatchRecord[];
+  /** Games with a computer player in them, kept apart: they count for a deck's record and nothing else. */
+  botMatches: MatchRecord[];
   /** What was saved that this version does not know; absent when there is nothing. */
   kept?: Kept;
 }
@@ -50,6 +52,7 @@ export const freshProfile = (): Profile => ({
   equipped: {},
   paidGames: [],
   matches: [],
+  botMatches: [],
   copies: {},
   worn: {},
   keys: freshKeys(),
@@ -206,6 +209,7 @@ export function normalizeProfile(raw: unknown): Profile {
     equipped,
     paidGames: strings(r.paidGames).slice(-PAID_GAMES_KEPT),
     matches: normalizeMatches(r.matches),
+    botMatches: normalizeMatches(r.botMatches),
     copies: {},
     worn: {},
     keys: keysOf(r.keys),

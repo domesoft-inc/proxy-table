@@ -332,7 +332,8 @@ export function startState(view: PlayerView): { canStart: boolean; text: string 
   if (waiting.length > 0) lead = `Waiting for a deck from ${names(waiting)}.`;
   else if (view.players.length === 1) lead = 'You are the only one here. Nobody can join once the game starts.';
   else if (away.length === 0) lead = 'Everyone is ready.';
-  return { canStart: waiting.length === 0, text: [lead, ...away].filter(Boolean).join(' ') };
+  // A name may end in a full stop of its own (J.A.R.V.I.S.).
+  return { canStart: waiting.length === 0, text: [lead, ...away].filter(Boolean).join(' ').replace(/\.\./g, '.') };
 }
 
 /** The seat holds a deck the picker cannot show. It is still the one that will be played, so say so. */

@@ -1,0 +1,89 @@
+// The sample hand: what the drawn hand holds, taking a mulligan, and drawing turn by turn.
+import { describe, expect, it } from 'vitest';
+import { asFake, type FakeElement } from '../../testing/fakeDom.js';
+import { useFakeDom } from '../../testing/tableKit.js';
+import { MAIN } from './model.js';
+import { SampleHand, handSummary } from './sampleHand.js';
+import { cardNamed, makeCtx } from './testKit.js';
+
+useFakeDom();
+
+const rows = (root: FakeElement, cls: string): FakeElement[] => root.elements().filter((e) => e.classList.contains(cls));
+const text = (root: FakeElement, cls: string): string => rows(root, cls).map((e) => e.textContent).join(' ');
+
+const opened = (format = 'modern') => {
+  const made = makeCtx();
+  for (let i = 0; i < 12; i++) made.state.add(cardNamed('Plains'), MAIN);
+  for (let i = 0; i < 8; i++) made.state.add(cardNamed('Dawn Recruit'), MAIN);
+  made.state.deck = { ...made.state.deck, format };
+  const view = new SampleHand(made.ctx, () => 0.5);
+  view.setVisible(true);
+  const el = asFake(view.element);
+  const tiles = () => rows(el, 'de-hand-card');
+  return { ...made, view, el, tiles };
+};
+
+describe('what a hand holds', () => {
+  it('counts lands and spells and says which colors its lands cannot make', () => {
+    const plains = { ref: { name: 'Plains', set: '', num: '' }, card: cardNamed('Plains') };
+    const recruit = { ref: { name: 'Dawn Recruit', set: '', num: '' }, card: cardNamed('Dawn Recruit') };
+    expect(handSummary([plains, plains, recruit])).toMatchObject({ lands: 2, spells: 1, missing: [], verdict: 'keep' });
+    expect(handSummary([recruit, recruit])).toMatchObject({ lands: 0, spells: 2, missing: ['W'], verdict: 'few' });
+    expect(handSummary([plains, plains, plains, plains, plains, recruit]).verdict).toBe('many');
+  });
+});
+
+describe('the sample hand tab', () => {
+  it('draws seven and counts what is left', () => {
+    const { el, tiles } = opened();
+    expect(tiles().length).toBe(7);
+    expect(text(el, 'de-hand-library')).toContain('13');
+  });
+
+  it('draws one card a turn, marked with the turn it came', () => {
+    const { el, tiles } = opened();
+    el.button('Draw a card').click();
+    el.button('Draw a card').click();
+    expect(tiles().length).toBe(9);
+    expect(rows(el, 'de-hand-turn').map((e) => e.textContent)).toEqual(['Turn 1', 'Turn 2']);
+    expect(text(el, 'de-hand-library')).toContain('11');
+  });
+
+  it('takes a mulligan, putting that many cards on the bottom before keeping', () => {
+    const { el, tiles } = opened();
+    el.button('Mulligan').click();
+    expect(tiles().length).toBe(7);
+    expect(text(el, 'de-hand-ask')).toContain('1 card');
+    expect(el.button('Draw a card').disabled).toBe(true);
+    expect(el.button('Keep hand').disabled).toBe(true);
+    tiles()[0]!.click();
+    el.button('Keep hand').click();
+    expect(tiles().length).toBe(6);
+    expect(text(el, 'de-hand-library')).toContain('14');
+    expect(el.button('Draw a card').disabled).toBe(false);
+  });
+
+  it('gives a commander deck its first mulligan free', () => {
+    const { el } = opened('commander');
+    el.button('Mulligan').click();
+    expect(rows(el, 'de-hand-ask').length).toBe(0);
+    el.button('Mulligan').click();
+    expect(text(el, 'de-hand-ask')).toContain('1 card');
+  });
+
+  it('starts over with a new hand', () => {
+    const { el, tiles } = opened();
+    el.button('Mulligan').click();
+    el.button('Draw a new sample hand').click();
+    expect(tiles().length).toBe(7);
+    expect(rows(el, 'de-hand-ask').length).toBe(0);
+  });
+
+  it('narrows the odds table by name', () => {
+    const { el } = opened();
+    const find = el.find('find', (x) => x.getAttribute('aria-label') === 'Find in the odds');
+    find.value = 'plai';
+    find.dispatch('input');
+    expect(rows(el, 'de-odds-name').map((e) => e.textContent)).toEqual(['Plains']);
+  });
+});

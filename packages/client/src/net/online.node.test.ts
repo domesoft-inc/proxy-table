@@ -127,6 +127,7 @@ describe('two players against the real server', () => {
     await until(() => both.every(bothHaveDecks), 'both decks');
 
     ann.room.send({ t: 'start' });
+    bob.room.send({ t: 'start' });
     await until(() => both.every((p) => p.view.started), 'the game to start');
     expect(ann.view.hand).toHaveLength(7);
     expect(bob.view.hand).toHaveLength(7);
@@ -200,6 +201,7 @@ describe('two players against the real server', () => {
     const again = player(url, 'Bob', deckFor('Bob'), storage);
     await until(() => bothHaveDecks(ann), 'Bob back with a deck');
     ann.room.send({ t: 'start' });
+    again.room.send({ t: 'start' });
     await until(() => ann.view.started && again.view.started, 'the start');
 
     again.room.leave();
@@ -254,6 +256,7 @@ describe('two players against the real server', () => {
     const bob = player(url, 'Bob', deckFor('Bob'), oldTab);
     await until(() => bothHaveDecks(ann), 'both decks');
     ann.room.send({ t: 'start' });
+    bob.room.send({ t: 'start' });
     await until(() => ann.view.started && bob.view.started, 'the start');
     const hand = bob.view.hand;
     bob.room.leave(); // the tab is gone
@@ -316,6 +319,7 @@ describe.skipIf(!realDir)('two players with the real decks (COCKATRICE_DIR)', ()
     const bob = player(url, 'Bob', deckChoice(second, second.commanderZone));
     await until(() => bothHaveDecks(ann), 'both decks');
     ann.room.send({ t: 'start' });
+    bob.room.send({ t: 'start' });
     await until(() => ann.view.started && bob.view.started, 'the start');
 
     expect(ann.me.libraryCount + ann.view.hand.length).toBe(first.cards.length - first.commanderZone.length);

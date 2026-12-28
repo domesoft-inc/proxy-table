@@ -45,6 +45,7 @@ A Google Drive folder, shared as "anyone with the link", owned by whoever makes 
     XML's/cards.xml          the stock card list, as Cockatrice's Oracle downloads it
     XML's/tokens.xml         the stock token list
     hosts.txt                one game-server address a line; lines starting with # are notes
+    bot-lines.txt            optional: more lines for computer players (docs/bot-lines.example.txt)
 
 The app cannot list a Drive folder by itself, so the folder's owner deploys
 `tools/drive-manifest/Code.gs` as a Google Apps Script web app (steps in that file). It answers

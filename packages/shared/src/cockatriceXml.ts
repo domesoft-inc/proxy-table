@@ -5,6 +5,7 @@ import type { Card, Printing } from './types.js';
 const ARRAY_PATHS = new Set([
   'cockatrice_carddatabase.cards.card',
   'cockatrice_carddatabase.cards.card.related',
+  'cockatrice_carddatabase.cards.card.reverse-related',
   'cockatrice_carddatabase.cards.card.set',
 ]);
 
@@ -74,6 +75,9 @@ function toCard(raw: Record<string, unknown>): Card | undefined {
     related.push(attach === undefined ? { name: relatedName } : { name: relatedName, attach });
   }
 
+  // A token may name the cards that make it, instead of those cards naming it.
+  const madeBy = asArray(raw['reverse-related']).map(rawText).filter((n) => n.trim() !== '');
+
   const printings: Printing[] = [];
   for (const entry of asArray(raw.set)) {
     const set = text(entry);
@@ -97,6 +101,7 @@ function toCard(raw: Record<string, unknown>): Card | undefined {
     side: text(prop.side) === 'back' ? 'back' : 'front',
     isToken: text(raw.token) === '1',
     related,
+    ...(madeBy.length ? { madeBy } : {}),
     printings,
   };
   const pt = optional(text(prop.pt));

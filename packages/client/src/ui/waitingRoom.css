@@ -1,0 +1,77 @@
+/* The room before the game: a banner, a row of seats to show off the commanders, the deck beside the
+   table's settings, and a bar with Start that stays in reach. Builds on lobby.css. */
+
+.ptl.ptl-room { padding-bottom: 0; display: flex; flex-direction: column; }
+.ptl.ptl-room > * { width: 100%; }
+.ptl .ptl-seated, .ptl .ptl-joining, .ptl .room-notice, .ptl .errors, .ptl.ptl-room .ptl-roomcard, .ptl.ptl-room .ptl-topbar { max-width: 1280px; margin-inline: auto; }
+.ptl .ptl-seated { flex: 1; gap: 18px; }
+
+/* ---- the banner ---- */
+.ptl.ptl-room .ptl-roomcard { position: relative; overflow: hidden; margin-bottom: 14px; padding: 14px 22px; border-radius: 18px; }
+.ptl.ptl-room .ptl-roomcard::after { content: ''; position: absolute; inset: -40% -5% auto auto; width: 340px; height: 340px; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--pt-accent, #e9a23b) 24%, transparent), transparent); }
+.ptl.ptl-room h2.ptl-room-title { font-size: clamp(22px, 2.6vw, 30px); }
+.ptl .ptl-offline-line { color: var(--pt-ok, #4fcf8e); font-weight: 600; font-size: 13px; }
+
+/* ---- the seats ---- */
+.ptl .ptl-players { padding: 0; background: none; border: 0; box-shadow: none; }
+.ptl .ptl-players .ptl-head { margin-bottom: 10px; }
+.ptl .ptl-room .ptl-plates, .ptl .ptl-seated .ptl-plates { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.ptl .ptl-seated .ptl-plate {
+  position: relative; flex-direction: column; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px; min-height: 262px; padding: 14px 12px 12px;
+  text-align: center; border-radius: 16px; border-left-width: 1px; border-top: 4px solid var(--pt-border, #333c4e);
+  --seat: var(--pt-accent, #e9a23b);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--seat) 16%, var(--pt-surface, #191e28)), var(--pt-surface, #191e28) 62%);
+  box-shadow: 0 14px 30px rgb(0 0 0 / 30%);
+}
+.ptl .ptl-seated .ptl-plate[data-seat='1'] { --seat: var(--pt-accent-2, #62b2ea); }
+.ptl .ptl-seated .ptl-plate[data-seat='2'] { --seat: var(--pt-ok, #4fcf8e); }
+.ptl .ptl-seated .ptl-plate[data-seat='3'] { --seat: #c99cf2; }
+.ptl .ptl-seated .ptl-plate.ready { border-top-color: var(--pt-ok, #4fcf8e); }
+.ptl .ptl-seated .ptl-plate.choosing { border-top-color: var(--pt-gold, #f2c14e); }
+.ptl .ptl-seated .ptl-plate.open { justify-content: center; min-height: 262px; background: transparent; border: 2px dashed var(--pt-border, #333c4e); box-shadow: none; }
+.ptl .ptl-seated .ptl-plate.open .ptl-plate-body { flex: none; }
+.ptl .ptl-seated .ptl-plate .ptl-avatar { width: 40px; height: 40px; font-size: 18px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--seat) 28%, transparent); }
+.ptl .ptl-seated .ptl-plate.open .ptl-avatar { box-shadow: none; }
+.ptl .ptl-seated .ptl-plate .ptl-plate-body { flex: none; align-items: center; width: 100%; }
+.ptl .ptl-seated .ptl-plate .ptl-plate-top { justify-content: center; }
+.ptl .ptl-seated .ptl-plate .seat-name { flex-basis: 100%; font-size: 17px; }
+.ptl .ptl-seated .ptl-plate .ptl-plate-status { justify-content: center; }
+.ptl .ptl-seated .ptl-plate .ptl-plate-cmdr { max-width: 100%; }
+
+/* The middle of a seat: its commanders, else its card back. */
+.ptl .ptl-stage { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+.ptl .ptl-seated .ptl-cmdr-cards { order: 0; flex-basis: auto; justify-content: center; gap: 8px; padding: 0; width: 100%; }
+.ptl .ptl-seated .ptl-cmdr-card { width: min(82px, 42%); box-shadow: 0 10px 22px rgb(0 0 0 / 45%); }
+.ptl .ptl-seated .ptl-cmdr-card:only-child { width: min(92px, 70%); }
+.ptl .ptl-seated .ptl-cmdr-card:hover, .ptl .ptl-seated .ptl-cmdr-card:focus-visible { scale: 2.6; }
+.ptl .ptl-seated .ptl-stage .ptl-back .card-back { width: 58px; height: 81px; font-size: 16px; box-shadow: 0 10px 22px rgb(0 0 0 / 45%); }
+.ptl .ptl-seated .ptl-stage .ptl-cmdr-cards ~ .ptl-back { position: absolute; top: 12px; left: 12px; }
+.ptl .ptl-seated .ptl-stage .ptl-cmdr-cards ~ .ptl-back .card-back { width: 24px; height: 33px; font-size: 8px; box-shadow: none; }
+
+/* ---- under the seats ---- */
+.ptl .ptl-seated .ptl-room-grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 18px; }
+.ptl .ptl-seated .ptl-card:not(.ptl-players) { border-radius: 16px; }
+.ptl .your-deck .ptl-deck-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; max-height: 460px; }
+
+/* ---- the Start bar ---- */
+.ptl .ptl-seated .ptl-startbox {
+  position: sticky; bottom: 0; z-index: 20; margin: auto 0 0; padding: 14px 20px;
+  border-radius: 16px 16px 0 0; border-bottom: 0;
+  background: color-mix(in srgb, var(--pt-surface, #191e28) 94%, transparent); backdrop-filter: blur(8px);
+  box-shadow: 0 -10px 30px rgb(0 0 0 / 35%);
+}
+.ptl .ptl-ready { display: flex; align-items: center; gap: 6px; font-weight: 750; white-space: nowrap; }
+.ptl .ptl-ready-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--pt-gold, #f2c14e); }
+.ptl .ptl-ready-dot.ok { background: var(--pt-ok, #4fcf8e); }
+.ptl .ptl-ready-count { margin-left: 4px; }
+.ptl .ptl-seated .ptl-start { min-width: 220px; }
+
+@media (max-width: 900px) {
+  .ptl .ptl-seated .ptl-plates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ptl .ptl-botcard { order: 1; }
+}
+@media (max-width: 560px) {
+  .ptl .ptl-seated .ptl-plates { grid-template-columns: minmax(0, 1fr); }
+  .ptl .ptl-seated .ptl-plate, .ptl .ptl-seated .ptl-plate.open { min-height: 0; }
+  .ptl .ptl-seated .ptl-start { width: 100%; }
+}

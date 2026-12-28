@@ -8,6 +8,7 @@ import { dirFromFileList } from '../fs/fileListFolder.js';
 import { h, setText } from '../ui/dom.js';
 import { loadFromFolder, type FolderOptions } from '../ui/folderScreen.js';
 import { brand } from '../ui/lobbyKit.js';
+import { setBotLinesSource } from '../ui/botLines.js';
 import { downloadUrl, parseManifest, planSummary, planSync, type Manifest } from './cardSync.js';
 import { MANIFEST_URL } from './config.js';
 import { appDisk, dirHandle, type Disk } from './disk.js';
@@ -16,7 +17,7 @@ import { parseHosts } from './hosts.js';
 import { chooseLibrary, chosenLibrary, libraryLocation, rememberLibrary } from './library.js';
 import { migrateFrom } from './migrate.js';
 import { ASK_ABOVE_BYTES, desktopRescan } from './rescan.js';
-import { applyPlan, fetchBytes, readState, type SyncState } from './syncRun.js';
+import { applyPlan, fetchBytes, fetchRange, readState, type SyncState } from './syncRun.js';
 
 const HOSTS_KEY = 'proxytable:hosts';
 
@@ -31,8 +32,15 @@ async function fetchManifest(): Promise<Manifest> {
   return manifest;
 }
 
+/** Where computer players get the group's own lines from: bot-lines.txt in the shared folder. Nothing is downloaded here. */
+function noteBotLines(manifest: Manifest): void {
+  const entry = manifest.extra?.find((f) => f.name.toLowerCase() === 'bot-lines.txt');
+  setBotLinesSource(entry ? { size: entry.size, read: (from, to) => fetchRange(downloadUrl(entry.id), from, to) } : null);
+}
+
 /** The group's hosts, from the shared folder's hosts.txt, kept for the home screen (and for a day the folder cannot be reached). */
 async function rememberHosts(manifest: Manifest): Promise<void> {
+  noteBotLines(manifest);
   try {
     const entry = manifest.extra?.find((f) => f.name.toLowerCase() === 'hosts.txt');
     const hosts = entry ? parseHosts(new TextDecoder().decode(await fetchBytes(downloadUrl(entry.id)))).hosts : [];

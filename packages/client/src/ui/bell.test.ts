@@ -1,6 +1,6 @@
 // The bell beside a player: who can be rung, and who hears it.
 import { describe, expect, it } from 'vitest';
-import { bellFor, ringFor } from './bell.js';
+import { bellFor, ringFor, ringWords } from './bell.js';
 
 describe('the bell', () => {
   it('is offered for every other player, to a player only', () => {
@@ -16,5 +16,12 @@ describe('the bell', () => {
     expect(ringFor(ring, 0, false)).toEqual({ seat: 2, chime: false });
     expect(ringFor(ring, 2, true)).toEqual({ seat: 2, chime: false });
     expect(ringFor({ t: 'cue', cue: 'shuffle', seat: 0 }, 0, false)).toBeNull();
+  });
+});
+
+describe('who rang', () => {
+  it('names the ringer, to the one rung as "your" bell, and counts a burst', () => {
+    expect(ringWords('Ann', { seat: 1, name: 'Bob' }, 1, 1)).toBe('🔔 Ann rang your bell');
+    expect(ringWords('Ann', { seat: 1, name: 'Bob' }, 0, 3)).toBe('🔔 Ann rang Bob’s bell ×3');
   });
 });

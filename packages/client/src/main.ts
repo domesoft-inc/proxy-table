@@ -11,14 +11,18 @@ import './progress/progress.css';
 import type { CardIndex } from './data/cardIndex.js';
 import type { Rescan } from './data/rescan.js';
 import { defaultStore } from './data/kvStore.js';
+import { loadTokenArt } from './data/tokenArt.js';
 import { isDesktopApp } from './net/serverAddress.js';
 import { createSeatStore } from './net/seatStore.js';
 import { startCosmetics } from './store/apply.js';
 import { hasStoreKey, itemEntry } from '@proxytable/shared';
-import { browserBacking, onProfile, openProfile, payGameSaved, profile, profileState, type ProfileBacking } from './progress/profile.js';
+import { browserBacking, onProfile, noteBotGame, openProfile, payGameSaved, practiceReceipt, profile, profileState, type ProfileBacking } from './progress/profile.js';
 import { button, challengeBoard, make, xpBar } from './progress/ui.js';
+import { onSpectatorResult, shareReceipt } from './progress/social.js';
 import './progress/profileSettings.js';
-import { deckEditorOpener, openHistoryLayer, openInventoryLayer, showScoreboardLater, storeOpener } from './screens.js';
+// Listens for decks other players send.
+import './ui/deckShare.js';
+import { deckEditorOpener, openHistoryLayer, openInventoryLayer, showScoreboardLater, showTableResultsLater, storeOpener } from './screens.js';
 import { loadFromFolder } from './ui/folderScreen.js';
 import { enterLobby } from './ui/lobby.js';
 import { Overrides } from './ui/overrides.js';
@@ -41,14 +45,23 @@ function cardLibrary(first: CardIndex, rescan: Rescan | undefined): { cards: () 
 }
 
 /** The main menu's card (level, XP, Pizza Rolls, inventory), the Store Key and the post-game tally. */
+onSpectatorResult((gameId) => void showTableResultsLater(gameId));
+
 function progression(openShop: () => void, openDeckEditor: () => void) {
   return {
     storeLocked: () => !hasStoreKey(profile()),
     paid(result: Parameters<typeof payGameSaved>[0], done: () => void, index: CardIndex): void {
       // Shown once saved: another open copy of the app may have changed what the game pays, or have paid it.
       void payGameSaved(result).then((receipt) => {
-        if (receipt) void showScoreboardLater(receipt, done, result, index);
+        if (!receipt) return;
+        shareReceipt(result.gameId, receipt);
+        void showScoreboardLater(receipt, done, result, index);
       });
+    },
+    noted(result: Parameters<typeof payGameSaved>[0], index: CardIndex): void {
+      noteBotGame(result);
+      shareReceipt(result.gameId, practiceReceipt(result));
+      void showScoreboardLater(practiceReceipt(result), () => {}, result, index, true);
     },
     onChange: (fn: () => void) => void onProfile(fn),
     board: (): HTMLElement => challengeBoard(true),
@@ -120,6 +133,8 @@ export async function startApp(root: HTMLElement): Promise<void> {
   }
   const shop = storeOpener();
   const overrides = await Overrides.load(defaultStore());
+  // Not waited for: a store that is slow or broken must not hold up the start.
+  void loadTokenArt(defaultStore()).catch(() => {});
   const rejoining = createSeatStore().session()?.room;
   let rescanner: Rescan | undefined;
   const onRescan = (rescan: Rescan): void => void (rescanner = rescan);
