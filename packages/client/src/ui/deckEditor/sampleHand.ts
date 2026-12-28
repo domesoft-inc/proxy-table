@@ -124,6 +124,7 @@ export class SampleHand {
   private deckId = '';
   private bottoming = false;
   private readonly marked = new Set<Held>();
+  private refocus: Held | null = null;
   /** The cards already drawn on screen: only a new one is seen arriving. */
   private readonly dealt = new WeakSet<Held>();
 
@@ -299,6 +300,7 @@ export class SampleHand {
       const ref = { name: e.name, set: e.set, num: e.num };
       return h('figure.de-hand-slot.command', null, this.tile(ref, this.ctx.state.cardOf(e), 'de-hand-command'), h('figcaption', null, 'Command zone'));
     });
+    let back: HTMLElement | undefined;
     setChildren(this.hand, [
       ...this.held.map((held, i) => {
         const tile = this.tile(held.ref, held.card, 'de-hand-card');
@@ -307,21 +309,24 @@ export class SampleHand {
           tile.classList.add('deal');
           tile.style.animationDelay = (held.turn === 0 ? i * 45 : 0) + 'ms';
         }
+        if (this.refocus === held) back = tile;
         const marked = this.marked.has(held);
         if (this.bottoming) {
           tile.setAttribute('role', 'button');
           tile.setAttribute('aria-pressed', String(marked));
-          const toggle = (): void => {
+          const toggle = (keyboard = false): void => {
             if (!this.marked.delete(held) && this.marked.size < this.owed()) this.marked.add(held);
+            // The tiles are made again, so the keyboard is put back on the same card.
+            this.refocus = keyboard ? held : null;
             this.drawHand();
             this.drawPrompt();
           };
-          tile.addEventListener('click', toggle);
+          tile.addEventListener('click', () => toggle());
           tile.addEventListener('keydown', (e: Event) => {
             const { key } = e as KeyboardEvent;
             if (key !== 'Enter' && key !== ' ') return;
             e.preventDefault();
-            toggle();
+            toggle(true);
           });
         }
         const slot = h('figure.de-hand-slot', null, tile, held.turn > 0 ? h('figcaption.de-hand-turn', null, 'Turn ' + held.turn) : null);
@@ -330,6 +335,8 @@ export class SampleHand {
       }),
       ...commanders,
     ]);
+    if (this.refocus) back?.focus();
+    this.refocus = null;
   }
 
   private tile(ref: CardRef, card: IndexCard | undefined, className: string): HTMLElement {

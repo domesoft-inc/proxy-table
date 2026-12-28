@@ -192,3 +192,20 @@ it('draws from the deck that is open', async () => {
   const names = all(asFake(view.element), 'de-hand-card').map((t) => t.textContent);
   expect(names.join(' ')).not.toContain('Plains');
 });
+
+it('keeps the keyboard on the card it marked', () => {
+  const made = makeCtx();
+  for (let i = 0; i < 20; i++) made.state.add(cardNamed('Plains'), MAIN);
+  made.state.deck = { ...made.state.deck, format: 'modern' };
+  const view = new SampleHand(made.ctx, () => 0.5);
+  view.setVisible(true);
+  const el = asFake(view.element);
+  el.button('Mulligan').click();
+  const focused: unknown[] = [];
+  const spy = vi.spyOn(FakeElement.prototype, 'focus').mockImplementation(function (this: FakeElement) {
+    focused.push(this);
+  });
+  all(el, 'de-hand-card')[0]!.dispatch('keydown', { key: 'Enter', preventDefault: () => {} });
+  expect(focused).toEqual([all(el, 'de-hand-card')[0]]);
+  spy.mockRestore();
+});
