@@ -120,6 +120,8 @@ export class SampleHand {
   private library_: LibraryCard[] = [];
   private mulligans = 0;
   private turn = 0;
+  /** The deck the hand was drawn from. */
+  private deckId = '';
   private bottoming = false;
   private readonly marked = new Set<Held>();
   /** The cards already drawn on screen: only a new one is seen arriving. */
@@ -232,6 +234,7 @@ export class SampleHand {
       .sort((a, b) => (a.card?.cmc ?? 0) - (b.card?.cmc ?? 0) || a.ref.name.localeCompare(b.ref.name, 'en'))
       .map((c) => ({ ...c, turn: 0 }));
     this.library_ = library;
+    this.deckId = this.ctx.state.deck.id;
     this.turn = 0;
     this.marked.clear();
     this.bottoming = this.owed() > 0;
@@ -257,12 +260,24 @@ export class SampleHand {
 
   /** The deck was edited under the hand: the odds are read again, and held cards take their new art. */
   private deckChanged(): void {
+    // Another deck is another game.
+    if (this.deckId !== this.ctx.state.deck.id) return this.draw();
     const now = this.library();
     this.held = this.held.map((c) => {
       const same = now.find((n) => n.ref.name === c.ref.name && n.ref.set === c.ref.set && n.ref.num === c.ref.num);
       const other = same ?? now.find((n) => n.ref.name === c.ref.name);
       return other && !same ? { ...c, ref: other.ref } : c;
     });
+    // The rest of the library: what the deck has now, less the hand, in the order it was shuffled.
+    const pool = [...now];
+    const take = (name: string): LibraryCard | undefined => {
+      const i = pool.findIndex((n) => n.ref.name === name);
+      return i < 0 ? undefined : pool.splice(i, 1)[0];
+    };
+    for (const c of this.held) take(c.ref.name);
+    const rest = this.library_.flatMap((c) => take(c.ref.name) ?? []);
+    for (const added of pool) rest.splice(Math.floor(this.random() * (rest.length + 1)), 0, added);
+    this.library_ = rest;
     this.marked.clear();
     this.drawAll();
   }

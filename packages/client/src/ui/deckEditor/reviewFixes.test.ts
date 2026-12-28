@@ -178,3 +178,17 @@ it('does not ask for the other color of a hybrid cost', () => {
   ];
   expect(handSummary(hand).missing).toEqual([]);
 });
+
+it('draws from the deck that is open', async () => {
+  const made = makeCtx();
+  for (let i = 0; i < 12; i++) made.state.add(cardNamed('Plains'), MAIN);
+  const view = new SampleHand(made.ctx, () => 0.5);
+  view.setVisible(true);
+  view.setVisible(false);
+  await made.state.newDeck();
+  for (let i = 0; i < 12; i++) made.state.add(cardNamed('Island'), MAIN);
+  view.setVisible(true);
+  asFake(view.element).button('Draw a card').click();
+  const names = all(asFake(view.element), 'de-hand-card').map((t) => t.textContent);
+  expect(names.join(' ')).not.toContain('Plains');
+});
