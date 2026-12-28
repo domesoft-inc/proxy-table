@@ -32,7 +32,7 @@ function deckOf(raw: unknown): SharedDeck | null {
 
 export const shareDeck: Handler = (g, seat, m) => {
   const to = m.to;
-  if (!v.intIn(to, 0, g.seats.length - 1) || to === seat || !g.seats[to]?.connected) throw new Refused('That player is not here.');
+  if (!v.intIn(to, 0, g.seats.length - 1) || to === seat || !g.seats[to]?.connected || (typeof m.name === 'string' && m.name !== name(g, to))) throw new Refused('That player is not here.');
   const deck = deckOf(m.deck);
   if (!deck) throw new Refused('That deck could not be sent.');
   send(g, to, { t: 'sharedDeck', from: name(g, seat), deck });

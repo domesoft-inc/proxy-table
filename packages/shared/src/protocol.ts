@@ -75,7 +75,8 @@ export type ClientMsg =
    * `tokens`: the printing this player chose for tokens; others are told only as such a token appears. */
   | { t: 'deck'; cards: CardRef[]; commanders: CardRef[]; looks?: Record<string, Look>; tokens?: CardRef[] }
   /** Gives one other player in the room a copy of a deck list, to keep if they like. */
-  | { t: 'shareDeck'; to: number; deck: SharedDeck }
+  /** name: whose seat the sender meant; seats are renumbered when one empties before the game. */
+  | { t: 'shareDeck'; to: number; name?: string; deck: SharedDeck }
   | { t: 'start' }
   /**
    * Change the room's settings, before the start only; anything left out stays as it is. Until
@@ -131,7 +132,7 @@ export type ClientMsg =
   | { t: 'undo' }
   | { t: 'chat'; text: string }
   /** A message to one seat that nobody else is sent. Watchers may send it too. */
-  | { t: 'whisper'; to: number; text: string }
+  | { t: 'whisper'; to: number; name?: string; text: string }
   | { t: 'die'; sides: number }
   /** Ring another player's bell, to get their attention. */
   | { t: 'ding'; seat: number }

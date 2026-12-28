@@ -22,10 +22,10 @@ export function shareTargets(): { seat: number; name: string }[] {
 export const watchingRoom = (): boolean => (room?.seat ?? 0) < 0;
 
 /** False when it could not be sent: the room is gone or the connection down. */
-export function sendDeck(to: number, deck: StoredDeck): boolean {
+export function sendDeck(to: number, deck: StoredDeck, toName?: string): boolean {
   const { name, format, comments } = deck;
   const entries = deck.entries.map(({ name: card, set, num, count, zone, customZone }) => ({ name: card, set, num, count, zone, ...(customZone ? { customZone } : {}) }));
-  return room?.send({ t: 'shareDeck', to, deck: { name, format, comments, entries } }) ?? false;
+  return room?.send({ t: 'shareDeck', to, ...(toName === undefined ? {} : { name: toName }), deck: { name, format, comments, entries } }) ?? false;
 }
 
 const keep = async (deck: SharedDeck): Promise<void> => {

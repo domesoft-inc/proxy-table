@@ -36,7 +36,7 @@ export function openWhisper(text = '', host: HTMLElement = document.body): boole
     const said = (input as HTMLInputElement).value.trim();
     if (!said) return;
     if (!shareTargets().some((p) => p.seat === to.seat && p.name === to.name)) return fail(to.name + ' is not here any more.');
-    if (!sendWhisper(to.seat, said.slice(0, LIMITS.maxChat))) return fail('It could not be sent: the room is not connected.');
+    if (!sendWhisper(to.seat, to.name, said.slice(0, LIMITS.maxChat))) return fail('It could not be sent: the room is not connected.');
     close();
   });
   const overlay = h('div.wsp-overlay', null, form);

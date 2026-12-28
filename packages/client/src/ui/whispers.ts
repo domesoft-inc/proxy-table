@@ -28,4 +28,4 @@ export function followWhispers(listener: (w: Whisper) => void): () => void {
   return () => void listeners.delete(listener);
 }
 
-export const sendWhisper = (to: number, text: string): boolean => send?.({ t: 'whisper', to, text }) ?? false;
+export const sendWhisper = (to: number, name: string, text: string): boolean => send?.({ t: 'whisper', to, name, text }) ?? false;

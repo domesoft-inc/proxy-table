@@ -649,7 +649,7 @@ export class Room {
     const text = cleanText(m.text, 1, LIMITS.maxChat);
     if (text === null) return 'Chat text must be 1 to 500 characters.';
     const peer = typeof to === 'number' && to !== from && !this.bots.some((b) => b.seat === to) ? this.peers.get(to) : undefined;
-    if (!peer) return 'That player is not here to whisper to.';
+    if (!peer || (typeof m.name === 'string' && m.name !== this.seatName(to as number))) return 'That player is not here to whisper to.';
     const msg: AnyServerMsg = { t: 'whisper', from: fromName, to: this.seatName(to as number), text };
     peer.send(msg);
     sender.send({ ...msg, mine: true });
