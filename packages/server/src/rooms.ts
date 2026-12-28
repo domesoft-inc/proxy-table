@@ -15,6 +15,7 @@ import { RoomPov, type Watchers } from './pov.js';
 import { PlaymatBudget, RoomPlaymats, type PlaymatPeer } from './playmats.js';
 import { RulesClock } from './rulesClock.js';
 import { closeGap } from './seatShift.js';
+import { isReceipt } from './receipt.js';
 
 export interface Peer {
   /** False: it could not be sent (the connection is closing or too far behind). */
@@ -115,8 +116,11 @@ export class Room {
   private extraLines: ExtraLines = {};
   /** The finished game's end-of-match lines, for everyone's screen. */
   private table: { gameId: string; rows: ReceiptRow[] } | null = null;
+  /** The ending those rows are about. */
+  private tableVerdict: string | null = null;
   /** The last verdict of a game with a computer player that was told, and the id it was told under. */
-  private practice: { verdict: string; gameId: string } | null = null;
+  /** verdict: null once taken back. */
+  private practice: { verdict: string | null; gameId: string } | null = null;
 
   constructor(
     readonly code: string,
@@ -566,6 +570,12 @@ export class Room {
   private settle(): void {
     const was = this.settlement;
     const verdict = this.game.verdict;
+    // The ending was taken back: its end-of-match rows go, and a practice game may end that way again.
+    if (this.table && verdict !== this.tableVerdict) {
+      this.table = null;
+      for (const to of [...this.peers.values(), ...this.spectators]) to.send({ t: 'tableReceipts', gameId: '', rows: [] });
+    }
+    if (this.practice && verdict !== this.practice.verdict) this.practice.verdict = null;
     if ((was.k === 'none' ? null : was.verdict) === verdict) return;
     // Every earlier ending, not only the last: a player who was away for two corrections was paid for an older one.
     const replaced = was.k === 'none' ? was.replaced : [...(was.result.replaces ?? []), was.result.gameId];
@@ -597,10 +607,11 @@ export class Room {
       return { ...line, bot: true, receipt: finishGame(progress, own.stats, own, this.flavor) };
     });
     this.table = { gameId, rows };
+    this.tableVerdict = this.game.verdict;
     this.tellTable();
   }
 
-  private tellTable(peer?: Peer): void {
+  tellTable(peer?: Peer): void {
     if (!this.table) return;
     for (const to of peer ? [peer] : [...this.peers.values(), ...this.spectators]) to.send({ t: 'tableReceipts', ...this.table });
   }
@@ -610,8 +621,7 @@ export class Room {
     const row = this.table?.rows.find((r) => r.seat === from);
     const receipt = m.receipt as Receipt | undefined;
     if (!this.table || !row || m.gameId !== this.table.gameId || typeof receipt !== 'object' || receipt === null) return;
-    const lists = [receipt.levels, receipt.challenges, receipt.factors];
-    if (!lists.every(Array.isArray) || typeof receipt.placement !== 'object' || JSON.stringify(receipt).length > 20_000) return;
+    if (!isReceipt(receipt) || JSON.stringify(receipt).length > 20_000) return;
     row.receipt = receipt;
     if (typeof m.level === 'number' && Number.isFinite(m.level)) row.level = Math.max(0, Math.min(MAX_BOT_LEVEL, Math.floor(m.level)));
     this.tellTable();

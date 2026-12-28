@@ -435,6 +435,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     conn.send({ t: 'spectator', room: room.code });
     room.sendState(null, conn);
     room.backs.welcome(conn);
+    room.tellTable(conn);
     // The players see the new count, and so does the room list.
     room.broadcast(conn);
   }
@@ -537,6 +538,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     room.sendState(joined.seat, conn);
     // A player who was away when the game ended, or has come back since, is told again.
     room.sendResult(joined.seat, conn);
+    room.tellTable(conn);
     room.broadcast(conn);
   }
 

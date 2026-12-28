@@ -46,10 +46,12 @@ onServerMessage((message: ServerMsg, sender) => {
     if (message.ready === undefined || supported) return;
     supported = true;
     tellLevel();
+    // A receipt the room may have missed goes again; it takes only the one for the game on its screen.
+    if (own && send) send({ t: 'matchReceipt', gameId: own.gameId, level: profile().level, receipt: own.receipt });
   } else if (message.t === 'tableReceipts') {
     const first = rows?.gameId !== message.gameId;
     rows = { gameId: message.gameId, rows: message.rows };
-    if (first && watching) spectatorScreens.forEach((fn) => fn(message.gameId));
+    if (first && watching && message.rows.length > 0) spectatorScreens.forEach((fn) => fn(message.gameId));
     listeners.forEach((fn) => fn());
   }
 });
