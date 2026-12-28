@@ -295,6 +295,18 @@ it('"creatures your opponents control attack you this turn if able. Untap them."
   expect(['Test Bear', 'Test Ogre'].map((n) => t.sc.find(n).status.tapped)).toStrictEqual([false, true]);
 });
 
+it('two effects asking to attack one player outweigh one asking for another (CR 508.1d)', () => {
+  const dare = card('Test Dare', 'Instant', '{R}', 'Creatures your opponents control attack you this turn if able.');
+  const t = playTable({ players: 3, battlefield: [[bear], [], []], hands: [[], [dare, again(dare, 'Second Dare')], [again(dare, 'Third Dare')]], libraries: [filler, filler, filler] });
+  t.d.act(0, { t: 'pass' });
+  t.put(1, 'Test Dare');
+  t.put(1, 'Second Dare');
+  t.d.act(1, { t: 'pass' });
+  t.put(2, 'Third Dare');
+  const p = until(t, 0, 'attackers');
+  expect(p.body.k === 'attackers' && p.body.options.map((o) => o.targets)).toStrictEqual([[{ player: 1 }]]);
+});
+
 describe('said back in English', () => {
   it.each([
     "~ can't be blocked by more than one creature.",

@@ -253,9 +253,11 @@ export function mostBlockers(state: GameState, rb: RuleBoard, d: Derived): numbe
   return Math.min(Infinity, ...staticRulesOn(state, rb, 'maxBlockers', d).map((m) => m.rule.n), ...combatRulesFor(state, rb, 'maxBlockers', d).map((e) => e.rule.n));
 }
 
-/** The players d must attack if able, by "attack you this turn if able" (CR 508.1d). */
-export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): Set<Seat> {
-  return new Set(combatRulesFor(state, rb, 'mustAttackYou', d).map((e) => e.controller).filter((seat) => seat !== d.controller));
+/** The players d must attack if able, by "attack you this turn if able", and how many effects ask it for each: every one is a requirement of its own (CR 508.1d). */
+export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): Map<Seat, number> {
+  const out = new Map<Seat, number>();
+  for (const { controller } of combatRulesFor(state, rb, 'mustAttackYou', d)) if (controller !== d.controller) out.set(controller, (out.get(controller) ?? 0) + 1);
+  return out;
 }
 
 /** CR 510.1a: whether d assigns combat damage equal to its toughness rather than its power. */

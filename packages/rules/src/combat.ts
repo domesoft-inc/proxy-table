@@ -171,7 +171,7 @@ function openTargets(state: GameState, b: Board, rb: RuleBoard, d: Derived, targ
   const goaders = goadedBy(state, rb, d);
   const wanted = mustAttackPlayers(state, rb, d);
   if (goaders.size === 0 && wanted.size === 0) return open;
-  const others = (seat: Seat): number => goaders.size - (goaders.has(seat) ? 1 : 0) + (wanted.has(seat) ? 1 : 0);
+  const others = (seat: Seat): number => goaders.size - (goaders.has(seat) ? 1 : 0) + (wanted.get(seat) ?? 0);
   const best = Math.max(0, ...open.map((t) => ('player' in t && attackCost(state, rb, d, t) === null ? others(t.player) : 0)));
   return best === 0 ? open : open.filter((t) => 'player' in t && others(t.player) >= best);
 }
