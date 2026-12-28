@@ -21,7 +21,7 @@ import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
 import { emit } from './events.js';
 import type { AbilityOf, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR } from './ir.js';
-import type { CardLibrary, DefKey } from './library.js';
+import type { CardDef, CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task } from './state.js';
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf } from './state.js';
@@ -55,6 +55,8 @@ export interface ManaAbilityInfo {
   /** What the mana does when it is spent on a spell (spentRiders.ts). */
   whenSpent?: ManaSpentIR;
   oncePerTurn: boolean;
+  /** How many units at the end of each option another permanent adds ("is tapped for mana"). */
+  bonus?: number;
   /** null when this module can carry the ability out; otherwise why not. */
   unsupported: string | null;
   /**
@@ -159,7 +161,47 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (steps === 0) bad('it adds no mana');
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
+  if (info.tap && d.types.includes('land') && Object.values(lib.defs).some(givesTapBonus)) addTapBonuses(state, lib, d, info);
   return info;
+}
+
+/** Whether a card has such an ability at all: the battlefield is only searched when one in the game does. */
+const bonusCards = new WeakMap<CardDef, boolean>();
+function givesTapBonus(def: CardDef): boolean {
+  let has = bonusCards.get(def);
+  if (has === undefined) {
+    has = def.faces.some((f) => f.abilities.some((x) => x.kind === 'static' && x.mods.some((m) => 'rule' in m && m.rule.k === 'tapBonus')));
+    bonusCards.set(def, has);
+  }
+  return has;
+}
+
+/**
+ * "Whenever enchanted land is tapped for mana, its controller adds an additional {G}" and its kind
+ * (CR 605.1b, 605.4a): the mana comes with the land's, so it is part of each choice the ability
+ * offers, and payment counts it. It is the other permanent's mana: not snow, and no rider of the land's.
+ */
+function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo): void {
+  for (const src of allChars(state, lib, 'battlefield')) {
+    for (const a of src.abilities) {
+      if (a.ir.kind !== 'static') continue;
+      for (const m of a.ir.mods) {
+        if (!('rule' in m) || m.rule.k !== 'tapBonus') continue;
+        const rule = m.rule;
+        const host = findObject(state, src.id)?.attachedTo;
+        if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : src.controller !== d.controller) continue;
+        const next = new Map<string, ManaType[]>();
+        for (const o of info.options) {
+          if (o.length === 0) continue;
+          const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : [rule.add];
+          for (const x of extras) next.set([...o, ...x].join(','), [...o, ...x]);
+        }
+        if (next.size === 0) continue;
+        info.bonus = (info.bonus ?? 0) + (rule.add === 'produced' ? 1 : rule.add.length);
+        info.options = [...next.values()];
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -344,7 +386,10 @@ export function optionFor(info: ManaAbilityInfo, produce: readonly ManaType[]): 
 /** The mana one activation adds, without adding it. */
 export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): ManaUnit[] {
   const snow = d.supertypes.includes('snow');
-  return (info.options[option] as ManaType[]).map((type) => ({
+  const made = info.options[option] as ManaType[];
+  // The units another permanent adds (addTapBonuses) are last, and plain.
+  const own = made.length - (info.bonus ?? 0);
+  return made.map((type, i) => (i >= own ? { type, snow: false, source: d.id, restriction: null } : {
     type, snow, source: d.id, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}),
     ...(info.whenSpent ? { whenSpent: clone(info.whenSpent) } : {}),
   }));

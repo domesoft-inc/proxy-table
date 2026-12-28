@@ -945,3 +945,25 @@ describe('smaller wordings', () => {
     expect(named(t, 'Wolf')).toBe(2);
   });
 });
+
+describe('a land that taps for more', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const forest = (n = 'Test Grove') => written(n, 'Basic Land — Forest', '', '({T}: Add {G}.)');
+  const big = () => written('Test Ox', 'Creature — Ox', '{G}{G}', '', { pt: '2/2' });
+  const aura = () => read(written('Test Haven', 'Enchantment — Aura', '{1}', 'Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional {G}.'));
+  const wake = () => read(written('Test Wake', 'Enchantment', '{1}', 'Whenever you tap a land for mana, add one mana of any type that land produced.'));
+
+  it('one land pays two with an aura on it', () => {
+    const t = playTable({ pools: ['C', ''], hands: [[aura(), big()], []], battlefield: [[forest()], []] });
+    t.cast(0, 'Test Haven', aimAt(['Test Grove']));
+    t.cast(0, 'Test Ox');
+    expect(t.sc.find('Test Ox').zone).toBe('battlefield');
+  });
+  it('one land pays two with an enchantment of yours, and only yours', () => {
+    const t = playTable({ pools: ['', ''], hands: [[big()], []], battlefield: [[forest(), wake()], []] });
+    t.cast(0, 'Test Ox');
+    expect(t.sc.find('Test Ox').zone).toBe('battlefield');
+    const u = playTable({ pools: ['', ''], hands: [[big()], []], battlefield: [[forest()], [wake()]] });
+    expect(() => u.cast(0, 'Test Ox')).toThrow();
+  });
+});

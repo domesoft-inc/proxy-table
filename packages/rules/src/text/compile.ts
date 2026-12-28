@@ -8,7 +8,8 @@ import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
-import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, EffectIR, PlayerRef, Quantity, Ref, Span, StepIR, TargetReq } from '../ir.js';
+import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
+import type { ManaType } from '../state.js';
 import { minConfidence } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
@@ -938,6 +939,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const closing = toks[th.i - 1];    const loose = !(closing && closing.k === 'punct' && closing.p === ',');
     return { bodies: [cond && !either ? { ...body, ifCond: cond[0] } : body], loose };
   }
+  // A land that taps for more (CR 605.1b): no trigger on the stack, so it is read as a rule.
+  const bonus = tapBonus(text);
+  if (bonus) return { bodies: [{ kind: 'static', mods: [{ rule: bonus }] }] };
   // Activated (CR 602).
   const colon = colonAt(toks);
   if (colon > 0) {
@@ -975,6 +979,12 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (st) return { bodies: [{ kind: 'static', mods: st.v.mods, ...(st.v.cond ? { cond: st.v.cond } : {}), ...(st.v.zone ? { zone: st.v.zone } : {}) }] };
   const more = staticVariants(text, toks, c);
   return more ? { bodies: more } : null;
+}
+
+function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
+  const aura = /^Whenever enchanted land is tapped for mana, its controller adds an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
+  if (aura) return { k: 'tapBonus', on: 'enchanted', add: [...(aura[1] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
+  return /^Whenever you tap a land for mana, add one mana of any type that land produced\.?$/i.test(text) ? { k: 'tapBonus', on: 'yours', add: 'produced' } : null;
 }
 
 /** A static ability or an enters replacement read whole (CR 604, 614.1c), or null. */

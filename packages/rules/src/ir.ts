@@ -1199,6 +1199,12 @@ export type RuleModIR =
       oncePerTurn?: true; yourTurn?: true;
       /** "By paying life equal to its mana value rather than paying its mana cost" (CR 118.9): said of cards in hand, the only use of zone 'hand'. */
       payLife?: true }
+  /**
+   * "Whenever enchanted land is tapped for mana, its controller adds an additional {G}", "whenever you tap a
+   * land for mana, add one mana of any type that land produced": triggered mana abilities (CR 605.1b), added
+   * with the land's own mana (mana.ts). on: the enchanted land, or each land of the source's controller.
+   */
+  | { k: 'tapBonus'; on: 'enchanted' | 'yours'; add: (Color | 'C')[] | 'produced' }
   /** "You may cast creature spells as though they had flash" (CR 601.3b). */
   | { k: 'flashFor'; spells: ObjectFilter; who: PlayerRef }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
