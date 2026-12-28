@@ -121,3 +121,12 @@ it('finds the median of a very large deck', () => {
   expect(buildReport([row(one, 2), row(seven, 2)]).medianManaValue).toBe(4);
   expect(buildReport([row(one, 1_000_000_000), row(seven, 1)]).medianManaValue).toBe(1);
 });
+
+it('offers to move a maybeboard card to the maindeck', () => {
+  const made = makeCtx();
+  made.state.add(cardNamed('Plains'), MAYBE);
+  const view = new DeckView(made.ctx);
+  made.state.setCurrentRow(entryKey(made.state.deck.entries[0]!));
+  view.draw();
+  expect(asFake(view.element).button('Move to maindeck').disabled).toBe(false);
+});
