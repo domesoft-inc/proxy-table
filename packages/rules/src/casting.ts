@@ -41,7 +41,7 @@ import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { convokeReduce, convokers, convokeTask, runConvoke } from './convoke.js';
-import { giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
+import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
 import { castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
@@ -314,7 +314,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
     if (a.ir.kind !== 'static') continue;
     for (const m of a.ir.mods) {
       // (An optional one is asked about, and may be declined: castWays.ts.)
-      if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional) continue;
+      if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
       for (const part of m.rule.cost.parts) {
         if (part.k === 'life' || part.k === 'removeCounters' || part.k === 'unread' || part.what.t === 'self') continue;
         const n = typeof part.n === 'number' ? part.n : 1;
@@ -350,7 +350,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
  * paid (CR 118.8, 702.33a), then the sub-steps from the modes on, which follow from those answers.
  */
 function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: readonly WayOption[]): void {
-  const first = [wayTask(spell, ways), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), timesTask(state, lib, spell)].filter((t): t is Task => t !== null);
+  const first = [wayTask(spell, ways), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell)].filter((t): t is Task => t !== null);
   pushTasks(state, [...first, task({ k: 'cast', obj: spell, sub: 'modes' })]);
 }
 
@@ -476,7 +476,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)).mana ?? [] : [];
       return runConvoke(state, lib, t as Task, cost);
     }
-    return name === 'way' ? runWay(state, lib, t as Task) : name === 'extra' ? runExtra(state, lib, t as Task) : name === 'times' ? runTimes(state, lib, t as Task) : name === 'gift' ? runGift(state, lib, t as Task) : runKicker(state, lib, t as Task);
+    return name === 'way' ? runWay(state, lib, t as Task) : name === 'extra' ? runExtra(state, lib, t as Task) : name === 'times' ? runTimes(state, lib, t as Task) : name === 'gift' ? runGift(state, lib, t as Task) : name === 'either' ? runEither(state, lib, t as Task) : runKicker(state, lib, t as Task);
   }
   const obj = findObject(state, t.obj);
   const st = obj?.stack;
@@ -1166,7 +1166,7 @@ function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
   for (const a of d.abilities) {
     if (a.ir.kind !== 'static') continue;
     for (const m of a.ir.mods) {
-      if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional) continue;
+      if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
       mana.push(...clone(m.rule.cost.mana ?? []));
       for (const part of m.rule.cost.parts) {
         if (part.k === 'unread' || part.k === 'removeCounters' || typeof part.n !== 'number') continue;

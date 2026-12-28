@@ -85,10 +85,11 @@ export function playTable(opts: ScenarioOptions = {}): PlayTable {
           const seat = waitingOn(state)[0]?.seat;
           if (seat === undefined) throw new Error('a prompt waits for nobody');
           const fallback = defaultAnswer(state, sc.lib, seat);
-          if (!fallback || fallback.t !== 'answer') throw new Error('no default for the prompt of seat ' + seat);
-          const prompt = state.pending.prompts.find((p) => p.id === fallback.prompt) as Prompt;
+          // A prompt with no default (which of several to sacrifice) is the chooser's to answer.
+          const prompt = state.pending.prompts.find((p) => (fallback?.t === 'answer' ? p.id === fallback.prompt : p.seat === seat)) as Prompt;
           asked.push(prompt);
-          const answer = choose(prompt, t) ?? fallback.answer;
+          const answer = choose(prompt, t) ?? (fallback?.t === 'answer' ? fallback.answer : undefined);
+          if (!answer) throw new Error('no default for the prompt of seat ' + seat);
           events.push(...d.act(seat, { t: 'answer', prompt: prompt.id, answer }).events);
           continue;
         }

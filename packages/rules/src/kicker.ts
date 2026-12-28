@@ -10,10 +10,11 @@ import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
-import type { ConditionIR, CostIR, EffectIR, StepIR } from './ir.js';
+import type { ConditionIR, CostIR, CostPart, EffectIR, StepIR } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { GameObject, GameState, ObjId, Seat, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
+import { canPay } from './costs.js';
 import { costText } from './text/explain.js';
 
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
@@ -148,6 +149,42 @@ export function runGift(state: GameState, lib: CardLibrary, t: Task): void {
   }), { ...t, stage: 1 });
 }
 
+/** The two costs of an "A or B" additional cost, the first such on the spell. */
+function eitherCosts(state: GameState, lib: CardLibrary, id: ObjId): [CostIR, CostIR] | null {
+  for (const a of chars(state, lib, id).abilities) {
+    if (a.ir.kind !== 'static') continue;
+    for (const m of a.ir.mods) if ('rule' in m && m.rule.k === 'additionalCost' && m.rule.or) return [m.rule.cost, m.rule.or];
+  }
+  return null;
+}
+
+/** The task that asks which of the two is paid (CR 601.2b). */
+export function eitherTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
+  return eitherCosts(state, lib, spell) ? { k: 'custom', module: 'casting', name: 'either', stage: 0, memo: { obj: spell } } : null;
+}
+
+export function runEither(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const obj = findObject(state, id);
+  const st = obj?.stack;
+  if (!obj || !st || state.casting?.obj !== id) {
+    if (state.pending !== null && t.stage > 0) state.pending = null;
+    return;
+  }
+  if (t.stage >= 1) {
+    const answer = takeAnswers(state).answers[0];
+    st.either = answer?.k === 'modes' && answer.modes[0] === 1 ? 1 : 0;
+    return;
+  }
+  const both = eitherCosts(state, lib, id);
+  if (!both) return;
+  ask(state, makePrompt(state, {
+    seat: obj.controller, for: obj.id, title: 'choosing which additional cost to pay',
+    body: { k: 'modes', min: 1, max: 1, texts: both.map((c) => 'Additional cost: ' + costText(c)) },
+    default: { k: 'modes', modes: [canPay(state, lib, obj.controller, both[0], id) ? 0 : 1] },
+  }), { ...t, stage: 1 });
+}
+
 /** CR 702.33d: the spell on the stack was kicked. */
 export function wasKicked(obj: GameObject | undefined): boolean {
   return obj !== undefined && ((obj.stack?.kicked?.length ?? 0) > 0 || (obj.designations ?? []).includes('kicked'));
@@ -159,6 +196,23 @@ export function markKicked(perm: GameObject): void {
 }
 
 /** CR 601.2b, 601.2f: the kicker costs chosen join the total cost, mana with mana. */
+/**
+ * A part that asks for objects joins an equal one already in the cost, so that paying twice asks
+ * once for two different objects (CR 601.2h: each object pays once).
+ */
+function addPart(parts: CostPart[], part: CostPart): void {
+  if (part.k !== 'life' && part.k !== 'removeCounters' && part.k !== 'unread' && part.what.t === 'choose' && typeof part.n === 'number') {
+    const what = JSON.stringify(part.what);
+    const at = parts.findIndex((p) => p.k === part.k && 'what' in p && JSON.stringify(p.what) === what && typeof p.n === 'number');
+    const same = parts[at];
+    if (same && 'what' in same && typeof same.n === 'number') {
+      parts[at] = { ...same, n: same.n + part.n };
+      return;
+    }
+  }
+  parts.push(part);
+}
+
 export function withKicker<C extends CostIR>(state: GameState, lib: CardLibrary, obj: GameObject, cost: C): C {
   const all = kickerCosts(state, lib, obj.id);
   const chosen = (obj.stack?.kicked ?? []).flatMap((i) => (all[i] ? [all[i] as CostIR] : []));
@@ -175,7 +229,7 @@ export function withKicker<C extends CostIR>(state: GameState, lib: CardLibrary,
       else if (s.kind === 'generic') mana.unshift(clone(s));
       else mana.push(clone(s));
     }
-    parts.push(...clone(extra.parts));
+    for (const part of clone(extra.parts)) addPart(parts, part);
   }
   return { ...cost, mana, parts };
 }

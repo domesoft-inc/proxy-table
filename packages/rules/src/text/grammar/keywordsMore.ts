@@ -33,6 +33,9 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   // A cost of mana only, or one with other parts after a dash; "{1} and/or {2}" (CR 702.33b) does not read and stays by hand.
   map(seq(word('kicker'), dash, cost), ([, , c]) => ({ kw: 'kicker' as const, cost: c })),
   map(word('convoke'), () => ({ kw: 'convoke' as const })),
+  // Sacrificing any number and copying the spell for each is replicate by another name (CR 702.56a).
+  map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), lit('you may sacrifice one or more creatures'), punct('.'), lit('when you do'), punct(','), lit('copy'), alt(lit('~'), lit('this spell')), lit('for each creature sacrificed this way')),
+    () => ({ kw: 'replicate' as const, cost: { parts: [{ k: 'sacrifice' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const] } }, n: 1 }] } })),
   map(lit('read ahead'), () => ({ kw: 'readAhead' as const })),
   // Only a card can be promised here; other gifts are not read.
   map(seq(word('gift'), lit('a card')), () => ({ kw: 'gift' as const })),

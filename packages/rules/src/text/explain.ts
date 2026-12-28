@@ -1214,7 +1214,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
       return 'You may play ' + filterText(r.cards, true) + ' from your ' + r.zone;
     case 'manual': return r.text;
     case 'cantBeCountered': return "~ can't be countered";
-    case 'additionalCost': return 'As an additional cost to cast ~, ' + (r.optional ? 'you may ' : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase());
+    case 'additionalCost': return 'As an additional cost to cast ~, ' + (r.optional ? 'you may ' : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + (r.or ? ' or ' + costText(r.or).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
     case 'flashFor': return 'You may cast ' + filterText({ ...r.spells, zone: 'stack' }, true) + ' as though they had flash';
     case 'lookAtTop': return 'You may look at the top card of your library any time';
     case 'altCost': return 'You may cast ~ ' + (r.from ? 'from your ' + r.from + ' ' : '') + 'for ' + costText(r.cost) + (r.cond ? ' if ' + conditionText(r.cond) : '');

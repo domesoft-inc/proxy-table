@@ -690,3 +690,44 @@ describe('costs that fall', () => {
     expect(u.life(0)).toBe(40);
   });
 });
+
+describe('one additional cost or another', () => {
+  const card = () => written('Test Triumph', 'Instant', '{1}', 'As an additional cost to cast this spell, discard a card or pay 3 life.\nYou gain 1 life.');
+  const way = (i: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [i] } : undefined);
+  const spare = () => written('Test Spare', 'Sorcery', '{1}', 'You gain 9 life.');
+  it('is read', () => {
+    for (const a of card().extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]);
+  });
+  it('discards', () => {
+    const t = playTable({ hands: [[card(), spare()], []] });
+    t.cast(0, 'Test Triumph', way(0));
+    expect([t.life(0), t.sc.find('Test Spare').zone]).toStrictEqual([41, 'graveyard']);
+  });
+  it('or pays life', () => {
+    const t = playTable({ hands: [[card(), spare()], []] });
+    t.cast(0, 'Test Triumph', way(1));
+    expect([t.life(0), t.sc.find('Test Spare').zone]).toStrictEqual([38, 'hand']);
+  });
+  it('with an empty hand the default is the life', () => {
+    const t = playTable({ hands: [[card()], []] });
+    t.cast(0, 'Test Triumph');
+    expect(t.life(0)).toBe(38);
+  });
+});
+
+describe('sacrificing any number to copy the spell', () => {
+  const card = () => written('Test Plumb', 'Instant', '{1}', 'As an additional cost to cast this spell, you may sacrifice one or more creatures. When you do, copy this spell for each creature sacrificed this way.\nYou gain 2 life.');
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '1/1' });
+  const times = (n: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined);
+  it('two sacrificed make two copies', () => {
+    for (const a of card().extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]);
+    const t = playTable({ pools: ['C', ''], hands: [[card()], []], battlefield: [[man('A'), man('B'), man('C')], []] });
+    t.cast(0, 'Test Plumb', both(times(2), pick('A', 'B')));
+    expect([t.life(0), t.names(t.sc.state.zones.battlefield).length]).toStrictEqual([46, 1]);
+  });
+  it('none sacrificed, none copied', () => {
+    const t = playTable({ hands: [[card()], []], battlefield: [[man('A')], []] });
+    t.cast(0, 'Test Plumb');
+    expect([t.life(0), t.names(t.sc.state.zones.battlefield).length]).toStrictEqual([42, 1]);
+  });
+});

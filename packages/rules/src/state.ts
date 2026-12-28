@@ -389,6 +389,8 @@ export interface StackData {
   kicked?: number[];
   /** How often squad or replicate was paid (CR 702.157a, 702.56a); absent for never. */
   times?: number;
+  /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
+  either?: number;
   /** The opponent a gift was promised to (CR 702.174a); null once its caster has declined. */
   giftTo?: Seat | null;
   /** The creatures tapped to convoke it (CR 702.51); absent before its caster has said. */

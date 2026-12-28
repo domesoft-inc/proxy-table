@@ -231,7 +231,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
         for (const m of a.ir.mods) {
           if (!('rule' in m) || m.rule.k !== 'additionalCost') continue;
           if (m.rule.optional && !(sd.extras ?? []).includes(optional++)) continue;
-          const extra = m.rule.cost;
+          const extra = m.rule.or && sd.either === 1 ? m.rule.or : m.rule.cost;
           base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)] };
         }
       }

@@ -1207,7 +1207,8 @@ export type RuleModIR =
   /** On the spell itself (the static ability's zone is 'stack'): CR 101.2, "can't be countered". */
   | { k: 'cantBeCountered' }
   /** On the spell itself: "As an additional cost to cast this spell, ..." (CR 601.2b, 601.2f). optional: "you may ..." (CR 118.8), asked as the spell is cast. */
-  | { k: 'additionalCost'; cost: CostIR; optional?: true }
+  /** or: "discard a card or pay 3 life": the caster pays one of the two (CR 601.2b, 601.2h). */
+  | { k: 'additionalCost'; cost: CostIR; optional?: true; or?: CostIR }
   /**
    * On the spell itself: "Cast this spell only if ...", "only during combat" (CR 601.3, 101.2). It
    * can't be cast while cond does not hold, or outside the steps of during (in your own turn with yourTurn).
