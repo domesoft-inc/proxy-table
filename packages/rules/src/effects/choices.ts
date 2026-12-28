@@ -44,8 +44,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const { state } = run;
   const seat = players(run, step.who, step.whoRef)[0];
   if (seat === undefined) return 'next';
-  // "Do this only once each turn" (CR 603.2h): kept in the turn's log, for this object of the source.
-  const onceKey = step.once ? run.self + ':' + run.st.abilityIndex + ':done' : null;
+  // "Do this only once each turn" (CR 603.2h): kept in the turn's log, for this object of the source,
+  // by the id the ability keeps after the source has left (CR 113.7a); a spell has only its own.
+  const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
   if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
   if (!answers) {
     return askFor(run, makePrompt(state, {

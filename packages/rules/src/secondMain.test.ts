@@ -100,3 +100,22 @@ describe('the second main phase goes by whether or not the condition held', () =
     expect([named(t, 'Food'), counters(t, 'Test Raider')]).toStrictEqual([0, 0]);
   });
 });
+
+describe('a once-a-turn choice whose source has left', () => {
+  const host = (name: string) => written(name, 'Enchantment', '{W}', 'Whenever a token you control enters, you may gain 1 life. Do this only once each turn.');
+  it('is still kept for each source apart', () => {
+    const sweep = written('Sweep', 'Instant', '{0}', 'Destroy all enchantments.');
+    const t = playTable({ hands: [[make('Make One'), sweep], []], battlefield: [[host('Test One'), host('Test Two')], []] });
+    const before = t.life(0);
+    // Resolve the spell only: the two triggers then wait while their sources are destroyed.
+    t.put(0, 'Make One');
+    for (let i = 0; i < 10 && t.sc.state.zones.stack.length !== 2; i++) {
+      const prompt = t.sc.state.pending?.prompts[0];
+      if (prompt?.body.k === 'orderTriggers') t.d.act(prompt.seat, { t: 'answer', prompt: prompt.id, answer: { k: 'orderTriggers', order: prompt.body.items.map((x) => x.id) } });
+      else t.d.pass(t.sc.state.turn.priority!);
+    }
+    expect(t.sc.state.zones.stack).toHaveLength(2);
+    t.cast(0, 'Sweep', say(true));
+    expect(t.life(0) - before).toBe(2);
+  });
+});
