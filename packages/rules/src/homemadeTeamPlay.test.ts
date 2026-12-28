@@ -9,7 +9,7 @@ import { chars } from './characteristics.js';
 import { waitingOn } from './engine.js';
 import { compileCard, compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, playTable, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { fight, aimAt, both, playTable, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 const understood = (c: CardSpec, text: string): CardSpec => {
@@ -306,6 +306,25 @@ it('two effects asking to attack one player outweigh one asking for another (CR 
   t.put(2, 'Third Dare');
   const p = until(t, 0, 'attackers');
   expect(p.body.k === 'attackers' && p.body.options.map((o) => o.targets)).toStrictEqual([[{ player: 1 }]]);
+});
+
+describe('when equipped creature dies, for Equipment that stays behind (CR 603.10a)', () => {
+  const ball = card('Test Ball', 'Artifact — Equipment', '{1}', 'Equipped creature gets +3/+0.\nWhen equipped creature dies or is exiled, choose a creature that dealt damage to it this turn. Attach Test Ball to that creature.\nEquip {1}');
+  const wall = card('Test Wall', 'Creature — Wall', '{3}', '', '1/9');
+  it('it triggers, and goes to the creature that dealt the damage', () => {
+    const killer = card('Test Killer', 'Creature — Ogre', '{3}', '', '3/9');
+    const t = playTable({ battlefield: [[placed(ball, { attachedTo: 'Test Bear' }), bear], [killer]], libraries: [filler, filler] });
+    fight(t, [['Test Bear', 1]], [['Test Killer', 'Test Bear']]);
+    expect(t.sc.find('Test Bear').zone).toBe('graveyard');
+    expect(t.sc.find('Test Ball').attachedTo).toStrictEqual({ obj: t.sc.id('Test Killer') });
+  });
+  it('another creature dying is nothing to it', () => {
+    const killer = card('Test Killer', 'Creature — Ogre', '{3}', '', '3/9');
+    const t = playTable({ battlefield: [[placed(ball, { attachedTo: 'Test Wall' }), bear, wall], [killer]], libraries: [filler, filler] });
+    fight(t, [['Test Bear', 1]], [['Test Killer', 'Test Bear']]);
+    expect(t.sc.find('Test Bear').zone).toBe('graveyard');
+    expect(t.sc.find('Test Ball').attachedTo).toStrictEqual({ obj: t.sc.id('Test Wall') });
+  });
 });
 
 describe('said back in English', () => {

@@ -329,6 +329,8 @@ interface Fact {
   player: Seat | null;
   /** For leaves-the-battlefield events, which look back (CR 603.10a). */
   looksBack: boolean;
+  /** What was attached to a permanent that left, and stays on the battlefield. */
+  held?: ObjId[];
   combat: boolean;
   step: GameState['turn']['step'] | null;
   /** How many times it triggers (CR 603.2c): once per card drawn. */
@@ -472,7 +474,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (b.from === 'battlefield' && b.to !== 'battlefield') {
         const it: Record<string, Binding> = { itLki: { lki: clone(b.lki) } };
         if (b.new !== null) it.it = { obj: b.new };
-        const leave = { ...base, subject: b.lki, player: b.lki.controller, looksBack: true, bindings: it, was: b.old };
+        const leave = { ...base, subject: b.lki, player: b.lki.controller, looksBack: true, bindings: it, was: b.old, ...(b.held ? { held: b.held } : {}) };
         out.push({ ...leave, ev: 'leaves' });
         if (b.to === 'graveyard') out.push({ ...leave, ev: 'dies', ...(b.cause === 'sacrifice' ? { sacrificed: true as const } : {}) });
         // CR 701.21a: a sacrifice; "that player" is who sacrificed it.
@@ -483,7 +485,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (b.lki.kind !== 'ability') {
         const moved: Record<string, Binding> = { itLki: { lki: clone(b.lki) }, ...(b.new === null ? {} : { it: { obj: b.new } }) };
         const whose = b.from === 'battlefield' ? b.lki.controller : b.seat;
-        const zoned = { ...base, subject: b.lki, from: b.from, zoneOwner: b.seat, looksBack: b.from === 'battlefield' };
+        const zoned = { ...base, subject: b.lki, from: b.from, zoneOwner: b.seat, looksBack: b.from === 'battlefield', ...(b.held ? { held: b.held } : {}) };
         if (b.from === 'hand' && b.cause === 'discard') out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } } });
         if (b.to === 'exile' && b.from !== 'exile') out.push({ ...zoned, ev: 'exiled', player: whose, bindings: moved });
         if (b.from === 'graveyard' && b.to !== 'graveyard') out.push({ ...zoned, ev: 'leavesGraveyard', player: b.seat, bindings: moved });
@@ -682,7 +684,9 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     // "Whenever equipped creature / enchanted creature ...": what the source is attached to.
     const src = ctx.source !== null ? findObject(state, ctx.source) : undefined;
     const to = src ? src.attachedTo : ctx.lki?.attachedTo ?? null;
-    if (!fact.subject || !to || !('obj' in to) || to.obj !== fact.subject.id) return false;
+    // What stays behind was attached to it until it left (CR 603.10a).
+    const until = ctx.source !== null && fact.held?.includes(ctx.source) === true;
+    if (!until && (!fact.subject || !to || !('obj' in to) || to.obj !== fact.subject.id)) return false;
   }
   if (when.ev === 'step' && when.step !== undefined && when.step !== fact.step) return false;
   // "enchanted player", "the monarch" (CR 303.4m, 726.1): the player the event is about must be that one.

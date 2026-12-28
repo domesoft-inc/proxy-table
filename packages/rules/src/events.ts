@@ -96,8 +96,11 @@ export type EventBody =
    * batch: zone changes that happen at the same time (CR 603.10a, 704.3: one zones.moveObjects
    * call) share a batch number, the seq the first event of the call would get; a move made
    * alone has its own. Objects leaving together see each other leave.
+   *
+   * held: what was attached to a permanent that left the battlefield and stays behind (CR 603.10a:
+   * "when equipped creature dies" looks back at what it was attached to).
    */
-  | { k: 'zone'; from: ZoneName; to: ZoneName; old: ObjId; new: ObjId | null; card: CardKey | null; seat: Seat; cause: MoveCause; lki: Derived; batch: number }
+  | { k: 'zone'; from: ZoneName; to: ZoneName; old: ObjId; new: ObjId | null; card: CardKey | null; seat: Seat; cause: MoveCause; lki: Derived; batch: number; held?: ObjId[] }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
   | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
