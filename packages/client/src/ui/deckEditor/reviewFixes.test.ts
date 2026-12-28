@@ -110,3 +110,8 @@ it('counts a land creature among the creatures', () => {
   const arbor = made_('Zz Arbor', 'Land Creature — Forest Dryad', { pt: '1/1' });
   expect(buildReport([row(arbor, 1)]).creatures.count).toBe(1);
 });
+
+it('leaves a variable power and toughness out of the averages', () => {
+  const goyf = made_('Zz Goyf', 'Creature — Lhurgoyf', { pt: '1+*/1+*' });
+  expect(buildReport([row(goyf, 1)]).creatures).toMatchObject({ totalPower: 0, grid: new Map() });
+});

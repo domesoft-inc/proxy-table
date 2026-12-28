@@ -179,8 +179,10 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
       report.creatures.count += count;
       for (const subtype of subtypesOf(card.typeLine)) put(report.creatureTypes, subtype, name, count);
       const [p = '', t = ''] = (card.pt ?? '').split('/');
-      const power = Number.parseInt(p, 10);
-      const tough = Number.parseInt(t, 10);
+      // The whole of each, so that 1+* is not read as 1.
+      const whole = (v: string): number => (/^\s*-?\d+\s*$/.test(v) ? Number(v) : Number.NaN);
+      const power = whole(p);
+      const tough = whole(t);
       if (!Number.isNaN(power) && !Number.isNaN(tough)) {
         measured += count;
         report.creatures.totalPower += power * count;
