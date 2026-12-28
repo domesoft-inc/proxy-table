@@ -153,3 +153,11 @@ describe('which cards can be reported', () => {
     expect(make(game(), 'f2').card).toMatchObject({ name: 'Secret Morpher', faceDown: true });
   });
 });
+
+describe('chat that looks like a turn step', () => {
+  it('is left out', () => {
+    const log = ['Turn 7 (Bob): declare blockers step.', 'Turn 7 (Bob): my secret is swordfish.', 'Turn 7 (Bob): upkeep): upkeep.'];
+    const f = fakeRules(view(), { room: { ...roomOf('Ann', 'Bob'), log } });
+    expect(make(f).game.log).toEqual(['Turn 7 (Bob): declare blockers step.']);
+  });
+});

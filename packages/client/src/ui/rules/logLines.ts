@@ -4,6 +4,11 @@
 
 /** "Turn 4 (Ann): first main phase." */
 export const STEP = /^Turn (\d+) \((.+)\): ([a-z -]+)\.$/;
+/** The words a step line can end in (rules/src/log.ts). */
+export const STEP_WORDS: ReadonlySet<string> = new Set([
+  'untap step', 'upkeep', 'draw step', 'first main phase', 'beginning of combat', 'declare attackers step', 'declare blockers step',
+  'first-strike damage step', 'combat damage step', 'end of combat step', 'second main phase', 'end step', 'cleanup step',
+]);
 /** "Plains becomes tapped.", "Ann adds {W} (white) from Plains." (no colon, so never a chat line). */
 const DETAIL = /^[^:]+ (becomes tapped|becomes untapped|adds (\{[^}]+\})+( \([a-z, ]+\))?( from [^:]+)?)\.$/;
 /** "Bear moves from Ann's graveyard to exile and ceases to exist." (tokens, and a leaving player's cards) */

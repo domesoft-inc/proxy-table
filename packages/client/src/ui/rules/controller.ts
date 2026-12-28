@@ -8,7 +8,7 @@ import type { ClientOut, RulesIn } from '../../net/rulesTypes.js';
 import type { RulesRoomState } from '../../net/roomClient.js';
 import { commanderSeatsOf, objectsById, shownName } from './adapter.js';
 import { PromptDraft } from './draft.js';
-import { STEP } from './logLines.js';
+import { STEP, STEP_WORDS } from './logLines.js';
 import { translateManual, type TranslateContext } from './translate.js';
 import { answerText, type Names } from './words.js';
 
@@ -375,11 +375,17 @@ export class RulesController {
   /**
    * The newest public lines of the rules log. The room's log has chat in it, which is always
    * "Name: words": a line of that shape is kept only when the rules events have said it too, or it
-   * is a turn's step. So it also reaches back to before a reload.
+   * is a turn's step. So it also reaches back to before a reload. A step must name a player and a
+   * real step, so that a chat line shaped like one can say nothing of its own.
    */
   get publicLog(): string[] {
     const confirmed = new Set(this.ruleLines);
-    return (this.link.view?.log ?? []).filter((l) => confirmed.has(l) || STEP.test(l) || !l.includes(': ')).slice(-LOG_KEPT);
+    const players = new Set(this.names.players);
+    const isStep = (line: string): boolean => {
+      const step = STEP.exec(line);
+      return step !== null && players.has(step[2]!) && STEP_WORDS.has(step[3]!);
+    };
+    return (this.link.view?.log ?? []).filter((l) => confirmed.has(l) || isStep(l) || !l.includes(': ')).slice(-LOG_KEPT);
   }
 
   private noteFix(op: FixOp): MadeFix {
