@@ -8,13 +8,19 @@ import { Refused, type Handler } from './state.js';
 const ZONES: ReadonlySet<string> = new Set(['main', 'side', 'commander', 'tokens', 'maybe']);
 /** The most rows and copies a shared list holds: a full deck with a generous sideboard. */
 const MOST_ROWS = 600;
+// What the deck editor allows.
+const MOST_COPIES = 999;
+const MOST_NAME = 255;
+const MOST_COMMENTS = 10_000;
 
 function entryOf(raw: unknown): DeckEntry | null {
   const ref = v.cardRefs([raw], 1)?.[0];
   if (!ref || !v.isObject(raw)) return null;
   const { count, zone, customZone } = raw;
-  if (!v.intIn(count, 1, LIMITS.maxDeckSize) || typeof zone !== 'string' || !ZONES.has(zone)) return null;
-  const own = customZone === undefined ? null : v.cleanText(customZone, 1, LIMITS.maxName);
+  if (!v.intIn(count, 1, MOST_COPIES) || typeof zone !== 'string' || !ZONES.has(zone)) return null;
+  const own = customZone === undefined || customZone === '' ? null : v.cleanText(customZone, 1, MOST_NAME);
+  // Refused, not silently moved out of its group.
+  if (own === null && customZone !== undefined && customZone !== '') return null;
   return { ...ref, count, zone: zone as DeckEntry['zone'], ...(own ? { customZone: own } : {}) };
 }
 
@@ -22,10 +28,14 @@ function deckOf(raw: unknown): SharedDeck | null {
   if (!v.isObject(raw) || !Array.isArray(raw.entries) || raw.entries.length === 0 || raw.entries.length > MOST_ROWS) return null;
   const entries = raw.entries.map(entryOf);
   if (entries.some((e) => e === null)) return null;
+  const title = typeof raw.name === 'string' ? raw.name : '';
+  const comments = typeof raw.comments === 'string' ? raw.comments : '';
+  if (title.length > MOST_NAME || comments.length > MOST_COMMENTS) return null;
   return {
-    name: v.cleanText(raw.name, 1, 80) ?? 'Unnamed deck',
+    name: v.cleanText(title, 1, MOST_NAME) ?? 'Unnamed deck',
     format: v.cleanText(raw.format, 1, LIMITS.maxName) ?? '',
-    comments: v.cleanText(raw.comments, 1, LIMITS.maxChat) ?? '',
+    // Line by line, so that the line breaks stay.
+    comments: comments.split(/\r?\n/).map((line) => v.cleanText(line, 1, MOST_COMMENTS) ?? '').join('\n').trim(),
     entries: entries as DeckEntry[],
   };
 }
