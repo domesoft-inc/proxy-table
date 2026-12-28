@@ -100,7 +100,12 @@ registerTableFeature(({ root }, ui) => {
       'div.big-plays',
       { ariaLive: 'polite' },
       ...found.map((play) => {
-        const ref = { name: play.name, set: '', num: '' };
+        // In the printing its owner plays it in.
+        // The card itself when it is on the table, the spell's own printing when it is on the stack,
+        // and never another card's of the same name.
+        const card = view.players.flatMap((p) => p.zones.battlefield).find((c) => c.iid === play.iid);
+        const printed = ui.rules?.printOf(play.iid, play.name);
+        const ref = card?.ref ?? (printed && printed.set !== '' ? { name: play.name, ...printed } : { name: play.name, set: '', num: '' });
         const who = view.players.find((p) => p.seat === play.seat)?.name ?? 'Someone';
         return h('figure.big-play', null, h('div.big-play-card.card', null, cardArt(ref, ui.index.findCard(ref), ui.images)), h('figcaption', null, `${who} plays ${play.name}`));
       }),

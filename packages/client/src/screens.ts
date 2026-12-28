@@ -69,15 +69,17 @@ function layerOf(className: string, cssText = ''): HTMLElement {
  * The home screen's Deck editor button: the editor opens over the whole window and the home screen,
  * with its live room list, is still there underneath when the player comes back.
  */
-export function deckEditorOpener(cards: () => CardIndex): () => void {
+export function deckEditorOpener(cards: () => CardIndex): (closed?: () => void) => void {
   let open = false;
-  return () => {
+  return (closed) => {
     if (open) return;
     open = true;
     const layer = layerOf('deck-editor-layer', 'position:fixed;inset:0;z-index:50;background:var(--pt-bg,#0d1017)');
     const onClose = (): void => {
       layer.remove();
       open = false;
+      // Also used straight as a click handler, which hands over the click.
+      if (typeof closed === 'function') closed();
     };
     openLayer(layer, async () => {
       const { openDeckEditor } = await import('./ui/deckEditor/index.js');
@@ -124,15 +126,25 @@ export function openHistoryLayer(): void {
  * The scoreboard of a game that has been paid. If its code cannot be fetched the player goes on
  * as if they had closed it: the game is already saved.
  */
-export async function showScoreboardLater(receipt: Receipt, done: () => void, result: GameResult, index: CardIndex): Promise<void> {
+export async function showScoreboardLater(receipt: Receipt, done: () => void, result: GameResult, index: CardIndex, practice = false): Promise<void> {
   const { stats, mvp, seconds, table } = result;
   // The backs as they are now: the seats may have changed by the time the code arrives.
-  const match: Omit<MatchReport, 'card'> = { stats, mvp, seconds, table, backs: table.map((_, seat) => backOf(seat)) };
+  const match: Omit<MatchReport, 'card'> = { stats, mvp, seconds, table, backs: table.map((_, seat) => backOf(seat)), ...(result.gameId ? { gameId: result.gameId } : {}), ...(practice ? { practice } : {}) };
   try {
     const [{ showScoreboard }, { mvpCard }] = await Promise.all([import('./progress/scoreboard.js'), import('./progress/mvpCard.js')]);
-    showScoreboard(receipt, done, { ...match, card: mvpCard(index) });
+    showScoreboard(receipt, done, { ...match, card: mvpCard(index, mvp) });
   } catch (error) {
     console.error('The scoreboard could not be loaded.', error);
     done();
+  }
+}
+
+/** For someone who watched a game to its end: everyone's receipts. */
+export async function showTableResultsLater(gameId: string): Promise<void> {
+  try {
+    const { showTableResults } = await import('./progress/scoreboard.js');
+    showTableResults(gameId);
+  } catch (error) {
+    console.error('The results could not be loaded.', error);
   }
 }

@@ -6,3 +6,7 @@
 }
 /* With Motion on Minimal or Off (ui/motion.ts) the plate is outlined instead of flashing. */
 body.pt-motion-off .seat-plate.dinged, body.pt-motion-minimal .seat-plate.dinged { animation: none; outline: 2px solid #ffd166; }
+/* Above your own life total, which is what flashes; bell.ts measures where that is. */
+.bell-said { position: fixed; right: 16px; bottom: 80px; z-index: 60; max-width: min(360px, calc(100vw - 32px)); padding: 8px 14px; border-radius: 14px; font-weight: 750; background: var(--pt-surface, #191e28); color: var(--pt-text, #ece8df); border: 1px solid #ffd166; box-shadow: 0 8px 24px rgb(0 0 0 / 45%); pointer-events: none; }
+.bell-said[hidden] { display: none; }
+.bell-said.mine { background: #ffd166; color: #1b1305; }

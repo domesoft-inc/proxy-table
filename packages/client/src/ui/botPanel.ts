@@ -1,11 +1,12 @@
 // The host's controls for the computer player, in a rules room before the start: seat it, choose its
 // deck (his own until you say otherwise, botDecks.ts), how well it plays and whether it talks. Its deck
 // goes to the server for its seat, just as yours goes for yours. docs/COMPUTER-PLAYER.md.
-import { LIMITS, type BotInfo, type BotLevel, type BotMsg, type ClientMsg, type Playmat, type PlayerView } from '@proxytable/shared';
+import { LIMITS, looksFor, type BotOptions, type BotInfo, type BotLevel, type BotMsg, type ClientMsg, type Playmat, type PlayerView } from '@proxytable/shared';
 import type { CardIndex } from '../data/cardIndex.js';
 import { chunkCards, deckCardData } from '../net/rulesCards.js';
 import { BOT_NAME, forgetDeck, manners, ownDeck, ownMat, recentDecks, rememberDeck, type OwnDeck } from './botDecks.js';
 import { DeckPicker } from './deckPicker.js';
+import { botLinesForGame, hasBotLines } from './botLines.js';
 import { h, setText } from './dom.js';
 import { heading } from './lobbyKit.js';
 import { deckChoice, type DeckSelection } from './lobbyModel.js';
@@ -21,12 +22,13 @@ export const LEVELS: readonly { level: BotLevel; title: string; line: string }[]
 export type BotMatMsg = Extract<ClientMsg, { t: 'playmat'; seat: number }>;
 
 /** The messages that give the computer player in `seat` this deck. */
-export function deckMessages(seat: number, deck: DeckSelection, index: CardIndex): BotMsg[] {
+export function deckMessages(seat: number, deck: DeckSelection, index: CardIndex, items: readonly string[] = []): BotMsg[] {
   const { cards, commanders } = deckChoice(deck.summary, deck.commanders);
+  const looks = looksFor(items, cards.map((c) => c.name), commanders.map((c) => c.name), Math.random);
   const give = (msg: Extract<BotMsg, { op: 'give' }>['msg']): BotMsg => ({ t: 'bot', op: 'give', seat, msg });
   return [
     ...chunkCards(deckCardData({ cards, commanders }, index).cards).map((chunk, i) => give({ t: 'rulesCards', cards: chunk, ...(i === 0 ? { reset: true } : {}) })),
-    give({ t: 'deck', cards, commanders }),
+    give({ t: 'deck', cards, commanders, ...(Object.keys(looks).length ? { looks } : {}) }),
   ];
 }
 
@@ -43,7 +45,7 @@ export interface BotPanelOptions {
 export interface BotPanel {
   element: HTMLElement;
   /** `bots` undefined: the server does not say, so it has no computer player to offer. */
-  update(view: PlayerView, bots: readonly BotInfo[] | undefined, connected: boolean): void;
+  update(view: PlayerView, bots: readonly BotInfo[] | undefined, connected: boolean, options?: BotOptions): void;
   /** The waiting room is gone: a deck or mat still being looked for goes nowhere. */
   destroy(): void;
 }
@@ -75,6 +77,22 @@ interface Row {
   update(info: BotInfo, hasDeck: boolean, connected: boolean): void;
 }
 
+const OPTIONS_KEY = 'proxytable.botOptions';
+function keptOptions(): Partial<BotOptions> {
+  try {
+    return JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') as Partial<BotOptions>;
+  } catch {
+    return {};
+  }
+}
+function keepOptions(options: Partial<BotOptions>): void {
+  try {
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify(options));
+  } catch {
+    // Only a convenience.
+  }
+}
+
 export function createBotPanel(options: BotPanelOptions): BotPanel {
   const { index, send } = options;
   const findMat = options.mat ?? ((who: string) => ownMat(who, index, Math.random));
@@ -88,7 +106,25 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
   const list = h('div.ptl-bots');
   const add = h('button.ptl-btn.ptl-bot-add', { type: 'button', onclick: () => send({ t: 'bot', op: 'add' }) });
   const hint = h('p.ptl-hint');
-  const element = h('section.ptl-card.ptl-botcard', { hidden: true }, heading('Computer player'), hint, list, add);
+  const OPTIONS = [
+    ['personalities', 'Personalities'],
+    ['chat', 'Bot chat'],
+    ['cosmetics', 'Bot cosmetics'],
+  ] as const;
+  const boxes = OPTIONS.map(([key, label]) => {
+    const input = h('input', { type: 'checkbox', checked: true });
+    input.addEventListener('change', () => {
+      keepOptions({ ...keptOptions(), [key]: input.checked });
+      send({ t: 'bot', op: 'options', [key]: input.checked });
+    });
+    return { key, input, row: h('label', null, input, label) };
+  });
+  const switches = h('div.ptl-bot-options', { hidden: true }, ...boxes.map((b) => b.row));
+  /** The host's last choices have been told to this room. */
+  let restored = false;
+  /** This room has been given the group's own lines. */
+  let linesSent = false;
+  const element = h('section.ptl-card.ptl-botcard', { hidden: true }, heading('Computer player'), hint, list, add, switches);
 
   function makeRow(name: string): Row {
     const they = manners(name);
@@ -100,7 +136,11 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
     let dressed = false;
     /** The deck last sent, so that each goes once. */
     let sent: DeckSelection | null = null;
+    /** The items the deck sent was dressed in. */
+    let sentLooks = '';
     let online = false;
+    /** What it owns, when cosmetics are on: its cards wear some of it. */
+    let items: readonly string[] = [];
     /** Gives him another deck. A deck of his own that is not the one being played after all is not remembered as played. */
     const choose = (next: RowDeck): void => {
       if (deck.k === 'his') {
@@ -159,9 +199,10 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       );
       copy.hidden = now.k === 'copy';
       another.disabled = !connected || looking;
-      if (!connected || want === null || want === sent) return;
+      if (!connected || want === null || (want === sent && sentLooks === items.join())) return;
       sent = want;
-      for (const m of deckMessages(seat, want, index)) send(m);
+      sentLooks = items.join();
+      for (const m of deckMessages(seat, want, index, items)) send(m);
     }
 
     async function look(): Promise<void> {
@@ -205,6 +246,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
           if (deck.k !== 'kept') void findMat(name).then((mat) => !closed && rows.get(name)?.element === element && send({ t: 'playmat', seat, mat }), () => {});
         }
         level.value = info.level;
+        items = info.kit?.items ?? [];
         setText(line, LEVELS.find((l) => l.level === info.level)?.line ?? '');
         talks.checked = !info.quiet;
         open.checked = info.open === true;
@@ -225,7 +267,23 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
     destroy() {
       closed = true;
     },
-    update(view, bots, connected) {
+    update(view, bots, connected, chosen) {
+      switches.hidden = !chosen || !bots?.length;
+      if (chosen && connected && view.seat === 0 && !restored) {
+        restored = true;
+        const kept = keptOptions();
+        if (OPTIONS.some(([key]) => kept[key] !== undefined && kept[key] !== chosen[key])) send({ t: 'bot', op: 'options', ...kept });
+      }
+      if (!linesSent && chosen && connected && view.seat === 0 && bots?.length && hasBotLines()) {
+        linesSent = true;
+        void botLinesForGame().then((text) => {
+          if (text && !closed) send({ t: 'bot', op: 'lines', text });
+        });
+      }
+      for (const box of boxes) {
+        if (chosen) box.input.checked = chosen[box.key];
+        box.input.disabled = !connected;
+      }
       // The game has begun: a deck or mat still being looked for is too late, whatever comes next.
       if (view.started) closed = true;
       element.hidden = bots === undefined || view.seat !== 0 || view.started;

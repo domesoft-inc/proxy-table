@@ -31,6 +31,7 @@ import { WHERE_DECKS_LIVE, confirmDialog, copyTextDialog, editAsTextDialog, expo
 import { deckAsCod } from './importDeck.js';
 import { closePopover, menu, type EditorCtx, type MenuItem } from './kit.js';
 import { RulesReader } from './rulesRead.js';
+import { sendDialog } from './sendDialog.js';
 import { SampleHand } from './sampleHand.js';
 import { CompareView } from './compareView.js';
 import { RecordView } from './recordView.js';
@@ -212,6 +213,8 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     ctx.toast(state.saved === 'empty' ? 'Nothing to save yet: the deck is empty.' : WHERE_DECKS_LIVE);
   };
 
+  const sendToPlayer = (): void => void sendDialog(ctx, state.deck, state.decks);
+
   const deckMenu = (anchor: HTMLElement): void => {
     const items: MenuItem[] = [
       { label: 'New deck', run: () => void newDeck() },
@@ -227,6 +230,7 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
       { label: 'Save deck to clipboard: Not Annotated (No set info)', run: () => copyTextDialog(ctx, 'Not Annotated (No set info)') },
       { label: 'Export as a .cod file', hint: 'Ctrl+E', separator: true, run: () => void exportCod() },
       { label: 'Export all my decks', run: () => void exportAll(ctx) },
+      { label: 'Send to a player…', separator: true, run: sendToPlayer },
       { label: 'Delete deck…', separator: true, run: () => void deleteDeck() },
       { label: 'Clear all filters', run: () => db.clearAll() },
       { label: 'Close', separator: true, run: () => (close(), deps.onClose()) },
@@ -331,6 +335,7 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     h('button.btn', { type: 'button', title: 'Paste a deck list (Ctrl+Shift+V)', onclick: () => importDialog(ctx) }, 'Import…'),
     h('button.btn', { type: 'button', title: 'Download this deck as a .cod file that Cockatrice opens (Ctrl+E)', onclick: () => void exportCod() }, 'Export .cod'),
     h('button.btn', { type: 'button', title: 'The deck as text, to copy (Ctrl+Shift+C)', onclick: () => copyTextDialog(ctx) }, 'Copy as text'),
+    h('button.btn', { type: 'button', title: 'Send one or more of your decks to the other players in your room', onclick: () => sendToPlayer() }, 'Send deck to player'),
     h('span.de-bar-grow'),
     savedEl,
   );

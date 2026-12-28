@@ -1,0 +1,18 @@
+// A player's receipt is shown to everyone else, so what the screen reads of it has to be there.
+import type { Receipt } from '@proxytable/shared';
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const numbers = (o: unknown, keys: readonly string[]): boolean => isObject(o) && keys.every((k) => Number.isFinite(o[k]));
+const list = (v: unknown, each: (item: unknown) => boolean): boolean => Array.isArray(v) && v.every(each);
+const text = (o: unknown, key: string): boolean => isObject(o) && typeof o[key] === 'string';
+
+export function isReceipt(r: unknown): r is Receipt {
+  return (
+    isObject(r) &&
+    numbers(r, ['score', 'rolls', 'baseXp', 'streak', 'multiplier', 'matchXp', 'welcomeXp', 'totalXp']) &&
+    numbers(r.placement, ['players', 'place', 'rounds', 'table', 'length', 'xp', 'rolls']) &&
+    list(r.factors, (f) => text(f, 'label') && numbers(f, ['count', 'points'])) &&
+    list(r.challenges, (c) => text(c, 'text') && numbers(c, ['xp'])) &&
+    list(r.levels, (l) => numbers(l, ['level']) && isObject(l) && (l.draft === undefined || list(l.draft, (d) => typeof d === 'string')))
+  );
+}

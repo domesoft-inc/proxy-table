@@ -1,0 +1,45 @@
+# bot-lines.txt: more things for the computer players to say.
+# Put this file in the shared Drive folder, next to hosts.txt. It may be any size: the desktop app
+# only ever reads small random pieces of it, when you add a computer player.
+# One line of talk per line:   personality moment | what to say
+# Lines starting with # are notes. {you} is the player it is talking to; {card} is the card in
+# question (not in replies). Remove the # from an example below to use it.
+
+# Personalities: butler friendly saint coach rude mean evil salty braggart goblin
+
+# greeting one player
+# friendly hello | 
+# greeting a whole table
+# friendly helloAll | 
+# casting its commander
+# friendly myCommander | 
+# someone else casts a commander
+# friendly theirCommander | 
+# someone plays something big
+# friendly theirBig | 
+# its creatures were wiped out
+# friendly sweptMe | 
+# it takes a big hit
+# friendly bigHitOnMe | 
+# it lands a big hit
+# friendly bigHitByMe | 
+# it is low on life
+# friendly meLow | 
+# someone else is low on life
+# friendly themLow | 
+# it won
+# friendly won | 
+# it lost
+# friendly lost | 
+# a draw
+# friendly draw | 
+# someone says hello
+# friendly reply greet | 
+# someone says something nice
+# friendly reply praise | 
+# someone insults it
+# friendly reply insult | 
+# someone asks something
+# friendly reply question | 
+# anything else said to it
+# friendly reply other | 

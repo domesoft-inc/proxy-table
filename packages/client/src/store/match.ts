@@ -87,7 +87,7 @@ export function announce(code: MatchCode & { who: string }): void {
  * The buttons beside the chat box, one for each wheel. A wheel also opens while its key is held
  * (letting go picks what the pointer is on), and a position with a key of its own fires at once.
  */
-export function emotePicker(send: (text: string) => void, now: () => number = Date.now): HTMLElement & { dispose(): void } {
+export function emotePicker(send: (text: string) => void, now: () => number = Date.now, hotkey = true): HTMLElement & { dispose(): void } {
   let last = -COOLDOWN_MS;
   let overlay: HTMLElement | null = null;
   let hovered: string | null = null;
@@ -154,7 +154,7 @@ export function emotePicker(send: (text: string) => void, now: () => number = Da
     if (hovered) choose(hovered);
     else close();
   };
-  const keys = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null;
+  const keys = hotkey && typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null;
   keys?.addEventListener('keydown', down);
   keys?.addEventListener('keyup', up);
   /** Lets the keys go and takes an open wheel down, when the table is taken down. */

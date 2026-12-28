@@ -18,13 +18,13 @@ type NodeTimer = ReturnType<typeof setTimeout>;
 export const realTimers: Timers = {
   setTimeout(fn, ms) {
     const timer = setTimeout(fn, ms);
-    timer.unref();
+    (timer as { unref?(): void }).unref?.();
     return timer;
   },
   clearTimeout: (id) => clearTimeout(id as NodeTimer | undefined),
   setInterval(fn, ms) {
     const timer = setInterval(fn, ms);
-    timer.unref();
+    (timer as { unref?(): void }).unref?.();
     return timer;
   },
   clearInterval: (id) => clearInterval(id as NodeTimer | undefined),

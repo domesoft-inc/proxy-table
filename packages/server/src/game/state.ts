@@ -25,7 +25,7 @@ export interface CardState {
 }
 
 export interface PlayerState {
-  deck: { cards: CardRef[]; commanders: CardRef[]; looks?: Record<string, Look> } | null;
+  deck: { cards: CardRef[]; commanders: CardRef[]; looks?: Record<string, Look>; tokens?: CardRef[] } | null;
   life: number;
   counters: Record<string, number>;
   zones: Record<Zone, CardState[]>;
@@ -84,7 +84,7 @@ export function emptyZones(): Record<Zone, CardState[]> {
 
 /** The settings in force; an unchosen first-draw skip follows the number of seats. */
 export function settings(g: GameState): GameSettings {
-  return settingsFor(g.chosen, g.seats.length);
+  return settingsFor(g.chosen);
 }
 
 export function player(g: GameState, seat: number): PlayerState {

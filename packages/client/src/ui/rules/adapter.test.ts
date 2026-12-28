@@ -223,3 +223,19 @@ describe('adaptView', () => {
     expect(withAttachmentsAfterHosts(loop).map((o) => o.id).sort()).toEqual(['p', 'q']);
   });
 });
+
+describe('each player\'s chosen printing', () => {
+  const sol = (set: string, num: string) => ({ name: 'Copper Warden', set, num });
+
+  it('is drawn for any player\'s card, over the viewer\'s own deck', () => {
+    const refs = deckRefs(0, [sol('MINE', '1')]);
+    const theirs = obj('o2', 'Copper Warden', { owner: 1 });
+    expect(cardOf(theirs, { refs, prints: { o2: sol('HERS', '9') } }).ref).toEqual(sol('HERS', '9'));
+  });
+
+  it('keeps two copies of one name apart', () => {
+    const prints = { a: sol('ONE', '1'), b: sol('TWO', '2') };
+    expect(['a', 'b'].map((id) => cardOf(obj(id, 'Copper Warden'), { prints }).ref?.set)).toEqual(['ONE', 'TWO']);
+  });
+
+});

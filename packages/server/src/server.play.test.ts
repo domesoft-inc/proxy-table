@@ -21,7 +21,7 @@ describe('play over websockets', () => {
     a.send(deck('ALPHA'));
     b.send(deck('BRAVO'));
     await a.until(() => a.view.players.every((p) => p.hasDeck), 'both decks');
-    a.send({ t: 'start' });
+    for (const p of [a, b]) p.send({ t: 'start' });
     const players = [a, b];
     const all = (cond: (p: TestClient) => boolean, what: string) => Promise.all(players.map((p) => p.until(() => cond(p), what)));
     await all((p) => p.view.started && p.view.hand.length === 7, 'a started game');

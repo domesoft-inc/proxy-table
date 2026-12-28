@@ -1,4 +1,6 @@
+import type { Receipt } from './progress/state.js';
 import type { MirrorPanel } from './mirror.js';
+import type { DeckEntry } from './deck.js';
 import type { Look } from './progress/catalog.js';
 import type { DeckProfile } from './progress/challenges.js';
 import type { Mvp } from './progress/mvp.js';
@@ -7,7 +9,7 @@ import type { MatchStats } from './progress/stats.js';
 // safe to import in the browser as well as in Node.
 
 import type { Playmat } from './playmat.js';
-import type { BotInfo } from './rulesProtocol.js';
+import type { BotInfo, BotOptions } from './rulesProtocol.js';
 
 export type Zone = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'command';
 export const ZONES: readonly Zone[] = ['library', 'hand', 'battlefield', 'graveyard', 'exile', 'command'];
@@ -69,12 +71,16 @@ export type ClientMsg =
    * as long as this connection is in no room. A connection that asked is not closed for not joining.
    */
   | { t: 'rooms' }
-  /** `looks`: what cards of this deck wear, by name (see view.ts in the server for who is told). */
-  | { t: 'deck'; cards: CardRef[]; commanders: CardRef[]; looks?: Record<string, Look> }
+  /** `looks`: what cards of this deck wear, by name (see view.ts in the server for who is told).
+   * `tokens`: the printing this player chose for tokens; others are told only as such a token appears. */
+  | { t: 'deck'; cards: CardRef[]; commanders: CardRef[]; looks?: Record<string, Look>; tokens?: CardRef[] }
+  /** Gives one other player in the room a copy of a deck list, to keep if they like. */
+  /** name: whose seat the sender meant; seats are renumbered when one empties before the game. */
+  | { t: 'shareDeck'; to: number; name?: string; deck: SharedDeck }
   | { t: 'start' }
   /**
    * Change the room's settings, before the start only; anything left out stays as it is. Until
-   * someone sends `skipFirstDraw` it is on for 1 or 2 players and off for 3 or 4.
+   * someone sends `skipFirstDraw` it is on.
    */
   | ({ t: 'settings' } & Partial<GameSettings>)
   /**
@@ -125,6 +131,8 @@ export type ClientMsg =
   | { t: 'hideRevealed' }
   | { t: 'undo' }
   | { t: 'chat'; text: string }
+  /** A message to one seat that nobody else is sent. Watchers may send it too. */
+  | { t: 'whisper'; to: number; name?: string; text: string }
   | { t: 'die'; sides: number }
   /** Ring another player's bell, to get their attention. */
   | { t: 'ding'; seat: number }
@@ -144,6 +152,12 @@ export type ClientMsg =
   | { t: 'playmat'; seat: number; mat: Playmat | null; hideOthers?: undefined }
   /** Your equipped card back, an item id or null; sent after every join and on change, like the playmat. */
   | { t: 'back'; id: string | null }
+  /** Ready to start, or not after all. The game starts when everyone seated is. Only where the room says `ready`. */
+  | { t: 'ready'; on: boolean }
+  /** The player's level, so that a computer player can be made near the table's. Only where the room says `ready`. */
+  | { t: 'myLevel'; level: number }
+  /** This player's XP receipt for a finished game, for the others to see. */
+  | { t: 'matchReceipt'; gameId: string; level: number; receipt: Receipt }
   /** A player lets watchers see their hand, or stops. Off until said. */
   | { t: 'share'; on: boolean }
   /** Where the player's mouse is, sent only while somebody watches; null: nowhere on the table. */
@@ -188,6 +202,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
 export const ROOM_GONE = 'That room is no longer open.';
 
 /** Input bounds the server enforces; clients can use them to shape their controls. */
+/** A deck as it is passed between players: names, counts and printings, never pictures. */
+export interface SharedDeck {
+  name: string;
+  format: string;
+  comments: string;
+  entries: DeckEntry[];
+}
+
 export const LIMITS = {
   maxPlayers: 4,
   /** Cards plus commanders, per player. */
@@ -297,6 +319,17 @@ export interface ResultPlayer {
   you: boolean;
 }
 
+/** One player's line on the end-of-match screen. */
+export interface ReceiptRow {
+  seat: number;
+  name: string;
+  level: number;
+  won: boolean;
+  bot?: true;
+  /** Absent until that player's app has sent it (or from one too old to). */
+  receipt?: Receipt;
+}
+
 export interface GameResultMsg {
   t: 'gameResult';
   /** Everyone at the table, in seat order, for the match history. */
@@ -384,6 +417,12 @@ export type ServerMsg =
   | CursorsMsg
   | MirrorMsg
   | { t: 'state'; view: PlayerView }
+  /** A finished game with a computer player in it: for your deck's record only. It pays nothing. */
+  | { t: 'botResult'; result: GameResultMsg }
+  /** Everyone's end of the match, to players and spectators alike; sent again as more arrive. */
+  | { t: 'tableReceipts'; gameId: string; rows: ReceiptRow[] }
+  /** Another player sent you a deck list. */
+  | { t: 'sharedDeck'; from: string; deck: SharedDeck }
   | { t: 'log'; text: string }
   | { t: 'error'; text: string; /** 'outdated': the client is older than the server and must update. */ code?: 'outdated' }
   /** room: the id of the room you are now seated in (absent from servers older than the room list). */
@@ -398,13 +437,16 @@ export type ServerMsg =
    * it changes. spectators: how many are watching without a seat. bots: the computer players, in a
    * rules room (empty: none, but one may be added); an older server leaves it out.
    */
-  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; bots?: BotInfo[] }
+  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions }
   /** A momentary event for sounds and effects, such as an attack declaration. */
   | { t: 'cue'; cue: 'attack'; from: number; to: number; iid?: string }
   /** A library was just shuffled (a rules room says so in its events instead). */
   | { t: 'cue'; cue: 'shuffle'; seat: number }
   /** A player rang another's bell. */
-  | { t: 'cue'; cue: 'ding'; from: number; to: number }
+  /** `why`: only a computer player gives a reason for ringing. */
+  /** To the two it concerns only; it is never in the log. `mine`: the echo to whoever sent it. */
+  | { t: 'whisper'; from: string; to: string; text: string; mine?: true }
+  | { t: 'cue'; cue: 'ding'; from: number; to: number; why?: 'slow' | 'insult' }
   /** A seat's card back. `removed`: the seat was freed before the start, so later seats move down one. */
   | { t: 'seatBack'; seat: number; id: string | null; removed?: true }
   /**

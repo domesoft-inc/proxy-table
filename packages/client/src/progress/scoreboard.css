@@ -99,3 +99,11 @@ body:has(> .pt-over) .sb-scroll { padding-top: 62px; }
 
 /* Motion set to Minimal or Off in Settings. */
 .sb-over.still, .sb-over.still * { animation: none !important; }
+
+/* Everyone's receipts, and levels beside names. */
+.sb-lv { display: block; font-style: normal; font-weight: 750; color: #ffd76a; }
+.sb-players { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.sb-players .sb-player { display: flex; align-items: center; gap: 10px; }
+.sb-players .sb-player.on { outline: 2px solid #ffd76a; }
+.sb-players .sb-lv { display: inline; }
+.sb-practice { margin: 8px 0 0; text-align: center; opacity: 0.8; }

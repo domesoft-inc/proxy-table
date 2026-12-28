@@ -9,6 +9,7 @@ import { connect } from '../net/connection.js';
 import { firstAnswering } from '../net/findHost.js';
 import { isDesktopApp, serverChoice, socketUrl } from '../net/serverAddress.js';
 import { createRoomClient, type RoomClient } from '../net/roomClient.js';
+import type { Connection } from '../net/connection.js';
 import { profileOf } from '@proxytable/shared';
 import { playMusic } from '../audio/musicPlayer.js';
 import type { GameResultMsg } from '../progress/profile.js';
@@ -49,12 +50,12 @@ export interface LobbyServices {
    * Opens the deck editor; the home screen shows its "Deck editor" button only when this is given.
    * Whoever opens something over the home screen calls `showHome()` of the returned Lobby to come back.
    */
-  onDeckEditor?: () => void;
+  onDeckEditor?: (closed?: () => void) => void;
   onStore?: () => void;
   /** Reads the card folder again; the home screen shows "Re-scan cards" only when this is given. */
   rescan?: Rescan;
   /** Progression, when the app has it: the store's lock, the XP card, the deck in use and where a finished game is paid. */
-  progression?: { storeLocked(): boolean; card(): HTMLElement; board?(): HTMLElement; paid(result: GameResultMsg, done: () => void, index: CardIndex): void; onChange(fn: () => void): void };
+  progression?: { storeLocked(): boolean; card(): HTMLElement; board?(): HTMLElement; paid(result: GameResultMsg, done: () => void, index: CardIndex): void; noted?(result: GameResultMsg, index: CardIndex): void; onChange(fn: () => void): void };
   /** Whether this is the desktop app, which must ask where the game server is. Default: found out from the page. */
   desktop?: boolean;
   /** The desktop app: the group's game servers, in the order to try them (each as an address a player could type). */
@@ -92,6 +93,10 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       // This player's own reading of the deck, with its name, is better than the server's.
       const played = deck ? profileOf(deck.summary.name, deck.summary.cards, index) : result.deck;
       rewards.paid(played ? { ...result, deck: played } : result, done, cards);
+    },
+    noted(result, cards) {
+      const played = deck ? profileOf(deck.summary.name, deck.summary.cards, index) : result.deck;
+      rewards.noted?.(played ? { ...result, deck: played } : result, cards);
     },
   };
   const seats = createSeatStore();
@@ -304,6 +309,8 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
   function remember(room: string): void {
     if (deck) prefer(DECK_KEY, deck.file);
     remembered = room;
+    // A reload cannot come back to a room that lived in the page.
+    if (offline) return;
     seats.saveSession({ room, name: playerName, deckFile: deck?.file ?? null, commanders: deck?.commanders ?? [] });
   }
 
@@ -389,9 +396,13 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       page: { origin: location.origin, hostname: location.hostname, app: server.asks },
       deck,
       spectator: client?.spectator === true,
+      offline,
       onOverrides: (file) => void client?.send({ t: 'rulesOverrides', file: file as OverrideFile | null }),
       onBot: (m) => void client?.send(m),
       onStart: () => client?.send({ t: 'start' }),
+      onReady: (on) => void client?.send({ t: 'ready', on }),
+      onChat: (text) => void client?.send({ t: 'chat', text }),
+      onDeckEditor,
       onDeck: (selection) => {
         deck = selection;
         if (client && client.room !== '') remember(client.room);
@@ -406,6 +417,8 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
   let enteringText = '';
   /** The room being entered was made to play the computer in, and it has not been asked for yet. */
   let versus = false;
+  /** The room runs in this page, with no server (offline/offlineRoom.ts). */
+  let offline = false;
 
   function render(): void {
     if (!client) return;
@@ -497,6 +510,8 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
         onLeave: () => {
           const why = client?.spectator
             ? 'Stop watching this game?'
+            : offline
+            ? 'Leave this game? A game against the computer is not saved, so you cannot come back to it.'
             : rules
               ? 'Leave this game? Your seat is kept while someone else is still in the game, and Rejoin takes you back. While you are away the game answers for you after a while. To give up for good, use Concede.'
               : 'Leave this game? Your seat is kept while someone else is still in the game, and Rejoin takes you back. If everyone leaves, the game is closed.';
@@ -520,11 +535,14 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
 
   /** Into a room: a new one, a seat in one from the list, or watching one. */
   async function enter(entry: Entry, name: string, selection?: DeckSelection | null): Promise<void> {
-    const url = activeUrl();
+    // A game against the computer runs in the page: it needs no server, and nothing of it is kept.
+    const local = entry.how === 'create' && entry.versus === true;
+    const url = local ? '' : activeUrl();
     if (url === null) return showHome('There is no game server to play on yet.');
     closeHome();
     drop();
     const mine = ++journey;
+    offline = local;
     side = entry.how === 'watch' ? entry.side : undefined;
     followedTurn = '';
     versus = entry.how === 'create' && entry.versus === true;
@@ -546,12 +564,19 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     enteringText = entry.how === 'create' ? 'Creating your room…' : entry.how === 'watch' ? `Opening ${entry.roomName}…` : `Joining ${entry.roomName}…`;
     remembered = '';
     const how = entry.how === 'create' ? { create: { mode: entry.mode, ...(entry.roomName ? { roomName: entry.roomName } : {}) } } : entry.how === 'watch' ? { spectate: true } : {};
+    let connection: Connection;
+    if (entry.how === 'create' && local) {
+      showWaitingRoom(enteringText);
+      const { connectOffline } = await import('../offline/offlineRoom.js');
+      if (mine !== journey) return;
+      connection = connectOffline(name, entry.roomName);
+    } else connection = connect(url, entry.how === 'create' ? '' : entry.room, name, { seats, ...how });
     client = createRoomClient(
-      connect(url, entry.how === 'create' ? '' : entry.room, name, { seats, ...how }),
+      connection,
       deck ? deckChoice(deck.summary, deck.commanders) : null,
-      seats,
+      local ? undefined : seats,
       // Closing the rewards screen shows the table again, where a wrong verdict can still be put right; the bar over it is the way out.
-      { cardData: (d) => deckCardData(d, index).cards, printing: (ref) => withPrinting(index, ref), onGameResult: (result) => progression?.paid(result, () => {}, index) },
+      { cardData: (d) => deckCardData(d, index).cards, printing: (ref) => withPrinting(index, ref), onGameResult: (result) => progression?.paid(result, () => {}, index), onBotResult: (result) => progression?.noted?.(result, index) },
     );
     client.onChange(render);
     client.onCursors(() => {

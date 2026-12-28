@@ -153,12 +153,17 @@ const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
   attack: true,
   playmat: true,
   back: true,
+  ready: true,
+  myLevel: true,
+  matchReceipt: true,
   rulesCards: true,
   rulesOverrides: true,
   rules: true,
   rulesActFor: true,
   bot: true,
   rulesWhy: true,
+  shareDeck: true,
+  whisper: true,
 };
 
 function secureRandom(): number {
@@ -188,6 +193,8 @@ function closeSocket(ws: WebSocket, code: number, reason: string): void {
 
 class Conn implements Peer {
   room: Room | null = null;
+  /** The name a watcher gave, for what they whisper. */
+  watcherName = '';
   /** Answered the last ping (or sent anything) since the previous one went out. */
   alive = true;
   /** Recent bad messages; leaks away at one per strikeForgiveMs. */
@@ -333,6 +340,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         if (seat !== null && !(Number.isInteger(seat) && (seat as number) >= 0 && (seat as number) < LIMITS.maxPlayers)) return abuse(conn, 'Malformed message.');
         return room.pov.follow(conn, seat as number | null);
       }
+      if (type === 'whisper') {
+        const refused = room.whisper(null, `${conn.watcherName || 'Someone'} (watching)`, conn, msg as Record<string, unknown>);
+        return refused ? reply(conn, refused) : undefined;
+      }
       // Sent by a player's page before it knew it was watching: nothing to do with them here.
       return type === 'back' || type === 'share' || type === 'point' || type === 'mirror' || type === 'ding' ? undefined : reply(conn, 'Spectators can only watch.');
     }
@@ -342,6 +353,11 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       const { seat } = msg as { seat?: unknown };
       if (seat !== null && !(Number.isInteger(seat) && (seat as number) >= 0 && (seat as number) < LIMITS.maxPlayers)) return abuse(conn, 'Malformed message.');
       return room.pov.follow(conn, seat as number | null);
+    }
+    if (type === 'whisper') {
+      const seat = room.seatOf(conn);
+      const refused = room.whisper(seat, room.seatName(seat), conn, msg as Record<string, unknown>);
+      return refused ? reply(conn, refused) : undefined;
     }
     if (type === 'share') {
       const { on } = msg as { on?: unknown };
@@ -366,6 +382,15 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (refused) (refused.abuse ? abuse : reply)(conn, refused.error);
       return;
     }
+    // Start is a vote too: the game begins when every seat has given one.
+    if (type === 'ready' || type === 'start') {
+      room.voteReady(room.seatOf(conn), type === 'start' || (msg as { on?: unknown }).on !== false);
+      return room.broadcast();
+    }
+    if (type === 'matchReceipt') return room.takeReceipt(room.seatOf(conn), msg as Record<string, unknown>);
+    if (type === 'myLevel') return room.setLevel(room.seatOf(conn), (msg as { level?: unknown }).level);
+    if (type === 'deck') room.unready(room.seatOf(conn));
+    if (type === 'settings' || type === 'rulesOverrides') room.unready(null);
     if (type === 'bot') {
       const refused = room.commandBot(room.seatOf(conn), msg as Record<string, unknown>);
       if (refused !== null) reply(conn, refused);
@@ -410,6 +435,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     conn.send({ t: 'spectator', room: room.code });
     room.sendState(null, conn);
     room.backs.welcome(conn);
+    room.tellTable(conn);
     // The players see the new count, and so does the room list.
     room.broadcast(conn);
   }
@@ -469,7 +495,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   function join(conn: Conn, m: Record<string, unknown>): void {
     const code = normalizeRoomCode(m.room);
     if (code === null) return reply(conn, 'Room code must be 4 letters (A to Z).');
-    if (m.spectate === true) return watch(conn, code);
+    if (m.spectate === true) {
+      conn.watcherName = v.cleanText(m.name, 1, LIMITS.maxName) ?? '';
+      return watch(conn, code);
+    }
     const seatKey = m.seatKey;
     if (seatKey !== undefined && (typeof seatKey !== 'string' || seatKey === '' || seatKey.length > MAX_SEAT_KEY_LENGTH)) {
       return reply(conn, 'Bad seat key.');
@@ -509,6 +538,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     room.sendState(joined.seat, conn);
     // A player who was away when the game ended, or has come back since, is told again.
     room.sendResult(joined.seat, conn);
+    room.tellTable(conn);
     room.broadcast(conn);
   }
 

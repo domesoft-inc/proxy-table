@@ -37,6 +37,8 @@ export type {
   Zone,
 } from './protocol.js';
 export { AIM_ZONES, DEFAULT_SETTINGS, LIMITS, PHASES, PUBLIC_ZONES, ROOM_GONE, ZONES } from './protocol.js';
+export type { SharedDeck, ReceiptRow } from './protocol.js';
+export type { BotOptions } from './rulesProtocol.js';
 export type {
   AbilityConfidence,
   AnyClientMsg,
@@ -59,4 +61,5 @@ export { colorIdentityOf } from './colorIdentity.js';
 export type { Playmat, PlaymatFit, PlaymatPreset } from './playmat.js';
 export { isPlaymatImage, parsePlaymat, PLAYMAT_LIMITS, PLAYMAT_PRESETS } from './playmat.js';
 export * from './progress/index.js';
+export * from './botLines.js';
 export * from './mirror.js';

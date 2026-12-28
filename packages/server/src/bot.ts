@@ -2,9 +2,10 @@
 // the messages it would send a person's screen and nothing else (Room.sendState(its own seat)), and
 // what it does goes through Game.applyMessage like anyone's. How it plays is packages/rules/src/bot;
 // this file only holds its memory, its pace and its chair. docs/COMPUTER-PLAYER.md.
-import { decide, notDoneRemark, newMemory, newTalk, refused, remark, type BotLevel, type OwnCard } from '@proxytable/rules/bot';
+import type { ExtraLines } from '@proxytable/shared';
+import { answer, dinged, visibleCard, decide, hearing, notDoneRemark, newMemory, newTalk, refused, remark, type BotLevel, type OwnCard } from '@proxytable/rules/bot';
 import type { Action, SeatView } from '@proxytable/rules';
-import type { Aim, AnyClientMsg, AnyServerMsg, RulesCard } from '@proxytable/shared';
+import { emotesFor, type Aim, type AnyClientMsg, type AnyServerMsg, type BotKit, type PersonaId, type RulesCard } from '@proxytable/shared';
 import type { TimerId, Timers } from './clock.js';
 
 /** The first computer player at a table. Any more are his colleagues. */
@@ -19,6 +20,13 @@ export function botName(taken: readonly string[], dice: () => number = () => 0):
   const others = free(COLLEAGUES);
   return others[Math.min(others.length - 1, Math.floor(dice() * others.length))] ?? free(['II', 'III', 'IV', 'V'].map((n) => `${BOT_NAME} ${n}`))[0]!;
 }
+
+/** The ones who will ring a player's bell to get on their nerves. */
+const PESTS: readonly PersonaId[] = ['rude', 'mean', 'evil'];
+/** How long it waits on a slow player before ringing, the gap between rings, and between bursts. */
+const PATIENCE_MS = 12_000;
+const RING_GAP_MS = 450;
+const BURST_REST_MS = 30_000;
 
 /** Milliseconds it takes over a move, so that a person can follow it. */
 const PACE = { pass: 250, answer: 350, play: 900, attack: 1100 } as const;
@@ -62,8 +70,10 @@ function paceOf(action: Action): number {
 export interface BotSeatOptions {
   level: BotLevel;
   timers: Timers;
-  /** Uniform [0, 1). */
+  /** Uniform [0, 1). What it plays with. */
   rng(): number;
+  /** For talk, emotes and bells only, so that none of them can shift what it plays. */
+  chatter?(): number;
   /** Sends a message from its seat, as a person's client would. */
   act(msg: AnyClientMsg): void;
   /** Where its pointer is, for watchers; null: nowhere. */
@@ -72,19 +82,38 @@ export interface BotSeatOptions {
   giveUp(v: number): void;
   /** Whether anyone is there to play with: it does nothing at an empty table. */
   company(): boolean;
-  /** Rings the bell of the person in that seat. */
-  ring?(seat: number): void;
+  /** Whether the player of this name is another computer player. */
+  isBot?(name: string): boolean;
+  /** The group's own lines. */
+  extra?(): ExtraLines;
+  /** Rings the bell of the person in that seat, saying why. */
+  ring?(seat: number, why: 'slow' | 'insult'): void;
 }
 
 export class BotSeat {
   level: BotLevel;
   quiet = false;
+  /** How it talks, and what it has to show: set by the room when it sits down. */
+  persona: PersonaId = 'butler';
+  kit: BotKit | null = null;
+  /** The room's choices: off, it talks like the butler, says nothing, or wears nothing. */
+  options = { personalities: true, chat: true, cosmetics: true };
+  private heard: readonly string[] | null = null;
+  /** Answers to other computer players since a person last spoke, so that two of them cannot go on for ever. */
+  private chain = 0;
+  private replies: TimerId[] = [];
+  private nag: TimerId | undefined;
+  private rings: TimerId[] = [];
+  private resting = false;
   /** Watchers may see its hand: so unless the host says otherwise. */
   open = true;
   private readonly cards = new Map<string, OwnCard>();
   private memory = newMemory();
   private talk = newTalk();
   private names: string[] = [];
+  private seat = -1;
+  /** Waiting out the last answer to the bell, so that ringing fast gets one line, not ten. */
+  private answered: TimerId | undefined;
   private view: SeatView | null = null;
   private v = -1;
   private timer: TimerId | undefined;
@@ -110,22 +139,36 @@ export class BotSeat {
 
   send(msg: AnyServerMsg): void {
     if (this.closed) return;
-    if (msg.t === 'state') this.names = msg.view.players.map((p) => p.name);
+    if (msg.t === 'state') {
+      this.names = msg.view.players.map((p) => p.name);
+      this.seat = msg.view.seat;
+      this.listen(msg.view.log, msg.view.seat);
+    }
     else if (msg.t === 'rulesView') {
       const before = this.view;
       this.view = msg.view as SeatView;
       if (msg.v !== this.v) this.refusals = 0;
       this.v = msg.v;
       this.speak(before, this.view);
+      this.watchForSlowness(this.view);
       this.wake();
     } else if (msg.t === 'cue' && msg.cue === 'ding') {
       this.hush();
+      this.rung(msg.from, msg.to);
     } else if (msg.t === 'rulesRefused') {
       this.refusals += 1;
       if (msg.view) this.view = msg.view as SeatView;
       if (!msg.stale) refused(this.memory);
       this.wake();
     }
+  }
+
+  private rung(by: number, to: number): void {
+    const from = this.names[by];
+    if (to !== this.seat || from === undefined || this.silent || this.answered !== undefined || this.o.isBot?.(from) === true) return;
+    const reply = dinged(from, this.talk, this.voice());
+    this.replies.push(this.o.timers.setTimeout(() => this.closed || this.silent || this.o.act({ t: 'chat', text: reply }), 700 + Math.floor(this.flavor() * 1500)));
+    this.answered = this.o.timers.setTimeout(() => (this.answered = undefined), 8000);
   }
 
   /** Nobody can take its seat over; asked to go, it goes. */
@@ -135,6 +178,7 @@ export class BotSeat {
 
   close(): void {
     this.closed = true;
+    for (const timer of [...this.replies, ...this.rings, this.nag, this.answered]) this.o.timers.clearTimeout(timer);
     this.stop();
     this.o.timers.clearTimeout(this.rang);
     this.point(null);
@@ -188,13 +232,13 @@ export class BotSeat {
   /** The table waits on somebody else: after a good while it rings for them, now and then and never when it is quiet. */
   private wait(view: SeatView): void {
     const to = view.waiting.find((w) => w.seat !== view.viewer)?.seat;
-    if (to === undefined || view.result || this.quiet || this.rang !== undefined || !this.o.ring) return;
+    if (to === undefined || view.result || this.quiet || this.pest || this.rang !== undefined || !this.o.ring) return;
     this.nudge = this.o.timers.setTimeout(() => {
       this.nudge = undefined;
       if (this.closed || this.quiet || this.rang !== undefined || !this.o.company()) return;
       this.hush();
-      this.o.ring?.(to);
-    }, RING_AFTER_MS + Math.floor(this.o.rng() * RING_SPREAD_MS));
+      this.o.ring?.(to, 'slow');
+    }, RING_AFTER_MS + Math.floor(this.flavor() * RING_SPREAD_MS));
   }
 
   /** No bell from it for a while. */
@@ -217,7 +261,74 @@ export class BotSeat {
   }
 
   private speak(before: SeatView | null, now: SeatView): void {
-    if (!this.quiet) this.say(remark(before, now, this.talk, { names: this.names, dice: this.o.rng }));
+    if (this.silent) return;
+    const line = remark(before, now, this.talk, this.voice());
+    this.say(line);
+    // Now and then one of its emotes follows.
+    if (line !== null && this.options.cosmetics && this.kit && this.flavor() < 0.25) {
+      const wheel = emotesFor(this.kit.items, this.flavor);
+      if (wheel[0] !== undefined) this.say(`:${wheel[0]}:`);
+    }
+  }
+
+  private readonly flavor = (): number => (this.o.chatter ?? Math.random)();
+
+  private get pest(): boolean {
+    return !this.silent && this.options.personalities && PESTS.includes(this.persona);
+  }
+
+  /** Rings a few times in a row, then leaves off for a while. */
+  private pester(name: string, why: 'slow' | 'insult'): void {
+    if (!this.pest || this.resting || this.o.isBot?.(name) === true) return;
+    this.resting = true;
+    const times = 3 + Math.floor(this.flavor() * 4);
+    // A bell for being slow means nothing once they have moved, or the game is over.
+    const due = (): boolean => why !== 'slow' || (!!this.view && !this.view.result && this.view.waiting.some((w) => this.names[w.seat] === name));
+    this.rings = Array.from({ length: times }, (_, i) => this.o.timers.setTimeout(() => this.closed || !due() || this.o.ring?.(this.names.indexOf(name), why), 600 + i * RING_GAP_MS));
+    this.rings.push(this.o.timers.setTimeout(() => (this.resting = false), BURST_REST_MS));
+  }
+
+  /** A person the game has been waiting on for a while gets their bell rung. */
+  private watchForSlowness(view: SeatView): void {
+    this.o.timers.clearTimeout(this.nag);
+    this.nag = undefined;
+    if (!this.pest || view.result) return;
+    const slow = view.waiting.map((w) => this.names[w.seat]).find((n) => n !== undefined && this.o.isBot?.(n) !== true);
+    if (slow === undefined) return;
+    this.nag = this.o.timers.setTimeout(() => this.pester(slow, 'slow'), PATIENCE_MS + Math.floor(this.flavor() * PATIENCE_MS));
+  }
+
+  private get silent(): boolean {
+    return this.quiet || !this.options.chat;
+  }
+
+  private voice() {
+    return { names: this.names, dice: this.flavor, extra: this.o.extra?.() ?? {}, ...(this.options.personalities ? { persona: this.persona } : {}) };
+  }
+
+  /** Reads what is new in the log for chat, and sometimes answers it. */
+  private listen(log: readonly string[], seat: number): void {
+    const before = this.heard;
+    this.heard = log;
+    const me = this.names[seat];
+    if (before === null || me === undefined) return;
+    // The log grows at the end and drops off the front: what is new is past the longest overlap.
+    let kept = Math.min(before.length, log.length);
+    while (kept > 0 && !before.slice(before.length - kept).every((line, i) => line === log[i])) kept -= 1;
+    for (const line of log.slice(kept)) {
+      const from = this.names.find((n) => line.startsWith(`${n}: `));
+      if (from === undefined || from === me) continue;
+      const text = line.slice(from.length + 2);
+      if (/^:[\w-]+:$/.test(text)) continue;
+      const bot = this.o.isBot?.(from) === true;
+      this.chain = bot ? this.chain + 1 : 0;
+      const named = text.toLowerCase().includes(me.toLowerCase().replaceAll('.', '')) || text.toLowerCase().includes(me.toLowerCase());
+      if (this.silent || this.chain > 2) continue;
+      if (this.flavor() > (named ? 0.5 : bot ? 0.15 : 0.375)) continue;
+      const reply = answer(text, from, this.talk, this.voice(), this.view ? visibleCard(this.view, this.flavor) : undefined);
+      if (hearing(text) === 'insult' && this.flavor() < 0.4) this.pester(from, 'insult');
+      this.replies.push(this.o.timers.setTimeout(() => this.closed || this.silent || this.o.act({ t: 'chat', text: reply }), 1200 + Math.floor(this.flavor() * 2000)));
+    }
   }
 
   /**

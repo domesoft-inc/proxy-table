@@ -4,11 +4,12 @@
 import { getPref, onPref, setPref } from '../prefs.js';
 import { h } from './dom.js';
 
-export type RailTab = 'log' | 'card' | 'mana' | 'words';
-export const RAIL_TABS: readonly RailTab[] = ['log', 'card', 'mana', 'words'];
-const TAB_LABEL: Readonly<Record<RailTab, string>> = { log: 'Log', card: 'Card', mana: 'Mana', words: 'Keywords' };
+export type RailTab = 'log' | 'chat' | 'card' | 'mana' | 'words';
+export const RAIL_TABS: readonly RailTab[] = ['log', 'chat', 'card', 'mana', 'words'];
+const TAB_LABEL: Readonly<Record<RailTab, string>> = { log: 'Log', chat: 'Chat', card: 'Card', mana: 'Mana', words: 'Keywords' };
 const TAB_TITLE: Readonly<Record<RailTab, string>> = {
-  log: 'What happened at the table, and chat',
+  log: 'What happened at the table',
+  chat: 'Only what people have said',
   card: 'The card you last pointed at, with its full text',
   mana: 'What your lands and other cards tap for',
   words: 'What flying, reach, menace and every other keyword mean',
@@ -57,7 +58,7 @@ export class Rail {
     this.collapsed = prefs.collapsed;
     const tab = (id: RailTab): HTMLButtonElement =>
       h('button.rail-tab', { type: 'button', role: 'tab', title: TAB_TITLE[id], dataset: { tab: id }, onclick: () => this.select(id) }, TAB_LABEL[id]);
-    this.tabs = { log: tab('log'), card: tab('card'), mana: tab('mana'), words: tab('words') };
+    this.tabs = { log: tab('log'), chat: tab('chat'), card: tab('card'), mana: tab('mana'), words: tab('words') };
     this.toggle = h('button.btn.ghost.small.rail-toggle', { type: 'button', onclick: () => this.setCollapsed(!this.collapsed) });
     parts.brand.append(this.toggle);
     for (const id of RAIL_TABS) parts.panels[id].classList.add('rail-panel');
@@ -113,6 +114,17 @@ export class Rail {
     this.draw();
   }
 
+  private seenChat = 0;
+  /** How much has been said, as last told. */
+  private heardChat = 0;
+
+  /** Told how much has been said: a dot marks the Chat tab while some of it is unread. */
+  noteChat(said: number): void {
+    this.heardChat = said;
+    if (!this.collapsed && this.tab === 'chat') this.seenChat = said;
+    this.tabs.chat.classList.toggle('unread', said > this.seenChat);
+  }
+
   /** Told how long the log is: a dot marks the Log tab while there are lines the player has not seen. */
   noteLog(lines: number): void {
     const watching = !this.collapsed && this.tab === 'log';
@@ -141,6 +153,10 @@ export class Rail {
     this.toggle.title = this.collapsed ? 'Show the log, chat and card details' : 'Hide this panel to give the table the whole width';
     this.toggle.setAttribute('aria-label', this.collapsed ? 'Show the side panel' : 'Hide the side panel');
     this.toggle.setAttribute('aria-expanded', String(!this.collapsed));
+    if (!this.collapsed && this.tab === 'chat') {
+      this.tabs.chat.classList.remove('unread');
+      this.seenChat = this.heardChat;
+    }
     if (!this.collapsed && this.tab === 'log') {
       this.tabs.log.classList.remove('unread');
       this.toggle.classList.remove('unread');

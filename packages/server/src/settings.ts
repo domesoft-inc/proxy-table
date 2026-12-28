@@ -35,9 +35,9 @@ export function initialSettings(given: Partial<GameSettings> = {}): ChosenSettin
   return chosen;
 }
 
-/** The settings in force: unless chosen, two-player games skip the first draw and pods do not. */
-export function settingsFor(chosen: ChosenSettings, players: number): GameSettings {
-  return { ...chosen, skipFirstDraw: chosen.skipFirstDraw ?? players <= 2 };
+/** The settings in force: unless someone turns it off, the first player skips the first draw. */
+export function settingsFor(chosen: ChosenSettings): GameSettings {
+  return { ...chosen, skipFirstDraw: chosen.skipFirstDraw ?? true };
 }
 
 /** How one value reads in the log. */
@@ -57,7 +57,6 @@ function describe(key: keyof GameSettings, value: number | boolean | string | un
 export function changeSettings(
   chosen: ChosenSettings,
   message: Record<string, unknown>,
-  players: number,
 ): { chosen: ChosenSettings; notes: string[] } | null {
   const next: ChosenSettings = { ...chosen };
   let named = 0;
@@ -89,8 +88,8 @@ export function changeSettings(
   }
   if (named === 0) return null;
 
-  const before = settingsFor(chosen, players);
-  const after = settingsFor(next, players);
+  const before = settingsFor(chosen);
+  const after = settingsFor(next);
   const changed = (['startingLife', ...FLAGS, 'freeMulligans', ...timers] as const).filter((key) => before[key] !== after[key]);
   return { chosen: next, notes: changed.map((key) => describe(key, after[key])) };
 }

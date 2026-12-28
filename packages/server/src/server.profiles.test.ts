@@ -23,7 +23,7 @@ async function game(server: RunningServer) {
     c.send(rulesDeck('S' + i));
   }
   await ann.until(() => ann.of('rulesSummary').at(-1)!.seats.filter((s) => s.hasDeck).length === 2, 'both decks');
-  ann.send({ t: 'start' });
+  for (const p of [ann, bob]) p.send({ t: 'start' });
   await bob.until(() => bob.of('rulesView').length > 0, 'the game');
   return { ann, bob, watcher };
 }
@@ -104,7 +104,7 @@ describe('a finished game\'s room', () => {
       c.send(rulesDeck('S' + i));
     }
     await ann.until(() => ann.of('rulesSummary').at(-1)!.seats.filter((s) => s.hasDeck).length === 3, 'every deck');
-    ann.send({ t: 'start' });
+    for (const p of [ann, bob, cat]) p.send({ t: 'start' });
     await cat.until(() => cat.of('rulesView').length > 0, 'the game');
 
     cat.ws.terminate();
@@ -166,7 +166,7 @@ describe('a finished game\'s room', () => {
       c.send(rulesDeck('S' + i));
     }
     await ann.until(() => ann.of('rulesSummary').at(-1)!.seats.filter((s) => s.hasDeck).length === 3, 'every deck');
-    ann.send({ t: 'start' });
+    for (const p of [ann, bob, cat]) p.send({ t: 'start' });
     await cat.until(() => cat.of('rulesView').length > 0, 'the game');
     return { ann, bob, cat };
   }

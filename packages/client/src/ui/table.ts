@@ -15,6 +15,7 @@ import { onGroupsCards } from './grouping.js';
 import { hoverZoomPref } from './hoverZoom.js';
 import { closeConfirm } from './confirm.js';
 import { cardArt, cardBack } from './cardFace.js';
+import { ChatTab } from './chatTab.js';
 import { GhostLayer, type Ghost } from './ghosts.js';
 import { MirrorLayer } from './mirror.js';
 import { closeMenu } from './menus.js';
@@ -89,6 +90,8 @@ class Table {
   private readonly zoom: ZoomPanel;
   private readonly sources: SourcesPanel;
   private readonly chat: ChatPanel;
+  /** The Chat tab: only what people have said. */
+  private readonly talk: ChatTab;
   private readonly overlays: Overlays;
   private readonly own: OwnArea;
   private readonly hand: Hand;
@@ -179,6 +182,7 @@ class Table {
     this.zoom = new ZoomPanel(get);
     this.sources = new SourcesPanel(get);
     this.chat = new ChatPanel(get);
+    this.talk = new ChatTab((text) => get().send({ t: 'chat', text }), false, true);
     this.overlays = new Overlays(get);
     this.own = new OwnArea(get);
     this.hand = new Hand(get, { cards: this.own.handCards, bar: this.own.handBar });
@@ -198,7 +202,7 @@ class Table {
         settingsButton(),
         ctx.onLeave ? h('button.btn.ghost.small', { type: 'button', title: 'Leave the table', onclick: () => this.ctx.onLeave?.() }, 'Leave') : null,
       ),
-      extra: this.povSlot, panels: { log: this.chat.element, card: this.zoom.element, mana: this.sources.element, words: new CompendiumPanel().element },
+      extra: this.povSlot, panels: { log: this.chat.element, chat: this.talk.element, card: this.zoom.element, mana: this.sources.element, words: new CompendiumPanel().element },
       dock: this.turnBar.element,
     });
     // Mana in a rules game is the engine's: the manual table's source editor does not apply.
@@ -274,6 +278,9 @@ class Table {
     this.overlays.render();
     this.sources.render();
     this.chat.render();
+    this.talk.update(view.log, view.players.map((p) => p.name));
+    this.rail.noteChat(this.talk.said);
+    this.talk.onSaid = () => this.rail.noteChat(this.talk.said);
     this.rail.noteLog(view.log.length);
     this.cards.endRender();
     this.zoom.refresh((iid) => this.find(iid));
@@ -286,6 +293,7 @@ class Table {
 
   notice(text: string): void {
     this.chat.notice(text);
+    this.talk.notice(text);
   }
 
   destroy(): void {
@@ -296,7 +304,7 @@ class Table {
     this.stopCardSize();
     this.stopGrouping();
     this.rail.destroy();
-    this.chat.destroy();
+    this.talk.destroy();
     this.overlays.destroy();
     this.sources.destroy();
     for (const feature of this.features) feature.destroy?.();

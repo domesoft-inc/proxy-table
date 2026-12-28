@@ -132,16 +132,16 @@ describe('seating the computer player', () => {
     expect(ann.bot({ op: 'add', level: 'wild' })).toBe('Unknown level.');
     expect(ann.bot({ op: 'add', level: 'gentle' })).toBeNull();
     expect(room.game.roster().map((s) => s.name)).toEqual(['Ann', 'Bob', BOT_NAME]);
-    expect(bob.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'gentle', quiet: false, open: true }]);
+    expect(bob.of('room').at(-1)!.bots).toMatchObject([{ seat: 2, level: 'gentle', quiet: false, open: true }]);
     expect(ann.bot({ op: 'set', seat: 2, level: 'steady', quiet: true })).toBeNull();
-    expect(bob.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'steady', quiet: true, open: true }]);
+    expect(bob.of('room').at(-1)!.bots).toMatchObject([{ seat: 2, level: 'steady', quiet: true, open: true }]);
     expect(ann.bot({ op: 'set', seat: 1, level: 'gentle' })).toMatch(/no computer player in that seat/);
     expect(ann.bot({ op: 'remove', seat: 1 })).toMatch(/no computer player/);
     expect(ann.bot({ op: 'add' })).toBeNull();
     expect(COLLEAGUES).toContain(room.game.roster().at(-1)!.name);
     expect(ann.bot({ op: 'add' })).toBe('The room is full.');
     expect(ann.bot({ op: 'remove', seat: 2 })).toBeNull();
-    expect(ann.of('room').at(-1)!.bots).toEqual([{ seat: 2, level: 'steady', quiet: false, open: true }]);
+    expect(ann.of('room').at(-1)!.bots).toMatchObject([{ seat: 2, level: 'steady', quiet: false, open: true }]);
 
     const manual = reg.create('FREE', 'manual')!;
     const cat = new Person(manual, 'Cat');
@@ -256,6 +256,8 @@ describe('a game against it', () => {
     expect(t.ann.view.result!.winners).toEqual([1]);
     t.clock.advance(5000);
     expect(t.ann.of('gameResult')).toEqual([]);
+    // Told once, for the record of the deck, in a message that pays nothing.
+    expect(t.ann.of('botResult').map((m) => [m.result.won, m.result.players])).toEqual([[false, 2]]);
     expect(t.ann.log.some((l) => l.startsWith(BOT_NAME + ': '))).toBe(true);
     // Nothing it did was a fix by hand, and the clock never had to answer for it.
     expect(t.ann.log.filter((l) => /ran out of time|is away/.test(l))).toEqual([]);
@@ -374,7 +376,10 @@ describe('a game against it', () => {
   it('rings for a person the table has waited on for a good while, not again soon, and not when quiet', () => {
     const rings = (quiet: boolean): AnyServerMsg[] => {
       const t = started();
-      if (quiet) (t.room as unknown as { peers: Map<number, BotSeat> }).peers.get(1)!.quiet = true;
+      // A rude one rings sooner and more: the personality drawn for the seat must not decide this test.
+      const bot = (t.room as unknown as { peers: Map<number, BotSeat> }).peers.get(1)!;
+      bot.persona = 'butler';
+      if (quiet) bot.quiet = true;
       drift(t, () => t.ann.view.waiting.length === 1 && t.ann.view.waiting[0]!.seat === 0 && t.ann.view.turn.number > 0);
       t.clock.advance(30_000);
       expect(t.ann.of('cue')).toEqual([]);
@@ -385,7 +390,7 @@ describe('a game against it', () => {
       expect(t.ann.of('cue')).toHaveLength(quiet ? 0 : 2);
       return soon;
     };
-    expect(rings(false)).toEqual([{ t: 'cue', cue: 'ding', from: 1, to: 0 }]);
+    expect(rings(false)).toEqual([{ t: 'cue', cue: 'ding', from: 1, to: 0, why: 'slow' }]);
     expect(rings(true)).toEqual([]);
   });
 });

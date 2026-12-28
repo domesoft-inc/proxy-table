@@ -100,3 +100,40 @@ describe('the log scrolling by itself', () => {
     expect(hidesOnScroll(box('card'), holds)).toBe(true);
   });
 });
+
+describe('a name in the log, when players have different printings of it', () => {
+  const bear = (set: string) => cardView('Test Bear', { ref: { name: 'Test Bear', set, num: '1' } });
+  const players = [playerSummary(0, { battlefield: [bear('ANN')] }, { name: 'Ann' }), playerSummary(1, { battlefield: [bear('BEA')] }, { name: 'Bea' })];
+  const drawn = (line: string): (string | undefined)[] => {
+    const view = makeView({ seat: 0, players });
+    view.log = [line];
+    const ui = { view, index: lookup([indexCard('Test Bear', 'Creature — Bear', '{1}{G}', '')]), send: () => {} } as unknown as Ui;
+    const chat = new ChatPanel(() => ui);
+    chat.render();
+    return asFake(chat.element).elements().filter((e) => e.classList.contains('log-card')).map((e) => cardInfo(asElement(e))?.card.ref?.set);
+  };
+
+  it('shows the printing of the player the line says it belongs to', () => {
+    expect(drawn("Bea's Test Bear blocks Ann's Test Bear.")).toEqual(['BEA', 'ANN']);
+  });
+
+  it('learns a printing that turns up after the line was written', () => {
+    const view = makeView({ seat: 0, players: [players[0]!, playerSummary(1, {}, { name: 'Bea' })] });
+    view.log = ['Bea casts Test Bear.'];
+    const ui = { view, index: lookup([indexCard('Test Bear', 'Creature — Bear', '{1}{G}', '')]), send: () => {} } as unknown as Ui;
+    const chat = new ChatPanel(() => ui);
+    chat.render();
+    const link = asFake(chat.element).find('the name', (e) => e.classList.contains('log-card'));
+    view.players = players;
+    chat.render();
+    view.players = [players[0]!, playerSummary(1, {}, { name: 'Bea' })]; // gone again, still remembered
+    chat.render();
+    link.dispatch('pointerover');
+    expect(cardInfo(asElement(link))?.card.ref?.set).toBe('BEA');
+  });
+
+  it('else shows that of the player the line is about', () => {
+    expect(drawn('Bea casts Test Bear.')).toEqual(['BEA']);
+    expect(drawn('Ann casts Test Bear.')).toEqual(['ANN']);
+  });
+});

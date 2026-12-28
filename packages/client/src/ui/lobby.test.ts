@@ -628,9 +628,12 @@ describe('in a room', () => {
     expect(root.elements().filter((el) => el.tagName === 'section' && el.className.includes('opp ')).map((el) => el.dataset.seat)).toEqual(['0', '1']);
     const sent = ws.sent.length;
     root.find('chat', (el) => el.className === 'chat-input').value = 'hello';
-    root.find('chat form', (el) => el.className === 'chat-form').dispatch('submit');
+    root.find('chat form', (el) => el.className.startsWith('chat-form')).dispatch('submit');
+    // Someone watching cannot say anything aloud: what they type opens the whisper box, and goes to one player.
     expect(ws.sent).toHaveLength(sent);
-    expect(text()).toContain('You are watching this game. Only the players can change the table.');
+    const popup = (document.body as unknown as FakeElement).find('whisper box', (el) => el.className === 'wsp-overlay');
+    popup.find('form', (el) => el.className === 'wsp-box').dispatch('submit');
+    expect(ws.sent.slice(sent).map((m) => (typeof m === 'string' ? JSON.parse(m) : m))).toEqual([{ t: 'whisper', to: 0, name: expect.any(String), text: 'hello' }]);
     root.button('Leave').click();
     (document.body as unknown as FakeElement).find('confirm box', (el) => el.className === 'pt-confirm-backdrop').button('Stop watching').click();
     expect(root.button('Create room')).toBeDefined();

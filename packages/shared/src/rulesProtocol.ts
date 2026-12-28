@@ -6,6 +6,7 @@
 // JSON. This package cannot import @proxytable/rules (the engine depends on it), so those types are
 // parameters with an opaque default: a client instantiates them with the engine's SeatView,
 // Action, GameEvent and OverrideFile types.
+import type { BotKit, PersonaId } from './progress/botKit.js';
 import type { Look } from './progress/catalog.js';
 import type { CardRef, ClientMsg, Print, ServerMsg } from './protocol.js';
 
@@ -103,12 +104,26 @@ export type BotLevel = 'gentle' | 'steady';
 export type BotMsg =
   | { t: 'bot'; op: 'add'; level?: BotLevel }
   /** quiet: it keeps its remarks to itself. open: watchers may see its hand. */
-  | { t: 'bot'; op: 'set'; seat: number; level?: BotLevel; quiet?: boolean; open?: boolean }
+  | { t: 'bot'; op: 'set'; seat: number; level?: BotLevel; quiet?: boolean; open?: boolean; persona?: PersonaId | 'random' }
+  /** What the table's computer players show: personalities, chat and cosmetics. */
+  | ({ t: 'bot'; op: 'options' } & Partial<BotOptions>)
+  /** The group's own lines for this game, in the form of bot-lines.txt (botLines.ts). */
+  | { t: 'bot'; op: 'lines'; text: string }
   | { t: 'bot'; op: 'give'; seat: number; msg: Extract<RulesClientMsg, { t: 'rulesCards' }> | Extract<ClientMsg, { t: 'deck' }> }
   | { t: 'bot'; op: 'remove'; seat: number };
 
+export interface BotOptions {
+  /** Off: every one of them talks like the butler. */
+  personalities: boolean;
+  chat: boolean;
+  cosmetics: boolean;
+}
+
 /** A computer player as everyone in the room is told of it. */
 export interface BotInfo {
+  persona?: PersonaId;
+  /** Its player level and what it would have earned: for show. Absent with cosmetics off. */
+  kit?: BotKit;
   seat: number;
   level: BotLevel;
   quiet: boolean;

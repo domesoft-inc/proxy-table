@@ -22,6 +22,9 @@ export const noFeats = (name: string, token = false, land = false): CardFeats =>
 
 export interface Mvp {
   name: string;
+  /** The printing its player brought it as, for its art. */
+  set?: string;
+  num?: string;
   token: boolean;
   /** Why it won, in words: "Dealt 18 total damage". */
   headline: string;
