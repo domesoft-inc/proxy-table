@@ -56,3 +56,21 @@ describe('"then shuffle your graveyard into your library"', () => {
     expect(shuffles(t.cast(0, 'Test Mend'))).toStrictEqual([0]);
   });
 });
+
+describe('a Saga whose last chapter shuffles the graveyard', () => {
+  it('is still on the battlefield while that chapter waits, so it ends in the graveyard (CR 714.4)', () => {
+    const saga = written('Test Saga', 'Enchantment — Saga', '{G}', 'I, II — You gain 1 life.\nIII — Shuffle your graveyard into your library.');
+    const filler = () => Array.from({ length: 12 }, (_, i) => bear('Fill ' + i));
+    const t = playTable({ hands: [[saga], []], libraries: [filler(), filler()] });
+    t.cast(0, 'Test Saga');
+    let seenOnStack: string | undefined;
+    for (let i = 0; i < 400 && t.sc.state.turn.number < 8; i++) {
+      const s = t.sc.state;
+      if (s.zones.stack.length > 0 && s.players[0]!.life === 42) seenOnStack = t.sc.find('Test Saga').zone;
+      if (s.pending || s.turn.priority === null) t.settle();
+      else t.d.pass(s.turn.priority);
+    }
+    expect(seenOnStack).toBe('battlefield');
+    expect(t.sc.find('Test Saga').zone).toBe('graveyard');
+  });
+});

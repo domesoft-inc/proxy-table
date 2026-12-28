@@ -4,7 +4,7 @@
 import type { StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, seq, word } from './kit.js';
-import { filterPhrase } from './filter.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { count } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { objectRef } from './target.js';
@@ -54,13 +54,16 @@ const theirGraveyard: P<Move['what']> = map(alt(
   map(lit("target opponent's graveyard"), () => ({ players: 'opponent' as const, text: 'target opponent' })),
 ), (who) => ({ t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who.players, min: 1, max: 1, text: who.text } } }));
 
+/** The chooser's own is what "chooses" means: the words "you control" are not said twice. */
+const theirOwn = ({ controller: _c, ...f }: Extract<Move['what'], { t: 'each' }>['filter']) => f;
+
 export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(lit('shuffle your graveyard into your library'), (): Steps => [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard', controller: 'you' } } }]),
   map(seq(word('return'), objectRef, ownersHand), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   // "return a land you control to its owner's hand": your own, chosen as it resolves, not a target (CR 608.2d, 115.1).
-  map(seq(word('return'), count, filterPhrase, alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"))), ([, n, f]): Steps | null =>
-    (f.f.controller === 'you' && f.f.zone === undefined && !f.f.linkedTo ? [{ op: 'chooses', who: 'you', filter: f.f, n }, { op: 'returnToHand', what: { t: 'it' } }] : null)),
+  map(seq(word('return'), alt(count, map(word('another'), () => 'another' as const)), filterPhrase, alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"))), ([, n, f]): Steps | null =>
+    (f.f.controller === 'you' && f.f.zone === undefined && !f.f.linkedTo ? [{ op: 'chooses', who: 'you', filter: theirOwn(n === 'another' ? sortFilter({ ...f.f, other: true }) : f.f), n: n === 'another' ? 1 : n }, { op: 'returnToHand', what: { t: 'it' } }] : null)),
   // "Put the exiled card into its owner's hand" (CR 607.2a).
   map(seq(word('put'), objectRef, alt(lit("into its owner's hand"), lit("into their owner's hand"), lit('into your hand'))), ([, what]): Steps | null => (what.t === 'linked' ? [{ op: 'returnToHand', what }] : null)),
   // "return it to the battlefield transformed under its owner's control" (CR 712.14a).

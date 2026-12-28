@@ -32,9 +32,13 @@ describe('"return a land you control to its owner\'s hand"', () => {
 
   it('"another" with no other: the source does not return itself', () => {
     const other = written('Test Fetcher', 'Creature — Human', '{1}', "When ~ enters, return another creature you control to its owner's hand.", { pt: '1/1' });
+    expect(isAutomatic(other.extra[0]!)).toBe(true);
     const t = playTable({ hands: [[other], []] });
     t.cast(0, 'Test Fetcher');
     expect(t.sc.find('Test Fetcher').zone).toBe('battlefield');
+    const again = playTable({ hands: [[other], []], battlefield: [[bear('My Bear')], []] });
+    again.cast(0, 'Test Fetcher');
+    expect([again.sc.find('My Bear').zone, again.sc.find('Test Fetcher').zone]).toStrictEqual(['hand', 'battlefield']);
   });
 
   it('nothing left to return (the source gone first): nothing moves', () => {

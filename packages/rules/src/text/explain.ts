@@ -317,7 +317,7 @@ function manaAmount(q: Quantity): string {
 }
 
 function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true): string {
-  const each = !isNum(n) && ('count' in n || ('result' in n && forEachResult(n) !== null));
+  const each = !isNum(n) && ('count' in n || ('players' in n && n.players === 'opponents') || ('result' in n && forEachResult(n) !== null));
   const many = isNum(n) ? n !== 1 : !each;
   const count = n === 1 || each ? 'a' : countText(n);
   const tail = amountTail(n);
@@ -805,7 +805,7 @@ export function effectText(e: EffectIR): string {
 function costPartText(p: CostPart): string {
   switch (p.k) {
     case 'sacrifice': return 'sacrifice ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
-    case 'discard': return 'discard ' + (p.n === 1 ? article(filterText({ ...p.what.t === 'choose' ? p.what.filter : {}, zone: undefined } as ObjectFilter)) : amountText(p.n) + ' ' + filterText({ ...(p.what.t === 'choose' ? p.what.filter : {}), zone: undefined } as ObjectFilter, true));
+    case 'discard': return p.what.t === 'self' ? 'discard ~' : 'discard ' + (p.n === 1 ? article(filterText({ ...p.what.t === 'choose' ? p.what.filter : {}, zone: undefined } as ObjectFilter)) : amountText(p.n) + ' ' + filterText({ ...(p.what.t === 'choose' ? p.what.filter : {}), zone: undefined } as ObjectFilter, true));
     case 'exile': return 'exile ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'returnToHand': return 'return ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n)) + " to its owner's hand";
     case 'tapOther':
@@ -1347,6 +1347,11 @@ export function explainAbility(a: AbilityIR): string {
       return out;
     }
     case 'triggered': {
+      // The first postcombat main phase of a turn is the second main phase (compile.ts reads it back).
+      if (a.when.ev === 'step' && a.when.step === 'main2' && a.limit === 'oncePerTurn') {
+        const { limit: _l, ...every } = a;
+        return explainAbility(every).replace('postcombat main phase', 'second main phase');
+      }
       if (a.when.ev === 'chapter') return triggerText(a.when) + ' — ' + effectText(a.effect);
       const head = triggerText(a.when) + ', ' + (a.zone === 'command' && a.alsoIn?.includes('battlefield') ? 'if ~ is in the command zone or on the battlefield, ' : '') + (a.ifCond ? 'if ' + conditionText(a.ifCond) + ', ' : '');
       // A condition that opens the effect is written after its instruction, since "When ..., if ..." at

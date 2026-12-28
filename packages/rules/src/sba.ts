@@ -271,6 +271,8 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   checkAscend(state, lib);
   // A battle that just lost its last counter triggers before it is looked at (CR 310.7, 603.2).
   if (state.zones.battlefield.some((id) => { const o = findObject(state, id); return o !== undefined && (o.counters.defense ?? 0) <= 0 && characteristics.chars(state, lib, id).types.includes('battle'); })) collect(state, lib);
+  // The same for a Saga: the chapter its new lore counter set off must be seen as waiting (CR 714.4).
+  if (state.zones.battlefield.some((id) => (findObject(state, id)?.counters.lore ?? 0) > 0)) collect(state, lib);
   const found = findSBAs(state, lib);
 
   // The flags are consumed by this check whether or not anything happens (CR 704.5b, 704.5h).
