@@ -9,12 +9,12 @@ describe('the bell', () => {
     expect(bellFor(1, 0, true)).toBe(false);
   });
 
-  it('chimes for the one rung and the one ringing, and only flashes for the rest', () => {
+  it('chimes for the one rung and the one ringing, rings for whoever watches, and only flashes for the other players', () => {
     const ring = { t: 'cue', cue: 'ding', from: 1, to: 2 } as const;
     expect(ringFor(ring, 2, false)).toEqual({ seat: 2, chime: true });
     expect(ringFor(ring, 1, false)).toEqual({ seat: 2, chime: true });
     expect(ringFor(ring, 0, false)).toEqual({ seat: 2, chime: false });
-    expect(ringFor(ring, 2, true)).toEqual({ seat: 2, chime: false });
+    expect(ringFor(ring, 0, true)).toEqual({ seat: 2, chime: true });
     expect(ringFor({ t: 'cue', cue: 'shuffle', seat: 0 }, 0, false)).toBeNull();
   });
 });

@@ -360,7 +360,10 @@ Friends can still join a free seat before the start, or watch.
 Good to know:
 
 - He cannot see your hand or your library. He sees what a person in his seat would.
-- It is practice: no XP, no Pizza Rolls, and nothing in your match history.
+- Alone against him (or him and his colleagues) it is practice: no XP, no Pizza Rolls, no challenges, and
+  nothing in your match history. As soon as **two people** play, the game counts for both of them, however
+  many computer players fill the other seats.
+- If the table waits on you for a long time he may ring your bell, now and then. Not when he is told to be quiet.
 - He never does anything by hand. When one of **his** cards has a part the game cannot do itself, that
   part is not done, and he says so in the log each time: which card, and the words that were left
   out. If you care, do it for him with a fix. When the game is unsure how to read one of his cards,

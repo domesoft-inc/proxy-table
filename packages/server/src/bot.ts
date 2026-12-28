@@ -25,6 +25,12 @@ const PACE = { pass: 250, answer: 350, play: 900, attack: 1100 } as const;
 /** Refusals in a row, with nothing accepted between, before it stops asking and leaves the answer to the game. */
 const MAX_REFUSALS = 6;
 
+/** How long the table waits on one person before it may ring their bell (give or take, so that two of them do not ring together). */
+const RING_AFTER_MS = 45_000;
+const RING_SPREAD_MS = 30_000;
+/** The least time between two rings at the table, whoever rang, before it rings again. */
+const RING_COOLDOWN_MS = 180_000;
+
 /** Where its pointer is, without the seat, which only the room knows. */
 export type BotAim = Omit<Aim, 'seat'>;
 
@@ -66,6 +72,8 @@ export interface BotSeatOptions {
   giveUp(v: number): void;
   /** Whether anyone is there to play with: it does nothing at an empty table. */
   company(): boolean;
+  /** Rings the bell of the person in that seat. */
+  ring?(seat: number): void;
 }
 
 export class BotSeat {
@@ -82,6 +90,9 @@ export class BotSeat {
   private timer: TimerId | undefined;
   private gesture: TimerId[] = [];
   private pointing = 'null';
+  private nudge: TimerId | undefined;
+  /** A bell rang a short while ago, so it leaves people alone. */
+  private rang: TimerId | undefined;
   private refusals = 0;
   private closed = false;
 
@@ -107,6 +118,8 @@ export class BotSeat {
       this.v = msg.v;
       this.speak(before, this.view);
       this.wake();
+    } else if (msg.t === 'cue' && msg.cue === 'ding') {
+      this.hush();
     } else if (msg.t === 'rulesRefused') {
       this.refusals += 1;
       if (msg.view) this.view = msg.view as SeatView;
@@ -123,6 +136,7 @@ export class BotSeat {
   close(): void {
     this.closed = true;
     this.stop();
+    this.o.timers.clearTimeout(this.rang);
     this.point(null);
   }
 
@@ -130,6 +144,8 @@ export class BotSeat {
   private stop(): void {
     this.o.timers.clearTimeout(this.timer);
     this.timer = undefined;
+    this.o.timers.clearTimeout(this.nudge);
+    this.nudge = undefined;
     for (const step of this.gesture) this.o.timers.clearTimeout(step);
     this.gesture = [];
   }
@@ -154,7 +170,7 @@ export class BotSeat {
     const action = decide(view, memory, { level: this.level, own: (name) => this.cards.get(cardKey(name)), dice: this.o.rng });
     const steps = action ? gestureOf(view, action) : [];
     this.point(steps[0] ?? null);
-    if (!action) return;
+    if (!action) return this.wait(view);
     const pace = paceOf(action);
     this.gesture = steps.slice(1).map((aim, i) => this.o.timers.setTimeout(() => this.o.company() && this.point(aim), Math.round((pace * (i + 1)) / steps.length)));
     this.timer = this.o.timers.setTimeout(() => {
@@ -167,6 +183,24 @@ export class BotSeat {
       this.mention(view, action);
       this.o.act({ t: 'rules', action, v });
     }, pace);
+  }
+
+  /** The table waits on somebody else: after a good while it rings for them, now and then and never when it is quiet. */
+  private wait(view: SeatView): void {
+    const to = view.waiting.find((w) => w.seat !== view.viewer)?.seat;
+    if (to === undefined || view.result || this.quiet || this.rang !== undefined || !this.o.ring) return;
+    this.nudge = this.o.timers.setTimeout(() => {
+      this.nudge = undefined;
+      if (this.closed || this.quiet || this.rang !== undefined || !this.o.company()) return;
+      this.hush();
+      this.o.ring?.(to);
+    }, RING_AFTER_MS + Math.floor(this.o.rng() * RING_SPREAD_MS));
+  }
+
+  /** No bell from it for a while. */
+  private hush(): void {
+    this.o.timers.clearTimeout(this.rang);
+    this.rang = this.o.timers.setTimeout(() => (this.rang = undefined), RING_COOLDOWN_MS);
   }
 
   // ---- talking ---------------------------------------------------------------------------------

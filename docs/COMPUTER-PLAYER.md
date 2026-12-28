@@ -78,7 +78,10 @@ His mat comes the same way (`ownMat`): a picture named `J.A.R.V.I.S. <name>` fro
 - He waits a moment before each move (`PACE`). If the table changes in that moment he thinks again.
 - With nobody connected he does nothing, and he does not count as a player who keeps a room open. If the
   host leaves the lobby he leaves too, so he is never the host.
-- A game with him in it sends no `gameResult`: no XP, no Pizza Rolls, no match history.
+- A game with fewer than two people in it sends no `gameResult`: no XP, no Pizza Rolls, no match history.
+  With two or more, every person is sent theirs (`Room.settle`).
+- When the table waits on one person for about a minute he rings their bell, at most once in three minutes
+  and never when he is quiet (`BotSeat.wait`).
 
 ## Messages
 
