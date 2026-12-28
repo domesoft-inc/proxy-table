@@ -165,6 +165,13 @@ const othersLibrary: P<Ref> = alt<P<Ref>[]>(
 const spendAny = seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), word('it')));
 
 export const castsAcross: P<Steps> = alt<P<Steps>[]>(
+  // "You may tap X untapped Myr you control. If you do, ~ gets +X/+0 ... and deals X damage to the player or planeswalker it's attacking."
+  map(seq(lit('you may tap x untapped'), filterPhrase, punct('.'), lit('if you do'), punct(','), lit("~ gets +x/+0 until end of turn and deals x damage to the player or planeswalker it's attacking")), ([, f]): Steps => {
+    const filter: ObjectFilter = { ...f.f, controller: 'you', tapped: false };
+    const tapped: Quantity = { result: 'tapped' };
+    return [{ op: 'chooses', who: 'you', filter, n: { count: filter }, upTo: true }, { op: 'tap', what: IT },
+      { op: 'pump', what: { t: 'self' }, p: tapped, t: 0, dur: 'untilEOT' }, { op: 'damage', from: { t: 'self' }, to: { t: 'attackedBySelf' }, n: tapped }];
+  }),
   map(seq(lit('exile a number of cards from the top of your library equal to the number of differently named tokens you control'), punct('.'), lit('during any turn you attacked with a commander'), opt(punct(',')), lit('you may play those cards')), (): Steps =>
     [{ op: 'impulse', who: 'you', n: { count: { token: true, controller: 'you' }, distinct: true }, dur: 'permanent', commanderTurns: true }]),
   // "Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that's a copy of it."

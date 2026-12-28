@@ -158,6 +158,7 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
     }
     case 'player': return [];
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);
+    case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
   }
 }
@@ -175,6 +176,9 @@ export function spokenOf(run: Run, f: ObjectFilter): { filter: ObjectFilter; sea
 }
 
 /** The players a reference names: a player target, a bound player, a PlayerRef. */
+/** What the source of this ability is attacking; null when it attacks nothing. */
+const attackedBy = (run: Run): Target | null => run.state.turn.combat?.attackers.find((x) => x.id === run.self)?.target ?? null;
+
 export function playersOfRef(run: Run, ref: Ref): Seat[] {
   switch (ref.t) {
     case 'target': return legalTargets(run, ref.i).flatMap((t) => ('player' in t ? [t.player] : []));
@@ -185,6 +189,7 @@ export function playersOfRef(run: Run, ref: Ref): Seat[] {
       return b && 'player' in b && isPlaying(run.state, b.player) ? [b.player] : [];
     }
     case 'player': return players(run, ref.p);
+    case 'attackedBySelf': { const to = attackedBy(run); return to && 'player' in to ? [to.player] : []; }
     default: return [];
   }
 }

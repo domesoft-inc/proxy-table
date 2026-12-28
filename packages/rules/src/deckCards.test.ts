@@ -1159,3 +1159,14 @@ describe('the last chapter of a saga', () => {
     expect([t.life(0), t.life(1)]).toStrictEqual([44, 37]);
   });
 });
+
+describe('tapping any number as it attacks', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  it('grows and hits for each one tapped', () => {
+    const sphere = read(written('Test Sphere', 'Artifact Creature — Myr Construct', '{1}', 'Whenever Test Sphere attacks, you may tap X untapped Myr you control. If you do, this creature gets +X/+0 until end of turn and deals X damage to the player or planeswalker it\'s attacking.', { pt: '4/7' }));
+    const myr = (n: string) => written(n, 'Artifact Creature — Myr', '{1}', '', { pt: '1/1' });
+    const t = playTable({ battlefield: [[sphere, myr('A'), myr('B')], []] });
+    fight(t, [['Test Sphere', 1]], [], (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined));
+    expect(t.life(1)).toBe(40 - 2 - 6);
+  });
+});

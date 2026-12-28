@@ -674,6 +674,8 @@ export type Ref =
   /** itself: "deals damage to itself": the one dealing the damage, whatever else was spoken of before (CR 608.2h; effects/damage.ts). */
   | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true }
   | { t: 'bound'; name: string }               // a StackData binding by name
+  /** The player or planeswalker the source is attacking (CR 508.1b). */
+  | { t: 'attackedBySelf' }
   /** of: only what that player owns ("target player's graveyard"). */
   | { t: 'each'; filter: ObjectFilter; of?: Ref }  // every object that matches when the instruction runs
   /** What the source is attached to. noun: the card's word for it when that is not "creature" ("enchanted land"), for the explanation; the engine takes whatever it is attached to. */
