@@ -169,6 +169,15 @@ function carryWithRiot(state: GameState, lib: CardLibrary, spell: ObjId, permane
   else if (typeof waiting.memo.left === 'number' && waiting.memo.left < n) waiting.memo = { ...waiting.memo, left: n };
 }
 
+/** "Whenever the final chapter ability of a Saga you control resolves" hears of it here, while the Saga is still there. */
+function noteFinalChapter(state: GameState, lib: CardLibrary, obj: GameObject): void {
+  const ability = obj.stack?.ability as { kind: string; when?: { ev: string; chapters?: number[] } } | null | undefined;
+  const saga = obj.stack?.source;
+  if (ability?.kind !== 'triggered' || ability.when?.ev !== 'chapter' || !saga || !findObject(state, saga)) return;
+  const last = Math.max(0, ...chars(state, lib, saga).abilities.flatMap((x) => (x.ir.kind === 'triggered' && x.ir.when.ev === 'chapter' ? x.ir.when.chapters ?? [] : [])));
+  if (last > 0 && ability.when.chapters?.includes(last)) emit(state, 'public', { k: 'chapterResolved', saga });
+}
+
 /** The last part of resolving (CR 608.2n, 608.3): where the object goes. */
 function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject): void {
   const id = obj.id;
@@ -184,6 +193,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const made = token !== undefined && dashedCopy ? findObject(state, token) : undefined;
     if (made) dashedEnters(state, made);
   } else if (obj.kind === 'ability') {
+    noteFinalChapter(state, lib, obj);
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).
     zones.moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'resolve'));
   } else if (isPermanentSpell(chars(state, lib, id))) {

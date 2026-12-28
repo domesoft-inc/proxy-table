@@ -483,6 +483,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
   };
   const b = e.e;
   switch (b.k) {
+    case 'chapterResolved': {
+      const f = objFact('chapterResolved', b.saga);
+      return f ? [f] : [];
+    }
     case 'zone': {
       const out: Fact[] = [];
       if (b.to === 'battlefield' && b.new !== null) {

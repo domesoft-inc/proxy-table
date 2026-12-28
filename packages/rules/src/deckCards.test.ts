@@ -1148,3 +1148,14 @@ describe('the same mode more than once', () => {
     expect([t.sc.find('A').counters['+1/+1'], t.sc.find('B').counters['+1/+1'], t.life(1)]).toStrictEqual([2, 2, 39]);
   });
 });
+
+describe('the last chapter of a saga', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  it('drains for its mana value', () => {
+    const bard = read(written('Test Bard', 'Creature — Bard', '{1}', 'Whenever the final chapter ability of a Saga you control resolves, each opponent loses X life and you gain X life, where X is that Saga\'s mana value.', { pt: '2/2' }));
+    const saga = read(written('Test Tale', 'Enchantment — Saga', '{3}', 'I — You gain 1 life.'));
+    const t = playTable({ pools: ['CCC', ''], hands: [[saga], []], battlefield: [[bard], []] });
+    t.cast(0, 'Test Tale');
+    expect([t.life(0), t.life(1)]).toStrictEqual([44, 37]);
+  });
+});

@@ -179,6 +179,7 @@ const controlledBy = (f: ObjectFilter, w: Whose): ObjectFilter => sortFilter(w =
  * "~ and at least two other creatures attack", "you block with three or more creatures".
  */
 const combatEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(lit('the final chapter ability of a saga you control resolves'), () => ({ ev: 'chapterResolved' as const, filter: { subtypes: ['Saga'], controller: 'you' as const } })),
   map(seq(whoseWord, word('attack', 'attacks'), opt(word('you')), word('with'), atLeast, filterPhrase), ([w, , you, , n, f]) => {
     const p = f.plural ? permanent(f.f) : null;
     if (!p || p.controller !== undefined || (you !== undefined && w === 'your')) return null;

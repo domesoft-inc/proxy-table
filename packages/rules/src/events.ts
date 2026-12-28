@@ -107,6 +107,8 @@ export type EventBody =
   | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat }
   /** A stack object resolved (CR 608), was countered (CR 701.6), or was removed for having no legal target (CR 608.2b). */
   | { k: 'resolve' | 'countered' | 'fizzled'; obj: ObjId }
+  /** The last chapter ability of a Saga has resolved (CR 714.2e). */
+  | { k: 'chapterResolved'; saga: ObjId }
   /** Damage dealt (CR 120.3). commander: the card key when it is combat damage from a commander to a player (CR 903.10a). */
   | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null }
   | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix' }
