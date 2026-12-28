@@ -37,31 +37,40 @@ export async function sendDialog(ctx: Pick<EditorCtx, 'layer' | 'toast'>, open: 
 
   const go = h('button.btn.primary', { type: 'button' }, 'Send');
   const cancel = h('button.btn', { type: 'button', onclick: () => d.close() }, 'Cancel');
+  let sending = false;
+  let cancelled = false;
   const update = (): void => {
+    if (sending) return;
     const [people, count] = [who.filter((w) => w.box.checked).length, what.filter((w) => w.box.checked).length];
     go.disabled = people === 0 || count === 0;
     setText(go, go.disabled ? 'Send' : `Send ${plural(count, 'deck')} to ${plural(people, 'player')}`);
   };
   go.addEventListener('click', () => {
+    sending = true;
     go.disabled = true;
+    for (const r of [...who, ...what]) r.box.disabled = true;
     const to = who.filter((w) => w.box.checked).map((w) => w.p);
     const chosen = what.filter((w) => w.box.checked).map((w) => w.d);
     void (async () => {
       let sent = 0;
       for (const info of chosen) {
-        const deck = info.id === open.id ? open : await decks.load(info.id);
+        // A deck that cannot be read counts as not sent.
+        const deck = info.id === open.id ? open : await decks.load(info.id).catch(() => undefined);
         for (const player of to) {
-          if (!deck || !sendDeck(player.seat, deck)) continue;
+          // Closing the box stops what has not gone yet.
+          if (cancelled) return;
+          // Still the same person in that seat.
+          if (!deck || !shareTargets().some((p) => p.seat === player.seat && p.name === player.name) || !sendDeck(player.seat, deck, player.name)) continue;
           sent += 1;
           await new Promise((done) => setTimeout(done, GAP_MS));
         }
       }
       d.close();
       const wanted = chosen.length * to.length;
-      ctx.toast(sent === wanted ? `Sent ${plural(chosen.length, 'deck')} to ${to.map((p) => p.name).join(', ')}.` : `Only ${sent} of ${wanted} could be sent: check the connection.`);
+      ctx.toast(sent === wanted ? `Sent ${plural(chosen.length, 'deck')} to ${to.map((p) => p.name).join(', ')}.` : `Only ${sent} of ${wanted} could be sent: check the connection and who is still here.`);
     })();
   });
 
-  const d = dialog(ctx, 'Send decks', h('div.de-dialog-body', null, h('div.de-send', null, column('To', who), column('Decks', what)), h('div.de-dialog-actions', null, cancel, go)), { wide: true });
+  const d = dialog(ctx, 'Send decks', h('div.de-dialog-body', null, h('div.de-send', null, column('To', who), column('Decks', what)), h('div.de-dialog-actions', null, cancel, go)), { wide: true, onClose: () => void (cancelled = true) });
   update();
 }

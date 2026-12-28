@@ -213,7 +213,7 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     ctx.toast(state.saved === 'empty' ? 'Nothing to save yet: the deck is empty.' : WHERE_DECKS_LIVE);
   };
 
-  const sendToPlayer = (): void => void sendDialog(ctx, state.deck);
+  const sendToPlayer = (): void => void sendDialog(ctx, state.deck, state.decks);
 
   const deckMenu = (anchor: HTMLElement): void => {
     const items: MenuItem[] = [
