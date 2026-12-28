@@ -80,7 +80,8 @@ export type PromptBody =
   /** CR 903.9b (as it would move) or 704.6d (from graveyard or exile): put your commander in the command zone? */
   | { k: 'commanderToCommand'; obj: ObjId; from: ZoneName; to: ZoneName }
   /** "You may ...". */
-  | { k: 'yesNo'; text: string }
+  /** pick: the answer is the player's own to give (a card played for free would be lost by a No they did not mean): a client offers no ready answer on its one-key button. */
+  | { k: 'yesNo'; text: string; pick?: true }
   /** Choose between min and max of these objects: discard, sacrifice, search. */
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string;
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */

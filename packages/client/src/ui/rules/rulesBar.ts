@@ -241,7 +241,7 @@ export class RulesBar {
     // The pop-up's copy of the big button says the same as the big button.
     const confirm = this.promptBox.querySelector?.('.r-confirm');
     if (confirm && primary) setText(confirm, primary.label);
-    setText(this.primary, primary ? primary.label : 'Pass');
+    setText(this.primary, primary ? primary.label : rules.mustPick ? 'Choose Yes or No' : 'Pass');
     this.primary.disabled = primary === null;
     this.primary.classList.toggle('ready', primary !== null);
     this.primary.classList.toggle('mine', primary !== null && onMe);

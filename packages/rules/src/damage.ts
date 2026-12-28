@@ -13,7 +13,7 @@ import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { countersForbidden, lifeLocked, rulesInForce } from './playerRules.js';
+import { countersForbidden, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
 import { protectedFrom } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target } from './state.js';
 import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from './state.js';
@@ -224,7 +224,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       const card = combat && srcObj && isCommander(state, srcObj) ? srcObj.card : null;
       emit(state, 'public', { k: 'damage', src: src.id, to: { player: seat }, n, combat, commander: card });
       const noPoison = countersForbidden(state, lib, { player: seat }, 'poison', force);
-      if (infect) {
+      if (infect || damagedAsInfect(force, seat)) {
         // CR 702.90b, 120.3b: poison counters instead of life loss.
         if (!noPoison) {
           p.poison += n;

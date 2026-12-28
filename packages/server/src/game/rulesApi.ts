@@ -1,7 +1,7 @@
 // What the room's Game asks of a rules-engine host (game/rules/host.ts). Kept apart from the host so
 // that game.ts, which the browser demo also runs, never imports the engine: a rules room gets its
 // host from the factory the server passes in (GameOptions.rulesHost).
-import type { AnyServerMsg, DeckProfile, MatchStats, Mvp, RulesServerMsg } from '@proxytable/shared';
+import type { AnyServerMsg, DeckProfile, MatchStats, Mvp, Print, RulesServerMsg } from '@proxytable/shared';
 import type { GameState } from './state.js';
 
 /** Who the engine waits for, for the away and turn timers (rulesClock.ts). */
@@ -81,8 +81,8 @@ export interface RulesHost {
   waiting(): RulesWaiting | null;
   /** A timer fired: give the seat's default answer if the table is still at v. True when something was applied. */
   timeout(seat: number, v: number, present: boolean): boolean;
-  /** The objects in the seat's hand, as that seat sees them. */
-  hand(seat: number): HandObjects;
+  /** The objects in the seat's hand, as that seat sees them, and their printings. */
+  hand(seat: number): { objects: HandObjects; prints: Record<string, Print> };
   /** The ids of everything a spectator sees. */
   shownIds(): Set<string>;
   /**
@@ -91,6 +91,8 @@ export interface RulesHost {
    * change it or take it away again, and the room alone decides what that does to the result.
    */
   verdict(): string | null;
+  /** Whether the seat is out (lost, conceded or left) of a game the others still play. */
+  isOut(seat: number): boolean;
   /** The game as it stands, counted; null while it has no verdict. */
   count(): GameCount | null;
   /** The room is closing: drop the cards, the library and the game. */

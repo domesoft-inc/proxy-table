@@ -65,6 +65,8 @@ export type FixOp =
   | { op: 'attach'; obj: ObjId; to: Target | null }
   /** Turn a two-faced permanent over (CR 701.27). */
   | { op: 'transform'; obj: ObjId }
+  /** One more of a token, for the same player: its copiable values (CR 707.2), so no counters and untapped. */
+  | { op: 'duplicateToken'; obj: ObjId }
   | { op: 'removeFromCombat'; obj: ObjId }
   | { op: 'addAttacker'; obj: ObjId; target: Target }
   | { op: 'addBlocker'; obj: ObjId; blocking: ObjId }

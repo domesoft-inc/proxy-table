@@ -1095,7 +1095,9 @@ export type RuleModIR =
   | { k: 'playerCant'; who: PlayerRef;
       what: 'gainLife' | 'drawCards' | 'search' | 'getCounters' | 'cast' | 'activate' | 'playLand' | 'loseGame' | 'winGame' | 'beTargeted' | 'gainControl'
         /** "You can't become the monarch" (CR 726.1, 101.2). */
-        | 'becomeMonarch';
+        | 'becomeMonarch'
+        /** "You don't lose the game for having 0 or less life" (CR 704.5a, 101.2): poison, an empty library and the rest still lose. */
+        | 'loseToLife';
       filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[]; by?: 'opponents' | 'anyone'; owned?: true;
       /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
       during?: 'ownMain';
@@ -1111,6 +1113,8 @@ export type RuleModIR =
    */
   | { k: 'objectCant'; affected: { filter: ObjectFilter } | Ref; what: 'beSacrificed' | 'getCounters' | 'beTargeted' | 'beCountered' | 'enter' | 'becomeUnattached';
       from?: ZoneName[]; counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone' } }
+  /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
+  | { k: 'damageAsInfect'; who: PlayerRef }
   /**
    * "Your life total can't change" (CR 119.7, 119.8). only: just gains or just losses.
    * exceptCombatDamage: combat damage still takes life ("can't be reduced by sources other than combat damage").
@@ -1151,7 +1155,7 @@ export type RuleModIR =
 export type SkipWhat = 'turn' | 'untap' | 'upkeep' | 'draw' | 'combat';
 
 /** The rule changes that are about players; a resolving effect can make one for a while (StepIR playerRule). */
-export type PlayerRuleIR = Extract<RuleModIR, { k: 'playerCant' | 'objectCant' | 'lifeCantChange' | 'extraLandDrops' | 'costChange' }>;
+export type PlayerRuleIR = Extract<RuleModIR, { k: 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'extraLandDrops' | 'costChange' }>;
 /**
  * The combat rules a resolving effect can make for a while (StepIR combatRule), said of the
  * objects the instruction names:

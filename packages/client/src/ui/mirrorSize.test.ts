@@ -36,6 +36,23 @@ describe('a mirrored window', () => {
     expect([styleOf(layer)['left'], styleOf(layer)['width'], styleOf(layer)['transform']]).toEqual(['0px', '1300px', `scale(${500 / 1300})`]);
   });
 
+  it('a drop-down shows the option the player picked', () => {
+    const layer = new MirrorLayer();
+    layer.show([{ ...panel, node: { g: 'div', c: 'fix-panel', k: [{ g: 'select', v: 'Create tokens' }] } }], 'Ann', () => document.createElement('div'));
+    const select = asFake(layer.element).elements().find((el) => el.tagName === 'select')!;
+    expect(select.elements().filter((el) => el.tagName === 'option').map((el) => el.textContent)).toEqual(['Create tokens']);
+  });
+
+  it('a menu is shown whole, however tall its copy turns out, and kept on the screen', () => {
+    const layer = new MirrorLayer();
+    layer.show([{ ...panel, node: { g: 'div', c: 'menu' } }], 'Ann', () => document.createElement('div'));
+    const item = asFake(layer.element).childNodes[0] as FakeElement;
+    expect(item.style['maxHeight']).toBe('none');
+    Object.assign(item, { getBoundingClientRect: () => ({ top: 700, bottom: 1000, height: 300 }) });
+    layer.show([{ ...panel, node: { g: 'div', c: 'menu' } }], 'Ann', () => document.createElement('div'));
+    expect(item.style['top']).toBe('596px');
+  });
+
   it('is drawn as fractions of the screen when the player did not say their size', () => {
     const layer = new MirrorLayer();
     const { vw: _w, vh: _h, card: _c, ...plain } = panel;

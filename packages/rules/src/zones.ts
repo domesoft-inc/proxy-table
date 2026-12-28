@@ -195,12 +195,14 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
   const to = req.to;
 
   // Leaving the battlefield: out of combat (CR 506.4); whatever was attached falls off (CR 303.4c, 301.5c).
+  const held: ObjId[] = [];
   if (from === 'battlefield') {
     removeFromCombat(state, old.id);
     for (const other of objectsIn(state, 'battlefield')) {
       if (other.id === old.id || batch.has(other.id) || other.attachedTo === null) continue;
       if ('obj' in other.attachedTo && other.attachedTo.obj === old.id) {
         other.attachedTo = null;
+        held.push(other.id);
         emit(state, 'public', { k: 'attach', obj: other.id, to: null });
       }
     }
@@ -246,7 +248,7 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
   if (card) card.obj = created ? created.id : null;
 
   emit(state, moveVisibility(state, old, created), {
-    k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo,
+    k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo, ...(held.length > 0 ? { held } : {}),
   });
   return { k: 'moved', old: old.id, obj: created ? created.id : null, to };
 }

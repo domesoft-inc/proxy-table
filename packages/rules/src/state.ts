@@ -1035,7 +1035,7 @@ interface TaskBase {
  * the module whose runTask() handles each kind.
  */
 export type Task = TaskBase & (
-  /** One round of mulligans (CR 103.5): declare in turn order, redraw at once, bottom in parallel. */
+  /** One round of mulligans (CR 103.5): declare at once, redraw at once, bottom in parallel. */
   | { k: 'mulligan'; round: number; phase: 'declare' | 'redraw' | 'bottom' }
   /** Mulligans are over: begin turn 1 (CR 103.8). */
   | { k: 'beginGame' }

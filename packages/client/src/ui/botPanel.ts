@@ -250,7 +250,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       add.hidden = full;
       add.disabled = !connected;
       setText(add, bots.length === 0 ? `Play against ${BOT_NAME}` : 'Add another computer player');
-      setText(hint, bots.length === 0 ? 'Short a player? The computer can take a seat, alone against you or as the fourth.' : 'A game with a computer player is practice: it earns no XP and is not in your history.');
+      setText(hint, bots.length === 0 ? 'Short a player? The computer can take a seat, alone against you or as the fourth.' : 'A game counts for XP, Pizza Rolls and challenges when at least two people play it. Alone against computer players it is practice.');
     },
   };
 }

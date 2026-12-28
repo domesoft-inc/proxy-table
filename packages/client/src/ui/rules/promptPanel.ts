@@ -101,7 +101,7 @@ function numbered<T extends HTMLElement>(c: Ctx, el: T): T {
 
 /** An option that answers at once: a numbered button; the one the big button would send is marked. */
 function option(c: Ctx, label: string, answer: Answer, title = ''): HTMLButtonElement {
-  const dflt = JSON.stringify(answer) === JSON.stringify(c.prompt.default);
+  const dflt = !c.rules.mustPick && JSON.stringify(answer) === JSON.stringify(c.prompt.default);
   return numbered(c, btn(label, (el) => c.send(answer, el), 'r-opt' + (dflt ? ' dflt' : ''), title));
 }
 
@@ -483,7 +483,8 @@ export function renderPrompt(ui: Ui, redraw: () => void): HTMLElement | null {
     popupActions(c),
   );
   draggable(panel, head);
-  peekCards(panel, ui, names);
+  const stacked = names.stack.find((s) => s.id === prompt.for)?.source?.name;
+  peekCards(panel, ui, names, prompt.for ? (stacked ?? objName(names, prompt.for)) : null);
   return panel;
 }
 

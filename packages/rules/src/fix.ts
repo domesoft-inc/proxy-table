@@ -7,6 +7,7 @@
 // the zone events fire and triggers, the commander rule (CR 903.9b) and state-based actions see
 // them; characteristic changes become ContinuousEffects with origin 'fix'. Every fix is logged
 // with one public 'fix' event, emitted before its effects so the log reads in order.
+import { copiableValuesOf, isCopying } from './copyValues.js';
 import type { Action, FixOp, FixOf } from './actions.js';
 import { dropPending, pushTask } from './agenda.js';
 import { endCast } from './casting.js';
@@ -34,7 +35,7 @@ import { endThisCombat } from './turn.js';
 import { givePriority } from './priority.js';
 import type {
   ContinuousEffect, EffectDuration, GameObject, GameState, Layer, ManaType, Modification, ObjId, Seat, Step, Target, TokenDef, ZoneName } from './state.js';
-import { MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
+import { COLORS, MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
 import { canSee } from './view.js';
 import { completeTokenDef } from './tokenDefs.js';
 import { createStackAbility, createToken, draw, loyaltyAfterTransform, moveObject, moveObjects, shuffleLibrary } from './zones.js';
@@ -94,6 +95,7 @@ function tokenProblem(lib: CardLibrary, def: unknown): string | null {
   if (!v || typeof v.name !== 'string' || v.name.length > 200) return bad;
   const lists = [v.manaCost, v.colors, v.supertypes, v.types, v.subtypes, v.abilities];
   if (!lists.every(Array.isArray)) return bad;
+  if (!v.colors.every((c) => (COLORS as readonly unknown[]).includes(c))) return bad;
   const stat = (s: unknown): boolean => s === null || (typeof s === 'object' && s !== null && isInt((s as { n: unknown }).n) && typeof (s as { star: unknown }).star === 'boolean');
   if (!stat(v.power) || !stat(v.toughness) || !stat(v.loyalty)) return bad;
   const confs = ['understood', 'partial', 'none'];
@@ -161,6 +163,13 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       if (op.to === null) return null;
       if ('obj' in op.to && op.to.obj === op.obj) return 'Nothing can be attached to itself.';
       return 'obj' in op.to ? c.onBattlefield(op.to.obj) : c.target(op.to);
+    case 'duplicateToken': {
+      const where = c.onBattlefield(op.obj);
+      if (where) return where;
+      const obj = findObject(state, op.obj) as GameObject;
+      if (obj.kind !== 'token') return 'That is not a token.';
+      return copiableValuesOf(state, lib, obj) ? null : 'A face-down token cannot be copied here.';
+    }
     case 'transform': {
       const where = c.obj(op.obj);
       if (where) return where;
@@ -547,6 +556,13 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       const obj = findObject(state, op.obj) as GameObject;
       obj.attachedTo = op.to === null ? null : clone(op.to);
       emit(state, 'public', { k: 'attach', obj: obj.id, to: op.to === null ? null : clone(op.to) });
+      return;
+    }
+    case 'duplicateToken': {
+      const obj = findObject(state, op.obj) as GameObject;
+      const values = copiableValuesOf(state, lib, obj);
+      // CR 707.2: a token that became a copy of something is copied as that; its own entry then no longer names it.
+      if (values) createToken(state, lib, { values: clone(values), def: isCopying(state, obj) ? null : obj.tokenDef?.def ?? null }, controllerOf(state, lib, obj), { n: 1, tapped: false, attacking: null });
       return;
     }
     case 'transform': {

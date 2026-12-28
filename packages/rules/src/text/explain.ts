@@ -756,7 +756,7 @@ function modalHead(s: Extract<StepIR, { op: 'modal' }>): string {
 }
 
 /** The rules whose reader (grammar/playerRules.ts) takes "during your turn" after them. */
-const DURING_YOUR_TURN: ReadonlySet<string> = new Set(['playerCant', 'objectCant', 'lifeCantChange']);
+const DURING_YOUR_TURN: ReadonlySet<string> = new Set(['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect']);
 
 /**
  * When a static ability holds, after what it does. A rule about what players can do, what a life
@@ -1175,6 +1175,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'costChange': return costChangeText(r, false);
     case 'playerCant': return GROUP_WORDS[r.who as 'you'] === undefined ? PLAYER_WORDS[r.who] + ' ' + playerCantText(r, true) : GROUP_WORDS[r.who as 'you'] + ' ' + playerCantText(r, false);
     case 'objectCant': return objectCantText(r);
+    case 'damageAsInfect': return 'All damage is dealt to ' + (r.who === 'you' ? 'you' : 'players') + ' as though its source had infect';
     case 'lifeCantChange':
       if (r.who !== 'you') return "Players' life totals can't change";
       return r.exceptCombatDamage ? "Your life total can't be reduced by sources other than combat damage" : "Your life total can't change";
@@ -1215,6 +1216,7 @@ function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean
     case 'activate': return "can't activate abilities" + (r.filter ? ' of ' + filterText(r.filter, true) : '');
     case 'playLand': return r.from ? "can't play lands from graveyards" : "can't play lands";
     case 'loseGame': return "can't lose the game";
+    case 'loseToLife': return "don't lose the game for having 0 or less life";
     case 'winGame': return "can't win the game";
     case 'gainControl': return "can't gain control of permanents you own";
     case 'beTargeted': return (one ? 'has ' : 'have ') + (r.by === 'opponents' ? 'hexproof' : 'shroud');

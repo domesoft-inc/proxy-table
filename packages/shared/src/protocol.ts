@@ -19,6 +19,9 @@ export const PUBLIC_ZONES: readonly PublicZone[] = ['battlefield', 'graveyard', 
 export type Phase = 'Untap' | 'Upkeep' | 'Draw' | 'Main1' | 'Combat' | 'Main2' | 'End';
 export const PHASES: readonly Phase[] = ['Untap', 'Upkeep', 'Draw', 'Main1', 'Combat', 'Main2', 'End'];
 
+/** Which printing of its card an object is: the set and number of its line in its owner's deck. */
+export type Print = Pick<CardRef, 'set' | 'num'>;
+
 /** All the server ever knows about a card. */
 export interface CardRef {
   name: string;
@@ -333,6 +336,8 @@ export interface PovMsg {
   hand: CardView[];
   /** The hand in a rules game: the engine's object views (rulesProtocol.ts). */
   objects: { id: string }[];
+  /** The printings of those objects, by object id. */
+  prints?: Record<string, Print>;
 }
 
 /** Sent to a watcher: what the followed player has open, while that player shares. */

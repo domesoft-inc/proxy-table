@@ -6,10 +6,11 @@ import { cardArt, cardBack } from './cardFace.js';
 import { setCardInfo } from './cards.js';
 import { h, manaCostEl, setChildren, setText } from './dom.js';
 import { keywordsIn } from './keywords.js';
+import { faceOf } from './rules/adapter.js';
 import { getPref, setPref } from '../prefs.js';
 import { loadPrefs, savePrefs } from './layout/sizes.js';
 import type { Ui } from './uiTypes.js';
-import { flipRef, flipTarget, lookup, transformChoice, viewerOf } from './viewModel.js';
+import { flipRef, flipTarget, transformChoice, viewerOf } from './viewModel.js';
 
 /** How wide the card art is drawn, in pixels: the default, and how far the bar under it goes. */
 const ART = { pref: 'zoomArt', usual: 232, min: 140, max: 536, margin: 24 } as const;
@@ -164,7 +165,7 @@ export class ZoomPanel {
     const last = this.last;
     if (!last) return;
     const { card, zone } = last;
-    const base = lookup(ui.index, card);
+    const base = faceOf(ui, card);
     if (card.ref === null) {
       this.change = undefined;
       setChildren(this.art, [cardBack()]);

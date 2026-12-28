@@ -31,7 +31,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', 'costChange', 'extraLandDrops'];
+const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'costChange', 'extraLandDrops'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -179,6 +179,9 @@ export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 
   return false;
 }
 
+/** Whether damage to the seat is dealt as though its source had infect (CR 702.90b). */
+export const damagedAsInfect = (force: InForce[], seat: Seat): boolean => force.some((f) => f.rule.k === 'damageAsInfect' && names(f, f.rule.who, seat));
+
 /**
  * Cards the seat drew this turn, counted from the turn's events (every draw says how many).
  * state.events is a ring: in a turn longer than the ring the oldest draws are no longer counted.
@@ -316,9 +319,14 @@ export function cantLose(state: GameState, lib: CardLibrary, seat: Seat): boolea
   return cants(state, lib, seat, 'loseGame').length > 0;
 }
 
-/** What is keeping the seat from losing the game, by name, for the table to show; null when nothing is. */
+/** Whether a rule says the seat doesn't lose for having 0 or less life (CR 704.5a); it still loses to everything else. */
+export function cantLoseToLife(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return cants(state, lib, seat, 'loseToLife').length > 0;
+}
+
+/** What is keeping the seat from losing the game at 0 or less life, by name, for the table to show; null when nothing is. */
 export function loseStoppedBy(state: GameState, lib: CardLibrary, seat: Seat): string | null {
-  const held = cants(state, lib, seat, 'loseGame')[0];
+  const held = cants(state, lib, seat, 'loseGame')[0] ?? cants(state, lib, seat, 'loseToLife')[0];
   return held ? says(held.f) : null;
 }
 

@@ -171,7 +171,7 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
 
   const showStackCard = (item: StackItemView): void => {
     if (!item.source) return;
-    ui.showDetails({ iid: item.id, ref: { name: item.source.name, set: '', num: '' }, owner: item.controller, tapped: false, faceDown: false, counters: {}, token: false, commander: false }, 'hand');
+    ui.showDetails({ iid: item.id, ref: { name: item.source.name, ...rules.printOf(item.id, item.source.name) }, owner: item.controller, tapped: false, faceDown: false, counters: {}, token: false, commander: false }, 'hand');
     findEl(parts.side, (el) => el.classList.contains('rail-tab') && el.dataset.tab === 'card')?.click();
   };
 

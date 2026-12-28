@@ -20,6 +20,18 @@ function setup(results: (string | null | Error)[], retryAfterMs = 1000) {
   return { cache, calls: () => calls, advance: (ms: number) => (time += ms) };
 }
 
+describe('cardArt', () => {
+  useFakeDom();
+  it('shows another picture of the card when its printing has none here', async () => {
+    const asked: string[] = [];
+    const cache = new ImageCache(async (r) => (asked.push(r.set), r.set ? null : 'blob:any'));
+    const art = asFake(cardArt(REF, indexCard('Sol Ring', 'Artifact', '{1}', ''), cache));
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(asked).toEqual(['Tyler', '']);
+    expect(art.elements().some((el) => el.tagName === 'img')).toBe(true);
+  });
+});
+
 describe('ImageCache', () => {
   it('remembers a picture, and shares one request between callers that ask together', async () => {
     const { cache, calls } = setup(['blob:a']);

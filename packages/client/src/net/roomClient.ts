@@ -2,7 +2,7 @@
 // the seat has the chosen deck. The deck travels as card names, set codes and collector numbers
 // only, and only while the game has not started, so rejoining can never disturb a game.
 import { profile, type GameResultMsg } from '../progress/profile.js';
-import { lookOf, type CursorsMsg, type MirrorMsg, type Look, type PovMsg } from '@proxytable/shared';
+import { lookOf, type CursorsMsg, type MirrorMsg, type Look, type PovMsg, type Print } from '@proxytable/shared';
 import type { BotInfo, CardRef, PlayerView, RulesCard, RulesServerMsg, ServerMsg } from '@proxytable/shared';
 import type { SeatView } from '@proxytable/rules';
 import { chunkCards } from './rulesCards.js';
@@ -40,6 +40,8 @@ export interface RulesRoomState {
   view: SeatView | null;
   /** What the cards of the view wear, by object id. */
   looks?: Record<string, Look> | undefined;
+  /** The printing of each card in the view, by object or stack item id. */
+  prints?: Record<string, Print> | undefined;
   /** The answer to the last override file sent. */
   overridesResult: Extract<RulesServerMsg, { t: 'rulesOverridesResult' }> | null;
 }
@@ -47,6 +49,8 @@ export interface RulesRoomState {
 export interface RoomClientOptions {
   /** The rules data of a deck's cards, for a rules room (net/rulesCards.ts deckCardData). */
   cardData?: (deck: DeckChoice) => RulesCard[];
+  /** A deck line with the printing to show everyone, when the line names none (data/imageResolver.ts withPrinting). */
+  printing?: (ref: CardRef) => CardRef;
   /** What this seat did in a finished rules game. May arrive again after a reconnect. */
   onGameResult?: (result: GameResultMsg) => void;
 }
@@ -145,7 +149,8 @@ export function createRoomClient(
       for (const [i, cards] of chunks.entries()) if (!conn.send(i === 0 ? { t: 'rulesCards', cards, reset: true } : { t: 'rulesCards', cards })) return;
     }
     const looks = looksOf(deck);
-    if (conn.send({ t: 'deck', cards: deck.cards, commanders: deck.commanders, ...(looks ? { looks } : {}) })) {
+    const printing = (ref: CardRef): CardRef => options.printing?.(ref) ?? ref;
+    if (conn.send({ t: 'deck', cards: deck.cards.map(printing), commanders: deck.commanders.map(printing), ...(looks ? { looks } : {}) })) {
       unsent = false;
       offered = true;
     }
@@ -162,6 +167,7 @@ export function createRoomClient(
       case 'rulesView':
         rules.view = message.view;
         rules.looks = message.looks;
+        rules.prints = message.prints;
         break;
       case 'rulesRefused':
         // A stale action: the view in it is the table as it is now.
@@ -192,6 +198,11 @@ export function createRoomClient(
     }
     if (message.t === 'seat') {
       offered = false;
+      // The server knows nothing yet of whom this player watched before the connection was lost.
+      following = null;
+      pov = null;
+      cursors = [];
+      mirror = null;
       if (conn.replacedSeat) {
         // The server did not know our seat key: it restarted (or dropped the room). What we last saw is gone.
         view = null;

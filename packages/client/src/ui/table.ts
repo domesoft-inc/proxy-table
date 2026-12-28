@@ -11,6 +11,7 @@ import { analyzeCasts, type CastInfo } from './castable.js';
 import { ChatPanel } from './chat.js';
 import { h, setChildren } from './dom.js';
 import { Hand } from './hand.js';
+import { onGroupsCards } from './grouping.js';
 import { hoverZoomPref } from './hoverZoom.js';
 import { closeConfirm } from './confirm.js';
 import { cardArt, cardBack } from './cardFace.js';
@@ -114,6 +115,7 @@ class Table {
   private readonly main: HTMLElement;
   private readonly unsubscribe: () => void;
   private readonly stopCardSize: () => void;
+  private readonly stopGrouping: () => void;
   readonly ui: Ui;
   private readonly features: TableFeature[];
   private previous: PlayerView | null = null;
@@ -183,6 +185,7 @@ class Table {
     this.turnBar = ctx.rules ? new RulesBar(get) : new TurnBar(get);
     this.unsubscribe = ctx.overrides.onChange(() => this.ui.rerender());
     this.stopCardSize = watchCardSize();
+    this.stopGrouping = onGroupsCards(() => this.ui.rerender());
 
     const datalist = h('datalist', { id: 'counter-kinds' }, ...COUNTER_KINDS.map((k) => h('option', { value: k })));
     this.rail = new Rail({
@@ -291,6 +294,7 @@ class Table {
     this.fallTimers = [];
     this.unsubscribe();
     this.stopCardSize();
+    this.stopGrouping();
     this.rail.destroy();
     this.chat.destroy();
     this.overlays.destroy();

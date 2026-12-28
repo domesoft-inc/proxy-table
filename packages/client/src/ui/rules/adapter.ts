@@ -3,7 +3,7 @@
 // Pure. The room's own `state` message brings the names, connections, settings and the log; the
 // SeatView brings everything about the game. Rules-only details (P/T, damage, the stack, prompts)
 // are read straight from the SeatView by the rules features.
-import type { Look } from '@proxytable/shared';
+import type { Look, Print } from '@proxytable/shared';
 import type { CardRef, CardView, Phase, PlayerSummary, PlayerView } from '@proxytable/shared';
 import { parsePT, parseTypeLine } from '@proxytable/rules';
 import type { ObjectRulesView, ObjectView, SeatView, Step, TokenPrint } from '@proxytable/rules';
@@ -49,6 +49,21 @@ export interface AdaptOptions {
   commanderSeats?: ReadonlyMap<string, number>;
   /** What cards wear, by object id (the server sends it beside the view). */
   looks?: Record<string, Look> | undefined;
+  /** The printing each card's owner plays, by object id (the server sends it beside the view). */
+  prints?: Record<string, Print> | undefined;
+  /** Whether the viewer's own database has that printing of the card; one it does not have is not used (imageResolver.ts knowsPrinting). */
+  knows?: (name: string, print: Print) => boolean;
+  /** The ref of a card's other face, for a printing of its front (viewModel.ts flipRef). */
+  otherFace?: (front: CardRef, name: string) => CardRef;
+}
+
+/** The ref to show an object by: its owner's own printing when the server says which, for the card it is. */
+function refOf(obj: ObjectView, name: string, opts: AdaptOptions): CardRef {
+  const told = obj.kind !== 'token' && obj.def?.name === name ? opts.prints?.[obj.id] : undefined;
+  const print = told && opts.knows?.(name, told) !== false ? told : undefined;
+  const own = { name, set: print?.set ?? '', num: print?.num ?? '' };
+  if (!print) return (opts.refs ?? nameOnly)(name, obj.owner);
+  return obj.def?.face === 'back' ? (opts.otherFace?.(own, name) ?? nameOnly(name, obj.owner)) : own;
 }
 
 /**
@@ -100,7 +115,6 @@ function asCopied(obj: ObjectView): ObjectView {
 
 /** The manual table's card for an engine object. A card the viewer may not know is face down with no ref. */
 export function cardOf(obj: ObjectView, opts: AdaptOptions = {}): CardView {
-  const refs = opts.refs ?? nameOnly;
   const counters = { ...obj.counters };
   if (obj.zone === 'command' && obj.card !== null) {
     const tax = opts.tax?.get(obj.card) ?? 0;
@@ -117,7 +131,7 @@ export function cardOf(obj: ObjectView, opts: AdaptOptions = {}): CardView {
   const name = shownName(obj);
   return {
     iid: obj.id,
-    ref: name !== null ? refs(entry ?? name, obj.owner) : null,
+    ref: name !== null ? refOf(obj, entry ?? name, opts) : null,
     owner: obj.owner,
     tapped: obj.tapped,
     faceDown: obj.faceDown || obj.def === null,
@@ -345,6 +359,19 @@ export function engineCard(r: ObjectRulesView): IndexCard {
     printings: [],
     isCustom: false,
   };
+}
+
+/**
+ * What a card on the table is drawn from: this database's entry, except for a token the database only
+ * has another of by that name (a red Soldier where it knows a white one). Such a token is drawn as it was made.
+ */
+export function faceOf(ui: { index: Pick<CardIndex, 'findCard'>; rules?: { object(id: string): ObjectView | undefined } | undefined }, card: CardView): IndexCard | undefined {
+  if (card.ref === null) return undefined;
+  const found = ui.index.findCard(card.ref);
+  const obj = card.token ? ui.rules?.object(card.iid) : undefined;
+  const made = obj?.def?.made;
+  if (!obj?.rules || !made || isCopy(obj) || (found?.isToken && isSameToken(found, made))) return found;
+  return { ...engineCard(obj.rules), colors: [...made.colors], colorIdentity: [...made.colors] };
 }
 
 /** The card index, with what the engine knows for any card on the table the index does not have. */

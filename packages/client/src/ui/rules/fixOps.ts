@@ -24,7 +24,8 @@ export type FieldKind =
   | 'targetOrNone'
   | 'cardKey'
   | 'mana'
-  | 'step';
+  | 'step'
+  | 'colors';
 
 export interface FieldSpec {
   key: string;
@@ -130,6 +131,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
     ],
   },
   attach: { label: 'Attach or detach', group: 'Cards', fields: [{ key: 'obj', label: 'Aura or Equipment', kind: 'obj' }, { key: 'to', label: 'Attach to (none: detach)', kind: 'targetOrNone', initial: null }] },
+  duplicateToken: { label: 'Duplicate a token', group: 'Cards', fields: [{ key: 'obj', label: 'Token', kind: 'obj' }] },
   transform: { label: 'Turn a two-faced card over', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }] },
   token: {
     label: 'Create tokens',
@@ -138,6 +140,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
       { key: 'name', label: 'Token name', kind: 'text', initial: 'Soldier' },
       { key: 'typeLine', label: 'Type line', kind: 'text', initial: 'Token Creature — Soldier' },
       { key: 'ptText', label: 'Power/toughness (blank: none)', kind: 'text', initial: '1/1' },
+      { key: 'colors', label: 'Colors (none ticked: colorless)', kind: 'colors', initial: [] },
       { key: 'text', label: 'Rules text (optional; a Treasure, Food or Clue needs none)', kind: 'text', initial: '' },
       { key: 'controller', label: 'Under whose control', kind: 'seat' },
       { key: 'n', label: 'How many', kind: 'int', initial: 1 },
@@ -154,7 +157,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
         manaCost: '',
         cmc: 0,
         text: String(v.text ?? ''),
-        colors: [],
+        colors: (['W', 'U', 'B', 'R', 'G'] as const).filter((c) => Array.isArray(v.colors) && v.colors.includes(c)),
         colorIdentity: [],
         layout: 'normal',
         side: 'front',
