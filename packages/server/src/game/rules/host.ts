@@ -85,7 +85,7 @@ export class RulesRoom implements RulesHost {
   /** Views of the current state, by viewer (-1 for a spectator), built at most once per state. */
   private views = new Map<number, ViewMsg>();
   private viewsOf: EngineState | null = null;
-  private printed: { byCard: Map<string, Print>; byDef: Map<DefKey, Print> } | null = null;
+  private printed: { byCard: Map<string, Print>; byDef: Map<DefKey, Print>; only: Map<DefKey, Print> } | null = null;
 
   constructor(
     private readonly g: GameState,
@@ -419,15 +419,18 @@ export class RulesRoom implements RulesHost {
     }
     for (const item of view.stack) {
       if (!item.source) continue;
-      const card = state.objects[item.id]?.card;
-      const print = (card && state.cards[card]?.def === item.source.key ? of.byCard.get(card) : undefined) ?? of.byDef.get(item.source.key);
+      // An ability is no card: its picture is that of the very card it is of, or, when that is gone,
+      // of a deck that has only one printing of it.
+      const obj = state.objects[item.id];
+      const from = obj?.card ?? (obj?.stack?.source ? state.objects[obj.stack.source]?.card : undefined);
+      const print = (from && state.cards[from]?.def === item.source.key ? of.byCard.get(from) : undefined) ?? of.only.get(item.source.key);
       if (print) out[item.id] = print;
     }
     return Object.keys(out).length ? out : undefined;
   }
 
   /** The deck lines' printings by physical card, and the first of each card. The decks do not change once a game runs. */
-  private printsOf(state: EngineState): { byCard: Map<string, Print>; byDef: Map<DefKey, Print> } {
+  private printsOf(state: EngineState): { byCard: Map<string, Print>; byDef: Map<DefKey, Print>; only: Map<DefKey, Print> } {
     if (this.printed) return this.printed;
     const lines = new Map<DefKey, Print[]>();
     this.g.table.players.forEach((p, owner) => {
@@ -439,13 +442,14 @@ export class RulesRoom implements RulesHost {
       }
     });
     const byDef = new Map([...lines].map(([key, prints]) => [key, prints[0]!]));
+    const only = new Map([...lines].filter(([, prints]) => prints.every((p) => p.set === prints[0]!.set && p.num === prints[0]!.num)).map(([key, prints]) => [key, prints[0]!]));
     const byCard = new Map<string, Print>();
     for (const card of Object.values(state.cards)) {
       const left = lines.get(card.def);
       const print = left?.shift() ?? byDef.get(card.def);
       if (print) byCard.set(card.key, print);
     }
-    return (this.printed = { byCard, byDef });
+    return (this.printed = { byCard, byDef, only });
   }
 
   /** What the cards this seat may see wear, by object id: the battlefield, and its own hand and command zone. */

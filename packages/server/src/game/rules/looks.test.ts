@@ -1,7 +1,8 @@
 // The same rule in a rules room, where the looks travel beside the engine's view.
 import { describe, expect, it } from 'vitest';
 import { ITEM_ENTRIES, type RulesServerMsg } from '@proxytable/shared';
-import type { GameState, SeatView } from '@proxytable/rules';
+import { defKey, type GameState, type SeatView } from '@proxytable/rules';
+import { RulesRoom } from './host.js';
 import { rulesCards, rulesDeck, rulesGame } from './testkit.js';
 
 const BORDER = ITEM_ENTRIES.find((i) => i.category === 'border')!.id;
@@ -32,6 +33,21 @@ describe('the printing of each card', () => {
     }
     // Whoever may see the hand from Bob's side sees the same printings.
     expect(game.handOf(1).prints).toEqual(Object.fromEntries(hand.map((id) => [id, msg(1).prints![id]])));
+  });
+});
+
+describe('the printing of an ability on the stack', () => {
+  it('is that of the card it is of, and none when that card is gone and the deck has several', () => {
+    const line = (name: string, num: string) => ({ name, set: 'SA', num });
+    const g = { table: { players: [{ deck: { commanders: [], cards: [line('Twin Fern', '1'), line('Twin Fern', '2'), line('Lone Fern', '3')] } }] } };
+    const room = new RulesRoom(g as never) as unknown as { printsIn(view: unknown, state: unknown): Record<string, unknown> | undefined };
+    const [twin, lone] = ['Twin Fern', 'Lone Fern'].map((name) => defKey(0, name)) as [string, string];
+    const cards = { a: { key: 'a', def: twin }, b: { key: 'b', def: twin }, c: { key: 'c', def: lone } };
+    const ability = (source: string) => ({ card: null, stack: { source } });
+    const objects = { onB: { card: 'b' }, one: ability('onB'), two: ability('gone'), three: ability('gone') };
+    const none = { battlefield: [], exile: [], command: [], graveyards: [], hand: [], revealed: [] };
+    const stack = [['one', twin], ['two', twin], ['three', lone]].map(([id, key]) => ({ id, source: { key, name: '' } }));
+    expect(room.printsIn({ ...none, stack }, { cards, objects })).toEqual({ one: { set: 'SA', num: '2' }, three: { set: 'SA', num: '3' } });
   });
 });
 
