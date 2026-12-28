@@ -487,7 +487,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       continue;
     }
     const to: ZoneName = part.k === 'returnToHand' ? 'hand' : part.k === 'exile' ? 'exile' : 'graveyard';
-    const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? 'discard' : 'cost';
+    const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? (part.cycling ? 'cycle' : 'discard') : 'cost';
     for (const id of objs) moves.push(makeMoveRequest(id, to, cause));
     const into = part.k === 'sacrifice' ? paid.sacrificed : part.k === 'discard' ? paid.discarded : part.k === 'exile' ? paid.exiled : paid.returned;
     into.push(...objs);

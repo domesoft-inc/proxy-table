@@ -214,6 +214,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('(in|from) your graveyard'), () => ({ zone: 'graveyard' as const, controller: 'you' as const })),
   map(lit('(in|from) a graveyard'), () => ({ zone: 'graveyard' as const })),
   map(lit('(in|from) all graveyards'), () => ({ zone: 'graveyard' as const })),
+  map(lit('(in|from) graveyards'), () => ({ zone: 'graveyard' as const })),
   map(lit("(in|from) your opponents' graveyards"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
   map(lit("(in|from) an opponent's graveyard"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
   // Your cards in exile, where nobody controls them: the owner stands for the controller (CR 108.4).
@@ -308,7 +309,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
-    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'diedThisTurn', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];
   return out as ObjectFilter;

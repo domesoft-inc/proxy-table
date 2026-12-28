@@ -162,7 +162,7 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
       // CR 702.29a: "<cost>, Discard this card: Draw a card", from hand.
       if (!a.cost) return null;
       return understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>(a.span.text, {
-        kind: 'activated', cost: { ...a.cost, parts: [...a.cost.parts, { k: 'discard', what: { t: 'self' }, n: 1 }] }, mana: false, timing: 'instant', zone: 'hand',
+        kind: 'activated', cost: { ...a.cost, parts: [...a.cost.parts, { k: 'discard', what: { t: 'self' }, n: 1, cycling: true }] }, mana: false, timing: 'instant', zone: 'hand',
         // CR 702.29e: typecycling searches for that kind of card instead of drawing.
         effect: { steps: [a.arg ? { op: 'search', who: 'you', filter: cycledFor(a.arg), to: 'hand', n: 1, reveal: true } : { op: 'draw', who: 'you', n: 1 }] },
       });

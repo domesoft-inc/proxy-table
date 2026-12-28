@@ -429,6 +429,7 @@ export function enteringChanges(
   const out: Entering = { tapped: false, counters: {}, later: [], reveal: [] };
   const applyOne = (rep: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
     if (excused(state, lib, rep, srcController, src)) return;
+    if (rep.escaped && from?.stack?.way?.tag !== 'escape') return;
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersWithCounters') {

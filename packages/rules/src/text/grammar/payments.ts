@@ -73,6 +73,9 @@ const isFree = (c: CostIR): boolean => (c.mana ?? []).length === 0 && c.parts.le
 
 /** "each opponent may have you draw a card' For each opponent who doesn't, ...": a slip of the key beside the full stop, mended in place (same length, so spans hold). */
 export function mendOffer(text: string): string {
+  // "Choose up to four target cards ... . Return them to the battlefield": the same targets, returned in one sentence.
+  const chosen = /^Choose ((?:up to \w+ )?target [^.]+)\. Return them (to [^.]+)\.$/.exec(text);
+  if (chosen) return 'Return ' + chosen[1] + ' ' + chosen[2] + '.';
   return text.replace(/(\bmay (?:have|pay) [^.'"]*?)' (?=For each (?:opponent|player) who)/, (_m, a: string) => a + '. ');
 }
 

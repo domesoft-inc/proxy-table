@@ -169,6 +169,8 @@ export type AbilityOf<K extends AbilityKind> = Extract<AbilityIR, { kind: K }>;
 export interface CostIR { mana?: CostSymbol[]; tap?: true; untap?: true; parts: CostPart[] }
 export type CostPart =
   | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther'; what: Selection; n: Quantity;
+      /** On the discard of the card itself: it is cycling (CR 702.29a). */
+      cycling?: true;
       /**
        * On tapOther only, crew (CR 702.122a): any number of the untapped permanents that fit, with
        * total power this much or more; n is then not used (crew.ts).
@@ -764,6 +766,8 @@ export interface ObjectFilter {
   designation?: Designation;
   /** "that entered this turn": a permanent that came onto the battlefield this turn (CR 400.7: as the object it is now), from the turn's log. */
   enteredThisTurn?: true;
+  /** A graveyard card that was put there from the battlefield this turn (CR 400.7). */
+  diedThisTurn?: true;
   /** "exiled with ~", "the chosen creature": only what a linked ability of the source exiled or chose (CR 607.2a, 607.2d; linked.ts). */
   linkedTo?: 'exiled' | 'chosen';
   /**
@@ -961,6 +965,8 @@ export interface TriggerIR {
   step?: Step;
   whose?: 'your' | 'each' | 'opponent';
   combat?: true;
+  /** "When you cycle ~" (CR 702.29c): the discard that paid for the card's own cycling. */
+  cycled?: true;
   /** "Whenever one or more ...": once for everything that happened at the same time (CR 603.2c). */
   oneOrMore?: true;
   /** "attacks alone", "blocks alone": no other creature was declared as an attacker, or as a blocker, with it (CR 506.5). */
@@ -1294,6 +1300,8 @@ export type ReplacementOutcome =
 
 /** unless: the replacement does not apply while this holds ("enters tapped unless you control ...", CR 614.1c). */
 export interface ReplacementIR { event: ReplacedEvent; match: EventFilter; apply: ReplacementOutcome; optional?: true; unless?: ConditionIR;
+  /** "~ escapes with ..." (CR 702.138d): only for a spell cast for its escape cost, as it enters. */
+  escaped?: true;
   /**
    * With entersTapped on the permanent itself: "As ~ enters, you may reveal a Dragon card from your
    * hand. ~ enters tapped unless you revealed a Dragon card this way [or ...]" and "... If you don't,

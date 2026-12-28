@@ -5,7 +5,7 @@
 // earlier instruction can be meant, and leaves the words by hand anywhere else.
 import type { AbilityIR, Comparison, ConditionIR, CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultAmount, ResultOf, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, seq, punct, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 
 type Steps = StepIR[];
@@ -125,6 +125,15 @@ const toHand = alt(lit("to its owner's hand"), lit("to their owners' hands"), li
 
 /** "Return up to three creatures sacrificed this way to the battlefield under your control"; hooked into effect.ts clause. */
 export const movesThisWay: P<Steps> = alt<P<Steps>[]>(
+  // "Put a permanent card from among the cards milled this way into your hand": one of them (CR 701.17c).
+  map(seq(word('put'), word('a', 'an'), filterPhrase, alt(lit('from among the cards milled this way'), lit('from among them'), lit('milled this way')), alt(map(lit('into your hand'), () => 'hand' as const), map(lit('onto the battlefield'), () => 'battlefield' as const))), ([, , f, , to]): Steps | null => {
+    if (f.plural) return null;
+    const { zone: _z, controller, ...only } = f.f;
+    if (controller !== undefined) return null;
+    return [{ op: 'move', what: { t: 'result', of: 'milled', only: sortFilter(only) }, to, pick: { n: 1 } }];
+  }),
+  // "For each creature card exiled this way, you gain 1 life" (CR 608.2c).
+  map(seq(forEachThisWay, opt(punct(',')), lit('you gain 1 life')), ([n]): Steps => [{ op: 'gainLife', who: 'you', n }]),
   map(seq(word('return'), picked, lit('to the battlefield'), how), ([, r, , h]) => arrive(r, h)),
   map(seq(lit('return to the battlefield'), how, picked), ([, h, r]) => arrive(r, h)),
   map(seq(word('put'), picked, lit('onto the battlefield'), how), ([, r, , h]) => arrive(r, h)),

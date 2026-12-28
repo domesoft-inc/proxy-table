@@ -642,6 +642,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'extraTurn': case 'extraPhase': case 'endTurn': case 'endCombat': case 'skip': case 'removeFromCombat':
       return one(turnStepText(s, { ref: refText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
     case 'chooses': {
+      if (s.upTo && s.n === 99 && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice any number of ' + filterText(s.filter, true), used: 2 };
       if (s.among) {
         const what = aFilter({ ...s.filter, zone: 'hand' }) + ' from it';
         const exiled = next?.op === 'exile' && next.what.t === 'it';
@@ -1307,7 +1308,8 @@ function replacementText(r: ReplacementIR): string {
       }
       return subject + ' tapped' + (r.unless ? ' unless ' + conditionText(r.unless) : '');
     }
-    case 'entersWithCounters': if (!isNum(r.apply.n) && !('x' in r.apply.n)) return subject + ' with a number of ' + r.apply.kind + ' counters on it equal to ' + quantityText(r.apply.n);
+    case 'entersWithCounters': if (r.escaped) return '~ escapes with ' + quantityText(r.apply.n) + ' ' + r.apply.kind + ' counters on it';
+      if (!isNum(r.apply.n) && !('x' in r.apply.n)) return subject + ' with a number of ' + r.apply.kind + ' counters on it equal to ' + quantityText(r.apply.n);
       return subject + ' with ' + (r.apply.n === 1 ? 'a' : amountText(r.apply.n)) + ' ' + r.apply.kind + ' ' + (r.apply.n === 1 ? 'counter' : 'counters') + ' on it';
     case 'manual': return r.apply.text;
     case 'entersUnder': return 'As ' + subject + ", choose an opponent. It enters under that player's control";

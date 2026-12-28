@@ -240,6 +240,9 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     (staticAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   map(seq(lit('~ enters with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on it')), ([, n, , kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n } }]),
+  // "~ escapes with two +1/+1 counters on it" (CR 702.138d): only when it entered having escaped.
+  map(seq(lit('~ escapes with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) =>
+    [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n }, escaped: true }]),
   // "Instead" in general: zone changes, tokens, counters, damage, life, cards (grammar/replacement.ts).
   lazy(() => generalReplacement),
   lazy(() => entersUnder),   // "As ~ enters, choose an opponent, ~ enters under their control" (grammar/control.ts)

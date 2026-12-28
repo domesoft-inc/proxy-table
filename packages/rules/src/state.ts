@@ -653,6 +653,8 @@ export interface TurnLog {
   targeted?: Record<string, number[]>;
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
+  /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
+  died?: ObjId[];
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */
   blocks?: Record<ObjId, ObjId[]>;
   /** The same for the latest combat only: started again as a combat begins (CR 506.1), for what a creature that has left "was blocking or blocked by". */
@@ -1019,7 +1021,9 @@ export interface MoveRequest {
 }
 export type MoveCause =
   | 'draw' | 'play' | 'cast' | 'resolve' | 'countered' | 'destroy' | 'sacrifice' | 'discard' | 'mill'
-  | 'sba' | 'cost' | 'effect' | 'cleanup' | 'mulligan' | 'commander' | 'left' | 'fix';
+  | 'sba' | 'cost' | 'effect' | 'cleanup' | 'mulligan' | 'commander' | 'left' | 'fix'
+  /** A discard paid as the cost of the card's own cycling ability (CR 702.29a). */
+  | 'cycle';
 
 /** Fields every task has. */
 interface TaskBase {

@@ -80,5 +80,6 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   }),
   map(seq(word('put'), objectRef, lit('into your hand')), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   map(seq(word('put'), objectRef, lit("on top of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'top' }]),
+  map(seq(word('put'), objectRef, lit('on top of your library')), ([, what]): Steps | null => (what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you' ? [{ op: 'move', what, to: 'library', pos: 'top' }] : null)),
   map(seq(word('put'), objectRef, lit("on the bottom of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'bottom' }]),
 );

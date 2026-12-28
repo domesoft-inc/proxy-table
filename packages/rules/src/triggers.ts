@@ -340,6 +340,8 @@ interface Fact {
   /** What was attached to a permanent that left, and stays on the battlefield. */
   held?: ObjId[];
   combat: boolean;
+  /** A discard that was the card's own cycling. */
+  cycled?: true;
   step: GameState['turn']['step'] | null;
   /** How many times it triggers (CR 603.2c): once per card drawn. */
   times: number;
@@ -494,7 +496,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         const moved: Record<string, Binding> = { itLki: { lki: clone(b.lki) }, ...(b.new === null ? {} : { it: { obj: b.new } }) };
         const whose = b.from === 'battlefield' ? b.lki.controller : b.seat;
         const zoned = { ...base, subject: b.lki, from: b.from, zoneOwner: b.seat, looksBack: b.from === 'battlefield', ...(b.held ? { held: b.held } : {}) };
-        if (b.from === 'hand' && b.cause === 'discard') out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } } });
+        if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle')) out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } }, ...(b.cause === 'cycle' ? { cycled: true as const } : {}) });
         if (b.to === 'exile' && b.from !== 'exile') out.push({ ...zoned, ev: 'exiled', player: whose, bindings: moved });
         if (b.from === 'graveyard' && b.to !== 'graveyard') out.push({ ...zoned, ev: 'leavesGraveyard', player: b.seat, bindings: moved });
         if (b.to === 'graveyard' && b.from !== 'graveyard') out.push({ ...zoned, ev: 'putIntoGraveyard', player: b.seat, bindings: moved });
@@ -680,6 +682,7 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
   if (when.combat && !fact.combat) return false;
+  if (when.cycled && !fact.cycled) return false;
   if (when.mode !== undefined && !(fact.modes ?? []).includes(when.mode)) return false;   // the mode that says it was chosen (CR 700.2)
   // "Attacks alone", "blocks alone" (CR 506.5): the only creature declared as an attacker, or as a
   // blocker. collect runs once every defending player has declared (priority.ts), so the count is whole.
@@ -806,7 +809,7 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
   const arrived = new Map<ObjId, number>();
   for (const e of events) if (e.e.k === 'zone' && e.e.to === 'graveyard' && e.e.new !== null) arrived.set(e.e.new, e.seq);
   for (const d of characteristics.allChars(state, lib, 'graveyard')) {
-    if (d.abilities.some((a) => a.ir.kind === 'triggered' && a.ir.zone === 'graveyard')) out.push({ d, entered: arrived.get(d.id) ?? -1, left: null, zone: 'graveyard' });
+    if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'graveyard' || a.ir.when.cycled === true))) out.push({ d, entered: arrived.get(d.id) ?? -1, left: null, zone: 'graveyard' });
   }
   // A spell just cast, for its own "when you cast this spell" (storm, cascade; CR 113.6d, 601.2i): it sees its own casting and nothing else.
   for (const e of events) {
@@ -844,7 +847,8 @@ const ownCasting = (w: TriggerIR): boolean => w.ev === 'cast' && w.filter?.nameI
 function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => number): boolean {
   // From a graveyard: only what happened after the card got there (it sees no leaving it was part of, CR 603.10a).
   if (c.zone === 'stack') return e.e.k === 'cast' && e.e.obj === c.d.id;
-  if (c.zone !== undefined) return c.entered < e.seq;
+  // Cycled: the card sees the discard that put it where it is (CR 702.29c).
+  if (c.zone !== undefined) return c.entered < e.seq || (fact.cycled === true && c.entered === e.seq);
   if (fact.looksBack) {
     if (c.entered >= e.seq) return false;
     return c.left === null || c.left.run >= runOf(e.seq);
@@ -940,9 +944,10 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (a.ir.kind !== 'triggered') return;
           const ir = a.ir;
           // CR 113.6: an ability works from the battlefield unless it says where else.
-          if (c.zone === 'graveyard' || c.zone === 'exile' || c.zone === 'command') { if (!worksIn(ir, c.zone)) return; }
+          if (c.zone === 'graveyard' || c.zone === 'exile' || c.zone === 'command') { if (!worksIn(ir, c.zone) && !(ir.when.cycled && c.zone === 'graveyard')) return; }
           else if (ir.zone === 'graveyard' || ir.zone === 'exile' || ir.zone === 'command') { if (!ir.alsoIn?.includes('battlefield')) return; }
           if (c.zone === 'stack' && !ownCasting(ir.when)) return;
+          if (ir.when.cycled && c.entered !== e.seq) return;
           const ctx: Ctx = { controller: c.d.controller, source: c.d.id, lki: c.left !== null ? c.d : null, lib };
           if (!isPlaying(state, ctx.controller)) return;
           const all = eventsOf(ir.when);

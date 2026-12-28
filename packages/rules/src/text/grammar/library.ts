@@ -157,6 +157,21 @@ const namedSelf = opt(alt(map(lit('named ~'), () => 'same' as const), map(lit('n
 /** "that each have different names", "with different names" (CR 201.2a). */
 const differentNames = opt(alt(lit('that each have different names'), lit('with different names')));
 
+/** "Search your library for a Forest card and a Plains card, ...": one card of each, onto the battlefield (CR 701.23a). */
+const searchBoth: P<Steps> = map(
+  seq(lit('search your library for a'), filterPhrase, lit('and a'), filterPhrase, punct(','), lit('put them onto the battlefield tapped'), punct(','), opt(word('then')), word('shuffle')),
+  ([, a, , b]): Steps | null => {
+    if (a.plural || b.plural) return null;
+    const steps: Steps = [];
+    for (const { f } of [a, b]) {
+      const { zone, controller, ...said } = f;
+      if ((zone !== undefined && zone !== 'library') || controller !== undefined) return null;
+      steps.push({ op: 'search', who: 'you', filter: sortFilter(said), to: 'battlefield', n: 1, tapped: true });
+    }
+    return steps;
+  },
+);
+
 const searches: P<Steps> = map(
   seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, differentNames, tail),
   ([p, verb, zones, , n, f, named, differ, t]): Steps | null => {
@@ -243,6 +258,13 @@ const chosenVerb: P<Steps> = alt<P<Steps>[]>(
     const c = chosen(f.f, n, ['battlefield', 'graveyard', 'hand']);
     return c === null ? null : [c, { op: 'exile', what: { t: 'it' } }];
   }),
+  // "Sacrifice any number of other permanents, then draw that many cards": your own, any of them or none (CR 701.21a).
+  map(seq(word('sacrifice'), lit('any number of'), filterPhrase, opt(alt(seq(punct(','), word('then')), punct('.'))), opt(lit('draw that many cards'))), ([, , f, , draw]): Steps | null => {
+    if ((f.f.zone ?? 'battlefield') !== 'battlefield' || (f.f.controller ?? 'you') !== 'you') return null;
+    const { controller: _c, ...filter } = f.f;
+    const steps: Steps = [{ op: 'chooses', who: 'you', filter, n: 99, upTo: true }, { op: 'sacrifice', what: { t: 'it' } }];
+    return draw === undefined ? steps : [...steps, { op: 'draw', who: 'you', n: { result: 'sacrificed' } }];
+  }),
   map(seq(word('tap', 'untap', 'destroy'), howMany, filterPhrase), ([verb, n, f]): Steps | null => {
     const c = chosen(f.f, n, ['battlefield']);
     return c === null ? null : [c, { op: verb as 'tap' | 'untap' | 'destroy', what: { t: 'it' } }];
@@ -292,6 +314,6 @@ const fromShownHand: P<Steps> = map(
 );
 
 /** Clauses of one sentence (effect.ts clause). */
-export const libraryClauses: P<Steps>[] = [looks, putAway, searches, chosenVerb];
+export const libraryClauses: P<Steps>[] = [looks, putAway, searchBoth, searches, chosenVerb];
 /** Instructions that run over a full stop (effect.ts acrossSentences). */
 export const libraryAcross: P<Steps> = alt(revealUntil, fromShownHand, choiceFirst);

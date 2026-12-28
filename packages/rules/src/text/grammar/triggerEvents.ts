@@ -69,6 +69,8 @@ const sacrificeEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 
 /** CR 701.9: "an opponent discards a card", once for each card; "one or more cards", once for those discarded together. */
 const discardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  // "When you cycle ~" (CR 702.29c).
+  map(alt(lit('you cycle ~'), lit('you cycle this card')), () => ({ ev: 'discards' as const, whose: 'your' as const, cycled: true as const })),
   map(seq(whoseWord, word('discard', 'discards'), lit('one or more'), filterPhrase), ([w, , , f]) => {
     const k = f.plural ? cardKind(f.f) : null;
     return k ? { ev: 'discards' as const, whose: w, oneOrMore: true as const, ...some(k) } : null;

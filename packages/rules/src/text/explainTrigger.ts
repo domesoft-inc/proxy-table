@@ -40,7 +40,8 @@ function eventText(w: TriggerIR, h: Words): string | null {
   if (nth !== null) return nth;
   switch (w.ev) {
     case 'sacrificed': return 'Whenever ' + who + ' sacrifice' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true) : thing);
-    case 'discards': return 'Whenever ' + who + ' discard' + s + ' ' + card(w.oneOrMore === true);
+    case 'discards': if (w.cycled) return 'When you cycle ~';
+      return 'Whenever ' + who + ' discard' + s + ' ' + card(w.oneOrMore === true);
     case 'countersPut':
       if (w.whose) return 'Whenever ' + who + ' put' + s + ' ' + counters(w.oneOrMore === true) + ' on ' + thing;
       return 'Whenever ' + counters(w.oneOrMore === true) + (w.oneOrMore ? ' are' : ' is') + ' put on ' + thing;
