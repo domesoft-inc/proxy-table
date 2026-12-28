@@ -184,7 +184,7 @@ const combatEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     if (!p || p.controller !== undefined || (you !== undefined && w === 'your')) return null;
     return { ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(p, w), attackers: n, ...(you !== undefined ? { defender: 'you' as const } : {}) };
   }),
-  map(seq(alt(map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'each' as const)), word('attacks'), alt(map(word('you'), () => 'you' as const), map(lit('a player other than you'), () => 'notYou' as const))),
+  map(seq(alt(map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'each' as const)), word('attacks'), alt(map(lit('you or a planeswalker you control'), () => 'youOrYours' as const), map(word('you'), () => 'you' as const), map(lit('a player other than you'), () => 'notYou' as const))),
     ([w, , d]) => ({ ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(CREATURE, w), defender: d })),
   map(seq(lit('~ and at least'), number, lit('other creatures attack')), ([, n]) => ({ ev: 'attacks' as const, filter: SELF, alongside: ['>=', n] as [Comparison, number] })),
   map(seq(lit('you block with'), atLeast, filterPhrase), ([, n, f]) => {
@@ -216,7 +216,11 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
   const refers = t.slice(r.i).some((tk, k, rest) => {
     if (tk.k !== 'word' || !OF_THE_GROUP.has(tk.w)) return false;
     const next = rest[k + 1];
-    return !(tk.w === 'that' && next?.k === 'word' && next.w === 'player');
+    // "That player's library" is the player; "that card" after "exile the top card of" is that card.
+    if (tk.w === 'that' && next?.k === 'word' && (next.w === 'player' || next.w === "player's")) return false;
+    // After "exile the top card of ... library", "that card" and "that spell" are the card exiled.
+    const about = tk.w === 'it' || (tk.w === 'that' && next?.k === 'word' && (next.w === 'card' || next.w === 'spell'));
+    return !(about && rest.slice(0, k).some((_, j) => lit('the top card of')(rest, j, c) !== null));
   });
   return refers ? null : r;
 };

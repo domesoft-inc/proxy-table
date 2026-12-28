@@ -1003,3 +1003,29 @@ describe('more small wordings', () => {
     expect([t.sc.find('A').counters['+1/+1'], t.sc.find('B').zone]).toStrictEqual([2, 'graveyard']);
   });
 });
+
+describe('cards of another library', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  const bolt = () => written('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
+
+  it('a modal trigger that exiles the top card and lets you cast it with any mana', () => {
+    const card = read(written('Test Raiser', 'Creature — Goblin', '{1}', 'Whenever a creature you control deals combat damage to a player, choose one —\n• Goad target creature that player controls.\n• Exile the top card of that player\'s library. Until end of turn, you may cast that card and you may spend mana as though it were mana of any color to cast that spell.', { pt: '1/1' }));
+    const t = playTable({ battlefield: [[card, man('A'), written('Test Grove', 'Basic Land — Forest', '', '({T}: Add {G}.)')], []], libraries: [[], [bolt(), man('next')]] });
+    fight(t, [['A', 1]], [], (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [1] } : undefined));
+    t.cast(0, 'Test Bolt', aimAt([1]));
+    expect(t.life(1)).toBe(40 - 2 - 3);
+  });
+  it('an attack on you lends you their top card', () => {
+    const card = read(written('Test Rhetoric', 'Enchantment', '{1}', 'Whenever an opponent attacks you and/or one or more planeswalkers you control, exile the top card of that player\'s library. You may play that card for as long as it remains exiled, and you may spend mana as though it were mana of any color to cast it.'));
+    const t = playTable({ pools: ['', 'G'], battlefield: [[man('A')], [card]], libraries: [[bolt(), man('next')], []] });
+    fight(t, [['A', 1]]);
+    expect(t.names(t.sc.state.zones.exile)).toStrictEqual(['Test Bolt']);
+  });
+  it('discarding X lets you cast from their library as it resolves', () => {
+    const card = read(written('Test Praetor', 'Creature — Praetor', '{1}', 'Discard X cards: Exile the top X cards of target opponent\'s library. You may play lands and cast spells from among cards exiled this way without paying their mana costs.', { pt: '3/3' }));
+    const t = playTable({ battlefield: [[card], []], hands: [[man('h1'), man('h2')], []], libraries: [[], [bolt(), man('Theirs'), man('next')]] });
+    t.activate(0, 'Test Praetor', 0, (p, table) => (p.body.k === 'x' ? { k: 'x', x: 2 } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : p.body.k === 'targets' ? aimAt([1])(p, table) : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(t.sc.find('Theirs').zone).toBe('battlefield');
+  });
+});

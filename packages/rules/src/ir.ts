@@ -297,7 +297,13 @@ export type StepIR =
    * Exile the top n cards of a library; who may play them for the duration ("impulse draw").
    * untilEndOfYourNextTurn: through the cleanup step of that player's next turn (CR 611.2b, 514.2).
    */
-  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep';
+  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'permanent';
+      /** Whose library: "that player's", "target opponent's". Absent: that of who may play them. */
+      of?: Ref;
+      /** "And you may spend mana as though it were mana of any color to cast it". castOnly: "cast", so no lands. */
+      anyMana?: true; castOnly?: true;
+      /** No permission for a while: the cards are played as this effect resolves (a castNow follows, CR 608.2g). */
+      now?: true;
       /** "You may play that card without paying its mana cost" (CR 118.9). */
       free?: true;
       /** "Spells you cast this way cost {2} less to cast" (CR 601.2f). */
@@ -319,6 +325,8 @@ export type StepIR =
    */
   /** transformed: cast with its back face up (CR 310.12b, 712.8a), whatever its layout allows from hand. */
   | { op: 'castNow'; what: Ref; free?: true; optional?: true; transformed?: true;
+      /** Any number of them, one after another; another player's cards that lie face up in exile too. */
+      any?: true;
       /** "You may play ...": a land among them may be played instead, where a land could be (CR 305.2, 305.3). */
       play?: true }
   /**

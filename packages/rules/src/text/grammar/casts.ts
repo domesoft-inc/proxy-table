@@ -157,7 +157,23 @@ function ownGraveyardCard(r: Ref): boolean {
 }
 
 /** Instructions of several sentences (effect.ts acrossSentences tries them before its own). */
+/** "That player's" library, or that of an opponent the ability targets. */
+const othersLibrary: P<Ref> = alt<P<Ref>[]>(
+  map(lit("that player's"), (): Ref => ({ t: 'player', p: 'thatPlayer' })),
+  map(lit("target opponent's"), (): Ref => ({ t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'target opponent' } })),
+);
+const spendAny = seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), word('it')));
+
 export const castsAcross: P<Steps> = alt<P<Steps>[]>(
+  // "Exile the top card of that player's library. Until end of turn, you may cast that card and you may spend mana as though ..."
+  map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('until end of turn'), opt(punct(',')), lit('you may cast that card'), spendAny), ([, of]): Steps =>
+    [{ op: 'impulse', who: 'you', n: 1, of, dur: 'untilEOT', castOnly: true, anyMana: true }]),
+  // "... You may play that card for as long as it remains exiled, and you may spend mana as though ..."
+  map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('you may'), word('cast', 'play'), lit('that card for as long as it remains exiled'), spendAny), ([, of, , , , verb]): Steps =>
+    [{ op: 'impulse', who: 'you', n: 1, of, dur: 'permanent', anyMana: true, ...(verb === 'cast' ? { castOnly: true as const } : {}) }]),
+  // "Exile the top X cards of target opponent's library. You may play lands and cast spells from among cards exiled this way ...": as it resolves.
+  map(seq(lit('exile the top x cards of'), othersLibrary, word('library'), breakWord, lit('you may play lands and cast spells from among cards exiled this way without paying their mana costs')), ([, of]): Steps =>
+    [{ op: 'impulse', who: 'you', n: { x: true }, of, dur: 'untilEOT', now: true }, { op: 'castNow', what: IT, free: true, optional: true, play: true, any: true }]),
   // Hideaway written out (CR 702.75a).
   map(seq(lit('look at'), topCards, breakWord, word('exile'), word('one'), opt(lit('of them')), lit('face down'), breakWord, word('put'), alt(lit('the rest'), lit('the others')),
     lit('on the bottom'), opt(lit('of your library')), lit('in a random order')), ([, n]): Steps => [{ op: 'hideaway', n }]),
