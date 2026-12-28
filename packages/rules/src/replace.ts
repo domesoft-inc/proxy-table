@@ -299,7 +299,9 @@ export function tokenPlan(
       }
       groups = other;
     } else if (a.k === 'also') {
-      const more = make(a.token, a.n);
+      // "those tokens plus that many ...": as many as the tokens this effect applies to.
+      const many = typeof a.n === 'object' && 'bound' in a.n && a.n.bound === 'amount' ? groups.reduce((sum, g) => sum + (fits(c, g) ? g.n : 0), 0) : a.n;
+      const more = make(a.token, many);
       if (more && more.n > 0) groups.push({ ...more, added: true });
       else if (!more) byHand.push('Create the additional token ' + c.name + ' adds: the engine could not work out what it is.');
     }

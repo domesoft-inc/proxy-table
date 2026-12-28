@@ -804,8 +804,9 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   if (!st) return false;
   // CR 107.3b: a spell cast without paying its mana cost, or for another cost without X, has an X of 0 and nobody is asked.
   const mana = st.kind === 'spell' ? wayCost(st.way, chars(state, lib, obj.id).manaCost).mana ?? [] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
-  // CR 107.3: X in a mana cost, or a loyalty cost of X counters.
-  return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && st.ability.loyaltyX !== undefined);
+  // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
+  return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && st.ability.loyaltyX !== undefined)
+    || wholeCost(state, lib, obj, []).parts.some((p) => 'n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n);
 }
 
 // ---------------------------------------------------------------------------------------------

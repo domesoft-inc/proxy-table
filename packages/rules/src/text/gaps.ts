@@ -7,6 +7,11 @@
 // guess. About 35 more unread lines are flavour text typed into the rules box or lines that speak
 // of the card by a nickname: those are for the override file.
 //
+// Also closed, with the second deck batch: sizes and counts worked out from the game, devotion, regeneration,
+// removal by name, "X target" and X from a cost that is not mana, mentor, evolve, fabricate, landwalk, support,
+// a token attacking each opponent, one target of each player's, other tokens instead of the ones that
+// would be created, and token copies with another size. A size defined by the card itself (CR 604.3) is
+// still applied on the battlefield only.
 // Closed in Stage 4: payments inside an effect, enters tapped unless a condition, activation
 // conditions and limits, trigger limits, looking at the top cards, playing exiled cards, one-shot
 // rule changes on objects, the attached creature as a trigger's subject, two types at once in a
