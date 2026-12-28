@@ -1,6 +1,6 @@
 // Writes bot-lines.txt for the shared Drive folder: a million different lines for each personality,
 // each an opener, something the personality says, and two sign-offs. Run from the repository root:
-//   node tools/bot-lines/generate.mjs [lines for each personality] [output file]
+//   npx tsx tools/bot-lines/generate.mjs [lines for each personality] [output file]
 // The same limits as the built-in lines: the nasty ones swear about the game, with no slurs, nothing
 // sexual, nothing about who anyone is, and nothing telling anyone to come to harm.
 import fs from 'node:fs';
