@@ -150,7 +150,7 @@ function ownGraveyardCard(r: Ref): boolean {
 /** Instructions of several sentences (effect.ts acrossSentences tries them before its own). */
 export const castsAcross: P<Steps> = alt<P<Steps>[]>(
   // Hideaway written out (CR 702.75a).
-  map(seq(lit('look at'), topCards, breakWord, word('exile'), alt(word('one'), lit('one of them')), lit('face down'), breakWord, word('put'), alt(lit('the rest'), lit('the others')),
+  map(seq(lit('look at'), topCards, breakWord, word('exile'), word('one'), opt(lit('of them')), lit('face down'), breakWord, word('put'), alt(lit('the rest'), lit('the others')),
     lit('on the bottom'), opt(lit('of your library')), lit('in a random order')), ([, n]): Steps => [{ op: 'hideaway', n }]),
   // "Exile the top three cards of your library. You may play them this turn, and spells you cast this way cost {2} less to cast."
   map(seq(word('exile'), topCards, breakWord, lit('you may play'), thoseCards, dur, opt(punct(',')), word('and'), lit('spells you cast this way cost'), manaRun, word('less'), opt(lit('to cast'))),

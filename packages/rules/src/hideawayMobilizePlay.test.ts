@@ -182,6 +182,10 @@ describe('hideaway (CR 702.75)', () => {
     expect([knows(0), knows(1), t.sc.find('Test Choice').zone]).toStrictEqual([true, false, 'exile']);
   });
 
+  it('"exile one of them face down and put the rest on the bottom" reads the same', () => {
+    expect(compileText('When ~ enters, look at the top four cards of your library. Exile one of them face down and put the rest on the bottom of your library in a random order.')[0]).toMatchObject({ conf: 'understood', effect: { steps: [{ op: 'hideaway', n: 4 }] } });
+  });
+
   it('two of them each speak of their own card', () => {
     const t = playTable({ hands: [[cave, { ...cave, card: { ...cave.card, name: 'Second Cave', text: cave.card.text } }], []], libraries: [filler, filler] });
     t.cast(0, 'Test Cave');
