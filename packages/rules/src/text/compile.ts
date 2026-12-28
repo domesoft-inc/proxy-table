@@ -1093,6 +1093,17 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
   // "Has mobilize X, where X is its power" (CR 702.181a), written out: the keyword takes only a number.
   piece = { ...piece, text: piece.text.replace(/\b(Equipped creature has menace) and mobilize X, where X is its power\./i, '$1 and "Whenever this creature attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is this creature\'s power. Sacrifice them at the beginning of the next end step."') };
+  // "If you do, repeat this process" (CR 608.2c): read as a draw, then given its real instructions below.
+  const again = /^(When ~ enters, (create [^,.]+), then you may exile (two|three|four) cards from your graveyard\. If you do, )repeat this process\.$/i.exec(piece.text);
+  if (again) {
+    const [whole] = compilePiece({ ...piece, text: again[1] + 'draw a card.' }, f, override);
+    const steps = whole?.kind === 'triggered' && whole.conf === 'understood' ? whole.effect.steps : [];
+    const [made, may] = steps;
+    if (whole?.kind === 'triggered' && steps.length === 2 && made?.op === 'token' && may?.op === 'may') {
+      const n = { two: 2, three: 3, four: 4 }[(again[3] as string).toLowerCase() as 'two' | 'three' | 'four'];
+      return [{ ...whole, effect: { steps: [made, { ...may, again: n, ifYouDo: { steps: [made] } }] } }];
+    }
+  }
   // "Create Avacyn, a legendary ... creature token": the token's name said first (CR 111.4).
   piece = { ...piece, text: piece.text.replace(/\bCreate ([A-Z][A-Za-z'-]+), (a legendary [^.]*? creature token)\b/, 'Create $2 named $1') };
   // "Its controller may pay 1 life. If they do, they draw a card": "they" is that controller.

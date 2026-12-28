@@ -9,7 +9,7 @@ import type { ResultOf, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import type { ObjId, Seat } from '../state.js';
-import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog } from '../state.js';
+import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, describe, filterEnv, players, quantity, spokenOf, whole } from './context.js';
 
@@ -48,6 +48,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // by the id the ability keeps after the source has left (CR 113.7a); a spell has only its own.
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
   if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
+  if (step.again !== undefined && zoneList(state, 'graveyard', seat).length < step.again) return 'next';
   if (step.must) return [...step.body.steps, ...(step.whenYouDo ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo) }] : [])];
   if (!answers) {
     return askFor(run, makePrompt(state, {
@@ -69,7 +70,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
   if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: describe(step.whenYouDo) });
-  return [...step.body.steps, ...gate(then)];
+  return [...step.body.steps, ...gate(step.again === undefined ? then : [...then, step])];
 }
 
 /**

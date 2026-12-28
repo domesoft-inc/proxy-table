@@ -1064,3 +1064,16 @@ describe('a tempting offer of tokens', () => {
     expect([made(t, 0), made(t, 1), made(t, 2)]).toStrictEqual([4, 2, 0]);
   });
 });
+
+describe('a process repeated', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  const rat = () => read(written('Test Eater', 'Creature — Rat', '{1}', 'When Test Eater enters, create a Food token, then you may exile three cards from your graveyard. If you do, repeat this process.', { pt: '2/2' }));
+  const foods = (t: PlayTable) => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Food').length;
+
+  it('a food for each three cards taken, and no offer with fewer', () => {
+    const t = playTable({ pools: ['C', ''], hands: [[rat()], []], graveyards: [['1', '2', '3', '4', '5', '6', '7'].map(man), []] });
+    t.cast(0, 'Test Eater', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined));
+    expect([foods(t), t.asked.filter((p) => p.body.k === 'yesNo').length]).toStrictEqual([3, 2]);
+  });
+});
