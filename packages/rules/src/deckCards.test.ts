@@ -864,3 +864,32 @@ describe('modes with a rule about them', () => {
     expect(() => alone.cast(0, 'Test Will', mode(0, 1))).toThrow();
   });
 });
+
+describe('cards that go back to the library', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const kill = () => written('Test Kill', 'Sorcery', '{1}', 'Destroy target creature.');
+  const banish = () => written('Test Banish', 'Sorcery', '{1}', 'Exile target creature.');
+  const bolt = (n: string) => written(n, 'Sorcery', '{1}', '');
+  const depth = (t: PlayTable, name: string) => { const list = t.names(t.sc.state.zones.library[0]!); return list.length - 1 - list.indexOf(name); };
+
+  it('third from the top, on dying or being exiled, or not', () => {
+    const god = () => read(written('Test God', 'Creature — God', '{1}', "When Test God dies or is put into exile from the battlefield, you may put it into its owner's library third from the top.", { pt: '5/6' }));
+    for (const spell of [kill, banish]) {
+      const t = playTable({ pools: ['C', ''], battlefield: [[god()], []], hands: [[spell()], []], libraries: [[bolt('1'), bolt('2'), bolt('3'), bolt('4')], []] });
+      t.cast(0, spell().card.name, both(aimAt(['Test God']), say(true)));
+      expect([t.sc.find('Test God').zone, depth(t, 'Test God')]).toStrictEqual(['library', 2]);
+    }
+    const t = playTable({ pools: ['C', ''], battlefield: [[god()], []], hands: [[kill()], []] });
+    t.cast(0, 'Test Kill', both(aimAt(['Test God']), say(false)));
+    expect(t.sc.find('Test God').zone).toBe('graveyard');
+  });
+  it('shuffled in from a graveyard it reached any way', () => {
+    const card = () => read(written('Test Vigor', 'Creature — Elemental', '{1}', "When Test Vigor is put into a graveyard from anywhere, shuffle it into its owner's library.", { pt: '6/6' }));
+    const t = playTable({ pools: ['C', ''], battlefield: [[card()], []], hands: [[kill()], []] });
+    t.cast(0, 'Test Kill', aimAt(['Test Vigor']));
+    expect(t.sc.find('Test Vigor').zone).toBe('library');
+    const milled = playTable({ pools: ['C', ''], hands: [[written('Test Mill', 'Sorcery', '{1}', 'Mill a card.')], []], libraries: [[card()], []] });
+    milled.cast(0, 'Test Mill');
+    expect(milled.sc.find('Test Vigor').zone).toBe('library');
+  });
+});

@@ -492,7 +492,8 @@ export type StepIR =
    * That owner is "its owner" for the instructions after it.
    */
   | { op: 'shuffleInto'; what: Ref }
-  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom'; tapped?: true; transformed?: true;
+  /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
+  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | number; tapped?: true; transformed?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
       /** "Return ~ from your graveyard ...": only what is in that zone as the instruction runs is moved (CR 608.2c, 400.7). */
