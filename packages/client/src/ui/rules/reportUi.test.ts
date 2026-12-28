@@ -16,8 +16,8 @@ useFakeDom();
 const body = (): FakeElement => asFake(document.body);
 const event = { clientX: 1, clientY: 1, preventDefault() {}, stopPropagation() {} };
 const hasEntry = (): boolean => body().elements().some((el) => el.classList.contains('menu-item') && el.textContent === 'Report this card…');
-const dialog = (): FakeElement => body().find('the report dialog', (el) => el.classList.contains('r-report'));
-const dialogs = (): number => body().elements().filter((el) => el.classList.contains('r-report')).length;
+const dialog = (): FakeElement => body().find('the report dialog', (el) => el.classList.contains('r-bug'));
+const dialogs = (): number => body().elements().filter((el) => el.classList.contains('r-bug')).length;
 const named = (root: FakeElement, text: string): FakeElement => root.find('button ' + text, (el) => el.tagName === 'button' && el.textContent === text);
 
 const tables: { close(): void }[] = [];
@@ -250,5 +250,15 @@ describe('what saving in a browser says', () => {
     await settle();
     expect(body().textContent).toContain('Download started');
     expect(body().textContent).not.toContain('Saved.');
+  });
+});
+
+describe('the report dialog\'s class', () => {
+  it('is not the one the lobby\'s deck reading uses', () => {
+    reports();
+    const t = open(table);
+    t.card('a1').dispatch('contextmenu', event);
+    t.menuItem('Report this card…').click();
+    expect(body().elements().filter((el) => el.classList.contains('r-report'))).toEqual([]);
   });
 });

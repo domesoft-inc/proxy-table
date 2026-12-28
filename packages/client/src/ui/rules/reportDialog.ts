@@ -32,7 +32,7 @@ export function openReportDialog(ui: Ui, id: string, card?: CardView): void {
   if (!rules || !report) return;
   closeReportDialog();
   let pick: ReportPick | null = null;
-  const note = h('input.r-report-note', { type: 'text', maxLength: 500, placeholder: 'optional' });
+  const note = h('input.r-bug-note', { type: 'text', maxLength: 500, placeholder: 'optional' });
   const picks = (Object.keys(PICK_WORDS) as ReportPick[]).map((key) => {
     const chip = h('button.r-chip', { type: 'button', ariaPressed: 'false' }, PICK_WORDS[key]);
     chip.addEventListener('click', () => {
@@ -53,10 +53,10 @@ export function openReportDialog(ui: Ui, id: string, card?: CardView): void {
   };
   const cancel = h('button.btn', { type: 'button', onclick: () => closeReportDialog() }, 'Cancel');
   const panel = h(
-    'div.r-report.float-panel',
+    'div.r-bug.float-panel',
     { role: 'dialog', ariaLabel: 'Report ' + report.card.name },
     h('div.float-head', null, h('span', null, 'Report: ' + report.card.name)),
-    h('div.r-report-body', null, h('label.r-report-field', null, 'What went wrong?', note), h('div.r-chips', null, ...chips.values())),
+    h('div.r-bug-body', null, h('label.r-bug-field', null, 'What went wrong?', note), h('div.r-chips', null, ...chips.values())),
     h('div.float-actions', null, h('span.spacer'), cancel, h('button.btn.accent', { type: 'button', onclick: save }, 'Save')),
   );
   panel.addEventListener('keydown', (e: KeyboardEvent) => {
