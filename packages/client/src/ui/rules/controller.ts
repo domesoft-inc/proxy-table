@@ -100,7 +100,7 @@ const FIXES_REPORTED = 5;
 
 interface MadeFix {
   turn: number;
-  /** The objects it named, and their names to find it again: a card that moves gets a new id. */
+  /** The objects it named, and what each became since. */
   ids: string[];
   /** The commander card key the fix named, if it named one. */
   key: string | null;
