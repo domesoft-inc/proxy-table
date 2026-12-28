@@ -102,7 +102,7 @@ export function payableWith(way: CastWay | null | undefined, mana: readonly Cost
     else if (s.kind === 'color' || s.kind === 'colorless') generic += 1;
     else if (s.kind === 'hybrid') generic += Math.min(...s.options.map((o) => (typeof o === 'number' ? o : 1)));
     // One mana of any type, or still 2 life (CR 107.4f).
-    else if (s.kind === 'phyrexian') rest.push({ kind: 'phyrexian', options: ['W', 'U', 'B', 'R', 'G', 'C'] });
+    else if (s.kind === 'phyrexian') rest.push((s.options ?? []).some((o) => typeof o === 'number') ? s : { kind: 'phyrexian', options: ['W', 'U', 'B', 'R', 'G', 'C'] });
     else rest.push(s);
   }
   return [...(generic > 0 ? [{ kind: 'generic', n: generic } as CostSymbol] : []), ...rest];

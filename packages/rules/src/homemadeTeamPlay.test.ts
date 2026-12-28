@@ -3,6 +3,7 @@
 // engine.apply.
 import { describe, expect, it } from 'vitest';
 import type { Card } from '@proxytable/shared';
+import { payableWith } from './castWays.js';
 import { chars } from './characteristics.js';
 import { waitingOn } from './engine.js';
 import { compileCard, compileText } from './text/compile.js';
@@ -240,6 +241,12 @@ it('"Otherwise, ~ deals 2 damage to that player": the player a spell targeted, w
 it('a name in quotation marks before "As long as" is a name, and a quotation is still no rule', () => {
   expect(compileText('"No Going Back" — As long as you control a Forest, ~ gets +3/+1.').map((a) => a.conf)).toStrictEqual(['understood']);
   expect(compileText('"As long as you stand, I stand." — The Old Guard').map((a) => a.conf)).not.toContain('understood');
+});
+
+it('mana of any type changes the type and never the amount (CR 609.4b)', () => {
+  const way = { cost: 'normal', label: '', anyMana: true } as const;
+  expect(payableWith(way, [{ kind: 'phyrexian', options: [2] }])).toStrictEqual([{ kind: 'phyrexian', options: [2] }]);
+  expect(payableWith(way, [{ kind: 'color', c: 'R' }, { kind: 'hybrid', options: [2, 'W'] }, { kind: 'generic', n: 1 }])).toStrictEqual([{ kind: 'generic', n: 3 }]);
 });
 
 describe('said back in English', () => {
