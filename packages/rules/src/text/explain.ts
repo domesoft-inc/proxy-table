@@ -960,6 +960,7 @@ export function conditionText(c: ConditionIR): string {
     case 'dealtThisWay': return (c.who === 'you' ? 'you were' : c.who === 'anOpponent' ? 'an opponent was' : 'a player was') + ' dealt ' + c.n[1] + ' or more damage this way';
     case 'spentFrom': return 'you spent mana from ' + aFilter(c.filter) + (c.of === 'this' ? ' to activate this ability' : ' to cast it');
     case 'kicked': return '~ was kicked';
+    case 'gifted': return 'the gift was promised';
     case 'ownAll': return 'you both own and control ' + c.names.join(', ') + ', and ~';
     case 'designated': return c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
     case 'escaped': return '~ escaped';

@@ -248,6 +248,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     // Said of a resolving effect only (effects/flow.ts).
     case 'couldNot': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
+    case 'gifted': return false;
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
     case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).

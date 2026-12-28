@@ -76,8 +76,12 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   const n = step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
   if (n === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
   const seats = players(run, step.who, step.whoRef);
-  const options = (seat: Seat): ObjId[] => allChars(state, lib, 'battlefield')
-    .filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)
+  const fitting = (seat: Seat) => {
+    const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+    const most = step.greatest ? Math.max(...all.map((d) => d.power ?? 0)) : null;
+    return most === null ? all : all.filter((d) => (d.power ?? 0) === most);
+  };
+  const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
     .filter((id) => !cantBeSacrificed(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
   if (!answers) {
     // CR 701.21a, 101.4: each player chooses, in APNAP order, then all are sacrificed at once.

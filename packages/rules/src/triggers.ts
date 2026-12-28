@@ -297,6 +297,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'couldNot': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
+    case 'gifted': return ctx.source === null ? null : findObject(state, ctx.source)?.stack?.giftTo !== undefined;
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
     case 'escaped': return ctx.source === null ? null : (findObject(state, ctx.source)?.designations ?? []).includes('escaped');

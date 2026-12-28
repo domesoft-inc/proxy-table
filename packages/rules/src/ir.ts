@@ -74,7 +74,9 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   // A cost paid any number of times: squad copies the permanent (CR 702.157), replicate the spell (CR 702.56). Both take a cost.
   'squad', 'replicate',
   // Creatures tapped to help pay (convoke.ts, CR 702.51).
-  'convoke', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk'] as const;
+  'convoke',
+  // A card promised to an opponent as the spell is cast (kicker.ts, CR 702.174).
+  'gift', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk'] as const;
 export const KEYWORD_IDS: readonly KeywordId[] = [...STAGE1_KEYWORDS, ...STAGE4_KEYWORDS, ...MORE_KEYWORDS];
 export type Stage1Keyword = (typeof STAGE1_KEYWORDS)[number];
 export type Stage4Keyword = (typeof STAGE4_KEYWORDS)[number];
@@ -256,6 +258,8 @@ export type StepIR =
   | { op: 'playerSacrifices'; who: PlayerRef; whoRef?: Ref; filter: ObjectFilter; n: Quantity;
       /** "sacrifices all creatures they control": every one that fits, whatever n says; nothing is chosen. */
       all?: true;
+      /** Only those with the greatest power among the ones that fit ("with the greatest power among creatures they control"). */
+      greatest?: 'power';
       /** "Each player who can't discards a card": this many, by those with nothing that fits. */
       elseDiscard?: number }
   /** "Double the number of +1/+1 counters on it"; no kind: of every kind (CR 701.10e). */
@@ -519,6 +523,8 @@ export type StepIR =
       texts?: string[];
       /** The name each mode with a cost is written with, '' for none ("Rime Tor — {1} — ..."): its words are the words of power "for each word of power used to cast it" counts. */
       names?: string[];
+      /** A split card with fuse (CR 702.102): the modes are its halves and the costs their mana costs, paid even by a free cast; both only from the hand. */
+      halves?: true;
       /** "If you control a Plains, you may choose both": while cond holds as the modes are chosen (CR 601.2b, 700.2), up to max of them instead. */
       maxIf?: { cond: ConditionIR; max: number };
       /**
@@ -693,7 +699,9 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   /** "each other opponent": every opponent but the player the event was about ('thatPlayer'). */
   | 'eachOtherOpponent'
   /** "~'s controller": who controls the source as the instruction runs; not "you" in an ability another player may activate (CR 602.2). */
-  | 'sourceController';
+  | 'sourceController'
+  /** The opponent promised a gift as the spell was cast (CR 702.174). */
+  | 'giftee';
 
 export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
 
@@ -926,6 +934,8 @@ export type ConditionIR =
    * known as it is cast, so only the part that applies is there to choose targets for (CR 702.33g).
    */
   | { c: 'kicked' }
+  /** "If the gift was promised" (CR 702.174), settled as the spell is cast like 'kicked'. */
+  | { c: 'gifted' }
   /** "If you're the monarch" (CR 726.1), "if you have the city's blessing" (CR 702.131c): said of the controller. */
   | { c: 'designated'; as: 'monarch' | 'cityBlessing' }
   /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */

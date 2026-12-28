@@ -7,6 +7,7 @@
 import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
+import { parseManaCost } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, EffectIR, PlayerRef, Ref, Span, StepIR, TargetReq } from '../ir.js';
 import { minConfidence } from '../ir.js';
 import { defKey } from '../library.js';
@@ -1234,9 +1235,33 @@ function typosFrom(file: OverrideFile | null | undefined): TypoRule[] {
 }
 
 /** One face of a card, read. */
+/**
+ * A split card with fuse (CR 702.102, 709), as one spell that chooses one or both of its halves,
+ * each with its own cost. Null when either half was not read whole: the card is then read as it
+ * stands, and played by hand.
+ */
+function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): AbilityIR[] | null {
+  if (card.layout !== 'split' || !/^fuse\b/im.test(card.text)) return null;
+  const texts = card.text.split(/^-{3,}\s*$/m).map((t) => t.replace(/^fuse\b.*$/gim, '').trim());
+  const costs = card.manaCost.split('//').map((c) => parseManaCost(c.trim()));
+  if (texts.length !== 2 || costs.length !== 2) return null;
+  const modes: EffectIR[] = [];
+  for (const text of texts) {
+    const read = compileFace({ ...card, layout: 'normal', text }, file, opts).abilities;
+    if (read.length === 0 || read.some((a) => a.kind !== 'spell' || a.conf !== 'understood')) return null;
+    modes.push({ steps: read.flatMap((a) => (a.kind === 'spell' ? a.effect.steps : [])) });
+  }
+  return [{
+    kind: 'spell', conf: 'understood', span: { line: 0, from: 0, to: card.text.length, text: card.text },
+    effect: { steps: [{ op: 'modal', min: 1, max: 2, modes, costs: costs.map((mana) => (mana ? { mana, parts: [] } : null)), halves: true }] },
+  }];
+}
+
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
   // A corrected type line changes how the text reads (a spell's text is its effect), CR 205.
   const card = applyCharOverrides(printed, file);
+  const halves = fused(card, file, opts);
+  if (halves) return { abilities: halves, summary: 'understood', notes: [] };
   const tl = parseTypeLine(card.typeLine, card.mainType);
   const book: KeywordBook = { ...lowerKeys(file?.keywords ?? {}), ...(opts.keywords ?? {}) };
   const f: FaceCtx = {

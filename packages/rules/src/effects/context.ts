@@ -208,6 +208,7 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return that.length === 0 ? [] : opponentsOf(state, run.you).filter((s) => !that.includes(s));
     }
     case 'eachPlayer': return apnapOrder(state);
+    case 'giftee': { const seat = run.st.giftTo; return seat === undefined || seat === null ? [] : alive([seat]); }
     case 'chosenPlayer': {
       // The player chosen for the source as it entered (chosen.ts), or the one it last had (CR 608.2h); nobody when none was.
       const seat = chosenFor(state, run.self, run.st.sourceLki).player;

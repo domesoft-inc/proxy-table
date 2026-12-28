@@ -12,8 +12,8 @@ import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import type { ConditionIR, CostIR, EffectIR, StepIR } from './ir.js';
 import type { CardLibrary } from './library.js';
-import type { GameObject, GameState, ObjId, Task } from './state.js';
-import { findObject } from './state.js';
+import type { GameObject, GameState, ObjId, Seat, Task } from './state.js';
+import { findObject, opponentsOf } from './state.js';
 import { costText } from './text/explain.js';
 
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
@@ -110,6 +110,44 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
   }), { ...t, stage: 1 });
 }
 
+/** The task that asks whether a gift is promised, and to whom (CR 702.174a). */
+export function giftTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
+  return chars(state, lib, spell).keywords.includes('gift') ? { k: 'custom', module: 'casting', name: 'gift', stage: 0, memo: { obj: spell } } : null;
+}
+
+export function runGift(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const obj = findObject(state, id);
+  const st = obj?.stack;
+  if (!obj || !st || state.casting?.obj !== id) {
+    if (state.pending !== null && t.stage > 0) state.pending = null;
+    return;
+  }
+  const others = opponentsOf(state, obj.controller);
+  const name = chars(state, lib, id).name;
+  if (t.stage === 1) {
+    const answer = takeAnswers(state).answers[0];
+    if (answer?.k !== 'yesNo' || !answer.yes || others.length === 0) { st.giftTo = null; return; }
+    if (others.length === 1) { st.giftTo = others[0] as Seat; return; }
+    ask(state, makePrompt(state, {
+      seat: obj.controller, for: obj.id, title: 'choosing who gets the gift',
+      body: { k: 'choosePlayer', options: others, text: 'Which opponent is promised the gift?' },
+      default: { k: 'choosePlayer', seat: others[0] as Seat },
+    }), { ...t, stage: 2 });
+    return;
+  }
+  if (t.stage === 2) {
+    const answer = takeAnswers(state).answers[0];
+    st.giftTo = answer?.k === 'choosePlayer' && others.includes(answer.seat) ? answer.seat : null;
+    return;
+  }
+  ask(state, makePrompt(state, {
+    seat: obj.controller, for: obj.id, title: 'deciding whether to promise a gift',
+    body: { k: 'yesNo', text: 'Gift: promise an opponent a card as you cast ' + name + '?' },
+    default: { k: 'yesNo', yes: false },
+  }), { ...t, stage: 1 });
+}
+
 /** CR 702.33d: the spell on the stack was kicked. */
 export function wasKicked(obj: GameObject | undefined): boolean {
   return obj !== undefined && ((obj.stack?.kicked?.length ?? 0) > 0 || (obj.designations ?? []).includes('kicked'));
@@ -155,8 +193,11 @@ export function kickerNotes(state: GameState, lib: CardLibrary, obj: GameObject 
   ];
 }
 
-const isKicked = (c: ConditionIR): boolean | null =>
-  c.c === 'kicked' ? true : c.c === 'not' && c.cond.c === 'kicked' ? false : null;
+/** What a condition asks about a decision made as the spell was cast, or null when it asks nothing of the kind. */
+const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted'; so: boolean } | null => {
+  const inner = c.c === 'not' ? c.cond : c;
+  return inner.c === 'kicked' || inner.c === 'gifted' ? { what: inner.c, so: c.c !== 'not' } : null;
+};
 
 /**
  * A spell's instructions with "if it was kicked" already answered (CR 702.33d, 702.33g): the part
@@ -164,16 +205,19 @@ const isKicked = (c: ConditionIR): boolean | null =>
  * question is still open (the cast is offered, not begun) the spell counts as not kicked.
  */
 export function settleKicked(obj: GameObject, steps: StepIR[]): StepIR[] {
-  if (!steps.some(mentionsKicked)) return steps;
+  // CR 702.174b: the promised card is drawn before anything else the spell does.
+  const promised = obj.stack?.giftTo !== undefined && obj.stack.giftTo !== null;
+  const gift: StepIR[] = promised ? [{ op: 'draw', who: 'giftee', n: 1 }] : [];
+  if (!steps.some(mentionsKicked)) return promised ? [...gift, ...steps] : steps;
   const kicked = wasKicked(obj);
   const eff = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : { steps: fix(e.steps) });
   const fix = (list: readonly StepIR[]): StepIR[] => list.flatMap((s): StepIR[] => {
     if (s.op !== 'if') return [s];
     const asks = isKicked(s.cond);
     if (asks === null) return [{ ...s, then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) }];
-    return fix((asks === kicked ? s.then : s.otherwise)?.steps ?? []);
+    return fix((asks.so === (asks.what === 'kicked' ? kicked : promised) ? s.then : s.otherwise)?.steps ?? []);
   });
-  return fix(steps);
+  return [...gift, ...fix(steps)];
 }
 
 function mentionsKicked(s: StepIR): boolean {

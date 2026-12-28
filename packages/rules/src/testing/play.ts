@@ -20,10 +20,10 @@ import { scenario } from './scenario.js';
  * An invented card given as its rules text and compiled by the text compiler: what the type
  * line says ('Creature — Soldier', 'Instant', 'Artifact — Equipment'), its cost and its text.
  */
-export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec } = {}): CardSpec {
+export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec; layout?: 'split' } = {}): CardSpec {
   const mainType = (typeLine.split(' \u{2014} ')[0] ?? typeLine).split(' ').pop() ?? typeLine;
   const card: WireCard = {
-    name, text, typeLine, mainType, manaCost, colors: [], colorIdentity: [], layout: more.back ? 'transform' : 'normal', side: 'front',
+    name, text, typeLine, mainType, manaCost, colors: [], colorIdentity: [], layout: more.layout ?? (more.back ? 'transform' : 'normal'), side: 'front',
     isToken: false, related: [], ...(more.pt !== undefined ? { pt: more.pt } : {}), ...(more.loyalty !== undefined ? { loyalty: more.loyalty } : {}),
   };
   const compiled = compileCard({ ...card, cmc: 0, printings: [] } as unknown as Card);

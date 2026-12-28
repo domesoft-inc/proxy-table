@@ -568,3 +568,43 @@ describe('convoke', () => {
     expect([t.life(0), tapped(t, 'A')]).toStrictEqual([42, false]);
   });
 });
+
+describe('a split card with fuse', () => {
+  const card = () => written('Test Hop', 'Instant', '{1}{U} // {1}{R}', 'You gain 2 life.\nFuse (You may cast one or both halves of this card from your hand.)\n\n---\n\nYou lose 3 life.\nFuse (You may cast one or both halves of this card from your hand.)', { layout: 'split' });
+  const halves = (...modes: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes } : undefined);
+  it('either half alone, for its own cost', () => {
+    for (const [pool, modes, life] of [['CU', [0], 42], ['CR', [1], 37]] as const) {
+      const t = playTable({ pools: [pool, ''], hands: [[card()], []] });
+      t.cast(0, 'Test Hop', halves(...modes));
+      expect(t.life(0)).toBe(life);
+    }
+  });
+  it('both halves for both costs, the first half first', () => {
+    const t = playTable({ pools: ['CCUR', ''], hands: [[card()], []] });
+    t.cast(0, 'Test Hop', halves(0, 1));
+    expect(t.life(0)).toBe(39);
+  });
+  it('both halves cannot be had for the price of one', () => {
+    const t = playTable({ pools: ['CU', ''], hands: [[card()], []] });
+    expect(() => t.cast(0, 'Test Hop', halves(0, 1))).toThrow();
+  });
+});
+
+describe('gift', () => {
+  const card = () => written('Test Hunger', 'Instant', '{1}{B}', 'Gift a card\nTarget opponent sacrifices a creature with the greatest power among creatures they control. If the gift was promised, return target creature card from your graveyard to your hand.');
+  const beast = (n: string, pt: string) => written(n, 'Creature — Beast', '{1}', '', { pt });
+  const setup = () => playTable({ hands: [[card()], []], battlefield: [[], [beast('Big', '5/5'), beast('Small', '1/1')]], graveyards: [[beast('Dead', '2/2')], []], libraries: [[], [beast('Top', '1/1')]] });
+  it('is read', () => {
+    for (const a of card().extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]);
+  });
+  it('promised: the opponent draws, gives up the biggest, and a creature comes back', () => {
+    const t = setup();
+    t.cast(0, 'Test Hunger', both(say(true), aimAt([1], ['Dead'])));
+    expect([t.sc.find('Big').zone, t.sc.find('Small').zone, t.sc.find('Top').zone, t.sc.find('Dead').zone]).toStrictEqual(['graveyard', 'battlefield', 'hand', 'hand']);
+  });
+  it('not promised: nothing is drawn or returned, and no card to return is needed', () => {
+    const t = setup();
+    t.cast(0, 'Test Hunger', both(say(false), aimAt([1])));
+    expect([t.sc.find('Big').zone, t.sc.find('Top').zone, t.sc.find('Dead').zone]).toStrictEqual(['graveyard', 'library', 'graveyard']);
+  });
+});

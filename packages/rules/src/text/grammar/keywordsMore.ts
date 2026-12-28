@@ -33,6 +33,8 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   // A cost of mana only, or one with other parts after a dash; "{1} and/or {2}" (CR 702.33b) does not read and stays by hand.
   map(seq(word('kicker'), dash, cost), ([, , c]) => ({ kw: 'kicker' as const, cost: c })),
   map(word('convoke'), () => ({ kw: 'convoke' as const })),
+  // Only a card can be promised here; other gifts are not read.
+  map(seq(word('gift'), lit('a card')), () => ({ kw: 'gift' as const })),
   map(seq(word('squad'), dash, cost), ([, , c]) => ({ kw: 'squad' as const, cost: c })),
   map(seq(word('replicate'), dash, cost), ([, , c]) => ({ kw: 'replicate' as const, cost: c })),
 ];
@@ -87,4 +89,6 @@ export const keywordActions: P<Steps>[] = [connive, detain];
 export const kickedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit('~'), lit('this spell')), alt(lit("wasn't kicked"), lit('was not kicked'))), () => ({ c: 'not' as const, cond: { c: 'kicked' as const } })),
   map(seq(alt(lit('~'), lit('this spell')), lit('was kicked')), () => ({ c: 'kicked' as const })),
+  map(lit('the gift was promised'), () => ({ c: 'gifted' as const })),
+  map(alt(lit("the gift wasn't promised"), lit('the gift was not promised')), () => ({ c: 'not' as const, cond: { c: 'gifted' as const } })),
 );

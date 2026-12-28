@@ -135,7 +135,11 @@ export function colorsOfCost(cost: readonly CostSymbol[]): Color[] {
 }
 
 function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceDef {
-  const cost = parseManaCost(card.manaCost);
+  // A split card with fuse whose halves were both read is cast for no more than the halves chosen;
+  // its mana value and colors are those of both (CR 709.4b, 702.102).
+  const halves = extra.some((a) => a.kind === 'spell' && a.effect.steps.some((s) => s.op === 'modal' && s.halves));
+  const both = halves ? parseManaCost(card.manaCost.split('//').join(' ').replace(/\s+/g, '')) : null;
+  const cost = halves ? [] : parseManaCost(card.manaCost);
   if (cost === null) warnings.push(card.name + ': the mana cost "' + card.manaCost + '" could not be read');
   const manaCost = cost ?? [];
   const typeLine = parseTypeLine(card.typeLine, card.mainType);
@@ -162,9 +166,9 @@ function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceD
     name: card.name,
     manaCost,
     noManaCost: cost === null || card.manaCost.trim() === '',
-    manaValue: manaValueOf(manaCost),
+    manaValue: manaValueOf(both ?? manaCost),
     // The database's colors and the cost's colors together: hand-written sets often leave the field out.
-    colors: sortColors([...card.colors, ...colorsOfCost(manaCost)]),
+    colors: sortColors([...card.colors, ...colorsOfCost(both ?? manaCost)]),
     supertypes: typeLine.supertypes,
     types: typeLine.types,
     subtypes,
