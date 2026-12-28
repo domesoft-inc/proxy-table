@@ -74,3 +74,12 @@ it('takes out a commander the other deck does not have', async () => {
   asFake(view.element).button('Take out').click();
   expect(commandersOf(made.state.deck)).toEqual([]);
 });
+
+it('lets a maybeboard copy be taken out from the database', () => {
+  const made = makeCtx();
+  made.state.add(cardNamed('Plains'), MAYBE);
+  made.state.setPref('dbView', 'Table');
+  const view = new DbView(made.ctx, { viewportHeight: () => 2000 });
+  const less = asFake(view.element).byTitle('Take out a copy of Plains');
+  expect(less.disabled).toBe(false);
+});
