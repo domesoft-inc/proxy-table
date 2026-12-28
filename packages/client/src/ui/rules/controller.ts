@@ -103,6 +103,8 @@ interface MadeFix {
   /** The objects it named, and their names to find it again: a card that moves gets a new id. */
   ids: string[];
   names: string[];
+  /** The commander card key the fix named, if it named one. */
+  key: string | null;
   op: Record<string, string | number | boolean>;
 }
 
@@ -398,14 +400,17 @@ export class RulesController {
     });
     // Only the plain settings of the fix: never an id, so never which other cards it named.
     const plain = Object.entries(op).filter((e): e is [string, string | number | boolean] => e[0] !== 'obj' && e[0] !== 'card' && ['string', 'number', 'boolean'].includes(typeof e[1]) && !known.has(String(e[1])));
-    const made: MadeFix = { turn: this.view?.turn.number ?? 0, ids, names, op: Object.fromEntries(plain) };
+    // Commander fixes name the card by its key, which stays with it from zone to zone.
+    const key = 'card' in op && typeof op.card === 'string' ? op.card : null;
+    const made: MadeFix = { turn: this.view?.turn.number ?? 0, ids, names, key, op: Object.fromEntries(plain) };
     this.fixes = [...this.fixes, made].slice(-FIXES_KEPT);
     return made;
   }
 
   /** The fixes this player just made to a card. */
   fixesOn(id: string, name: string): { turn: number; op: MadeFix['op'] }[] {
-    return this.fixes.filter((f) => f.ids.includes(id) || f.names.includes(name)).slice(-FIXES_REPORTED).map((f) => ({ turn: f.turn, op: { ...f.op } }));
+    const key = this.object(id)?.card;
+    return this.fixes.filter((f) => f.ids.includes(id) || f.names.includes(name) || (f.key !== null && f.key === key)).slice(-FIXES_REPORTED).map((f) => ({ turn: f.turn, op: { ...f.op } }));
   }
 
   /** A line for the player, such as "Report saved". */
