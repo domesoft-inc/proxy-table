@@ -23,6 +23,7 @@ import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
 import { effectActive } from './layers.js';
 import type { CardLibrary } from './library.js';
+import { showHidden } from './linked.js';
 import { controlForbidden } from './playerRules.js';
 import type { ContinuousEffect, EffectDuration, GameObject, GameState, ObjId, Seat, Task } from './state.js';
 import { newId } from './rng.js';
@@ -68,6 +69,7 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
     obj.controlSinceTurn = state.turn.number;
     removeFromCombat(state, obj.id);
     emit(state, 'public', { k: 'control', obj: obj.id, from, to });
+    showHidden(state, obj, to);
   }
   // A control effect that can never apply again: its source left ("until ~ leaves the
   // battlefield", an object that left has a new id, CR 400.7) or what it was locked to is gone.

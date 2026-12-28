@@ -153,6 +153,19 @@ describe('hideaway (CR 702.75)', () => {
     }
   });
 
+  it('under another player for a while: that player sees the card for as long, and having seen it is final', () => {
+    const t = hidden(ogre);
+    t.d.act(0, { t: 'fix', op: { op: 'control', obj: t.sc.id('Test Cave'), to: 1, until: 'permanent' } });
+    expect(t.sc.state.events.some((e) => e.e.k === 'reveal' && JSON.stringify(e.e.to) === '[1]')).toBe(true);
+    const u = playTable({ hands: [[cave], []], libraries: [filler, filler] });
+    u.cast(0, 'Test Cave');
+    const seen = (seat: number): boolean => viewFor(u.sc.state, u.sc.lib, seat).exile.flat().some((o) => o.def !== null);
+    u.d.act(0, { t: 'fix', op: { op: 'control', obj: u.sc.id('Test Cave'), to: 1, until: 'endOfTurn' } });
+    expect([seen(0), seen(1)]).toStrictEqual([true, true]);
+    turnOver(u);
+    expect([seen(0), seen(1)]).toStrictEqual([true, false]);
+  });
+
   it('two of them each speak of their own card', () => {
     const t = playTable({ hands: [[cave, { ...cave, card: { ...cave.card, name: 'Second Cave', text: cave.card.text } }], []], libraries: [filler, filler] });
     t.cast(0, 'Test Cave');
