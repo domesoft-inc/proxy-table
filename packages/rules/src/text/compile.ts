@@ -812,7 +812,11 @@ function readActivated(text: string, toks: readonly Token[], colon: number, c: P
   const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant' };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).
-  if (pieces.parts.some((p) => p.k === 'discard' && p.what.t === 'self')) body.zone = 'hand';
+  if (pieces.parts.some((p) => p.k === 'discard' && p.what.t === 'self')) {
+    // A mana ability has no way to be activated from hand, so it is left to the players.
+    if (mana) return null;
+    body.zone = 'hand';
+  }
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
   const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.who ? { who: eff.who } : {}) };
@@ -877,7 +881,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (secondMain) {
     const r = readAbility((secondMain[1] as string) + 'postcombat main phase' + text.slice(secondMain[0].length), modes, f, c);
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
-    if (r && b && b.kind === 'triggered' && b.limit === undefined) return { ...r, bodies: [{ ...b, limit: 'oncePerTurn' }] };
+    if (r && b && b.kind === 'triggered' && b.limit === undefined) return { ...r, bodies: [{ ...b, limit: 'oncePerTurn', spentByEvent: true }] };
   }
   // Fixed idioms first.
   for (const tpl of COMPILED_TEMPLATES) {

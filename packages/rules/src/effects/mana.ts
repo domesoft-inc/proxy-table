@@ -44,9 +44,12 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   if (step.combination && options.length > 1) {
     // "n mana in any combination of colors": asked colour by colour, how many of what is left;
     // the last colour takes the rest. The default is all of it in the first colour asked.
-    const picked: number[] = Array.isArray(run.memo.scr) ? [...(run.memo.scr as number[])] : [];
+    // Kept with the total they were picked from: a fix that changes it starts the choice over.
+    const kept = Array.isArray(run.memo.scr) ? (run.memo.scr as number[]) : [];
+    const stale = kept.length > 0 && kept[0] !== n;
+    const picked: number[] = stale ? [] : kept.slice(1);
     const left = (): number => n - picked.reduce((a, b) => a + b, 0);
-    if (answers) {
+    if (answers && !stale) {
       const a = answers[0];
       picked.push(a?.k === 'chooseNumber' ? Math.max(0, Math.min(left(), Math.floor(a.n))) : left());
     }
@@ -55,7 +58,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
       const i = picked.length;
       const sym = (o: ManaType[]): string => o.map((m) => '{' + m + '}').join('');
       const so = picked.flatMap((k, j) => (k > 0 ? [k + ' ' + sym(options[j] as ManaType[])] : []));
-      run.memo.scr = picked;
+      run.memo.scr = [n, ...picked];
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing which mana to add',
         body: {

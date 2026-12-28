@@ -74,3 +74,23 @@ describe('a Saga whose last chapter shuffles the graveyard', () => {
     expect(t.sc.find('Test Saga').zone).toBe('graveyard');
   });
 });
+
+describe('a graveyard exiled beside another target', () => {
+  it.each(["Exile target player's graveyard. Destroy target creature.", "Destroy target creature. Exile target player's graveyard."])('%s asks for both', (text) => {
+    const both = written('Test Both', 'Sorcery', '{B}', text);
+    const t = playTable({ hands: [[both], []], battlefield: [[], [bear('Stands')]], graveyards: [[], [bear('Lies')]] });
+    const creatureFirst = text.startsWith('Destroy');
+    t.cast(0, 'Test Both', creatureFirst ? aimAt(['Stands Bear'], [1]) : aimAt([1], ['Stands Bear']));
+    expect([t.sc.find('Stands Bear').zone, t.sc.find('Lies Bear').zone]).toStrictEqual([creatureFirst ? 'exile' : 'graveyard', 'exile']);
+  });
+});
+
+describe('an empty selection that is not your own graveyard', () => {
+  it('shuffles nothing', () => {
+    const card = mend();
+    const a = card.extra[0] as unknown as { effect: { steps: { op: string; what?: { filter?: { controller?: string } } }[] } };
+    a.effect.steps.find((x) => x.op === 'shuffleInto')!.what!.filter!.controller = 'opponent';
+    const t = playTable({ hands: [[card], []] });
+    expect(shuffles(t.cast(0, 'Test Mend'))).toStrictEqual([]);
+  });
+});

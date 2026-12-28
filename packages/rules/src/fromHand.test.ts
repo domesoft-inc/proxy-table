@@ -52,3 +52,16 @@ describe('"Channel — ..., discard this card"', () => {
     expect(shuffles(events)).toStrictEqual([0]);
   });
 });
+
+describe('typecycling written with a dash', () => {
+  it.each(['Forestcycling—{2}', 'Basic landcycling—{1}', 'Swampcycling—{1}'])('%s reads whole', (text) => {
+    for (const a of written('Test Cycler', 'Creature — Beast', '{4}{G}', text, { pt: '4/4' }).extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+  });
+});
+
+describe('mana from a card discarded out of the hand', () => {
+  it('is left to the players: no way to activate it is offered', () => {
+    const [a] = written('Test Spirit', 'Creature — Spirit', '{2}{G}', 'Discard this card: Add {G}.', { pt: '2/2' }).extra;
+    expect(a!.conf).not.toBe('understood');
+  });
+});

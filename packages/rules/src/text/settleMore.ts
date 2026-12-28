@@ -12,6 +12,8 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 
 /** "creatures other than target creature": the target inside the filter is one of the ability's targets (CR 115.1); it takes the next number. */
 export function numberOthers(r: Ref, next: () => number): Ref {
+  // "target player's graveyard": the player is the target, and takes its own number.
+  if (r.t === 'each' && r.of?.t === 'target') return { ...r, of: { ...r.of, i: next() } };
   if (r.t !== 'each' || r.filter.notRef?.t !== 'target') return r;
   return { ...r, filter: { ...r.filter, notRef: { ...r.filter.notRef, i: next() } } };
 }
