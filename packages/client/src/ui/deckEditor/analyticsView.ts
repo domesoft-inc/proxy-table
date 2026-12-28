@@ -1,52 +1,45 @@
-// The analytics tab: Cockatrice's panels (mana curve, mana base, mana devotion, production against
-// devotion) over the deck, and above them what this app adds: the totals, the Commander deck check
-// and how much of the deck the rules engine plays by itself.
-//
-// The panels, their options, their numbers and their colours follow Cockatrice
-// (https://github.com/Cockatrice/Cockatrice, licensed GPL-2.0):
-//   cockatrice/src/interface/widgets/deck_analytics/deck_analytics_widget.cpp
-//   cockatrice/src/interface/widgets/deck_analytics/analytics_panel_widget_registrar.cpp and the panels beside it
-//   (mana_curve, mana_base, mana_devotion, mana_distribution)
-import { MANA_LETTERS, analyzeDeck, deckStats, type CardRef, type Color, type CurveGroup, type DeckAnalysis, type ManaLetter, CURVE_GROUPS } from '@proxytable/shared';
-import type { IndexCard } from '../../data/cardIndex.js';
+// The analytics tab: a dashboard over the deck. The make-up of the deck, its mana curve, what its
+// costs ask for against what it can make, its types and creatures, what its cards do, the odds of
+// drawing them, the Commander deck check and how much of it the rules engine plays by itself.
+// Any number that stands for cards can be pressed to see which.
+import { MANA_LETTERS, type CardRef, type Color, type ManaLetter } from '@proxytable/shared';
 import { h, setChildren } from '../dom.js';
-import { plural, select, type EditorCtx } from './kit.js';
+import { bars, chances, donut, empty, heatmap, percent, pip, stacked, type ChartHost, type Slice } from './charts.js';
+import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, buildOdds, buildReport, goalsOf, sizeOf, type ColorKey, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
+import { cardBox, plural, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 import { READ_WORDS, readGroup, type DeckReading, type ReadGroup } from './rulesRead.js';
-import type { EditorPrefs } from './state.js';
 
-export const PANEL_TYPES = ['Mana Base', 'Mana Curve', 'Mana Devotion', 'Mana Production + Devotion'] as const;
-const DISPLAYS = ['pie', 'bar', 'combinedBar'] as const;
-type Panel = EditorPrefs['panels'][number];
-
-const rgb = (r: number, g: number, b: number): string => 'rgb(' + r + ' ' + g + ' ' + b + ')';
-/** Cockatrice's colours for the curve's categories. */
-const CATEGORY_COLORS: Record<string, string> = {
-  W: rgb(245, 245, 220), U: rgb(80, 140, 255), B: rgb(60, 60, 60), R: rgb(220, 60, 50), G: rgb(70, 160, 70),
-  Creature: rgb(70, 130, 180), Instant: rgb(138, 43, 226), Sorcery: rgb(199, 21, 133), Enchantment: rgb(218, 165, 32), Artifact: rgb(169, 169, 169), Planeswalker: rgb(210, 105, 30), Land: rgb(110, 80, 50),
+// The game's own colours for its five kinds of mana; every use is labelled with the symbol too.
+const MANA_COLOR: Record<ManaLetter, string> = { W: '#d9b84a', U: '#338ced', B: '#8d86a8', R: '#eb6263', G: '#0aac23', C: '#7f8a9c' };
+const MANA_NAME: Record<ManaLetter, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+const COLOR_SLICE: Record<ColorKey, { label: string; color: string; pip?: string }> = {
+  W: { label: 'White', color: MANA_COLOR.W, pip: 'W' }, U: { label: 'Blue', color: MANA_COLOR.U, pip: 'U' }, B: { label: 'Black', color: MANA_COLOR.B, pip: 'B' },
+  R: { label: 'Red', color: MANA_COLOR.R, pip: 'R' }, G: { label: 'Green', color: MANA_COLOR.G, pip: 'G' }, Multi: { label: 'Multicolor', color: '#c78f3f' }, Colorless: { label: 'Colorless', color: MANA_COLOR.C, pip: 'C' },
 };
-/** Any other category gets a colour from its name, the same every time. */
-function categoryColor(name: string): string {
-  const known = CATEGORY_COLORS[name];
-  if (known) return known;
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
-  return 'hsl(' + (hash % 360) + ' 55% 55%)';
-}
-/** Cockatrice's colours for the mana symbols in the bar and pie charts. */
-const MANA_COLORS: Record<ManaLetter, string> = { W: rgb(248, 231, 185), U: rgb(14, 104, 171), B: rgb(21, 11, 0), R: rgb(211, 32, 42), G: rgb(0, 115, 62), C: rgb(150, 150, 150) };
-/** And for the combined bar. */
-const COMBINED_COLORS: Record<ManaLetter, string> = { R: rgb(220, 30, 30), G: rgb(40, 170, 40), U: rgb(40, 90, 200), W: rgb(235, 235, 230), B: rgb(30, 30, 30), C: rgb(128, 128, 128) };
+// A categorical order checked for colour blindness on the dark surface.
+const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+const series = (i: number): string => SERIES[i % SERIES.length] as string;
+const TYPE_COLOR: Record<TypeKey, string> = { Creature: series(0), Instant: series(1), Sorcery: series(2), Artifact: series(3), Enchantment: series(4), Planeswalker: series(5), Land: series(6), Other: series(7) };
+const RARITY_ORDER = ['common', 'uncommon', 'rare', 'mythic', 'special', 'unknown'];
 
-const round = (n: number, digits = 2): string => n.toFixed(digits);
+const SECTIONS = [['overview', 'Overview'], ['curve', 'Mana curve'], ['mana', 'Colors & mana'], ['types', 'Card types'], ['creatures', 'Creatures'], ['roles', 'What it does'], ['odds', 'Odds'], ['check', 'Deck check']] as const;
+type SectionId = (typeof SECTIONS)[number][0];
+
+const title = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+const one = (n: number): string => n.toFixed(2);
 
 export class AnalyticsView {
   readonly element: HTMLElement;
-  private readonly ours = h('div.de-an-ours');
-  private readonly panels = h('div.de-an-panels');
+  private readonly body = h('div.de-an-scroll');
+  private readonly drawer = h('aside.de-drill', { hidden: true, 'aria-label': 'Cards behind the number' });
+  private readonly tipBox = h('div.de-tip', { hidden: true, role: 'tooltip' });
+  private readonly sections = new Map<SectionId, HTMLElement>();
   private readonly offs: (() => void)[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private visible = false;
+  private curveBy: 'color' | 'type' = 'color';
+  private full = false;
 
   constructor(private readonly ctx: EditorCtx) {
     const { state } = ctx;
@@ -55,18 +48,19 @@ export class AnalyticsView {
       state.setPref('includeSideboard', include.checked);
       this.draw();
     });
-    const add = h('select.de-select', { 'aria-label': 'Add Panel' }, h('option', { value: '' }, 'Add Panel…'), ...PANEL_TYPES.map((t) => h('option', { value: t }, t)));
-    add.addEventListener('change', () => {
-      if (add.value === '') return;
-      this.setPanels([...state.prefs.panels, { type: add.value, option: add.value === 'Mana Curve' ? 'type' : 'combinedBar' }]);
-      add.value = '';
-    });
-    const reset = h('button.btn.mini', { type: 'button', title: 'Back to the three panels Cockatrice starts with', onclick: () => this.setPanels([{ type: 'Mana Curve', option: 'type' }, { type: 'Mana Base', option: 'combinedBar' }, { type: 'Mana Devotion', option: 'combinedBar' }]) }, 'Load Layout: default');
+    const wide = h('button.btn.mini.de-an-wide', { type: 'button', title: 'Give the analytics the whole window', onclick: () => {
+      this.full = !this.full;
+      this.element.classList.toggle('full', this.full);
+      wide.textContent = this.full ? 'Exit full screen' : 'Full screen';
+    } }, 'Full screen');
+    const nav = h('nav.de-an-nav', { 'aria-label': 'Jump to' }, ...SECTIONS.map(([id, name]) => h('button.de-chip', { type: 'button', onclick: () => this.jump(id) }, name)));
     this.element = h(
       'section.de-analytics',
       { 'aria-label': 'Deck Analytics' },
-      h('div.de-db-tools', null, add, reset, h('label.de-inline', { title: 'Count every zone of the deck, not only the main deck' }, include, 'Include Sideboard')),
-      h('div.de-an-scroll', null, this.ours, this.panels),
+      h('div.de-an-bar', null, nav, h('label.de-inline', { title: 'Count every zone of the deck, not only the main deck' }, include, 'Include Sideboard'), wide),
+      this.body,
+      this.drawer,
+      this.tipBox,
     );
     this.offs.push(state.onDeck(() => this.schedule()));
   }
@@ -74,6 +68,7 @@ export class AnalyticsView {
   /** The tab was shown or hidden: nothing is worked out while it is hidden. */
   setVisible(visible: boolean): void {
     this.visible = visible;
+    this.tipBox.hidden = true;
     if (visible) this.draw();
   }
 
@@ -86,81 +81,89 @@ export class AnalyticsView {
     }, 120);
   }
 
-  private setPanels(panels: Panel[]): void {
-    this.ctx.state.setPref('panels', panels);
-    this.draw();
+  // ---- folding ----
+
+  /** Opens or folds a section where it stands, without working the numbers out again. */
+  private fold(id: SectionId, folded: boolean): void {
+    const { state } = this.ctx;
+    const others = state.prefs.foldedSections.filter((x) => x !== id);
+    state.setPref('foldedSections', folded ? [...others, id] : others);
+    const section = this.sections.get(id);
+    const [head, grid] = Array.from(section?.childNodes ?? []) as HTMLElement[];
+    if (!head || !grid) return;
+    grid.hidden = folded;
+    (head.childNodes[0] as HTMLElement).setAttribute('aria-expanded', String(!folded));
   }
 
-  /** The cards the numbers are about: the main deck (with the commanders), or every zone. */
-  private counted(): { card: IndexCard; count: number }[] {
+  private jump(id: SectionId): void {
+    if (this.ctx.state.prefs.foldedSections.includes(id)) this.fold(id, false);
+    this.sections.get(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ---- the tooltip and the card list ----
+
+  private readonly host: ChartHost = {
+    tip: (el, text) => {
+      const move = (event: Event): void => {
+        const { clientX, clientY } = event as MouseEvent;
+        this.tipBox.textContent = text;
+        this.tipBox.hidden = false;
+        this.tipBox.style.left = Math.min(clientX + 14, (window.innerWidth || 1200) - 260) + 'px';
+        this.tipBox.style.top = clientY + 16 + 'px';
+      };
+      el.addEventListener('mousemove', move);
+      el.addEventListener('mouseleave', () => (this.tipBox.hidden = true));
+    },
+    drill: (heading, group) => this.drill(heading, group),
+  };
+
+  private drill(heading: string, group: Group): void {
+    const { state } = this.ctx;
+    const preview = h('div.de-drill-preview');
+    const show = (name: string): void => {
+      const entry = state.deck.entries.find((e) => e.name === name);
+      const ref: CardRef = { name, set: entry?.set ?? '', num: entry?.num ?? '' };
+      setChildren(preview, [cardBox(this.ctx, ref, state.index.findCard(ref), 'de-drill-card')]);
+      state.show(ref);
+    };
+    const names = [...group].sort((a, b) => a[0].localeCompare(b[0], 'en'));
+    setChildren(this.drawer, [
+      h('header', null, h('h3', null, heading), h('button.btn.mini', { type: 'button', 'aria-label': 'Close the list', onclick: () => (this.drawer.hidden = true) }, '×')),
+      h(
+        'div.de-drill-body',
+        null,
+        h('ul', null, ...names.map(([name, n]) => h('li', null, h('button.de-link', { type: 'button', onclick: () => show(name), onmouseenter: () => show(name), onfocus: () => show(name) }, (n > 1 ? n + '× ' : '') + name)))),
+        preview,
+      ),
+    ]);
+    this.drawer.hidden = false;
+    const first = names[0];
+    if (first) show(first[0]);
+  }
+
+  // ---- what is counted ----
+
+  private rows(): { rows: ReportRow[]; main: ReportRow[] } {
     const { state } = this.ctx;
     const all = state.prefs.includeSideboard;
-    return state.deck.entries.flatMap((entry) => {
-      if (!all && entry.zone !== 'main' && entry.zone !== 'commander') return [];
-      const card = state.cardOf(entry);
-      return card ? [{ card, count: entry.count }] : [];
-    });
+    const make = (keep: (zone: string) => boolean): ReportRow[] =>
+      state.deck.entries.flatMap((e) => {
+        const card = keep(e.zone) ? state.cardOf(e) : undefined;
+        return card ? [{ card, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }] : [];
+      });
+    const main = make((zone) => zone === 'main' || zone === 'commander');
+    return { rows: all ? make(() => true) : main, main };
   }
 
   draw(): void {
     const { state } = this.ctx;
-    const entries = this.counted();
-    const analysis = analyzeDeck(entries);
-    this.drawOurs(entries, analysis);
-    const panels = state.prefs.panels;
-    setChildren(
-      this.panels,
-      panels.length === 0 ? [h('p.de-dim', null, 'No panels. Choose one under “Add Panel”.')] : panels.map((panel, i) => this.panel(panel, i, analysis)),
-    );
-  }
-
-  // ---- ours: totals, deck check, rules coverage ----
-
-  private reading(): DeckReading {
-    const { state } = this.ctx;
-    const ref = (e: { name: string; set: string; num: string }): CardRef => ({ name: e.name, set: e.set, num: e.num });
-    const commanders = commandersOf(state.deck).map(ref);
-    const cards = state.deck.entries.filter((e) => e.zone === 'main').flatMap((e) => Array.from({ length: Math.min(e.count, 250) }, () => ref(e)));
-    return this.ctx.reader.deck({ commanders, cards });
-  }
-
-  private drawOurs(entries: { card: IndexCard; count: number }[], analysis: DeckAnalysis): void {
-    const { state } = this.ctx;
+    const { rows, main } = this.rows();
     const identity = [...new Set(commandersOf(state.deck).flatMap((c) => state.cardOf(c)?.colorIdentity ?? []))] as Color[];
-    const stats = deckStats(entries, identity.length > 0 ? identity : undefined);
-    const tile = (label: string, value: string, note = ''): HTMLElement => h('div.de-stat', null, h('span.de-stat-value', null, value), h('span.de-stat-label', null, label), note ? h('span.de-stat-note', null, note) : null);
-    const tiles = h(
-      'div.de-stats',
-      null,
-      tile('cards', String(stats.cards)),
-      tile('lands', String(stats.lands), stats.cards > 0 ? Math.round((stats.lands / stats.cards) * 100) + '%' : ''),
-      tile('average mana value', round(stats.avgManaValueNonland), 'without lands'),
-      tile('average mana value', round(stats.avgManaValue), 'with lands'),
-    );
-    const letters = MANA_LETTERS.filter((c) => c !== 'C');
-    const colourRows = letters.filter((c) => analysis.devotionPips[c] > 0 || stats.landSources[c] > 0).map((c) =>
-      h(
-        'tr',
-        null,
-        h('th', { scope: 'row' }, h('span.mana-cost', null, h('span.pip', { dataset: { c } }, c))),
-        h('td', null, String(analysis.devotionPips[c])),
-        h('td', null, String(analysis.devotionCards[c])),
-        h('td', null, String(stats.landSources[c])),
-        h('td', null, String(stats.otherSources[c])),
-      ),
-    );
-    const colours =
-      colourRows.length === 0
-        ? null
-        : h(
-            'table.de-table',
-            null,
-            h('caption', null, 'Colours asked for against colours made'),
-            h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'Symbols in costs'), h('th', null, 'Cards asking'), h('th', null, 'Lands making it'), h('th', null, 'Other sources'))),
-            h('tbody', null, ...colourRows),
-          );
-    const types = [...analysis.curveBy.type].map(([name, cells]) => [name, [...cells.values()].reduce((sum, c) => sum + c.count, 0)] as const).sort((a, b) => b[1] - a[1]);
-    const typeLine = types.length === 0 ? null : h('p.de-types', null, ...types.flatMap(([name, n], i) => [i > 0 ? ' · ' : '', h('span', null, h('strong', null, String(n)), ' ' + name)]));
+    const own = identity.length > 0 ? identity : undefined;
+    const report = buildReport(rows, own);
+    const odds = buildOdds(main, own);
+    this.drawer.hidden = true;
+    this.tipBox.hidden = true;
 
     let check: HTMLElement;
     let coverage: HTMLElement;
@@ -172,7 +175,280 @@ export class AnalyticsView {
       check = h('p.de-dim', null, 'The deck check could not run: ' + (error instanceof Error ? error.message : String(error)));
       coverage = h('span');
     }
-    setChildren(this.ours, [tiles, ...(typeLine ? [typeLine] : []), ...(colours ? [colours] : []), check, coverage]);
+
+    const make: Record<SectionId, HTMLElement[]> = {
+      overview: this.overview(report, odds),
+      curve: this.curve(report),
+      mana: this.mana(report),
+      types: this.types(report),
+      creatures: this.creatures(report),
+      roles: this.roles(report),
+      odds: this.odds(odds),
+      check: [check, coverage],
+    };
+    this.sections.clear();
+    setChildren(
+      this.body,
+      SECTIONS.map(([id, name]) => {
+        const folded = state.prefs.foldedSections.includes(id);
+        const head = h('button.de-an-fold', { type: 'button', title: 'Show or hide ' + name, onclick: () => this.fold(id, !state.prefs.foldedSections.includes(id)) }, name);
+        head.setAttribute('aria-expanded', String(!folded));
+        const grid = h('div.de-an-grid', null, ...make[id]);
+        grid.hidden = folded;
+        const section = h('section.de-an-section', { dataset: { section: id } }, h('h2', null, head), grid);
+        this.sections.set(id, section);
+        return section;
+      }),
+    );
+  }
+
+  private panel(name: string, note: string, ...children: (HTMLElement | null)[]): HTMLElement {
+    return h('section.de-an-panel', null, h('header', null, h('h3', null, name), note ? h('span.de-an-note', null, note) : null), ...children);
+  }
+
+  // ---- overview ----
+
+  private overview(r: Report, odds: Odds): HTMLElement[] {
+    const tile = (label: string, value: string, note = ''): HTMLElement => h('div.de-stat', null, h('span.de-stat-value', null, value), h('span.de-stat-label', null, label), note ? h('span.de-stat-note', null, note) : null);
+    const tiles = h(
+      'div.de-stats.wide',
+      null,
+      tile('cards', String(r.cards)),
+      tile('lands', String(r.lands), r.cards > 0 ? percent(r.lands, r.cards) : ''),
+      tile('average mana value', one(r.avgManaValueNonland), 'without lands'),
+      tile('average mana value', one(r.avgManaValue), 'with lands'),
+      tile('median mana value', String(r.medianManaValue), 'without lands'),
+      tile('total mana value', String(Math.round(r.totalManaValue))),
+      tile('different cards', String(r.unique)),
+      tile('creatures', String(r.creatures.count), r.cards > 0 ? percent(r.creatures.count, r.cards) : ''),
+      tile('legendary', String(r.legendary)),
+      tile('keepable opening hand', odds.librarySize >= 7 ? Math.round(odds.keepable * 100) + '%' : '–', '2 to 4 lands'),
+    );
+    if (r.cards === 0) return [tiles, h('p.de-dim.wide', null, 'Add cards and the dashboard fills in.')];
+    const goals = goalsOf(r);
+    const words = { low: 'below', good: 'on target', high: 'above' };
+    const icon = { low: '▼', good: '✓', high: '▲' };
+    const meters = this.panel(
+      'Deck health',
+      'Common rules of thumb, scaled to your deck. Advice only.',
+      h(
+        'div.de-goals',
+        null,
+        ...goals.map((g) => {
+          const top = Math.max(g.high * 1.4, g.value, 1);
+          const at = (n: number): string => (n / top) * 100 + '%';
+          return h(
+            'div.de-goal',
+            { dataset: { state: g.state } },
+            h('span.de-goal-name', null, g.label),
+            h('span.de-goal-track', { role: 'img', 'aria-label': g.label + ': ' + g.value + ', aim for ' + g.low + ' to ' + g.high }, h('span.de-goal-band', { style: { left: at(g.low), width: at(g.high - g.low) } }), h('span.de-goal-fill', { style: { width: at(g.value) } })),
+            h('span.de-goal-n', null, g.value + ' / ' + g.low + '–' + g.high),
+            h('span.de-goal-state', null, icon[g.state] + ' ' + words[g.state]),
+          );
+        }),
+      ),
+    );
+    return [tiles, meters, this.panel('At a glance', '', h('ul.de-insights', null, ...this.insights(r, odds).map((line) => h('li', null, line))))];
+  }
+
+  private insights(r: Report, odds: Odds): string[] {
+    const out: string[] = [];
+    const avg = r.avgManaValueNonland;
+    if (r.nonlands > 0) out.push('Speed: your spells average ' + one(avg) + ' mana, which is ' + (avg < 2.5 ? 'quick and aggressive.' : avg < 3.5 ? 'a middle pace.' : 'slow and heavy.'));
+    const peak = r.curve.reduce((best, c, i) => (c.total > (r.curve[best]?.total ?? 0) ? i : best), 0);
+    if ((r.curve[peak]?.total ?? 0) > 0) out.push('Your curve peaks at mana value ' + peak + (peak === CURVE_TOP ? ' and up' : '') + '.');
+    const pipTotal = MANA_LETTERS.reduce((sum, c) => sum + r.pips[c], 0);
+    const sourceTotal = MANA_LETTERS.filter((c) => c !== 'C').reduce((sum, c) => sum + sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c]), 0);
+    for (const c of MANA_LETTERS) {
+      if (c === 'C' || r.pips[c] === 0 || pipTotal === 0) continue;
+      const asked = r.pips[c] / pipTotal;
+      const made = sourceTotal > 0 ? (sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c])) / sourceTotal : 0;
+      if (asked - made > 0.1) out.push(MANA_NAME[c] + ' looks short: ' + Math.round(asked * 100) + '% of your mana symbols but ' + Math.round(made * 100) + '% of your colored sources.');
+    }
+    if (odds.librarySize >= 7) out.push('About ' + Math.round((1 - odds.keepable) * 100) + '% of opening hands have fewer than 2 or more than 4 lands.');
+    const top = [...r.creatureTypes].sort((a, b) => sizeOf(b[1]) - sizeOf(a[1]))[0];
+    if (top && sizeOf(top[1]) >= 5) out.push('Your biggest tribe is ' + top[0] + ' with ' + sizeOf(top[1]) + ' creatures.');
+    if (r.unreadLands.size > 0) out.push('The mana of ' + plural(sizeOf(r.unreadLands), 'land') + ' could not be read from the card text.');
+    return out;
+  }
+
+  // ---- the curve ----
+
+  private curve(r: Report): HTMLElement[] {
+    const labels = r.curve.map((_, i) => (i === CURVE_TOP ? i + '+' : String(i)));
+    const byColor = this.curveBy === 'color';
+    const columns = r.curve.map((column, i) => ({
+      label: labels[i] as string,
+      segments: byColor
+        ? COLOR_KEYS.map((k) => ({ ...COLOR_SLICE[k], group: column.byColor.get(k) ?? new Map() }))
+        : TYPE_KEYS.map((k) => ({ label: k, color: TYPE_COLOR[k], group: column.byType.get(k) ?? new Map() })),
+    }));
+    const present = byColor ? COLOR_KEYS.filter((k) => r.colors.has(k)).map((k) => COLOR_SLICE[k]) : TYPE_KEYS.filter((k) => k !== 'Land' && r.types.has(k)).map((k) => ({ label: k as string, color: TYPE_COLOR[k] }));
+    const toggle = h(
+      'div.de-seg',
+      { role: 'group', 'aria-label': 'Split the curve by' },
+      ...(['color', 'type'] as const).map((by) => {
+        const button = h('button.de-seg-btn', { type: 'button', onclick: () => ((this.curveBy = by), this.draw()) }, title(by));
+        button.setAttribute('aria-pressed', String(this.curveBy === by));
+        return button;
+      }),
+    );
+    let running = 0;
+    const table = h(
+      'table.de-table',
+      null,
+      h('thead', null, h('tr', null, h('th', null, 'Mana value'), ...labels.map((l) => h('th', null, l)))),
+      h(
+        'tbody',
+        null,
+        h('tr', null, h('th', { scope: 'row' }, 'Spells'), ...r.curve.map((c) => h('td', null, String(c.total)))),
+        h('tr', null, h('th', { scope: 'row' }, 'Share'), ...r.curve.map((c) => h('td', null, percent(c.total, r.nonlands)))),
+        h('tr', null, h('th', { scope: 'row' }, 'This or less'), ...r.curve.map((c) => h('td', null, percent((running += c.total), r.nonlands)))),
+      ),
+    );
+    const panel = this.panel(
+      'Mana curve',
+      'Spells only, lands left out. Press a block to see the cards.',
+      toggle,
+      r.nonlands === 0 ? empty('No spells yet.') : stacked(this.host, columns, 'Mana curve'),
+      h('ul.de-legend', null, ...present.map((p) => h('li', null, h('span.de-swatch', { style: { background: p.color } }), p.label))),
+      h('div.de-heat-scroll', null, table),
+    );
+    panel.classList.add('wide');
+    return [panel];
+  }
+
+  // ---- colors and mana ----
+
+  private mana(r: Report): HTMLElement[] {
+    // An "any color" rock alone does not bring a color into the deck.
+    const letters = MANA_LETTERS.filter((c) => r.pips[c] > 0 || sizeOf(r.landSources[c]) > 0);
+    const pipTotal = MANA_LETTERS.reduce((sum, c) => sum + r.pips[c], 0);
+    const sourceTotal = letters.reduce((sum, c) => sum + sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c]), 0);
+    const share = (label: string, n: number, total: number, color: string): HTMLElement =>
+      h('div.de-versus-line', null, h('span.de-versus-label', null, label), h('span.de-hbars-track', null, h('span.de-hbars-fill', { style: { width: percent(n, total), background: color } })), h('span.de-hbars-n', null, percent(n, total)));
+    const versus = h(
+      'div.de-versus',
+      null,
+      ...letters.map((c) => {
+        const made = sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c]);
+        return h('div.de-versus-row', null, pip(c), h('div', null, share('asked', r.pips[c], pipTotal, MANA_COLOR[c]), share('made', made, sourceTotal, 'color-mix(in srgb, ' + MANA_COLOR[c] + ' 55%, transparent)')));
+      }),
+    );
+    const count = (group: Group, heading: string): { text: string; strength: number; title: string; open?: () => void } => ({
+      text: String(sizeOf(group)),
+      strength: r.cards > 0 ? sizeOf(group) / Math.max(1, r.lands) : 0,
+      title: heading + ': ' + plural(sizeOf(group), 'card'),
+      ...(group.size > 0 ? { open: () => this.drill(heading, group) } : {}),
+    });
+    const table = heatmap(
+      'Color',
+      ['Symbols in costs', 'Cards asking', 'Lands making it', 'Other sources'],
+      letters.map((c) => ({
+        head: [pip(c), ' ' + MANA_NAME[c]],
+        cells: [
+          { text: String(r.pips[c]), strength: pipTotal > 0 ? r.pips[c] / pipTotal : 0, title: r.pips[c] + ' ' + MANA_NAME[c] + ' symbols in mana costs' },
+          count(r.pipCards[c], 'Cards asking for ' + MANA_NAME[c]),
+          count(r.landSources[c], 'Lands making ' + MANA_NAME[c]),
+          count(r.otherSources[c], 'Other sources of ' + MANA_NAME[c]),
+        ],
+      })),
+      this.host,
+    );
+    const pipSlices: Slice[] = MANA_LETTERS.filter((c) => r.pips[c] > 0).map((c) => ({ label: MANA_NAME[c], color: MANA_COLOR[c], pip: c, group: new Map([...r.pipCards[c]]) }));
+    return [
+      this.panel('Card colors', 'Spells by their color.', donut(this.host, COLOR_KEYS.map((k) => ({ ...COLOR_SLICE[k], group: r.colors.get(k) ?? new Map() })), 'spells')),
+      this.panel('Asked for against made', 'Share of the symbols in your costs beside share of your sources.', letters.length === 0 ? empty() : versus),
+      this.panel('Mana table', 'Press a number to see the cards.', letters.length === 0 ? empty() : table),
+      this.panel('Who needs what', 'Cards asking for each color.', bars(this.host, pipSlices)),
+    ];
+  }
+
+  // ---- types ----
+
+  private types(r: Report): HTMLElement[] {
+    const slice = (map: Map<string, Group>, color: (key: string, i: number) => string): Slice[] => [...map].map(([key, group], i) => ({ label: title(key), color: color(key, i), group }));
+    const rarity = RARITY_ORDER.flatMap((key, i) => (r.rarities.has(key) ? [{ label: title(key), color: ['#8b95a7', '#338ced', '#d28e05', '#e76624', '#9887ef', '#5b6478'][i] as string, group: r.rarities.get(key) as Group }] : []));
+    return [
+      this.panel('Card types', '', donut(this.host, TYPE_KEYS.map((k) => ({ label: k, color: TYPE_COLOR[k], group: r.types.get(k) ?? new Map() })), 'cards')),
+      this.panel('Creature types', 'Your tribes, the biggest 12.', bars(this.host, slice(r.creatureTypes, () => series(2)), { limit: 12 })),
+      this.panel('Rarity', '', donut(this.host, rarity, 'cards')),
+      this.panel('Sets', 'Where the cards come from.', bars(this.host, slice(r.sets, () => series(6)), { limit: 10 })),
+    ];
+  }
+
+  // ---- creatures ----
+
+  private creatures(r: Report): HTMLElement[] {
+    const c = r.creatures;
+    if (c.count === 0) return [this.panel('Creatures', '', empty('No creatures in this deck yet.'))];
+    const tile = (label: string, value: string): HTMLElement => h('div.de-mini', null, h('strong', null, value), h('span', null, label));
+    const heads = Array.from({ length: PT_TOP + 1 }, (_, i) => (i === PT_TOP ? i + '+' : String(i)));
+    const most = Math.max(1, ...[...c.grid.values()].map(sizeOf));
+    const grid = heatmap(
+      'Power ↓ Toughness →',
+      heads,
+      heads.map((power, p) => ({
+        head: [power],
+        cells: heads.map((toughness, t) => {
+          const group = c.grid.get(p + '/' + t) ?? new Map<string, number>();
+          const n = sizeOf(group);
+          const heading = 'Creatures with power ' + power + ' and toughness ' + toughness;
+          return { text: n > 0 ? String(n) : '', strength: n / most, title: heading + ': ' + n, ...(n > 0 ? { open: () => this.drill(heading, group) } : {}) };
+        }),
+      })),
+      this.host,
+    );
+    const panel = this.panel('Power and toughness', 'Darker means more creatures of that size.', h('div.de-minis', null, tile('creatures', String(c.count)), tile('average power', one(c.avgPower)), tile('average toughness', one(c.avgToughness)), tile('total power', String(c.totalPower))), grid);
+    panel.classList.add('wide');
+    return [panel];
+  }
+
+  // ---- what the deck does ----
+
+  private roles(r: Report): HTMLElement[] {
+    const roles: Slice[] = ROLES.map((role, i) => ({ label: role, color: series(i), group: r.roles.get(role) ?? new Map() }));
+    const keywords: Slice[] = [...r.keywords].map(([label, group]) => ({ label, color: series(0), group }));
+    const costliest = h(
+      'ol.de-costly',
+      null,
+      ...r.costliest.map((c) => h('li', null, h('button.de-link', { type: 'button', onclick: () => this.drill(c.name, new Map([[c.name, c.count]])) }, c.name), h('span', null, String(c.cmc)))),
+    );
+    return [
+      this.panel('Jobs your cards do', 'Estimated from the card text. A card can do more than one.', bars(this.host, roles)),
+      this.panel('Keywords', 'Abilities your cards have themselves.', bars(this.host, keywords, { limit: 14 })),
+      this.panel('Most expensive spells', 'By mana value.', r.costliest.length === 0 ? empty() : costliest),
+    ];
+  }
+
+  // ---- odds ----
+
+  private odds(o: Odds): HTMLElement[] {
+    if (o.librarySize < 7) return [this.panel('Odds', '', empty('Put at least 7 cards in the main deck to see the odds.'))];
+    const turns = Array.from({ length: TURNS }, (_, i) => i + 1);
+    const table = (rows: { head: (Node | string)[]; name: string; chances: number[] }[]): HTMLElement =>
+      heatmap('By turn', turns.map(String), rows.map((row) => ({ head: row.head, cells: row.chances.map((v, i) => ({ text: Math.round(v * 100) + '%', strength: v, title: row.name + ' by turn ' + (i + 1) + ': ' + (v * 100).toFixed(1) + '%' })) })), this.host);
+    const opening = this.panel(
+      'Lands in your opening hand',
+      'Seven cards. Bright columns are the hands usually worth keeping.',
+      chances(this.host, o.openingLands.map((v, n) => ({ label: String(n), value: v, strong: n >= 2 && n <= 4, tip: n + ' lands in the opening hand: ' + (v * 100).toFixed(1) + '%' })), series(0)),
+    );
+    const drops = this.panel('Making every land drop', 'Chance of a land for every turn so far, going first.', chances(this.host, o.landDrops.map((v, i) => ({ label: 'T' + (i + 1), value: v, tip: 'Land drops through turn ' + (i + 1) + ': ' + (v * 100).toFixed(1) + '%' })), series(2)));
+    const colors = this.panel('Having each color', 'At least one source by that turn, going first.', o.colorByTurn.length === 0 ? empty() : table(o.colorByTurn.map((c) => ({ head: [pip(c.letter), ' ' + MANA_NAME[c.letter]], name: MANA_NAME[c.letter], chances: c.chances }))));
+    const roles = this.panel('Having each job', 'At least one such card seen by that turn.', o.roleByTurn.length === 0 ? empty() : table(o.roleByTurn.map((c) => ({ head: [c.role + ' (' + c.copies + ')'], name: c.role, chances: c.chances }))));
+    colors.classList.add('wide');
+    roles.classList.add('wide');
+    return [opening, drops, colors, roles];
+  }
+
+  // ---- totals, deck check, rules coverage ----
+
+  private reading(): DeckReading {
+    const { state } = this.ctx;
+    const ref = (e: { name: string; set: string; num: string }): CardRef => ({ name: e.name, set: e.set, num: e.num });
+    const commanders = commandersOf(state.deck).map(ref);
+    const cards = state.deck.entries.filter((e) => e.zone === 'main').flatMap((e) => Array.from({ length: Math.min(e.count, 250) }, () => ref(e)));
+    return this.ctx.reader.deck({ commanders, cards });
   }
 
   /** The Commander deck check: advice in plain words, never in the way of saving or playing. */
@@ -180,179 +456,33 @@ export class AnalyticsView {
     const { state } = this.ctx;
     const lines = [...reading.warnings];
     if (reading.missing.length > 0) lines.push(plural(reading.missing.length, 'card is', 'cards are') + ' not in your card database: ' + reading.missing.join(', ') + '.');
-    const title = h('h3', null, 'Commander deck check');
-    if (state.deck.entries.length === 0) return h('section.de-check', null, title, h('p.de-dim', null, 'Add cards and the check appears here.'));
-    if (lines.length === 0) return h('section.de-check.ok', null, title, h('p', null, 'No problems found for Commander.'));
-    return h('section.de-check.warn', null, title, h('p.de-dim', null, plural(lines.length, 'thing') + ' to look at. This is only advice: the deck is saved and can be played as it is.'), h('ul', null, ...lines.map((line) => h('li', null, line))));
+    const heading = h('h3', null, 'Commander deck check');
+    if (state.deck.entries.length === 0) return h('section.de-check', null, heading, h('p.de-dim', null, 'Add cards and the check appears here.'));
+    if (lines.length === 0) return h('section.de-check.ok', null, heading, h('p', null, 'No problems found for Commander.'));
+    return h('section.de-check.warn', null, heading, h('p.de-dim', null, plural(lines.length, 'thing') + ' to look at. This is only advice: the deck is saved and can be played as it is.'), h('ul', null, ...lines.map((line) => h('li', null, line))));
   }
 
   private coverage(reading: DeckReading): HTMLElement {
     const groups: ReadGroup[] = ['auto', 'part', 'hand'];
     const total = groups.reduce((sum, g) => sum + reading.counts[g], 0);
-    const title = h('h3', null, 'In a rules game');
-    if (total === 0) return h('section.de-coverage', null, title, h('p.de-dim', null, 'Add cards to see how many the game plays by itself.'));
+    const heading = h('h3', null, 'In a rules game');
+    if (total === 0) return h('section.de-coverage', null, heading, h('p.de-dim', null, 'Add cards to see how many the game plays by itself.'));
     const line = groups.map((g) => reading.counts[g] + ' ' + READ_WORDS[g]).join(', ');
     const bar = h('div.de-meter', { role: 'img', 'aria-label': line }, ...groups.filter((g) => reading.counts[g] > 0).map((g) => h('span', { dataset: { group: g }, style: { flexGrow: String(reading.counts[g]) } })));
     const lists = groups.filter((g) => reading.counts[g] > 0).map((g) => {
       const cards = reading.cards.filter((c) => readGroup(c) === g);
-      const details = h(
+      return h(
         'details.de-coverage-part',
         { open: g === 'hand' },
         h('summary', null, h('span.de-dot', { dataset: { group: g }, 'aria-hidden': 'true' }), plural(cards.length, 'card') + ' ' + READ_WORDS[g]),
         h('ul', null, ...cards.map((c) => h('li', null, h('button.de-link', { type: 'button', title: 'Show how the game reads ' + c.name, onclick: () => this.ctx.state.show({ name: c.name, set: '', num: '' }) }, c.name)))),
       );
-      return details;
     });
-    return h('section.de-coverage', null, title, h('p', null, line + '.'), bar, ...lists);
-  }
-
-  // ---- Cockatrice's panels ----
-
-  private panel(panel: Panel, index: number, analysis: DeckAnalysis): HTMLElement {
-    const { state } = this.ctx;
-    const change = (next: Panel): void => this.setPanels(state.prefs.panels.map((p, i) => (i === index ? next : p)));
-    const remove = h('button.btn.mini', { type: 'button', title: 'Remove Panel', 'aria-label': 'Remove the panel ' + panel.type, onclick: () => this.setPanels(state.prefs.panels.filter((_, i) => i !== index)) }, '×');
-    const config: HTMLElement[] = [];
-    let body: HTMLElement;
-    if (panel.type === 'Mana Curve') {
-      const group = (CURVE_GROUPS as readonly string[]).includes(panel.option) ? (panel.option as CurveGroup) : 'type';
-      const tick = (label: string, on: boolean, set: (on: boolean) => void): HTMLElement => {
-        const box = h('input', { type: 'checkbox', checked: on });
-        box.addEventListener('change', () => set(box.checked));
-        return h('label.de-inline', null, box, label);
-      };
-      config.push(
-        h('label.de-inline', null, 'Group By:', select('Group By', CURVE_GROUPS, group, (value) => change({ ...panel, option: value }))),
-        tick('Show main bar row', panel.hideMain !== true, (on) => change({ ...panel, hideMain: !on })),
-        tick('Show per-category rows', panel.hideRows !== true, (on) => change({ ...panel, hideRows: !on })),
-      );
-      body = manaCurve(analysis, group, panel.hideMain !== true, panel.hideRows !== true);
-    } else {
-      const display = (DISPLAYS as readonly string[]).includes(panel.option) ? (panel.option as (typeof DISPLAYS)[number]) : 'combinedBar';
-      if (panel.type !== 'Mana Production + Devotion') config.push(h('label.de-inline', null, 'Display type:', select('Display type', DISPLAYS, display, (value) => change({ ...panel, option: value }))));
-      if (panel.type === 'Mana Base') body = manaChart(analysis.productionPips, analysis.productionCards, display);
-      else if (panel.type === 'Mana Devotion') body = manaChart({ ...analysis.devotionPips, C: 0 }, { ...analysis.devotionCards, C: 0 }, display);
-      else body = productionAndDevotion(analysis);
-    }
-    return h('section.de-an-panel', null, h('header', null, h('h3', null, panel.type), h('div.de-an-config', null, ...config), remove), body);
+    return h('section.de-coverage', null, heading, h('p', null, line + '.'), bar, ...lists);
   }
 
   dispose(): void {
     if (this.timer !== null) clearTimeout(this.timer);
     for (const off of this.offs) off();
   }
-}
-
-/** The mana curve: a stacked bar per mana value, then a row of bars per category. */
-export function manaCurve(analysis: DeckAnalysis, group: CurveGroup, showMain: boolean, showRows: boolean): HTMLElement {
-  if (analysis.totalCards === 0) return h('p.de-dim', null, 'No cards to chart yet.');
-  const values = [...analysis.manaCurve.keys()];
-  const max = Math.max(0, ...values);
-  const tallest = Math.max(1, ...analysis.manaCurve.values());
-  const categories = [...analysis.curveBy[group].keys()].sort();
-  const columns = Array.from({ length: max + 1 }, (_, mv) => mv);
-  const out: HTMLElement[] = [];
-  if (showMain) {
-    out.push(
-      h(
-        'div.de-curve',
-        { role: 'img', 'aria-label': 'Mana curve: ' + columns.map((mv) => (analysis.manaCurve.get(mv) ?? 0) + ' at ' + mv).join(', ') },
-        ...columns.map((mv) => {
-          const total = analysis.manaCurve.get(mv) ?? 0;
-          const segments = categories.flatMap((category) => {
-            const cell = analysis.curveBy[group].get(category)?.get(mv);
-            if (!cell || cell.count === 0) return [];
-            const names = [...new Set(cell.cards)].join('\n');
-            return [h('span.de-curve-seg', { title: category + ': ' + plural(cell.count, 'card') + '\n\n' + names, style: { height: (cell.count / tallest) * 100 + '%', background: categoryColor(category) } })];
-          });
-          return h('div.de-curve-col', null, h('span.de-curve-n', null, total > 0 ? String(total) : ''), h('div.de-curve-bar', null, ...segments), h('span.de-curve-mv', null, String(mv)));
-        }),
-      ),
-    );
-  }
-  if (showRows) {
-    out.push(
-      h(
-        'table.de-table.de-curve-rows',
-        null,
-        h('thead', null, h('tr', null, h('th', null, group), ...columns.map((mv) => h('th', null, String(mv))), h('th', null, 'All'))),
-        h(
-          'tbody',
-          null,
-          ...categories.map((category) => {
-            const cells = analysis.curveBy[group].get(category);
-            let sum = 0;
-            const tds = columns.map((mv) => {
-              const cell = cells?.get(mv);
-              sum += cell?.count ?? 0;
-              return h('td', cell ? { title: category + ': ' + plural(cell.count, 'card') + '\n\n' + [...new Set(cell.cards)].join('\n') } : null, cell ? String(cell.count) : '');
-            });
-            return h('tr', null, h('th', { scope: 'row' }, h('span.de-swatch', { style: { background: categoryColor(category) } }), category === '' ? '(none)' : category), ...tds, h('td', null, String(sum)));
-          }),
-        ),
-      ),
-    );
-  }
-  return h('div.de-curve-wrap', null, ...out);
-}
-
-/** Mana base or devotion as a pie, as bars, or as one combined bar. */
-export function manaChart(pips: Record<ManaLetter, number>, cards: Record<ManaLetter, number>, display: 'pie' | 'bar' | 'combinedBar'): HTMLElement {
-  const letters = MANA_LETTERS.filter((c) => pips[c] > 0);
-  const total = letters.reduce((sum, c) => sum + pips[c], 0);
-  if (total === 0) return h('p.de-dim', null, 'Nothing to chart yet.');
-  const symbol = (c: ManaLetter): HTMLElement => h('span.mana-cost', null, h('span.pip', { dataset: { c } }, c));
-  const percent = (c: ManaLetter): string => round((pips[c] / total) * 100, 1);
-  const legend = h('ul.de-legend', null, ...letters.map((c) => h('li', null, symbol(c), ' ' + pips[c] + ' (' + cards[c] + ')')));
-  if (display === 'bar') {
-    const most = Math.max(...letters.map((c) => pips[c]));
-    return h(
-      'div.de-bars',
-      null,
-      ...letters.map((c) =>
-        h('div.de-bar-row', { title: c + ': ' + plural(cards[c], 'card') + ' (' + percent(c) + '%)' }, symbol(c), h('div.de-bar-track', null, h('span.de-hbar', { style: { width: (pips[c] / most) * 100 + '%', background: MANA_COLORS[c] } })), h('span.de-bar-label', null, pips[c] + ' (' + cards[c] + ')')),
-      ),
-    );
-  }
-  if (display === 'pie') {
-    let at = 0;
-    const stops = letters.map((c) => {
-      const from = at;
-      at += (pips[c] / total) * 100;
-      return MANA_COLORS[c] + ' ' + from + '% ' + at + '%';
-    });
-    return h('div.de-pie-wrap', null, h('div.de-pie', { role: 'img', 'aria-label': letters.map((c) => c + ' ' + percent(c) + '%').join(', '), style: { background: 'conic-gradient(' + stops.join(', ') + ')' } }), legend);
-  }
-  return h(
-    'div.de-combined-wrap',
-    null,
-    h('div.de-combined', { role: 'img', 'aria-label': letters.map((c) => c + ' ' + percent(c) + '%').join(', ') }, ...letters.map((c) => h('span', { title: c + ': ' + plural(cards[c], 'card') + ' (' + percent(c) + '%)', style: { flexGrow: String(pips[c]), background: COMBINED_COLORS[c] } }))),
-    legend,
-  );
-}
-
-/** For each colour: what the costs ask for beside what the deck can make. */
-export function productionAndDevotion(analysis: DeckAnalysis): HTMLElement {
-  const letters = MANA_LETTERS.filter((c) => analysis.productionPips[c] > 0 || (c !== 'C' && analysis.devotionPips[c] > 0));
-  if (letters.length === 0) return h('p.de-dim', null, 'Nothing to chart yet.');
-  const most = Math.max(1, ...letters.flatMap((c) => [analysis.productionPips[c], c === 'C' ? 0 : analysis.devotionPips[c]]));
-  return h(
-    'div.de-bars',
-    null,
-    ...letters.map((c) => {
-      const devotion = c === 'C' ? 0 : analysis.devotionPips[c];
-      const devotionCards = c === 'C' ? 0 : analysis.devotionCards[c];
-      return h(
-        'div.de-bar-row.double',
-        null,
-        h('span.mana-cost', null, h('span.pip', { dataset: { c } }, c)),
-        h(
-          'div.de-bar-pair',
-          null,
-          h('div.de-bar-track', null, h('span.de-hbar', { style: { width: (devotion / most) * 100 + '%', background: MANA_COLORS[c] } }), h('span.de-bar-text', null, devotion + ' pips (' + devotionCards + ' cards)')),
-          h('div.de-bar-track', null, h('span.de-hbar.made', { style: { width: (analysis.productionPips[c] / most) * 100 + '%', background: MANA_COLORS[c] } }), h('span.de-bar-text', null, analysis.productionPips[c] + ' mana (' + analysis.productionCards[c] + ' cards)')),
-        ),
-      );
-    }),
-  );
 }

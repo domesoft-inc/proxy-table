@@ -2,6 +2,7 @@
 import { PHASES, type Card, type CardRef, type CardView, type Phase, type PlayerSummary, type PlayerView, type Zone } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../data/cardIndex.js';
 import { normalizeCollectorNumber } from '../data/collectorNumber.js';
+import { tokenArt } from '../data/tokenArt.js';
 import type { Slot } from './uiTypes.js';
 
 export type CardLookup = Pick<CardIndex, 'findCard'>;
@@ -307,9 +308,10 @@ export function relatedTokenNames(card: Card): string[] {
   return card.related.filter((r) => r.attach !== 'transform').map((r) => r.name);
 }
 
-/** The CardRef sent to create a token: its first printing, or the bare name. */
+/** The CardRef sent to create a token: the printing this player chose, else its first, or the bare name. */
 export function tokenRefFor(card: Card): CardRef {
-  const printing = card.printings[0];
+  const own = tokenArt(card.name);
+  const printing = card.printings.find((p) => own !== undefined && p.set === own.set && p.num === own.num) ?? card.printings[0];
   return { name: card.name, set: printing?.set ?? '', num: printing?.num ?? '' };
 }
 
@@ -336,4 +338,16 @@ export function initialOf(name: string): string {
 /** A stable cache key for a CardRef. */
 export function refKey(ref: CardRef): string {
   return `${ref.name}\u0001${ref.set}\u0001${ref.num}`;
+}
+
+/** A card shown by name alone, in the printing it has on the table: that seat's copy first, else anyone's. */
+export function refOnTable(view: PlayerView, name: string, seat?: number): CardRef {
+  const mine = (p: PlayerSummary): number => (p.seat === seat ? 0 : 1);
+  for (const player of [...view.players].sort((a, b) => mine(a) - mine(b))) {
+    for (const zone of Object.values(player.zones ?? {}) as CardView[][]) {
+      const found = zone.find((c) => !c.faceDown && c.ref?.name === name && c.ref.set !== '');
+      if (found?.ref) return found.ref;
+    }
+  }
+  return { name, set: '', num: '' };
 }

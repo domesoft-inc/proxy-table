@@ -1,0 +1,48 @@
+/* The picture view: a summary strip, highlighting, folding headings and the selected card's buttons.
+   The cards themselves are laid out in deckEditor.css. */
+.de-deckview { container-type: inline-size; }
+
+.de-dv-summary { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; padding: 4px 10px 8px; }
+.de-dv-summary[hidden] { display: none; }
+.de-dv-stat { display: grid; align-content: center; min-width: 74px; padding: 6px 12px; border: 1px solid var(--pt-border); border-left: 3px solid var(--pt-accent); border-radius: var(--pt-radius); background: linear-gradient(150deg, var(--pt-surface-2), var(--pt-surface)); }
+.de-dv-stat b { font-size: var(--pt-fs-xl); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.de-dv-stat span { color: var(--pt-text-dim); font-size: var(--pt-fs-xs); }
+.de-dv-curve { display: flex; flex: 1 1 200px; max-width: 340px; gap: 2px; padding: 6px 10px 3px; border: 1px solid var(--pt-border); border-radius: var(--pt-radius); background: var(--pt-surface); }
+.de-dv-col { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 2px; }
+.de-dv-track { display: flex; flex: 1; align-items: flex-end; width: 100%; min-height: 34px; }
+.de-dv-fill { width: 100%; border-radius: 3px 3px 0 0; background: var(--pt-accent); transition: height var(--pt-fast); }
+.de-dv-col span { color: var(--pt-text-dim); font-size: var(--pt-fs-xs); }
+
+.de-dv-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 0 10px 8px; border-bottom: 1px solid var(--pt-border); }
+.de .de-dv-find { flex: 0 1 230px; }
+.de-dv-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.de-dv-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px 2px 5px; border: 1px solid var(--pt-border); border-radius: 999px; background: none; color: var(--pt-text-dim); font-size: var(--pt-fs-xs); font-weight: 700; cursor: pointer; }
+.de-dv-chip:hover { background: var(--pt-surface-2); }
+.de-dv-chip[aria-pressed='true'] { border-color: var(--pt-accent); background: color-mix(in srgb, var(--pt-accent) 22%, transparent); color: var(--pt-text); }
+.de-dv-matched { font-size: var(--pt-fs-xs); }
+
+.de-stacks .de-stack-card { border-radius: 8px; transition: transform var(--pt-fast), opacity var(--pt-fast), filter var(--pt-fast); }
+.de-stacks[data-layout='flat'] .de-stack-card:hover { transform: translateY(-4px); box-shadow: var(--pt-shadow); }
+/* Darkened, not see-through: stacked cards would show through each other. */
+.de-stacks .de-stack-card.dim { filter: grayscale(1) brightness(0.38); }
+.de-stacks .de-stack-group { padding: 6px 8px 10px; border: 1px solid var(--pt-border); border-radius: var(--pt-radius); background: color-mix(in srgb, var(--pt-surface) 70%, transparent); }
+.de-stacks .de-stack-groups[hidden], .de-stacks .de-stack-cards[hidden] { display: none; }
+
+.de-fold { display: flex; align-items: center; gap: 6px; width: 100%; padding: 1px 2px; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; }
+.de-fold::before { content: '▾'; width: 10px; transition: transform var(--pt-fast); }
+.de-fold[aria-expanded='false']::before { transform: rotate(-90deg); }
+.de-fold:hover { filter: brightness(1.25); }
+
+.de-dv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 10px; border-top: 2px solid var(--pt-accent); background: var(--pt-surface-2); }
+.de-dv-bar[hidden] { display: none; }
+.de-dv-name { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A narrow column: the numbers in one slim line, so the cards keep the room. */
+@container (max-width: 560px) {
+  .de-dv-summary { flex-wrap: nowrap; gap: 4px; padding-bottom: 4px; }
+  .de-dv-curve { display: none; }
+  .de-dv-stat { flex: 1; min-width: 0; padding: 2px 8px; }
+  .de-dv-stat b { font-size: var(--pt-fs-md); }
+  .de-dv-stat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .de .de-dv-find { flex: 1 1 100%; }
+}

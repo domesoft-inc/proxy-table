@@ -1,0 +1,30 @@
+/* Choosing a printing: a grid of pictures, in the card panel and in a large gallery. */
+.de-printing-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.de-printing-hint { margin: 0 !important; font-size: var(--pt-fs-xs); }
+.de .de-printing-find { width: 100%; padding: 4px 9px; }
+.de .de-printing-find[hidden] { display: none; }
+.de .de-printing-list { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; max-height: 420px; align-content: start; }
+.de .de-printing { display: grid; align-content: start; gap: 3px; padding: 4px; border-radius: var(--pt-radius); background: var(--pt-surface); }
+.de .de-printing.chosen { border-color: var(--pt-ok); background: color-mix(in srgb, var(--pt-ok) 10%, var(--pt-surface)); }
+.de .de-printing.current { box-shadow: 0 0 0 1px var(--pt-accent); }
+.de-printing-art { position: relative; display: block; width: 100%; aspect-ratio: 63 / 88; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; transition: transform var(--pt-fast), box-shadow var(--pt-fast); }
+.de-printing-art:hover { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--pt-accent-2), var(--pt-shadow); }
+.de-printing-art .de-card { width: 100%; height: 100%; }
+.de-printing-chosen { position: absolute; top: 6px; right: 6px; padding: 1px 8px; border-radius: 999px; background: var(--pt-ok); color: #06250f; font-size: var(--pt-fs-xs); font-weight: 800; box-shadow: 0 1px 5px rgb(0 0 0 / 60%); }
+.de .de-printing-name { min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pt-fs-xs); }
+.de .de-printing-zone { justify-content: space-between; font-size: var(--pt-fs-xs); }
+.de-printing-zone .de-dim { flex: 1; }
+
+.de-gallery { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 3vh 3vw; background: rgb(0 0 0 / 70%); }
+.de-gallery-box { display: flex; flex-direction: column; gap: 10px; width: min(1200px, 100%); height: 100%; min-height: 0; padding: 14px; border: 1px solid var(--pt-border); border-radius: var(--pt-radius); background: var(--pt-bg); box-shadow: var(--pt-shadow); }
+.de-gallery-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.de-gallery-head h3 { font-size: var(--pt-fs-xl); }
+.de-gallery .de-printing-find { flex: 0 1 260px; margin-left: auto; }
+.de .de-gallery .de-printing-list { flex: 1; min-height: 0; max-height: none; overflow: auto; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); padding: 4px; }
+/* The panel is narrow: two printings across, with the counters drawn close. */
+.de-info .de-printing { min-width: 0; }
+.de-info .de-printing-list { overflow-x: hidden; }
+.de-info .de-printing-zone { gap: 2px; }
+.de-info .de-printing-zone .de-dim { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.de .de-info .de-printing-zone .btn.mini { min-width: 18px; padding: 0 3px; }
+.de-info .de-printing-count { min-width: 12px; }

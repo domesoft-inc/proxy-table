@@ -8,6 +8,7 @@ import type { CardRef, CardView, Phase, PlayerSummary, PlayerView } from '@proxy
 import { parsePT, parseTypeLine } from '@proxytable/rules';
 import type { ObjectRulesView, ObjectView, SeatView, Step, TokenPrint } from '@proxytable/rules';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
+import { flipRef } from '../viewModel.js';
 
 /** The manual table's phase for each step (CR 500.1): the turn bar and sounds read phases. */
 export const STEP_PHASE: Readonly<Record<Step, Phase>> = {
@@ -59,7 +60,7 @@ export interface AdaptOptions {
 
 /** The ref to show an object by: its owner's own printing when the server says which, for the card it is. */
 function refOf(obj: ObjectView, name: string, opts: AdaptOptions): CardRef {
-  const told = obj.kind !== 'token' && obj.def?.name === name ? opts.prints?.[obj.id] : undefined;
+  const told = (obj.kind === 'token' ? obj.def !== undefined : obj.def?.name === name) ? opts.prints?.[obj.id] : undefined;
   const print = told && opts.knows?.(name, told) !== false ? told : undefined;
   const own = { name, set: print?.set ?? '', num: print?.num ?? '' };
   if (!print) return (opts.refs ?? nameOnly)(name, obj.owner);

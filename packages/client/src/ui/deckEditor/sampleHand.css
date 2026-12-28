@@ -1,0 +1,41 @@
+/* The sample hand: the drawn cards on a felt, what they add up to, and the odds. */
+.de-sample { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; container-type: inline-size; }
+.de-sample > .de-db-tools { gap: 8px; }
+.de-sample .de-an-scroll { gap: 18px; padding: 14px 14px 40px; }
+
+.de-hand-table { display: grid; gap: 12px; padding: 12px 14px 18px; border: 1px solid var(--pt-border); border-radius: 14px; background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--pt-accent) 14%, var(--pt-surface)), var(--pt-bg) 85%); box-shadow: inset 0 0 40px rgb(0 0 0 / 35%); }
+.de-hand-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 26px; }
+.de-hand-library { color: var(--pt-text-dim); font-size: var(--pt-fs-sm); }
+.de-hand-ask { font-weight: 700; }
+.de .de-hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 16px 12px; min-height: 190px; }
+.de-hand-slot { position: relative; display: grid; gap: 4px; justify-items: center; align-content: start; margin: 0; }
+.de .de-hand-card, .de .de-hand-command { width: 100%; max-width: 210px; height: auto; aspect-ratio: 63 / 88; border-radius: 9px; cursor: pointer; transition: transform var(--pt-fast), box-shadow var(--pt-fast), filter var(--pt-fast); }
+.de .de-hand-card.deal { animation: de-deal 0.28s ease-out backwards; }
+.de .de-hand-card:hover, .de .de-hand-card:focus-visible, .de .de-hand-command:hover { transform: translateY(-6px); box-shadow: 0 0 0 2px var(--pt-accent-2), var(--pt-shadow); }
+.de-hand-slot figcaption { padding: 1px 9px; border-radius: 999px; background: var(--pt-surface-2); color: var(--pt-text-dim); font-size: var(--pt-fs-xs); font-weight: 700; }
+.de-hand-slot .de-hand-turn { background: var(--pt-accent); color: var(--pt-text); }
+.de-hand-slot.command .de-hand-command { box-shadow: 0 0 0 2px var(--pt-gold); }
+.de .de-hand-slot.marked .de-hand-card { filter: grayscale(1) brightness(0.45); transform: translateY(8px); }
+.de-hand-slot.marked::after { content: 'To the bottom'; position: absolute; top: 42%; padding: 3px 10px; border-radius: 999px; background: var(--pt-surface-2); font-size: var(--pt-fs-xs); font-weight: 800; pointer-events: none; }
+@keyframes de-deal { from { opacity: 0; transform: translateY(18px) scale(0.94); } }
+body.pt-motion-off .de .de-hand-card, body.pt-motion-off .de .de-hand-card.deal { animation: none; transition: none; }
+
+.de-hand-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: 8px; }
+.de-hand-summary:empty { display: none; }
+.de-hand-verdict { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 10px 14px; border: 1px solid var(--pt-border); border-left: 4px solid var(--pt-accent); border-radius: 12px; background: var(--pt-surface); }
+.de-hand-verdict b { font-size: var(--pt-fs-xl); }
+.de-hand-verdict span { color: var(--pt-text-dim); }
+.de-hand-verdict[data-verdict='keep'] { border-left-color: var(--pt-ok); }
+.de-hand-verdict[data-verdict='few'], .de-hand-verdict[data-verdict='many'] { border-left-color: var(--pt-gold); }
+.de-hand-stat { display: grid; align-content: start; gap: 2px; padding: 10px 12px; border: 1px solid var(--pt-border); border-radius: 12px; background: linear-gradient(145deg, var(--pt-surface-2), var(--pt-surface)); }
+.de-hand-stat b { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-height: 30px; font-size: var(--pt-fs-xl); font-variant-numeric: tabular-nums; }
+.de-hand-stat span { color: var(--pt-text-dim); font-size: var(--pt-fs-xs); }
+
+.de-hand-opening { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.de-hand-opening:empty { display: none; }
+.de-sample .de-an-panel { align-content: start; border-radius: 12px; }
+.de .de-odds-find { flex: 0 1 220px; margin-left: auto; padding: 4px 9px; }
+.de .de-odds { max-height: 420px; overflow: auto; }
+.de-odds .de-table { width: 100%; }
+.de-odds-track { width: 40%; min-width: 90px; }
+.de-odds-fill { height: 8px; border-radius: 4px; background: #338ced; }

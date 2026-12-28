@@ -25,5 +25,7 @@ export interface Card {
   isToken: boolean;
   /** `<related>` links: transform back faces (`attach: 'transform'`), token makers, and so on. */
   related: { name: string; attach?: string }[];
+  /** A token's `<reverse-related>` links: the cards that make it. */
+  madeBy?: string[];
   printings: Printing[];
 }

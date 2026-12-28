@@ -14,12 +14,18 @@ import { h, manaCostEl, setChildren } from '../dom.js';
 import { flipRef, flipTarget, relatedTokenNames } from '../viewModel.js';
 import { onProfile } from '../../progress/profile.js';
 import { cosmeticsPanel } from './cosmeticsTab.js';
-import { cardBox, colorPips, type EditorCtx } from './kit.js';
+import { cardBox, colorPips, type EditorCtx, plural } from './kit.js';
 import { MAIN, SIDE, type ZoneRef } from './model.js';
 import { READ_TITLE, readGroup } from './rulesRead.js';
 
 const INFO_VIEWS = ['Cosmetics', 'Image', 'Description', 'Both'] as const;
 const CONF_WORDS: Record<string, string> = { understood: 'read', partial: 'partly read', none: 'by hand' };
+
+/** A list of printings and the box that narrows it. */
+interface Shelf {
+  find: HTMLInputElement;
+  list: HTMLElement;
+}
 
 export class CardInfo {
   readonly element: HTMLElement;
@@ -29,8 +35,17 @@ export class CardInfo {
   private readonly cosmetics = h('div');
   private readonly printings = h('section.de-printings', { 'aria-label': 'Printings' });
   private readonly offs: (() => void)[] = [];
+  private readonly panel: Shelf;
+  private gallery: (Shelf & { box: HTMLElement }) | null = null;
+  /** The card the printings shown are of. */
+  private printingsOf = '';
 
-  constructor(private readonly ctx: EditorCtx) {
+  constructor(
+    private readonly ctx: EditorCtx,
+    /** Sits under the picture, to drag it bigger or smaller. */
+    private readonly grip: HTMLElement | null = null,
+  ) {
+    this.panel = this.shelf();
     this.element = h('section.de-info', { 'aria-label': 'Card' }, h('div.de-panel-head', null, h('h2', null, 'Card Info'), this.tabs), h('div.de-info-scroll', null, this.cosmetics, this.picture, this.text, this.printings));
     this.offs.push(ctx.state.onShown(() => this.draw()), ctx.state.onDeck(() => this.drawPrintings()), onProfile(() => this.draw()));
     this.draw();
@@ -72,7 +87,7 @@ export class CardInfo {
     const flip = other
       ? h('button.btn.mini.de-flip', { type: 'button', title: 'Show ' + other, onclick: () => this.ctx.state.show(flipRef(ref, this.ctx.state.index.byName.get(other), other)) }, 'View transformation')
       : null;
-    setChildren(this.picture, [cardBox(this.ctx, ref, card, 'de-info-card'), ...(flip ? [flip] : [])]);
+    setChildren(this.picture, [cardBox(this.ctx, ref, card, 'de-info-card'), ...(this.grip ? [this.grip] : []), ...(flip ? [flip] : [])]);
     setChildren(this.text, card ? this.describe(card, ref) : [h('p.de-unknown', null, 'Unknown card: ' + ref.name), h('p.de-dim', null, 'Your card database has no card of this name. It can stay in the deck; it will be played as a blank card.')]);
     this.drawPrintings();
   }
@@ -140,13 +155,53 @@ export class CardInfo {
     );
   }
 
+  // ---- printings ----
+
   private drawPrintings(): void {
-    const ref = this.ctx.state.shown;
     const card = this.card();
-    const head = h('h3', null, 'Printings');
-    if (!ref || !card) return setChildren(this.printings, [head, h('p.de-dim', null, 'Select a card to view its available printings')]);
+    // The list is made again on every change; where it was scrolled to is not.
+    const scrolled = [this.panel.list.scrollTop, this.gallery?.list.scrollTop ?? 0];
+    const head = h('h3', null, card && card.printings.length > 1 ? 'Printings (' + card.printings.length + ')' : 'Printings');
+    if (!this.ctx.state.shown || !card) {
+      this.closeGallery();
+      return setChildren(this.printings, [head, h('p.de-dim', null, 'Select a card to view its available printings')]);
+    }
+    if (card.name !== this.printingsOf) {
+      this.printingsOf = card.name;
+      this.panel.find.value = '';
+      this.closeGallery();
+      scrolled[0] = 0;
+    }
+    const many = card.printings.length > 1;
+    const open = h('button.btn.mini', { type: 'button', title: 'See every printing large, to pick one', onclick: () => this.openGallery() }, 'Choose art…');
+    this.panel.find.hidden = card.printings.length < 2;
+    this.fill(card, this.panel);
+    if (this.gallery) this.fill(card, this.gallery);
+    setChildren(this.printings, [
+      h('div.de-printing-head', null, head, many ? open : null),
+      ...(many ? [h('p.de-dim.de-printing-hint', null, 'Press a picture to use it in this deck and in your games.')] : []),
+      this.panel.find,
+      this.panel.list,
+    ]);
+    this.panel.list.scrollTop = scrolled[0] ?? 0;
+    if (this.gallery) this.gallery.list.scrollTop = scrolled[1] ?? 0;
+  }
+
+  private shelf(): Shelf {
+    const find = h('input.de-printing-find', { type: 'search', placeholder: 'Find a set, number or rarity', autocomplete: 'off', spellcheck: false, 'aria-label': 'Find a printing' });
+    const list = h('ul.de-printing-list');
+    find.addEventListener('input', () => {
+      const card = this.card();
+      if (card) this.fill(card, { find, list });
+    });
+    return { find, list };
+  }
+
+  private fill(card: IndexCard, shelf: Shelf): void {
     const { state } = this.ctx;
+    const shown = state.shown;
     const first = card.printings.find((p) => p.set.trim() !== '');
+    const uses = state.printingOf(card);
     const copies = (zone: ZoneRef, set: string, num: string): number =>
       state.deck.entries.reduce((sum, e) => {
         if (e.name !== card.name) return sum;
@@ -156,13 +211,24 @@ export class CardInfo {
       }, 0);
     const zones: [string, ZoneRef][] = card.isToken ? [['Tokens', { zone: 'tokens' }]] : [['Mainboard', MAIN], ['Sideboard', SIDE]];
     const printings = card.printings.length > 0 ? card.printings : [{ set: '', num: '' }];
-    const rows = printings.map((p) => {
-      const pRef: CardRef = { name: card.name, set: p.set, num: p.num };
-      const shown = ref.set === p.set && ref.num === p.num;
+    const typed = shelf.find.value.trim().toLowerCase();
+    const rows = printings.flatMap((p) => {
       const label = (p.set !== '' ? p.set : 'No set') + (p.num !== '' ? ' · ' + p.num : '') + (p.rarity ? ' · ' + p.rarity : '');
+      if (typed !== '' && !label.toLowerCase().includes(typed)) return [];
+      const pRef: CardRef = { name: card.name, set: p.set, num: p.num };
+      const short = (p.set !== '' ? p.set : 'No set') + (p.num !== '' ? ' · ' + p.num : '');
+      const chosen = uses.set === p.set && uses.num === p.num;
+      const art = h(
+        'button.de-printing-art',
+        { type: 'button', title: 'Use this art', 'aria-label': 'Use ' + short, onclick: () => state.choosePrinting(card, pRef) },
+        cardBox(this.ctx, pRef, card, 'de-printing-card'),
+        chosen ? h('span.de-printing-chosen', null, '✓ Yours') : null,
+      );
+      art.setAttribute('aria-pressed', String(chosen));
       const item = h(
         'li.de-printing',
         null,
+        art,
         h('button.de-link.de-printing-name', { type: 'button', title: 'Show this printing', onclick: () => state.show(pRef) }, label),
         ...zones.map(([name, zone]) => {
           const n = copies(zone, p.set, p.num);
@@ -176,13 +242,45 @@ export class CardInfo {
           );
         }),
       );
-      if (shown) item.classList.add('current');
-      return item;
+      if (shown?.set === p.set && shown.num === p.num) item.classList.add('current');
+      if (chosen) item.classList.add('chosen');
+      return [item];
     });
-    setChildren(this.printings, [head, h('ul.de-printing-list', null, ...rows)]);
+    setChildren(shelf.list, rows.length > 0 ? rows : [h('li.de-dim', null, 'No printing matches.')]);
+  }
+
+  private openGallery(): void {
+    const card = this.card();
+    if (!card || this.gallery) return;
+    const shelf = this.shelf();
+    const close = h('button.btn.mini', { type: 'button', 'aria-label': 'Close the gallery', onclick: () => this.closeGallery() }, 'Done');
+    const box = h(
+      'div.de-gallery',
+      { role: 'dialog', 'aria-label': 'Choose art for ' + card.name },
+      h('div.de-gallery-box', null, h('div.de-gallery-head', null, h('h3', null, card.name), h('span.de-dim', null, plural(card.printings.length, 'printing') + '. Press one to use it.'), shelf.find, close), shelf.list),
+    );
+    box.addEventListener('keydown', (event: Event) => {
+      if ((event as KeyboardEvent).key !== 'Escape') return;
+      event.stopPropagation();
+      this.closeGallery();
+    });
+    // A press outside the box closes it.
+    box.addEventListener('click', (event: Event) => {
+      if (event.target === box) this.closeGallery();
+    });
+    this.gallery = { ...shelf, box };
+    this.fill(card, this.gallery);
+    this.ctx.layer.append(box);
+    shelf.find.focus();
+  }
+
+  private closeGallery(): void {
+    this.gallery?.box.remove();
+    this.gallery = null;
   }
 
   dispose(): void {
+    this.closeGallery();
     for (const off of this.offs) off();
   }
 }

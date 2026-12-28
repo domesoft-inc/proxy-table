@@ -4,9 +4,10 @@ import type { CardRef, DeckEntry, DeckList } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
 import type { KeyValueStore } from '../../data/kvStore.js';
 import { createMyDecks, deckListToStored, emptyDeck, freeName, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
+import { setTokenArt } from '../../data/tokenArt.js';
 import { CardDb, preferredRef } from './cardDb.js';
 import type { GroupBy, SortKey } from './deckGroups.js';
-import { DeckHistory, addCard, addCommander, decrementCard, type CardToAdd, type Change, type ZoneRef } from './model.js';
+import { DeckHistory, addCard, addCommander, decrementCard, type CardToAdd, type Change, type ZoneRef, setAllPrintings } from './model.js';
 
 export type SavedState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'empty';
 
@@ -24,6 +25,16 @@ export interface EditorPrefs {
   deckWidth: number;
   panels: { type: string; option: string; hideMain?: boolean; hideRows?: boolean }[];
   includeSideboard: boolean;
+  /** The analytics sections folded away. */
+  foldedSections: string[];
+  /** The zones and groups folded away in the picture view. */
+  foldedStacks: string[];
+  /** Whether the database tab shows its quick filters. */
+  dbRefine: boolean;
+  /** The printing chosen for a card name, used whenever that card is added. */
+  chosenPrintings: Record<string, { set: string; num: string }>;
+  /** The same for tokens alone: games use it when the token is made. */
+  tokenArt: Record<string, { set: string; num: string }>;
   lastDeck: string | null;
   hidden: string[];
   /** Whether the deck's comments, format, banner card and tags are unfolded; null until the player chooses (then it goes by the window's height). */
@@ -46,6 +57,11 @@ export const DEFAULT_PREFS: EditorPrefs = {
     { type: 'Mana Devotion', option: 'combinedBar' },
   ],
   includeSideboard: false,
+  foldedSections: [],
+  foldedStacks: [],
+  dbRefine: true,
+  chosenPrintings: {},
+  tokenArt: {},
   lastDeck: null,
   hidden: [],
   detailsOpen: null,
@@ -120,6 +136,7 @@ export class EditorState {
   async loadPrefs(): Promise<void> {
     const saved = await this.store.get<Partial<EditorPrefs>>(PREFS_KEY).catch(() => undefined);
     if (saved && typeof saved === 'object') this.prefs = { ...this.prefs, ...saved };
+    setTokenArt(this.prefs.tokenArt);
   }
   setPref<K extends keyof EditorPrefs>(key: K, value: EditorPrefs[K]): void {
     this.prefs = { ...this.prefs, [key]: value };
@@ -146,7 +163,26 @@ export class EditorState {
     this.emit(this.shownListeners);
   }
 
-  toAdd(card: IndexCard, ref: CardRef = preferredRef(card)): CardToAdd {
+  /** The printing a card is added and shown with: the deck's own, else the one last chosen for it, else its first. */
+  printingOf(card: IndexCard): CardRef {
+    const known = [...this.deck.entries.filter((e) => e.name === card.name), this.prefs.chosenPrintings[card.name]];
+    const found = known.find((k) => k && card.printings.some((p) => p.set === k.set && p.num === k.num));
+    return found ? { name: card.name, set: found.set, num: found.num } : preferredRef(card);
+  }
+
+  /** Uses a printing for a card from now on: the copies in the deck, and any added later. */
+  choosePrinting(card: IndexCard, ref: CardRef): void {
+    this.setPref('chosenPrintings', { ...this.prefs.chosenPrintings, [card.name]: { set: ref.set, num: ref.num } });
+    if (card.isToken) {
+      this.setPref('tokenArt', { ...this.prefs.tokenArt, [card.name]: { set: ref.set, num: ref.num } });
+      setTokenArt(this.prefs.tokenArt);
+    }
+    // With no copy to change there is no deck change, but the choice is new all the same.
+    if (!this.apply(setAllPrintings(this.deck, card.name, ref.set, ref.num))) this.emit(this.deckListeners);
+    this.show({ name: card.name, set: ref.set, num: ref.num });
+  }
+
+  toAdd(card: IndexCard, ref: CardRef = this.printingOf(card)): CardToAdd {
     return { name: card.name, set: ref.set, num: ref.num, isToken: card.isToken };
   }
 
@@ -166,7 +202,9 @@ export class EditorState {
     return this.apply(addCard(this.deck, this.toAdd(card, ref), zone));
   }
   decrement(card: IndexCard, zone: ZoneRef, ref?: CardRef): boolean {
-    return this.apply(decrementCard(this.deck, this.toAdd(card, ref), zone));
+    const wanted = this.toAdd(card, ref);
+    // Asked for no printing: the usual one, else whichever the zone holds.
+    return this.apply(decrementCard(this.deck, wanted, zone) ?? (ref ? null : decrementCard(this.deck, { ...wanted, set: '', num: '' }, zone)));
   }
   addAsCommander(card: IndexCard, slot?: number): boolean {
     return this.apply(addCommander(this.deck, this.toAdd(card), slot));
@@ -260,11 +298,17 @@ export class EditorState {
 
   /** A deck that came from outside (a folder deck, a file, pasted text) becomes a new one of My decks, saved at once. */
   async adopt(list: DeckList, copiedFrom?: string): Promise<StoredDeck> {
+    const deck = await this.keep(list, copiedFrom);
+    await this.replace(deck, true);
+    return deck;
+  }
+
+  /** Saves a deck from outside as a new one of My decks, leaving the open deck where it is. */
+  async keep(list: DeckList, copiedFrom?: string): Promise<StoredDeck> {
     await this.saveNow();
     const names = (await this.decks.list()).map((d) => d.name);
     const deck = deckListToStored(list, { now: this.timers.now(), name: freeName(list.name, names), ...(copiedFrom !== undefined ? { copiedFrom } : {}) });
     await this.decks.save(deck);
-    await this.replace(deck, true);
     return deck;
   }
 

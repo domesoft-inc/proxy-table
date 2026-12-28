@@ -240,7 +240,7 @@ export const COLOR_MODE_HELP: Record<ColorMode, string> = {
 };
 const COLOR_SOURCE = 'colors';
 
-/** Puts the colour buttons' terms in the tree: one for each chosen colour, and in some modes one for each colour not chosen. */
+/** Puts the colour buttons' terms in the tree: one for each chosen colour, and in some modes one for each colour not chosen. 'C' stands for colorless. */
 export function applyColorFilter(tree: FilterTree, chosen: readonly string[], mode: ColorMode): void {
   tree.removeSource(COLOR_SOURCE);
   if (chosen.length === 0) return;
@@ -256,4 +256,6 @@ export function applyColorFilter(tree: FilterTree, chosen: readonly string[], mo
     const type = chosen.includes(color) ? include : exclude;
     if (type !== null) tree.add(attr, type, color, COLOR_SOURCE);
   }
+  // Colorless only counts when chosen: left out, it must not remove the colorless cards a commander may play.
+  if (chosen.includes('C') && include !== null) tree.add(attr, include, 'C', COLOR_SOURCE);
 }
