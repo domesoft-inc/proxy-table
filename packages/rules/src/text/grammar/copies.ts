@@ -16,7 +16,8 @@
 // stays a creature is not said), a copy "for each" of anything but the storm count, and "enters
 // as a copy of". ("Becomes a copy of" is read in becomeCopy.ts.)
 import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js';
-import type { CardType, Color, Modification } from '../../state.js';
+import type { Color } from '@proxytable/shared';
+import type { CardType, Modification } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, not, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
