@@ -12,6 +12,19 @@ import { MANUAL, askFor, chosenOf, objectsOf, playersOfRef, quantity, whole } fr
 import { began, resultLog } from './results.js';
 import { putCounters } from '../replaceTasks.js';
 
+/** As many again of each counter the object has, or of one kind (CR 701.10e). */
+export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
+  const { state, memo } = run;
+  const ids = objectsOf(run, step.on).filter((id) => findObject(state, id)?.zone === 'battlefield');
+  for (const id of ids) {
+    for (const [kind, n] of Object.entries(getObject(state, id).counters)) {
+      if (n > 0 && (step.kind === undefined || step.kind === kind)) putCounters(state, run.lib, id, kind, n, run.you);
+    }
+  }
+  memo.them = ids;
+  return 'next';
+}
+
 export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   let step = asked;

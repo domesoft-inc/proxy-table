@@ -6,7 +6,7 @@ import { keywordAbility } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { sliceText } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { ahead, alt, end, lazy, lit, longest, map, not, opt, punct, seq, tok, whole, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, seq, tok, whole, word } from './kit.js';
 import { landPermission, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, watchedThisTurn } from './triggerEvents.js';
@@ -456,6 +456,10 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   actionWord, preventAll, movesThisWay, lifeOfTargets,
   manaStep, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
+  map(seq(lit('double the number of each kind of counter on'), objectRef), ([, on]) => one({ op: 'doubleCounters', on })),
+  map(seq(lit('double the number of'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counters on'), objectRef), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),
+  // Support N (CR 701.41a).
+  map(seq(word('support'), number), ([, n]) => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, min: 0, max: n, text: 'up to ' + n + ' other target creatures' } } })),
   map(seq(word('regenerate'), objectRef), ([, what]) => one({ op: 'regenerate', what })),
   map(seq(word('destroy'), target, lit('and all other permanents with the same name as that permanent')), ([, what]) => one({ op: 'destroy', what, andSameName: true })),
   verbRef('destroy', 'destroy'), verbRef('exile', 'exile'), verbRef('tap', 'tap'), verbRef('untap', 'untap'), verbRef('counter', 'counter'), tapOrUntap,
@@ -804,6 +808,7 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     if (fixed) { out.steps = fixed; return; }
     // "It can't be regenerated" (CR 701.19c): said of the destruction just before.
     const lastStep = out.steps[out.steps.length - 1];
+    if (lastStep?.op === 'playerSacrifices' && lastStep.elseDiscard === undefined && whole(lit("each (player|opponent) who can't discards a card"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, elseDiscard: 1 }]; return; }
     if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(lit("(it|they) can't be regenerated"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
     // "Look at ...; or look at ...": one of two things, and nothing here asks which. Both halves stay unread (library.ts).
     const halves = orHalves(all, e, to);

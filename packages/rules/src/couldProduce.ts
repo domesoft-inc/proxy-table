@@ -32,9 +32,11 @@ export function isLandsMana(choices: unknown): choices is LandsMana {
  * a number, the counters on the land itself, or permanents counted on the battlefield ("for each
  * creature you control"). null: the engine cannot tell here.
  */
-function amountNow(state: GameState, lib: CardLibrary, d: Derived, board: readonly Derived[], q: Quantity): number | null {
+export function amountNow(state: GameState, lib: CardLibrary, d: Derived, board: readonly Derived[], q: Quantity): number | null {
   if (typeof q === 'number') return q;
   if ('countersOn' in q) return q.countersOn.t === 'self' ? countersOf(d.counters, q.kind) : null;
+  // "where X is ~'s power".
+  if ('stat' in q) return q.of.t !== 'self' ? null : q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
   if ('count' in q) {
     const f = q.count;
     if ((f.zone ?? 'battlefield') !== 'battlefield' || f.controller === 'defendingPlayer' || f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') return null;

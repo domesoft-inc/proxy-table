@@ -52,6 +52,8 @@ const anyColor: P<AddBody> = alt<P<AddBody>[]>(
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, lit("in your commander's color identity")), () => ({ choices: 'commanderIdentity' as const, n: 1 })),
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, lit("in your commander's colour identity")), () => ({ choices: 'commanderIdentity' as const, n: 1 })),
   map(seq(number, lit('mana of any one'), colorWord), ([n]) => ({ choices: 'anyColor' as const, n })),
+  // "X mana of any one color", with X said after it (effect.ts).
+  map(seq(lit('x mana of any one'), colorWord), () => ({ choices: 'anyColor' as const, n: { x: true as const } })),
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord), () => ({ choices: 'anyColor' as const, n: 1 })),
   map(seq(lit('one mana of any one'), colorWord), () => ({ choices: 'anyColor' as const, n: 1 })),
 );

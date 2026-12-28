@@ -6,7 +6,7 @@
 // Riot's choice and vanishing's counters happen as the permanent enters (keywordEnters.ts);
 // kicker is a cost (kicker.ts). Connive and detain are keyword actions: the reader writes them as
 // instructions (text/grammar/keywordsMore.ts).
-import type { AbilityIR, AbilityOf, KeywordId, ObjectFilter } from './ir.js';
+import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from './ir.js';
 import { dataSpan } from './ir.js';
 import { CASCADE, STORM } from './copyKeywords.js';
 import { crewAbilities, suspendAbilities } from './keywordCrewSuspend.js';
@@ -110,18 +110,46 @@ function hideaway(n: number): AbilityIR[] {
     effect: { steps: [{ op: 'hideaway', n }] },
   })];
 }
-const NUMBERED = { rampage, renown, mobilize, hideaway } as const;
+/** CR 702.134a: a counter on an attacking creature with less power. */
+const MENTOR: AbilityIR[] = [made('Mentor (when it attacks, a +1/+1 counter on target attacking creature with lesser power)', {
+  kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
+  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], attacking: true, powerVs: { cmp: '<', of: ME } }, min: 1, max: 1, text: 'target attacking creature with lesser power' } } }] },
+})];
+
+const IT = { t: 'it' as const };
+const bigger = (stat: 'power' | 'toughness'): ConditionIR => ({ c: 'compare', a: { stat, of: IT }, cmp: '>', b: { stat, of: ME } });
+
+/** CR 702.100a: the comparison is an intervening "if", looked at again as it resolves. */
+const EVOLVE: AbilityIR[] = [made('Evolve (when a creature you control with greater power or toughness enters, a +1/+1 counter on it)', {
+  kind: 'triggered', when: { ev: 'enters', filter: { types: ['creature'], controller: 'you', other: true } }, optional: false,
+  ifCond: { c: 'any', conds: [bigger('power'), bigger('toughness')] },
+  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
+})];
+
+/** CR 702.123a: the counters if chosen; otherwise, or if it has gone, the Servos. */
+function fabricate(n: number): AbilityIR[] {
+  const spec = { colors: [], supertypes: [], types: ['artifact' as const, 'creature' as const], subtypes: ['Servo'], power: 1, toughness: 1, abilities: [] };
+  const servos = { steps: [{ op: 'token' as const, spec, n }] };
+  return [made('Fabricate ' + n + ' (when it enters, ' + n + ' +1/+1 counter' + (n === 1 ? '' : 's') + ' on it or ' + n + ' 1/1 Servo artifact creature token' + (n === 1 ? '' : 's') + ')', {
+    kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+    effect: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'counters', kind: '+1/+1', n, on: ME }] }, ifYouDont: servos }] },
+  })];
+}
+
+const NUMBERED = { rampage, renown, mobilize, hideaway, fabricate } as const;
 
 const BY_N = new Map<string, AbilityIR[]>();
 const NONE: AbilityIR[] = [];
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway'];
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   switch (a.kw) {
     case 'melee': return MELEE;
+    case 'mentor': return MENTOR;
+    case 'evolve': return EVOLVE;
     case 'myriad': return MYRIAD;
     case 'syphon': return SYPHON;
     case 'storm': return STORM;       // copyKeywords.ts
@@ -129,7 +157,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'vanishing': return VANISHING;
     case 'crew': return crewAbilities(a);
     case 'suspend': return suspendAbilities(a);
-    case 'rampage': case 'renown': case 'mobilize': case 'hideaway': {
+    case 'rampage': case 'renown': case 'mobilize': case 'hideaway': case 'fabricate': {
       // A number that was not read (data only: the reader always gives one) makes nothing rather than a guess.
       if (a.n === undefined || !Number.isInteger(a.n) || a.n < 1) return NONE;
       const key = a.kw + a.n;

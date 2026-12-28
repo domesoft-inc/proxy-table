@@ -107,8 +107,13 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     if (chosen.length < Math.min(n, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, from.length));
     all.push(...chosen.slice(0, n));
   }
+  const without = step.elseDiscard === undefined ? [] : seats.filter((seat) => options(seat).length === 0);
   memo.them = moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice');
-  return 'next';
+  if (without.length === 0) return 'next';
+  return without.map((seat) => {
+    run.st.bindings['cant' + seat] = { player: seat };
+    return { op: 'discard' as const, who: 'thatPlayer' as const, whoRef: { t: 'bound' as const, name: 'cant' + seat }, n: step.elseDiscard as number };
+  });
 }
 
 /**

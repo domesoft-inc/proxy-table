@@ -12,7 +12,7 @@
 // unsupported and never offered or planned: the players use a fix for it.
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
-import { isLandsMana, landsCouldProduce } from './couldProduce.js';
+import { amountNow, isLandsMana, landsCouldProduce } from './couldProduce.js';
 import type { Color } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
@@ -132,7 +132,9 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     riders.add(JSON.stringify(step.whenSpent ?? null));
     // "Add {R} for each charge counter on ~": counted as the ability is activated, before its cost is paid (CR 605.3b, 608.2h).
     const counted = typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(d.counters, step.n.kind) : null;
-    const n = num(step.n) ?? counted;
+    // A count of permanents or a number of its own is worked out as it is activated (CR 605.3b, 608.2h).
+    const worked = counted === null && typeof step.n === 'object' && ('count' in step.n || 'stat' in step.n) ? amountNow(state, lib, d, allChars(state, lib, 'battlefield'), step.n) : null;
+    const n = num(step.n) ?? counted ?? (worked === null ? null : Math.max(0, worked));
     if (n === null && isX(step.n) && info.x && info.x.made === null && ir.effect.steps.length === 1) {
       // "Add X mana": X is the X of the cost (CR 107.3a). What it comes to is asked when X is known.
       if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));

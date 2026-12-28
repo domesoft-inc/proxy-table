@@ -68,7 +68,9 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   // Token copies attacking each other opponent (effects/myriad.ts, CR 702.116).
   'myriad',
   // Mobilize N (keywordAbilities.ts, CR 702.181) and hideaway N (effects/hideaway.ts, CR 702.75): both take n.
-  'mobilize', 'hideaway'] as const;
+  'mobilize', 'hideaway',
+  // Mentor (CR 702.134), evolve (CR 702.100) and fabricate (CR 702.123) through keywordAbilities.ts; landwalk (CR 702.14) in rules.ts.
+  'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk'] as const;
 export const KEYWORD_IDS: readonly KeywordId[] = [...STAGE1_KEYWORDS, ...STAGE4_KEYWORDS, ...MORE_KEYWORDS];
 export type Stage1Keyword = (typeof STAGE1_KEYWORDS)[number];
 export type Stage4Keyword = (typeof STAGE4_KEYWORDS)[number];
@@ -245,7 +247,11 @@ export type StepIR =
   /** "Each opponent sacrifices a creature": the player chooses what (CR 701.21). */
   | { op: 'playerSacrifices'; who: PlayerRef; whoRef?: Ref; filter: ObjectFilter; n: Quantity;
       /** "sacrifices all creatures they control": every one that fits, whatever n says; nothing is chosen. */
-      all?: true }
+      all?: true;
+      /** "Each player who can't discards a card": this many, by those with nothing that fits. */
+      elseDiscard?: number }
+  /** "Double the number of +1/+1 counters on it"; no kind: of every kind (CR 701.10e). */
+  | { op: 'doubleCounters'; on: Ref; kind?: string }
   /**
    * A payment inside an effect (CR 118.12). The player may pay cost: if they do, then is carried
    * out, otherwise otherwise is ("you may pay {2}. If you do, ..."; "... unless that player pays {1}").
