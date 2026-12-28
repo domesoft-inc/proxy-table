@@ -32,3 +32,10 @@ it('restores the chosen token art with the settings', async () => {
   await makeCtx(testIndex(), store).state.loadPrefs();
   expect(tokenArt('Spirit')).toEqual({ set: 'ZZB', num: '2' });
 });
+
+it('opens a table cell from a button', () => {
+  const open = vi.fn();
+  const table = asFake(heatmap('', ['1'], [{ head: ['W'], cells: [{ text: '3', strength: 1, title: 'Three cards', open }] }], { tip: () => {}, drill: () => {} }));
+  table.button('3').click();
+  expect(open).toHaveBeenCalledOnce();
+});

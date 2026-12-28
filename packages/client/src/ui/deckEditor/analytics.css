@@ -96,7 +96,8 @@
 .de-heat th { padding: 4px 6px; color: var(--pt-text-dim); font-weight: 600; text-align: center; }
 .de-heat th:first-child { text-align: left; white-space: nowrap; }
 .de-heat td { min-width: 34px; padding: 5px 4px; border-radius: 4px; text-align: center; }
-.de-heat td.open { cursor: pointer; }
+.de-heat-open { all: unset; display: block; width: 100%; cursor: pointer; }
+.de-heat-open:focus-visible { outline: 2px solid var(--pt-accent); }
 .de-heat td:hover { outline: 1px solid var(--pt-text); }
 .de-heat-scroll .de-table { width: 100%; }
 
