@@ -209,3 +209,16 @@ it('keeps the keyboard on the card it marked', () => {
   expect(focused).toEqual([all(el, 'de-hand-card')[0]]);
   spy.mockRestore();
 });
+
+it('lights no land bar for a hand of one', () => {
+  const made = makeCtx();
+  for (let i = 0; i < 20; i++) made.state.add(cardNamed('Plains'), MAIN);
+  const view = new SampleHand(made.ctx, () => 0.5);
+  view.setVisible(true);
+  const el = asFake(view.element);
+  const size = el.find('size', (x) => x.getAttribute('aria-label') === 'Sample hand size');
+  (size as unknown as { value: string }).value = '1';
+  size.dispatch('input');
+  el.button('Draw a new sample hand').click();
+  expect(el.textContent).not.toContain('This one’s count is lit');
+});

@@ -392,7 +392,7 @@ export class SampleHand {
     if (cards.length === 0) return setChildren(this.opening, []);
     const odds = buildOdds(cards, this.identity());
     const host: ChartHost = { tip: (el, text) => void (el.title = text), drill: () => {} };
-    const lands = this.turn === 0 ? handSummary(this.held).lands : -1;
+    const lands = this.turn === 0 && this.held.length === OPENING ? handSummary(this.held).lands : -1;
     const panel = (title: string, note: string, chart: HTMLElement): HTMLElement => h('section.de-an-panel', null, h('header', null, h('h3', null, title)), h('p.de-dim', null, note), chart);
     setChildren(this.opening, [
       panel(
