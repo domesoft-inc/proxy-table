@@ -95,6 +95,15 @@ describe('the stack in the rail', () => {
     expect(kids[kids.indexOf(stackOf(t)) + 1]!.className).toContain('turn-dock');
   });
 
+  it('is drawn again when only the printing of its card changes', () => {
+    const stack = [item('s1', 'Amber Idol', { kind: 'activated' })];
+    const t = open(seatView({ battlefield }));
+    const arrive = (v: number, prints: Record<string, { set: string; num: string }>) => (t.arrive({ t: 'rulesView', view: seatView({ v, battlefield, stack }), v, prints }), items(t)[0]);
+    const first = arrive(6, { s1: { set: 'TST', num: '1' } });
+    expect(arrive(7, { s1: { set: 'TST', num: '1' } })).toBe(first);
+    expect(arrive(8, {})).not.toBe(first);
+  });
+
   it('lists the newest first, each with its name, whose it is, its targets and what kind of thing it is', () => {
     const stack = [
       item('s3', 'Amber Idol', { kind: 'activated', text: 'Draw a card.', controller: 1, confidence: 'manual' as never }),

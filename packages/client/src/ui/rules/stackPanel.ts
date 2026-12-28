@@ -46,7 +46,9 @@ export class StackPanel {
     const view = this.rules.view;
     if (!view) return;
     const names = this.rules.names;
-    const key = JSON.stringify(view.stack) + '|' + names.players.join(',') + '|' + this.rules.spectator;
+    // The printings too: a source that left the battlefield may lose its own while its name stays.
+    const prints = view.stack.map((item) => (item.source ? this.rules.printOf(item.id, item.source.name) : null));
+    const key = JSON.stringify([view.stack, prints]) + '|' + names.players.join(',') + '|' + this.rules.spectator;
     this.element.hidden = view.stack.length === 0;
     if (key === this.key) return;
     this.key = key;
