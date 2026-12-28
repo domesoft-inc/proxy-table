@@ -181,7 +181,8 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     }
     if (step.counters) over.counters = { [step.counters.kind]: step.counters.n };
   }
-  const moved = moveAll(run, ids, step.to, 'effect', over);
+  // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : moveAll(run, ids, step.to, 'effect', over);
   if (step.to === 'battlefield' && step.attacking) enterAttacking(run, moved);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = moved;

@@ -9,7 +9,7 @@ import { keywordName } from './vocab.js';
 import { cardName, namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
 import { chanceCondition } from './chanceWords.js';
-import { conditionThisWay } from './thisWay.js';
+import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
 import { kickedCondition } from './keywordsMore.js';
 import { escapedCondition } from './casts.js';
@@ -214,6 +214,7 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  lazy(() => heldOrReturned),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition),
   aboutOthers,

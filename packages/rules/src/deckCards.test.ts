@@ -805,3 +805,36 @@ describe('effects that change what things are', () => {
     expect([goblin('A'), goblin('C'), goblin('D'), goblin('B'), goblin('E')]).toStrictEqual([true, true, true, false, false]);
   });
 });
+
+describe('one card, several wordings', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string, type = 'Soldier') => written(n, 'Creature — ' + type, '{1}', '', { pt: '2/2' });
+  const bolt = (n: string) => written(n, 'Sorcery', '{1}', '');
+
+  it('you and an opponent each draw', () => {
+    const card = read(written('Test Song', 'Sorcery', '{1}', 'You and target opponent each draw two cards.'));
+    const t = playTable({ players: 3, hands: [[card], [], []], libraries: [[man('A'), man('B')], [man('C'), man('D')], [man('E'), man('F')]] });
+    t.cast(0, 'Test Song', aimAt([2]));
+    expect([t.hand(0).length, t.hand(1).length, t.hand(2).length]).toStrictEqual([2, 0, 2]);
+  });
+  it('a bigger choice once there are enough enchantments', () => {
+    const card = () => read(written('Test Composer', 'Creature — Bard', '{1}', 'Whenever an enchantment you control enters, you may put a land card from your hand onto the battlefield tapped. If you control three or more enchantments, instead you may put a creature or land card from your hand onto the battlefield tapped.', { pt: '1/3' }));
+    const enc = (n: string) => written(n, 'Enchantment', '{1}', '');
+    const t = playTable({ pools: ['C', ''], battlefield: [[card()], []], hands: [[enc('New'), man('A')], []] });
+    t.cast(0, 'New', say(true));
+    expect(t.sc.find('A').zone).toBe('hand');
+    const many = playTable({ pools: ['C', ''], battlefield: [[card(), enc('One'), enc('Two')], []], hands: [[enc('New'), man('A')], []] });
+    many.cast(0, 'New', both(say(true), pick('A')));
+    expect(many.sc.find('A').zone).toBe('battlefield');
+  });
+  it('a card back from a mill, with a reward for a kind', () => {
+    const card = () => read(written('Test Grab', 'Instant', '{1}', 'Mill four cards. You may put a permanent card from among the cards milled this way into your hand. If you control a Squirrel or returned a Squirrel card to your hand this way, create a Food token.'));
+    const foods = (t: PlayTable) => t.names(t.sc.state.zones.battlefield).filter((n) => n === 'Food').length;
+    const t = playTable({ pools: ['C', ''], hands: [[card()], []], libraries: [[bolt('1'), bolt('2'), bolt('3'), man('Nut', 'Squirrel')], []] });
+    t.cast(0, 'Test Grab', both(say(true), pick('Nut')));
+    expect([t.sc.find('Nut').zone, foods(t)]).toStrictEqual(['hand', 1]);
+    const none = playTable({ pools: ['C', ''], hands: [[card()], []], libraries: [[bolt('1'), bolt('2'), bolt('3'), man('Guard')], []] });
+    none.cast(0, 'Test Grab', both(say(true), pick('Guard')));
+    expect([none.sc.find('Guard').zone, foods(none)]).toStrictEqual(['hand', 0]);
+  });
+});

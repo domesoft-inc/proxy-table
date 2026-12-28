@@ -80,6 +80,10 @@ const dealtTo: P<'anOpponent' | 'aPlayer' | 'you'> = alt<P<'anOpponent' | 'aPlay
   map(seq(word('you'), word('are', 'were')), () => 'you' as const),
 );
 
+/** "If you control a Squirrel or returned a Squirrel card to your hand this way" (CR 608.2c): condition.ts reads it before "you control" alone. */
+export const heldOrReturned: P<ConditionIR> = map(seq(lit('you control'), word('a', 'an'), noun, word('or'), word('returned'), word('a', 'an'), noun, lit('to your hand'), THIS_WAY), ([, , held, , , , back]) =>
+  (held.f && !held.plural && !back.plural ? { c: 'any' as const, conds: [{ c: 'controls' as const, filter: held.f }, withFilter({ c: 'result' as const, of: 'returned' as const }, back.f)] } : null));
+
 /** Conditions about what the instruction before did; hooked into condition.ts (inside an effect only). */
 export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If a creature dealt damage this way dies this turn, ...": a delayed trigger in the words of a condition (CR 603.7).
@@ -126,7 +130,7 @@ const toHand = alt(lit("to its owner's hand"), lit("to their owners' hands"), li
 /** "Return up to three creatures sacrificed this way to the battlefield under your control"; hooked into effect.ts clause. */
 export const movesThisWay: P<Steps> = alt<P<Steps>[]>(
   // "Put a permanent card from among the cards milled this way into your hand": one of them (CR 701.17c).
-  map(seq(word('put'), word('a', 'an'), filterPhrase, alt(lit('from among the cards milled this way'), lit('from among them'), lit('milled this way')), alt(map(lit('into your hand'), () => 'hand' as const), map(lit('onto the battlefield'), () => 'battlefield' as const))), ([, , f, , to]): Steps | null => {
+  map(seq(word('put'), word('a', 'an'), filterPhrase, alt(lit('from among the cards milled this way'), lit('from among the milled cards'), lit('from among them'), lit('milled this way')), alt(map(lit('into your hand'), () => 'hand' as const), map(lit('onto the battlefield'), () => 'battlefield' as const))), ([, , f, , to]): Steps | null => {
     if (f.plural) return null;
     const { zone: _z, controller, ...only } = f.f;
     if (controller !== undefined) return null;
@@ -163,6 +167,7 @@ function leaves(s: StepIR): Kind[] {
     case 'exile': return ['exiled'];
     case 'mill': return ['milled'];
     case 'returnToHand': return ['returned'];
+    case 'move': return s.to === 'hand' ? ['returned'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
     case 'gainLife': return ['lifeGained'];
