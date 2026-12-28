@@ -240,3 +240,7 @@ it('takes a sideboard copy out though the maindeck has another printing', () => 
   expect(state.decrement(card, SIDE)).toBe(true);
   expect(state.deck.entries.map((e) => e.zone)).toEqual(['main']);
 });
+
+it('does not reuse card files parsed before tokens knew their makers', () => {
+  expect(CACHE_VERSION).toBeGreaterThan(1);
+});
