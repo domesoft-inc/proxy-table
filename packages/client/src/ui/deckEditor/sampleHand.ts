@@ -8,7 +8,7 @@
 //   cockatrice/src/interface/widgets/deck_analytics/analyzer_modules/draw_probability/draw_probability_widget.cpp
 // Different on purpose: the commanders are left out of the hand and of the odds (they start in the
 // command zone).
-import { MANA_LETTERS, drawProbability, isLand, pipsOf, type CardRef, type Color, type ManaLetter } from '@proxytable/shared';
+import { MANA_LETTERS, drawProbability, isLand, parseManaCost, type CardRef, type Color, type ManaLetter } from '@proxytable/shared';
 import type { IndexCard } from '../../data/cardIndex.js';
 import { h, setChildren } from '../dom.js';
 import { chances, pip, type ChartHost } from './charts.js';
@@ -74,8 +74,12 @@ export function handSummary(hand: readonly LibraryCard[], identity?: readonly Co
   const asked = new Set<ManaLetter>();
   for (const { card } of hand) {
     if (!card || isLand(card)) continue;
-    const pips = pipsOf(card.manaCost);
-    for (const letter of MANA_LETTERS) if (pips[letter] > 0) asked.add(letter);
+    for (const symbol of parseManaCost((card.manaCost.split(' // ')[0] ?? '').trim()) ?? []) {
+      if (symbol.kind === 'color') asked.add(symbol.c);
+      else if (symbol.kind === 'colorless') asked.add('C');
+      // A hybrid asks for a color only when no way of paying it is here. Life pays a Phyrexian one.
+      else if (symbol.kind === 'hybrid' && !symbol.options.some((o) => typeof o === 'number' || makes.includes(o))) for (const o of symbol.options) if (typeof o === 'string') asked.add(o);
+    }
   }
   const lands = report.lands;
   return {

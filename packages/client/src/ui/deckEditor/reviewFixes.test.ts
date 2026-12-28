@@ -168,3 +168,13 @@ it('finds the games of a padded or unnamed deck', () => {
     expect(asFake(view.element).textContent).toContain('1 won');
   }
 });
+
+it('does not ask for the other color of a hybrid cost', () => {
+  const ref = { name: '', set: '', num: '' };
+  const hand = [
+    { ref, card: cardNamed('Island') },
+    { ref, card: made_('Zz Hybrid', 'Instant', {}, '{W/U}') },
+    { ref, card: made_('Zz Phyrexian', 'Instant', {}, '{B/P}') },
+  ];
+  expect(handSummary(hand).missing).toEqual([]);
+});
