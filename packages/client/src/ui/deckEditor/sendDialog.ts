@@ -25,8 +25,10 @@ export async function sendDialog(ctx: Pick<EditorCtx, 'layer' | 'toast'>, open: 
   };
   const who = players.map((p) => ({ p, ...tick(p.name, players.length === 1) }));
   const what = choices.map((d) => ({ d, ...tick(`${d.name || 'Unnamed deck'}${d.id === open.id ? ' (open now)' : ''}`, d.id === open.id) }));
+  const alls: HTMLButtonElement[] = [];
   const column = (title: string, rows: { box: HTMLInputElement; row: HTMLElement }[]): HTMLElement => {
     const all = h('button.btn.mini', { type: 'button' }, 'All');
+    alls.push(all);
     all.addEventListener('click', () => {
       const on = rows.some((r) => !r.box.checked);
       for (const r of rows) r.box.checked = on;
@@ -48,16 +50,17 @@ export async function sendDialog(ctx: Pick<EditorCtx, 'layer' | 'toast'>, open: 
   go.addEventListener('click', () => {
     sending = true;
     go.disabled = true;
-    for (const r of [...who, ...what]) r.box.disabled = true;
+    for (const el of [...alls, ...[...who, ...what].map((r) => r.box)]) el.disabled = true;
     const to = who.filter((w) => w.box.checked).map((w) => w.p);
     const chosen = what.filter((w) => w.box.checked).map((w) => w.d);
     void (async () => {
       let sent = 0;
       for (const info of chosen) {
+        // Closing the box stops what has not gone yet.
+        if (cancelled) return;
         // A deck that cannot be read counts as not sent.
         const deck = info.id === open.id ? open : await decks.load(info.id).catch(() => undefined);
         for (const player of to) {
-          // Closing the box stops what has not gone yet.
           if (cancelled) return;
           // Still the same person in that seat.
           if (!deck || !shareTargets().some((p) => p.seat === player.seat && p.name === player.name) || !sendDeck(player.seat, deck, player.name)) continue;
