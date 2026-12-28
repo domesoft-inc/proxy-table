@@ -43,7 +43,7 @@ import { firstTargets } from './targetChoice.js';
 import { kickerTask, runKicker, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
-import { castWays, castableElsewhere, extraTask, flashPermitted, mayPlayLandFrom, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -143,7 +143,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const busy = priorityProblem(state, seat);
   if (busy !== null) return busy;
   const obj = findObject(state, id);
-  if (!obj || obj.kind !== 'card' || obj.owner !== seat) return 'That is not a card you can cast.';
+  if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj)) return 'That is not a card you can cast.';
   // From hand, a commander from the command zone (CR 903.8), or from wherever something lets this
   // player cast it (castWays.ts): flashback and escape from the graveyard (CR 702.34a, 702.138a),
   // a static ability ("from the top of your library"), an effect ("you may play it this turn").
@@ -204,12 +204,44 @@ export function playLandProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (!mayPlayLandFrom(state, lib, seat, obj, faceChars(state, lib, obj, face, info).d)) return 'You can play a land only from your hand.';
   const timing = sorcerySpeedProblem(state, seat, 'play a land');
   if (timing !== null) return timing;
+  return landDropProblem(state, lib, seat, obj, info.name);
+}
+
+/** What keeps a land from being played whenever it is tried: the count for this turn, and effects that forbid it. */
+function landDropProblem(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, name: string): string | null {
   const player = state.players[seat];
   // CR 305.2: compare the lands played this turn with the number allowed.
   if (!player || player.landsPlayed >= player.landDrops + extraLandDrops(state, lib, seat) + landDropsFromEffects(state, seat)) return 'You have already played a land this turn.';
   // CR 614.17a: what can't enter from there can't be played from there.
-  if (enterForbidden(state, lib, obj, seat)) return info.name + " can't enter the battlefield from there now.";
+  if (enterForbidden(state, lib, obj, seat)) return name + " can't enter the battlefield from there now.";
   return playLandForbidden(state, lib, seat, obj.zone);
+}
+
+/**
+ * Why the seat cannot play this land WHILE AN EFFECT RESOLVES ("you may play the exiled card"), or
+ * null: it is still a land played, so only in that player's own turn and only within the number
+ * allowed (CR 305.2b, 305.3); the phase and the stack do not matter (CR 608.2g).
+ */
+export function playLandNowProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back' = 'front'): string | null {
+  const obj = findObject(state, id);
+  if (!obj || obj.kind !== 'card' || obj.zone === 'battlefield' || obj.zone === 'stack') return 'That is not a card that can be played.';
+  const wrongFace = faceProblem(state, lib, obj, face);
+  if (wrongFace !== null) return wrongFace;
+  const info = faceInfo(state, lib, obj, face);
+  if (info === null || !info.types.includes('land')) return 'That is not a land.';
+  if (state.turn.active !== seat) return 'You can play a land only during your own turn.';
+  return landDropProblem(state, lib, seat, obj, info.name);
+}
+
+/** The land put onto the battlefield as a land played (CR 305.1); used by playLand and by effects that let one be played as they resolve. */
+export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): ObjId {
+  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'play', { controller: seat }));
+  if (moved.k !== 'moved' || moved.obj === null) throw new Error('playLand: ' + id + ' did not move to the battlefield');
+  getObject(state, moved.obj).face = face;
+  const player = state.players[seat];
+  if (player) player.landsPlayed += 1;
+  emit(state, 'public', { k: 'landPlayed', obj: moved.obj, seat });
+  return moved.obj;
 }
 
 /** Why the seat cannot begin activating the ability now, or null (CR 602.1-602.5, 606.3, 302.6). */
@@ -423,12 +455,7 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
   const problem = playLandProblem(state, lib, seat, id, face);
   if (problem !== null) return no(problem);
   // CR 305.1: the land is simply put onto the battlefield; it never uses the stack.
-  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'play', { controller: seat }));
-  if (moved.k !== 'moved' || moved.obj === null) throw new Error('playLand: ' + id + ' did not move to the battlefield');
-  getObject(state, moved.obj).face = face;
-  const player = state.players[seat];
-  if (player) player.landsPlayed += 1;
-  emit(state, 'public', { k: 'landPlayed', obj: moved.obj, seat });
+  putPlayedLand(state, lib, seat, id, face);
   // CR 117.3c: the player has priority after a special action; nobody has passed since.
   givePriority(state, seat);
   return { ok: true };
@@ -542,7 +569,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       return next('totalCost');
     case 'totalCost': {
       // CR 601.2f: the total cost is locked in; 601.2g-h: costs.ts takes the payment.
-      const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+      const cost = wholeCost(state, lib, obj, steps);
       pushTasks(state, [task({ k: 'pay', obj: obj.id, seat, cost }), task({ k: 'cast', obj: obj.id, sub: 'finish' })]);
       return;
     }
@@ -624,6 +651,12 @@ function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, mo
   return modal.freeIf !== undefined && condition(state, lib, modal.freeIf, { controller: obj.controller, source: obj.id }) === true;
 }
 
+/** The total cost with what the modes and the kickers chosen add (CR 601.2f), as mana of any type pays it when that is allowed (CR 609.4b). */
+function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
+  const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+  return obj.stack?.way?.anyMana && cost.mana ? { ...cost, mana: payableWith(obj.stack.way, cost.mana) } : cost;
+}
+
 /** CR 601.2b, 601.2f: the additional costs of the modes chosen join the total cost. */
 function withModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[], cost: ReturnType<typeof costs.totalCost>): ReturnType<typeof costs.totalCost> {
   const modal = steps.find((s): s is Extract<StepIR, { op: 'modal' }> => s.op === 'modal' && s.costs !== undefined);
@@ -694,7 +727,7 @@ function dearTargets(state: GameState, lib: CardLibrary, seat: Seat, obj: GameOb
   const aimed = st.targets;
   const payable = (targets: Target[][]): boolean => {
     st.targets = targets;
-    const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+    const cost = wholeCost(state, lib, obj, steps);
     return costs.couldPayFor(state, lib, seat, cost, obj.id, st.x ?? 0);
   };
   const reqs = announcedReqs(state, lib, obj);
@@ -730,7 +763,7 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
   }
   const payable = (x: number): boolean => {
     st.x = x;
-    const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+    const cost = wholeCost(state, lib, obj, steps);
     return costs.couldPayFor(state, lib, seat, cost, obj.id, x);
   };
   // Seldom is X above the mana there could be and a little that cost reductions take off: looked for there first.
@@ -1160,7 +1193,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // Mana that may only be spent on some spells counts for the card it could pay for (CR 106.6).
     // Life and the like that a rule in force adds to every such spell count too.
     const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
-    return manas.some((mana) => costs.canPayFor(state, lib, seat, { mana, parts }, card.id, face === card.face ? card.id : null, null));
+    return manas.some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
   });
 }
 
@@ -1343,7 +1376,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const costsOf = ways.flatMap(({ way }) => {
     const base = wayCost(way, info.manaCost);
     const manas = costs.changedMana(state, lib, seat, chars(state, lib, id), [...(base.mana ?? []), ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []);
-    return manas.map((mana) => ({ mana, parts: [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
+    return manas.map((mana) => ({ mana: payableWith(way, mana), parts: [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
   });
   const [first] = costsOf;
   // A cost that is no mana (CR 118.8, 119.4: life the player does not have) is said by itself: the mana may well be there.

@@ -116,6 +116,8 @@ const dur: P<Dur> = alt(
 );
 const unpaid = alt(lit('without paying its mana cost'), lit('without paying their mana costs'), lit('without paying their mana cost'));
 const IT: Ref = { t: 'it' };
+/** "..., and mana of any type can be spent to cast it" (CR 609.4b). */
+const anyMana = seq(opt(punct(',')), lit('and mana of any type can be spent to cast'), alt(lit('that spell'), word('it', 'them')));
 
 /**
  * "You may cast that card this turn", "until end of turn, you may play it" (a permission, CR
@@ -128,7 +130,16 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
     [{ op: 'mayCast', what: IT, dur: d, ...(verb === 'play' ? { play: true as const } : {}), ...(free ? { free: true as const } : {}) }]),
   map(seq(dur, opt(punct(',')), lit('you may'), word('cast', 'play'), thoseCards, opt(unpaid)), ([d, , , verb, , free]): Steps =>
     [{ op: 'mayCast', what: IT, dur: d, ...(verb === 'play' ? { play: true as const } : {}), ...(free ? { free: true as const } : {}) }]),
+  // "For as long as that card remains exiled, you may cast it, and mana of any type can be spent to
+  // cast it": the permission is the exiled object's and ends as it leaves (CR 400.7, 609.4b).
+  map(seq(lit('for as long as'), thoseCards, lit('remains exiled'), opt(punct(',')), lit('you may cast'), thoseCards, opt(anyMana)), ([, , , , , , any]): Steps =>
+    [{ op: 'mayCast', what: IT, dur: 'permanent', ...(any ? { anyMana: true as const } : {}) }]),
+  map(seq(lit('you may cast'), thoseCards, lit('for as long as it remains exiled'), opt(anyMana)), ([, , , any]): Steps =>
+    [{ op: 'mayCast', what: IT, dur: 'permanent', ...(any ? { anyMana: true as const } : {}) }]),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
+  // Hideaway's other ability (CR 702.75, 607.2a): a land may be played only where one could be.
+  map(seq(lit('you may'), word('cast', 'play'), lit('the exiled card'), unpaid), ([, verb]): Steps =>
+    [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, free: true, optional: true, ...(verb === 'play' ? { play: true as const } : {}) }]),
 );
 
 /** A card of its controller's own graveyard, as a target. */
@@ -138,6 +149,9 @@ function ownGraveyardCard(r: Ref): boolean {
 
 /** Instructions of several sentences (effect.ts acrossSentences tries them before its own). */
 export const castsAcross: P<Steps> = alt<P<Steps>[]>(
+  // Hideaway written out (CR 702.75a).
+  map(seq(lit('look at'), topCards, breakWord, word('exile'), word('one'), opt(lit('of them')), lit('face down'), breakWord, word('put'), alt(lit('the rest'), lit('the others')),
+    lit('on the bottom'), opt(lit('of your library')), lit('in a random order')), ([, n]): Steps => [{ op: 'hideaway', n }]),
   // "Exile the top three cards of your library. You may play them this turn, and spells you cast this way cost {2} less to cast."
   map(seq(word('exile'), topCards, breakWord, lit('you may play'), thoseCards, dur, opt(punct(',')), word('and'), lit('spells you cast this way cost'), manaRun, word('less'), opt(lit('to cast'))),
     ([, n, , , , d, , , , less]): Steps => [{ op: 'impulse', who: 'you', n, dur: d, less: less as CostSymbol[] }]),

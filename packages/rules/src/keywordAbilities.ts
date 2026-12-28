@@ -88,11 +88,35 @@ const MYRIAD: AbilityIR[] = [made('Myriad (when it attacks, for each opponent ot
   effect: { steps: [{ op: 'myriad' }] },
 })];
 
+/**
+ * CR 702.181a: n Warrior tokens, tapped and attacking, that are sacrificed at the beginning of the
+ * next end step. They never were declared as attackers, so nothing that triggers on that sees them (CR 508.4).
+ */
+function mobilize(n: number): AbilityIR[] {
+  const spec = { colors: ['R' as const], supertypes: [], types: ['creature' as const], subtypes: ['Warrior'], power: 1, toughness: 1, abilities: [] };
+  return [made('Mobilize ' + n + ' (when it attacks, create ' + n + ' tapped and attacking 1/1 red Warrior creature token' + (n === 1 ? '' : 's') + '; sacrifice ' + (n === 1 ? 'it' : 'them') + ' at the beginning of the next end step)', {
+    kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
+    effect: { steps: [
+      { op: 'token', spec, n, tapped: true, attacking: true },
+      { op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [{ op: 'sacrifice', what: { t: 'it' } }] } },
+    ] },
+  })];
+}
+
+/** CR 702.75a: effects/hideaway.ts. */
+function hideaway(n: number): AbilityIR[] {
+  return [made('Hideaway ' + n + ' (when it enters, look at the top ' + n + ' cards of your library, exile one face down, and put the rest on the bottom in a random order)', {
+    kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+    effect: { steps: [{ op: 'hideaway', n }] },
+  })];
+}
+const NUMBERED = { rampage, renown, mobilize, hideaway } as const;
+
 const BY_N = new Map<string, AbilityIR[]>();
 const NONE: AbilityIR[] = [];
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad'];
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -105,12 +129,12 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'vanishing': return VANISHING;
     case 'crew': return crewAbilities(a);
     case 'suspend': return suspendAbilities(a);
-    case 'rampage': case 'renown': {
+    case 'rampage': case 'renown': case 'mobilize': case 'hideaway': {
       // A number that was not read (data only: the reader always gives one) makes nothing rather than a guess.
       if (a.n === undefined || !Number.isInteger(a.n) || a.n < 1) return NONE;
       const key = a.kw + a.n;
       let known = BY_N.get(key);
-      if (!known) { known = a.kw === 'rampage' ? rampage(a.n) : renown(a.n); BY_N.set(key, known); }
+      if (!known) { known = NUMBERED[a.kw](a.n); BY_N.set(key, known); }
       return known;
     }
     default: return NONE;

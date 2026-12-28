@@ -319,6 +319,8 @@ export interface LinkedObjects {
   exiled?: ObjId[];
   chosen?: ObjId[];
   held?: { id: ObjId; to: ZoneName }[];
+  /** Of the exiled ones, those that lie face down and the controller of this permanent may look at (hideaway, CR 702.75a). */
+  hidden?: ObjId[];
 }
 
 /** What kind of thing a stack object is. */
@@ -403,6 +405,8 @@ export interface CastWay {
   tag?: string;
   /** "Spells you cast this way cost {2} less to cast" (CR 601.2f). */
   less?: CostSymbol[];
+  /** "Mana of any type can be spent to cast it" (CR 609.4b): what it costs is the same, any mana pays for it. */
+  anyMana?: true;
   /** The object whose ability or effect lets the card be cast from where it was ("a spell cast this way"). */
   via?: ObjId;
   /** The permission is good for one spell a turn ("once during each of your turns"): casting by it uses it up (castWays.usePermission). */
@@ -843,7 +847,9 @@ export interface RuleEffect {
    * paying its mana cost" (CR 118.9); less, a cost reduction for spells cast by it; source, the
    * object whose ability gave it; spellsOnly, "you may cast" (a land is not cast, CR 305.1).
    */
-  cast?: { free?: true; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true };
+  cast?: { free?: true; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
+    /** "Mana of any type can be spent to cast it" (CR 609.4b). */
+    anyMana?: true };
 }
 
 /**

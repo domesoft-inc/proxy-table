@@ -6,7 +6,7 @@ import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { keywordName } from './vocab.js';
-import { namedCondition, ownAllCondition } from './named.js';
+import { cardName, namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
 import { chanceCondition } from './chanceWords.js';
 import { conditionThisWay } from './thisWay.js';
@@ -36,6 +36,8 @@ const isA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(word('renowned'), () => ({ designation: 'renowned' as const })),   // CR 702.112b
   map(lit('a token'), () => ({ token: true })),
   map(word('legendary'), () => ({ supertypes: ['legendary' as const] })),
+  // "if that creature is named Brass Warden" (CR 201.2).
+  map(seq(word('named'), cardName), ([, name]) => ({ name })),
   // "if that creature is ~": the card itself (CR 201.5).
   map(lit('~'), () => ({ nameIsSelf: true as const })),
   // "a land card", "an Equipment", "a legendary creature": the zone a noun implies is not part of what it is.
@@ -220,6 +222,10 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you control Brass Warden", "you control both Brass Warden and Tin Sentry": cards of the pool by name (named.ts).
   namedCondition,
   ownAllCondition,
+  // "you control a commander": any player's (CR 903.3d).
+  map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
+  // "you control both a legendary Elf and a legendary Druid": one of each (one permanent may be both).
+  map(seq(lit('you control both'), aOrN, word('and'), aOrN), ([, a, , b]) => ({ c: 'all' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).
   map(seq(lit('you control'), aOrN, word('or'), aOrN), ([, a, , b]) => ({ c: 'any' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   map(seq(lit('you control'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n })),
@@ -242,6 +248,13 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('your life total is'), number, lit('or greater')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('your life total is'), number, lit('or less')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),
   map(seq(lit('you have'), atLeast, alt(lit('cards in hand'), lit('cards in your hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: n[0], b: n[1] })),
+  // The conditions hideaway lands are printed with.
+  map(seq(lit('creatures you control have total power'), number, lit('or greater')), ([, n]) =>
+    ({ c: 'compare' as const, a: { total: 'power' as const, of: { types: ['creature' as const], controller: 'you' as const } }, cmp: '>=' as const, b: n })),
+  map(alt(lit('each player has no cards in hand'), lit('no player has cards in hand')), () =>
+    ({ c: 'forPlayer' as const, who: 'eachPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '<=' as const, b: 0 } })),
+  map(seq(lit('a library has'), atLeast, lit('cards in it')), ([, n]) =>
+    ({ c: 'forPlayer' as const, who: 'aPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'library' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
   // (A stray second "are" before "in" is a slip the group makes.)
   map(seq(lit('there are'), atLeast, word('cards'), opt(word('are')), lit('in your graveyard')), ([, n]) => ({ c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'you' as const }, cmp: n[0], b: n[1] })),
   aboutSelf,

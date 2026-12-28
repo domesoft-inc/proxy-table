@@ -30,6 +30,7 @@ const adjective: P<Adj> = tok((tk) => {
   if (w === 'untapped') return { tapped: false };
   if (w === 'attacking') return { attacking: true };
   if (w === 'blocking') return { blocking: true };
+  if (w === 'unblocked') return { more: { attacking: true, blocked: false } };   // CR 509.1h: only an attacking creature is unblocked
   if (w === 'nontoken') return { token: false };
   if ((SUPERTYPES as readonly string[]).includes(w)) return { supertype: w as Supertype };
   const color = COLOR_WORDS[w];
@@ -211,6 +212,8 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('(in|from) your graveyard'), () => ({ zone: 'graveyard' as const, controller: 'you' as const })),
   map(lit('(in|from) a graveyard'), () => ({ zone: 'graveyard' as const })),
   map(lit("(in|from) an opponent's graveyard"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
+  // Your cards in exile, where nobody controls them: the owner stands for the controller (CR 108.4).
+  map(lit('you own (in|from) exile'), () => ({ zone: 'exile' as const, controller: 'you' as const })),
   map(lit('(in|from) your hand'), () => ({ zone: 'hand' as const, controller: 'you' as const })),
   map(lit('on the battlefield'), () => ({ zone: 'battlefield' as const })),
   map(lit('other than ~'), () => ({ other: true as const })),
@@ -300,7 +303,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 /** Fields in one fixed order, so equal filters are equal JSON. */
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
-    'other', 'token', 'attacking', 'blocking', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
+    'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
     'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];

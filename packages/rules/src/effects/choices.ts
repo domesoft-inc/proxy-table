@@ -3,13 +3,13 @@
 import { makePrompt } from '../agenda.js';
 import { effectSteps, modalMax, modeTexts } from '../casting.js';
 import { randomModes } from '../random.js';
-import { allChars } from '../characteristics.js';
+import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
 import type { ResultOf, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import type { ObjId, Seat } from '../state.js';
-import { apnapOrder, getObject, opponentsOf } from '../state.js';
+import { apnapOrder, findObject, getObject, opponentsOf } from '../state.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, describe, filterEnv, players, quantity, spokenOf, whole } from './context.js';
 
@@ -127,7 +127,10 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     if (seen === null) return [];
     return allChars(state, lib, zone).filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
   };
-  let from = step.any && !hand ? wide()
+  // "A nonland card from it" (CR 608.2d): among the cards the reveal before showed, whoever's they are.
+  const { zone: _shown, ...said } = step.filter;
+  let from = step.among ? memo.them.filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
+    : step.any && !hand ? wide()
     : allChars(state, lib, hand ? 'hand' : 'battlefield')
       .filter((d) => (hand ? d.owner === seat && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self) : d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id);
   if (step.any && zone === 'graveyard' && step.filter.controller === undefined) {

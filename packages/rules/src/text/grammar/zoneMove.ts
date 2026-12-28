@@ -50,12 +50,16 @@ const ownersHand = alt(lit("to its owner's hand"), lit("to their owner's hand"),
 
 export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('return'), objectRef, ownersHand), ([, what]): Steps => [{ op: 'returnToHand', what }]),
+  // "Put the exiled card into its owner's hand" (CR 607.2a).
+  map(seq(word('put'), objectRef, alt(lit("into its owner's hand"), lit("into their owner's hand"), lit('into your hand'))), ([, what]): Steps | null => (what.t === 'linked' ? [{ op: 'returnToHand', what }] : null)),
   // "return it to the battlefield transformed under its owner's control" (CR 712.14a).
   map(seq(word('return'), objectRef, lit('to the battlefield'), how), ([, what, , h]): Steps => [arrive(what, h)]),
   map(seq(word('put'), objectRef, lit('onto the battlefield'), how), ([, what, , h]): Steps => [arrive(what, h)]),
   // "put a land card from your hand onto the battlefield": chosen as the effect resolves, not a
-  // target (CR 608.2d, 115.1). Only from the hand of the player the effect speaks to.
+  // target (CR 608.2d, 115.1). Only from the zones of the player the effect speaks to.
   map(seq(word('put'), count, filterPhrase, lit('onto the battlefield'), how), ([, n, f, , h]): Steps | null => {
+    // From your graveyard, or your cards in exile: out in the open, chosen the same way.
+    if ((f.f.zone === 'graveyard' || f.f.zone === 'exile') && f.f.controller === 'you' && !f.f.linkedTo) return [{ op: 'chooses', who: 'you', filter: f.f, n, any: true }, arrive({ t: 'it' }, h)];
     if (f.f.zone !== 'hand' || f.f.controller !== 'you') return null;
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n }, arrive({ t: 'it' }, h)];

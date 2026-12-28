@@ -2,7 +2,7 @@
 // "you may cast that card this turn", "you may cast it without paying its mana cost".
 // castWays.ts keeps the permissions and says what they cost; casting.castDuringResolution casts.
 import { makePrompt } from '../agenda.js';
-import { castDuringResolution, castNowProblem } from '../casting.js';
+import { castDuringResolution, castNowProblem, playLandNowProblem, putPlayedLand } from '../casting.js';
 import { grantCast, hiddenZone } from '../castWays.js';
 import { chars } from '../characteristics.js';
 import { printedValues } from '../library.js';
@@ -11,6 +11,8 @@ import type { Json, ObjId } from '../state.js';
 import { findObject } from '../state.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, objectsOf } from './context.js';
+
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The cards a reference names that are the controller's own: a permission is given for those only (the rest is said by hand). */
 function ownCards(run: Run, ids: readonly ObjId[]): { mine: ObjId[]; others: boolean } {
@@ -21,11 +23,15 @@ function ownCards(run: Run, ids: readonly ObjId[]): { mine: ObjId[]; others: boo
 /** "You may cast that card this turn", "you may play it until the end of your next turn" (CR 611.2): a permission, for as long as it says. */
 export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   const { state, memo } = run;
-  const { mine, others } = ownCards(run, objectsOf(run, step.what));
-  // Another player's card: where it goes and who may see it is not worked out here. By hand, never half done.
+  const ids = objectsOf(run, step.what);
+  // Another player's card that lies face up in exile, for all to see, is cast like one's own: it
+  // resolves under its caster's control and goes to its owner's zones (CR 400.3, 601.2a, 608.3).
+  const open = !step.play && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile' && !o.status.faceDown; });
+  const { mine, others } = open ? { mine: ids, others: false } : ownCards(run, ids);
+  // Elsewhere: where it goes and who may see it is not worked out here. By hand, never half done.
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
   grantCast(state, mine, run.you, step.dur, {
-    ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
+    ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
   });
   memo.them = mine;
   return 'next';
@@ -48,10 +54,17 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
     return 'next';
   }
   const free = step.free === true;
-  const named = ownCards(run, objectsOf(run, step.what));
+  // "The exiled card" of a permanent that changed hands may be another player's (CR 607.2a): it is cast
+  // or played from exile all the same, and goes to its owner's zones afterwards.
+  const ids = objectsOf(run, step.what);
+  const linked = step.what.t === 'linked' && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile'; });
+  const named = linked ? { mine: ids, others: false } : ownCards(run, ids);
   if (named.others) return MANUAL('Cast that card as the effect says: the game does this by itself only for your own cards.');
   const faces = step.transformed ? { face: 'back' as const, transformed: true } : {};
-  const cands = named.mine.filter((id) => castNowProblem(state, lib, run.you, id, { free, ...faces }) === null);
+  /** The face that can be played as a land now: either one of a modal double-faced card (CR 712.11b). */
+  const land = (id: ObjId): 'front' | 'back' | undefined => (step.play ? (['front', 'back'] as const).find((face) => playLandNowProblem(state, lib, run.you, id, face) === null) : undefined);
+  const castable = (id: ObjId): boolean => castNowProblem(state, lib, run.you, id, { free, ...faces }) === null;
+  const cands = named.mine.filter((id) => land(id) !== undefined || castable(id));
   /** The name of the face that would be cast. */
   const nameOf = (id: ObjId): string => {
     const o = findObject(state, id);
@@ -59,21 +72,29 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
   };
   if (cands.length === 0) { memo.them = []; return 'next'; }
   let chosen: ObjId | undefined;
+  let asLand: boolean | undefined;
   const how = free ? ' without paying its mana cost' : '';
-  if (!answers) {
-    const secret = cands.some((id) => { const o = findObject(state, id); return o !== undefined && hiddenZone(o.zone) && o.revealedTo !== 'all'; });
+  if (memo.sub === 2 && answers) {
+    // Back from the question which face of a modal double-faced card is played.
+    chosen = cands.find((id) => id === (memo.scr as { card?: string } | null)?.card);
+    asLand = answers[0]?.k === 'yesNo' && answers[0].yes;
+    memo.sub = 0;
+    memo.scr = null;
+  } else if (!answers) {
+    const secret = cands.some((id) => { const o = findObject(state, id); return o !== undefined && (hiddenZone(o.zone) || o.status.faceDown) && o.revealedTo !== 'all'; });
+    const verb = step.play ? 'play' : 'cast';
     if (cands.length > 1) {
       return askFor(run, makePrompt(state, {
-        seat: run.you, for: run.obj.id, title: 'choosing a card to cast', private: secret,
-        body: { k: 'chooseObjects', from: cands, min: step.optional ? 0 : 1, max: 1, text: (step.optional ? 'You may cast one of these' : 'Cast one of these') + how + '.' },
+        seat: run.you, for: run.obj.id, title: 'choosing a card to ' + verb, private: secret,
+        body: { k: 'chooseObjects', from: cands, min: step.optional ? 0 : 1, max: 1, text: (step.optional ? 'You may ' + verb + ' one of these' : cap(verb) + ' one of these') + how + '.' },
         default: { k: 'chooseObjects', objs: step.optional ? [] : cands.slice(0, 1) },
       }));
     }
     if (step.optional) {
       const name = nameOf(cands[0] as ObjId);
       return askFor(run, makePrompt(state, {
-        seat: run.you, for: run.obj.id, title: 'deciding whether to cast a card', private: secret,
-        body: { k: 'yesNo', text: 'Cast ' + (secret ? 'that card' : name) + how + '?' }, default: { k: 'yesNo', yes: false },
+        seat: run.you, for: run.obj.id, title: 'deciding whether to ' + verb + ' a card', private: secret,
+        body: { k: 'yesNo', text: cap(verb) + ' ' + (secret ? 'that card' : name) + how + '?' }, default: { k: 'yesNo', yes: false },
       }));
     }
     chosen = cands[0];
@@ -84,6 +105,16 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
     else chosen = step.optional ? undefined : cands[0];
   }
   if (chosen === undefined) { memo.them = []; return 'next'; }
+  const face = land(chosen);
+  if (face !== undefined && castable(chosen) && asLand === undefined) {
+    memo.sub = 2;
+    memo.scr = { card: chosen };
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'choosing which face to play', private: true,
+      body: { k: 'yesNo', text: 'Play it as a land? No: cast the other face' + how + '.' }, default: { k: 'yesNo', yes: false },
+    }));
+  }
+  if (face !== undefined && asLand !== false) { memo.them = [putPlayedLand(state, lib, run.you, chosen, face)]; return 'next'; }
   // The effect as it goes on when the cast is taken back (CR 734.1): past this instruction, nothing cast.
   const without: Memo = { ...memo, q: memo.q.slice(1), sub: 0, scr: null, asked: null, them: [], ...(typeof memo.pre === 'number' ? { pre: null, did: false } : {}) };
   const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;

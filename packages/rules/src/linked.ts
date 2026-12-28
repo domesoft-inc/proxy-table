@@ -19,10 +19,11 @@
 // view.ts canSee.
 import type { MoveResult } from './contracts.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
+import { emit } from './events.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
-import type { GameObject, GameState, LinkedObjects, MoveRequest, ObjId, ZoneName } from './state.js';
+import type { GameObject, GameState, LinkedObjects, MoveRequest, ObjId, Seat, ZoneName } from './state.js';
 import { makeMoveRequest } from './state.js';
 
 export type LinkKey = 'exiled' | 'chosen';
@@ -90,6 +91,24 @@ export function afterMove(
   if (back.length === 0) return;
   // CR 610.3, 110.2a: a permanent returns under its owner's control (the request's default), untapped, as a new object.
   moveObjects(state, lib, back.map((h) => makeMoveRequest(h.id, h.to, 'effect')));
+}
+
+/** Marks a card this permanent exiled face down as one its controller may look at (CR 702.75a). */
+export function noteHidden(state: GameState, source: ObjId, ids: readonly ObjId[]): void {
+  const src = state.objects[source];
+  if (!src?.linked || src.zone !== 'battlefield') return;
+  src.linked = { ...src.linked, hidden: [...(src.linked.hidden ?? []).filter((id) => state.objects[id] !== undefined), ...ids] };
+}
+
+/** A permanent came under another player's control: that player sees what it hid, which cannot be taken back (engine.ts isFinal). */
+export function showHidden(state: GameState, permanent: GameObject, to: Seat): void {
+  const objs = (permanent.linked?.hidden ?? []).filter((id) => { const o = state.objects[id]; return o?.zone === 'exile' && o.status.faceDown && o.controller !== to; });
+  if (objs.length > 0) emit(state, [to], { k: 'reveal', to: [to], objs });
+}
+
+/** Whether seat controls the permanent that hid this card away (CR 702.75a): its controller as the effects have it (control.ts heldBy). */
+export function hiddenFor(state: GameState, id: ObjId, seat: Seat): boolean {
+  return state.zones.battlefield.some((p) => { const o = state.objects[p]; return o !== undefined && (o.heldBy ?? o.controller) === seat && o.linked?.hidden?.includes(id) === true; });
 }
 
 /** For the view: each card in exile that a permanent on the battlefield exiled, and that permanent. */

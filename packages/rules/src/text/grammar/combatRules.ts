@@ -77,6 +77,8 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(seq(lit("can't attack or block"), paid), ([, cost]) => [rule({ k: 'attackCost', affected: who, cost }), rule({ k: 'blockCost', affected: who, cost })]),
     map(seq(lit("can't attack"), paid), ([, cost]) => [rule({ k: 'attackCost', affected: who, cost })]),
     map(seq(lit("can't block"), paid), ([, cost]) => [rule({ k: 'blockCost', affected: who, cost })]),
+    // CR 509.1b.
+    map(lit("can't be blocked by more than one creature"), () => [rule({ k: 'maxBlockers', affected: who, n: 1 })]),
     // CR 509.1a.
     map(lit('can block an additional creature each combat'), () => [rule({ k: 'extraBlocks', affected: who, n: 1 })]),
     map(lit('can block any number of creatures'), () => [rule({ k: 'extraBlocks', affected: who, n: null })]),
@@ -89,7 +91,11 @@ export const otherThan: P<{ filter: ObjectFilter }> = map(seq(filterPhrase, lit(
 
 /** Static abilities that do not start with what they affect: "All creatures able to block ~ do so" (CR 509.1c). */
 export const combatStatic = (affected: P<Affected>): P<{ mods: StaticIR[] }> =>
-  map(seq(lit('all creatures able to block'), affected, lit('do so')), ([, who]) => ({ mods: [rule({ k: 'lure', affected: who })] }));
+  alt<P<{ mods: StaticIR[] }>[]>(
+    map(seq(lit('all creatures able to block'), affected, lit('do so')), ([, who]) => ({ mods: [rule({ k: 'lure', affected: who })] })),
+    // A commander's own exception to CR 903.9a.
+    map(lit("~ can't be put into the command zone from exile"), () => ({ mods: [rule({ k: 'staysExiled', affected: { t: 'self' } })] })),
+  );
 
 // --- What a resolving effect says (CR 611.2) ---------------------------------------------------
 
@@ -125,6 +131,15 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       const dur = one(d1, d2);
       return dur === null ? null : [step(what, { k: 'cantBeBlockedBy', ...b }, dur)];
     }),
+    // CR 509.1b: at most one blocker.
+    map(seq(lit("can't be blocked by more than one creature"), opt(duration)), ([, d]) => {
+      const dur = one(d);
+      return dur === null ? null : [step(what, { k: 'maxBlockers', n: 1 }, dur)];
+    }),
+    // CR 508.1d: "attack you this turn if able", or with the duration said first "attack you each combat if able".
+    map(seq(word('attacks', 'attack'), word('you'), turnOrCombat, lit('if able')), ([, , combat]) =>
+      (lead === undefined ? [step(what, { k: 'mustAttackYou' }, 'untilEOT', combat)] : null)),
+    map(seq(word('attacks', 'attack'), lit('you each combat if able')), () => (lead === undefined ? null : [step(what, { k: 'mustAttackYou' }, lead)])),
     // CR 509.1c: requirements to block.
     map(seq(alt(word('blocks', 'block'), lit('must block')), turnOrCombat, lit('if able')), ([, combat]) =>
       (lead === undefined ? [step(what, { k: 'mustBlock' }, 'untilEOT', combat)] : null)),

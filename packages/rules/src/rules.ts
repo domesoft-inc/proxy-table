@@ -248,6 +248,18 @@ export function blockLimit(state: GameState, rb: RuleBoard, d: Derived): number 
   return n;
 }
 
+/** CR 509.1b: how many creatures may block d at most ("can't be blocked by more than one creature"); no limit is Infinity. */
+export function mostBlockers(state: GameState, rb: RuleBoard, d: Derived): number {
+  return Math.min(Infinity, ...staticRulesOn(state, rb, 'maxBlockers', d).map((m) => m.rule.n), ...combatRulesFor(state, rb, 'maxBlockers', d).map((e) => e.rule.n));
+}
+
+/** The players d must attack if able, by "attack you this turn if able", and how many effects ask it for each: every one is a requirement of its own (CR 508.1d). */
+export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): Map<Seat, number> {
+  const out = new Map<Seat, number>();
+  for (const { controller } of combatRulesFor(state, rb, 'mustAttackYou', d)) if (controller !== d.controller) out.set(controller, (out.get(controller) ?? 0) + 1);
+  return out;
+}
+
 /** CR 510.1a: whether d assigns combat damage equal to its toughness rather than its power. */
 export function damageByToughness(state: GameState, rb: RuleBoard, d: Derived): boolean {
   return staticRulesOn(state, rb, 'damageByToughness', d).length > 0;

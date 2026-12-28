@@ -16,10 +16,12 @@ export function combatRule(run: Run, step: StepOf<'combatRule'>): Out {
   // "Creatures without flying can't attack you this turn" and "creatures you control can block an
   // additional creature this turn" change no characteristic, so it is not
   // fixed on the creatures there are now: whatever fits as attackers are declared (CR 611.2c).
-  if ((step.rule.k === 'cantAttackYou' || step.rule.k === 'extraBlocks') && step.what.t === 'each') {
+  if ((step.rule.k === 'cantAttackYou' || step.rule.k === 'extraBlocks' || step.rule.k === 'maxBlockers' || step.rule.k === 'mustAttackYou') && step.what.t === 'each') {
     // "That player" is known only now: the seat is kept beside the description.
     const seen = spokenOf(run, step.what.filter);
     if (seen === null) { run.blind = 'whose creatures are meant'; return 'next'; }
+    // What a later "them" speaks of is the creatures there are now; the rule itself stays open.
+    memo.them = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
     const all = state.combatRules ?? (state.combatRules = []);
     all.push({
       id: newId(state, 'c', (id) => all.some((e) => e.id === id)), rule: { ...step.rule }, objs: [], ...tiedTo(run, step.dur), match: JSON.parse(JSON.stringify(seen.filter)) as NonNullable<CombatRuleEffect['match']>,

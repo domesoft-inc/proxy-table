@@ -20,6 +20,8 @@ export function linkWords(text: string): LinkWords {
 
 const usesExiled = (v: unknown): boolean => /"linkedTo":"exiled"|"t":"linked","key":"exiled"/.test(JSON.stringify(v));
 const usesChosen = (v: unknown): boolean => /"linkedTo":"chosen"|"t":"linked","key":"chosen"/.test(JSON.stringify(v));
+/** Hideaway links what it exiles by itself (effects/hideaway.ts). */
+const hides = (v: unknown): boolean => /"kw":"hideaway"|"op":"hideaway"/.test(JSON.stringify(v));
 const exiles = (v: unknown): boolean => /"op":"exile"/.test(JSON.stringify(v));
 
 /** "each card exiled with ~" as a reference: the linked cards themselves, also for a source that has left (effects/linked.ts). */
@@ -82,7 +84,7 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
       }
       return a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered' ? { ...a, effect: markExiles(a.effect) } : a;
     });
-    const provided = out.some((a) => /"linked":true/.test(JSON.stringify(a)));
+    const provided = out.some((a) => hides(a) || /"linked":true/.test(JSON.stringify(a)));
     // CR 607.2a: nothing read on this card exiles, so "the exiled card" would name nothing.
     if (!provided) out = out.map((a) => (usesExiled(a) ? unread(a, 'speaks of cards this card exiled, and nothing read on it exiles') : a));
   }

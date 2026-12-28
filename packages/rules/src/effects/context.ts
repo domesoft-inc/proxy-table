@@ -58,6 +58,8 @@ export interface Memo {
   shield?: string | null;
   /** What the instructions so far really did, for "this way" (results.ts). */
   res?: ResultLog;
+  /** Whom each source of the damage instruction now running hits, picked at random (StepIR damage.random), while a question about shields is open. */
+  random?: Record<ObjId, ObjId> | null;
   /** An instruction of this very resolution exiled cards "you may play" (impulse): "those cards" are its own, not ones it was handed (effects/flow.ts delayed). */
   impulsed?: boolean;
   /** The cards a look or reveal of this resolution showed, and who could see each before (looks.ts): put back when it ends. */
@@ -132,7 +134,8 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
       const b = run.st.bindings[ref.name];
-      if (b === undefined) run.blind = 'which object the text means';
+      // "That player" of a spell is the player it targeted, bound to nothing: playersOfRef finds them, or says that it cannot.
+      if (b === undefined && ref.name !== 'player') run.blind = 'which object the text means';
       const id = bindingObj(b);
       return id !== null && findObject(state, id) ? [id] : [];
     }
@@ -289,6 +292,23 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
 
 /** The binding name of what was sacrificed as a cost (the reader's "the sacrificed creature's power"). */
 export const SACRIFICED = 'sacrificed';
+
+/** The bindings of what "it" or "them" means beyond the first object: also1, also2, ... */
+const ALSO = /^also\d+$/;
+
+/** Hands what "it" means now on to a later ability, all of it: "create two tokens. Sacrifice them at the beginning of the next end step" (CR 603.7c). */
+export function handOn(bindings: StackData['bindings'], them: readonly ObjId[]): void {
+  // Nothing is "it" now (no token was made): not what the ability was about before, either.
+  for (const name of Object.keys(bindings)) if (name === 'it' || ALSO.test(name)) delete bindings[name];
+  if (them[0] === undefined) return;
+  bindings.it = { obj: them[0] };
+  them.slice(1).forEach((id, i) => { bindings['also' + (i + 1)] = { obj: id }; });
+}
+
+/** What "it" means to an ability that was handed it (handOn), or that triggered on it. */
+export function handedOn(bindings: StackData['bindings']): ObjId[] {
+  return Object.entries(bindings).flatMap(([name, b]) => ((name === 'it' || ALSO.test(name)) && 'obj' in b ? [b.obj] : []));
+}
 
 /** The bindings that name "those cards" for a delayed trigger: those0, those1, ... */
 export const THOSE = /^those\d+$/;
@@ -475,7 +495,7 @@ export function describe(e: EffectIR): string {
     modal: 'choose a mode', choosePlayer: 'choose a player', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
-    dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', meld: 'meld cards', if: 'check a condition',
+    dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', hideaway: 'hide a card away', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', meld: 'meld cards', if: 'check a condition',
   };
   const parts = e.steps.map((s) => (s.op === 'manual' ? s.text : words[s.op] ?? s.op));
   return parts.join(', then ') || 'do nothing';

@@ -26,6 +26,7 @@ import type { KeywordId } from './ir.js';
 import { KEYWORD_IDS, keywordAbility } from './ir.js';
 import { tapsToAttack } from './keywords.js';
 import type { CardLibrary } from './library.js';
+import { showHidden } from './linked.js';
 import { findDef } from './library.js';
 import { newId } from './rng.js';
 import { removeFromStack } from './stack.js';
@@ -539,6 +540,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       }
       if (from !== op.to) emit(state, 'public', { k: 'control', obj: obj.id, from, to: op.to });
       noteController(state, lib, obj);   // said and done here: control.settleControl has nothing to add
+      if (from !== op.to) showHidden(state, obj, op.to);
       return;
     }
     case 'attach': {

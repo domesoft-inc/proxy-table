@@ -306,7 +306,7 @@ function oddLabel(s: string): RegExpExecArray | null {
   const m = /^([^:{}—•]{1,60}?)\s*—\s*(\S.*)$/.exec(s);
   if (!m) return null;
   const label = m[1] as string;
-  if (!/^(?:(?:When|Whenever|At the beginning of)\b|\{[^}]+\})/.test(m[2] as string)) return null;
+  if (!/^(?:(?:When|Whenever|At the beginning of|As long as)\b|\{[^}]+\})/.test(m[2] as string)) return null;
   if ((label.match(/"/g) ?? []).length % 2 !== 0) return null;
   // Every full stop must close an abbreviation or an initial, never a sentence.
   const stops = label.match(/\S*\./g) ?? [];

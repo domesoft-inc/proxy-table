@@ -61,8 +61,6 @@ describe('cast permissions and costs as cards write them (grammar/casts.ts)', ()
   });
 
   it.each<[string, boolean]>([
-    // Whose card it is and how long are not kept: by hand.
-    ['Target opponent reveals their hand. You may exile a nonland card from it. For as long as that card remains exiled, you may cast it, and mana of any type can be spent to cast it.', true],
     // A card of another player's graveyard is not a permission the engine keeps.
     ["Choose target artifact card in an opponent's graveyard. You may cast that card this turn.", true],
     // A condition nobody reads: the other cost is not offered.

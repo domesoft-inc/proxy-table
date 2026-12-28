@@ -1,5 +1,6 @@
 // Life, damage, fights and prevention (CR 119, 120, 615, 701.14).
 import { chars } from '../characteristics.js';
+import { nextInt } from '../rng.js';
 import { clone } from '../clone.js';
 import type { Hit } from '../damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from '../damage.js';
@@ -117,7 +118,19 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   // Every source that was dealt its own damage is "them" for the instruction after ("Tap them").
   const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
   const fixed = step.unpreventable ? { unpreventable: true as const } : {};
-  const hits: Hit[] = shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
+  // "To another creature chosen at random": one pick for each source, made once (a question about shields runs this again).
+  if (step.random && !memo.random) {
+    memo.random = {};
+    for (const from of sources) {
+      const able = objs.filter((id) => id !== from.id);
+      if (able.length > 0) memo.random[from.id] = able[nextInt(state, able.length)] as ObjId;
+    }
+  }
+  const struck = memo.random ?? null;
+  const hits: Hit[] = step.random ? sources.flatMap((from) => {
+    const id = struck?.[from.id];
+    return id === undefined ? [] : [{ src: from, to: { obj: id }, n: amountOf(from), ...fixed }];
+  }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
     ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: amountOf(from), ...fixed })),
     ...playersOfRef(run, step.to).map((seat) => ({ src: from, to: { player: seat }, n: amountOf(from), ...fixed })),
   ]);
@@ -136,6 +149,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const picks = shieldPicks(run, answers);
   const asked = askShields(run, hits, picks);
   if (asked) return asked;
+  memo.random = null;
   began(run, 'damage');
   const dealt = dealDamage(state, lib, hits, false, picks);
   // Only damage really dealt counts for "this way" (prevented damage was not dealt, CR 615.6). The
