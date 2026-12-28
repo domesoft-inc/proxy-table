@@ -24,3 +24,19 @@ describe('"add {B} or {G} for each"', () => {
     expect(pool(t)).toBe('');
   });
 });
+
+describe('the count changes while the colours are being chosen', () => {
+  it('starts the choice over with the new total', () => {
+    const three = () => written('Test Triple', 'Sorcery', '{G}', 'Add {B}, {G}, or {R} for each creature you control.');
+    const t = playTable({ pools: ['G', ''], hands: [[three()], []], battlefield: [[bear('A Bear'), bear('B Bear'), bear('C Bear')], []] });
+    let answered = 0;
+    t.cast(0, 'Test Triple', (p) => {
+      if (p.body.k !== 'chooseNumber') return undefined;
+      answered += 1;
+      if (answered === 1) return { k: 'chooseNumber', n: 2 };
+      if (answered === 2) for (const n of ['B Bear', 'C Bear']) t.d.act(0, { t: 'fix', op: { op: 'move', obj: t.sc.id(n), to: 'graveyard', pos: 'top', controller: null, tapped: false } });
+      return { k: 'chooseNumber', n: 0 };
+    });
+    expect(t.sc.state.players[0]!.pool).toHaveLength(1);
+  });
+});
