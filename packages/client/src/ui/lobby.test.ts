@@ -633,7 +633,7 @@ describe('in a room', () => {
     expect(ws.sent).toHaveLength(sent);
     const popup = (document.body as unknown as FakeElement).find('whisper box', (el) => el.className === 'wsp-overlay');
     popup.find('form', (el) => el.className === 'wsp-box').dispatch('submit');
-    expect(ws.sent.slice(sent).map((m) => (typeof m === 'string' ? JSON.parse(m) : m))).toEqual([{ t: 'whisper', to: 0, text: 'hello' }]);
+    expect(ws.sent.slice(sent).map((m) => (typeof m === 'string' ? JSON.parse(m) : m))).toEqual([{ t: 'whisper', to: 0, name: expect.any(String), text: 'hello' }]);
     root.button('Leave').click();
     (document.body as unknown as FakeElement).find('confirm box', (el) => el.className === 'pt-confirm-backdrop').button('Stop watching').click();
     expect(root.button('Create room')).toBeDefined();
