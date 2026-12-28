@@ -42,13 +42,17 @@ export function findNames(text: string, known: (name: string) => boolean): Part[
  * last player the line has named, who is the one acting. Null when the line names nobody.
  */
 function meant(before: string, players: ReadonlyMap<string, number>): number | null {
+  // Whole names only: "Ann" is not in "JoAnn".
+  const whole = (i: number, length: number): boolean => !WORD_CHAR.test(before[i - 1] ?? '') && !WORD_CHAR.test(before[i + length] ?? '');
   let found: number | null = null;
-  let at = -1;
+  // The mention that ends last, and of two ending together the longer.
+  let [end, long] = [-1, 0];
   for (const [name, seat] of players) {
-    const i = before.lastIndexOf(name);
+    let i = before.lastIndexOf(name);
+    while (i >= 0 && !whole(i, name.length)) i = i === 0 ? -1 : before.lastIndexOf(name, i - 1);
     if (i < 0) continue;
-    if (before.endsWith(name + "'s ")) return seat;
-    if (i > at) [at, found] = [i, seat];
+    if (i + name.length + 3 === before.length && before.endsWith("'s ")) return seat;
+    if (i + name.length > end || (i + name.length === end && name.length > long)) [end, long, found] = [i + name.length, name.length, seat];
   }
   return found;
 }
@@ -91,10 +95,14 @@ export function nameLinker(ui: Pick<Ui, 'index' | 'view' | 'rules'>, seen: SeenP
   return (text) =>
     findNames(text, known).map((part, i, parts) => {
       if (!part.card) return part.text;
-      const seat = meant(parts.slice(0, i).map((p) => p.text).join(''), players);
+      // Card names are left out: a player called Drake is not named by "Lantern Drake".
+      const seat = meant(parts.slice(0, i).map((p) => (p.card ? '\u2026' : p.text)).join(''), players);
+      // Once its player's own printing is known, the line keeps it.
+      let kept: CardRef | undefined;
       const el = h('span.log-card', null, part.text);
       const show = (): void => {
-        const ref = seen.get(seenKey(seat, part.text)) ?? seen.get(seenKey('', part.text)) ?? { name: part.text, set: '', num: '' };
+        kept ??= seen.get(seenKey(seat, part.text));
+        const ref = kept ?? seen.get(seenKey('', part.text)) ?? { name: part.text, set: '', num: '' };
         setCardInfo(el, { card: { iid: `log:${part.text}`, ref, faceDown: false } as CardView, zone: 'battlefield', mine: false });
       };
       show();
