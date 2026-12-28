@@ -208,3 +208,20 @@ describe('clearing while another report arrives', () => {
     expect((await store.list()).map((r) => r.id)).toEqual(['2']);
   });
 });
+
+describe('saving after another tab changed the reports', () => {
+  it('writes what is stored, not what the list last drew', async () => {
+    const memory = createMemoryStore();
+    useCardReports(createCardReports(memory));
+    const elsewhere = createCardReports(memory);
+    const one = { id: '1', date: '2026-01-01T00:00:00.000Z', appVersion: 'dev', pick: null, note: '', card: { name: 'Ember Fox', set: '', num: '', text: '', typeLine: '', manaCost: '', pt: null, token: false }, reading: { confidence: null, lines: [] }, game: { turn: 1, step: 'main1', activePlayer: 'Ann', zone: 'battlefield', counters: {}, attachedTo: null, attachments: [], stack: [], log: [] }, refusal: null, fixes: [] };
+    await elsewhere.add(one);
+    const save = vi.fn(async () => true);
+    openReportsList(save);
+    await settle();
+    await elsewhere.add({ ...one, id: '2', card: { ...one.card, name: 'Ash Wolf' } });
+    named(body(), 'Save all to a file').click();
+    await settle();
+    expect(JSON.parse((save.mock.calls[0] as unknown as [string])[0]).cards).toHaveLength(2);
+  });
+});

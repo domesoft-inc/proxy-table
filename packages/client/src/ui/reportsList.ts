@@ -57,7 +57,10 @@ export function openReportsList(save: Save = saveToFile): void {
   };
   all.addEventListener('click', () => {
     const day = new Date().toISOString().slice(0, 10);
-    save(exportCardReports(shown), `proxy-table-card-reports-${day}.json`).then(
+    cardReports()
+      .list()
+      .then((reports) => save(exportCardReports(reports), `proxy-table-card-reports-${day}.json`))
+      .then(
       (saved) => setText(note, saved ? 'Saved.' : ''),
       (error: unknown) => {
         console.warn('The card reports could not be saved to a file.', error);
