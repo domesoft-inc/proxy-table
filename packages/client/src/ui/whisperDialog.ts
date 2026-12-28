@@ -10,7 +10,11 @@ export function openWhisper(text = '', host: HTMLElement = document.body): boole
   const people = shareTargets();
   if (people.length === 0) return false;
   let to = people[0]!;
-  const close = (): void => overlay.remove();
+  const before = document.activeElement as HTMLElement | null;
+  const close = (): void => {
+    overlay.remove();
+    if (before?.isConnected) before.focus();
+  };
   const names = people.map((p) => {
     const box = h('input', { type: 'radio', name: 'whisper-to', checked: p === to });
     box.addEventListener('change', () => (to = p));
