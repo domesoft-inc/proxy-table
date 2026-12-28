@@ -64,3 +64,13 @@ it('counts commander-color mana as ramp when comparing', async () => {
   const ramp = asFake(view.element).elements().find((e) => e.tagName === 'tr' && e.textContent.startsWith('Ramp'));
   expect(ramp?.textContent).toBe('Ramp10+1');
 });
+
+it('takes out a commander the other deck does not have', async () => {
+  const made = makeCtx();
+  made.state.add(cardNamed('Plains'), MAIN);
+  made.state.addAsCommander(cardNamed('Captain Ilsa Vane'));
+  const view = new CompareView(made.ctx);
+  await view.refresh();
+  asFake(view.element).button('Take out').click();
+  expect(commandersOf(made.state.deck)).toEqual([]);
+});

@@ -6,7 +6,7 @@ import type { StoredDeck } from '../../data/myDecks.js';
 import { h, setChildren } from '../dom.js';
 import { CURVE_TOP, buildReport, sizeOf, type Report, type ReportRow } from './deckReport.js';
 import type { EditorCtx } from './kit.js';
-import { MAIN } from './model.js';
+import { MAIN, changeCount, entryKey } from './model.js';
 
 export interface Difference {
   name: string;
@@ -177,12 +177,10 @@ export class CompareView {
     const drop = (d: Difference): HTMLElement | null =>
       d.here > d.there
         ? button('Take out', 'Take ' + (d.here - d.there) + ' out of this deck', () => {
-            const card = state.index.byName.get(d.name)!;
-            for (const entry of state.deck.entries.filter((e) => e.name === d.name && e.zone === 'main')) {
-              for (let i = 0; i < entry.count && (compareDecks(state.deck.entries, other.entries).find((x) => x.name === d.name)?.here ?? 0) > d.there; i++) {
-                state.decrement(card, MAIN, { name: entry.name, set: entry.set, num: entry.num });
-              }
-            }
+            let over = d.here - d.there;
+            // The very rows that were counted, the main deck before the command zone.
+            const rows = state.deck.entries.filter((e) => e.name === d.name && playing(e)).sort((a, b) => Number(a.zone === 'commander') - Number(b.zone === 'commander'));
+            for (const entry of rows) for (let i = 0; i < entry.count && over > 0; i++, over--) state.apply(changeCount(state.deck, entryKey(entry), -1));
           })
         : null;
 
