@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DirHandleLike, EntryHandle } from '../fs/cockatriceFolder.js';
 import { cardsXml, fakeDir, type FakeTree } from '../testing/fakeFs.js';
 import { loadIndex } from './cardIndex.js';
-import { imageUrl, scryfallImageUrl, withPrinting } from './imageResolver.js';
+import { imageUrl, knowsPrinting, scryfallImageUrl, withPrinting } from './imageResolver.js';
 import { createMemoryStore } from './kvStore.js';
 import type { RemoteImageCache } from './scryfallCache.js';
 import { createInlineParser } from './workerParser.js';
@@ -177,6 +177,14 @@ describe('imageUrl: real cards', () => {
     expect(withPrinting(index, { name: 'Plains', set: '', num: '' })).toEqual({ name: 'Plains', set: '10E', num: '365' });
     expect(withPrinting(index, { name: 'Plains', set: 'ABC', num: '7' })).toEqual({ name: 'Plains', set: 'ABC', num: '7' });
     expect(withPrinting(index, { name: 'Brand New Card', set: '', num: '' })).toEqual({ name: 'Brand New Card', set: '', num: '' });
+  });
+
+  it('uses another player\'s printing only when this database has it', async () => {
+    const { index } = await harness({});
+    expect(knowsPrinting(index, 'Plains', { set: 'm21', num: '260' })).toBe(true);
+    expect(knowsPrinting(index, 'Tidy Card', { set: 'Tyler', num: '61' })).toBe(true);
+    expect(knowsPrinting(index, 'Plains', { set: 'HOMEMADE', num: '1' })).toBe(false);
+    expect(knowsPrinting(index, 'Brand New Card', { set: 'M21', num: '1' })).toBe(false);
   });
 
   it('returns null when there is nothing to look up', async () => {

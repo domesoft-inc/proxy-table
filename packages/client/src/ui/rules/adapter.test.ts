@@ -166,6 +166,8 @@ describe('cardOf', () => {
     const theirs = { ...seatView().hand[0], id: 'far', kind: 'card', zone: 'battlefield', owner: 1, controller: 1, def: { key: '1:plains', name: 'Plains', face: 'front' }, card: 'k', counters: {}, rules: null } as never;
     expect(cardOf(theirs, { refs }).ref).toEqual({ name: 'Plains', set: '', num: '' });
     expect(cardOf(theirs, { refs, prints: { far: { set: 'OTH', num: '3' } } }).ref).toEqual({ name: 'Plains', set: 'OTH', num: '3' });
+    // A printing the viewer's database does not have may be somebody's own art: it is not asked for anywhere.
+    expect(cardOf(theirs, { refs, prints: { far: { set: 'OTH', num: '3' } }, knows: () => false }).ref).toEqual({ name: 'Plains', set: '', num: '' });
     expect(cardOf(obj('o1', 'Plains'), { refs }).ref).toEqual({ name: 'Plains', set: 'DMO', num: '7' });
     expect(cardOf(obj('o2', 'Plains', { owner: 1 }), { refs }).ref).toEqual({ name: 'Plains', set: '', num: '' });
   });

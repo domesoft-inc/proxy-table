@@ -1,7 +1,7 @@
 // From "cards loaded" to playing: the room list, the waiting room, the table, and back. All game
 // state comes from the server; this only decides which screen shows the latest view.
 import { LIMITS, ROOM_GONE, type RoomSummary } from '@proxytable/shared';
-import { withPrinting } from '../data/imageResolver.js';
+import { knowsPrinting, withPrinting } from '../data/imageResolver.js';
 import { flipRef } from './viewModel.js';
 import type { CardIndex } from '../data/cardIndex.js';
 import type { Rescan, RescanResult } from '../data/rescan.js';
@@ -460,7 +460,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       const pov = seat !== null && client.pov?.seat === seat ? client.pov : null;
       watched = null;
       if (view.settings.mode === 'rules' && rulesView) {
-        rulesGame ??= new RulesController(client, { card: (name) => index.byName.get(name) });
+        rulesGame ??= new RulesController(client, { card: (name) => index.byName.get(name), knows: (name, print) => knowsPrinting(index, name, print) });
         rules = rulesGame;
         const game = rulesGame;
         game.onlooking = isOut && watchingNow;
@@ -469,7 +469,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
         tokenEntry ??= tokenEntries(index);
         const mine = rulesView.viewer === null ? [] : [...(deck?.summary.cards ?? [])];
         if (pov) watched = { ...rulesView, hand: pov.objects as typeof rulesView.hand };
-        shown = adaptView(view, watched ?? rulesView, { ...(seat === null ? {} : { seat }), refs: deckRefs(rulesView.viewer, mine), tax: rules.tax, commanderSeats: rules.commanderSeats, tokenEntry, looks: client.rules.looks, prints: { ...client.rules.prints, ...pov?.prints }, otherFace: (front, other) => flipRef(front, index.byName.get(other), other) });
+        shown = adaptView(view, watched ?? rulesView, { ...(seat === null ? {} : { seat }), refs: deckRefs(rulesView.viewer, mine), tax: rules.tax, commanderSeats: rules.commanderSeats, tokenEntry, looks: client.rules.looks, prints: { ...client.rules.prints, ...pov?.prints }, knows: (name, print) => knowsPrinting(index, name, print), otherFace: (front, other) => flipRef(front, index.byName.get(other), other) });
       }
       const freeWatcher = client.spectator && !rules;
       if (freeWatcher && seat !== null) shown = { ...view, seat, hand: pov?.hand ?? [] };

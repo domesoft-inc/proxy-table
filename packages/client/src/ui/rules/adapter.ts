@@ -51,13 +51,16 @@ export interface AdaptOptions {
   looks?: Record<string, Look> | undefined;
   /** The printing each card's owner plays, by object id (the server sends it beside the view). */
   prints?: Record<string, Print> | undefined;
+  /** Whether the viewer's own database has that printing of the card; one it does not have is not used (imageResolver.ts knowsPrinting). */
+  knows?: (name: string, print: Print) => boolean;
   /** The ref of a card's other face, for a printing of its front (viewModel.ts flipRef). */
   otherFace?: (front: CardRef, name: string) => CardRef;
 }
 
 /** The ref to show an object by: its owner's own printing when the server says which, for the card it is. */
 function refOf(obj: ObjectView, name: string, opts: AdaptOptions): CardRef {
-  const print = obj.kind !== 'token' && obj.def?.name === name ? opts.prints?.[obj.id] : undefined;
+  const told = obj.kind !== 'token' && obj.def?.name === name ? opts.prints?.[obj.id] : undefined;
+  const print = told && opts.knows?.(name, told) !== false ? told : undefined;
   const own = { name, set: print?.set ?? '', num: print?.num ?? '' };
   if (!print) return (opts.refs ?? nameOnly)(name, obj.owner);
   return obj.def?.face === 'back' ? (opts.otherFace?.(own, name) ?? nameOnly(name, obj.owner)) : own;

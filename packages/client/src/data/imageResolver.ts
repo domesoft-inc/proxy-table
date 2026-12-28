@@ -236,6 +236,17 @@ export function withPrinting(index: Pick<CardIndex, 'findCard'>, ref: CardRef): 
   return printing ? { ...ref, set: printing.set.trim(), num: printing.num.trim() } : ref;
 }
 
+/**
+ * Whether this player's own database has that printing of a card, as another player's deck names it.
+ * One it does not have may be the other's homemade version, whose set and number nobody else is told:
+ * the card is then shown as this player has it.
+ */
+export function knowsPrinting(index: Pick<CardIndex, 'findCard' | 'customSets'>, name: string, print: { set: string; num: string }): boolean {
+  const set = print.set.trim().toLowerCase();
+  if (set === '' || index.customSets.has(set)) return true;
+  return [index.findCard({ name, ...print }), index.findCard({ name, set: '', num: '' })].some((card) => card?.printings.some((p) => p.set.trim().toLowerCase() === set));
+}
+
 /** Appends `value` unless it is blank or already there. */
 function pushUnique(list: string[], value: string | undefined): void {
   if (value !== undefined && value.trim() !== '' && !list.includes(value)) list.push(value);

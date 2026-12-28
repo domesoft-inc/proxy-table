@@ -60,7 +60,7 @@ export class StackPanel {
     const names = rules.names;
     const name = objName(names, item.id);
     const targets = item.targets.flat();
-    const ref = item.source && { name: item.source.name, ...rules.printOf(item.id) };
+    const ref = item.source && { name: item.source.name, ...rules.printOf(item.id, item.source.name) };
     const thumb = h('div.r-stack-thumb.card', null, ref ? cardArt(ref, ui.index.findCard(ref), ui.images) : h('div.card-back'));
     const el = h(
       'li.r-stack-item',

@@ -181,7 +181,7 @@ export class RulesController {
   /** The permanent the viewer last tapped for mana, while that can still be taken back with undo. */
   lastManaTap: string | null = null;
   private draftOf: PromptDraft | null = null;
-  private namesFor: { v: number; names: Names } | null = null;
+  private namesFor: { of: SeatView; players: readonly unknown[] | undefined; names: Names } | null = null;
   private seats = new Map<string, number>();
   private readonly castsFromCommand = new Map<string, number>();
   private readonly castObj = new Map<string, string>();
@@ -207,7 +207,7 @@ export class RulesController {
   constructor(
     private readonly link: RulesLink,
     /** The card database, for tokens made with the fix tool. */
-    private readonly translateContext: Pick<TranslateContext, 'card'> = {},
+    private readonly translateContext: Pick<TranslateContext, 'card'> & { knows?: (name: string, print: Print) => boolean } = {},
     private readonly now: () => number = () => Date.now(),
   ) {
     this.off = link.onRules((m) => this.take(m));
@@ -242,9 +242,10 @@ export class RulesController {
     return this.whys.get(obj)?.reasons ?? [];
   }
 
-  /** The printing of the card a stack item is of, when the server says. */
-  printOf(id: string): Print {
-    return this.link.rules.prints?.[id] ?? { set: '', num: '' };
+  /** The printing of the card a stack item is of, when the server says and this player's database knows it. */
+  printOf(id: string, name: string): Print {
+    const print = this.link.rules.prints?.[id];
+    return print && this.translateContext.knows?.(name, print) !== false ? print : { set: '', num: '' };
   }
 
   /** The player is out and watches the others: the game is then shown and answered as a spectator's. */
@@ -270,9 +271,10 @@ export class RulesController {
   get names(): Names {
     const view = this.view;
     if (!view) return { players: [], objects: new Map(), stack: [] };
-    if (this.namesFor?.v !== view.v) {
+    // By the view itself, not its number: a player who is out has two of the same number, with and without a hand.
+    if (this.namesFor?.of !== view || this.namesFor.players !== this.link.view?.players) {
       this.seats = commanderSeatsOf(view, this.seats);
-      this.namesFor = { v: view.v, names: { players: (this.link.view?.players ?? []).map((p) => p.name), objects: objectsById(view), stack: view.stack } };
+      this.namesFor = { of: view, players: this.link.view?.players, names: { players: (this.link.view?.players ?? []).map((p) => p.name), objects: objectsById(view), stack: view.stack } };
     }
     return this.namesFor.names;
   }

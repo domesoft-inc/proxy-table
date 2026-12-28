@@ -223,6 +223,17 @@ describe('the rules controller', () => {
     expect(f.sent).toEqual([{ t: 'rulesActFor', seat: 1 }]);
   });
 
+  it('names a hand again as soon as a player who is out stops watching the others', () => {
+    const { controller } = fakeRules(seatView({ hand: [obj('mine', 'Plains')] }));
+    const id = 'mine';
+    controller.onlooking = true;
+    expect(controller.names.objects.has(id)).toBe(false);
+    controller.onlooking = false;
+    expect(controller.names.objects.has(id)).toBe(true);
+    controller.onlooking = true;
+    expect(controller.names.objects.has(id)).toBe(false);
+  });
+
   it('lets a spectator send nothing', () => {
     const f = fakeRules(seatView({ viewer: null, myActions: [] }), { spectator: true });
     expect(f.controller.act({ t: 'pass' })).toBe(false);
