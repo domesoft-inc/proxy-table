@@ -136,6 +136,8 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
     let dressed = false;
     /** The deck last sent, so that each goes once. */
     let sent: DeckSelection | null = null;
+    /** The items the deck sent was dressed in. */
+    let sentLooks = '';
     let online = false;
     /** What it owns, when cosmetics are on: its cards wear some of it. */
     let items: readonly string[] = [];
@@ -197,8 +199,9 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       );
       copy.hidden = now.k === 'copy';
       another.disabled = !connected || looking;
-      if (!connected || want === null || want === sent) return;
+      if (!connected || want === null || (want === sent && sentLooks === items.join())) return;
       sent = want;
+      sentLooks = items.join();
       for (const m of deckMessages(seat, want, index, items)) send(m);
     }
 
@@ -274,7 +277,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       if (!linesSent && chosen && connected && view.seat === 0 && bots?.length && hasBotLines()) {
         linesSent = true;
         void botLinesForGame().then((text) => {
-          if (text) send({ t: 'bot', op: 'lines', text });
+          if (text && !closed) send({ t: 'bot', op: 'lines', text });
         });
       }
       for (const box of boxes) {
