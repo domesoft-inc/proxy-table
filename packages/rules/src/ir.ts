@@ -379,7 +379,9 @@ export type StepIR =
       /** The targeted player of under ("target player creates ..."), like whoRef. */
       underRef?: Ref;
       /** "For each opponent, create ... tapped and attacking that player": n for each, each attacking its own; attackingPlayer: never a planeswalker. */
-      eachOpponent?: true }                                                                    // CR 111
+      eachOpponent?: true;
+      /** "For each other opponent": with eachOpponent, not the one the source attacks. */
+      otherOpponents?: true }                                                                    // CR 111
   | { op: 'pump'; what: Ref; p: Quantity; t: Quantity; dur: Duration }
   | { op: 'grant'; what: Ref; abilities: AbilityIR[]; dur: Duration;
       /** "gains your choice of flying, vigilance, or lifelink": one of abilities, chosen by the controller as the instruction runs (CR 608.2d). */
@@ -1273,7 +1275,9 @@ export type ReplacementOutcome =
   | { k: 'entersWithCounters'; kind: string; n: Quantity }
   | { k: 'moveInstead'; to: ZoneName;                  // "exile it instead", commander to the command zone
       /** Another ability of the same card speaks of the cards "exiled with ~" (CR 607.2a): the source remembers what this effect exiled. */
-      linked?: true }
+      linked?: true;
+      /** "... exile that card and create a 2/2 black Zombie creature token": what the source's controller gets as well. */
+      token?: TokenSpec }
   | { k: 'prevent'; n: Quantity | 'all' }              // CR 615
   | { k: 'change'; by: Quantity; times?: number }      // "that much plus 1", "twice that many"
   | { k: 'skip' }                                      // CR 614.10
@@ -1364,6 +1368,7 @@ export interface TokenSpec {
   /** A related token of the owner's database to take art and values from. */
   def?: DefKey;
   /** "A token that's a copy of ...": the copiable values of that object (CR 707.2, 111.4). */
+  /** copyOf each: one token for every object that matches. */
   copyOf?: Ref;
   /**
    * With copyOf, "except it isn't legendary", "except it's a 1/1", "except it's a Spirit in addition
@@ -1371,7 +1376,7 @@ export interface TokenSpec {
    * so they are copiable values of the token (CR 707.9a-b), applied in order. Only modifications
    * that need nothing worked out: removeTypes, addTypes, setTypes, setPT with numbers, setColors, addAbilities.
    */
-  except?: { mods: Modification[] };
+  except?: { mods: Modification[]; halve?: true };
 }
 
 /** How long a one-shot effect's continuous part lasts (CR 611.2a); state.EffectDuration is the stored form. */

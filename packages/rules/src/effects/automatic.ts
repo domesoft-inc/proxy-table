@@ -74,7 +74,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     if (s.op === 'delayed') return stepsOk(s.body.steps);
     if (s.op === 'addMana') return s.restriction?.k !== 'manual';
     if (s.op === 'combatRule') return !('cost' in s.rule) || payableByEngine(s.rule.cost);
-    if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined : s.rep.event === 'damage');
+    if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined : s.rep.event === 'damage' || s.rep.event === 'token');
     return true;
   });
   switch (a.kind) {

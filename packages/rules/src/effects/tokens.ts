@@ -34,11 +34,13 @@ function statOf(run: Run, q: Quantity | undefined): StatValue | null {
 }
 
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
-function tokenDefOf(run: Run, spec: TokenSpec): TokenDef | null {
+function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
   if (spec.copyOf) {
     // "~" whose permanent is gone is still the object the ability came from (run.self is then null).
-    const id = objectsOf(run, spec.copyOf)[0] ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
+    // A target that left is still the object chosen, as it last was (CR 608.2h).
+    const chosen = spec.copyOf.t === 'target' ? run.st.targets[spec.copyOf.i]?.[0] : undefined;
+    const id = of ?? objectsOf(run, spec.copyOf)[0] ?? (chosen && 'obj' in chosen ? chosen.obj : undefined) ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
     const o = id === undefined ? undefined : findObject(state, id);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
     const values = o ? copiableValuesOf(state, lib, o) : null;
@@ -47,13 +49,13 @@ function tokenDefOf(run: Run, spec: TokenSpec): TokenDef | null {
       const was = id === undefined ? undefined : state.leftValues?.[id];
       if (!was) return null;
       const made = spec.except ? withExceptions(was.values, spec.except.mods) : (clone(was.values) as CopiableValues);
-      return made === null ? null : { values: made, def: was.def };
+      return made === null ? null : { values: spec.except?.halve ? halved(made) : made, def: was.def };
     }
     if (!values) return null;
     // "except it isn't legendary", "except it's a 1/1" (CR 707.9): part of what the token is (copies.ts).
     const made = spec.except ? withExceptions(values, spec.except.mods) : (clone(values) as CopiableValues);
     if (made === null) return null;
-    return { values: made, def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null };
+    return { values: spec.except?.halve ? halved(made) : made, def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null };
   }
   const given = spec.def !== undefined ? findDef(lib, spec.def) : undefined;
   // The card-database entries the creating card is linked to come first, then its owner's and its controller's.
@@ -86,6 +88,13 @@ function tokenDefOf(run: Run, spec: TokenSpec): TokenDef | null {
 }
 
 /** The card definition of the spell, or of the source of the ability, that is resolving; undefined when it has none. */
+/** "Half that creature's power and toughness, rounded up" (CR 707.9b). */
+function halved(v: CopiableValues): CopiableValues {
+  const half = (s: StatValue | null): StatValue | null => (s === null ? null : { n: Math.ceil(s.n / 2), star: false });
+  return { ...v, power: half(v.power), toughness: half(v.toughness) };
+}
+
+/** The card definition of the spell, or of the source of the ability, that is resolving. */
 function sourceDefOf(run: Run): CardDef | undefined {
   const { state, lib } = run;
   const key = run.st.sourceLki?.def ?? (run.obj.card !== null ? state.cards[run.obj.card]?.def : undefined);
@@ -95,7 +104,8 @@ function sourceDefOf(run: Run): CardDef | undefined {
 /** CR 508.4: what each opponent's tokens attack is chosen first; then each lot is made as any tokens are. */
 function tokensPerOpponent(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null): Out {
   const { state, lib } = run;
-  const plan = opponentsOf(state, run.you).map((seat) => ({
+  const source = state.turn.combat?.attackers.find((a) => a.id === (run.self ?? run.st.source));
+  const plan = opponentsOf(state, run.you).filter((seat) => !(step.otherOpponents && source?.defender === seat)).map((seat) => ({
     seat,
     walkers: step.attackingPlayer ? [] : objectsIn(state, 'battlefield').map((o) => chars(state, lib, o.id)).filter((d) => d.controller === seat && d.types.includes('planeswalker')).map((d) => d.id),
   }));
@@ -130,8 +140,11 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   const { state, lib, memo } = run;
   if (step.eachOpponent && !attacks) return tokensPerOpponent(run, step, answers);
   const n = whole(quantity(run, step.n));
-  const def = tokenDefOf(run, step.spec);
-  if (n === null || !def || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');
+  // Copies of several: one lot for each object that matches as the instruction runs.
+  const each = step.spec.copyOf?.t === 'each' ? objectsOf(run, step.spec.copyOf) : null;
+  const defs = each ? each.map((id) => tokenDefOf(run, step.spec, id)) : [tokenDefOf(run, step.spec)];
+  if (each && each.length === 0) { memo.them = []; return 'next'; }
+  if (n === null || defs.some((d) => !d) || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');
   // "If one or more tokens would be created under your control, twice that many ..." (CR 614.1a):
   // what each player really creates, in the order that player chose when two or more effects apply
   // (CR 616.1; the picks so far are in memo.scr). Nothing is created before every order is known.
@@ -141,7 +154,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   const seats = players(run, step.under ?? 'you', step.underRef);
   const plans: ReturnType<typeof tokenPlan>[] = [];
   for (const seat of seats) {
-    const plan = tokenPlan(state, lib, seat, [{ def, n }], picker, (spec, q) => {
+    const plan = tokenPlan(state, lib, seat, (defs as TokenDef[]).map((def) => ({ def, n })), picker, (spec, q) => {
       const d = tokenDefOf(run, spec);
       const k = whole(quantity(run, q));
       const blind = run.blind;

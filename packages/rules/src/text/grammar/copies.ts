@@ -63,6 +63,10 @@ export const copyClauses: P<Steps>[] = [
   map(seq(alt(word('they'), lit('that player')), lit('may copy'), spellRef, opt(seq(word('and'), opt(word('they')), opt(word('may')), newTargets))), ([, , what, again]): Steps =>
     [copyStep(what, undefined, { by: 'thatPlayer', optional: true, ...(again ? { newTargets: true as const } : {}) })]),
   // Token copies with exceptions (below).
+  lazy(() => copyEach),
+  lazy(() => copyForOthers),
+  lazy(() => halfCopies),
+  lazy(() => copyMoreIf),
   lazy(() => tokenCopy),
   // "as you cast spells from your hand this turn, they gain cascade": for the rest of the turn each such spell cascades (CR 702.85a, 603.7b).
   map(seq(lit('as you cast spells from your hand this turn'), opt(punct(',')), alt(lit('they gain cascade'), lit('they have cascade'))), (): Steps =>
@@ -196,6 +200,43 @@ const sizedAsWell: P<Modification[]> = map(
 );
 
 const exceptions: P<Modification[]> = map(many(alt<P<Modification[]>[]>(sizedAsWell, numbered, map(exception, (m) => [m])), alt(seq(punct(','), word('and')), word('and'), punct(',')), 1), (l) => l.flat());
+
+/** "For each token you control, create a token that's a copy of that permanent": one of each, all at once (CR 707.2). */
+const copyEach: P<Steps> = map(
+  seq(lit('for each'), filterPhrase, punct(','), word('create'), alt(
+    map(lit("a tapped and attacking token that's a copy of"), () => true),
+    map(lit("a token that's a copy of"), () => false),
+  ), alt(lit('that permanent'), lit('that token'), lit('that creature'), word('it'))),
+  ([, f, , , attacking]): Steps => [{ op: 'token', n: 1, ...(attacking ? { tapped: true as const, attacking: true as const } : {}), spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'each', filter: sortFilter(f.f) } } }],
+);
+
+/** "For each other opponent, create a token that's a copy of ~ tapped and attacking that player, except it isn't legendary" (CR 508.4). */
+const copyForOthers: P<Steps> = map(
+  seq(lit('for each other opponent'), punct(','), word('create'), lit("a token that's a copy of ~ tapped and attacking that player"), punct(','), word('except'), exceptions),
+  ([, , , , , , mods]): Steps => [{ op: 'token', n: 1, tapped: true, attacking: true, eachOpponent: true, otherOpponents: true, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' }, except: { mods } } }],
+);
+
+/**
+ * "Destroy target creature. If it dies this way, its controller creates two copies of it at half its
+ * size, rounded up" (CR 707.9b; payments.ts writes it as one sentence).
+ */
+const halfCopies: P<Steps> = map(
+  seq(lit('destroy'), objectRef, punct(','), lit('then its controller creates two half-sized copies of it')),
+  ([, what]): Steps | null => (what.t === 'target' ? [
+    { op: 'destroy', what },
+    { op: 'if', cond: { c: 'result', of: 'died' }, then: { steps: [{ op: 'token', n: 2, under: 'controllerOfIt', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'result', of: 'died' }, except: { mods: [], halve: true } } }] } },
+  ] : null),
+);
+
+/** "Create a token that's a copy of target token you control, two of them if it is a Squirrel" (payments.ts writes it so). */
+const copyMoreIf: P<Steps> = map(
+  seq(word('create'), lit("a token that's a copy of"), objectRef, punct(','), lit('or two such tokens if it is a'), subtypeWord([])),
+  ([, , what, , , sub]): Steps | null => {
+    if (what.t !== 'target') return null;
+    const make = (n: number): { steps: Steps } => ({ steps: [{ op: 'token', n, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: what } }] });
+    return [{ op: 'if', cond: { c: 'is', what, filter: { subtypes: [sub.subtype] } }, then: make(2), otherwise: make(1) }];
+  },
+);
 
 /** "create a token that's a copy of target creature, except it isn't legendary and it's a 1/1". */
 const tokenCopy: P<Steps> = map(

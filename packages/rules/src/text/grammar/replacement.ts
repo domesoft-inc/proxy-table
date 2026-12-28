@@ -21,7 +21,7 @@
 // instead of drawing) and an "instead" with a target are not read: nobody but a spell or ability on the stack can target (CR 115.1).
 import type { Duration, EventFilter, ObjectFilter, ReplacementIR, ReplacementOutcome, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
@@ -53,6 +53,10 @@ const insteadOf = <T>(p: P<T>): P<T> => alt<P<T>[]>(map(seq(word('instead'), p),
 
 const wouldDie: P<Rep> = map(seq(opt(ONCE), word('if'), selfOr(aThing), lit('would die'), comma, insteadOf(goesInstead)), ([once, , what, , , apply]): Rep =>
   ({ event: 'zoneChange', match: { what, to: ['graveyard'] }, apply, ...(once ? { limit: 'oncePerTurn' as const } : {}) }));
+
+/** "If a nontoken creature an opponent controls would die, instead exile that card and create a 2/2 black Zombie creature token." */
+const diesForToken: P<Rep> = map(seq(word('if'), aThing, lit('would die'), comma, lit('instead exile that card and create'), tokenPhrase), ([, what, , , , r]): Rep | null =>
+  (r.tapped || r.attacking || r.attachTo || r.spec.copyOf || r.n !== 1 ? null : { event: 'zoneChange', match: { what, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile', token: r.spec } }));
 
 // --- tokens ----------------------------------------------------------------------------------
 
@@ -159,7 +163,7 @@ const triggersAgain: P<Rep> = map(seq(lit('if a triggered ability of'), selfOr(a
   ({ event: 'triggerFires', match: { source }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, tokensCreated, countersPut, wouldDeal, lifeGained, cardDrawn, untapNotDraw, wouldScry, triggersAgain), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, lifeGained, cardDrawn, untapNotDraw, wouldScry, triggersAgain), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 
@@ -185,4 +189,7 @@ const dealsThisTurn: P<Steps> = alt<P<Steps>[]>(
 );
 
 /** The clauses effect.ts adds to its list. */
-export const replacementClauses: P<Steps>[] = [diesThisTurn, dealsThisTurn];
+/** "Until end of turn, if one or more tokens would be created under your control, twice that many ... instead." */
+const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() => tokensCreated)), ([, , rep]): Steps => forNow(rep, 'untilEOT'));
+
+export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, dealsThisTurn];

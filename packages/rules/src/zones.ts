@@ -23,7 +23,7 @@ import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './contro
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
-import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
+import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, StatValue, Task, TaskOf, TokenDef, ZoneName } from './state.js';
 import {
   HIDDEN_ZONES, cardOf, findObject, getObject, makeMoveRequest, makeObject, makeStackData, objectsIn,
   playerOf, stamp, task, zoneList,
@@ -305,6 +305,13 @@ function moveOne(
     return { k: 'deferred' };
   }
   const entering = replaceEntering(state, lib, obj, leaving.req, leaving.returned);
+  // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
+  const instead = leaving.token;
+  if (instead) {
+    const t = instead.spec;
+    const stat = (n: unknown): StatValue | null => (typeof n === 'number' ? { n, star: false } : null);
+    createToken(state, lib, { values: { name: t.name ?? (t.subtypes.join(' ') || 'Token'), manaCost: [], colors: [...t.colors], supertypes: [...t.supertypes], types: [...t.types], subtypes: [...t.subtypes], power: stat(t.power), toughness: stat(t.toughness), loyalty: null, abilities: clone(t.abilities) }, def: null }, instead.seat, { n: 1, tapped: false, attacking: null });
+  }
   req = entering.req;
   const enters = req.to === 'battlefield' && (obj.zone !== 'battlefield' || leaving.returned);
   // CR 306.5b: a planeswalker enters with loyalty counters equal to its printed loyalty. This is

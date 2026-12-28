@@ -502,7 +502,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
  * effect about dying no longer applies. returned: it comes back to the battlefield instead, as a
  * new object that never was in a graveyard (CR 400.7, 614.6).
  */
-export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean } | { ask: OrderAsk } {
+export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; token?: { spec: TokenSpec; seat: Seat } } | { ask: OrderAsk } {
   if (obj.zone !== 'battlefield' || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
   const me = findObject(state, obj.id) ? chars(state, lib, obj.id) : null;
   if (!me) return { req, returned: false };
@@ -519,6 +519,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   const done: Applicable[] = [];
   let cur = req;
   let returned = false;
+  let token: { spec: TokenSpec; seat: Seat } | undefined;
   while (!returned) {
     const cands = all.filter((c) => {
       const m = c.rep.match;
@@ -532,6 +533,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     if ('ask' in next) return { ask: { seat: me.controller, options: next.ask } };
     const a = next.one.rep.apply;
     done.push(next.one);
+    if (a.k === 'moveInstead' && a.token) token = { spec: a.token, seat: next.one.controller };
     if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
       // CR 110.2a: it comes back under its owner's control.
@@ -541,5 +543,5 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     }
   }
   for (const c of done) markUsed(state, c);
-  return { req: cur, returned };
+  return { req: cur, returned, ...(token ? { token } : {}) };
 }
