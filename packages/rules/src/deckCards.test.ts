@@ -893,3 +893,24 @@ describe('cards that go back to the library', () => {
     expect(milled.sc.find('Test Vigor').zone).toBe('library');
   });
 });
+
+describe('damage that is changed', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  const zap = (n = 'Test Zap') => written(n, 'Instant', '{1}', n + ' deals 3 damage to any target.');
+
+  it('doubled from creatures with counters', () => {
+    const card = () => read(written('Test Muscle', 'Creature — Turtle', '{1}', 'Double all damage that creatures you control with counters on them would deal.', { pt: '3/3' }));
+    const t = playTable({ battlefield: [[card(), placed(man('A'), { counters: { '+1/+1': 1 } }), man('B')], []] });
+    fight(t, [['A', 1], ['B', 1]]);
+    expect(t.life(1)).toBe(40 - 6 - 2);
+  });
+  it('prevented, with a counter for each', () => {
+    const card = () => read(written('Test Vim', 'Creature — Elemental', '{1}', 'If damage would be dealt to another creature you control, prevent that damage. Put a +1/+1 counter on that creature for each 1 damage prevented this way.', { pt: '6/6' }));
+    const t = playTable({ pools: ['CC', ''], battlefield: [[card(), man('A')], [man('B')]], hands: [[zap(), zap('Test Zot')], []] });
+    t.cast(0, 'Test Zap', aimAt(['A']));
+    expect([t.sc.find('A').damage, t.sc.find('A').counters['+1/+1']]).toStrictEqual([0, 3]);
+    t.cast(0, 'Test Zot', aimAt(['B']));
+    expect(t.sc.find('B').zone).toBe('graveyard');
+  });
+});

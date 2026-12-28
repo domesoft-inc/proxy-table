@@ -1295,6 +1295,9 @@ function replacementText(r: ReplacementIR): string {
   const more = replacementMore(r, REPLACE_WORDS);
   if (more !== null) return more;
   // "Prevent all combat damage that would be dealt to ~" (CR 615).
+  if (r.event === 'damage' && r.apply.k === 'prevent' && r.apply.countersOnIt && typeof r.match.what === 'object') {
+    return 'If damage would be dealt to ' + article(filterText(r.match.what)) + ', prevent that damage. Put a ' + r.apply.countersOnIt + ' counter on that creature for each 1 damage prevented this way';
+  }
   if (r.event === 'damage' && r.apply.k === 'prevent') {
     const m = r.match;
     const to = m.what === 'self' ? ' to ~' : m.what !== undefined ? ' to ' + filterText(m.what, true) : m.player !== undefined ? ' to ' + (m.player === 'you' ? 'you' : PLAYER_WORDS[m.player]) : m.recipient === 'player' ? ' to players' : m.recipient === 'permanent' ? ' to permanents' : '';

@@ -162,8 +162,17 @@ const wouldScry: P<Rep> = alt<P<Rep>[]>(
 const triggersAgain: P<Rep> = map(seq(lit('if a triggered ability of'), selfOr(aThing), word('triggers'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
   ({ event: 'triggerFires', match: { source }, apply: { k: 'change', by: 1 } }));
 
+/** "Double all damage that creatures you control with counters on them would deal" (CR 614.1a). */
+const doubleAll: P<Rep> = map(seq(lit('double all damage that'), filterPhrase, lit('would deal')), ([, f]): Rep | null =>
+  (f.f.zone !== undefined ? null : damageRep(f.f, undefined, undefined, { by: 0, times: 2 })));
+
+/** "If damage would be dealt to another creature you control, prevent that damage. Put a +1/+1 counter on that creature for each 1 damage prevented this way." (CR 615.1, 615.5) */
+const preventForCounters: P<Rep> = map(
+  seq(lit('if damage would be dealt to'), filterPhrase, comma, lit('prevent that damage'), punct('.'), lit('put a +1/+1 counter on that creature for each 1 damage prevented this way')),
+  ([, f]): Rep | null => (f.plural || f.f.zone !== undefined ? null : { event: 'damage', match: { what: f.f }, apply: { k: 'prevent', n: 'all', countersOnIt: '+1/+1' } }));
+
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, lifeGained, cardDrawn, untapNotDraw, wouldScry, triggersAgain), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, wouldScry, triggersAgain), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

@@ -1309,7 +1309,8 @@ export type ReplacementOutcome =
       linked?: true;
       /** "... exile that card and create a 2/2 black Zombie creature token": what the source's controller gets as well. */
       token?: TokenSpec }
-  | { k: 'prevent'; n: Quantity | 'all' }              // CR 615
+  /** countersOnIt: "put a +1/+1 counter on that creature for each 1 damage prevented this way". */
+  | { k: 'prevent'; n: Quantity | 'all'; countersOnIt?: string }   // CR 615
   | { k: 'change'; by: Quantity; times?: number }      // "that much plus 1", "twice that many"
   | { k: 'skip' }                                      // CR 614.10
   /**

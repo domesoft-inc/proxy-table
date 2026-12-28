@@ -249,7 +249,16 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       const effect = b.effect as EffectIR;
       return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: false }) } } as unknown as T;
     }
-    // Keywords with a description (protection), replacement effects: their matchers do not know these fields.
+    case 'replacement': {
+      // The source of damage is matched against the permanent as it is (replace.ts, matchBody), counters included.
+      const rep = b.rep as { event?: string; match?: { source?: unknown } } | undefined;
+      if (rep?.event === 'damage' && rep.match) {
+        const { source, ...rest } = rep.match;
+        return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'counters') ? body : null;
+      }
+      return moreFields(body).size === 0 ? body : null;
+    }
+    // Keywords with a description (protection), other replacement effects: their matchers do not know these fields.
     default: return moreFields(body).size === 0 ? body : null;
   }
 }
