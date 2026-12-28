@@ -69,11 +69,12 @@ function topCard(state: GameState, seat: Seat): ObjId | null {
  * controller of the permanent that says so, and for nobody else.
  */
 export function seenTopCards(state: GameState, lib: CardLibrary, seat: Seat | null): ObjId[] {
-  if (seat === null || seat < 0 || seat >= state.seats || nowhere(state)) return [];
+  if ((seat !== null && (seat < 0 || seat >= state.seats)) || nowhere(state)) return [];
   const out: ObjId[] = [];
   for (const m of ruleBoard(state, lib).mods) {
-    if (m.rule.k !== 'lookAtTop' || m.src.controller !== seat || m.rule.who !== 'you') continue;
-    const top = topCard(state, seat);
+    const shown = m.rule.k === 'revealTop';
+    if (!shown && (m.rule.k !== 'lookAtTop' || m.src.controller !== seat || m.rule.who !== 'you')) continue;
+    const top = topCard(state, shown || seat === null ? m.src.controller : seat);
     if (top !== null && !out.includes(top)) out.push(top);
   }
   return out;
@@ -142,7 +143,7 @@ export function usePermission(state: GameState, way: CastWay | undefined): void 
 /** The static abilities on the battlefield that let seat cast or play this card from where it is. */
 function staticsFor(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived): { rule: CastFrom; src: ObjId; key: string }[] {
   const zone = obj.zone;
-  if (zone !== 'graveyard' && zone !== 'library' && zone !== 'exile') return [];
+  if (zone !== 'graveyard' && zone !== 'library' && zone !== 'exile' && zone !== 'hand') return [];
   if (obj.owner !== seat) return [];
   // CR 401.5: of a library only its top card, and only for a player who may see it.
   if (zone === 'library' && (topCard(state, seat) !== obj.id || !seesHidden(state, lib, seat, obj))) return [];
@@ -177,9 +178,9 @@ function grantedYardKeywords(state: GameState, obj: GameObject): AbilityIR[] {
   return out;
 }
 
-interface Permission { via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
+interface Permission { payLife?: true; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', life: 'life' };
 
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   const way: CastWay = { cost: 'alt', alt: clone(cost), tag, label: 'for its ' + (WORDS[tag] ?? tag) + ' cost, ' + costText(cost) + ', rather than its mana cost' };
@@ -203,8 +204,10 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
   if (obj.kind !== 'card' || !mayBeCastBy(state, seat, obj)) return out;
   const zone = obj.zone;
   const perms: Permission[] = [];
-  if (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) perms.push({ plain: true });
-  else {
+  if (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) {
+    perms.push({ plain: true });
+    for (const s of staticsFor(state, lib, seat, obj, d)) if (s.rule.payLife) perms.push({ payLife: true, via: s.src, ...(s.rule.oncePerTurn ? { once: true as const, key: s.key } : {}) });
+  } else {
     if (zone === 'graveyard') {
       // CR 702.34a flashback, 702.138a escape: each is its own permission and its own cost.
       for (const a of [...abilities, ...grantedYardKeywords(state, obj)]) {
@@ -223,6 +226,10 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     }
   }
   for (const p of perms) {
+    if (p.payLife) {
+      out.push(altWay('life', { parts: [{ k: 'life', n: d.manaValue }] }, p));
+      continue;
+    }
     if (p.free) {
       // CR 118.9: "without paying its mana cost" is an alternative cost, so no other may be chosen with it (CR 118.9a).
       const way: CastWay = { cost: 'free', label: 'without paying its mana cost' };

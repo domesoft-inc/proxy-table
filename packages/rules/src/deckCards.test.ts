@@ -1,4 +1,5 @@
 // Keywords, casting conditions and smaller wordings.
+import { seenTopCards } from './castWays.js';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { GameEvent } from './events.js';
@@ -729,5 +730,34 @@ describe('sacrificing any number to copy the spell', () => {
     const t = playTable({ hands: [[card()], []], battlefield: [[man('A')], []] });
     t.cast(0, 'Test Plumb');
     expect([t.life(0), t.names(t.sc.state.zones.battlefield).length]).toStrictEqual([42, 1]);
+  });
+});
+
+describe('permissions to cast', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const zombie = () => written('Test Shambler', 'Creature — Zombie', '{1}', '', { pt: '2/2' });
+
+  it('a target card in the graveyard, this turn', () => {
+    const lich = read(written('Test Lich', 'Creature — Wizard', '{1}', '{T}: You may cast target Zombie creature card from your graveyard this turn.', { pt: '1/1' }));
+    const t = playTable({ pools: ['C', ''], battlefield: [[lich], []], graveyards: [[zombie()], []] });
+    t.activate(0, 'Test Lich', 0, aimAt(['Test Shambler']));
+    t.cast(0, 'Test Shambler');
+    expect(t.sc.find('Test Shambler').zone).toBe('battlefield');
+  });
+  it('the top card of a library is shown to everyone', () => {
+    const card = read(written('Test Oracle', 'Creature — Centaur', '{1}', 'Play with the top card of your library revealed.', { pt: '2/4' }));
+    const t = playTable({ battlefield: [[card], []], libraries: [[zombie()], []] });
+    const top = t.sc.id('Test Shambler');
+    for (const seat of [0, 1, null]) expect(seenTopCards(t.sc.state, t.sc.lib, seat)).toContain(top);
+  });
+  it('one enchantment a turn for life rather than mana', () => {
+    const demon = () => read(written('Test Demon', 'Enchantment Creature — Demon', '{1}', 'Once during each of your turns, you may cast an enchantment spell by paying life equal to its mana value rather than paying its mana cost.', { pt: '6/6' }));
+    const aura = (n: string) => written(n, 'Enchantment', '{3}', '');
+    const life: Chooser = (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [1] } : undefined);
+    const t = playTable({ pools: ['CCCCCC', ''], battlefield: [[demon()], []], hands: [[aura('A'), aura('B')], []] });
+    t.cast(0, 'A', life);
+    expect(t.life(0)).toBe(37);
+    t.cast(0, 'B', life);
+    expect(t.life(0)).toBe(37);
   });
 });

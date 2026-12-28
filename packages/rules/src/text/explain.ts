@@ -1205,7 +1205,9 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'lifeCantChange':
       if (r.who !== 'you') return "Players' life totals can't change";
       return r.exceptCombatDamage ? "Your life total can't be reduced by sources other than combat damage" : "Your life total can't change";
+    case 'revealTop': return 'Play with the top card of your library revealed';
     case 'castFrom':
+      if (r.payLife) return 'Once during each of your turns, you may cast ' + article(filterText({ ...r.cards, zone: 'stack' })) + ' by paying life equal to its mana value rather than paying its mana cost';
       if (r.cards.nameIsSelf) return 'You may cast ~ from your ' + r.zone;
       if (r.zone === 'library') return 'You may ' + (r.play ? 'play ' + filterText(r.cards, true) : 'cast ' + filterText({ ...r.cards, zone: 'stack' }, true)) + ' from the top of your library';
       // "Once during each of your turns, you may cast a Dragon creature spell from your graveyard" (grammar/casts.ts).

@@ -61,6 +61,9 @@ export const castStatics: P<StaticRead>[] = [
     ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you' })], cond, zone: 'graveyard' as const })),
   // CR 401.5.
   map(seq(lit('you may look at the top card of your library'), opt(alt(lit('any time'), lit('at any time')))), () => ({ mods: [rule({ k: 'lookAtTop', who: 'you' })] })),
+  map(lit('play with the top card of your library revealed'), () => ({ mods: [rule({ k: 'revealTop', who: 'you' })] })),
+  map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('by paying life equal to its mana value rather than paying its mana cost')), ([, , , , f]) =>
+    ({ mods: [rule({ k: 'castFrom', zone: 'hand', cards: sortFilter({ ...f.f, zone: undefined }), who: 'you', oncePerTurn: true, yourTurn: true, payLife: true })] })),
   // "Once during each of your turns, you may cast a Dragon creature spell from your graveyard" (CR 601.2a): one spell a turn by this permission.
   // (The description takes "from your graveyard" with it, as the zone of your own cards.)
   map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase), ([, , , , f]) => {
@@ -139,6 +142,9 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
     [{ op: 'mayCast', what: IT, dur: 'permanent', ...(any ? { anyMana: true as const } : {}) }]),
   map(seq(lit('you may cast'), thoseCards, lit('for as long as it remains exiled'), opt(anyMana)), ([, , , any]): Steps =>
     [{ op: 'mayCast', what: IT, dur: 'permanent', ...(any ? { anyMana: true as const } : {}) }]),
+  // "You may cast target Zombie creature card from your graveyard this turn" (CR 601.2a, 611.2).
+  map(seq(lit('you may'), word('cast', 'play'), target, dur), ([, verb, what, d]): Steps | null =>
+    (ownGraveyardCard(what) ? [{ op: 'mayCast', what, dur: d, ...(verb === 'play' ? { play: true as const } : {}) }] : null)),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
   // Hideaway's other ability (CR 702.75, 607.2a): a land may be played only where one could be.
   map(seq(lit('you may'), word('cast', 'play'), lit('the exiled card'), unpaid), ([, verb]): Steps =>

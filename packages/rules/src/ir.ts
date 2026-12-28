@@ -1194,11 +1194,15 @@ export type RuleModIR =
    */
   | { k: 'castFrom'; zone: ZoneName; cards: ObjectFilter; who: PlayerRef; play?: true;
       /** "Once during each of your turns, you may cast ...": only during its controller's own turns, and one spell a turn by this permission (castWays.ts). */
-      oncePerTurn?: true; yourTurn?: true }
+      oncePerTurn?: true; yourTurn?: true;
+      /** "By paying life equal to its mana value rather than paying its mana cost" (CR 118.9): said of cards in hand, the only use of zone 'hand'. */
+      payLife?: true }
   /** "You may cast creature spells as though they had flash" (CR 601.3b). */
   | { k: 'flashFor'; spells: ObjectFilter; who: PlayerRef }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
   | { k: 'lookAtTop'; who: PlayerRef }
+  /** "Play with the top card of your library revealed" (CR 701.20): everyone sees it. */
+  | { k: 'revealTop'; who: PlayerRef }
   /**
    * On the card itself: "You may cast ~ for {W}{U} if ..." (CR 118.9): a cost that may be paid
    * rather than the mana cost while cond holds, from the zone from when said.
