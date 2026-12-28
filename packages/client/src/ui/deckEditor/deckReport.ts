@@ -157,7 +157,9 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
       put(column.byColor, colorKeyOf(card), name, count);
       put(column.byType, typeKeyOf(card), name, count);
       put(report.colors, colorKeyOf(card), name, count);
-      report.costliest.push({ name, cmc, count });
+      const listed = report.costliest.find((c) => c.name === name);
+      if (listed) listed.count += count;
+      else report.costliest.push({ name, cmc, count });
     }
 
     const pips = pipsOf(card.manaCost);

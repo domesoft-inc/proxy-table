@@ -100,3 +100,8 @@ it('finds a printing whatever the case and leading zeros', () => {
   expect([...buildReport([row(two, 1, { set: 'b', num: '0002' })]).rarities.keys()]).toEqual(['rare']);
   expect([...buildReport([row(two, 1, { set: 'B' })]).rarities.keys()]).toEqual(['rare']);
 });
+
+it('lists a spell held in two rows once', () => {
+  const card = cardNamed('Stormcrown Titan');
+  expect(buildReport([row(card, 1), row(card, 2)]).costliest).toEqual([{ name: card.name, cmc: 7, count: 3 }]);
+});
