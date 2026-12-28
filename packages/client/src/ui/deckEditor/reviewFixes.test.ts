@@ -39,3 +39,17 @@ it('opens a table cell from a button', () => {
   table.button('3').click();
   expect(open).toHaveBeenCalledOnce();
 });
+
+it('keeps comparing with the same version after another change', async () => {
+  const made = makeCtx();
+  made.state.add(cardNamed('Plains'), MAIN);
+  made.state.add(cardNamed('Dawn Recruit'), MAIN);
+  const view = new CompareView(made.ctx);
+  await view.refresh();
+  const picker = asFake(view.element).find('picker', (x) => x.tagName === 'select');
+  const chosen = () => picker.elements().find((o) => o.tagName === 'option' && (o as unknown as { value: string }).value === (picker as unknown as { value: string }).value)?.textContent;
+  const before = chosen();
+  made.state.add(cardNamed('Island'), MAIN);
+  await view.refresh();
+  expect(chosen()).toBe(before);
+});

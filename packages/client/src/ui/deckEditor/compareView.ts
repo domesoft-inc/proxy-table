@@ -55,6 +55,9 @@ export class CompareView {
   private chosen = '';
   private visible = false;
   private drawing = 0;
+  /** A number for each snapshot of this deck, so that a choice stays on the same one as more are made. */
+  private readonly snapshots = new WeakMap<object, number>();
+  private nextSnapshot = 0;
   private readonly offs: (() => void)[] = [];
 
   constructor(private readonly ctx: EditorCtx) {
@@ -81,7 +84,11 @@ export class CompareView {
       const deck: StoredDeck | undefined = (await state.decks.load(info.id)) ?? undefined;
       if (deck) others.set('deck:' + deck.id, { name: deck.name || 'Unnamed deck', entries: deck.entries });
     }
-    state.history.versions().slice(0, 15).forEach((v, i) => others.set('was:' + (i + 1), { name: 'This deck before “' + v.reason + '”', entries: v.deck.entries }));
+    for (const v of state.history.versions().slice(0, 15)) {
+      const id = this.snapshots.get(v.deck) ?? ++this.nextSnapshot;
+      this.snapshots.set(v.deck, id);
+      others.set('was:' + id, { name: 'This deck before “' + v.reason + '”', entries: v.deck.entries });
+    }
     // A later call overtook this one while the decks were being read.
     if (turn !== this.drawing) return;
     this.others = others;
