@@ -139,7 +139,9 @@ function describeElement(el: HTMLElement, depth: number, left: { nodes: number }
     return out;
   }
   if (tag === 'select') {
-    out.v = String((el as HTMLSelectElement).value ?? '').slice(0, MIRROR_LIMITS.text);
+    // The words the player reads in it, not the value behind them.
+    const box = el as HTMLSelectElement;
+    out.v = String(box.selectedOptions?.[0]?.textContent ?? box.value ?? '').slice(0, MIRROR_LIMITS.text);
     return out;
   }
   if (el.getAttribute?.('aria-pressed') === 'true') out.on = true;
@@ -291,6 +293,18 @@ function fit(item: HTMLElement, p: MirrorPanel): void {
   }
 }
 
+/** A menu shown whole may be taller than the player's own: it moves up, and shrinks if it must, until all of it is on this screen. */
+function keepOnScreen(item: HTMLElement): void {
+  item.style.maxHeight = 'none';
+  const height = globalThis.innerHeight || 0;
+  const box = item.getBoundingClientRect?.();
+  if (!height || !box || box.height <= 0) return;
+  if (box.height > height - 8) {
+    const was = Number(/scale\(([\d.]+)\)/.exec(item.style.transform)?.[1] ?? 1);
+    Object.assign(item.style, { transform: `scale(${(was * (height - 8)) / box.height})`, transformOrigin: '0 0', top: '4px' });
+  } else if (box.bottom > height - 4) item.style.top = `${Math.max(4, height - 4 - box.height)}px`;
+}
+
 export class MirrorLayer {
   readonly element = h('div.mirror-layer', { ariaHidden: 'true' });
   private shown = '';
@@ -314,7 +328,8 @@ export class MirrorLayer {
     copyHoverStyles();
     // A window's copy is scrolled as the player's is, and stays so: moving it to show a button they
     // only half see would put it out of step with theirs. The side panel's copy is another height.
-    if ((item as HTMLElement).dataset?.side) over.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    // Unless the button cannot be seen at all, which is worse.
+    if ((item as HTMLElement).dataset?.side || (item as HTMLElement).dataset?.whole || clipped(over, panel)) over.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     for (let at: Element | null = over; at && at !== item; at = at.parentElement) {
       at.classList.add('mirror-hover');
       this.lit.push(at);
@@ -334,6 +349,8 @@ export class MirrorLayer {
         const item = h('div.mirror-item', null, h('span.mirror-whose', null, `${whose}'s screen`), build(p.node, art));
         const side = sideOf(p.node);
         if (side) item.dataset.side = side;
+        // A menu's copy is as tall as its entries: only those the player sees are sent, so nothing in it needs to scroll.
+        if (p.node.c?.split(' ').includes('menu')) item.dataset.whole = 'true';
         return item;
       }),
     );
@@ -354,7 +371,11 @@ export class MirrorLayer {
       const side = sideOf(p.node);
       const item = this.element.childNodes[i] as HTMLElement | undefined;
       if (!item) return;
-      if (!side) return fit(item, p);
+      if (!side) {
+        fit(item, p);
+        if (item.dataset.whole) keepOnScreen(item);
+        return;
+      }
       const box = own(side);
       // Folded away on this screen: nowhere to put it.
       item.style.display = box && box.width > 0 ? '' : 'none';

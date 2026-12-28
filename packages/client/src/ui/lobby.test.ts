@@ -7,6 +7,7 @@ import type { CardIndex } from '../data/cardIndex.js';
 import { asElement, asFake, FakeElement, type FakeText } from '../testing/fakeDom.js';
 import { lobbyView, makeView, playerSummary, SOLDIERS, useFakeDom } from '../testing/tableKit.js';
 import { demoIndex } from '../demo/demoCards.js';
+import { roomOf, rulesPlayer, seatView } from '../testing/rulesKit.js';
 import { enterLobby, type Lobby } from './lobby.js';
 import { playMusic } from '../audio/musicPlayer.js';
 import { Overrides } from './overrides.js';
@@ -585,6 +586,29 @@ describe('in a room', () => {
     await vi.advanceTimersByTimeAsync(0);
     socket().onopen?.();
     expect(socket().sent).toEqual([{ t: 'join', room: 'QWER', name: 'Ann', create: false, seatKey: 'key-1' }]);
+  });
+
+  it('a player who is out watches the others from the same seat, and their own name takes them back', async () => {
+    const ws = await seated();
+    const names = ['Ann', 'Bea', 'Cy'];
+    const out = (status: 'playing' | 'lost') => seatView({ players: names.map((_, i) => ({ ...rulesPlayer(i), ...(i === 0 ? { status } : {}) })) as never, graveyards: [[], [], []], turn: { number: 3, active: 1, step: 'main1', priority: 1 }, waiting: [], myActions: [] });
+    ws.receive({ t: 'state', view: { ...roomOf(...names), seat: 0 } });
+    ws.receive({ t: 'rulesView', view: out('playing'), v: 5 } as never);
+    const views = (): FakeElement[] => root.elements().filter((el) => el.className.split(' ').includes('pov-choice'));
+    expect(views()).toHaveLength(0);
+    ws.receive({ t: 'rulesView', view: { ...out('lost'), v: 6 }, v: 6 } as never);
+    expect(ws.sent.at(-1)).toEqual({ t: 'pov', seat: 1 });
+    expect(views().map((b) => [b.textContent, b.className.includes(' out')])).toEqual([['Ann (out)', true], ['Bea', false], ['Cy', false]]);
+    expect(root.find('table', (el) => el.tagName === 'main').className).toContain('spectating');
+    root.button('Cy').click();
+    expect(ws.sent.at(-1)).toEqual({ t: 'pov', seat: 2 });
+    // Their own side: the table as it was, to put something right.
+    root.button('Ann (out)').click();
+    expect(ws.sent.at(-1)).toEqual({ t: 'pov', seat: null });
+    expect(root.find('table', (el) => el.tagName === 'main').className).not.toContain('spectating');
+    // Back in the game after a fix.
+    ws.receive({ t: 'rulesView', view: { ...out('playing'), v: 7 }, v: 7 } as never);
+    expect(views()).toHaveLength(0);
   });
 
   it('someone watching a free table gets the table with no hand, and cannot act on it', async () => {

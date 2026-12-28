@@ -11,7 +11,7 @@ import type { GameResult, ResultPlayer } from './game/rulesApi.js';
 import { LobbyGrace } from './lobbyGrace.js';
 import { RoomBacks } from './backs.js';
 import { BOT_NAME, BotSeat, botName } from './bot.js';
-import { RoomPov } from './pov.js';
+import { RoomPov, type Watchers } from './pov.js';
 import { PlaymatBudget, RoomPlaymats, type PlaymatPeer } from './playmats.js';
 import { RulesClock } from './rulesClock.js';
 import { closeGap } from './seatShift.js';
@@ -105,6 +105,7 @@ export class Room {
   /** Called when the lobby countdown has freed a seat (the registry sets it). */
   onSeatFreed: () => void = () => {};
   /** The finished game's result and who is still owed it. Seats never move once a game has started. */
+  private readonly watchers: Watchers = this.watchersNow();
   private settlement: Settlement = { k: 'none', replaced: [] };
 
   constructor(
@@ -118,7 +119,7 @@ export class Room {
   ) {
     this.playmats = new RoomPlaymats(playmatBudget, this.peers, this.spectators);
     this.backs = new RoomBacks(this.peers, this.spectators);
-    this.pov = new RoomPov(this.spectators, game, (peer, msg) => this.sendIfChanged(peer, msg), (peer) => void this.sent.get(peer)?.delete('pov'));
+    this.pov = new RoomPov(this.watchers, game, (peer, msg) => this.sendIfChanged(peer, msg), (peer) => void this.sent.get(peer)?.delete('pov'));
     this.rulesClock = new RulesClock(timers, now, (seat, v, present) => {
       if (this.game.rulesTimeout(seat, v, present)) this.broadcast();
       else this.syncRulesClock();
@@ -134,6 +135,24 @@ export class Room {
       },
       timers,
     );
+  }
+
+  /** Everyone who may follow a player: the spectators, and the people who are out of a game the others still play. */
+  private get outPeers(): Peer[] {
+    const out: Peer[] = [];
+    for (const [seat, peer] of this.peers) if (!(peer instanceof BotSeat) && this.game.isOut(seat)) out.push(peer);
+    return out;
+  }
+
+  private watchersNow(): Watchers {
+    const room = this;
+    return {
+      get size() {
+        return room.spectators.size + room.outPeers.length;
+      },
+      has: (peer) => room.spectators.has(peer) || room.outPeers.includes(peer),
+      [Symbol.iterator]: () => [...room.spectators, ...room.outPeers][Symbol.iterator](),
+    };
   }
 
   /** People connected to a seat. A computer player is not one: it never keeps a room open by itself. */
@@ -351,7 +370,7 @@ export class Room {
   /** The standing `room` message: what everyone in the room is told about it. */
   private info(): AnyServerMsg {
     const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open })) } : {};
-    return { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...bots };
+    return { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.watchers.size, ...bots };
   }
 
   /** The seat this connection holds, or -1. Ask each time: seats move when one is freed. */

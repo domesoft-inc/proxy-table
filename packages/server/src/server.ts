@@ -337,7 +337,12 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       return type === 'back' || type === 'share' || type === 'point' || type === 'mirror' || type === 'ding' ? undefined : reply(conn, 'Spectators can only watch.');
     }
     if (type === 'leave') return leave(conn, room);
-    if (type === 'pov') return; // only a watcher follows a player
+    if (type === 'pov') {
+      // Only a watcher follows a player: one whose own game is over may (RoomPov.follow asks).
+      const { seat } = msg as { seat?: unknown };
+      if (seat !== null && !(Number.isInteger(seat) && (seat as number) >= 0 && (seat as number) < LIMITS.maxPlayers)) return abuse(conn, 'Malformed message.');
+      return room.pov.follow(conn, seat as number | null);
+    }
     if (type === 'share') {
       const { on } = msg as { on?: unknown };
       if (typeof on !== 'boolean') return abuse(conn, 'Malformed message.');

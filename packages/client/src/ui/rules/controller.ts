@@ -242,8 +242,15 @@ export class RulesController {
     return this.whys.get(obj)?.reasons ?? [];
   }
 
+  /** The player is out and watches the others: the game is then shown and answered as a spectator's. */
+  onlooking = false;
+  private onlooked: { of: SeatView; as: SeatView } | null = null;
+
   get view(): SeatView | null {
-    return this.link.rules.view;
+    const view = this.link.rules.view;
+    if (!this.onlooking || !view || view.viewer === null) return view;
+    if (this.onlooked?.of !== view) this.onlooked = { of: view, as: { ...view, viewer: null, hand: [], myPrompt: null, myActions: [] } };
+    return this.onlooked.as;
   }
 
   get spectator(): boolean {

@@ -1,6 +1,7 @@
 // How the in-game music should feel, from what the viewer can already see. Pure: no DOM, no audio.
-// Every attack, hit and card put away adds heat; heat cools off; the heat picks the level.
-import type { PlayerSummary, PlayerView } from '@proxytable/shared';
+// Every attack, hit and card put away adds heat; heat cools off as the turn moves on (never by the
+// clock, so a long think does not calm a fierce fight); the heat picks the level.
+import { PHASES, type PlayerSummary, type PlayerView } from '@proxytable/shared';
 import { newLogLines } from './events.js';
 
 /** 0 calm, 1 tense, 2 battle, 3 onslaught, 4 cataclysm. */
@@ -30,7 +31,11 @@ export interface Stir {
 
 export const noHeat = (): Stir => ({ attacksOnMe: 0, otherAttacks: 0, myLoss: 0, otherLoss: 0, myCards: 0, otherCards: 0 });
 
-const HALF_LIFE_MS = 25_000;
+/** How far the game has come, in phases since its start: what heat cools off by. */
+export const phasesPlayed = (turn: PlayerView['turn']): number => (turn ? turn.number * PHASES.length + Math.max(0, PHASES.indexOf(turn.phase)) : 0);
+
+/** Half of the heat is gone after this many phases: one whole turn. */
+const HALF_LIFE = PHASES.length;
 const MOST = 24;
 /** Heat that reaches a level, and heat under which it is given up again (so it does not flicker). */
 const ENTER = [0, 3, 7, 12.5, 18.5] as const;
@@ -38,19 +43,17 @@ const LEAVE = [0, 1.5, 4.5, 10, 16] as const;
 
 export class MoodTracker {
   private heat = 0;
-  private at = 0;
+  /** The phase (phasesPlayed) it was last cooled for; -1: not yet. */
+  private at = -1;
   private current: Level = 0;
 
   private cool(now: number): void {
-    this.heat *= 0.5 ** (Math.max(0, now - this.at) / HALF_LIFE_MS);
+    // Backwards after an undo or a second combat: nothing cools for that.
+    if (this.at >= 0) this.heat *= 0.5 ** (Math.max(0, now - this.at) / HALF_LIFE);
     this.at = now;
   }
 
-  /** Above calm: it has to be looked at again for it to cool off. */
-  get heated(): boolean {
-    return this.current > 0;
-  }
-
+  /** now: phasesPlayed. */
   note(s: Stir, now: number): void {
     this.cool(now);
     const added =

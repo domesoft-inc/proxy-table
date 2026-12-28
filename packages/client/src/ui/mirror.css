@@ -3,6 +3,7 @@
 .mirror-item { position: absolute; display: flex; flex-direction: column; pointer-events: auto; filter: drop-shadow(0 6px 18px rgb(0 0 0 / 55%)); }
 /* The copy sits where the wrapper says, whatever placed the original. */
 .mirror-item > :not(.mirror-whose) { position: static !important; inset: auto !important; transform: none !important; margin: 0 !important; width: 100% !important; max-width: none !important; min-height: 0; overflow: auto; animation: none !important; }
+.mirror-item > .menu { max-height: none !important; overflow: visible !important; }
 .mirror-item button { pointer-events: none; }
 /* The player's buttons cover the watcher's own block, which must not show through. */
 /* The side panel's copies cover the watcher's own, which must not show through. */

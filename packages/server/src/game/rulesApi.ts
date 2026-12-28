@@ -91,6 +91,8 @@ export interface RulesHost {
    * change it or take it away again, and the room alone decides what that does to the result.
    */
   verdict(): string | null;
+  /** Whether the seat is out (lost, conceded or left) of a game the others still play. */
+  isOut(seat: number): boolean;
   /** The game as it stands, counted; null while it has no verdict. */
   count(): GameCount | null;
   /** The room is closing: drop the cards, the library and the game. */

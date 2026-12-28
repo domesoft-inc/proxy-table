@@ -192,6 +192,11 @@ export function createRoomClient(
     }
     if (message.t === 'seat') {
       offered = false;
+      // The server knows nothing yet of whom this player watched before the connection was lost.
+      following = null;
+      pov = null;
+      cursors = [];
+      mirror = null;
       if (conn.replacedSeat) {
         // The server did not know our seat key: it restarted (or dropped the room). What we last saw is gone.
         view = null;

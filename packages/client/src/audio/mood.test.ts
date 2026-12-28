@@ -1,7 +1,10 @@
 import type { CardView } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { makeView, playerSummary } from '../testing/tableKit.js';
-import { MoodTracker, noHeat, standingOf, stirOf, type Stir } from './mood.js';
+import { MoodTracker, noHeat, phasesPlayed, standingOf, stirOf, type Stir } from './mood.js';
+
+/** One whole turn, in phases. */
+const TURN = 7;
 
 const stir = (change: Partial<Stir>): Stir => ({ ...noHeat(), ...change });
 const fine = { heart: false, heaven: false };
@@ -11,10 +14,10 @@ describe('how heated the game is', () => {
     const mood = new MoodTracker();
     mood.note(stir({ attacksOnMe: 1 }), 0);
     expect(mood.level(0, fine)).toBe(0);
-    mood.note(stir({ attacksOnMe: 1, myLoss: 3 }), 1000);
-    expect(mood.level(1000, fine)).toBe(1);
-    mood.note(stir({ attacksOnMe: 2, myLoss: 8 }), 2000);
-    expect(mood.level(2000, fine)).toBe(2);
+    mood.note(stir({ attacksOnMe: 1, myLoss: 3 }), 0);
+    expect(mood.level(0, fine)).toBe(1);
+    mood.note(stir({ attacksOnMe: 2, myLoss: 8 }), 0);
+    expect(mood.level(0, fine)).toBe(2);
   });
 
   it('has an onslaught above 12 and a cataclysm above 18, up to 24', () => {
@@ -26,17 +29,27 @@ describe('how heated the game is', () => {
     mood.note(stir({ attacksOnMe: 40 }), 0);
     expect(mood.level(0, fine)).toBe(4);
     // 24 at most: two half-lives leave 6, under what holds a battle's onslaught.
-    expect(mood.level(25_000, fine)).toBe(3);
-    expect(mood.level(50_000, fine)).toBe(2);
+    expect(mood.level(TURN, fine)).toBe(3);
+    expect(mood.level(2 * TURN, fine)).toBe(2);
   });
 
-  it('cools off slowly, one step at a time', () => {
+  it('cools off as phases and turns go by, one step at a time', () => {
     const mood = new MoodTracker();
     mood.note(stir({ attacksOnMe: 4 }), 0);
     expect(mood.level(0, fine)).toBe(2);
-    expect(mood.level(10_000, fine)).toBe(2);
-    expect(mood.level(30_000, fine)).toBe(1);
-    expect(mood.level(200_000, fine)).toBe(0);
+    expect(mood.level(3, fine)).toBe(2);
+    expect(mood.level(TURN + 2, fine)).toBe(1);
+    expect(mood.level(8 * TURN, fine)).toBe(0);
+  });
+
+  it('is as hot as it was while nobody moves the turn on, and after an undo', () => {
+    const at = (number: number, phase: 'Combat' | 'Main1') => phasesPlayed({ number, phase, activeSeat: 0 } as never);
+    const mood = new MoodTracker();
+    mood.note(stir({ attacksOnMe: 4 }), at(9, 'Combat'));
+    for (let i = 0; i < 100; i++) expect(mood.level(at(9, 'Combat'), fine)).toBe(2);
+    expect(mood.level(at(9, 'Main1'), fine)).toBe(2);
+    expect(mood.level(at(17, 'Main1'), fine)).toBe(0);
+    expect(phasesPlayed(null)).toBe(0);
   });
 
   it('reacts to a lot of cards reaching graveyards or exile, not to one', () => {

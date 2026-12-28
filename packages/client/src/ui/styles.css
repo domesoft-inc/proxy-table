@@ -441,6 +441,7 @@ body.pt-motion-off .ghost-cursor, body.pt-motion-minimal .ghost-cursor { transit
 .ghost-cursor.across .ghost-arrow { width: 12px; height: 12px; border-radius: 50%; clip-path: none; transform: translate(-50%, -50%); }
 @keyframes ghost-look { from { opacity: 0; } }
 .pov-slot:empty { display: none; }
+.pov-choice.out { opacity: 0.5; filter: grayscale(1); text-decoration: line-through; }
 .pov-choice[aria-pressed='true'] { background: var(--pt-accent); color: #14101f; }
 .pov-point { outline: 3px solid var(--ghost, var(--pt-accent-2)); outline-offset: 2px; box-shadow: 0 0 14px 4px var(--ghost, var(--pt-accent-2)); }
 .kw-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }

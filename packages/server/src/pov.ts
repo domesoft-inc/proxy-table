@@ -1,6 +1,7 @@
 // What watchers are told beyond the public table. A watcher follows one seat and is sent that
 // player's hand, only while the player allows it. Every watcher is sent where each player points,
-// naming a card only if that watcher may see it. Players are sent none of this.
+// naming a card only if that watcher may see it. Players in the game are sent none of this; one who is
+// out of it while the others play on may watch like anyone else.
 import { AIM_ZONES, LIMITS, MIRROR_LIMITS, type Aim, type AnyServerMsg, type MirrorPanel } from '@proxytable/shared';
 import type { Game } from './game.js';
 import type { Peer } from './rooms.js';
@@ -22,6 +23,12 @@ export function parseAim(value: unknown): Aim | null | undefined {
   return { seat, zone: where, ...(iid === undefined ? {} : { iid }), ...(index === undefined ? {} : { index }), ...(panel === undefined ? {} : { panel }), ...(drag === undefined ? {} : { drag }), x: within(x), y: within(y) };
 }
 
+/** Who may follow a player at the moment. */
+export interface Watchers extends Iterable<Peer> {
+  readonly size: number;
+  has(peer: Peer): boolean;
+}
+
 export class RoomPov {
   /** Watcher -> the seat it follows. */
   private readonly following = new Map<Peer, number>();
@@ -36,13 +43,15 @@ export class RoomPov {
   private readonly told = new WeakSet<Peer>();
 
   constructor(
-    private readonly spectators: ReadonlySet<Peer>,
+    /** The spectators, and the players who are out of a game that goes on (Room.watchers). */
+    private readonly spectators: Watchers,
     private readonly game: Game,
     private readonly send: (peer: Peer, msg: AnyServerMsg) => void,
     private readonly forget: (peer: Peer) => void,
   ) {}
 
   follow(peer: Peer, seat: number | null): void {
+    if (seat !== null && !this.spectators.has(peer)) return;
     this.forget(peer);
     if (seat === null) this.following.delete(peer);
     else {

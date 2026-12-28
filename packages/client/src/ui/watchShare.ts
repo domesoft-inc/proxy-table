@@ -214,7 +214,9 @@ function watchWindows(redrawn: () => void): void {
     }, MIRROR_MS);
   };
   new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  // What is typed or picked in a field changes no element of the page.
   document.addEventListener('input', look, true);
+  document.addEventListener('change', look, true);
   document.addEventListener('scroll', look, true);
   // A watcher who arrives while a window is already open: nothing on the page need change.
   setInterval(look, 2000);

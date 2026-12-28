@@ -473,6 +473,12 @@ export class RulesRoom implements RulesHost {
     return result ? JSON.stringify(result) : null;
   }
 
+  isOut(seat: number): boolean {
+    const state = this.game?.state;
+    const status = state?.players[seat]?.status;
+    return state !== undefined && state.result === null && status !== undefined && status !== 'playing';
+  }
+
   count(): GameCount | null {
     const game = this.game;
     if (!game) return null;

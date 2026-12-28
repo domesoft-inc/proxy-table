@@ -31,6 +31,63 @@ describe('rules room settings', () => {
   });
 });
 
+describe('a player who is out while the others play on', () => {
+  function three() {
+    const room = rulesRegistry(5).reg.create('OUTS', 'rules')!;
+    const people = ['Ann', 'Bob', 'Cam'].map((name) => sit(room, name));
+    for (const [s, p] of people.entries()) {
+      act(room, p, { t: 'rulesCards', cards: rulesCards('S' + s), reset: true } as never);
+      act(room, p, rulesDeck('S' + s));
+    }
+    const [ann, bob, cam] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]];
+    act(room, ann, { t: 'start' });
+    const does = (p: typeof ann, action: unknown) => act(room, p, { t: 'rules', action, v: lastView(p.got)!.v } as never);
+    const pov = (p: typeof ann) => p.of('pov').at(-1);
+    return { room, ann, bob, cam, does, pov };
+  }
+
+  it('may follow another player, with the hand that player shows; one still in the game may not', () => {
+    const { room, ann, bob, cam, does, pov } = three();
+    room.pov.share(1, true);
+    room.pov.follow(ann, 1);
+    expect(pov(ann)).toBeUndefined();
+    does(ann, { t: 'concede' });
+    room.pov.follow(ann, 1);
+    room.pov.follow(cam, 1);
+    expect(pov(ann)).toMatchObject({ seat: 1, shared: true });
+    expect(pov(ann)!.objects.map((o) => o.id)).toEqual(lastView(bob.got)!.hand.map((c) => c.id));
+    expect(pov(cam)).toBeUndefined();
+    // The players' pages are told that somebody watches, or they would not say where their mouse is.
+    expect(bob.of('room').at(-1)!.spectators).toBe(1);
+    room.pov.share(1, false);
+    expect(pov(ann)).toMatchObject({ shared: false, objects: [] });
+  });
+
+  it('stops being shown it when they are back in the game', () => {
+    const { room, ann, bob, does, pov } = three();
+    room.pov.share(1, true);
+    does(ann, { t: 'concede' });
+    room.pov.follow(ann, 1);
+    const isOut = vi.spyOn(room.game, 'isOut').mockReturnValue(false);
+    const told = ann.of('pov').length;
+    act(room, bob, { t: 'chat', text: 'hello' });
+    room.pov.share(1, false);
+    room.pov.share(1, true);
+    expect(ann.of('pov')).toHaveLength(told);
+    isOut.mockRestore();
+    expect(pov(ann)).toBeDefined();
+  });
+
+  it('is paid for the game like everyone else when it ends', () => {
+    const { ann, bob, cam, does } = three();
+    does(ann, { t: 'concede' });
+    expect(ann.of('gameResult' as never)).toEqual([]);
+    does(bob, { t: 'concede' });
+    const won = [ann, bob, cam].map((p) => (p.of('gameResult' as never) as unknown as { won: boolean; place: number }[]).map((r) => [r.won, r.place]));
+    expect(won).toEqual([[[false, 3]], [[false, 2]], [[true, 1]]]);
+  });
+});
+
 describe('rules card data', () => {
   it('copies only the known fields of a card', () => {
     const c = rulesCard({ name: 'Owl', typeLine: 'Creature — Bird', text: 'Flying\r\nVigilance', picture: 'data:image/png;base64,AAAA', colors: ['u', 'x'] });

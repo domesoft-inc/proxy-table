@@ -320,6 +320,11 @@ export class Game {
     }
   }
 
+  /** Whether the seat is out of a rules game that goes on without it. */
+  isOut(seat: number): boolean {
+    return this.g.rules?.isOut(seat) ?? false;
+  }
+
   /** A rules room's game that has a verdict, counted; null otherwise. */
   count(): GameCount | null {
     return this.g.rules?.count() ?? null;
