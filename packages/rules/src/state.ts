@@ -268,6 +268,8 @@ export interface GameObject {
   damage: number;
   /** Dealt damage by a source with deathtouch since SBAs were last checked (CR 704.5h). */
   deathtouched: boolean;
+  /** Regeneration shields made this turn (CR 701.19a); they go with the turn. */
+  regeneration?: { turn: number; n: number };
   /** CR 613.7: from stamp(), set when the object enters its zone. */
   timestamp: number;
   /**

@@ -16,9 +16,12 @@ const req = (what: TargetReq['what'], min: number, max: number, extra: Partial<T
 export const ANY_NUMBER = 99;
 
 /** "up to two", "two", or nothing (one). */
-const howMany: P<{ min: number; max: number; upTo?: Quantity }> = alt<P<{ min: number; max: number; upTo?: Quantity }>[]>(
+type HowMany = { min: number; max: number; upTo?: Quantity; exactly?: true };
+const howMany: P<HowMany> = alt<P<HowMany>[]>(
   // "up to X target creatures": X is announced, or said by "where X is ..." (effect.ts defineX puts it here).
   map(lit('up to x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const } })),
+  // "X target creatures": exactly that many; both bounds come down to it (division.ts announcedReqs).
+  map(word('x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const }, exactly: true as const })),
   map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n })),
   map(lit('up to one'), () => ({ min: 0, max: 1 })),
   // "any number of target creatures" (CR 115.1): none, or as many as there are.
@@ -45,8 +48,15 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
     map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
       ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
     map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
+    // "noncreature artifact or noncreature enchantment": the same words refused of both kinds.
+    map(seq(fixed, word('target'), filterPhrase, word('or'), filterPhrase), ([n, , a, , b]) => {
+      const { types: ta, not: na, ...ra } = a.f;
+      const { types: tb, not: nb, ...rb } = b.f;
+      return ta && tb && na && JSON.stringify(na) === JSON.stringify(nb) && JSON.stringify(ra) === JSON.stringify(rb)
+        ? req('object', n.min, n.max, { filter: sortFilter({ ...a.f, types: [...ta, ...tb] }) }) : null;
+    }),
     map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
-      ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}) })),
+      ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) })),
     map(seq(fixed, word('target'), word('another', 'other'), filterPhrase),
       ([n, , , f]) => req('object', n.min, n.max, { filter: sortFilter({ ...f.f, other: true }) })),
     // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).

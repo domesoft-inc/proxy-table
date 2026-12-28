@@ -503,7 +503,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.random) return one(src + ' damage ' + (eq ?? 'equal to ' + amountText(s.n)) + ' to another creature chosen at random');
       return one((eq ? src + ' damage ' + eq + ' to ' + to : src + ' ' + amountText(s.n) + ' damage to ' + to + amountTail(s.n)) + fixed);
     }
+    case 'regenerate': return one('regenerate ' + refText(s.what));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)
+      + (s.op === 'destroy' && s.andSameName ? ' and all other permanents with the same name' : '') + (s.op === 'destroy' && s.noRegenerate ? ". It can't be regenerated" : '')
       + (s.op === 'exile' && s.faceDown ? ' face down' : '') + (s.op === 'exile' && s.until ? ' until ~ leaves the battlefield' : '')
       // CR 118.12: the payment is asked for, so it is said.
       + (s.op === 'counter' && s.unless ? ' unless its controller pays ' + costText(s.unless) : ''));

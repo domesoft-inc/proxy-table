@@ -10,6 +10,7 @@
 // makes them cease to exist as they leave the stack), k (world rule), r-aa.
 import { ask, makePrompt, pushTasks, takeAnswers } from './agenda.js';
 import { checkAscend } from './blessing.js';
+import { useRegeneration } from './regenerate.js';
 import { chooseProtector, protectorOptions } from './battles.js';
 import * as characteristics from './characteristics.js';
 import { leaveCombatUnlessCreature } from './combat.js';
@@ -274,6 +275,9 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   // The same for a Saga: the chapter its new lore counter set off must be seen as waiting (CR 714.4).
   if (state.zones.battlefield.some((id) => (findObject(state, id)?.counters.lore ?? 0) > 0)) collect(state, lib);
   const found = findSBAs(state, lib);
+  // CR 701.19a: a regeneration shield stands in for destruction by damage; one that is used keeps the pass going.
+  const regenerated = found.moves.filter((m) => (m.rule === '704.5g' || m.rule === '704.5h') && useRegeneration(state, m.obj));
+  if (regenerated.length > 0) found.moves = found.moves.filter((m) => !regenerated.includes(m));
 
   // The flags are consumed by this check whether or not anything happens (CR 704.5b, 704.5h).
   const clearFlags = (): void => {
@@ -285,7 +289,7 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   };
   if (!anything(found)) {
     clearFlags();
-    return false;
+    return regenerated.length > 0;
   }
 
   // Everything below happens at the same moment (CR 704.3): what changes in place first, then

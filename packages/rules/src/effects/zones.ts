@@ -12,6 +12,7 @@ import { cantBeSacrificed } from '../playerRules.js';
 import { findObject, getObject, hasKeyword, hasType, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
+import { useRegeneration } from '../regenerate.js';
 import { moveNoted } from './results.js';
 import { turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
@@ -19,15 +20,32 @@ import { exileLinked } from './linked.js';
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const { state, lib, memo } = run;
   // CR 701.8, 702.12b.
-  const ids = objectsOf(run, step.what).filter((id) => {
-    const o = getObject(state, id);
-    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible');
-  });
   const all = objectsOf(run, step.what);
+  if (step.andSameName) {
+    // A face-down permanent has no name, and shares none (CR 708.2).
+    const names = new Set(all.map((id) => chars(state, lib, id).name).filter((n) => n !== ''));
+    all.push(...state.zones.battlefield.filter((id) => !all.includes(id) && names.has(chars(state, lib, id).name)));
+  }
+  const ids = all.filter((id) => {
+    const o = getObject(state, id);
+    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id));
+  });
   const destroyed = moveNoted(run, 'destroyed', ids, 'graveyard', 'destroy');
   // What was not destroyed (indestructible, regenerated, replaced) is still what the text
   // goes on about: "Destroy target permanent. Its controller creates ..." (CR 608.2c).
   memo.them = [...destroyed, ...all.filter((id) => findObject(state, id)?.zone === 'battlefield')];
+  return 'next';
+}
+
+/** "Regenerate target creature": one shield for this turn (CR 701.19a). */
+export function regenerate(run: Run, step: StepOf<'regenerate'>): Out {
+  const { state, memo } = run;
+  const ids = objectsOf(run, step.what).filter((id) => findObject(state, id)?.zone === 'battlefield');
+  for (const id of ids) {
+    const o = getObject(state, id);
+    o.regeneration = { turn: state.turn.number, n: (o.regeneration?.turn === state.turn.number ? o.regeneration.n : 0) + 1 };
+  }
+  memo.them = ids;
   return 'next';
 }
 

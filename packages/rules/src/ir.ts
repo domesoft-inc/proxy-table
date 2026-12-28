@@ -208,7 +208,11 @@ export type StepIR =
        * each source, never the source itself; the damage is dealt all at once (CR 120.1).
        */
       random?: true }
-  | { op: 'destroy' | 'exile' | 'tap' | 'untap' | 'sacrifice' | 'returnToHand'; what: Ref;
+  | { op: 'destroy' | 'exile' | 'tap' | 'untap' | 'sacrifice' | 'returnToHand' | 'regenerate'; what: Ref;
+      /** On destroy only: "it can't be regenerated" (CR 701.19c). */
+      noRegenerate?: true;
+      /** On destroy only: "and all other permanents with the same name as that permanent" (CR 201.2). */
+      andSameName?: true;
       /** On tap only, "tap or untap target permanent": the controller chooses which as the effect resolves (CR 608.2d, 701.26). */
       orUntap?: true;
       /**
@@ -1299,6 +1303,8 @@ export interface TargetReq {
   max: number;
   /** "Up to X target creatures": the most is this amount as the targets are chosen (CR 601.2c, 603.3d; division.ts announcedReqs), and max only bounds it. */
   upTo?: Quantity;
+  /** With upTo, "X target creatures": exactly that many, not fewer (CR 601.2c). */
+  exactly?: true;
   /**
    * "another target creature", "up to two other target players", said after an earlier "target" of
    * the same spell or ability: none of the targets chosen for the requirements before this one

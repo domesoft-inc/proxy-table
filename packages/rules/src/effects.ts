@@ -36,7 +36,7 @@ import { draw, mill, shuffle, impulse, discard, scry, search, dig } from './effe
 import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
-import { destroy, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
+import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
 import { tapOrUntap, pump, grant, goad, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { become } from './effects/become.js';
@@ -213,6 +213,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   loseLife: life,
   damage,
   destroy,
+  regenerate,
   exile,
   sacrifice,
   playerSacrifices,
