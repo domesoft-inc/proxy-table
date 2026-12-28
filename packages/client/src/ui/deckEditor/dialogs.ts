@@ -81,6 +81,43 @@ export async function adoptDeck(ctx: DialogDeps, list: DeckList, copiedFrom?: st
   else ctx.toast('Opened “' + deck.name + '” as a new deck of yours: ' + plural(cards, 'card') + '.');
 }
 
+/** Brings several deck files in, each a new one of My decks, then says in one place what came in and what did not. */
+export async function importDeckFiles(ctx: DialogDeps, files: readonly Pick<File, 'name' | 'text'>[]): Promise<void> {
+  const { state } = ctx;
+  let added = 0;
+  const unread: string[] = [];
+  const missing: string[] = [];
+  for (const file of files) {
+    try {
+      const list = readDeckText(await file.text(), nameFromFile(file.name));
+      if (!list) {
+        unread.push(file.name);
+        continue;
+      }
+      const matched = matchCards(list, state.index, bookOf(state.index));
+      const deck = await state.adopt(matched.deck, file.name);
+      added += 1;
+      if (matched.unmatched.length > 0) missing.push(deck.name + ': ' + matched.unmatched.map((u) => u.entry.name).join(', '));
+    } catch {
+      unread.push(file.name);
+    }
+  }
+  const part = (title: string, lines: readonly string[]): HTMLElement[] => (lines.length === 0 ? [] : [h('h3', null, title), h('ul.de-unmatched', null, ...lines.map((line) => h('li', null, line)))]);
+  const d = dialog(
+    ctx,
+    'Decks imported',
+    h(
+      'div.de-dialog-body',
+      null,
+      h('p', null, plural(added, 'deck') + ' added to My decks.'),
+      ...part('Files with no deck that could be read', unread),
+      ...part('Cards not in your card database (the decks keep them)', missing),
+      h('div.de-dialog-actions', null, h('button.btn', { type: 'button', onclick: () => d.close() }, 'Done')),
+    ),
+    { wide: true },
+  );
+}
+
 /** The names of an import that are not in the card database, each with the closest names to pick from. */
 export function unmatchedDialog(ctx: EditorCtx, unmatched: readonly Unmatched[]): void {
   const { state } = ctx;
@@ -133,7 +170,7 @@ export function openDeckDialog(ctx: DialogDeps): void {
   const { state } = ctx;
   const mine = h('ul.de-deck-list', { 'aria-label': 'My decks' });
   const folder = h('ul.de-deck-list', { 'aria-label': 'Decks in the Cockatrice folder' });
-  const fileInput = h('input', { type: 'file', accept: '.cod,.txt,.dec,.mwDeck,text/plain,text/xml', hidden: true });
+  const fileInput = h('input', { type: 'file', accept: '.cod,.txt,.dec,.mwDeck,text/plain,text/xml', multiple: true, hidden: true });
   const drawMine = async (): Promise<void> => {
     const decks = await state.decks.list().catch(() => [] as MyDeckInfo[]);
     setChildren(
@@ -207,8 +244,14 @@ export function openDeckDialog(ctx: DialogDeps): void {
     );
   };
   fileInput.addEventListener('change', async () => {
-    const file = fileInput.files?.[0];
+    const files = [...(fileInput.files ?? [])];
+    const file = files[0];
     if (!file) return;
+    if (files.length > 1) {
+      fileInput.value = '';
+      d.close();
+      return importDeckFiles(ctx, files);
+    }
     const list = readDeckText(await file.text(), nameFromFile(file.name));
     fileInput.value = '';
     if (!list) return void ctx.toast('“' + file.name + '” has no deck in it that could be read.');
@@ -224,7 +267,7 @@ export function openDeckDialog(ctx: DialogDeps): void {
     h('h3', null, 'Decks in your Cockatrice folder'),
     h('p.de-dim', null, 'Opening one makes a copy among My decks. The file in the folder is never changed.'),
     folder,
-    h('div.de-dialog-actions', null, fileInput, h('button.btn', { type: 'button', onclick: () => fileInput.click() }, 'Open a .cod or .txt file…'), h('button.btn', { type: 'button', onclick: () => (d.close(), importDialog(ctx)) }, 'Paste a list…')),
+    h('div.de-dialog-actions', null, fileInput, h('button.btn', { type: 'button', onclick: () => fileInput.click() }, 'Import .cod or .txt files…'), h('button.btn', { type: 'button', onclick: () => (d.close(), importDialog(ctx)) }, 'Paste a list…')),
   );
   const d = dialog(ctx, 'Load deck', body, { wide: true });
   void drawMine();

@@ -115,6 +115,17 @@ describe('the colour buttons', () => {
   it('Color identity: what a commander of those colours may play', () => {
     expect(pick('WU', 'Color identity')).toEqual(['Amber Idol', 'Captain Ilsa Vane', 'Copper Warden 2', 'Copper Warden 10', 'Dawn Recruit', "Ilsa's Banner", 'Tidecaller Adept']);
   });
+  it('Colorless: alone or beside a colour, in every mode', () => {
+    const colorless = ['Amber Idol', 'Copper Warden 2', 'Copper Warden 10'];
+    for (const mode of ['Includes', 'Include / Exclude', 'Exact match', 'Color identity'] as const) {
+      expect(pick('C', mode), mode).toEqual(colorless);
+    }
+    expect(pick('C', 'Excludes')).not.toContain('Amber Idol');
+    expect(pick('C', 'Excludes')).toContain('Ember Volley');
+    expect(pick('CR', 'Includes')).toEqual(['Amber Idol', 'Copper Warden 2', 'Copper Warden 10', 'Ember Volley', 'Stormcrown Titan']);
+    expect(pick('CR', 'Include / Exclude')).toEqual(pick('CR', 'Includes'));
+  });
+
   it('choosing again replaces the colour terms only; no colour chosen is no colour filter', () => {
     const tree = new FilterTree();
     tree.add('Name', 'AND', 'a');

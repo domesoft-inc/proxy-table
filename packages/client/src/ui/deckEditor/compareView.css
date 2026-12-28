@@ -1,0 +1,18 @@
+/* The compare tab: numbers and curve side by side, then what differs. */
+.de-compare { flex: 1; display: flex; flex-direction: column; min-height: 0; container-type: inline-size; }
+.de-compare > .de-db-tools { padding-bottom: 8px; border-bottom: 1px solid var(--pt-border); }
+.de-compare > .de-db-tools select { max-width: 420px; margin-left: 8px; }
+.de-cmp-pair, .de-cmp-lists { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.de-compare .de-an-panel { align-content: start; border-radius: 12px; }
+.de-compare .de-table { width: 100%; }
+.de-cmp-changed { font-weight: 800; color: var(--pt-gold); }
+.de-cmp-curve { display: flex; gap: 8px; height: 180px; }
+.de-cmp-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.de-cmp-bars { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 100%; border-bottom: 1px solid var(--pt-border); }
+.de-cmp-bar { flex: 1; max-width: 22px; border-radius: 3px 3px 0 0; }
+.de-compare .here { background: #338ced; }
+.de-compare .there { background: #e76624; }
+.de-cmp-legend { display: flex; align-items: center; gap: 4px; margin: 0; font-size: var(--pt-fs-sm); color: var(--pt-text-dim); }
+.de-cmp-list { display: grid; gap: 2px; margin: 0; padding: 0; max-height: 380px; overflow: auto; list-style: none; }
+.de-cmp-row { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-bottom: 1px solid color-mix(in srgb, var(--pt-border) 50%, transparent); font-size: var(--pt-fs-sm); }
+.de-cmp-row .de-link { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

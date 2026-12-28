@@ -4,9 +4,10 @@ import type { CardRef, DeckEntry, DeckList } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
 import type { KeyValueStore } from '../../data/kvStore.js';
 import { createMyDecks, deckListToStored, emptyDeck, freeName, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
+import { setTokenArt } from '../../data/tokenArt.js';
 import { CardDb, preferredRef } from './cardDb.js';
 import type { GroupBy, SortKey } from './deckGroups.js';
-import { DeckHistory, addCard, addCommander, decrementCard, type CardToAdd, type Change, type ZoneRef } from './model.js';
+import { DeckHistory, addCard, addCommander, decrementCard, type CardToAdd, type Change, type ZoneRef, setAllPrintings } from './model.js';
 
 export type SavedState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'empty';
 
@@ -24,6 +25,16 @@ export interface EditorPrefs {
   deckWidth: number;
   panels: { type: string; option: string; hideMain?: boolean; hideRows?: boolean }[];
   includeSideboard: boolean;
+  /** The analytics sections folded away. */
+  foldedSections: string[];
+  /** The zones and groups folded away in the picture view. */
+  foldedStacks: string[];
+  /** Whether the database tab shows its quick filters. */
+  dbRefine: boolean;
+  /** The printing chosen for a card name, used whenever that card is added. */
+  chosenPrintings: Record<string, { set: string; num: string }>;
+  /** The same for tokens alone: games use it when the token is made. */
+  tokenArt: Record<string, { set: string; num: string }>;
   lastDeck: string | null;
   hidden: string[];
   /** Whether the deck's comments, format, banner card and tags are unfolded; null until the player chooses (then it goes by the window's height). */
@@ -46,6 +57,11 @@ export const DEFAULT_PREFS: EditorPrefs = {
     { type: 'Mana Devotion', option: 'combinedBar' },
   ],
   includeSideboard: false,
+  foldedSections: [],
+  foldedStacks: [],
+  dbRefine: true,
+  chosenPrintings: {},
+  tokenArt: {},
   lastDeck: null,
   hidden: [],
   detailsOpen: null,
@@ -146,7 +162,25 @@ export class EditorState {
     this.emit(this.shownListeners);
   }
 
-  toAdd(card: IndexCard, ref: CardRef = preferredRef(card)): CardToAdd {
+  /** The printing a card is added and shown with: the deck's own, else the one last chosen for it, else its first. */
+  printingOf(card: IndexCard): CardRef {
+    const known = [...this.deck.entries.filter((e) => e.name === card.name), this.prefs.chosenPrintings[card.name]];
+    const found = known.find((k) => k && card.printings.some((p) => p.set === k.set && p.num === k.num));
+    return found ? { name: card.name, set: found.set, num: found.num } : preferredRef(card);
+  }
+
+  /** Uses a printing for a card from now on: the copies in the deck, and any added later. */
+  choosePrinting(card: IndexCard, ref: CardRef): void {
+    this.setPref('chosenPrintings', { ...this.prefs.chosenPrintings, [card.name]: { set: ref.set, num: ref.num } });
+    if (card.isToken) {
+      this.setPref('tokenArt', { ...this.prefs.tokenArt, [card.name]: { set: ref.set, num: ref.num } });
+      setTokenArt(this.prefs.tokenArt);
+    }
+    this.apply(setAllPrintings(this.deck, card.name, ref.set, ref.num));
+    this.show({ name: card.name, set: ref.set, num: ref.num });
+  }
+
+  toAdd(card: IndexCard, ref: CardRef = this.printingOf(card)): CardToAdd {
     return { name: card.name, set: ref.set, num: ref.num, isToken: card.isToken };
   }
 

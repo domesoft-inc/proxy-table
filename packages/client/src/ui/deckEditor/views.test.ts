@@ -13,7 +13,7 @@ import { CardInfo } from './cardInfo.js';
 import { DbView } from './dbView.js';
 import { DeckDock } from './deckDock.js';
 import { DeckView } from './deckView.js';
-import { adoptDeck } from './dialogs.js';
+import { adoptDeck, importDeckFiles } from './dialogs.js';
 import { openDeckEditor } from './index.js';
 import { setDragged } from './kit.js';
 import { MAIN, SIDE, commandersOf, entryKey, zoneCount } from './model.js';
@@ -151,6 +151,33 @@ describe('the database table', () => {
     expect(view.results.some((c) => c.name === 'Spirit')).toBe(false);
     el.button('Custom only').click();
     expect(names()).toEqual(['Harbor Gate']);
+  });
+
+  it('in the filters box, Mana Value offers the mana types and the rest is typed', () => {
+    const { el, names, view, layer } = tableView();
+    el.button('Filters').click();
+    const pick = (label: string): FakeElement => layer.find(label, (x) => x.getAttribute('aria-label') === label);
+    const choose = (label: string, value: string): void => {
+      (pick(label) as unknown as HTMLSelectElement).value = value;
+      pick(label).dispatch('change');
+    };
+    const typing = (): boolean => layer.elements().some((x) => x.getAttribute('aria-label') === 'Filter term');
+    expect(typing()).toBe(false);
+    expect(pick('Mana type').childNodes.map((o) => (o as FakeElement).textContent)).toEqual(['White', 'Blue', 'Black', 'Red', 'Green', 'Colorless']);
+    choose('Mana type', 'R');
+    layer.button('Add').click();
+    expect(names()).toEqual(['Ember Volley', 'Stormcrown Titan']);
+    layer.button('Clear all filters').click();
+    el.button('Filters').click();
+    choose('Mana type', 'C');
+    layer.button('Add').click();
+    expect(names()).toContain('Amber Idol');
+    expect(names()).not.toContain('Ember Volley');
+    layer.button('Clear all filters').click();
+    el.button('Filters').click();
+    choose('What to filter on', 'Name');
+    expect(typing()).toBe(true);
+    expect(view.results.length).toBe(20);
   });
 
   it('"Fits commander" follows the deck\'s commander', () => {
@@ -321,7 +348,7 @@ describe('the card panel', () => {
     expect(el.textContent).toContain('Creature — Merfolk Wizard');
     expect(el.textContent).toContain('In a rules game');
     const printings = rowsOf(el, 'de-printing');
-    expect(printings.map((p) => p.textContent.split('Mainboard')[0])).toEqual(['DMO · 16 · uncommon', 'DM2 · 4 · rare']);
+    expect(printings.map((p) => rowsOf(p, 'de-printing-name')[0]!.textContent)).toEqual(['DMO · 16 · uncommon', 'DM2 · 4 · rare']);
     expect(rowsOf(printings[0]!, 'de-printing-count').map((c) => c.textContent)).toEqual(['1', '0']);
     printings[1]!.find('plus', (x) => x.getAttribute('aria-label') === 'One more in the sideboard').click();
     expect(deckRows(made.state)).toEqual(['main:1 Tidecaller Adept', 'side:1 Tidecaller Adept']);
@@ -331,6 +358,63 @@ describe('the card panel', () => {
     expect(made.state.shown?.name).toBe('Night Howler');
     made.state.show({ name: 'Lost Relic of Aoten', set: '', num: '' });
     expect(el.textContent).toContain('Unknown card: Lost Relic of Aoten');
+  });
+});
+
+describe('choosing which printing a deck uses', () => {
+  const opened = () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Tidecaller Adept'), MAIN);
+    made.state.add(cardNamed('Tidecaller Adept'), MAIN);
+    made.state.add(cardNamed('Tidecaller Adept'), SIDE);
+    const view = new CardInfo(made.ctx);
+    made.state.show({ name: 'Tidecaller Adept', set: 'DMO', num: '16' });
+    const el = asFake(view.element);
+    const use = (root: FakeElement, label: string): FakeElement => root.find(label, (x) => x.getAttribute('aria-label') === label);
+    const prints = () => made.state.deck.entries.map((e) => e.zone + ':' + e.count + ' ' + e.set);
+    return { ...made, view, el, use, prints };
+  };
+
+  it('switches every copy in the deck with one press, as one step to undo', () => {
+    const { el, use, prints, state } = opened();
+    use(el, 'Use DM2 · 4').click();
+    expect(prints()).toEqual(['main:2 DM2', 'side:1 DM2']);
+    state.undo();
+    expect(prints()).toEqual(['main:2 DMO', 'side:1 DMO']);
+  });
+
+  it('gives later copies the chosen printing, and shows it', () => {
+    const { el, use, state } = opened();
+    use(el, 'Use DM2 · 4').click();
+    expect(state.shown).toMatchObject({ set: 'DM2', num: '4' });
+    expect(state.printingOf(cardNamed('Tidecaller Adept'))).toMatchObject({ set: 'DM2', num: '4' });
+    state.add(cardNamed('Tidecaller Adept'), MAIN);
+    expect(state.deck.entries.every((e) => e.set === 'DM2')).toBe(true);
+  });
+
+  it('keeps to the printing a deck already has when more copies are added', () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Tidecaller Adept'), MAIN, { name: 'Tidecaller Adept', set: 'DM2', num: '4' });
+    made.state.add(cardNamed('Tidecaller Adept'), MAIN);
+    expect(made.state.deck.entries).toMatchObject([{ set: 'DM2', count: 2 }]);
+  });
+
+  it('narrows a long list by set or number', () => {
+    const { el } = opened();
+    const find = el.find('find', (x) => x.getAttribute('aria-label') === 'Find a printing');
+    find.value = 'dm2';
+    find.dispatch('input');
+    expect(rowsOf(el, 'de-printing-name').map((x) => x.textContent)).toEqual(['DM2 · 4 · rare']);
+  });
+
+  it('opens a large gallery to pick from', () => {
+    const { el, use, layer, prints } = opened();
+    el.button('Choose art…').click();
+    expect(rowsOf(layer, 'de-printing').length).toBe(2);
+    use(layer, 'Use DM2 · 4').click();
+    expect(prints()).toEqual(['main:2 DM2', 'side:1 DM2']);
+    use(layer, 'Close the gallery').click();
+    expect(rowsOf(layer, 'de-printing').length).toBe(0);
   });
 });
 
@@ -350,7 +434,7 @@ describe('the analytics', () => {
     const el = asFake(view.element);
     const stats = rowsOf(el, 'de-stat').map((s) => s.textContent);
     // 8 cards, 4 lands; mana values 1+1+3+3 over the 4 nonlands, and over all 8.
-    expect(stats).toEqual(['8cards', '4lands50%', '2.00average mana valuewithout lands', '1.00average mana valuewith lands']);
+    expect(stats.slice(0, 4)).toEqual(['8cards', '4lands50%', '2.00average mana valuewithout lands', '1.00average mana valuewith lands']);
     const check = el.find('check', (x) => x.classList.contains('de-check'));
     expect(check.textContent).toContain('100');
     expect(check.textContent).toContain('only advice');
@@ -359,13 +443,39 @@ describe('the analytics', () => {
     const reading = made.ctx.reader.deck({ commanders: [{ name: 'Captain Ilsa Vane', set: '', num: '' }], cards: state.deck.entries.filter((e) => e.zone === 'main').map((e) => ({ name: e.name, set: e.set, num: e.num })) });
     expect(reading.counts.auto + reading.counts.part + reading.counts.hand).toBe(5);
     expect(reading.missing).toEqual([]);
-    expect(rowsOf(el, 'de-an-panel').map((p) => p.find('h3', (x) => x.tagName === 'h3').textContent)).toEqual(['Mana Curve', 'Mana Base', 'Mana Devotion']);
+    expect(rowsOf(el, 'de-an-section').map((p) => p.dataset.section)).toEqual(['overview', 'curve', 'mana', 'types', 'creatures', 'roles', 'odds', 'check']);
     // Include Sideboard counts every zone.
     const before = el.find('curve', (x) => x.classList.contains('de-curve')).getAttribute('aria-label');
-    expect(before).toBe('Mana curve: 4 at 0, 2 at 1, 0 at 2, 2 at 3');
+    expect(before).toBe('Mana curve: 0 at 0, 2 at 1, 0 at 2, 2 at 3, 0 at 4, 0 at 5, 0 at 6, 0 at 7+');
+    // A block of the curve lists its cards.
+    el.find('block', (x) => x.classList.contains('de-curve-seg')).click();
+    const drill = el.find('drawer', (x) => x.classList.contains('de-drill'));
+    expect(drill.hidden).toBe(false);
+    expect(drill.textContent).toContain('Dawn Recruit');
     state.setPref('includeSideboard', true);
     view.draw();
     expect(rowsOf(el, 'de-stat')[0]!.textContent).toBe('9cards');
+  });
+
+  it('folds a section away from its heading, and keeps it folded', () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    const view = new AnalyticsView(made.ctx);
+    view.setVisible(true);
+    const el = asFake(view.element);
+    const section = (id: string): FakeElement => el.find(id, (x) => x.classList.contains('de-an-section') && x.dataset.section === id);
+    const head = (id: string): FakeElement => section(id).find('heading', (x) => x.classList.contains('de-an-fold'));
+    const grid = (id: string): FakeElement => section(id).find('grid', (x) => x.classList.contains('de-an-grid'));
+    expect(grid('curve').hidden).toBe(false);
+    head('curve').click();
+    expect(grid('curve').hidden).toBe(true);
+    expect(head('curve').getAttribute('aria-expanded')).toBe('false');
+    expect(grid('mana').hidden).toBe(false);
+    view.draw();
+    expect(grid('curve').hidden).toBe(true);
+    // Jumping to a folded section opens it.
+    el.find('chip', (x) => x.classList.contains('de-chip') && x.textContent === 'Mana curve').click();
+    expect(grid('curve').hidden).toBe(false);
   });
 
   it('warns about colours outside the commander and about copies, in plain words', () => {
@@ -424,6 +534,22 @@ describe('bringing a deck in', () => {
   });
 });
 
+describe('bringing in several deck files at once', () => {
+  const cod = (name: string, ...cards: string[]): string =>
+    '<?xml version="1.0"?><cockatrice_deck version="1"><deckname>' + name + '</deckname><zone name="main">' + cards.map((c) => '<card number="1" name="' + c + '"/>').join('') + '</zone></cockatrice_deck>';
+  const file = (name: string, text: string) => ({ name, text: async () => text });
+
+  it('saves each as a deck of yours and sums up what could not be read or matched', async () => {
+    const made = makeCtx();
+    await importDeckFiles(made.ctx, [file('a.cod', cod('Soldiers', 'Plains')), file('b.cod', cod('', 'Dawn Recrut')), file('notes.cod', ''), file('c.cod', cod('Soldiers', 'Plains'))]);
+    expect((await made.state.decks.list()).map((d) => d.name).sort()).toEqual(['Soldiers', expect.stringContaining('Soldiers'), 'b']);
+    const dialog = made.layer.find('dialog', (x) => x.classList.contains('de-dialog'));
+    expect(dialog.textContent).toContain('3 decks');
+    expect(dialog.textContent).toContain('notes.cod');
+    expect(dialog.textContent).toContain('b: Dawn Recrut');
+  });
+});
+
 describe('openDeckEditor', () => {
   it('mounts into the host, shows the database for a new deck, and unmounts', async () => {
     const host = document.createElement('div');
@@ -473,6 +599,26 @@ describe('openDeckEditor', () => {
   });
 });
 
+describe('the size of the card picture', () => {
+  it('grows from the grip under it, and is remembered', async () => {
+    const store = createMemoryStore();
+    const host = document.createElement('div');
+    const close = openDeckEditor(host, { index: testIndex(), store, onClose: () => {}, timers: manualTimers() });
+    await flush();
+    const search = asFake(host).find('search', (x) => x.classList.contains('de-search'));
+    search.value = 'plains';
+    search.dispatch('input');
+    search.dispatch('keydown', key('Enter'));
+    const grip = asFake(host).find('grip', (x) => x.classList.contains('de-info-grip'));
+    grip.dispatch('keydown', key('ArrowDown'));
+    grip.dispatch('keydown', key('ArrowDown'));
+    grip.dispatch('keydown', key('ArrowUp'));
+    close();
+    await flush();
+    expect(await store.get('deckeditor:prefs')).toMatchObject({ infoWidth: 320 });
+  });
+});
+
 describe('the deck in pictures: selecting a card', () => {
   const opened = () => {
     const made = makeCtx();
@@ -516,6 +662,170 @@ describe('the deck in pictures: selecting a card', () => {
     expect(state.currentRow).not.toBeNull();
     body.dispatch('click');
     expect(state.currentRow).toBeNull();
+  });
+});
+
+describe('the deck in pictures: finding, folding and acting on cards', () => {
+  const opened = () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    made.state.add(cardNamed('Plains'), MAIN);
+    made.state.setCurrentRow(null);
+    const view = new DeckView(made.ctx);
+    const el = asFake(view.element);
+    const tiles = () => rowsOf(el, 'de-stack-card');
+    const named = (label: string): FakeElement => el.find(label, (x) => x.getAttribute('aria-label') === label);
+    return { ...made, view, el, tiles, named };
+  };
+
+  it('sums the deck up over the pictures', () => {
+    const { el } = opened();
+    expect(rowsOf(el, 'de-dv-stat').map((x) => x.textContent)).toEqual(['3cards', '1lands', '2creatures', '1average mana value']);
+  });
+
+  it('dims the cards that do not match what is typed or the colors pressed', () => {
+    const { view, tiles, named } = opened();
+    const dimmed = () => tiles().map((t) => t.classList.contains('dim'));
+    const find = named('Highlight cards in this deck');
+    find.value = 'recruit';
+    find.dispatch('input');
+    expect(dimmed()).toEqual([false, false, true]);
+    view.draw();
+    expect(dimmed()).toEqual([false, false, true]);
+    find.value = '';
+    find.dispatch('input');
+    named('Highlight colorless cards').click();
+    expect(dimmed()).toEqual([true, true, false]);
+    named('Highlight colorless cards').click();
+    expect(dimmed()).toEqual([false, false, false]);
+  });
+
+  it('folds a zone or a group from its heading and keeps it folded', () => {
+    const { view, el } = opened();
+    const fold = (title: string): FakeElement => el.find(title, (x) => x.classList.contains('de-fold') && x.textContent === title);
+    const groups = () => rowsOf(el, 'de-stack-cards').map((x) => x.hidden);
+    fold('Creature (2)').click();
+    expect(groups()).toEqual([true, false]);
+    view.draw();
+    expect(groups()).toEqual([true, false]);
+    fold('Maindeck (3)').click();
+    expect(rowsOf(el, 'de-stack-groups')[0]!.hidden).toBe(true);
+  });
+
+  it('shows buttons for the selected card', () => {
+    const { state, el, tiles, named } = opened();
+    const bar = () => rowsOf(el, 'de-dv-bar')[0]!;
+    expect(bar().hidden).toBe(true);
+    tiles()[0]!.dispatch('click', { altKey: false });
+    expect(bar().hidden).toBe(false);
+    expect(bar().textContent).toContain('Dawn Recruit');
+    named('Add one').click();
+    expect(deckRows(state)).toContain('main:3 Dawn Recruit');
+    named('Remove one').click();
+    expect(deckRows(state)).toContain('main:2 Dawn Recruit');
+    named('Move to sideboard').click();
+    expect(deckRows(state)).toContain('side:1 Dawn Recruit');
+  });
+
+  it('opens a menu of the same actions on a right click', () => {
+    const { tiles, layer } = opened();
+    tiles()[0]!.dispatch('contextmenu', { altKey: false, clientX: 5, clientY: 5 });
+    expect(layer.textContent).toContain('Add one');
+    expect(layer.textContent).toContain('Set as commander');
+  });
+});
+
+describe('the card database: copies, quick filters and the deck', () => {
+  const labelled = (el: FakeElement, label: string): FakeElement => el.find(label, (x) => x.getAttribute('aria-label') === label);
+  const chips = (el: FakeElement): string[] => rowsOf(el, 'de-db-chip').map((x) => x.textContent);
+
+  it('adds and takes out copies from the row itself', () => {
+    const { el, type, state, view } = tableView();
+    type('amber');
+    labelled(el, 'Add a copy of Amber Idol').click();
+    view.deckChanged();
+    labelled(el, 'Add a copy of Amber Idol').click();
+    view.deckChanged();
+    expect(deckRows(state)).toEqual(['main:2 Amber Idol']);
+    labelled(el, 'Take out a copy of Amber Idol').click();
+    expect(deckRows(state)).toEqual(['main:1 Amber Idol']);
+  });
+
+  it('names every filter in use, and takes one off from its chip', () => {
+    const { el, view, type } = tableView();
+    expect(chips(el)).toEqual([]);
+    type('t:creature');
+    el.button('Custom only').click();
+    expect(chips(el)).toEqual(['Search: t:creature×', 'Custom only×']);
+    labelled(el, 'Remove Search: t:creature').click();
+    expect(view.search.value).toBe('');
+    expect(chips(el)).toEqual(['Custom only×']);
+    labelled(el, 'Remove Custom only').click();
+    expect(view.results.length).toBe(20);
+  });
+
+  it('filters by mana value, type and job from the refine panel', () => {
+    const { el, view, names } = tableView();
+    el.button('Creature').click();
+    expect(view.results.every((c) => c.card.typeLine.includes('Creature'))).toBe(true);
+    expect(chips(el)).toEqual(['Creature×']);
+    el.button('Creature').click();
+    expect(view.results.length).toBe(20);
+    labelled(el, 'Mana value 1').click();
+    expect(names()).toContain('Dawn Recruit');
+    expect(view.results.every((c) => c.cmc === 1)).toBe(true);
+  });
+
+  it('hides what the deck already has when asked', () => {
+    const { el, view, state, names } = tableView();
+    state.add(cardNamed('Amber Idol'), MAIN);
+    el.button('Not in deck').click();
+    expect(names()).not.toContain('Amber Idol');
+    state.add(cardNamed('Plains'), MAIN);
+    view.deckChanged();
+    expect(names()).not.toContain('Plains');
+  });
+
+  it('keeps its place in the list when the current card leaves it', () => {
+    const { el, view, type, search } = tableView();
+    el.button('Not in deck').click();
+    type('');
+    search.dispatch('keydown', key('ArrowDown'));
+    search.dispatch('keydown', key('ArrowDown'));
+    const next = view.results[3]!.name;
+    search.dispatch('keydown', key('Enter'));
+    view.deckChanged();
+    expect(view.current).toBe(2);
+    expect(view.currentCard?.name).toBe(next);
+  });
+
+  it('lets "Clear all" undo the quick filters too', () => {
+    const { el, view } = tableView();
+    expect(el.button('Clear all').disabled).toBe(true);
+    el.button('Creature').click();
+    expect(el.button('Clear all').disabled).toBe(false);
+    el.button('Clear all').click();
+    expect(view.results.length).toBe(20);
+  });
+
+  it('offers the jobs the deck is short of', () => {
+    const { el, view, state } = tableView();
+    state.add(cardNamed('Plains'), MAIN);
+    view.deckChanged();
+    const need = rowsOf(el, 'de-db-need').find((x) => x.textContent.startsWith('Removal'))!;
+    need.click();
+    expect(chips(el)).toContain('Removal×');
+  });
+
+  it('says so when nothing matches, with a way back', () => {
+    const { el, view, type } = tableView();
+    type('zzzz');
+    const none = rowsOf(el, 'de-db-none')[0]!;
+    expect(none.hidden).toBe(false);
+    el.button('Clear the filters').click();
+    expect(none.hidden).toBe(true);
+    expect(view.results.length).toBe(20);
   });
 });
 
