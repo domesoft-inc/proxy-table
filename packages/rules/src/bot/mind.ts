@@ -559,7 +559,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     return is(o, 'land') ? (lands < 5 ? 4 : 1) + (o.def ? colorsFrom(t.own(o.def.name)?.text ?? '', t.own(o.def.name)?.typeLine ?? '').size * 0.2 : 0) : keepWorth(t, o) + 1;
   };
   const about = s + ' ' + plain(p.title);
-  const giving = /sacrifice|discard|(?:on|to) the bottom|into (?:your|their) graveyard|return [^.]* you control|tap (?:an|two|any)/.test(about) || (/exile/.test(about) && seen.every((o) => o.owner === t.me && o.zone !== 'library'));
+  // ("The rest go on the bottom" is of the others: the one chosen is kept.)
+  const giving = !hiding && (/sacrifice|discard|(?:on|to) the bottom|into (?:your|their) graveyard|return [^.]* you control|tap (?:an|two|any)/.test(about) || (/exile/.test(about) && seen.every((o) => o.owner === t.me && o.zone !== 'library')));
   const theirs = seen.length > 0 && seen.every((o) => o.zone === 'battlefield' && o.controller !== t.me);
   const n = giving && !theirs ? b.min : b.max;
   const ranked = [...b.from].sort((x, y) => (giving && !theirs ? worth(x) - worth(y) : worth(y) - worth(x)));

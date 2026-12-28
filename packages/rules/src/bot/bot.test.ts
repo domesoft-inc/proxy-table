@@ -99,6 +99,18 @@ describe('mobilize and hideaway (CR 702.181, 702.75)', () => {
 describe('a decision', () => {
   const ask = (sc: Scenario, seat: number, level: BotLevel = 'steady') => decide(viewFor(sc.state, sc.lib, seat), Object.assign(newMemory(), { stopsSet: true }), { level, own: () => undefined, dice: () => 0.99 });
 
+  it('hides away the card that costs the most, not a land (CR 702.75)', () => {
+    const costly = sorcery('Vast Rite', '{6}{G}');
+    const sc = scenario({ players: 2, hands: [[basic('Forest'), sorcery('Small Rite', '{G}'), costly], []] });
+    const view = viewFor(sc.state, sc.lib, 0);
+    const text = 'Choose a card to exile face down. The rest go on the bottom of your library in a random order.';
+    const from = view.hand.map((o) => o.id);
+    const myPrompt = { id: 'p1', seat: 0, for: null, title: 'choosing a card to hide away', body: { k: 'chooseObjects', from, min: 1, max: 1, text }, default: { k: 'chooseObjects', objs: from.slice(0, 1) } } as unknown as NonNullable<SeatView['myPrompt']>;
+    const own = (name: string) => ({ manaCost: name === 'Vast Rite' ? '{6}{G}' : name === 'Small Rite' ? '{G}' : '' }) as never;
+    const move = decide({ ...view, myPrompt, waiting: [{ seat: 0, what: 'choosing' }] } as SeatView, Object.assign(newMemory(), { stopsSet: true }), { level: 'steady', own, dice: () => 0.99 });
+    expect(move).toMatchObject({ t: 'answer', answer: { k: 'chooseObjects', objs: [view.hand.find((o) => o.def!.name === 'Vast Rite')!.id] } });
+  });
+
   it('leaves the view as it was and does not act out of turn', () => {
     const sc = scenario({ players: 2, battlefield: [[creature('Oak Bear', '{1}{G}', 2, 2)], []] });
     const view = viewFor(sc.state, sc.lib, 0);
