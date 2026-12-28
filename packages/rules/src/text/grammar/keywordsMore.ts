@@ -32,6 +32,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('hideaway'), opt(atLeastOne)), ([, n]) => ({ kw: 'hideaway' as const, n: n ?? 4 })),
   // A cost of mana only, or one with other parts after a dash; "{1} and/or {2}" (CR 702.33b) does not read and stays by hand.
   map(seq(word('kicker'), dash, cost), ([, , c]) => ({ kw: 'kicker' as const, cost: c })),
+  map(word('convoke'), () => ({ kw: 'convoke' as const })),
   map(seq(word('squad'), dash, cost), ([, , c]) => ({ kw: 'squad' as const, cost: c })),
   map(seq(word('replicate'), dash, cost), ([, , c]) => ({ kw: 'replicate' as const, cost: c })),
 ];

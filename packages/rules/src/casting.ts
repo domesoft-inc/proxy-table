@@ -40,6 +40,7 @@ import { collect, condition } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
+import { convokeReduce, convokers, convokeTask, runConvoke } from './convoke.js';
 import { kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
@@ -470,6 +471,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
   // Or which way it is cast, or whether an optional additional cost is paid (castWays.ts).
   if ((t as Task).k === 'custom') {
     const name = (t as unknown as { name: string }).name;
+    if (name === 'convoke') {
+      const spell = findObject(state, String((t as Task).memo.obj));
+      const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)).mana ?? [] : [];
+      return runConvoke(state, lib, t as Task, cost);
+    }
     return name === 'way' ? runWay(state, lib, t as Task) : name === 'extra' ? runExtra(state, lib, t as Task) : name === 'times' ? runTimes(state, lib, t as Task) : runKicker(state, lib, t as Task);
   }
   const obj = findObject(state, t.obj);
@@ -569,6 +575,12 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       return next('totalCost');
     case 'totalCost': {
       // CR 601.2f: the total cost is locked in; 601.2g-h: costs.ts takes the payment.
+      // CR 702.51a: the creatures that convoke it are asked for first, then this stage runs again.
+      const convoke = convokeTask(state, lib, obj.id);
+      if (convoke) {
+        pushTasks(state, [convoke, task({ k: 'cast', obj: obj.id, sub: 'totalCost' })]);
+        return;
+      }
       const cost = wholeCost(state, lib, obj, steps);
       pushTasks(state, [task({ k: 'pay', obj: obj.id, seat, cost }), task({ k: 'cast', obj: obj.id, sub: 'finish' })]);
       return;
@@ -654,6 +666,12 @@ function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, mo
 /** The total cost with what the modes and the kickers chosen add (CR 601.2f), as mana of any type pays it when that is allowed (CR 609.4b). */
 function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
   const cost = withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, costs.totalCost(state, lib, obj.id)));
+  // CR 702.51a: what the creatures tapped for convoke pay for is no longer paid with mana.
+  const convoked = obj.stack?.convoked ?? [];
+  if (convoked.length > 0 && cost.mana) {
+    const creatures = convoked.map((id) => ({ id, colors: chars(state, lib, id).colors }));
+    return { ...cost, mana: convokeReduce(obj.stack?.way?.anyMana ? payableWith(obj.stack.way, cost.mana) : cost.mana, creatures).mana };
+  }
   return obj.stack?.way?.anyMana && cost.mana ? { ...cost, mana: payableWith(obj.stack.way, cost.mana) } : cost;
 }
 
@@ -1194,7 +1212,9 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // Mana that may only be spent on some spells counts for the card it could pay for (CR 106.6).
     // Life and the like that a rule in force adds to every such spell count too.
     const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
-    return manas.some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
+    // CR 702.51a: untapped creatures may pay part of a spell with convoke.
+    const help = asCast.keywords.includes('convoke') ? convokers(at, lib, seat) : [];
+    return manas.map((mana) => (help.length > 0 ? convokeReduce(mana, help).mana : mana)).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
   });
 }
 

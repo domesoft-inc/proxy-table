@@ -545,3 +545,26 @@ describe('costs paid any number of times', () => {
     expect(t.life(0)).toBe(42);
   });
 });
+
+describe('convoke', () => {
+  const card = () => written('Test Reckoning', 'Sorcery', '{2}{W}', 'Convoke\nYou gain 2 life.');
+  const soldier = (n: string, color = '') => { const c = written(n, 'Creature — Soldier', '{1}', '', { pt: '1/1' }); if (color) c.card.colors = [color as 'W']; return c; };
+  const tapped = (t: PlayTable, name: string) => t.sc.find(name).status.tapped;
+  it('is read', () => {
+    for (const a of card().extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+  });
+  it('creatures pay the whole cost, a white one the white mana', () => {
+    const t = playTable({ pools: ['', ''], hands: [[card()], []], battlefield: [[soldier('A', 'W'), soldier('B'), soldier('C'), soldier('D')], []] });
+    t.cast(0, 'Test Reckoning', pick('A', 'B', 'C'));
+    expect([t.life(0), tapped(t, 'A'), tapped(t, 'B'), tapped(t, 'C'), tapped(t, 'D')]).toStrictEqual([42, true, true, true, false]);
+  });
+  it('a creature of no matching color does not pay colored mana', () => {
+    const t = playTable({ pools: ['', ''], hands: [[card()], []], battlefield: [[soldier('A'), soldier('B'), soldier('C')], []] });
+    expect(() => t.cast(0, 'Test Reckoning', pick('A', 'B'))).toThrow();
+  });
+  it('choosing none pays with mana', () => {
+    const t = playTable({ hands: [[card()], []], battlefield: [[soldier('A')], []] });
+    t.cast(0, 'Test Reckoning');
+    expect([t.life(0), tapped(t, 'A')]).toStrictEqual([42, false]);
+  });
+});

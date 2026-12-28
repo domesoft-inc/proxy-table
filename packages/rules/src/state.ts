@@ -389,6 +389,8 @@ export interface StackData {
   kicked?: number[];
   /** How often squad or replicate was paid (CR 702.157a, 702.56a); absent for never. */
   times?: number;
+  /** The creatures tapped to convoke it (CR 702.51); absent before its caster has said. */
+  convoked?: ObjId[];
   /**
    * How the spell is cast when it is not simply for its mana cost from where a card is normally
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.
