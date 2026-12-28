@@ -12,6 +12,15 @@
 // a token attacking each opponent, one target of each player's, other tokens instead of the ones that
 // would be created, and token copies with another size. A size defined by the card itself (CR 604.3) is
 // still applied on the battlefield only.
+// Also closed, with the third deck batch: cards put onto the battlefield or into a hand from among those
+// just milled, a search for one card of each of two land types, a sacrifice of any number, "put there
+// from the battlefield this turn", "When you cycle ~", counters a card escapes with, a choice of two
+// tokens, amass, "base power or toughness", "it was attacking" and attacking with your commander; a
+// copy of each of several tokens, halved copies, a death replaced by exile and a token, tokens doubled
+// for a turn; casting from your graveyard and a cheaper spell while a condition holds. Still by hand in
+// these families: cost changes on a condition about another player, costs of abilities that fall by a
+// count, casting another card from a graveyard by permission for a turn, "discard a card or pay life"
+// and a sacrifice of any number as a cost to cast.
 // Closed in Stage 4: payments inside an effect, enters tapped unless a condition, activation
 // conditions and limits, trigger limits, looking at the top cards, playing exiled cards, one-shot
 // rule changes on objects, the attached creature as a trigger's subject, two types at once in a
@@ -206,7 +215,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'keyword-actions',
-    what: 'Keyword actions with no step: explore, connive, amass, populate, adapt and similar (CR 701). Transform has a step.',
+    what: 'Keyword actions with no step: explore, connive, populate, adapt and similar (CR 701). Transform has a step.',
     example: 'Whenever ~ attacks, explore.',
     survey: 7,
     compiledAs: 'partial: manual step',
@@ -294,7 +303,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cost-changes',
-    what: 'Cost changes about abilities ("abilities cost {2} less to activate", CR 601.2f, 602.2b), with a condition written after them ("costs {2} less to cast if ..."), or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself, for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
+    what: 'Cost changes about abilities ("abilities cost {2} less to activate", CR 601.2f, 602.2b), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..."), for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
     example: 'Activated abilities of creatures you control cost {2} less to activate.',
     survey: 14,
     compiledAs: 'unread',
