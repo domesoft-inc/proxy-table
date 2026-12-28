@@ -22,6 +22,8 @@ import { applyFaceDown, matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
 import { findObject } from './state.js';
+import { removeFromCombat } from './combat.js';
+import { emit } from './events.js';
 import { condition } from './triggers.js';
 import { vanishingCounters } from './keywordEnters.js';
 import { quantityAsEntering } from './statics.js';
@@ -552,4 +554,25 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   }
   for (const c of done) markUsed(state, c);
   return { req: cur, returned, ...(token ? { token } : {}) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Regeneration (CR 701.19): a shield against the next destruction of a permanent this turn.
+// ---------------------------------------------------------------------------------------------
+
+/** Uses up one shield of the permanent, if it has one this turn: tapped, out of combat and healed instead of destroyed (CR 701.19a). */
+export function useRegeneration(state: GameState, id: ObjId): boolean {
+  const obj = findObject(state, id);
+  const shield = obj?.regeneration;
+  if (!obj || !shield || shield.turn !== state.turn.number || shield.n < 1) return false;
+  if (shield.n === 1) delete obj.regeneration;
+  else shield.n -= 1;
+  if (!obj.status.tapped) {
+    obj.status.tapped = true;
+    emit(state, 'public', { k: 'tap', obj: id });
+  }
+  obj.damage = 0;
+  obj.deathtouched = false;
+  removeFromCombat(state, id);
+  return true;
 }

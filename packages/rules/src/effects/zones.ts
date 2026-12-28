@@ -12,7 +12,7 @@ import { cantBeSacrificed } from '../playerRules.js';
 import { findObject, getObject, hasKeyword, hasType, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
-import { useRegeneration } from '../regenerate.js';
+import { useRegeneration } from '../replace.js';
 import { moveNoted } from './results.js';
 import { turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';

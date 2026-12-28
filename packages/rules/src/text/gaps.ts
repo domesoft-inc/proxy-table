@@ -139,6 +139,16 @@
 // for each mana; a card named for a creature type still speaks of that type; a Saga stays until its
 // last chapter has resolved (CR 714.4).
 
+// Also closed, with the preconstructed deck batches: mobilize and myriad, gift, fuse, read ahead,
+// replicate, squad and tempting offer; Class levels; convoke and regeneration; damage doubled or
+// turned into counters; modes chosen more than once; counting and copying tokens by different names;
+// exile until another permanent leaves; playing exiled cards only on turns a commander attacked;
+// revealing for a land or nonland card instead of drawing; counters for mana from artifacts; a copy
+// that keeps its ability; the activated abilities of exiled cards; a Saga's final chapter as a trigger.
+// Known limits of those: "tap X untapped tokens: add X mana" is carried out on the stack, which by the
+// rules a mana ability would not be (CR 605.3b); cards a draw replacement reveals go to the bottom in
+// the order revealed; Class levels are read up to level 3.
+
 export interface IrGap {
   id: string;
   what: string;

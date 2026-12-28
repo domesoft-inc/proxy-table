@@ -10,7 +10,7 @@
 // makes them cease to exist as they leave the stack), k (world rule), r-aa.
 import { ask, makePrompt, pushTasks, takeAnswers } from './agenda.js';
 import { checkAscend } from './blessing.js';
-import { useRegeneration } from './regenerate.js';
+import { useRegeneration } from './replace.js';
 import { chooseProtector, protectorOptions } from './battles.js';
 import * as characteristics from './characteristics.js';
 import { leaveCombatUnlessCreature } from './combat.js';
