@@ -853,7 +853,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   // Rules about casting the card itself (additional costs, CR 601.2b; "can't be countered"): read
   // whole or not at all, so a cost is never mistaken for an effect.
   const casting = whole(spellRule)(toks, 0, c);
-  if (casting) return { bodies: [{ kind: 'static', mods: casting.v.mods, ...(casting.v.zone ? { zone: casting.v.zone } : {}) }] };
+  if (casting) return { bodies: [{ kind: 'static', mods: casting.v.mods, ...(casting.v.cond ? { cond: casting.v.cond } : {}), ...(casting.v.zone ? { zone: casting.v.zone } : {}) }] };
   if (/^(?:as an additional cost to cast|~ can't be countered|this spell can't be countered)/i.test(text)) return null;
   // "Whenever ~ enters or attacks", "attacks or blocks", "blocks or becomes blocked": two events, so
   // two abilities with the same effect (CR 603.2).

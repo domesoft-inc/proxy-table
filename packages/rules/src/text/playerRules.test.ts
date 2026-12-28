@@ -150,8 +150,7 @@ describe('what stays unread (a wrong reading is worse than "by hand")', () => {
     // X without what it is; a count the engine cannot make as a cost is worked out.
     '~ costs X less to cast.',
     '~ costs {1} less to cast for each card you drew this turn.',
-    // A condition written after a cost change, and costs of abilities.
-    '~ costs {2} less to cast if you control a Wizard.',
+    // Costs of abilities.
     'Its Adapt and Monstrosity abilities cost {2} less to activate.',
     // "You cast" is part of the subject: the second half is not said of all such spells.
     "Spells with flash you cast cost {1} less to cast and can't be countered.",

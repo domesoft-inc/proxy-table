@@ -13,7 +13,7 @@ import type { ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
 import { COLOR_WORDS } from './vocab.js';
-import { asLongAs } from './condition.js';
+import { asLongAs, condition } from './condition.js';
 import { manaRun } from './cost.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { duration } from './duration.js';
@@ -239,11 +239,13 @@ const change: P<Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>> = alt<P<Pick<
 
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
 export const costChangeStatic: P<PlayerRuleRead> = map(seq(subject, word('cost', 'costs'), change,
-  opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay')))), ([s, , ch, colored]) => {
+  opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))), opt(seq(word('if'), lazy(() => condition)))), ([s, , ch, colored, when]) => {
+  // "... less to cast if you control a Zombie" (CR 601.2f): said only of the spell itself.
+  if (when !== undefined && !s.self) return null;
   if (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per && !s.self) return null;
   // Said of a reduction written in colored mana alone.
   if (colored && !(ch.reduce && ch.per === undefined && ch.life === undefined && ch.delta.every((d) => d.kind === 'color'))) return null;
-  return { mods: [rule({ k: 'costChange', ...s, ...ch, ...(colored ? { coloredOnly: true as const } : {}) })] };
+  return { mods: [rule({ k: 'costChange', ...s, ...ch, ...(colored ? { coloredOnly: true as const } : {}) })], ...(when !== undefined ? { cond: when[1] } : {}) };
 });
 
 // ---------------------------------------------------------------------------------------------

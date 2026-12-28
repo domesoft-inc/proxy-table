@@ -132,7 +132,7 @@ const changes = (who: Affected): P<StaticIR[]> => (t, i, c) => {
   return { v: mods, i: at };
 };
 
-export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' };
+export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' };
 
 /** "<affected> <changes> [as long as <condition>]", or the condition first. */
 const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(

@@ -157,8 +157,8 @@ function staticsFor(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObj
 }
 
 /** The card's own "You may cast ~ from your graveyard" (a static ability that works there, CR 113.6). */
-function ownZoneRule(obj: GameObject, abilities: readonly AbilityIR[]): boolean {
-  return abilities.some((a) => a.kind === 'static' && a.zone === obj.zone && a.mods.some((m) => 'rule' in m && m.rule.k === 'castFrom' && m.rule.zone === obj.zone && m.rule.cards.nameIsSelf === true));
+function ownZoneRule(state: GameState, lib: CardLibrary, obj: GameObject, abilities: readonly AbilityIR[]): boolean {
+  return abilities.some((a) => a.kind === 'static' && a.zone === obj.zone && (!a.cond || condition(state, lib, a.cond, { controller: obj.owner, source: obj.id }) === true) && a.mods.some((m) => 'rule' in m && m.rule.k === 'castFrom' && m.rule.zone === obj.zone && m.rule.cards.nameIsSelf === true));
 }
 
 /** plain: from the hand or the command zone, where the rules let a card be cast with nothing said (CR 601.2a, 903.8). */
@@ -211,7 +211,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         if (a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape') && a.cost) out.push(altWay(a.kw, a.cost, {}));
       }
     }
-    if (ownZoneRule(obj, abilities)) perms.push({ via: obj.id });
+    if (ownZoneRule(state, lib, obj, abilities)) perms.push({ via: obj.id });
     for (const s of staticsFor(state, lib, seat, obj, d)) perms.push({ via: s.src, ...(s.rule.oncePerTurn ? { once: true as const, key: s.key } : {}) });
     for (const e of grants(state, seat, obj.id)) {
       const p: Permission = {};
@@ -283,7 +283,7 @@ export function zonePermits(state: GameState, lib: CardLibrary, seat: Seat, obj:
   const d = chars(state, lib, obj.id);
   const abilities = d.abilities.map((a) => a.ir);
   if (obj.zone === 'graveyard' && [...abilities, ...grantedYardKeywords(state, obj)].some((a) => a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape'))) return true;
-  if (ownZoneRule(obj, abilities)) return true;
+  if (ownZoneRule(state, lib, obj, abilities)) return true;
   return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'castFrom' && m.rule.zone === obj.zone && playerMatches(m.rule.who, m.src.controller, seat) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)));
 }
 
@@ -313,7 +313,7 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
   for (const o of objectsIn(state, 'graveyard', seat)) {
     if (yard || grants(state, seat, o.id).length > 0 || grantedYardKeywords(state, o).length > 0) { out.push(o); continue; }
     const abilities = chars(state, lib, o.id).abilities.map((a) => a.ir);
-    if (abilities.some((a) => a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape')) || ownZoneRule(o, abilities)) out.push(o);
+    if (abilities.some((a) => a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape')) || ownZoneRule(state, lib, o, abilities)) out.push(o);
   }
   const exiled = mods.some((m) => m.rule.zone === 'exile');
   for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && exiled) || grants(state, seat, o.id).length > 0) out.push(o);

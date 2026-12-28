@@ -25,9 +25,10 @@ import { target } from './target.js';
 
 type Steps = StepIR[];
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn';
-interface StaticRead { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' }
+interface StaticRead { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' }
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 const dash = opt(alt(punct('—'), punct('-'), punct(':')));
+const thisSpell = alt(lit('~'), lit('this spell'), lit('this card'));
 
 /** "Spectacle {B}", "Escape—{G}{G}{U}{U}, Exile five other cards from your graveyard": the cost read whole or the line is not read. */
 export const castKeywordReads: P<KeywordRead>[] = [
@@ -55,6 +56,9 @@ function spellsFromYard(f: ObjectFilter): ObjectFilter | null {
 export const castStatics: P<StaticRead>[] = [
   // CR 601.3b. ("as though it had flash" of several spells is a slip the group makes.)
   map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })] })),
+  // "You may cast ~ from your graveyard as long as you control a Zombie" (CR 601.2a, 113.6).
+  map(seq(lit('you may cast ~ from your graveyard as long as'), lazy(() => condition)), ([, cond]) =>
+    ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you' })], cond, zone: 'graveyard' as const })),
   // CR 401.5.
   map(seq(lit('you may look at the top card of your library'), opt(alt(lit('any time'), lit('at any time')))), () => ({ mods: [rule({ k: 'lookAtTop', who: 'you' })] })),
   // "Once during each of your turns, you may cast a Dragon creature spell from your graveyard" (CR 601.2a): one spell a turn by this permission.
@@ -83,7 +87,6 @@ const altCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => condition),
 );
 
-const thisSpell = alt(lit('~'), lit('this spell'), lit('this card'));
 
 /** What a card says of its own casting (static.ts spellRule lists them). */
 export const castSpellRules: P<StaticRead>[] = [
