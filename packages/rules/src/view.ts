@@ -29,6 +29,13 @@ import type { CombatState, GameObject, GameState, ObjId, Seat, Target } from './
 import { HIDDEN_ZONES, findObject, hasKeyword, hasType, isSummoningSick, objectsIn, zoneList } from './state.js';
 import { exiledWith, hiddenFor } from './linked.js';
 
+/** A card cast from face-down exile, while the cast can still be taken back (CR 601.2, 734.1): the others learn it once it is cast. */
+function stillHidden(state: GameState, obj: GameObject): boolean {
+  const now = state.casting;
+  if (!now || now.obj !== obj.id || obj.card === null || obj.stack?.complete) return false;
+  return Object.values(now.checkpoint.objects).some((o) => o.card === obj.card && o.zone === 'exile' && o.status.faceDown);
+}
+
 /**
  * Whether a seat (null: a spectator) may know which card an object is, where it is now. The one
  * rule every other module uses for "can this seat see it" (zones.ts event visibility, fix.ts
@@ -44,6 +51,7 @@ export function canSee(state: GameState, obj: GameObject, seat: Seat | null): bo
   // CR 708.5: the controller of a face-down permanent or spell may look at it; a card exiled
   // face down is its owner's to look at (its controller off the battlefield, CR 406.3).
   // What a permanent hid away is for the player who controls that permanent (CR 702.75a).
+  if (stillHidden(state, obj)) return seat !== null && seat === state.casting?.seat;
   if (obj.status.faceDown) return seat !== null && (seat === obj.controller || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
   return true;
 }

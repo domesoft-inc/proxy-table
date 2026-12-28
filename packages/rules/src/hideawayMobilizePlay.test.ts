@@ -166,6 +166,22 @@ describe('hideaway (CR 702.75)', () => {
     expect([seen(0), seen(1)]).toStrictEqual([true, false]);
   });
 
+  it('while the hidden card is being cast, and after that is taken back, the others do not learn it', () => {
+    const t = hidden(card('Test Choice', 'Sorcery', '{B}', 'Target player loses 2 life.'));
+    const knows = (seat: number | null): boolean => JSON.stringify(viewFor(t.sc.state, t.sc.lib, seat)).includes('Test Choice');
+    const toTargets = (): void => {
+      t.d.run((s) => s.pending?.prompts[0]?.body.k === 'yesNo', 40);
+      t.d.act(0, { t: 'answer', prompt: t.sc.state.pending?.prompts[0]?.id ?? '', answer: { k: 'yesNo', yes: true } });
+    };
+    const events = t.d.act(0, { t: 'activate', obj: t.sc.id('Test Cave'), ability: 1 }).events;
+    toTargets();
+    expect(t.sc.state.pending?.prompts[0]?.body.k).toBe('targets');
+    expect([knows(0), knows(1), knows(null)]).toStrictEqual([true, false, false]);
+    expect(JSON.stringify(eventsFor(t.sc.state, t.sc.lib, 1, events))).not.toContain('Test Choice');
+    t.d.act(0, { t: 'cancel' });
+    expect([knows(0), knows(1), t.sc.find('Test Choice').zone]).toStrictEqual([true, false, 'exile']);
+  });
+
   it('two of them each speak of their own card', () => {
     const t = playTable({ hands: [[cave, { ...cave, card: { ...cave.card, name: 'Second Cave', text: cave.card.text } }], []], libraries: [filler, filler] });
     t.cast(0, 'Test Cave');
