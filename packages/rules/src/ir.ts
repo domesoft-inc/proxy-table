@@ -496,6 +496,8 @@ export type StepIR =
    * names nothing (the search before found no card), nothing happens.
    */
   | { op: 'becomeCopy'; what: Ref; of: Ref; dur: 'untilEOT' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
+      /** "Except ... it has this ability": the copy has the ability being resolved as well (CR 707.9a). */
+      keepAbility?: true;
       /** Written "If you do, ..." after the search for the card it copies. */
       ifFound?: true }
   /**
@@ -805,6 +807,8 @@ export interface ObjectFilter {
   baseEither?: number;
   /** A graveyard card that was put there from the battlefield this turn (CR 400.7). */
   diedThisTurn?: true;
+  /** "With mana value less than or equal to the number of counters among permanents you control". */
+  manaValueAmong?: true;
   /** "exiled with ~", "the chosen creature": only what a linked ability of the source exiled or chose (CR 607.2a, 607.2d; linked.ts). */
   linkedTo?: 'exiled' | 'chosen';
   /**

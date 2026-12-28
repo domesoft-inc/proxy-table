@@ -6,7 +6,7 @@
 import { clone } from '../clone.js';
 import { withExceptions } from '../copies.js';
 import { copiableValuesOf } from '../copyValues.js';
-import type { StepIR } from '../ir.js';
+import type { AbilityIR, StepIR } from '../ir.js';
 import { printedName } from '../library.js';
 import type { CopiableValues, GameObject } from '../state.js';
 import { findObject } from '../state.js';
@@ -63,6 +63,8 @@ export function becomeCopy(run: Run, step: Extract<StepIR, { op: 'becomeCopy' }>
   for (const target of mine) {
     let values: CopiableValues | null = step.except ? withExceptions(seen, step.except.mods) : (clone(seen) as CopiableValues);
     if (values === null) return MANUAL('It becomes a copy, with the exceptions the card states.');
+    if (step.keepAbility && run.st.ability) values = withExceptions(values, [{ k: 'addAbilities', abilities: [run.st.ability as AbilityIR] }]);
+    if (values === null) return MANUAL('It becomes a copy, and keeps this ability.');
     if (step.keepName) {
       // "Except its name is ~": the name it has by itself (CR 707.9b).
       const own = printedName(state, lib, findObject(state, target) as GameObject);

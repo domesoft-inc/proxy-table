@@ -18,7 +18,8 @@ type Steps = StepIR[];
 type Copy = Extract<StepIR, { op: 'becomeCopy' }>;
 
 /** One exception: a Modification, or 'name' for "its name is ~". */
-const oneException: P<Modification | 'name'> = alt<P<Modification | 'name'>[]>(
+const oneException: P<Modification | 'name' | 'ability'> = alt<P<Modification | 'name' | 'ability'>[]>(
+  map(lit('it has this ability'), () => 'ability' as const),
   map(alt(lit('its name is ~'), lit("it's named ~"), lit('it is named ~')), () => 'name' as const),
   map(alt(lit("it's legendary in addition to its other types"), lit('it is legendary in addition to its other types')),
     (): Modification => ({ k: 'addTypes', supertypes: ['legendary'], types: [], subtypes: [] })),
@@ -39,9 +40,11 @@ const becomes: P<Copy> = map(
     if (said.filter((x) => x === 'name').length > 1) return null;
     // "Except its name is ~" is the source's own name: read only when the source is what becomes the copy (CR 707.9b).
     if (said.includes('name') && what.t !== 'self') return null;
-    const mods = said.filter((x): x is Modification => x !== 'name');
+    if (said.includes('ability') && what.t !== 'self') return null;
+    const mods = said.filter((x): x is Modification => x !== 'name' && x !== 'ability');
     return {
       op: 'becomeCopy', what, of, dur: lead !== undefined || tail !== undefined ? 'untilEOT' : 'permanent',
+      ...(said.includes('ability') ? { keepAbility: true as const } : {}),
       ...(said.includes('name') ? { keepName: true as const } : {}), ...(mods.length > 0 ? { except: { mods } } : {}),
     };
   });

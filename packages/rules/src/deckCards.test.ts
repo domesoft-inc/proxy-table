@@ -1223,3 +1223,31 @@ describe('counters for mana from artifacts', () => {
     expect(t.sc.find('Test Bear').counters['+1/+1']).toBe(2);
   });
 });
+
+describe('counters among permanents, and keeping an ability through a copy', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const bear = (n: string, mana: string) => written(n, 'Creature — Bear', mana, '', { pt: '2/2' });
+  it('destroys no bigger than the counters you have', () => {
+    const lizard = read(written('Test Lizard', 'Creature — Dinosaur', '{1}', 'When Test Lizard enters, put two +1/+1 counters on target creature. When you do, destroy up to one target creature with mana value less than or equal to the number of counters among permanents you control.', { pt: '3/3' }));
+    const t = playTable({ pools: ['C', ''], hands: [[lizard], []], battlefield: [[bear('Mine', '{1}')], [bear('Big', '{3}'), bear('Small', '{2}')]] });
+    let offered: string[] = [];
+    let asked = 0;
+    t.cast(0, 'Test Lizard', (p, table) => {
+      if (p.body.k !== 'targets') return undefined;
+      asked += 1;
+      if (asked === 1) return aimAt(['Mine'])(p, table);
+      offered = table.names(p.body.legal[0]!.flatMap((x) => ('obj' in x ? [x.obj] : []))).sort();
+      return aimAt(['Small'])(p, table);
+    });
+    expect(offered).toStrictEqual(['Mine', 'Small', 'Test Lizard']);
+    expect(t.names(t.sc.state.zones.graveyard[1]!)).toStrictEqual(['Small']);
+  });
+  it('becomes another creature and keeps its name and the ability', () => {
+    const irma = written('Test Mimic', 'Legendary Creature — Shapeshifter', '{1}', 'At the beginning of combat on your turn, Test Mimic becomes a copy of up to one other target creature you control, except her name is Test Mimic and she has this ability. Then put a +1/+1 counter on her.', { pt: '1/1' });
+    read(irma);
+    const t = playTable({ battlefield: [[irma, written('Ox', 'Creature — Ox', '{1}', '', { pt: '4/4' })], []] });
+    fight(t, [], [], aimAt(['Ox']));
+    const now = chars(t.sc.state, t.sc.lib, t.sc.id('Test Mimic'));
+    expect([now.power, now.toughness, now.subtypes, now.abilities.length]).toStrictEqual([5, 5, ['Ox'], 1]);
+  });
+});
