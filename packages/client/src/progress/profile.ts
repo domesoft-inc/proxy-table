@@ -322,7 +322,8 @@ function pay(result: GameResultMsg): (p: Profile) => Receipt | null {
 export const noteBotGame = (result: GameResultMsg): void =>
   void change((p) => {
     if (p.botMatches.some((m) => m.id === result.gameId)) return null;
-    p.botMatches = [...p.botMatches.filter((m) => m.id !== result.supersedes), ...normalizeMatches([{
+    const gone = new Set([result.supersedes, ...(result.replaces ?? [])]);
+    p.botMatches = [...p.botMatches.filter((m) => !gone.has(m.id)), ...normalizeMatches([{
       id: result.gameId,
       at: Date.now(),
       ...told(result),
@@ -336,7 +337,11 @@ export const noteBotGame = (result: GameResultMsg): void =>
   });
 
 /** What a game against the computer would have been worth, worked out on a copy: nothing is kept. */
-export const practiceReceipt = (result: GameResultMsg): Receipt => finishGame(structuredClone(profile()), result.stats, result);
+export function practiceReceipt(result: GameResultMsg): Receipt {
+  const copy = structuredClone(profile());
+  if (result.deck) setDeck(copy, result.deck);
+  return finishGame(copy, result.stats, result);
+}
 
 /** Puts a restored backup in place of the profile. */
 export function replaceProfile(next: Profile): void {

@@ -120,7 +120,7 @@ export class Room {
   private tableVerdict: string | null = null;
   /** The last verdict of a game with a computer player that was told, and the id it was told under. */
   /** verdict: null once taken back. */
-  private practice: { verdict: string | null; gameId: string } | null = null;
+  private practice: { verdict: string | null; gameId: string; replaced: string[] } | null = null;
 
   constructor(
     readonly code: string,
@@ -635,8 +635,9 @@ export class Room {
     const count = this.game.count();
     if (!count) return;
     const supersedes = this.practice?.gameId;
+    const replaces = this.practice ? [...this.practice.replaced, this.practice.gameId] : [];
     const gameId = randomUUID();
-    this.practice = { verdict, gameId };
+    this.practice = { verdict, gameId, replaced: replaces };
     this.openTable(gameId, count);
     const seconds = Math.round((this.now() - (this.startedAt ?? this.now())) / 1000);
     const bots = new Set(this.bots.map((b) => b.seat));
@@ -645,7 +646,7 @@ export class Room {
       if (!own || bots.has(seat)) continue;
       const table: ResultPlayer[] = count.table.map((p, i) => ({ ...p, you: i === seat }));
       const { stats, mvp, won, draw, players, place, deck } = own;
-      peer.send({ t: 'botResult', result: { t: 'gameResult', gameId, ...(supersedes === undefined ? {} : { supersedes }), table, seconds, stats, mvp, won, draw, players, place, deck } });
+      peer.send({ t: 'botResult', result: { t: 'gameResult', gameId, ...(supersedes === undefined ? {} : { supersedes, replaces }), table, seconds, stats, mvp, won, draw, players, place, deck } });
     }
   }
 
