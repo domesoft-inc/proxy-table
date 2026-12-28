@@ -114,6 +114,8 @@ function copyHoverStyles(): void {
 /** The element's description, or null for something not worth sending. `left` counts down the nodes. */
 function describeElement(el: HTMLElement, depth: number, left: { nodes: number }): MirrorNode | null {
   if (el.hidden || depth > MIRROR_LIMITS.depth || left.nodes <= 0) return null;
+  // Said to one person: it is never part of the copy a watcher is shown.
+  if (el.classList?.contains('ct-whisper')) return null;
   const tag = el.tagName.toLowerCase();
   const g = MIRROR_TAGS.includes(tag) ? tag : tag === 'img' || tag === 'svg' || tag === 'canvas' || tag === 'option' ? null : 'div';
   if (g === null) return null;
