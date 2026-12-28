@@ -1077,3 +1077,17 @@ describe('a process repeated', () => {
     expect([foods(t), t.asked.filter((p) => p.body.k === 'yesNo').length]).toStrictEqual([3, 2]);
   });
 });
+
+describe('a death watched by name', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  it('brings the card back', () => {
+    const card = read(written('Test Vow', 'Enchantment', '{1}', '{1}: Choose target creature with a counter on it. When that creature dies this turn, return that card to its owner\'s hand.'));
+    const kill = written('Test Kill', 'Sorcery', '{1}', 'Destroy target creature.');
+    const t = playTable({ pools: ['CC', ''], hands: [[kill], []], battlefield: [[card, placed(man('A'), { counters: { '+1/+1': 1 } })], []] });
+    t.activate(0, 'Test Vow', 0, aimAt(['A']));
+    t.settle();
+    t.cast(0, 'Test Kill', aimAt(['A']));
+    expect(t.sc.find('A').zone).toBe('hand');
+  });
+});

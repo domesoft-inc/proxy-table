@@ -165,6 +165,9 @@ const othersLibrary: P<Ref> = alt<P<Ref>[]>(
 const spendAny = seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), word('it')));
 
 export const castsAcross: P<Steps> = alt<P<Steps>[]>(
+  // "Choose target creature with a counter on it. When that creature dies this turn, return that card to its owner's hand."
+  map(seq(word('choose'), target, punct('.'), lit('when that creature dies this turn'), opt(punct(',')), lit("return that card to its owner's hand")), ([, on]): Steps =>
+    [{ op: 'delayed', when: { ev: 'dies' }, on, watch: 'object', body: { steps: [{ op: 'move', what: IT, to: 'hand' }] }, dur: 'untilEOT' }]),
   // "Exile the top card of that player's library. Until end of turn, you may cast that card and you may spend mana as though ..."
   map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('until end of turn'), opt(punct(',')), lit('you may cast that card'), spendAny), ([, of]): Steps =>
     [{ op: 'impulse', who: 'you', n: 1, of, dur: 'untilEOT', castOnly: true, anyMana: true }]),
