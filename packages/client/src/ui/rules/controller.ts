@@ -6,8 +6,9 @@ import type { Card, ClientMsg, PlayerView, Print } from '@proxytable/shared';
 import type { Action, ActionHint, Answer, FixOp, GameEvent, ObjectView, Prompt, SeatView, StopPrefs, Target } from '@proxytable/rules';
 import type { ClientOut, RulesIn } from '../../net/rulesTypes.js';
 import type { RulesRoomState } from '../../net/roomClient.js';
-import { commanderSeatsOf, objectsById } from './adapter.js';
+import { commanderSeatsOf, objectsById, shownName } from './adapter.js';
 import { PromptDraft } from './draft.js';
+import { STEP, STEP_WORDS } from './logLines.js';
 import { translateManual, type TranslateContext } from './translate.js';
 import { answerText, type Names } from './words.js';
 
@@ -88,6 +89,28 @@ export function primaryLabel(names: Names, prompt: Prompt, answer: Answer, own: 
     default:
       return 'OK';
   }
+}
+
+/** How much of the public log, and how many of the player's fixes, a card report can look back on. */
+const LOG_KEPT = 30;
+/** Lines the rules events have confirmed, to tell them from chat: more than are reported, as chat lies between them. */
+const LOG_CONFIRMED = 200;
+const FIXES_KEPT = 20;
+const FIXES_REPORTED = 5;
+
+interface MadeFix {
+  turn: number;
+  /** The objects it named, and what each became since. */
+  ids: string[];
+  /** The commander card key the fix named, if it named one. */
+  key: string | null;
+  op: Record<string, string | number | boolean>;
+}
+
+/** Every string anywhere in a value: a fix names objects under several keys. */
+function stringsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return value && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [];
 }
 
 /** How long a changed card glows after an event. */
@@ -190,6 +213,12 @@ export class RulesController {
 
   /** The last refusal, until it is dismissed or the table changes. */
   refusal: Refusal | null = null;
+  private readonly ruleLines: string[] = [];
+  /** The last refusal, also once it is gone: what a card report looks back on. */
+  lastRefusal: { reason: string; turn: number } | null = null;
+  private fixes: MadeFix[] = [];
+  /** The fix sent and not answered yet: a refused one is forgotten. */
+  private sentFix: MadeFix | null = null;
   /**
    * Whether the server will take an undo now. A server that says so with each view (rulesView.undo)
    * is believed; an older one is guessed at: the viewer acted last and nothing final happened.
@@ -329,7 +358,11 @@ export class RulesController {
     if (this.spectator) return this.say('Spectators can only watch.');
     this.refusal = null;
     this.notice = null;
+    // Noted before the send: the answer may come back at once, with the card already moved.
+    const fix = action.t === 'fix' ? this.noteFix(action.op) : null;
+    this.sentFix = fix;
     const sent = this.link.send({ t: 'rules', action, v: view.v });
+    if (!sent && fix) this.fixes = this.fixes.filter((f) => f !== fix);
     if (sent) {
       this.lastManaTap = action.t === 'manaAbility' ? action.obj : null;
       this.waitSince = null;
@@ -338,6 +371,48 @@ export class RulesController {
     }
     this.changed();
     return sent;
+  }
+
+  /**
+   * The newest public lines of the rules log. The room's log has chat in it, which is always
+   * "Name: words": a line of that shape is kept only when the rules events have said it too, or it
+   * is a turn's step. So it also reaches back to before a reload. A step must name a player and a
+   * real step, so that a chat line shaped like one can say nothing of its own.
+   */
+  get publicLog(): string[] {
+    const confirmed = new Set(this.ruleLines);
+    const players = new Set(this.names.players);
+    // Chat starts with its speaker's name: "Turn 7 (Bob): upkeep." is chat if a player is called "Turn 7 (Bob)".
+    const isStep = (line: string): boolean => {
+      if ([...players].some((name) => line.startsWith(name + ': '))) return false;
+      const step = STEP.exec(line);
+      return step !== null && players.has(step[2]!) && STEP_WORDS.has(step[3]!);
+    };
+    return (this.link.view?.log ?? []).filter((l) => confirmed.has(l) || isStep(l) || !l.includes(': ')).slice(-LOG_KEPT);
+  }
+
+  private noteFix(op: FixOp): MadeFix {
+    const known = new Set([...this.names.objects.keys(), ...this.names.stack.map((s) => s.id)]);
+    const ids = [...new Set(stringsIn(op).filter((s) => known.has(s)))];
+    // Only the plain settings of the fix: never an id, so never which other cards it named.
+    const plain = Object.entries(op).filter((e): e is [string, string | number | boolean] => e[0] !== 'obj' && e[0] !== 'card' && ['string', 'number', 'boolean'].includes(typeof e[1]) && !known.has(String(e[1])));
+    // Commander fixes name the card by its key, which stays with it from zone to zone.
+    const key = 'card' in op && typeof op.card === 'string' ? op.card : null;
+    const made: MadeFix = { turn: this.view?.turn.number ?? 0, ids, key, op: Object.fromEntries(plain) };
+    this.fixes = [...this.fixes, made].slice(-FIXES_KEPT);
+    return made;
+  }
+
+  /** The fixes this player just made to a card. */
+  fixesOn(id: string): { turn: number; op: MadeFix['op'] }[] {
+    const key = this.object(id)?.card;
+    return this.fixes.filter((f) => f.ids.includes(id) || (f.key !== null && f.key === key)).slice(-FIXES_REPORTED).map((f) => ({ turn: f.turn, op: { ...f.op } }));
+  }
+
+  /** A line for the player, such as "Report saved". */
+  tell(text: string): void {
+    this.notice = text;
+    this.changed();
   }
 
   answer(answer: Answer, anchor: Anchor = null): boolean {
@@ -513,8 +588,7 @@ export class RulesController {
   }
 
   private say(text: string): false {
-    this.notice = text;
-    this.changed();
+    this.tell(text);
     return false;
   }
 
@@ -538,12 +612,17 @@ export class RulesController {
         if (typeof m.undo === 'boolean') this.undoable = m.undo;
         break;
       case 'rulesEvents':
+        this.ruleLines.push(...(m.lines ?? []));
+        this.ruleLines.splice(0, this.ruleLines.length - LOG_CONFIRMED);
         this.events(m.events);
         break;
       case 'rulesRefused': {
         const anchor = this.pending?.anchor ?? null;
         this.pending = null;
         this.follow = null;
+        if (this.sentFix) this.fixes = this.fixes.filter((f) => f !== this.sentFix);
+        this.sentFix = null;
+        if (!m.stale) this.lastRefusal = { reason: m.reason, turn: this.view?.turn.number ?? 0 };
         if (m.stale) {
           // The view in it already replaced ours: the click was for a table that is gone.
           this.undoable = false;
@@ -598,6 +677,10 @@ export class RulesController {
       this.lastSeq = Math.max(this.lastSeq, e.seq);
       if (this.pending && isFinalEvent(e)) this.finalSeen = true;
       const b = e.e as Record<string, unknown> & { k: string };
+      // A card that changes zone becomes a new object (CR 400.7): its fixes go with it.
+      if (b.k === 'zone' && typeof b.new === 'string') {
+        for (const f of this.fixes) if (f.ids.includes(String(b.old))) f.ids.push(b.new);
+      }
       if (b.k === 'cancelled') {
         // CR 734.1: the cast was taken back; what was shown for it no longer holds.
         const obj = String(b.obj);

@@ -24,6 +24,7 @@ import { playerMenu } from './cardRules.js';
 import { NAG_MS, type RulesController } from './controller.js';
 import { closeFixPanel, isFixPanelOpen, openFixPanel } from './fixPanel.js';
 import { closeShortcutSheet, isShortcutSheetOpen, openShortcutSheet, shortcutFor } from './keys.js';
+import { closeReportDialog, isReportDialogOpen } from './reportDialog.js';
 import { StackPanel } from './stackPanel.js';
 import { setStopsTarget } from './stops.js';
 import { designationTags, manaText } from './words.js';
@@ -233,8 +234,8 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
   const onKey = (e: KeyboardEvent): void => {
     const s = shortcutFor(e);
     if (!s) return;
-    // A menu, the fix window, Settings and a yes/no question take their own keys (Escape closes them).
-    if (isMenuOpen() || isFixPanelOpen() || isSettingsOpen() || isConfirmOpen()) return;
+    // A menu, the fix window, the report dialog, Settings and a yes/no question take their own keys (Escape closes them).
+    if (isMenuOpen() || isFixPanelOpen() || isReportDialogOpen() || isSettingsOpen() || isConfirmOpen()) return;
     if (isShortcutSheetOpen()) {
       if (s.do === 'back' || s.do === 'help') {
         closeShortcutSheet();
@@ -432,6 +433,7 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
       stack.element.remove();
       layer.destroy();
       closeFixPanel();
+      closeReportDialog();
       closeShortcutSheet();
     },
   };

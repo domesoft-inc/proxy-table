@@ -11,6 +11,8 @@ import type { RulesController } from './controller.js';
 import { rangeText, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
 import { costPips } from './pay.js';
+import { reportable } from './report.js';
+import { openReportDialog } from './reportDialog.js';
 import { answerText, costText, forYou, objName, planText, sameTarget, seatName, targetName, type Names } from './words.js';
 
 /** Kinds answered by a button of their own; every other question also needs the big button's answer. */
@@ -433,6 +435,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
           btn('Move a card…', () => void openFixPanel(c.rules, { kind: 'move' }), 'small'),
           btn('Life…', () => void openFixPanel(c.rules, { kind: 'life' }), 'small'),
           btn('Fix…', () => void openFixPanel(c.rules), 'small'),
+          b.obj && reportable(c.rules, b.obj) ? btn('Report this card…', () => openReportDialog(c.ui, b.obj!), 'small ghost') : null,
         ),
         h('p.muted', null, 'Right-click any card or player for quick fixes.'),
         h('div.r-prompt-actions', null, option(c, 'Done', { k: 'resolveByHand', done: true })),

@@ -8,6 +8,7 @@ import { openMenu } from '../menus.js';
 import type { Ui } from '../uiTypes.js';
 import type { RulesController } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
+import { reportEntry } from './reportDialog.js';
 import { objName, seatName, stackKindWord, targetName } from './words.js';
 
 export interface StackPanelHooks {
@@ -96,11 +97,17 @@ export class StackPanel {
     el.addEventListener('click', () => this.hooks.show(item));
     el.addEventListener('contextmenu', (e: MouseEvent) => {
       e.preventDefault();
-      if (rules.spectator) return;
+      const report = reportEntry(ui, item.id);
+      if (rules.spectator && report.length === 0) return;
       openMenu(e.clientX, e.clientY, [
         { header: name },
-        { label: 'Take it off the stack', action: () => void rules.fix({ op: 'removeStackItem', obj: item.id, to: 'graveyard' }) },
-        { label: 'More fixes…', action: () => void openFixPanel(rules, { kind: 'removeStackItem', values: { obj: item.id } }) },
+        ...(rules.spectator
+          ? []
+          : [
+              { label: 'Take it off the stack', action: () => void rules.fix({ op: 'removeStackItem', obj: item.id, to: 'graveyard' }) },
+              { label: 'More fixes…', action: () => void openFixPanel(rules, { kind: 'removeStackItem', values: { obj: item.id } }) },
+            ]),
+        ...report,
       ]);
     });
     return el;

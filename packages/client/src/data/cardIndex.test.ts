@@ -133,7 +133,7 @@ describe('loadIndex', () => {
     const down = async (): Promise<never> => {
       throw new Error('idb unavailable');
     };
-    const { index } = await load(cockatriceTree(), { store: { get: down, set: down, del: async () => {} } });
+    const { index } = await load(cockatriceTree(), { store: { get: down, set: down, del: async () => {}, update: down } });
     expect(index.byName.has('General Tullius')).toBe(true);
     expect(index.warnings.join('\n')).toMatch(/cache/i);
   });

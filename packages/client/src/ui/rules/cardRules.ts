@@ -12,6 +12,7 @@ import type { Ui } from '../uiTypes.js';
 import { isCopy, ownName, shownName } from './adapter.js';
 import { COLOR_WORD, type RulesController } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
+import { reportEntry } from './reportDialog.js';
 import { objName, seatName, targetName } from './words.js';
 
 /** A menu label for one legal action. */
@@ -216,8 +217,9 @@ export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
   const fix = rules.fix.bind(rules);
   const entries: MenuEntry[] = [{ header: objName(names, id) + (obj ? ' · ' + seatName(names, obj.controller) : '') }];
   for (const hint of rules.hintsFor(id)) entries.push({ label: hintLabel(hint), action: () => void rules.act(hint.action) });
-  if (rules.spectator) return [...entries, { header: 'Spectators can only watch.' }];
-  entries.push({ separator: true }, { header: 'Fix (everyone sees it in the log)' });
+  const report = reportEntry(ui, id, card);
+  if (rules.spectator) return [...entries, ...report, { header: 'Spectators can only watch.' }];
+  entries.push(...report, { separator: true }, { header: 'Fix (everyone sees it in the log)' });
   if (zone === 'battlefield') entries.push({ label: card.tapped ? 'Untap' : 'Tap', action: () => void fix({ op: 'tap', obj: id, tapped: !card.tapped }) });
   const move = (to: 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'command' | 'library', pos: 'top' | 'bottom' = 'top') =>
     void fix({ op: 'move', obj: id, to, pos, controller: null, tapped: false });

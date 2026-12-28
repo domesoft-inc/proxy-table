@@ -258,7 +258,7 @@ export function mountRulesView(view: SeatView, options: { spectator?: boolean; r
   // One card database for the whole game, as the app has: a different one rebuilds the table.
   const index = demoIndex();
   const draw = (): void => {
-    renderTable(adaptView(room, f.controller.view!), { index, overrides: new Overrides(null), root: asElement(root), images: async () => null, send: () => {}, rules: f.controller });
+    renderTable(adaptView(room, f.controller.view!), { index, overrides: new Overrides(null), root: asElement(root), images: async () => null, send: () => {}, rules: f.controller, ...(options.spectator ? { spectating: true } : {}) });
   };
   draw();
   const body = (): FakeElement => document.body as unknown as FakeElement;

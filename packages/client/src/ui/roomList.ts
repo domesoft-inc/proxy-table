@@ -8,6 +8,7 @@ import { h, setChildren, setText } from './dom.js';
 import { BOT_NAME } from './botPanel.js';
 import { brand } from './lobbyKit.js';
 import { roomRow, type RoomRow } from './lobbyModel.js';
+import { reportsButton } from './reportsList.js';
 import { settingsButton } from './settingsDialog.js';
 
 /** How often the "5 minutes ago" of each row is brought up to date. */
@@ -79,6 +80,7 @@ interface RowEls {
 }
 
 export function createRoomList(options: RoomListOptions): RoomListScreen {
+  const reported = reportsButton();
   const name = h('input.name-input', { type: 'text', maxLength: LIMITS.maxName, placeholder: 'Your name', value: options.name, autocomplete: 'off', id: 'ptl-name' });
   const create = h('button.ptl-btn.primary.big.ptl-create', { type: 'button' }, 'Create room');
   const versus = h('button.ptl-btn.big.ptl-versus', { type: 'button', hidden: !options.onVersus, onclick: () => typed() !== '' && options.onVersus?.(typed()) }, `Play against ${BOT_NAME}`);
@@ -244,6 +246,7 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
       options.onStore
         ? h('button.ptl-btn.ptl-store', { type: 'button', disabled: options.storeLocked === true, title: options.storeLocked ? 'Finish your first game to earn the Store Key' : 'Borders, emojis, themes and card backs', onclick: () => options.onStore?.() }, options.storeLocked ? '🔒 Store' : 'Store')
         : null,
+      reported.element,
       settingsButton(),
     ),
     h(
@@ -295,6 +298,7 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
     },
     destroy() {
       clearInterval(ticker);
+      reported.destroy();
       closeDialog();
     },
   };

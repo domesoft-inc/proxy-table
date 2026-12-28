@@ -7,7 +7,7 @@ import { playSound } from '../store/audio.js';
 import { drawChest } from '../store/chests/art.js';
 import { CHESTS, type Chest } from '../store/chests/types.js';
 import { BOARD_LEVEL, costOf, dividers, dividerStep, refreshesLeft, templateOf, textOf, type LevelUp } from '@proxytable/shared';
-import { isDesktopApp } from '../net/serverAddress.js';
+import { saveJsonFile } from '../data/saveJsonFile.js';
 import { motionLevel } from '../ui/motion.js';
 import { act, onProfile, parseBackup, profile, profileState, replaceProfile } from './profile.js';
 
@@ -278,18 +278,7 @@ export function challengeBoard(hideLocked = false): HTMLElement {
 }
 
 /** Hands the player a copy of their profile as a file. False when they cancelled. */
-async function keepCopy(text: string, name: string): Promise<boolean> {
-  if (isDesktopApp()) return (await import('../desktop/profileFile.js')).saveBackup(text, name);
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const link = make('a');
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  return true;
-}
+const keepCopy = (text: string, name: string): Promise<boolean> => saveJsonFile(text, name, { title: 'Save a copy of your profile', kind: 'Profile' });
 
 /** Saving a copy of the profile, and putting one back. */
 export function backupCard(): HTMLElement {
