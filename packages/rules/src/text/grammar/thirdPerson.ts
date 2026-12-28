@@ -71,6 +71,7 @@ type Given = Pick<Sacrifice, 'filter' | 'n' | 'all'>;
 const given: P<Given> = alt<P<Given>[]>(
   map(seq(word('all'), filterPhrase, opt(lit('they control'))), ([, f]): Given => ({ filter: f.f, n: 0, all: true })),
   map(seq(count, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given => ({ filter: f.f, n })),
+  map(seq(word('another'), filterPhrase), ([, f]): Given | null => (f.plural ? null : { filter: { ...f.f, other: true }, n: 1 })),
 );
 
 /**

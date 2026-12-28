@@ -32,7 +32,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
-  return f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.colorCount !== undefined
+  return f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.controllerDamagedBy !== undefined
     || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
@@ -112,6 +112,8 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const theirs = other ? other[f.powerVs.ofStat ?? stat] : null;
     if (mine === null || theirs === null || theirs === undefined || !compare(mine, f.powerVs.cmp, theirs)) return false;
   }
+  // Marked damage too: the log is written only once the ability that dealt it has finished.
+  if (f.wasDealtDamage && (state.objects[d.id]?.damage ?? 0) === 0 && (readTurnLog(state)?.damagedBy[d.id] ?? []).length === 0) return false;
   if (f.dealtDamageTo) {
     // The log has both by the ids they had on the battlefield (CR 120.3, 608.2h).
     const hurt = look(f.dealtDamageTo)?.id;

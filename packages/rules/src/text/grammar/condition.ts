@@ -224,6 +224,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   ownAllCondition,
   // "you control a commander": any player's (CR 903.3d).
   map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
+  // "Lieutenant": a commander that is yours (CR 903.3d).
+  map(lit('you control your commander'), () => ({ c: 'controls' as const, filter: { commander: true, owner: 'you' as const } })),
   // "you control both a legendary Elf and a legendary Druid": one of each (one permanent may be both).
   map(seq(lit('you control both'), aOrN, word('and'), aOrN), ([, a, , b]) => ({ c: 'all' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).

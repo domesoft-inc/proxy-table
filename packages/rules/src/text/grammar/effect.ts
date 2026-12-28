@@ -562,7 +562,8 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true
   map(seq(word('unless'), word('you'), ahead(word('return')), cost), ([, , , c]) => ({ who: 'you' as const, cost: c })),
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
 );
-const mayPay: P<{ who: PlayerRef; cost: CostIR }> = map(seq(opt(who), lit('may pay'), cost), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null));
+const lifeCost: P<CostIR> = map(seq(number, word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
+const mayPay: P<{ who: PlayerRef; cost: CostIR }> = map(seq(opt(who), lit('may pay'), alt(cost, lifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null));
 const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that player does'), lit('if the player does')), opt(punct(',')));
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));

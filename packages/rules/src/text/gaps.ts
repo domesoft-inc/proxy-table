@@ -303,14 +303,6 @@ export const IR_GAPS: readonly IrGap[] = [
     spell: true,
   },
   {
-    id: 'each-player-acts',
-    what: 'Something done once for each opponent with a target of its own: "for each opponent, gain control of up to one target creature that player controls" (CR 115.1, 601.2c): a TargetReq is one requirement, not one for each player. Read: what each player does with a permanent of their own choice, "each player returns a creature they control to its owner\'s hand", "each player puts two +1/+1 counters on up to one creature they control" (StepIR chooses told of a group, CR 101.4).',
-    example: 'For each opponent, gain control of up to one target creature that player controls.',
-    survey: 11,
-    compiledAs: 'unread',
-    spell: true,
-  },
-  {
     id: 'designations',
     what: 'Designations a player has other than the monarch and the city\'s blessing, which are read (grammar/designations.ts; CR 726, 702.131): the initiative (CR 725), day and night (CR 730).',
     example: 'When ~ enters, you take the initiative.',
@@ -323,14 +315,6 @@ export const IR_GAPS: readonly IrGap[] = [
     example: 'When ~ enters, exile all creatures until ~ leaves the battlefield.',
     survey: 9,
     compiledAs: 'partial: manual step',
-  },
-  {
-    id: 'control-changes',
-    what: 'Gaining control of one permanent of each opponent at once, with a target for each player (CR 115.1, 613.1b). Closed: control until the source leaves, exchanges, giving control away, an Aura that gives control, entering under a chosen opponent.',
-    example: 'For each opponent, gain control of up to one target creature that player controls.',
-    survey: 1,
-    compiledAs: 'partial: manual step',
-    spell: true,
   },
   {
     id: 'as-enters-choices',

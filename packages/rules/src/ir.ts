@@ -741,6 +741,8 @@ export interface ObjectFilter {
   counters?: { kind: string; n?: [Comparison, number] };
   /** "damaged": damage is marked on it (CR 120.3). */
   damaged?: true;
+  /** "that was dealt damage this turn": by the turn's log, whether or not the damage is still marked. */
+  wasDealtDamage?: true;
   /** "multicolored", "with three or more colors": how many colours it has (CR 105.2). */
   colorCount?: [Comparison, number];
   /** "blocking or blocked by ~": in combat against what the reference names (CR 509.1g). */

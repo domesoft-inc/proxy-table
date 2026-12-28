@@ -1,6 +1,7 @@
 // Wordings that go round the opponents: a token attacking each, a target of each's, and life lost
 // for the creatures attacking them.
 import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
 import { aimAt, both, fight, pick, playTable, say, written } from './testing/play.js';
@@ -49,5 +50,13 @@ describe('up to one target for each opponent, that player controls', () => {
     const t = table('When Test Binding enters, for each player, exile up to one target nonland permanent that player controls.');
     t.cast(0, 'Test Binding', aimAt(['Mine', 'A2']));
     expect(where(t)).toStrictEqual(['exile', 'battlefield', 'exile', 'battlefield']);
+  });
+});
+
+describe('gaining control of one of each opponent\'s', () => {
+  it('takes one from each', () => {
+    const t = playTable({ players: 3, hands: [[read(written('Test Theft', 'Sorcery', '{0}', 'For each opponent, gain control of up to one target creature that player controls.'))], [], []], battlefield: [[], [creature('A')], [creature('B')]] });
+    t.cast(0, 'Test Theft', aimAt(['A', 'B']));
+    expect(['A', 'B'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.find(n).id).controller)).toStrictEqual([0, 0]);
   });
 });

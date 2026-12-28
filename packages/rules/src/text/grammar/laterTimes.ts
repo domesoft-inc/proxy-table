@@ -76,8 +76,21 @@ export const laterClauses: P<Steps>[] = [
   map(seq(word('return'), lit('~'), lit('from your graveyard'), lit('to the battlefield'), how), ([, , , , h]) => fromGraveyard(arrive(SELF, h))),
   map(seq(word('return'), lit('~'), lit('to the battlefield'), how, lit('from your graveyard')), ([, , , h]) => fromGraveyard(arrive(SELF, h))),
   map(seq(word('put'), lit('~'), lit('from your graveyard'), lit('onto the battlefield'), how), ([, , , , h]) => fromGraveyard(arrive(SELF, h))),
+  map(lit('exile ~ from your graveyard'), () => fromGraveyard({ op: 'move', what: SELF, to: 'exile' })),
   map(seq(word('return'), lit('~'), lit('from your graveyard'), alt(lit('to your hand'), lit("to its owner's hand"))), () => fromGraveyard({ op: 'move', what: SELF, to: 'hand' })),
 ];
+
+function asIt(e: EffectIR): EffectIR {
+  return { ...e, steps: e.steps.map((s): StepIR => {
+    switch (s.op) {
+      case 'move': return s.from === 'graveyard' && s.what.t === 'self' ? { ...s, what: { t: 'it' } } : s;
+      case 'may': return { ...s, body: asIt(s.body), ...(s.ifYouDo ? { ifYouDo: asIt(s.ifYouDo) } : {}) };
+      case 'pay': return { ...s, ...(s.then ? { then: asIt(s.then) } : {}), ...(s.otherwise ? { otherwise: asIt(s.otherwise) } : {}) };
+      case 'if': return { ...s, then: asIt(s.then), ...(s.otherwise ? { otherwise: asIt(s.otherwise) } : {}) };
+      default: return s;
+    }
+  }) };
+}
 
 /** Whether an effect moves the card itself out of the graveyard, at any depth an instruction of its own can sit. */
 function returnsItself(e: EffectIR | undefined): boolean {
@@ -85,7 +98,7 @@ function returnsItself(e: EffectIR | undefined): boolean {
   return e.steps.some((s) => {
     switch (s.op) {
       case 'move': return s.from === 'graveyard' && s.what.t === 'self';
-      case 'may': return returnsItself(s.body);
+      case 'may': return returnsItself(s.body) || returnsItself(s.ifYouDo);
       case 'pay': case 'if': return returnsItself(s.then) || returnsItself(s.otherwise);
       default: return false;
     }
@@ -103,5 +116,7 @@ export function inferZone<T extends { kind: string }>(body: T): T {
   if (b.kind === 'activated') return b.cost?.tap || b.cost?.untap ? body : { ...body, zone: 'graveyard' };
   if (b.kind !== 'triggered' || !b.when) return body;
   const about = (w: TriggerIR): boolean => w.filter?.nameIsSelf === true || w.subject === 'attached' || w.ev === 'chapter';
-  return [b.when, ...(b.when.or ?? [])].some(about) ? body : { ...body, zone: 'graveyard' };
+  if (![b.when, ...(b.when.or ?? [])].some(about)) return { ...body, zone: 'graveyard' };
+  // "When ~ dies, ... exile ~ from your graveyard": the card it has become there, which the event calls "it" (CR 400.7d).
+  return b.when.ev === 'dies' && !b.when.or && b.effect ? { ...body, effect: asIt(b.effect) } : body;
 }
