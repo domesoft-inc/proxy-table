@@ -483,7 +483,8 @@ export function renderPrompt(ui: Ui, redraw: () => void): HTMLElement | null {
     popupActions(c),
   );
   draggable(panel, head);
-  peekCards(panel, ui, names);
+  const stacked = names.stack.find((s) => s.id === prompt.for)?.source?.name;
+  peekCards(panel, ui, names, prompt.for ? (stacked ?? objName(names, prompt.for)) : null);
   return panel;
 }
 

@@ -488,7 +488,12 @@ nobody hosting.
 - Battlefields are sorted into rows: creatures in front, other permanents, lands at the back. Identical
   cards share one **pile** with a number (**×3**); click the number to spread them out, Shift-click the
   pile to tap or untap all of them, or right-click for **Tap all**. Hold the pointer over the number for a
-  reminder.
+  reminder. To break one pile up, right-click it and choose **Split into single cards**. To never have
+  piles, untick **Stack identical cards into one pile** under **Settings**, **Board**.
+- **Several cards at once:** hold **Ctrl** and click each card (a click on a pile takes all of it). Then
+  right-click any of them to tap, untap or move them all together. A click elsewhere or **Esc** lets go.
+- **Another of the same token:** right-click it and choose **Duplicate token**. The new one is untapped
+  and has no counters.
 - A **tapped** card lies on its side with room of its own and a small turning-arrow mark in its corner.
 - When a battlefield gets crowded, its cards become small **tiles**: the picture (or the card's colour)
   with its name on one line and its power and toughness. Point at a tile to read the whole card.
@@ -726,6 +731,12 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 - **Concede** (under **More**) leaves the game: you lose and the others play on. Your cards leave the game with you.
 - If a player disconnects and the game waits for them, **Answer for …** gives their usual answer so the
   game can go on. They press **Rejoin** on the room in the list to come back.
+- **Out of the game?** You stay at the table and watch the others, like someone who pressed **Watch**. Under
+  **View** you choose whom to follow; players who are out stay in the list in grey. Press your own name to
+  see your own side again, where you can chat and where **Fix…** can bring you back. You still get your XP and Pizza Rolls when the
+  game ends.
+- **Card art** is the printing its owner put in the deck, for everybody at the table. A custom card's picture
+  shows only if you have that picture too.
 - **Watch** in the list of rooms lets someone follow a rules game without a seat; they see a hand only
   if its player allows it (see **What watchers see of your hand**). The
   dock then only says whom the game is waiting for: there is nothing to press, and a watcher is never

@@ -244,7 +244,11 @@ function build(node: MirrorNode, art: MirrorArt): HTMLElement {
     return el;
   }
   if (node.g === 'select') {
-    el.append(node.v ?? '');
+    // A select shows nothing but its options: the picked one is the only one it needs.
+    const picked = document.createElement('option');
+    picked.textContent = node.v ?? '';
+    el.append(picked);
+    (el as HTMLSelectElement).disabled = true;
     return el;
   }
   if (node.g === 'button') {

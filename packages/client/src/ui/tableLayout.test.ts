@@ -238,7 +238,7 @@ describe('battlefield lanes and piles on the table', () => {
     const entries = pileMenu({ send: (m: ClientMsg) => sent.push(m) } as unknown as Ui, { cards, fanOut: () => (fanned += 1) });
     const labelled = entries.flatMap((e) => ('label' in e ? [e] : []));
     expect(entries[0]).toEqual({ header: 'Pile of 3' });
-    expect(labelled.map((e) => e.label)).toEqual(['Untap all 3', 'Fan out the pile']);
+    expect(labelled.map((e) => e.label)).toEqual(['Untap all 3', 'Split into single cards']);
     labelled[0]!.action();
     expect(sent).toEqual(cards.map((c) => ({ t: 'tap', iid: c.iid, tapped: false })));
     labelled[1]!.action();

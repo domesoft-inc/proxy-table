@@ -143,6 +143,20 @@ describe('applyFix: each op', () => {
     expect(applyFix(sc.state, sc.lib, 0, { op: 'transform', obj: sc.id('Bat') })).toMatchObject({ ok: false, reason: 'That card has only one face.' });
   });
 
+  it('duplicateToken makes one more of a token, colors and all, with no counters and untapped (CR 707.2)', () => {
+    const sc = table();
+    const values = { name: 'Moss', manaCost: [], colors: ['G', 'W'], supertypes: [], types: ['creature'], subtypes: ['Plant'], power: { n: 2, star: false }, toughness: { n: 3, star: false }, loyalty: null, abilities: [] };
+    fix(sc, 0, { op: 'token', def: { values, def: null } as never, controller: 1, n: 1, tapped: true });
+    const moss = () => Object.values(sc.state.objects).filter((o) => o.tokenDef?.values.name === 'Moss');
+    const first = moss()[0]!;
+    fix(sc, 0, { op: 'counters', on: { obj: first.id }, kind: '+1/+1', delta: 1 });
+    fix(sc, 0, { op: 'duplicateToken', obj: first.id });
+    const second = moss().find((o) => o.id !== first.id)!;
+    expect(second).toMatchObject({ controller: 1, counters: {}, status: { tapped: false } });
+    expect(second.tokenDef!.values).toEqual(first.tokenDef!.values);
+    expect(applyFix(sc.state, sc.lib, 0, { op: 'duplicateToken', obj: sc.id('Bat') })).toMatchObject({ ok: false, reason: 'That is not a token.' });
+  });
+
   it('removeFromCombat, addAttacker and addBlocker edit combat', () => {
     const sc = table();
     const [ape, bat] = [sc.id('Ape'), sc.id('Bat')];

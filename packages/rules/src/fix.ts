@@ -7,6 +7,7 @@
 // the zone events fire and triggers, the commander rule (CR 903.9b) and state-based actions see
 // them; characteristic changes become ContinuousEffects with origin 'fix'. Every fix is logged
 // with one public 'fix' event, emitted before its effects so the log reads in order.
+import { copiableValuesOf, isCopying } from './copyValues.js';
 import type { Action, FixOp, FixOf } from './actions.js';
 import { dropPending, pushTask } from './agenda.js';
 import { endCast } from './casting.js';
@@ -161,6 +162,13 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       if (op.to === null) return null;
       if ('obj' in op.to && op.to.obj === op.obj) return 'Nothing can be attached to itself.';
       return 'obj' in op.to ? c.onBattlefield(op.to.obj) : c.target(op.to);
+    case 'duplicateToken': {
+      const where = c.onBattlefield(op.obj);
+      if (where) return where;
+      const obj = findObject(state, op.obj) as GameObject;
+      if (obj.kind !== 'token') return 'That is not a token.';
+      return copiableValuesOf(state, lib, obj) ? null : 'A face-down token cannot be copied here.';
+    }
     case 'transform': {
       const where = c.obj(op.obj);
       if (where) return where;
@@ -547,6 +555,13 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       const obj = findObject(state, op.obj) as GameObject;
       obj.attachedTo = op.to === null ? null : clone(op.to);
       emit(state, 'public', { k: 'attach', obj: obj.id, to: op.to === null ? null : clone(op.to) });
+      return;
+    }
+    case 'duplicateToken': {
+      const obj = findObject(state, op.obj) as GameObject;
+      const values = copiableValuesOf(state, lib, obj);
+      // CR 707.2: a token that became a copy of something is copied as that; its own entry then no longer names it.
+      if (values) createToken(state, lib, { values: clone(values), def: isCopying(state, obj) ? null : obj.tokenDef?.def ?? null }, obj.controller, { n: 1, tapped: false, attacking: null });
       return;
     }
     case 'transform': {

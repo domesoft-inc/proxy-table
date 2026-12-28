@@ -160,7 +160,7 @@ export class RoomPov {
   private sendTo(peer: Peer, seat: number): void {
     if (seat >= this.game.seatStatus().length) return;
     const shared = this.allowed.has(seat);
-    const { hand, objects } = shared ? this.game.handOf(seat) : { hand: [], objects: [] };
-    this.send(peer, { t: 'pov', seat, shared, hand, objects });
+    const { hand, objects, prints } = shared ? this.game.handOf(seat) : { hand: [], objects: [], prints: undefined };
+    this.send(peer, { t: 'pov', seat, shared, hand, objects, ...(prints ? { prints } : {}) });
   }
 }

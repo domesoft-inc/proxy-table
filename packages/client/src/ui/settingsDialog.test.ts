@@ -24,10 +24,10 @@ describe('the Settings window', () => {
 
   it('groups the settings into Gameplay, Board, and Display and Sound', () => {
     expect(sectionsIn('gameplay').map((s) => s.id)).toEqual(['rules-stops']);
-    expect(sectionsIn('board').map((s) => s.id)).toEqual(['card-size', 'hover-zoom', 'motion', 'cardEffects', 'bigPlays', 'layout', 'popups', 'playmat', 'watchers']);
+    expect(sectionsIn('board').map((s) => s.id)).toEqual(['card-size', 'hover-zoom', 'grouping', 'motion', 'cardEffects', 'bigPlays', 'layout', 'popups', 'playmat', 'watchers']);
     expect(sectionsIn('display').map((s) => s.id)).toEqual(['fullscreen', 'audio']);
     openSettings('board');
-    expect(sectionIds('board')).toEqual(['card-size', 'hover-zoom', 'motion', 'cardEffects', 'bigPlays', 'layout', 'popups', 'playmat', 'watchers']);
+    expect(sectionIds('board')).toEqual(['card-size', 'hover-zoom', 'grouping', 'motion', 'cardEffects', 'bigPlays', 'layout', 'popups', 'playmat', 'watchers']);
     expect(sectionIds('display')).toEqual(['fullscreen', 'audio']);
   });
 

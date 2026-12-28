@@ -2,7 +2,7 @@
 // refusals ("Do it anyway"), undo, "pass until", answering for an away player, and the prompt
 // being answered. No DOM: the rules features draw from it (docs/RULES-ENGINE.md section 6, Stage 3,
 // "What the client does with a view").
-import type { Card, ClientMsg, PlayerView } from '@proxytable/shared';
+import type { Card, ClientMsg, PlayerView, Print } from '@proxytable/shared';
 import type { Action, ActionHint, Answer, FixOp, GameEvent, ObjectView, Prompt, SeatView, StopPrefs, Target } from '@proxytable/rules';
 import type { ClientOut, RulesIn } from '../../net/rulesTypes.js';
 import type { RulesRoomState } from '../../net/roomClient.js';
@@ -242,6 +242,11 @@ export class RulesController {
     return this.whys.get(obj)?.reasons ?? [];
   }
 
+  /** The printing of the card a stack item is of, when the server says. */
+  printOf(id: string): Print {
+    return this.link.rules.prints?.[id] ?? { set: '', num: '' };
+  }
+
   /** The player is out and watches the others: the game is then shown and answered as a spectator's. */
   onlooking = false;
   private onlooked: { of: SeatView; as: SeatView } | null = null;
@@ -365,7 +370,7 @@ export class RulesController {
   /**
    * Sends several actions one after another, each on the view that follows the one before (an
    * action names the version it was chosen on). It stops at the first that the game no longer offers
-   * or refuses. For a pile of lands tapped at once: the same actions as a click on each.
+   * or refuses. For a pile of lands tapped at once, and a fix made to several cards: the same actions as one on each.
    */
   actEach(actions: readonly Action[], anchor: Anchor = null): boolean {
     const [first, ...rest] = actions;
@@ -375,7 +380,7 @@ export class RulesController {
     const next = rest[0];
     if (sent && next) {
       const wanted = JSON.stringify(next);
-      this.follow = { afterV: view.v, accepted: (_v, mine) => mine !== false, next: (v) => (v.myActions.some((h) => JSON.stringify(h.action) === wanted) ? next : null), rest: rest.slice(1) };
+      this.follow = { afterV: view.v, accepted: (_v, mine) => mine !== false, next: (v) => (next.t === 'fix' || v.myActions.some((h) => JSON.stringify(h.action) === wanted) ? next : null), rest: rest.slice(1) };
     }
     return sent;
   }

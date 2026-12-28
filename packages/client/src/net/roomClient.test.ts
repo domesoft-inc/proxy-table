@@ -80,6 +80,15 @@ describe('sending the deck', () => {
     expect(decks(fake.sent)).toEqual([deckMsg(DECK), deckMsg(OTHER)]);
   });
 
+  it('with the printing this player sees, for a line that names none', () => {
+    const fake = fakeConnection();
+    createRoomClient(fake.conn, DECK, undefined, { printing: (ref) => ({ ...ref, set: ref.set || 'ABC', num: ref.num || '7' }) });
+    fake.seat();
+    fake.receive(state(view(false, false)));
+    const [sent] = decks(fake.sent) as { cards: { set: string; num: string }[] }[];
+    expect(sent!.cards.every((c) => c.set !== '' && c.num !== '')).toBe(true);
+  });
+
   it('can join without a deck and choose one later', () => {
     const fake = fakeConnection();
     const client = createRoomClient(fake.conn, null);

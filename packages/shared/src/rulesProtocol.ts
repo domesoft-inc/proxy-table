@@ -7,7 +7,7 @@
 // parameters with an opaque default: a client instantiates them with the engine's SeatView,
 // Action, GameEvent and OverrideFile types.
 import type { Look } from './progress/catalog.js';
-import type { CardRef, ClientMsg, ServerMsg } from './protocol.js';
+import type { CardRef, ClientMsg, Print, ServerMsg } from './protocol.js';
 
 /** Bumped only for a change an existing rules client could not read. */
 export const RULES_PROTOCOL_VERSION = 1;
@@ -149,8 +149,10 @@ export type RulesServerMsg<View = unknown, Event = unknown, Action = unknown> =
    * The table, as you may see it. Sent after every accepted action, on join and reconnect.
    * undo: true when you may undo your last action now (the server's one-step undo); absent or
    * false otherwise, and always absent for spectators. Optional so an older server's view fits.
+   * prints: which printing each card in the view is, by object (or stack item) id, so that everyone
+   * sees the art its owner chose. Only of cards the view itself names.
    */
-  | { t: 'rulesView'; view: View; v: number; undo?: boolean; looks?: Record<string, Look> }
+  | { t: 'rulesView'; view: View; v: number; undo?: boolean; looks?: Record<string, Look>; prints?: Record<string, Print> }
   /** What the last action did that you may know of, oldest first, and its public log lines. */
   | { t: 'rulesEvents'; events: Event[]; lines: string[] }
   /**

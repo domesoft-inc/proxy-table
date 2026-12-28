@@ -109,11 +109,17 @@ describe('piles', () => {
 
   it('marks a pile the player fanned out, and still keeps its cards together', () => {
     const cards = [cardView('Plains'), cardView('Confluence Spire'), cardView('Plains')];
-    const key = pileKey(cards[0]!)!;
-    const [pile, spire] = arrangeBattlefield(cards, index, {}, new Set([key])).lands;
+    // Whichever of its cards was split off: one that joins later is drawn loose as well.
+    const [pile, spire] = arrangeBattlefield(cards, index, {}, new Set([cards[2]!.iid])).lands;
     expect(pile!.fanned).toBe(true);
     expect(pile!.cards.length).toBe(2);
     expect(spire!.fanned).toBe(false);
+  });
+
+  it('draws every card alone when grouping is off', () => {
+    const cards = [cardView('Plains'), cardView('Plains'), cardView('Plains')];
+    expect(arrangeBattlefield(cards, index).lands).toHaveLength(1);
+    expect(arrangeBattlefield(cards, index, {}, new Set(), false).lands.map((u) => u.cards.length)).toEqual([1, 1, 1]);
   });
 
   it('measures a unit in card widths: a tapped card lies on its side, a fan shows every card', () => {

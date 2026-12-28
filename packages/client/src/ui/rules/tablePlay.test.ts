@@ -29,6 +29,43 @@ const land = (id: string, name = 'Forest') => obj(id, name, { rules: objRules(na
 const mana = (id: string): ActionHint => ({ action: { t: 'manaAbility' as const, obj: id, ability: 0, choice: null }, obj: id, label: 'Add {G}' });
 const PASS: ActionHint = { action: { t: 'pass' }, obj: null, label: 'Pass' };
 
+describe('several cards at once', () => {
+  const click = (t: ReturnType<typeof open>, id: string, more = {}) => t.root.find(id, (el) => el.dataset.iid === id).dispatch('click', { ...at, ...more });
+  const multi = (t: ReturnType<typeof open>) => t.root.elements().filter((el) => el.classList.contains('multi')).map((el) => el.dataset.iid);
+  const menu = () => body().elements().filter((el) => el.classList.contains('menu-item'));
+
+  it('are picked with Ctrl+Click and moved from one menu', async () => {
+    const view = seatView({ battlefield: [obj('a1', 'Amber Idol'), obj('a2', 'Copper Warden'), obj('b1', 'Grave Whisperer', { owner: 1 })] });
+    const t = open(view);
+    click(t, 'a1', { ctrlKey: true });
+    click(t, 'b1', { ctrlKey: true });
+    click(t, 'a2', { ctrlKey: true });
+    click(t, 'a2', { ctrlKey: true });
+    expect(multi(t).sort()).toEqual(['a1', 'b1']);
+    expect(t.sent).toEqual([]);
+    t.root.find('a1', (el) => el.dataset.iid === 'a1').dispatch('contextmenu', at);
+    menu().find((el) => el.textContent!.startsWith('Move to exile'))!.click();
+    t.arrive({ t: 'rulesView', view: { ...view, v: 6 }, v: 6 , undo: true });
+    await Promise.resolve();
+    const ops = t.sent.flatMap((m) => (m.t === 'rules' && m.action.t === 'fix' ? [m.action.op] : []));
+    expect(ops).toMatchObject([{ op: 'move', to: 'exile' }, { op: 'move', to: 'exile' }]);
+    expect(ops.map((o) => (o as { obj: string }).obj).sort()).toEqual(['a1', 'b1']);
+    expect(multi(t)).toEqual([]);
+  });
+
+  it('a pile is picked whole, and its menu splits it; a token can be duplicated', () => {
+    const t = open(seatView({ battlefield: [land('f1'), land('f2'), obj('k1', 'Dawn Recruit', { kind: 'token' })] }));
+    const face = t.root.elements().find((el) => pileOf(asElement(el)))!;
+    face.dispatch('contextmenu', at);
+    menu().find((el) => el.textContent!.startsWith('Split this pile of 2'))!.click();
+    expect(t.root.elements().filter((el) => ['f1', 'f2'].includes(el.dataset.iid ?? ''))).toHaveLength(2);
+    expect(t.root.elements().some((el) => pileOf(asElement(el)))).toBe(false);
+    t.root.find('k1', (el) => el.dataset.iid === 'k1').dispatch('contextmenu', at);
+    menu().find((el) => el.textContent!.startsWith('Duplicate token'))!.click();
+    expect(t.sent.at(-1)).toMatchObject({ action: { t: 'fix', op: { op: 'duplicateToken', obj: 'k1' } } });
+  });
+});
+
 describe('the stack in the rail', () => {
   const battlefield = [obj('a1', 'Amber Idol'), obj('b1', 'Grave Whisperer', { owner: 1 })];
   const stackOf = (t: ReturnType<typeof open>): FakeElement => t.root.find('stack', (el) => el.tagName === 'section' && el.classList.contains('r-stack'));

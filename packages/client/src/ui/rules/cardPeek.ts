@@ -9,7 +9,7 @@ import type { Ui } from '../uiTypes.js';
 import type { Names } from './words.js';
 
 /** What of a pop-up is one thing to point at. */
-const THING = 'button, li, label, p, .r-chip, .r-amount-name, .r-prompt-for';
+const THING = 'button, li, label, p, .r-chip, .r-amount-name, .r-prompt-for, .r-prompt-title';
 const GAP = 18;
 
 let shown: HTMLElement | null = null;
@@ -43,15 +43,25 @@ export function peekPlace(pointer: { x: number; y: number }, size: { width: numb
   return { left, top: Math.max(0, Math.min(viewport.height - size.height, pointer.y - size.height / 2)) };
 }
 
-/** Called for each pop-up drawn (null: none is open any more). */
-export function peekCards(panel: HTMLElement | null, ui: Ui, names: Names): void {
+/**
+ * The card a thing pointed at names. A choice that names none ("Red", or a word printed on the card)
+ * is about the card that asks: that one is shown, with what the choice means printed on it.
+ */
+export function peekName(thing: Element, known: (name: string) => boolean, asking: string | null = null): string | null {
+  const own = findNames(thing.textContent ?? '', known).find((p) => p.card)?.text;
+  if (own) return own;
+  return asking !== null && known(asking) && thing.tagName.toLowerCase() === 'button' && thing.closest('.r-prompt-body') ? asking : null;
+}
+
+/** Called for each pop-up drawn (null: none is open any more). asking: the name of the card the question comes from. */
+export function peekCards(panel: HTMLElement | null, ui: Ui, names: Names, asking: string | null = null): void {
   hidePeek();
   if (!panel?.addEventListener) return;
   panel.addEventListener('pointermove', (e: PointerEvent) => {
     if (e.pointerType === 'touch' || e.buttons !== 0 || !hoverZoomPref().on) return hidePeek();
     const thing = (e.target as Element).closest?.(THING);
     const cards = thing ? peekable(ui.view, names) : null;
-    const name = cards ? findNames(thing!.textContent ?? '', (n) => cards.has(n)).find((p) => p.card)?.text : undefined;
+    const name = cards ? peekName(thing!, (n) => cards.has(n), asking) : null;
     if (!name) return hidePeek();
     const viewport = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
     // A size down from the table's enlarged card: the other choices stay in view beside it.

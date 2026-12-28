@@ -1,6 +1,8 @@
 // From "cards loaded" to playing: the room list, the waiting room, the table, and back. All game
 // state comes from the server; this only decides which screen shows the latest view.
 import { LIMITS, ROOM_GONE, type RoomSummary } from '@proxytable/shared';
+import { withPrinting } from '../data/imageResolver.js';
+import { flipRef } from './viewModel.js';
 import type { CardIndex } from '../data/cardIndex.js';
 import type { Rescan, RescanResult } from '../data/rescan.js';
 import { connect } from '../net/connection.js';
@@ -467,7 +469,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
         tokenEntry ??= tokenEntries(index);
         const mine = rulesView.viewer === null ? [] : [...(deck?.summary.cards ?? [])];
         if (pov) watched = { ...rulesView, hand: pov.objects as typeof rulesView.hand };
-        shown = adaptView(view, watched ?? rulesView, { ...(seat === null ? {} : { seat }), refs: deckRefs(rulesView.viewer, mine), tax: rules.tax, commanderSeats: rules.commanderSeats, tokenEntry, looks: client.rules.looks });
+        shown = adaptView(view, watched ?? rulesView, { ...(seat === null ? {} : { seat }), refs: deckRefs(rulesView.viewer, mine), tax: rules.tax, commanderSeats: rules.commanderSeats, tokenEntry, looks: client.rules.looks, prints: { ...client.rules.prints, ...pov?.prints }, otherFace: (front, other) => flipRef(front, index.byName.get(other), other) });
       }
       const freeWatcher = client.spectator && !rules;
       if (freeWatcher && seat !== null) shown = { ...view, seat, hand: pov?.hand ?? [] };
@@ -549,7 +551,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       deck ? deckChoice(deck.summary, deck.commanders) : null,
       seats,
       // Closing the rewards screen shows the table again, where a wrong verdict can still be put right; the bar over it is the way out.
-      { cardData: (d) => deckCardData(d, index).cards, onGameResult: (result) => progression?.paid(result, () => {}, index) },
+      { cardData: (d) => deckCardData(d, index).cards, printing: (ref) => withPrinting(index, ref), onGameResult: (result) => progression?.paid(result, () => {}, index) },
     );
     client.onChange(render);
     client.onCursors(() => {

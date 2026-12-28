@@ -126,6 +126,20 @@ export function fieldControl(field: FieldSpec, values: Record<string, unknown>, 
       control = select([{ value: '', label: '(choose)' }, ...unique], typeof value === 'string' ? value : '', (v) => set(v === '' ? null : v));
       break;
     }
+    case 'colors': {
+      const chosen = new Set(Array.isArray(value) ? (value as string[]) : []);
+      const names = [['W', 'White'], ['U', 'Blue'], ['B', 'Black'], ['R', 'Red'], ['G', 'Green']] as const;
+      control = h('div.fix-seats', null, ...names.map(([c, label]) => {
+        const box = h('input', { type: 'checkbox', checked: chosen.has(c) });
+        box.addEventListener('change', () => {
+          if (box.checked) chosen.add(c);
+          else chosen.delete(c);
+          set([...chosen]);
+        });
+        return h('label.check', null, box, label);
+      }));
+      break;
+    }
     case 'bool': {
       const box = h('input', { type: 'checkbox', checked: value === true });
       box.addEventListener('change', () => set(box.checked));

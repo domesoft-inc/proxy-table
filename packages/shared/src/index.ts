@@ -17,6 +17,7 @@ export { analyzeDeck, CURVE_GROUPS, deckStats, drawProbability, isLand, MANA_LET
 export { deckToPlainText, deckToSectionText, looseName, nameBook, normaliseCardName, parseDeckText } from './deckText.js';
 export type {
   CardRef,
+  Print,
   CardView,
   ClientMsg,
   GameSettings,

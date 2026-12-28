@@ -4,7 +4,7 @@
 // visibility includes the seat, with the public log lines describeEvent gives.
 //
 // Card text stays in memory here for the room's lifetime: it is never written anywhere or logged.
-import type { CardRef, RulesCard, RulesCardReport, RulesSeatSummary, RulesServerMsg, Look } from '@proxytable/shared';
+import type { CardRef, RulesCard, RulesCardReport, RulesSeatSummary, RulesServerMsg, Look, Print } from '@proxytable/shared';
 import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, type DeckProfile } from '@proxytable/shared';
 import {
   apply,
@@ -85,6 +85,7 @@ export class RulesRoom implements RulesHost {
   /** Views of the current state, by viewer (-1 for a spectator), built at most once per state. */
   private views = new Map<number, ViewMsg>();
   private viewsOf: EngineState | null = null;
+  private printed: { byCard: Map<string, Print>; byDef: Map<DefKey, Print> } | null = null;
 
   constructor(
     private readonly g: GameState,
@@ -394,9 +395,57 @@ export class RulesRoom implements RulesHost {
       if (seat !== null) msg.undo = game.undo?.seat === seat;
       const looks = this.looksFor(seat, game.state);
       if (looks) msg.looks = looks;
+      const prints = this.printsIn(msg.view, game.state);
+      if (prints) msg.prints = prints;
       this.views.set(k, msg);
     }
     return msg;
+  }
+
+  /**
+   * The printing of every card a view names: read off the view itself, so nothing can be told of a
+   * card its reader may not see. A deck with several printings of a card has each of them in the
+   * game, one to a physical card.
+   */
+  private printsIn(view: ViewMsg['view'], state: EngineState): Record<string, Print> | undefined {
+    const of = this.printsOf(state);
+    const out: Record<string, Print> = {};
+    for (const o of [...view.battlefield, ...view.exile, ...view.command, ...view.graveyards.flat(), ...view.hand, ...view.revealed]) {
+      // The view does not say which physical card an object is; whether it names the card at all is what counts.
+      const card = o.def && state.objects[o.id]?.card;
+      if (!o.def || !card || state.cards[card]?.def !== o.def.key) continue;
+      const print = of.byCard.get(card);
+      if (print) out[o.id] = print;
+    }
+    for (const item of view.stack) {
+      if (!item.source) continue;
+      const card = state.objects[item.id]?.card;
+      const print = (card && state.cards[card]?.def === item.source.key ? of.byCard.get(card) : undefined) ?? of.byDef.get(item.source.key);
+      if (print) out[item.id] = print;
+    }
+    return Object.keys(out).length ? out : undefined;
+  }
+
+  /** The deck lines' printings by physical card, and the first of each card. The decks do not change once a game runs. */
+  private printsOf(state: EngineState): { byCard: Map<string, Print>; byDef: Map<DefKey, Print> } {
+    if (this.printed) return this.printed;
+    const lines = new Map<DefKey, Print[]>();
+    this.g.table.players.forEach((p, owner) => {
+      if (!p.deck) return;
+      for (const { name, set, num } of [...p.deck.commanders, ...libraryOf(p.deck)]) {
+        if (!set && !num) continue;
+        const key = defKey(owner, name);
+        lines.set(key, [...(lines.get(key) ?? []), { set, num }]);
+      }
+    });
+    const byDef = new Map([...lines].map(([key, prints]) => [key, prints[0]!]));
+    const byCard = new Map<string, Print>();
+    for (const card of Object.values(state.cards)) {
+      const left = lines.get(card.def);
+      const print = left?.shift() ?? byDef.get(card.def);
+      if (print) byCard.set(card.key, print);
+    }
+    return (this.printed = { byCard, byDef });
   }
 
   /** What the cards this seat may see wear, by object id: the battlefield, and its own hand and command zone. */
@@ -457,8 +506,10 @@ export class RulesRoom implements RulesHost {
     return profileOf(deck.commanders.map((c) => c.name).join(' & ') || 'Your deck', named, { byName: { get: (n) => cards.get(nameKey(n)) } });
   }
 
-  hand(seat: number): ViewMsg['view']['hand'] {
-    return this.game ? this.viewMsg(seat).view.hand : [];
+  hand(seat: number): { objects: ViewMsg['view']['hand']; prints: Record<string, Print> } {
+    if (!this.game) return { objects: [], prints: {} };
+    const { view, prints } = this.viewMsg(seat);
+    return { objects: view.hand, prints: Object.fromEntries(view.hand.flatMap((o) => (prints?.[o.id] ? [[o.id, prints[o.id]!]] : []))) };
   }
 
   shownIds(): Set<string> {
@@ -508,6 +559,7 @@ export class RulesRoom implements RulesHost {
 
   close(): void {
     this.game = null;
+    this.printed = null;
     this.seats = [];
     this.overrideFile = null;
     this.spectatorOut = [];

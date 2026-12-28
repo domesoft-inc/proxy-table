@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DirHandleLike, EntryHandle } from '../fs/cockatriceFolder.js';
 import { cardsXml, fakeDir, type FakeTree } from '../testing/fakeFs.js';
 import { loadIndex } from './cardIndex.js';
-import { imageUrl, scryfallImageUrl } from './imageResolver.js';
+import { imageUrl, scryfallImageUrl, withPrinting } from './imageResolver.js';
 import { createMemoryStore } from './kvStore.js';
 import type { RemoteImageCache } from './scryfallCache.js';
 import { createInlineParser } from './workerParser.js';
@@ -170,6 +170,13 @@ describe('imageUrl: real cards', () => {
     const { index } = await harness(STANDARD_PICS, remote);
     expect(await imageUrl(index, ref)).toBeNull();
     expect(remote.resolve).not.toHaveBeenCalled();
+  });
+
+  it('names the printing a player sees for a deck line that says none, and keeps one that does', async () => {
+    const { index } = await harness({});
+    expect(withPrinting(index, { name: 'Plains', set: '', num: '' })).toEqual({ name: 'Plains', set: '10E', num: '365' });
+    expect(withPrinting(index, { name: 'Plains', set: 'ABC', num: '7' })).toEqual({ name: 'Plains', set: 'ABC', num: '7' });
+    expect(withPrinting(index, { name: 'Brand New Card', set: '', num: '' })).toEqual({ name: 'Brand New Card', set: '', num: '' });
   });
 
   it('returns null when there is nothing to look up', async () => {

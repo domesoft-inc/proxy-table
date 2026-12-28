@@ -162,6 +162,10 @@ describe('cardOf', () => {
 
   it('uses the printing of the viewer\'s own deck, and the name alone for others', () => {
     const refs = deckRefs(0, [{ name: 'Plains', set: 'DMO', num: '7' }]);
+    // The server's word on a printing goes before the viewer's own guess by name, whoever owns the card.
+    const theirs = { ...seatView().hand[0], id: 'far', kind: 'card', zone: 'battlefield', owner: 1, controller: 1, def: { key: '1:plains', name: 'Plains', face: 'front' }, card: 'k', counters: {}, rules: null } as never;
+    expect(cardOf(theirs, { refs }).ref).toEqual({ name: 'Plains', set: '', num: '' });
+    expect(cardOf(theirs, { refs, prints: { far: { set: 'OTH', num: '3' } } }).ref).toEqual({ name: 'Plains', set: 'OTH', num: '3' });
     expect(cardOf(obj('o1', 'Plains'), { refs }).ref).toEqual({ name: 'Plains', set: 'DMO', num: '7' });
     expect(cardOf(obj('o2', 'Plains', { owner: 1 }), { refs }).ref).toEqual({ name: 'Plains', set: '', num: '' });
   });
