@@ -1,0 +1,58 @@
+// Behaviour a code review found wrong in the room, one test each.
+import { describe, expect, it } from 'vitest';
+import { drain, newGame } from './game/testkit.js';
+import { namedDeck, registry, sit, act } from './testkit.js';
+
+function table() {
+  const room = registry().reg.create('ABCD')!;
+  const ann = sit(room, 'Ann');
+  const bob = sit(room, 'Bob');
+  act(room, ann, namedDeck('ann'));
+  act(room, bob, namedDeck('bob'));
+  return { room, ann, bob };
+}
+
+describe('the ready vote', () => {
+  it('starts the game when the only seat still unready is given up', () => {
+    const { room, ann } = table();
+    const cat = sit(room, 'Cat');
+    room.voteReady(0, true);
+    room.voteReady(1, true);
+    room.vacate(cat);
+    room.broadcast();
+    expect(ann.view().started).toBe(true);
+  });
+});
+
+describe('a whisper', () => {
+  it('is refused when its seat is now someone else’s', () => {
+    const { room, ann, bob } = table();
+    expect(room.whisper(0, 'Ann', ann, { to: 1, name: 'Cat', text: 'zz' })).not.toBeNull();
+    expect(room.whisper(0, 'Ann', ann, { to: 1, name: 'Bob', text: 'zz' })).toBeNull();
+    expect(bob).toBeDefined();
+  });
+});
+
+describe('a shared deck', () => {
+  const game = () => {
+    const g = newGame();
+    g.join('Ann');
+    g.join('Bob');
+    drain(g, 0);
+    drain(g, 1);
+    return g;
+  };
+  const deck = { name: 'N'.repeat(200), format: '', comments: 'one\ntwo', entries: [{ name: 'Zz Card', set: '', num: '', count: 700, zone: 'main', customZone: 'Z'.repeat(40) }] };
+
+  it('keeps its counts, zone names, name and comments', () => {
+    const g = game();
+    g.applyMessage(0, { t: 'shareDeck', to: 1, name: 'Bob', deck } as never);
+    expect(drain(g, 1).filter((m) => m.t === 'sharedDeck')).toEqual([{ t: 'sharedDeck', from: 'Ann', deck }]);
+  });
+
+  it('is refused when its seat is now someone else’s', () => {
+    const g = game();
+    g.applyMessage(0, { t: 'shareDeck', to: 1, name: 'Cat', deck } as never);
+    expect(drain(g, 1).filter((m) => m.t === 'sharedDeck')).toEqual([]);
+  });
+});
