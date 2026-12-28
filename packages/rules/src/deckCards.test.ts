@@ -1251,3 +1251,30 @@ describe('counters among permanents, and keeping an ability through a copy', () 
     expect([now.power, now.toughness, now.subtypes, now.abilities.length]).toStrictEqual([5, 5, ['Ox'], 1]);
   });
 });
+
+describe('class levels', () => {
+  const TEXT = '(Gain the next level as a sorcery to add its ability.)\nDuring your turn, artifacts you control are Foods in addition to their other types and have "{2}, {T}, Sacrifice this artifact: You gain 3 life."\n{1}: Level 2\nWhenever you gain life for the first time each turn, create a 3/3 green Raccoon creature token.\n{1}: Level 3\nWhenever you gain life for the first time each turn, put a +1/+1 counter on each creature you control.';
+  const study = () => written('Test Talent', 'Enchantment — Class', '{1}', TEXT);
+  const rock = () => written('Test Rock', 'Artifact', '{1}', '');
+  const gain = () => written('Test Balm', 'Sorcery', '{0}', 'You gain 1 life.');
+  const raccoons = (t: PlayTable) => t.names(t.sc.state.zones.battlefield).filter((n) => n === 'Raccoon').length;
+  const levels = (t: PlayTable) => chars(t.sc.state, t.sc.lib, t.sc.id('Test Talent')).abilities.flatMap((a, i) => (a.ir.kind === 'activated' ? [i] : []));
+  it('adds each level in order, and nothing before it', () => {
+    for (const a of study().extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]);
+    const t = playTable({ hands: [[gain()], []], battlefield: [[study(), rock()], []] });
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Rock')).subtypes).toContain('Food');
+    t.cast(0, 'Test Balm');
+    expect(raccoons(t)).toBe(0);
+    const [two, three] = levels(t);
+    expect(() => t.activate(0, 'Test Talent', three!)).toThrow();
+    t.activate(0, 'Test Talent', two!);
+    expect(() => t.activate(0, 'Test Talent', two!)).toThrow();
+    t.activate(0, 'Test Talent', three!);
+  });
+  it('has the level 2 ability once gained', () => {
+    const t = playTable({ hands: [[gain()], []], battlefield: [[study()], []] });
+    t.activate(0, 'Test Talent', levels(t)[0]!);
+    t.cast(0, 'Test Balm');
+    expect(raccoons(t)).toBe(1);
+  });
+});

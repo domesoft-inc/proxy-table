@@ -8,7 +8,7 @@ import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
-import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
+import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
 import type { ManaType } from '../state.js';
 import { minConfidence } from '../ir.js';
 import { defKey } from '../library.js';
@@ -1066,6 +1066,14 @@ function spanOf(p: Piece): Span {
 }
 
 /** All the abilities of one piece of text. */
+/** An ability under a Class's level line: it has it only from that level on (CR 716.2). One this cannot say that of is left by hand. */
+function atLevel(a: AbilityIR, level: number): AbilityIR {
+  const has: ConditionIR = { c: 'is', what: { t: 'self' }, filter: { designation: ('level' + level) as Designation } };
+  if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [has, a.cond] } : has };
+  if (a.kind === 'triggered') return { ...a, ifCond: a.ifCond ? { c: 'all', conds: [has, a.ifCond] } : has };
+  return a.kind === 'unread' ? a : unread(a.span.text, a.span, 'a Class level ability the engine cannot hold back until that level');
+}
+
 function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[] {
   const span = spanOf(p);
   if (override && 'manual' in override) return [unread(p.text, span, 'marked by hand in the override file')];
@@ -1119,6 +1127,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   piece = { ...piece, text: piece.text.replace(/\b(non-?[A-Za-z]+), (?=non-?[A-Za-z]+ (?:permanent|creature|card|spell)s?\b)/gi, '$1 ') };
   // "Where X is that Saga's mana value": the Saga the event is about.
   if (/final chapter ability of a Saga/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bthat Saga's mana value\b/i, 'its mana value') };
+  // "During your turn, ..." is what "as long as it's your turn" says.
+  piece = { ...piece, text: piece.text.replace(/^During your turn, ([^.]+? (?:are|have|has|gets?) )/, "As long as it's your turn, $1") };
   // "Except her name is ~ and she has this ability. Then put a +1/+1 counter on her": the card, called him or her.
   if (/\bexcept ~ name is\b/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bexcept ~ name\b/i, 'except its name').replace(/\band ~ has this ability\b/i, 'and it has this ability').replace(/\bcounters? on ~/gi, (m) => m.replace(/~$/, 'it')) };
   // "Create Avacyn, a legendary ... creature token": the token's name said first (CR 111.4).
@@ -1412,8 +1422,22 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   let open: Piece | null = null;
   /** On an instant or sorcery: the piece before, when it gave exactly one instruction list read whole. */
   let openSpell: Piece | null = null;
+  /** A Class (CR 716): the level whose abilities the lines now read belong to. */
+  let level = 1;
   for (const p of pieces) {
     const lo = over?.lines?.[String(p.line)];
+    const next = !lo && f.subtypes.includes('Class') ? /^((?:\{[^}]+\})+): level ([23])\.?$/i.exec(p.text) : null;
+    if (next && Number(next[2]) === level + 1) {
+      // "{2}{G}: Level 2": an ability, only as a sorcery and only at the level below (CR 716.2a).
+      const [made] = compilePiece({ ...p, text: next[1] + ': You gain 1 life.' }, f);
+      if (made?.kind === 'activated') {
+        level += 1;
+        const has = (n: number): ConditionIR => ({ c: 'is', what: { t: 'self' }, filter: { designation: ('level' + n) as Designation } });
+        abilities.push({ ...made, timing: 'sorcery', cond: level === 2 ? { c: 'not', cond: has(2) } : { c: 'all', conds: [has(2), { c: 'not', cond: has(3) }] }, effect: { steps: [{ op: 'designate', what: { t: 'self' }, as: ('level' + level) as Designation }] }, span: spanOf(p) });
+        open = null;
+        continue;
+      }
+    }
     // A line the override rewrites is read once, however many abilities the printed line held.
     if (lo) {
       if (rewritten.has(p.line)) continue;
@@ -1452,7 +1476,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
           continue;
         }
       }
-      abilities.push(...made);
+      abilities.push(...(level === 1 ? made : made.map((x) => atLevel(x, level))));
       const only = made.length === 1 ? made[0] : undefined;
       openSpell = f.isSpell && !lo && only && only.kind === 'spell' && only.conf === 'understood' && p.modes.length === 0 ? p : null;
       open = !lo && only && (only.kind === 'triggered' || only.kind === 'activated') && p.modes.length === 0 ? p : null;
