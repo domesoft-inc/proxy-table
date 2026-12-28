@@ -546,7 +546,7 @@ export type StepIR =
    */
   | { op: 'revealUntil'; who: PlayerRef; whoRef?: Ref; until: ObjectFilter; to: 'hand' | 'battlefield'; tapped?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
-  | { op: 'may'; who: PlayerRef; whoRef?: Ref; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR }
+  | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR }
   | { op: 'delayed'; when: TriggerIR; body: EffectIR;
       /** "When ... this turn": it triggers every time until the turn ends, not once (CR 603.7b). */
       /**

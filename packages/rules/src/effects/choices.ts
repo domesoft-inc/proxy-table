@@ -9,7 +9,7 @@ import type { ResultOf, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import type { ObjId, Seat } from '../state.js';
-import { apnapOrder, findObject, getObject, opponentsOf } from '../state.js';
+import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog } from '../state.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, describe, filterEnv, players, quantity, spokenOf, whole } from './context.js';
 
@@ -44,6 +44,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const { state } = run;
   const seat = players(run, step.who, step.whoRef)[0];
   if (seat === undefined) return 'next';
+  // "Do this only once each turn" (CR 603.2h): kept in the turn's log, for this object of the source.
+  const onceKey = step.once ? run.self + ':done' : null;
+  if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to do something optional',
@@ -52,6 +55,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   }
   const a = answers[0];
   if (!a || a.k !== 'yesNo' || !a.yes) return step.ifYouDont ? [...step.ifYouDont.steps] : 'next';
+  if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
   // "You may discard a card. If you do, ...": what follows happens only when a card really was
   // discarded, a permanent really was sacrificed (CR 118.12, 608.2c): saying yes with nothing to
   // discard does nothing. Other things that may be done are taken as done once chosen.

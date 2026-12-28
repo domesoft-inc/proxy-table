@@ -872,6 +872,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (r && b && b.kind === 'triggered' && !r.loose && !b.ifCond && b.limit === undefined && !b.when.or && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, limit: 'oncePerTurn' }] };
   }
+  // "At the beginning of your second main phase": a postcombat main phase (CR 505.1a), and the first of them only.
+  const secondMain = /^(at the beginning of (?:your|each player's) )second main phase(?=,)/i.exec(text);
+  if (secondMain) {
+    const r = readAbility((secondMain[1] as string) + 'postcombat main phase' + text.slice(secondMain[0].length), modes, f, c);
+    const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
+    if (r && b && b.kind === 'triggered' && b.limit === undefined) return { ...r, bodies: [{ ...b, limit: 'oncePerTurn' }] };
+  }
   // Fixed idioms first.
   for (const tpl of COMPILED_TEMPLATES) {
     const r = whole(tpl.p)(toks, 0, c);
@@ -1016,6 +1023,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   const told = explainedAction(piece.text, piece.reminders, f.book);
   if (told) f.book[told.word] = told.def;
   const c = parseCtxFor(f);
+  // "Partner—<word>": two commanders that both have it may lead a deck together (CR 702.124g); commander.ts reads the rule.
+  const variant = /^partner\s*—\s*(.+?)\.?$/i.exec(piece.text);
+  if (variant) return [{ kind: 'deckRule', rule: 'partner', arg: (variant[1] as string).toLowerCase(), conf: 'understood', span }];
   // One keyword with its parameter, read whole first: "Partner with Name, Title" has a comma.
   const single = readKnownKeyword(piece.text, c);
   if (single) return [{ kind: 'keyword', ...single, conf: 'understood', span }];

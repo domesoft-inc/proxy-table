@@ -785,7 +785,11 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     const onceIf = onceAndIf(t, s, c);
     if (onceIf && onceIf.i === e && out.cond === undefined) { out.oncePerTurn = true; out.cond = onceIf.v; return; }
     if (whole(sorceryOnly)) { out.sorcery = true; return; }
-    if (whole(onceEachTurn)) { out.oncePerTurn = true; return; }    const onlyIf = activateOnlyIf(t, s, c);
+    if (whole(onceEachTurn)) { out.oncePerTurn = true; return; }
+    // "Do this only once each turn", of the one thing the sentence before may do: the doing is limited, not the triggering (CR 603.2h).
+    const only1 = out.steps.length === 1 ? out.steps[0] : undefined;
+    if (only1?.op === 'may' && !only1.once && whole(lit('do this only once each turn'))) { out.steps = [{ ...only1, once: true }]; return; }
+       const onlyIf = activateOnlyIf(t, s, c);
     if (onlyIf && onlyIf.i === e && out.cond === undefined) { out.cond = onlyIf.v; return; }
     // The other restrictions, and several joined by "and only" (grammar/activateOnly.ts).
     const only = activateOnly(t, s, c);
