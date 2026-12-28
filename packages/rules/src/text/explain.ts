@@ -1302,7 +1302,8 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway') && a.n !== undefined) return name + ' ' + a.n;
   if (a.cost) {
     const onlyMana = a.cost.parts.length === 0 && !a.cost.tap && !a.cost.untap;
-    return name + (onlyMana ? ' ' : '—') + costText(a.cost);
+    const typed = a.kw === 'cycling' && a.arg ? (a.arg === 'basic land' ? 'Basic landcycling' : a.arg.charAt(0).toUpperCase() + a.arg.slice(1) + 'cycling') : name;
+    return typed + (onlyMana ? ' ' : '—') + costText(a.cost);
   }
   if (a.filter) {
     if (a.kw === 'protection') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? COLOR_NAMES[a.filter.colors[0] as Color] : filterText(a.filter, true));

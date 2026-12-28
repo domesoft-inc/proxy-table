@@ -811,6 +811,8 @@ function readActivated(text: string, toks: readonly Token[], colon: number, c: P
   const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect);
   const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant' };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
+  // Paid for by discarding itself, so it works from hand (CR 113.6).
+  if (pieces.parts.some((p) => p.k === 'discard' && p.what.t === 'self')) body.zone = 'hand';
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
   const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.who ? { who: eff.who } : {}) };

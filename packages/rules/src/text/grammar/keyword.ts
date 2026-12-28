@@ -45,6 +45,9 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('crew'), number), ([, n]) => ({ kw: 'crew' as const, n })),
   map(seq(word('toxic'), number), ([, n]) => ({ kw: 'toxic' as const, n })),
   map(seq(word('cycling'), dash, cost), ([, , c]) => ({ kw: 'cycling' as const, cost: c })),
+  // Typecycling (CR 702.29e): cycling that searches; arg is the kind of land named.
+  map(seq(lit('basic landcycling'), dash, cost), ([, , c]) => ({ kw: 'cycling' as const, cost: c, arg: 'basic land' })),
+  map(seq(word('landcycling', 'plainscycling', 'islandcycling', 'swampcycling', 'mountaincycling', 'forestcycling'), dash, cost), ([w, , c]) => ({ kw: 'cycling' as const, cost: c, arg: w.slice(0, -'cycling'.length) })),
   map(seq(word('flashback'), dash, cost), ([, , c]) => ({ kw: 'flashback' as const, cost: c })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   // "Enchant player", "Ascend" (designations.ts).

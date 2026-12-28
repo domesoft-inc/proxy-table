@@ -1,8 +1,8 @@
 // What the rules themselves define: the predefined tokens (CR 111.10) and the abilities that
 // keywords stand for (CR 702). Both are written as ability IR, so the same executor, trigger
-// matcher and activation code that run a card's own text run these.
+// matcher and activation code that run a card's own text run these.
 import { SIEGE_DEFEAT } from './battles.js';
-import type { AbilityIR, AbilityOf, CostIR, KeywordId, TargetReq } from './ir.js';
+import type { AbilityIR, AbilityOf, CostIR, KeywordId, ObjectFilter, TargetReq } from './ir.js';
 import { dataSpan, keywordAbility } from './ir.js';
 import type { CopiableValues, Derived, DerivedAbility } from './state.js';
 import { MORE_ABILITY_KEYWORDS, moreKeywordAbilities } from './keywordAbilities.js';
@@ -127,6 +127,8 @@ const PERSIST = returning('Persist', '-1/-1');
 
 const EQUIP_TARGET: TargetReq = { what: 'object', filter: { types: ['creature'], controller: 'you' }, min: 1, max: 1, text: 'target creature you control' };
 
+const cycledFor = (kind: string): ObjectFilter => (kind === 'basic land' ? { types: ['land'], supertypes: ['basic'] }
+  : kind === 'land' ? { types: ['land'] } : { subtypes: [kind.charAt(0).toUpperCase() + kind.slice(1)] });
 const ANY_PLAYER: TargetReq = { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' };
 
 /** The ability a keyword stands for, or null when the keyword works some other way (evasion, damage, casting). */
@@ -162,7 +164,8 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
       if (!a.cost) return null;
       return understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>(a.span.text, {
         kind: 'activated', cost: { ...a.cost, parts: [...a.cost.parts, { k: 'discard', what: { t: 'self' }, n: 1 }] }, mana: false, timing: 'instant', zone: 'hand',
-        effect: { steps: [{ op: 'draw', who: 'you', n: 1 }] },
+        // CR 702.29e: typecycling searches for that kind of card instead of drawing.
+        effect: { steps: [a.arg ? { op: 'search', who: 'you', filter: cycledFor(a.arg), to: 'hand', n: 1, reveal: true } : { op: 'draw', who: 'you', n: 1 }] },
       });
     default: return null;
   }
