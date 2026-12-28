@@ -618,6 +618,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   turns; on someone else's turn they are the stops for other players' turns. **Stops…** has the rest.
 - **The big button always says what it will do**: **Pass**, **Keep**, **Pay**, **Confirm targets**,
   **Attack with 2**, **No blocks**, **Done** and so on. **Space** (or **Enter**) presses it.
+  When a card offers to play another card for free, the big button does nothing: click **Yes** or **No**
+  (or press **1** or **2**), so that you cannot turn it down by accident.
 - Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until something
   happens** keeps passing until something changes (press it again to stop). **Cancel** appears while you
   are casting something and takes it back. **Undo** appears while you can take back your last action.

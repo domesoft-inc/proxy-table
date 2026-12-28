@@ -350,10 +350,16 @@ export class RulesController {
     return this.act({ t: 'fix', op }, anchor);
   }
 
-  /** What the big button does now: the prompt's default, cancel a payment that cannot be made, or pass. */
+  /** The question must be answered on its own buttons: Space, pressed to move the game along, would turn down a free card. */
+  get mustPick(): boolean {
+    const body = this.view?.myPrompt?.body;
+    return body?.k === 'yesNo' && body.pick === true;
+  }
+
+  /** What the big button does now: the prompt's default, cancel a payment that cannot be made, or pass. Null: nothing. */
   primaryAction(): { action: Action; label: string } | null {
     const view = this.view;
-    if (!view || this.spectator) return null;
+    if (!view || this.spectator || this.mustPick) return null;
     const prompt = view.myPrompt;
     if (prompt) {
       // A cost to attack or block is no cast to cancel: its default takes the declaration back.

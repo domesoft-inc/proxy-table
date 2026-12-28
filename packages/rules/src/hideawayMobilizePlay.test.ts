@@ -88,6 +88,8 @@ describe('hideaway (CR 702.75)', () => {
     const t = hidden(ogre);
     t.activate(0, 'Test Cave', 1, say(false));
     expect(t.sc.find('Test Ogre').zone).toBe('exile');
+    // A free card is not turned down by a key pressed to move on.
+    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.pick] : []))).toStrictEqual([true]);
     // Nobody else is told which card the question is about.
     expect(t.asked.filter((p) => p.body.k === 'yesNo').map((p) => [p.private, JSON.stringify(p).includes('Test Ogre')])).toStrictEqual([[true, false]]);
     const again = hidden(ogre);
