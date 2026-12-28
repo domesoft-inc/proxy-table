@@ -1,7 +1,7 @@
 // The compare tab: this deck beside another of your decks, or beside itself a few changes ago.
 // What each has that the other does not, how their numbers differ, and one press to take a card
 // across or leave it out.
-import type { DeckEntry } from '@proxytable/shared';
+import type { Color, DeckEntry } from '@proxytable/shared';
 import type { StoredDeck } from '../../data/myDecks.js';
 import { h, setChildren } from '../dom.js';
 import { CURVE_TOP, buildReport, sizeOf, type Report, type ReportRow } from './deckReport.js';
@@ -113,8 +113,13 @@ export class CompareView {
     const other = this.others.get(this.chosen);
     if (!other) return setChildren(this.body, [h('p.de-empty', null, 'There is nothing to compare with yet. Save a second deck, or change this one.')]);
     const { state } = this.ctx;
-    const mine = buildReport(this.rows(state.deck.entries));
-    const theirs = buildReport(this.rows(other.entries));
+    const report = (entries: readonly DeckEntry[]): Report => {
+      const rows = this.rows(entries);
+      const own = [...new Set(rows.filter((r) => r.commander).flatMap((r) => r.card.colorIdentity))] as Color[];
+      return buildReport(rows, own.length > 0 ? own : undefined);
+    };
+    const mine = report(state.deck.entries);
+    const theirs = report(other.entries);
     const all = compareDecks(state.deck.entries, other.entries);
     const panel = (title: string, ...children: HTMLElement[]): HTMLElement => h('section.de-an-panel', null, h('header', null, h('h3', null, title)), ...children);
     const shown = (n: number): string => String(Math.round(n * 100) / 100);

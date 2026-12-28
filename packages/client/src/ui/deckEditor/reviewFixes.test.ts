@@ -53,3 +53,14 @@ it('keeps comparing with the same version after another change', async () => {
   await view.refresh();
   expect(chosen()).toBe(before);
 });
+
+it('counts commander-color mana as ramp when comparing', async () => {
+  const signet = made_('Zz Signet', 'Artifact', {}, '{2}', "{T}: Add one mana of any color in your commander's color identity.");
+  const made = makeCtx(testIndex([...CARDS, signet]));
+  made.state.addAsCommander(cardNamed('Captain Ilsa Vane'));
+  made.state.add(signet, MAIN);
+  const view = new CompareView(made.ctx);
+  await view.refresh();
+  const ramp = asFake(view.element).elements().find((e) => e.tagName === 'tr' && e.textContent.startsWith('Ramp'));
+  expect(ramp?.textContent).toBe('Ramp10+1');
+});
