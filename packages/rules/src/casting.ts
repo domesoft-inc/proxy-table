@@ -40,7 +40,7 @@ import { collect, condition } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { kickerTask, runKicker, settleKicked, withKicker } from './kicker.js';
+import { kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
 import { castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
@@ -349,7 +349,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
  * paid (CR 118.8, 702.33a), then the sub-steps from the modes on, which follow from those answers.
  */
 function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: readonly WayOption[]): void {
-  const first = [wayTask(spell, ways), extraTask(state, lib, spell), kickerTask(state, lib, spell)].filter((t): t is Task => t !== null);
+  const first = [wayTask(spell, ways), extraTask(state, lib, spell), kickerTask(state, lib, spell), timesTask(state, lib, spell)].filter((t): t is Task => t !== null);
   pushTasks(state, [...first, task({ k: 'cast', obj: spell, sub: 'modes' })]);
 }
 
@@ -470,7 +470,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
   // Or which way it is cast, or whether an optional additional cost is paid (castWays.ts).
   if ((t as Task).k === 'custom') {
     const name = (t as unknown as { name: string }).name;
-    return name === 'way' ? runWay(state, lib, t as Task) : name === 'extra' ? runExtra(state, lib, t as Task) : runKicker(state, lib, t as Task);
+    return name === 'way' ? runWay(state, lib, t as Task) : name === 'extra' ? runExtra(state, lib, t as Task) : name === 'times' ? runTimes(state, lib, t as Task) : runKicker(state, lib, t as Task);
   }
   const obj = findObject(state, t.obj);
   const st = obj?.stack;

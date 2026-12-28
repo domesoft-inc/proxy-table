@@ -137,13 +137,15 @@ function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): Filt
  * this turn the spell was ("if it's the third spell you've cast this turn") gets that number as
  * 'castNth', fixed as it triggers (CR 603.4 looks at the event, not at what was cast since).
  */
-function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
+function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; paid?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   // Storm (CR 702.40a): the spells cast before it this turn, fixed as it triggers; copies are not cast and never counted.
   if (fact.ev === 'cast' && fact.before !== undefined && JSON.stringify(ir.effect).includes('"bound":"castBefore"')) out.castBefore = { n: fact.before };
   if (fact.ev === 'cast' && fact.nth !== undefined && JSON.stringify(ir.effect).includes('"bound":"castNth"')) out.castNth = { n: fact.nth };
   // The words of power a Shout was cast with, fixed as it triggers.
   if (fact.ev === 'cast' && JSON.stringify(ir.effect).includes('"bound":"castWords"')) out.castWords = { n: fact.words ?? 0 };
+  // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
+  if ((fact.ev === 'cast' || fact.ev === 'enters') && JSON.stringify(ir.effect).includes('"bound":"timesPaid"')) out.timesPaid = { n: fact.paid ?? 0 };
   return out;
 }
 
@@ -353,6 +355,8 @@ interface Fact {
   /** For a spell cast: the modes chosen for it, and how many words their names have (StepIR modal.names). */
   modes?: number[];
   words?: number;
+  /** For a cast or an entering: how often squad or replicate was paid. */
+  paid?: number;
   /** For a cast: how many spells every player together had cast this turn before it (storm, CR 702.40a). */
   before?: number;
   /** For a draw and a loss of life: the event took that player's count for the turn from above the first number up to the second (turnFacts.ts). */
@@ -475,7 +479,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const out: Fact[] = [];
       if (b.to === 'battlefield' && b.new !== null) {
         const f = objFact('enters', b.new);
-        if (f) { f.from = b.from; f.zoneOwner = b.seat; out.push(f); }
+        if (f) { f.from = b.from; f.zoneOwner = b.seat; const paid = b.new === null ? undefined : findObject(around.state, b.new)?.paidTimes; if (paid !== undefined) f.paid = paid; out.push(f); }
         if (f) out.push(...enteredWith(f, e.seq, around));
         // CR 714.3a: a Saga enters with a lore counter, which is its first chapter.
         const lore = f?.subject?.counters.lore ?? 0;
@@ -588,7 +592,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const modes = cast?.modes ?? [];
       const words = modes.length === 0 ? 0 : (subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : []))
         .reduce((n, s) => n + (s.op === 'modal' ? modes.reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0) : 0), 0);
-      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
+      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, ...(cast?.times === undefined ? {} : { paid: cast.times }), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
     }
     case 'activate': {
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.

@@ -70,6 +70,46 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
   ask(state, prompt, { ...t, stage: 1 });
 }
 
+/** The cost of squad or replicate, which may be paid any number of times (CR 702.157a, 702.56a); the first, where a card has two. */
+function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; name: string } | null {
+  for (const a of chars(state, lib, id).abilities) {
+    if (a.ir.kind === 'keyword' && (a.ir.kw === 'squad' || a.ir.kw === 'replicate') && a.ir.cost && readable(a.ir.cost)) return { cost: a.ir.cost, name: a.ir.kw === 'squad' ? 'Squad' : 'Replicate' };
+  }
+  return null;
+}
+
+/** The most times offered: what cannot be paid is refused when the cost is paid. */
+const MOST_TIMES = 20;
+
+/** The task that asks how often squad or replicate is paid (CR 601.2b). */
+export function timesTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
+  return repeatable(state, lib, spell) ? { k: 'custom', module: 'casting', name: 'times', stage: 0, memo: { obj: spell } } : null;
+}
+
+export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const obj = findObject(state, id);
+  const st = obj?.stack;
+  if (!obj || !st || state.casting?.obj !== id) {
+    if (state.pending !== null && t.stage > 0) state.pending = null;
+    return;
+  }
+  if (t.stage >= 1) {
+    const answer = takeAnswers(state).answers[0];
+    const n = answer?.k === 'chooseNumber' ? Math.min(MOST_TIMES, Math.max(0, Math.trunc(answer.n))) : 0;
+    if (n > 0) st.times = n;
+    else delete st.times;
+    return;
+  }
+  const way = repeatable(state, lib, id);
+  if (!way) return;
+  ask(state, makePrompt(state, {
+    seat: obj.controller, for: obj.id, title: 'choosing how often to pay a cost',
+    body: { k: 'chooseNumber', min: 0, max: MOST_TIMES, text: way.name + ': how many times do you pay an additional ' + costText(way.cost) + ' for ' + chars(state, lib, id).name + '?' },
+    default: { k: 'chooseNumber', n: 0 },
+  }), { ...t, stage: 1 });
+}
+
 /** CR 702.33d: the spell on the stack was kicked. */
 export function wasKicked(obj: GameObject | undefined): boolean {
   return obj !== undefined && ((obj.stack?.kicked?.length ?? 0) > 0 || (obj.designations ?? []).includes('kicked'));
@@ -82,14 +122,15 @@ export function markKicked(perm: GameObject): void {
 
 /** CR 601.2b, 601.2f: the kicker costs chosen join the total cost, mana with mana. */
 export function withKicker<C extends CostIR>(state: GameState, lib: CardLibrary, obj: GameObject, cost: C): C {
-  const chosen = obj.stack?.kicked ?? [];
-  if (chosen.length === 0) return cost;
   const all = kickerCosts(state, lib, obj.id);
+  const chosen = (obj.stack?.kicked ?? []).flatMap((i) => (all[i] ? [all[i] as CostIR] : []));
+  const times = obj.stack?.times ?? 0;
+  const way = times > 0 ? repeatable(state, lib, obj.id) : null;
+  if (way) for (let i = 0; i < times; i++) chosen.push(way.cost);
+  if (chosen.length === 0) return cost;
   const mana: CostSymbol[] = clone(cost.mana ?? []);
   const parts = [...cost.parts];
-  for (const i of chosen) {
-    const extra = all[i];
-    if (!extra) continue;
+  for (const extra of chosen) {
     for (const s of extra.mana ?? []) {
       const generic = s.kind === 'generic' ? mana.find((m) => m.kind === 'generic') : undefined;
       if (s.kind === 'generic' && generic && generic.kind === 'generic') generic.n += s.n;
@@ -104,9 +145,14 @@ export function withKicker<C extends CostIR>(state: GameState, lib: CardLibrary,
 /** What the pay prompt says of a kicked spell (PromptBody pay.changes), or nothing. */
 export function kickerNotes(state: GameState, lib: CardLibrary, obj: GameObject | undefined): string[] {
   const chosen = obj?.stack?.kicked ?? [];
-  if (!obj || chosen.length === 0) return [];
-  const all = kickerCosts(state, lib, obj.id);
-  return chosen.flatMap((i) => (all[i] ? ['kicked: ' + costText(all[i] as CostIR) + ' more'] : []));
+  if (!obj) return [];
+  const all = chosen.length > 0 ? kickerCosts(state, lib, obj.id) : [];
+  const times = obj.stack?.times ?? 0;
+  const way = times > 0 ? repeatable(state, lib, obj.id) : null;
+  return [
+    ...chosen.flatMap((i) => (all[i] ? ['kicked: ' + costText(all[i] as CostIR) + ' more'] : [])),
+    ...(way ? [way.name.toLowerCase() + ': ' + costText(way.cost) + ' more, ' + times + (times === 1 ? ' time' : ' times')] : []),
+  ];
 }
 
 const isKicked = (c: ConditionIR): boolean | null =>

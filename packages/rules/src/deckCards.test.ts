@@ -512,3 +512,36 @@ describe('chosenColorLand', () => {
     });
   });
 });
+
+describe('costs paid any number of times', () => {
+  const times = (n: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined);
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const onBattlefield = (t: PlayTable, name: string) => t.names(t.sc.state.zones.battlefield).filter((n) => n === name).length;
+  const squad = () => read(written('Test Trooper', 'Creature — Soldier', '{2}', 'Squad {3}', { pt: '2/2' }));
+  const replicate = () => read(written('Test Volley', 'Sorcery', '{1}', 'Replicate {2}\nYou gain 2 life.'));
+
+  it('squad paid twice makes two copies, which make none', () => {
+    const t = playTable({ hands: [[squad()], []] });
+    t.cast(0, 'Test Trooper', times(2));
+    expect(onBattlefield(t, 'Test Trooper')).toBe(3);
+  });
+  it('squad not paid makes none', () => {
+    const t = playTable({ hands: [[squad()], []] });
+    t.cast(0, 'Test Trooper');
+    expect(onBattlefield(t, 'Test Trooper')).toBe(1);
+  });
+  it('squad is added to the cost', () => {
+    const t = playTable({ pools: ['CC', ''], hands: [[squad()], []] });
+    expect(() => t.cast(0, 'Test Trooper', times(1))).toThrow();
+  });
+  it('replicate paid twice copies the spell twice', () => {
+    const t = playTable({ hands: [[replicate()], []] });
+    t.cast(0, 'Test Volley', times(2));
+    expect(t.life(0)).toBe(46);
+  });
+  it('replicate not paid resolves once', () => {
+    const t = playTable({ hands: [[replicate()], []] });
+    t.cast(0, 'Test Volley');
+    expect(t.life(0)).toBe(42);
+  });
+});

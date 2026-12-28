@@ -307,6 +307,8 @@ export interface GameObject {
    * 702.33d-e). Absent when it has none.
    */
   designations?: string[];
+  /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
+  paidTimes?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
   melded?: ObjId[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
@@ -385,6 +387,8 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
+  /** How often squad or replicate was paid (CR 702.157a, 702.56a); absent for never. */
+  times?: number;
   /**
    * How the spell is cast when it is not simply for its mana cost from where a card is normally
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.
@@ -509,6 +513,8 @@ export interface PlayerState {
   yields: string[];
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c). Absent when there is none. */
   designations?: string[];
+  /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
+  paidTimes?: number;
 }
 
 // ---------------------------------------------------------------------------------------------

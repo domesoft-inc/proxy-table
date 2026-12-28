@@ -70,6 +70,8 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   ascend: info('ascend', 'Ascend', '702.131', 4),
   // A special action from the hand and two abilities that work in exile (suspend.ts).
   suspend: info('suspend', 'Suspend', '702.62', 4, 'cost'),
+  squad: info('squad', 'Squad', '702.157', 4, 'cost'),
+  replicate: info('replicate', 'Replicate', '702.56', 4, 'cost'),
   mentor: info('mentor', 'Mentor', '702.134', 4),
   evolve: info('evolve', 'Evolve', '702.100', 4),
   fabricate: info('fabricate', 'Fabricate', '702.123', 4, 'number'),
