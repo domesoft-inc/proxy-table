@@ -951,6 +951,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   }
   // Instant and sorcery bodies (CR 113.3a).
   if (f.isSpell) {
+    const tempted = temptingOffer(text, c);
+    if (tempted) return { bodies: [{ kind: 'spell', effect: { steps: tempted } }] };
     const paid = paidModal(text, modes, c);
     if (paid) return { bodies: paid };
     const m = MODAL.exec(text);
@@ -980,6 +982,19 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (st) return { bodies: [{ kind: 'static', mods: st.v.mods, ...(st.v.cond ? { cond: st.v.cond } : {}), ...(st.v.zone ? { zone: st.v.zone } : {}) }] };
   const more = staticVariants(text, toks, c);
   return more ? { bodies: more } : null;
+}
+
+/**
+ * A tempting offer of tokens: you make them; each opponent may make them too, and for each who does you
+ * make them again. Read only when all three sentences name the same tokens.
+ */
+function temptingOffer(text: string, c: ParseCtx): StepIR[] | null {
+  const m = /^(?:Tempting offer\s*[—-]\s*)?(Create [^.]+)\. Each opponent may (create [^.]+)\. For each opponent who does, (create [^.]+)\.$/i.exec(text);
+  if (!m || (m[1] as string).toLowerCase() !== (m[2] as string).toLowerCase() || m[2] !== m[3]) return null;
+  const made = effectBody(m[1] + '.', lex(m[1] + '.'), c).steps;
+  const token = made.length === 1 && made[0]?.op === 'token' ? made[0] : null;
+  if (!token || token.under !== undefined) return null;
+  return [token, { op: 'pay', who: 'eachOpponent', cost: { parts: [] }, each: true, then: { steps: [{ ...token, under: 'thatPlayer' }, token] } }];
 }
 
 function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {

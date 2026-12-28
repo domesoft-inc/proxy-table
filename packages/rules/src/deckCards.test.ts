@@ -1052,3 +1052,15 @@ describe('doubled draw triggers and counted warriors', () => {
     expect(t.life(1)).toBe(40 - 3 - 3);
   });
 });
+
+describe('a tempting offer of tokens', () => {
+  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+  const offer = () => read(written('Test Offer', 'Sorcery', '{X}{R}', 'Tempting offer — Create X 1/1 red Elemental creature tokens with haste. Each opponent may create X 1/1 red Elemental creature tokens with haste. For each opponent who does, create X 1/1 red Elemental creature tokens with haste.'));
+  const made = (t: PlayTable, seat: 0 | 1 | 2) => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Elemental' && t.sc.state.objects[id]?.controller === seat).length;
+
+  it('gives you the tokens again for each opponent who takes it', () => {
+    const t = playTable({ players: 3, pools: ['RCC', '', ''], hands: [[offer()], [], []] });
+    t.cast(0, 'Test Offer', (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat === 1 } : undefined));
+    expect([made(t, 0), made(t, 1), made(t, 2)]).toStrictEqual([4, 2, 0]);
+  });
+});
