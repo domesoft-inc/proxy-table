@@ -94,3 +94,9 @@ it('shows lands from the shortcut even with a mana value picked', () => {
   el.find('lands', (x) => x.classList.contains('de-db-need') && x.textContent.startsWith('Lands')).click();
   expect(view.results.map((c) => c.name)).toContain('Plains');
 });
+
+it('finds a printing whatever the case and leading zeros', () => {
+  const two = made_('Zz Twice', 'Instant', { printings: [{ set: 'A', num: '1', rarity: 'common' }, { set: 'B', num: '2', rarity: 'rare' }] });
+  expect([...buildReport([row(two, 1, { set: 'b', num: '0002' })]).rarities.keys()]).toEqual(['rare']);
+  expect([...buildReport([row(two, 1, { set: 'B' })]).rarities.keys()]).toEqual(['rare']);
+});

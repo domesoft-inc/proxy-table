@@ -2,6 +2,7 @@
 // The roles and keywords are read from rules text with simple patterns, so they are estimates.
 import { MANA_LETTERS, drawProbability, isLand, parseManaSource, pipsOf, type Color, type ManaLetter } from '@proxytable/shared';
 import type { IndexCard } from '../../data/cardIndex.js';
+import { normalizeCollectorNumber } from '../../data/collectorNumber.js';
 
 export interface ReportRow {
   card: IndexCard;
@@ -139,7 +140,8 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     names.add(name);
     if (/\bLegendary\b/.test(card.typeLine)) report.legendary += count;
     put(report.types, typeKeyOf(card), name, count);
-    const printing = card.printings.find((p) => p.set === set && p.num === num) ?? card.printings[0];
+    const inSet = card.printings.filter((p) => p.set.trim().toLowerCase() === set.trim().toLowerCase());
+    const printing = (num === '' ? inSet[0] : inSet.find((p) => normalizeCollectorNumber(p.num) === normalizeCollectorNumber(num))) ?? card.printings[0];
     put(report.rarities, (printing?.rarity ?? '').toLowerCase() || 'unknown', name, count);
     put(report.sets, printing?.set || 'No set', name, count);
     for (const role of rolesOf(card, identity)) put(report.roles, role, name, count);
