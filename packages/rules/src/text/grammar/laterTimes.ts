@@ -83,7 +83,7 @@ export const laterClauses: P<Steps>[] = [
 function asIt(e: EffectIR): EffectIR {
   return { ...e, steps: e.steps.map((s): StepIR => {
     switch (s.op) {
-      case 'move': return s.from === 'graveyard' && s.what.t === 'self' ? { ...s, what: { t: 'it' } } : s;
+      case 'move': return s.from === 'graveyard' && s.what.t === 'self' ? { ...s, what: { t: 'bound', name: 'it' } } : s;
       case 'may': return { ...s, body: asIt(s.body), ...(s.ifYouDo ? { ifYouDo: asIt(s.ifYouDo) } : {}) };
       case 'pay': return { ...s, ...(s.then ? { then: asIt(s.then) } : {}), ...(s.otherwise ? { otherwise: asIt(s.otherwise) } : {}) };
       case 'if': return { ...s, then: asIt(s.then), ...(s.otherwise ? { otherwise: asIt(s.otherwise) } : {}) };

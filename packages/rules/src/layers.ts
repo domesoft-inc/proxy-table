@@ -179,6 +179,7 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.nameIsSelf && d.id !== source) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
+  if (f.owner === 'you' && (state.objects[d.id]?.owner ?? controller) !== controller) return false;
   if (f.keyword && !d.keywords.includes(f.keyword)) return false;
   if (f.power && (d.power === null || !compare(f.power[0], d.power, f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(f.toughness[0], d.toughness, f.toughness[1]))) return false;

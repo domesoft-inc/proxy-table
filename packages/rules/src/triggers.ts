@@ -101,6 +101,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   if (f.nameIsSelf && d.id !== ctx.source) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
+  if (f.owner === 'you' && (state.objects[d.id]?.owner ?? ctx.controller) !== ctx.controller) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;
   if (f.name !== undefined && d.name !== f.name) return false;
   const combat = state.turn.combat;
@@ -400,6 +401,17 @@ interface Around {
 }
 
 /** Counts an event into the log of the turn (state.ts TurnLog). */
+/**
+ * The postcombat main phases of the turn, for "your second main phase" (CR 505.1a). Counted only in a
+ * game with a card that asks, whether or not it is on the battlefield yet.
+ */
+function noteMainPhase(state: GameState, lib: CardLibrary, e: GameEvent): void {
+  if (e.e.k !== 'step' || e.e.step !== 'main2') return;
+  if (!Object.values(lib.defs).some((def) => def.faces.some((f) => f.abilities.some((a) => a.kind === 'triggered' && a.when.firstPostcombat === true)))) return;
+  const log = turnLog(state);
+  log.postcombatMains = (log.postcombatMains ?? 0) + 1;
+}
+
 function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derived | null): void {
   const b = e.e;
   const bump = (list: number[], seat: Seat, by = 1): void => { if (seat >= 0 && seat < list.length) list[seat] = (list[seat] ?? 0) + by; };
@@ -470,6 +482,7 @@ export function syncTurnLog(state: GameState, lib: CardLibrary): void {
   for (const e of events) {
     noteForTurn(state, e, find);
     noteMore(state, e, find);
+      noteMainPhase(state, lib, e);
   }
   turnLog(state).noted = state.eventSeq;
 }
@@ -718,6 +731,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     if (!until && (!fact.subject || !to || !('obj' in to) || to.obj !== fact.subject.id)) return false;
   }
   if (when.ev === 'step' && when.step !== undefined && when.step !== fact.step) return false;
+  if (when.firstPostcombat && readTurnLog(state)?.postcombatMains !== 1) return false;
   // "enchanted player", "the monarch" (CR 303.4m, 726.1): the player the event is about must be that one.
   if (when.player && !eventPlayerIs(state, when.player, fact.player, ctx.source, ctx.lki)) return false;
   if (when.whose !== undefined) {
@@ -852,7 +866,7 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
     const exiled = new Map<ObjId, number>();
     for (const e of events) if (e.e.k === 'zone' && e.e.to === 'exile' && e.e.new !== null) exiled.set(e.e.new, e.seq);
     for (const d of characteristics.allChars(state, lib, 'exile')) {
-      if (d.abilities.some((a) => a.ir.kind === 'triggered' && a.ir.zone === 'exile')) out.push({ d, entered: exiled.get(d.id) ?? -1, left: null, zone: 'exile' });
+      if (d.abilities.some((a) => a.ir.kind === 'triggered' && (a.ir.zone === 'exile' || a.ir.when.cycled === true))) out.push({ d, entered: exiled.get(d.id) ?? -1, left: null, zone: 'exile' });
     }
   }
   return { pool: out, runs };
@@ -946,6 +960,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     if (e.seq >= counted) {
       noteForTurn(state, e, find);
       noteMore(state, e, find);
+      noteMainPhase(state, lib, e);
     }
     // Of those counted already, the ones after this event are not part of its count (CR 603.2h).
     const later = e.seq < counted ? events.slice(at + 1).filter((x) => x.seq < counted) : [];
@@ -962,7 +977,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (a.ir.kind !== 'triggered') return;
           const ir = a.ir;
           // CR 113.6: an ability works from the battlefield unless it says where else.
-          if (c.zone === 'graveyard' || c.zone === 'exile' || c.zone === 'command') { if (!worksIn(ir, c.zone) && !(ir.when.cycled && c.zone === 'graveyard')) return; }
+          if (c.zone === 'graveyard' || c.zone === 'exile' || c.zone === 'command') { if (!worksIn(ir, c.zone) && !(ir.when.cycled && c.zone !== 'command')) return; }
           else if (ir.zone === 'graveyard' || ir.zone === 'exile' || ir.zone === 'command') { if (!ir.alsoIn?.includes('battlefield')) return; }
           if (c.zone === 'stack' && !ownCasting(ir.when)) return;
           if (ir.when.cycled && c.entered !== e.seq) return;

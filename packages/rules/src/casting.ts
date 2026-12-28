@@ -197,7 +197,7 @@ export function playLandProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (busy !== null) return busy;
   const obj = findObject(state, id);
   // From hand, or from where an effect or a static ability lets this player play it (CR 305.1; castWays.ts).
-  if (!obj || obj.kind !== 'card' || obj.owner !== seat || !zonePermits(state, lib, seat, obj)) return 'You can play a land only from your hand.';
+  if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj) || !zonePermits(state, lib, seat, obj)) return 'You can play a land only from your hand.';
   const wrongFace = faceProblem(state, lib, obj, face);
   if (wrongFace !== null) return wrongFace;
   const info = faceInfo(state, lib, obj, face);
@@ -1055,6 +1055,7 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   if (f.blocked !== undefined && state.turn.combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;   // CR 509.1h
   if (f.blocking !== undefined && (state.turn.combat?.blockers.some((b) => b.id === d.id) ?? false) !== f.blocking) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
+  if (f.owner === 'you' && (state.objects[d.id]?.owner ?? you) !== you) return false;
   if (f.keyword && !d.keywords.includes(f.keyword)) return false;
   if (f.power && !compare(d.power, f.power)) return false;
   if (f.toughness && !compare(d.toughness, f.toughness)) return false;

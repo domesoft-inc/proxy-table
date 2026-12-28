@@ -134,7 +134,7 @@ export const amass: P<StepIR[]> = map(seq(word('amass'), tok((tk) => (tk.k === '
 /** "Create a Food token or a Treasure token": which one is chosen as it is made (CR 608.2d). */
 export const eitherToken: P<StepIR[]> = map(seq(word('create'), word('a', 'an'), predefined, word('token'), word('or'), word('a', 'an'), predefined, word('token')), ([, , a, , , , b]): StepIR[] => {
   const make = (name: string): EffectIR => ({ steps: [{ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name }, n: 1 }] });
-  return [{ op: 'modal', min: 1, max: 1, modes: [make(a), make(b)], texts: ['Create a ' + a + ' token', 'Create a ' + b + ' token'] }];
+  return [{ op: 'may', who: 'you', body: make(a), ifYouDont: make(b) }];
 });
 
 /** A predefined token: "a Treasure token", "two Food tokens", "a Clue artifact token". */

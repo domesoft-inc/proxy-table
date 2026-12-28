@@ -689,6 +689,8 @@ export interface TurnLog {
   counts?: Record<string, number>;
   /** The number of the next event the log has not counted: collect counts as it reads, and a resolving effect that asks about the turn brings the log up to date first (triggers.syncTurnLog). */
   noted?: number;
+  /** Postcombat main phases begun this turn (CR 505.1a). */
+  postcombatMains?: number;
 }
 
 /** The log of the turn being played, started when asked for the first time in that turn. */

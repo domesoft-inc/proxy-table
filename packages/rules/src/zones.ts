@@ -484,7 +484,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       const defender = defenderFor(state, lib, opts.attacking);
       if (defender !== null) state.turn.combat.attackers.push({ id: obj.id, target: clone(opts.attacking), defender, blockedBy: [], blocked: false });
     }
-    emit(state, 'public', { k: 'created', obj: obj.id, zone: 'battlefield', controller });
+    emit(state, 'public', { k: 'created', obj: obj.id, zone: 'battlefield', controller, ...(opts.copied ? { copied: true as const } : {}) });
     ids.push(obj.id);
   }
   return ids;

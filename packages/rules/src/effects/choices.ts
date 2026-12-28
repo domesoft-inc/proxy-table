@@ -8,6 +8,7 @@ import { emit } from '../events.js';
 import type { ResultOf, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
+import { countersForbidden, rulesInForce } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
@@ -52,7 +53,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // "Put counters on it, or create tokens": with the permanent gone there is nothing to choose (CR 608.2d, 702.123a).
   const lone = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
   if (step.ifYouDont && lone?.op === 'counters' && lone.on.t === 'self' && !objectsOf(run, lone.on).some((id: ObjId) => state.objects[id]?.zone === 'battlefield')) return [...step.ifYouDont.steps];
-  if (step.must) return [...step.body.steps, ...(step.whenYouDo ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo) }] : [])];
+  // "When you do" follows what was done (CR 603.12): not where no counter can be put.
+  const none = lone?.op === 'counters' && !lone.remove && objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)));
+  if (step.must) return [...step.body.steps, ...(step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo) }] : [])];
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to do something optional',

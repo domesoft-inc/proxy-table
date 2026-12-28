@@ -82,7 +82,7 @@ const tokensInstead: P<ReplacementOutcome> = alt<P<ReplacementOutcome>[]>(
 );
 const tokensCreated: P<Rep> = alt<P<Rep>[]>(
   map(seq(lit('if one or more'), whichTokens, lit('would be created under your control'), comma, tokenPhrase, lit('are created instead')), ([, what, , , r]): Rep | null =>
-    (r.tapped || r.attacking || r.attachTo || r.spec.copyOf ? null : { event: 'token', match: { player: 'you', ...(what ? { what } : {}) }, apply: { k: 'otherTokens', tokens: [r.spec] } })),
+    (r.tapped || r.attacking || r.attachTo || r.spec.copyOf || !(typeof r.n === 'object' && 'bound' in r.n && r.n.bound === 'amount') ? null : { event: 'token', match: { player: 'you', ...(what ? { what } : {}) }, apply: { k: 'otherTokens', tokens: [r.spec] } })),
   map(seq(lit('if you would create'), predefinedList, comma, lit('instead create one of each')), ([, specs]): Rep =>
     ({ event: 'token', match: { player: 'you', what: { token: true, subtypes: specs.flatMap((s) => s.subtypes) } }, apply: { k: 'otherTokens', tokens: specs } })),
   map(seq(lit('if one or more'), whichTokens, lit('would be created under your control'), comma, tokensInstead), ([, what, , , apply]): Rep =>

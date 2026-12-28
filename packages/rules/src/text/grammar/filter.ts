@@ -10,7 +10,7 @@ import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
-import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, keywordName, singular, subtypeWord } from './vocab.js';
+import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, keywordName, singular, subtypeWord, titleCase } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { linkedSuffix } from './linked.js';
 import { moreAdjective, moreSuffix, thatIsMore } from './filterMore.js';
@@ -197,7 +197,7 @@ const thatIs: P<Suffix> = (t, i, c) => alt<P<Suffix>[]>(
 const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
-  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) ? tk.raw : null))), ([, s]) => s), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
+  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) ? titleCase(singular(tk.w).w) : null))), ([, s]) => s), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
   map(lit('with base power or toughness 1'), () => ({ baseEither: 1 })),
   map(lit('you control'), () => ({ controller: 'you' as const })),
   map(lit("you don't control"), () => ({ controller: 'opponent' as const })),
@@ -290,7 +290,10 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
   if (n.subtypes.length > 0) f.subtypes = n.subtypes;
   if (n.allTypes) f.allTypes = n.allTypes;
   if (n.allSubtypes) f.allSubtypes = n.allSubtypes;
-  if (n.anyOf) f.anyOf = n.anyOf;
+  if (n.anyOf) {
+    if (f.anyOf) return null;
+    f.anyOf = n.anyOf;
+  }
   if (n.token) {
     if (f.token === false) return null;
     f.token = true;

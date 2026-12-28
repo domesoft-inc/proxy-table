@@ -131,7 +131,7 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) damage')), ([a]) => ({ ev: 'dealsDamage' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('is dealt damage')), ([a]) => ({ ev: 'dealtDamage' as const, ...a })),
   // "Whenever you attack with ~ and/or your commander": once, when either or both do (CR 508.3).
-  map(seq(lit('you attack with ~ and'), punct('/'), lit('or your commander')), () => ({ ev: 'attacks' as const, filter: { controller: 'you' as const, anyOf: [{ nameIsSelf: true as const }, { commander: true }] }, oneOrMore: true as const })),
+  map(seq(lit('you attack with ~ and'), punct('/'), lit('or your commander')), () => ({ ev: 'attacks' as const, filter: { controller: 'you' as const, anyOf: [{ nameIsSelf: true as const }, { commander: true, owner: 'you' as const }] }, oneOrMore: true as const })),
   // "Whenever you attack": one or more creatures you control attack (CR 508.1).
   // "Whenever you attack a player": once for each player attacked (triggers.ts).
   map(seq(lit('you attack'), alt(map(lit('a player'), () => 'player' as const), map(alt(lit('an opponent'), lit('one of your opponents')), () => 'notYou' as const))), ([, d]) => ({ ev: 'attacks' as const, filter: { types: ['creature' as const], controller: 'you' as const }, oneOrMore: true as const, defender: d })),

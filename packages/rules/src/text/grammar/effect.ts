@@ -465,18 +465,21 @@ const preventAll: P<Steps> = alt(
 /** The targets "that player controls" of a clause said once for each of several players; null when it has none. */
 function perController(steps: Steps, onePer: 'opponent' | 'player'): Steps | null {
   let found = 0;
+  let many = false;
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
     if (typeof v !== 'object' || v === null) return v;
     const req = v as TargetReq;
     if (req.what === 'object' && req.filter?.controller === 'thatPlayer') {
+      // Only one each: other bounds per player are not kept (division.ts).
+      if (req.max > 1) { many = true; return req; }
       found++;
       return { ...req, min: 0, onePer, filter: { ...req.filter, controller: onePer === 'opponent' ? 'opponent' : 'any' }, text: req.text + ' (one for each ' + onePer + ')' };
     }
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
   };
   const out = walk(steps) as Steps;
-  return found > 0 ? out : null;
+  return found > 0 && !many ? out : null;
 }
 
 /** One clause; the longest reading wins. */

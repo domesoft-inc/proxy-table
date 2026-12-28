@@ -301,7 +301,9 @@ export function zonePermits(state: GameState, lib: CardLibrary, seat: Seat, obj:
  * from that zone ("you may play lands from your graveyard", "play cards from the top of your library").
  */
 export function mayPlayLandFrom(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived): boolean {
-  if (obj.kind !== 'card' || obj.owner !== seat) return false;
+  if (obj.kind !== 'card' || !mayBeCastBy(state, seat, obj)) return false;
+  // "You may play that card": an opponent's land exiled under it too (CR 305.1).
+  if (obj.owner !== seat) return true;
   if (obj.zone === 'hand') return true;
   if (grants(state, seat, obj.id).some((e) => !e.cast?.spellsOnly)) return true;
   return staticsFor(state, lib, seat, obj, d).some((s) => s.rule.play === true || (s.rule.cards.types ?? []).includes('land'));

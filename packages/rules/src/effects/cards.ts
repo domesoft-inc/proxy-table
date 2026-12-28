@@ -227,6 +227,20 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
    * question stays.
    */
   const oneOfEach = (ids: ObjId[]): ObjId[] => {
+    const kinds = step.oneOf;
+    if (kinds) {
+      // "A Forest card and a Plains card": each card kept stands for a different one of them.
+      const held = new Map<number, ObjId>();
+      const place = (id: ObjId, seen: Set<number>): boolean => kinds.some((f, i) => {
+        if (seen.has(i) || !matchBody(state, { ...f, controller: 'any' }, chars(state, lib, id), seat, run.self)) return false;
+        seen.add(i);
+        const other = held.get(i);
+        if (other !== undefined && !place(other, seen)) return false;
+        held.set(i, id);
+        return true;
+      });
+      return ids.filter((id) => place(id, new Set()));
+    }
     if (!step.differentNames) return ids;
     const seen = new Set<string>();
     return ids.filter((id) => { const name = chars(state, lib, id).name.toLowerCase(); if (seen.has(name)) return false; seen.add(name); return true; });

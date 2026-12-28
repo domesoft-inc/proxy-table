@@ -1714,7 +1714,7 @@ describe('graveyard', () => {
       const card = () => spell('Search your library for a Forest card and a Plains card, put them onto the battlefield tapped, then shuffle.');
       it('finds both', () => {
         const t = playTable({ hands: [[card()], []], libraries: [[land('Wood', 'Forest'), land('Field', 'Plains'), land('Hill', 'Mountain')], lib('M')] });
-        t.cast(0, 'Test Spell', (p, tb) => (p.body.k === 'chooseObjects' ? pick(tb.names(p.body.from).includes('Wood') ? 'Wood' : 'Field')(p, tb) : undefined));
+        t.cast(0, 'Test Spell', (p, tb) => (p.body.k === 'chooseObjects' ? pick('Wood', 'Field')(p, tb) : undefined));
         expect([t.sc.find('Wood').zone, t.sc.find('Field').zone, t.sc.find('Hill').zone]).toStrictEqual(['battlefield', 'battlefield', 'library']);
       });
     });
@@ -2274,7 +2274,7 @@ describe('tokens', () => {
       const card = () => read(written('Test Farmer', 'Enchantment', '{0}', 'When Test Farmer enters, create a Food token or a Treasure token.'));
       it.each([[0, 'Food'], [1, 'Treasure']])('choosing %s', (mode, name) => {
         const t = playTable({ hands: [[card()], []] });
-        t.cast(0, 'Test Farmer', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [mode as number] } : undefined));
+        t.cast(0, 'Test Farmer', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: mode === 0 } : undefined));
         expect(tokens(t, name as string).length).toBe(1);
       });
     });
@@ -2501,5 +2501,32 @@ describe('review: counters, copies and tokens', () => {
     const t = playTable({ hands: [[card], []], battlefield: [[], [placed(beast('Ox', '2/2'), { counters: { '+1/+1': 4 } })]] });
     t.cast(0, 'Test Spell', aimAt(['Ox']));
     expect(tokens(t).map((id) => chars(t.sc.state, t.sc.lib, id).power)).toStrictEqual([3, 3]);
+  });
+});
+
+describe('review: the rest of the findings', () => {
+  const beast = (n: string, pt = '2/2', text = '') => written(n, 'Creature — Beast', '{1}', text, { pt });
+  const sorcery = (text: string, name = 'Test Spell') => written(name, 'Sorcery', '{0}', text);
+
+  it('"aren\'t Rats" leaves a Rat out', () => {
+    const t = playTable({ hands: [[sorcery("Creatures that aren't Rats get -1/-1 until end of turn.")], []], battlefield: [[written('Test Rat', 'Creature — Rat', '{1}', '', { pt: '2/2' }), beast('Ox')], []] });
+    t.cast(0, 'Test Spell');
+    expect(['Test Rat', 'Ox'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).power)).toStrictEqual([2, 1]);
+  });
+  it('controlling a commander you do not own is not controlling your commander', () => {
+    const card = sorcery('If you control your commander, you gain 5 life.');
+    const theirs = { ...placed(beast('Their Lord'), {}), commander: true, owner: 1 };
+    const t = playTable({ hands: [[card], []], battlefield: [[theirs], []] });
+    const before = t.life(0);
+    t.cast(0, 'Test Spell');
+    expect(t.life(0)).toBe(before);
+  });
+  it('a static that compares the greatest power on the battlefield is by hand', () => {
+    const card = written('Test Alpha', 'Creature — Beast', '{1}', 'As long as you control a creature with the greatest power among creatures on the battlefield, Test Alpha gets +1/+1.', { pt: '2/2' });
+    expect(card.extra.every(isAutomatic)).toBe(false);
+  });
+  it('an exact count of replacement tokens other than "that many" is not read', () => {
+    const card = written('Test Choir', 'Enchantment', '{0}', 'If one or more creature tokens would be created under your control, two 4/4 white Angel creature tokens are created instead.');
+    expect(card.extra.every(isAutomatic)).toBe(false);
   });
 });

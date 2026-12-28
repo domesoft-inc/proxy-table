@@ -55,6 +55,10 @@ const KEYWORDS_BY_HAND: readonly string[] = [];
  * understood, every step has an executor, every cost can be paid by the engine, and a static or
  * replacement ability is one the engine applies itself.
  */
+/** "The greatest power among creatures on the battlefield": a static ability cannot work that out (statics.ts). */
+const totalsOnBattlefield = (v: unknown): boolean => typeof v === 'object' && v !== null
+  && (('total' in v && 'of' in v && ((v as { of: { zone?: string } }).of.zone ?? 'battlefield') === 'battlefield') || Object.values(v).some(totalsOnBattlefield));
+
 export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
   type AbilityIR = import('../ir.js').AbilityIR;
   if (a.conf !== 'understood') return false;
@@ -84,7 +88,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     // "Whenever you cast a creature spell, it becomes ...": the spell and the permanent it becomes; the engine changes permanents only (effects/become.ts).
     case 'triggered': return a.ifCond?.c !== 'manual' && stepsOk(a.effect.steps) && !(a.when.ev === 'cast' && a.effect.steps[0]?.op === 'become' && a.effect.steps[0].what.t === 'it');
     case 'static':
-      return a.cond?.c !== 'manual' && a.mods.every((m) => ('rule' in m
+      return a.cond?.c !== 'manual' && !totalsOnBattlefield(a.cond) && a.mods.every((m) => ('rule' in m
         ? m.rule.k !== 'manual' && !((m.rule.k === 'attackCost' || m.rule.k === 'blockCost') && !payableByEngine(m.rule.cost))
           // A cost to cast the card that was not read whole is paid by hand; so is a condition nobody read (castWays.ts).
           && !((m.rule.k === 'altCost' || m.rule.k === 'additionalCost') && !costOk(m.rule.cost)) && !(m.rule.k === 'additionalCost' && m.rule.or && !costOk(m.rule.or)) && !(m.rule.k === 'altCost' && m.rule.cond?.c === 'manual')

@@ -102,7 +102,7 @@ export type EventBody =
    */
   | { k: 'zone'; from: ZoneName; to: ZoneName; old: ObjId; new: ObjId | null; card: CardKey | null; seat: Seat; cause: MoveCause; lki: Derived; batch: number; held?: ObjId[] }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
-  | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat }
+  | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
   | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat }
   /** A stack object resolved (CR 608), was countered (CR 701.6), or was removed for having no legal target (CR 608.2b). */

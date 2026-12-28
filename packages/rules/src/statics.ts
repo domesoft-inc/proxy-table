@@ -66,6 +66,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.tapped !== undefined && p.obj.status.tapped !== f.tapped) return false;
   if (f.other && p.obj.id === source) return false;
   if (f.nameIsSelf && p.obj.id !== source) return false;
+  if (f.owner === 'you' && p.obj.owner !== you) return false;
   if (f.token !== undefined && (p.obj.kind === 'token') !== f.token) return false;
   if (f.name !== undefined && v.name.toLowerCase() !== f.name.toLowerCase()) return false;
   if (f.power && (v.power === null || !cmp(v.power.n, f.power[0], f.power[1]))) return false;
@@ -152,7 +153,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
       if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner }, you, source, that)) continue;
       each.push(q.total === 'manaValue' ? manaValueOf(v.manaCost) : (q.total === 'power' ? v.power?.n : v.toughness?.n) ?? 0);
     }
-    return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
+    return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
   }
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, you).length;
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[you]?.life ?? null : q.lifeOf === 'thatPlayer' && that !== undefined ? state.players[that]?.life ?? null : null;
@@ -172,7 +173,7 @@ export function quantityAsEntering(state: GameState, lib: CardLibrary, q: Quanti
 }
 
 /** An "as long as" condition (CR 611.3a) from copiable values; null when it cannot be told. */
-function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, self?: Printed): boolean | null {
+function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, self?: Printed, lib?: CardLibrary): boolean | null {
   /** What the source is attached to, if that is on the battlefield (CR 301.5, 303.4). */
   const attached = (): Printed | null => {
     const to = all.find((p) => p.obj.id === source)?.obj.attachedTo ?? null;
@@ -184,18 +185,18 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return c.n ? cmp(n, c.n[0], c.n[1]) : n >= 1;
     }
     case 'compare': {
-      const a = quantityPrinted(state, c.a, all, you, source, that);
-      const b = quantityPrinted(state, c.b, all, you, source, that);
+      const a = quantityPrinted(state, c.a, all, you, source, that, lib);
+      const b = quantityPrinted(state, c.b, all, you, source, that, lib);
       return a === null || b === null ? null : cmp(a, c.cmp, b);
     }
     case 'yourTurn': return state.turn.active === you;
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
     case 'not': {
-      const v = conditionPrinted(state, c.cond, all, you, source, that, self);
+      const v = conditionPrinted(state, c.cond, all, you, source, that, self, lib);
       return v === null ? null : !v;
     }
     case 'all': case 'any': {
-      const vs = c.conds.map((x) => conditionPrinted(state, x, all, you, source, that, self));
+      const vs = c.conds.map((x) => conditionPrinted(state, x, all, you, source, that, self, lib));
       if (c.c === 'all') return vs.includes(false) ? false : vs.includes(null) ? null : true;
       return vs.includes(true) ? true : vs.includes(null) ? null : false;
     }
@@ -241,7 +242,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       } else {
         seats = apnapOrder(state).filter((s) => isPlaying(state, s) && (c.who === 'aPlayer' || c.who === 'eachPlayer' || s !== you));
       }
-      const vs = seats.map((seat) => conditionPrinted(state, c.cond, all, you, source, seat, self));
+      const vs = seats.map((seat) => conditionPrinted(state, c.cond, all, you, source, seat, self, lib));
       if (c.who === 'anOpponent' || c.who === 'aPlayer') return vs.includes(true) ? true : vs.includes(null) ? null : false;
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
@@ -298,7 +299,7 @@ function abilityEffects(
   if (!a.mods.some((m) => !('rule' in m))) return out;
   // CR 113.6: a card in the command zone is not among the permanents, and "as long as ~ is ..." is still said of it.
   const away = obj.zone === 'battlefield' || !a.cond ? null : printedValues(state, lib, obj);
-  if (a.cond && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you } : undefined) !== true) return out;
+  if (a.cond && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you } : undefined, lib) !== true) return out;
   let first = LAYERS.length;
   for (const m of a.mods) if (!('rule' in m)) first = Math.min(first, LAYERS.indexOf(m.layer));
   for (let j = 0; j < a.mods.length; j++) {

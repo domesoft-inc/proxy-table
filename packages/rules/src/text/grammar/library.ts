@@ -162,13 +162,13 @@ const searchBoth: P<Steps> = map(
   seq(lit('search your library for a'), filterPhrase, lit('and a'), filterPhrase, punct(','), lit('put them onto the battlefield tapped'), punct(','), opt(word('then')), word('shuffle')),
   ([, a, , b]): Steps | null => {
     if (a.plural || b.plural) return null;
-    const steps: Steps = [];
+    const each: ObjectFilter[] = [];
     for (const { f } of [a, b]) {
       const { zone, controller, ...said } = f;
       if ((zone !== undefined && zone !== 'library') || controller !== undefined) return null;
-      steps.push({ op: 'search', who: 'you', filter: sortFilter(said), to: 'battlefield', n: 1, tapped: true });
+      each.push(sortFilter(said));
     }
-    return steps;
+    return [{ op: 'search', who: 'you', filter: { anyOf: each }, oneOf: each, to: 'battlefield', n: 2, tapped: true }];
   },
 );
 
@@ -262,7 +262,7 @@ const chosenVerb: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('sacrifice'), lit('any number of'), filterPhrase, opt(alt(seq(punct(','), word('then')), punct('.'))), opt(lit('draw that many cards'))), ([, , f, , draw]): Steps | null => {
     if ((f.f.zone ?? 'battlefield') !== 'battlefield' || (f.f.controller ?? 'you') !== 'you') return null;
     const { controller: _c, ...filter } = f.f;
-    const steps: Steps = [{ op: 'chooses', who: 'you', filter, n: 99, upTo: true }, { op: 'sacrifice', what: { t: 'it' } }];
+    const steps: Steps = [{ op: 'chooses', who: 'you', filter, n: { count: { ...filter, controller: 'you' } }, upTo: true }, { op: 'sacrifice', what: { t: 'it' } }];
     return draw === undefined ? steps : [...steps, { op: 'draw', who: 'you', n: { result: 'sacrificed' } }];
   }),
   map(seq(word('tap', 'untap', 'destroy'), howMany, filterPhrase), ([verb, n, f]): Steps | null => {

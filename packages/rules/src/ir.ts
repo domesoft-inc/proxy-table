@@ -487,7 +487,7 @@ export type StepIR =
       /** "that each have different names": no two of the cards found may have the same name (CR 201.2a). */
       differentNames?: true;
       /** "put one of them into your hand and the other onto the battlefield": n of the cards found go to each of these places, the rest to to. */
-      split?: { to: 'hand' | 'battlefield'; n: number; tapped?: true }[] }
+      split?: { to: 'hand' | 'battlefield'; n: number; tapped?: true }[]; oneOf?: ObjectFilter[] }
   | { op: 'shuffle'; who: PlayerRef }                                                     // CR 701.24
   /**
    * "~ becomes a copy of that card until end of turn" (CR 707.2, 613.1a): a copy effect of layer 1
@@ -761,6 +761,8 @@ export interface ObjectFilter {
   /** An attacking creature that is blocked (true) or unblocked (false), CR 509.1h; nothing else fits either. */
   blocked?: boolean;
   commander?: boolean;
+  /** "Your commander" (CR 903.3d): one you own, whoever controls it. */
+  owner?: 'you';
   keyword?: KeywordId;
   power?: [Comparison, number];
   toughness?: [Comparison, number];
@@ -1005,6 +1007,8 @@ export interface TriggerIR {
      * becomesMonarch: a player became the monarch (CR 726.3); whose narrows who.
      */
     | 'state' | 'becomesMonarch';
+  /** "Your second main phase": the first postcombat main phase of the turn only (CR 505.1a). */
+  firstPostcombat?: true;
   /** For a state trigger: the state it watches for (CR 603.8). */
   cond?: ConditionIR;
   /**

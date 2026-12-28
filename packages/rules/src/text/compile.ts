@@ -918,7 +918,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (secondMain) {
     const r = readAbility((secondMain[1] as string) + 'postcombat main phase' + text.slice(secondMain[0].length), modes, f, c);
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
-    if (r && b && b.kind === 'triggered' && b.limit === undefined) return { ...r, bodies: [{ ...b, limit: 'oncePerTurn', spentByEvent: true }] };
+    if (r && b && b.kind === 'triggered' && b.limit === undefined) return { ...r, bodies: [{ ...b, when: { ...b.when, firstPostcombat: true } }] };
   }
   // Fixed idioms first.
   for (const tpl of COMPILED_TEMPLATES) {
