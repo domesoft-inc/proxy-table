@@ -1,14 +1,14 @@
-// Keywords, casting conditions and smaller wordings.
-import { asCommander } from './testing/scenario.js';
+import { asCommander, basic, placed, type CardSpec } from './testing/scenario.js';
 import { hasSubtype } from './state.js';
 import { seenTopCards } from './castWays.js';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { GameEvent } from './events.js';
 import { aimAt, blockChoices, both, fight, pick, playTable, say, type Chooser, type PlayTable, written } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 import { describe, expect, it } from 'vitest';
+
+// Keywords, casting conditions and smaller wordings.
 
 // Casting from the graveyard only while a condition holds, and a cost that drops on a condition.
 describe('castingConditions', () => {
@@ -1291,5 +1291,1049 @@ describe('abilities of the cards it exiled', () => {
     expect(mine.length).toBe(2);
     t.activate(0, 'Food', 1);
     expect(t.life(1)).toBe(39);
+  });
+});
+
+describe('found by playing the cards', () => {
+  it('a sacrificed source still deals its damage as "it"', () => {
+    const keg = written('Test Keg', 'Artifact', '{1}', '{1}, {T}, Sacrifice this artifact: It deals 20 damage to target creature.');
+    const ox = written('Test Ox', 'Creature — Ox', '{1}', '', { pt: '4/4' });
+    const t = playTable({ pools: ['C', ''], battlefield: [[keg], [ox]] });
+    t.activate(0, 'Test Keg', 0, aimAt(['Test Ox']));
+    expect(t.names(t.sc.state.zones.graveyard[1]!)).toStrictEqual(['Test Ox']);
+  });
+  it('taps any number of tokens for that much mana', () => {
+    const elder = written('Test Elder', 'Creature — Druid', '{1}', '{T}, Pay 2 life, Tap X untapped tokens you control: Add X mana in any combination of colors.', { pt: '3/5' });
+    const make = written('Test Sprouts', 'Sorcery', '{0}', 'Create two 1/1 green Squirrel creature tokens.');
+    const t = playTable({ hands: [[make], []], battlefield: [[elder], []], pools: ['', ''] });
+    t.cast(0, 'Test Sprouts');
+    t.activate(0, 'Test Elder', 0, (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined));
+    expect([t.sc.state.players[0]!.pool.length, t.life(0)]).toStrictEqual([2, 38]);
+  });
+});
+
+// Cards that count.
+describe('counts', () => {
+  // Amounts counted from the game: statics, mana, turns and X.
+
+  // Numbers the game works out, on static abilities and as a permanent enters (CR 604.3, 613.4, 614.1c).
+  describe('countedStatics', () => {
+    const bear = (n: string) => written(n, 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const zombie = (n: string) => written(n, 'Creature — Zombie', '{B}', '', { pt: '2/2' });
+    const creature = (name: string, text: string, pt = '*/*') => written(name, 'Creature — Horror', '{1}{B}', text, { pt });
+    const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+    const pt = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.find(name).id); return [d.power, d.toughness]; };
+
+    describe('power and toughness set by a count (CR 604.3, 613.4a)', () => {
+      it('the number of creatures you control, itself included', () => {
+        const card = read(written('Test Captain', 'Creature — Human', '{2}{W}', "Test Captain's power is equal to the number of creatures you control.", { pt: '*/4' }));
+        const t = playTable({ battlefield: [[card, bear('A'), bear('B')], [bear('C')]] });
+        expect(pt(t, 'Test Captain')).toStrictEqual([3, 4]);
+      });
+
+      it('adds a count on the battlefield to a count in every graveyard', () => {
+        const card = read(creature('Test Legion', "Test Legion's power and toughness are each equal to the number of Zombies on the battlefield plus the number of Zombie cards in all graveyards."));
+        const t = playTable({ battlefield: [[card, zombie('A')], [zombie('B')]], graveyards: [[zombie('C'), bear('D')], [zombie('E')]] });
+        // Itself is a Horror: A and B on the battlefield, C and E in graveyards.
+        expect(pt(t, 'Test Legion')).toStrictEqual([4, 4]);
+      });
+    });
+
+    describe('a pump for each card in a graveyard', () => {
+      it('counts your own graveyard', () => {
+        const card = read(creature('Test Eater', 'Test Eater gets +1/+1 for each creature card in your graveyard.', '1/1'));
+        const t = playTable({ battlefield: [[card], []], graveyards: [[bear('A'), bear('B')], [bear('C')]] });
+        expect(pt(t, 'Test Eater')).toStrictEqual([3, 3]);
+      });
+
+      it("counts your opponents' graveyards, of every opponent", () => {
+        const card = read(creature('Test Wight', "Test Wight gets +1/+1 for each creature card in your opponents' graveyards.", '1/1'));
+        const t = playTable({ players: 3, battlefield: [[card], [], []], graveyards: [[bear('A')], [bear('B')], [bear('C')]] });
+        expect(pt(t, 'Test Wight')).toStrictEqual([3, 3]);
+      });
+    });
+
+    describe('a group pumped for each counter on the source', () => {
+      it('follows the counters', () => {
+        const card = read(written('Test Banner', 'Enchantment', '{W}', 'Creatures you control get +1/+1 for each blessing counter on Test Banner.'));
+        const t = playTable({ battlefield: [[card, bear('A')], [bear('B')]] });
+        expect(pt(t, 'A')).toStrictEqual([2, 2]);
+        t.sc.find('Test Banner').counters.blessing = 2;
+        t.sc.state.eventSeq += 1;
+        expect(pt(t, 'A')).toStrictEqual([4, 4]);
+        expect(pt(t, 'B')).toStrictEqual([2, 2]);
+      });
+    });
+
+    describe('a permanent that enters with counters for each of something (CR 614.1c)', () => {
+      it('for each card of a kind in your graveyard', () => {
+        const card = read(creature('Test Heap', 'Test Heap enters with a +1/+1 counter on it for each Zombie card in your graveyard.', '0/0'));
+        const t = playTable({ hands: [[card], []], graveyards: [[zombie('A'), zombie('B'), bear('C')], [zombie('D')]] });
+        t.cast(0, 'Test Heap');
+        expect(t.sc.find('Test Heap').counters['+1/+1']).toBe(2);
+      });
+
+      it('for the number of creatures that died this turn, none when none did', () => {
+        const card = read(creature('Test Gorger', 'Test Gorger enters with a number of +1/+1 counters on it equal to the number of creatures that died this turn.', '1/1'));
+        const t = playTable({ hands: [[card], []] });
+        t.cast(0, 'Test Gorger');
+        expect(t.sc.find('Test Gorger').counters['+1/+1']).toBeUndefined();
+      });
+    });
+
+    describe('devotion (CR 700.5)', () => {
+      it('counts the mana symbols of that colour among your permanents, itself too', () => {
+        const card = read(creature('Test Merchant', 'When Test Merchant enters, each opponent loses X life, where X is your devotion to black. You gain life equal to the life lost this way.', '2/4'));
+        const idol = written('Test Idol', 'Enchantment', '{B}{B}{G}', '');
+        const t = playTable({ players: 3, hands: [[card], [], []], battlefield: [[idol], [], []] });
+        const before = [t.life(0), t.life(1), t.life(2)];
+        t.cast(0, 'Test Merchant');
+        // {1}{B} of its own and {B}{B} of the idol.
+        expect([t.life(0), t.life(1), t.life(2)]).toStrictEqual([before[0]! + 6, before[1]! - 3, before[2]! - 3]);
+      });
+
+      it("a god is no creature while devotion is too low", () => {
+        const card = read(written('Test God', 'Legendary Enchantment Creature — God', '{1}{W}{W}', "As long as your devotion to white is less than five, Test God isn't a creature.", { pt: '5/6' }));
+        const t = playTable({ battlefield: [[card], []] });
+        const types = () => chars(t.sc.state, t.sc.lib, t.sc.find('Test God').id).types;
+        expect(types()).toStrictEqual(['enchantment']);
+        const t2 = playTable({ battlefield: [[card, written('Test Choir', 'Enchantment', '{W}{W}{W}', '')], []] });
+        expect(chars(t2.sc.state, t2.sc.lib, t2.sc.find('Test God').id).types).toStrictEqual(['enchantment', 'creature']);
+      });
+    });
+
+    describe('"unless you have two or more opponents"', () => {
+      const garden = () => read(written('Test Garden', 'Land', '', 'Test Garden enters tapped unless you have two or more opponents.'));
+      it('is tapped with one opponent and untapped with two', () => {
+        for (const [players, tapped] of [[2, true], [3, false]] as const) {
+          const t = playTable({ players, hands: Array.from({ length: players }, (_, i) => (i === 0 ? [garden()] : [])) });
+          t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Garden'), face: 'front' });
+          t.settle();
+          expect(t.sc.find('Test Garden').status.tapped).toBe(tapped);
+        }
+      });
+    });
+
+    describe('"for each time you\'ve cast your commander from the command zone this game"', () => {
+      it('reads the casts so far', () => {
+        const card = read(written('Test Insignia', 'Enchantment', '{W}', "Creatures you control get +1/+1 for each time you've cast your commander from the command zone this game."));
+        const t = playTable({ battlefield: [[card, bear('A')], []] });
+        expect(pt(t, 'A')).toStrictEqual([2, 2]);
+        const phys = Object.values(t.sc.state.cards).find((c) => c.owner === 0)!;
+        phys.commander = true;
+        phys.castsFromCommand = 3;
+        t.sc.state.eventSeq += 1;
+        expect(pt(t, 'A')).toStrictEqual([5, 5]);
+      });
+    });
+  });
+
+  // "Add {B} or {G} for each ...": the colour is chosen for each mana, so the mana may be any
+  // combination of the two (CR 106.4, 608.2d). "Add {B} or {G}." with no count stays one choice.
+  describe('manaPerThing', () => {
+    const rite = () => written('Test Rite', 'Sorcery', '{2}{B}{G}', 'Destroy all creatures. Add {B} or {G} for each permanent destroyed this way.');
+    const count = () => written('Test Tally', 'Sorcery', '{G}', 'Add {B} or {G} for each creature you control.');
+    const bear = (name: string) => placed(written(name, 'Creature — Bear', '{1}{G}', '', { pt: '2/2' }), {});
+    const pool = (t: ReturnType<typeof playTable>): string => t.sc.state.players[0]!.pool.map((m) => m.type).sort().join('');
+    const ofFirst = (n: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined);
+
+    describe('"add {B} or {G} for each"', () => {
+      it('one of three black, the rest green', () => {
+        const t = playTable({ pools: ['BGCC', ''], hands: [[rite()], []], battlefield: [[bear('A Bear'), bear('B Bear')], [bear('C Bear')]] });
+        t.cast(0, 'Test Rite', ofFirst(1));
+        expect(pool(t)).toBe('BGG');
+      });
+
+      it('nothing counted: nothing asked and no mana', () => {
+        const t = playTable({ pools: ['G', ''], hands: [[count()], []] });
+        t.cast(0, 'Test Tally');
+        expect(t.asked.filter((p) => p.body.k === 'modes' || p.body.k === 'chooseNumber')).toStrictEqual([]);
+        expect(pool(t)).toBe('');
+      });
+    });
+
+    describe('the count changes while the colours are being chosen', () => {
+      it('starts the choice over with the new total', () => {
+        const three = () => written('Test Triple', 'Sorcery', '{G}', 'Add {B}, {G}, or {R} for each creature you control.');
+        const t = playTable({ pools: ['G', ''], hands: [[three()], []], battlefield: [[bear('A Bear'), bear('B Bear'), bear('C Bear')], []] });
+        let answered = 0;
+        t.cast(0, 'Test Triple', (p) => {
+          if (p.body.k !== 'chooseNumber') return undefined;
+          answered += 1;
+          if (answered === 1) return { k: 'chooseNumber', n: 2 };
+          if (answered === 2) for (const n of ['B Bear', 'C Bear']) t.d.act(0, { t: 'fix', op: { op: 'move', obj: t.sc.id(n), to: 'graveyard', pos: 'top', controller: null, tapped: false } });
+          return { k: 'chooseNumber', n: 0 };
+        });
+        expect(t.sc.state.players[0]!.pool).toHaveLength(1);
+      });
+    });
+  });
+
+  // Two counts a card may speak of: "the number of opponents you have" (CR 102.2, 800.4a) and the
+  // tokens you created this turn (CR 111.1; the turn's log).
+  describe('turnCounts', () => {
+    const witch = () => written('Test Witch', 'Creature — Human', '{1}{B}', 'When ~ enters, create a number of 1/1 black Rat creature tokens equal to the number of opponents you have.', { pt: '2/2' });
+    const sewer = () => written('Test Sewer', 'Land', '', '{5}, {T}: Create a 1/1 black Rat creature token for each opponent you have.');
+    const idol = () => written('Test Idol', 'Artifact', '{2}', '{T}: Draw a card. Activate only if you created a token this turn.');
+    const keeper = () => written('Test Keeper', 'Creature — Human', '{3}{W}', 'At the beginning of each end step, create X 1/1 white Spirit creature tokens with flying, where X is the number of tokens you created this turn.', { pt: '3/4' });
+    const make = () => written('Test Make', 'Sorcery', '{W}', 'Create two 1/1 white Soldier creature tokens.');
+    const named = (t: PlayTable, name: string): number => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name).length;
+    const toEndStep = (t: PlayTable) => {
+      for (let i = 0; i < 100 && !(t.sc.state.turn.step === 'end' && t.sc.state.zones.stack.length > 0); i++) {
+        if (t.sc.state.pending || t.sc.state.turn.priority === null) t.settle();
+        else t.d.pass(t.sc.state.turn.priority);
+      }
+      t.settle();
+    };
+
+    describe('"the number of opponents you have"', () => {
+      it('reads whole and reads back', () => {
+        for (const card of [witch(), sewer()]) {
+          const a = card.extra[0]!;
+          expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+          expect(explainAbility(a)).toContain('opponent');
+        }
+      });
+
+      it('one token for each of three opponents', () => {
+        const t = playTable({ players: 4, hands: [[witch()], [], [], []] });
+        t.cast(0, 'Test Witch');
+        expect(named(t, 'Rat')).toBe(3);
+      });
+
+      it('a player who has left is not counted', () => {
+        const t = playTable({ players: 4, hands: [[witch()], [], [], []] });
+        t.d.act(3, { t: 'concede' });
+        t.cast(0, 'Test Witch');
+        expect(named(t, 'Rat')).toBe(2);
+      });
+
+      it('as an activated ability', () => {
+        const t = playTable({ players: 3, battlefield: [[sewer()], [], []] });
+        t.activate(0, 'Test Sewer', 0);
+        expect(named(t, 'Rat')).toBe(2);
+      });
+    });
+
+    describe('"tokens you created this turn"', () => {
+      it('reads whole', () => {
+        for (const card of [idol(), keeper()]) {
+          const a = card.extra[0]!;
+          expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+        }
+      });
+
+      it('the draw is refused with no token made, and allowed after one', () => {
+        const t = playTable({ hands: [[make()], []], battlefield: [[idol()], []], libraries: [[basic('Forest', 'My Forest')], []] });
+        expect(() => t.activate(0, 'Test Idol', 0)).toThrow(/refused/);
+        t.cast(0, 'Test Make');
+        t.activate(0, 'Test Idol', 0);
+        expect(t.sc.find('My Forest').zone).toBe('hand');
+      });
+
+      it('an opponent making tokens does not count', () => {
+        const t = playTable({ hands: [[], [written('Their Make', 'Instant', '{W}', 'Create two 1/1 white Soldier creature tokens.')]], battlefield: [[idol()], []] });
+        t.d.pass(0);
+        t.cast(1, 'Their Make');
+        expect(() => t.activate(0, 'Test Idol', 0)).toThrow(/refused/);
+      });
+
+      it('at the end step, as many Spirits as tokens made this turn; none when none were', () => {
+        const t = playTable({ hands: [[make()], []], battlefield: [[placed(keeper(), {})], []] });
+        t.cast(0, 'Test Make');
+        toEndStep(t);
+        expect(named(t, 'Spirit')).toBe(2);
+        // The next player's end step: nothing was made that turn.
+        t.d.pass(t.sc.state.turn.priority!);
+        for (let i = 0; i < 100 && t.sc.state.turn.active === 0; i++) {
+          if (t.sc.state.pending || t.sc.state.turn.priority === null) t.settle();
+          else t.d.pass(t.sc.state.turn.priority);
+        }
+        toEndStep(t);
+        expect(named(t, 'Spirit')).toBe(2);
+      });
+    });
+
+    describe('the first token of a turn', () => {
+      it('counts as soon as it is there, so a creature living on it survives', () => {
+        const spawn = written('Test Spawn', 'Instant', '{G}', 'Create a 0/0 green Ooze creature token with "This creature gets +1/+1 as long as you created a token this turn."');
+        const t = playTable({ hands: [[spawn], []] });
+        t.cast(0, 'Test Spawn');
+        expect(t.sc.state.zones.battlefield.filter((id) => t.names([id])[0]!.startsWith('Ooze'))).toHaveLength(1);
+      });
+    });
+  });
+
+  // X that comes from a cost other than mana (CR 107.3a), and "that many" more tokens (CR 614.1a).
+  describe('xCosts', () => {
+    const creature = (name: string, type = 'Creature — Soldier') => written(name, type, '{1}', '', { pt: '2/2' });
+    const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
+
+    describe('sacrifice X as a cost', () => {
+      it('of a spell: X is asked, then that many are sacrificed and targeted', () => {
+        const card = written('Test Purge', 'Sorcery', '{0}', 'As an additional cost to cast this spell, sacrifice X creatures.\nDestroy X target creatures.');
+        const t = playTable({ hands: [[card], []], battlefield: [[creature('F1'), creature('F2')], [creature('V1'), creature('V2'), creature('V3')]] });
+        t.cast(0, 'Test Purge', both(x(2), pick('F1', 'F2'), aimAt(['V1', 'V2'])));
+        expect(['F1', 'F2', 'V1', 'V2', 'V3'].map((n) => t.sc.find(n).zone)).toStrictEqual(['graveyard', 'graveyard', 'graveyard', 'graveyard', 'battlefield']);
+      });
+      it('of an ability', () => {
+        const card = written('Test Warlord', 'Creature — Soldier', '{1}', '{B}, Sacrifice X Rats: Target creature gets +X/-X until end of turn.', { pt: '3/3' });
+        const t = playTable({ battlefield: [[card, creature('R1', 'Creature — Rat'), creature('R2', 'Creature — Rat')], [creature('V')]] });
+        t.activate(0, 'Test Warlord', 0, both(x(2), pick('R1', 'R2'), aimAt(['V'])));
+        expect([t.sc.find('R1').zone, t.sc.find('V').zone]).toStrictEqual(['graveyard', 'graveyard']);
+      });
+    });
+
+    describe('"those tokens plus that many" others', () => {
+      it('as many as were being created', () => {
+        const host = written('Test Burrow', 'Enchantment', '{G}', 'If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are created instead.');
+        const spell = written('Sp', 'Sorcery', '{0}', 'Create two 1/1 white Soldier creature tokens.');
+        const t = playTable({ hands: [[spell], []], battlefield: [[host], []] });
+        t.cast(0, 'Sp');
+        const made = t.sc.state.zones.battlefield.map((id) => t.names([id])[0]!).filter((n) => n !== 'Test Burrow').sort();
+        expect(made).toStrictEqual(['Soldier', 'Soldier', 'Squirrel', 'Squirrel']);
+      });
+    });
+  });
+
+  // Wordings that go round the opponents: a token attacking each, a target of each's, and life lost
+  // for the creatures attacking them.
+  describe('forEachOpponent', () => {
+    const creature = (name: string, text = '', pt = '2/2') => written(name, 'Creature — Soldier', '{1}', text, { pt });
+    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
+    const attacksOf = (t: PlayTable) => (t.sc.state.turn.combat?.attackers ?? []).map((a) => [t.names([a.id])[0], a.defender]).filter(([n]) => n !== 'Attacker');
+
+    describe('a token for each opponent, attacking that player', () => {
+      const caller = (tail: string) => read(written('Test Caller', 'Enchantment', '{W}', 'Whenever you attack, for each opponent, create a 1/1 white Human creature token that\'s tapped and attacking that player' + tail + '.'));
+      it.each([' or a planeswalker they control', ''])('one for each, "%s"', (tail) => {
+        const t = playTable({ players: 4, battlefield: [[caller(tail), placed(creature('Attacker'), {})], [], [], []] });
+        let seen: unknown[][] = [];
+        fight(t, [['Attacker', 1]], [], (_p, table) => { if (attacksOf(table).length > seen.length) seen = attacksOf(table); return undefined; });
+        const tokens = t.sc.state.zones.battlefield.filter((id) => t.names([id])[0]!.startsWith('Human'));
+        expect(tokens).toHaveLength(3);
+        expect([t.life(1), t.life(2), t.life(3)]).toStrictEqual([37, 39, 39]);
+      });
+    });
+
+    describe('up to one target for each opponent, that player controls', () => {
+      const art = (name: string) => written(name, 'Artifact', '{1}', '');
+      const enchantment = (text: string) => read(written('Test Binding', 'Enchantment', '{W}', text));
+      const table = (text: string) => playTable({ players: 3, hands: [[enchantment(text)], [], []], battlefield: [[creature('Mine')], [creature('A1'), creature('A2')], [art('B1')]] });
+      const where = (t: PlayTable) => ['Mine', 'A1', 'A2', 'B1'].map((n) => t.sc.find(n).zone);
+      it.each([
+        'When Test Binding enters, for each opponent, exile up to one target nonland permanent that player controls until Test Binding leaves the battlefield.',
+        'When Test Binding enters, for any number of opponents, exile target nonland permanent that player controls.',
+      ])('%s', (text) => {
+        const t = table(text);
+        t.cast(0, 'Test Binding', aimAt(['A1', 'B1']));
+        expect(where(t)).toStrictEqual(['battlefield', 'exile', 'battlefield', 'exile']);
+      });
+      it('not two of one player', () => {
+        const t = table('When Test Binding enters, for each opponent, exile up to one target nonland permanent that player controls.');
+        expect(() => t.cast(0, 'Test Binding', aimAt(['A1', 'A2']))).toThrow(/at most one/);
+      });
+      it('none at all', () => {
+        const t = table('When Test Binding enters, for each opponent, destroy up to one target creature that player controls.');
+        t.cast(0, 'Test Binding', aimAt([]));
+        expect(where(t)).toStrictEqual(['battlefield', 'battlefield', 'battlefield', 'battlefield']);
+      });
+      it('for each player, yourself included', () => {
+        const t = table('When Test Binding enters, for each player, exile up to one target nonland permanent that player controls.');
+        t.cast(0, 'Test Binding', aimAt(['Mine', 'A2']));
+        expect(where(t)).toStrictEqual(['exile', 'battlefield', 'exile', 'battlefield']);
+      });
+    });
+
+    describe('gaining control of one of each opponent\'s', () => {
+      it('takes one from each', () => {
+        const t = playTable({ players: 3, hands: [[read(written('Test Theft', 'Sorcery', '{0}', 'For each opponent, gain control of up to one target creature that player controls.'))], [], []], battlefield: [[], [creature('A')], [creature('B')]] });
+        t.cast(0, 'Test Theft', aimAt(['A', 'B']));
+        expect(['A', 'B'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.find(n).id).controller)).toStrictEqual([0, 0]);
+      });
+    });
+  });
+});
+
+// Cards that work with graveyards.
+describe('graveyard', () => {
+  // Graveyards, zones and what returns from them.
+
+  // Graveyards, mill picks, two-card land searches and cycling: wordings the engine can already
+  // carry out and the reader now reads.
+  describe('graveyardWordings', () => {
+    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
+    const spell = (text: string) => read(written('Test Spell', 'Sorcery', '{0}', text));
+    const creature = (name: string, text = '', pt = '2/2') => written(name, 'Creature — Soldier', '{1}', text, { pt });
+    const land = (name: string, type: string) => written(name, 'Basic Land — ' + type, '', '');
+    const lib = (p = 'L') => Array.from({ length: 6 }, (_, i) => creature(p + i));
+
+    describe('cards exiled from graveyards, counted', () => {
+      const card = () => spell('Exile up to two target cards from graveyards. For each creature card exiled this way, you gain 1 life.');
+      it('counts only the creature cards', () => {
+        const t = playTable({ hands: [[card()], []], graveyards: [[creature('Dead')], [written('Test Note', 'Sorcery', '{0}', 'Draw a card.')]] });
+        t.cast(0, 'Test Spell', aimAt(['Dead', 'Test Note']));
+        expect([t.sc.find('Dead').zone, t.life(0)]).toStrictEqual(['exile', 41]);
+      });
+      it('nothing to target', () => {
+        const t = playTable({ hands: [[card()], []] });
+        t.cast(0, 'Test Spell');
+        expect(t.life(0)).toBe(40);
+      });
+    });
+
+    describe('a creature card put on top of your library', () => {
+      const card = () => read(written('Test Hut', 'Enchantment', '{0}', 'When Test Hut enters, you may put target creature card from your graveyard on top of your library.'));
+      it.each([[true, 'library'], [false, 'graveyard']])('%s', (yes, zone) => {
+        const t = playTable({ hands: [[card()], []], graveyards: [[creature('Dead')], []], libraries: [lib(), lib('M')] });
+        t.cast(0, 'Test Hut', both(aimAt(['Dead']), say(yes as boolean)));
+        expect(t.sc.find('Dead').zone).toBe(zone);
+      });
+    });
+
+    describe('a card picked from among the milled ones', () => {
+      it.each([
+        'Mill four cards. You may put a permanent card from among the cards milled this way into your hand.',
+        'Mill four cards, then you may put a permanent card from among them into your hand.',
+      ])('%s', (text) => {
+        const t = playTable({ hands: [[spell(text)], []], libraries: [lib(), lib('M')] });
+        t.cast(0, 'Test Spell', both(say(true), pick('L1')));
+        expect([t.sc.find('L1').zone, t.hand(0).length]).toStrictEqual(['hand', 1]);
+      });
+      it('onto the battlefield', () => {
+        const t = playTable({ hands: [[spell('Mill four cards. You may put a permanent card from among them onto the battlefield.')], []], libraries: [lib(), lib('M')] });
+        t.cast(0, 'Test Spell', both(say(true), pick('L2')));
+        expect(t.sc.find('L2').zone).toBe('battlefield');
+      });
+    });
+
+    describe('a search for one land of each of two types', () => {
+      const card = () => spell('Search your library for a Forest card and a Plains card, put them onto the battlefield tapped, then shuffle.');
+      it('finds both', () => {
+        const t = playTable({ hands: [[card()], []], libraries: [[land('Wood', 'Forest'), land('Field', 'Plains'), land('Hill', 'Mountain')], lib('M')] });
+        t.cast(0, 'Test Spell', (p, tb) => (p.body.k === 'chooseObjects' ? pick(tb.names(p.body.from).includes('Wood') ? 'Wood' : 'Field')(p, tb) : undefined));
+        expect([t.sc.find('Wood').zone, t.sc.find('Field').zone, t.sc.find('Hill').zone]).toStrictEqual(['battlefield', 'battlefield', 'library']);
+      });
+    });
+
+    describe('any number of permanents sacrificed, then cards drawn', () => {
+      const card = () => read(creature('Test God', 'When Test God enters, sacrifice any number of other permanents, then draw that many cards.'));
+      it('draws one for each', () => {
+        const t = playTable({ hands: [[card()], []], battlefield: [[creature('A'), creature('B'), creature('C')], []], libraries: [lib(), lib('M')] });
+        t.cast(0, 'Test God', pick('A', 'B'));
+        expect([t.sc.find('A').zone, t.sc.find('C').zone, t.hand(0).length]).toStrictEqual(['graveyard', 'battlefield', 2]);
+      });
+    });
+
+    describe('up to four creature cards that died this turn', () => {
+      const card = () => spell('Choose up to four target creature cards in your graveyard that were put there from the battlefield this turn. Return them to the battlefield.');
+      it('only the one that died', () => {
+        const t = playTable({ hands: [[card(), written('Test Blast', 'Instant', '{0}', 'Destroy target creature.')], []], battlefield: [[creature('Fresh')], []], graveyards: [[creature('Old')], []] });
+        t.cast(0, 'Test Blast', aimAt(['Fresh']));
+        t.cast(0, 'Test Spell', aimAt(['Fresh']));
+        expect([t.sc.find('Fresh').zone, t.sc.find('Old').zone]).toStrictEqual(['battlefield', 'graveyard']);
+      });
+    });
+
+    describe('"when you cycle this card"', () => {
+      const card = () => read(written('Test Decree', 'Sorcery', '{8}', 'Cycling {0}\nWhen you cycle this card, all creatures get -2/-2 until end of turn.'));
+      it('happens on cycling', () => {
+        const t = playTable({ hands: [[card()], []], battlefield: [[creature('Mine')], [creature('Theirs', '', '3/3')]], libraries: [lib(), lib('M')] });
+        t.activate(0, 'Test Decree', chars(t.sc.state, t.sc.lib, t.sc.id('Test Decree')).abilities.findIndex((x) => x.ir.kind === 'activated'));
+        expect([t.sc.find('Mine').zone, t.sc.find('Theirs').zone, t.hand(0).length]).toStrictEqual(['graveyard', 'battlefield', 1]);
+      });
+    });
+
+    describe('a creature that escapes with counters', () => {
+      const card = () => read(creature('Test Strider', 'Escape—{0}, Exile two other cards from your graveyard.\nTest Strider escapes with two +1/+1 counters on it.'));
+      it('from the graveyard it has them', () => {
+        const t = playTable({ graveyards: [[card(), creature('X'), creature('Y')], []] });
+        t.cast(0, 'Test Strider', pick('X', 'Y'));
+        expect(t.sc.find('Test Strider').counters['+1/+1']).toBe(2);
+      });
+      it('from the hand it has none', () => {
+        const t = playTable({ hands: [[card()], []] });
+        t.cast(0, 'Test Strider');
+        expect(t.sc.find('Test Strider').counters['+1/+1'] ?? 0).toBe(0);
+      });
+    });
+  });
+
+  // A whole graveyard at once: "exile target player's graveyard" (CR 115.1, 406) and "shuffle your
+  // graveyard into your library" (CR 701.24).
+  describe('wholeGraveyard', () => {
+    const marsh = () => written('Test Marsh', 'Sorcery', '{B}', "Exile target player's graveyard.");
+    const mend = () => written('Test Mend', 'Sorcery', '{G}', 'Return all land cards from your graveyard to the battlefield, then shuffle your graveyard into your library.');
+    const bear = (who: string) => written(who + ' Bear', 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
+    const yard = (who: string): CardSpec[] => [bear(who), basic('Forest', who + ' Forest')];
+    const shuffles = (events: readonly GameEvent[]): number[] => events.flatMap((e) => (e.e.k === 'shuffle' ? [e.e.seat] : []));
+
+    describe('"exile target player\'s graveyard"', () => {
+      it('reads whole and says so again', () => {
+        const a = marsh().extra[0]!;
+        expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+        expect(explainAbility(a)).toBe("Exile target player's graveyard.");
+        expect(written('Test Again', 'Sorcery', '{B}', 'Exile all cards from target opponent\'s graveyard.').extra[0]!.conf).toBe('understood');
+      });
+
+      it('only that player\'s graveyard, among three', () => {
+        const t = playTable({ players: 3, hands: [[marsh()], [], []], graveyards: [yard('My'), yard('Their'), yard('Third')] });
+        t.cast(0, 'Test Marsh', aimAt([1]));
+        expect(['Their Bear', 'Their Forest'].map((n) => t.sc.find(n).zone)).toStrictEqual(['exile', 'exile']);
+        expect(['My Bear', 'Third Bear'].map((n) => t.sc.find(n).zone)).toStrictEqual(['graveyard', 'graveyard']);
+      });
+
+      it('an empty graveyard may be targeted: nothing happens', () => {
+        const t = playTable({ hands: [[marsh()], []], graveyards: [yard('My'), []] });
+        t.cast(0, 'Test Marsh', aimAt([1]));
+        expect(t.sc.find('My Bear').zone).toBe('graveyard');
+      });
+    });
+
+    describe('"then shuffle your graveyard into your library"', () => {
+      it('reads whole and says so again', () => {
+        const a = mend().extra[0]!;
+        expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+        expect(explainAbility(a)).toContain('Shuffle your graveyard into your library');
+      });
+
+      it('the lands come back, the rest goes into the library, only mine', () => {
+        const t = playTable({ hands: [[mend()], []], graveyards: [yard('My'), yard('Their')] });
+        const events = t.cast(0, 'Test Mend');
+        expect(t.sc.find('My Forest').zone).toBe('battlefield');
+        expect(t.sc.find('My Bear').zone).toBe('library');
+        expect(['Their Bear', 'Their Forest'].map((n) => t.sc.find(n).zone)).toStrictEqual(['graveyard', 'graveyard']);
+        expect(shuffles(events)).toStrictEqual([0]);
+      });
+
+      it('an empty graveyard: the library is still shuffled (CR 701.24c)', () => {
+        const t = playTable({ hands: [[mend()], []] });
+        expect(shuffles(t.cast(0, 'Test Mend'))).toStrictEqual([0]);
+      });
+    });
+
+    describe('a Saga whose last chapter shuffles the graveyard', () => {
+      it('is still on the battlefield while that chapter waits, so it ends in the graveyard (CR 714.4)', () => {
+        const saga = written('Test Saga', 'Enchantment — Saga', '{G}', 'I, II — You gain 1 life.\nIII — Shuffle your graveyard into your library.');
+        const filler = () => Array.from({ length: 12 }, (_, i) => bear('Fill ' + i));
+        const t = playTable({ hands: [[saga], []], libraries: [filler(), filler()] });
+        t.cast(0, 'Test Saga');
+        let seenOnStack: string | undefined;
+        for (let i = 0; i < 400 && t.sc.state.turn.number < 8; i++) {
+          const s = t.sc.state;
+          if (s.zones.stack.length > 0 && s.players[0]!.life === 42) seenOnStack = t.sc.find('Test Saga').zone;
+          if (s.pending || s.turn.priority === null) t.settle();
+          else t.d.pass(s.turn.priority);
+        }
+        expect(seenOnStack).toBe('battlefield');
+        expect(t.sc.find('Test Saga').zone).toBe('graveyard');
+      });
+    });
+
+    describe('a graveyard exiled beside another target', () => {
+      it.each(["Exile target player's graveyard. Destroy target creature.", "Destroy target creature. Exile target player's graveyard."])('%s asks for both', (text) => {
+        const both = written('Test Both', 'Sorcery', '{B}', text);
+        const t = playTable({ hands: [[both], []], battlefield: [[], [bear('Stands')]], graveyards: [[], [bear('Lies')]] });
+        const creatureFirst = text.startsWith('Destroy');
+        t.cast(0, 'Test Both', creatureFirst ? aimAt(['Stands Bear'], [1]) : aimAt([1], ['Stands Bear']));
+        expect([t.sc.find('Stands Bear').zone, t.sc.find('Lies Bear').zone]).toStrictEqual([creatureFirst ? 'exile' : 'graveyard', 'exile']);
+      });
+    });
+
+    describe('an empty selection that is not your own graveyard', () => {
+      it('shuffles nothing', () => {
+        const card = mend();
+        const a = card.extra[0] as unknown as { effect: { steps: { op: string; what?: { filter?: { controller?: string } } }[] } };
+        a.effect.steps.find((x) => x.op === 'shuffleInto')!.what!.filter!.controller = 'opponent';
+        const t = playTable({ hands: [[card], []] });
+        expect(shuffles(t.cast(0, 'Test Mend'))).toStrictEqual([]);
+      });
+    });
+  });
+
+  // Regeneration (CR 701.19) and removal that names what it takes in other ways.
+  describe('removal', () => {
+    const bear = (n: string) => written(n, 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const sorcery = (name: string, text: string, cost = '{B}') => written(name, 'Sorcery', cost, text);
+    const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
+
+    const grove = () => read(written('Test Warren', 'Land', '', '{T}: Regenerate target creature.'));
+    const murder = () => read(sorcery('Test Murder', 'Destroy target creature.'));
+    const finality = () => read(sorcery('Test Finality', "Destroy target creature. It can't be regenerated."));
+
+    describe('regeneration (CR 701.19)', () => {
+      const table = (hand: CardSpec[]) => playTable({ hands: [hand, []], battlefield: [[grove(), bear('A')], []] });
+      const save = (t: ReturnType<typeof table>) => { t.activate(0, 'Test Warren', 0, aimAt(['A'])); t.settle(); };
+
+      it('the next destruction taps the creature and heals it instead, once', () => {
+        const t = table([murder(), read(sorcery('Test Second Murder', 'Destroy target creature.'))]);
+        save(t);
+        t.sc.find('A').damage = 1;
+        t.cast(0, 'Test Murder', aimAt(['A']));
+        expect([t.sc.find('A').zone, t.sc.find('A').status.tapped, t.sc.find('A').damage]).toStrictEqual(['battlefield', true, 0]);
+        t.cast(0, 'Test Second Murder', aimAt(['A']));
+        expect(t.sc.find('A').zone).toBe('graveyard');
+      });
+
+      it('saves from lethal damage as well (CR 704.5g)', () => {
+        const t = table([read(written('Test Jolt', 'Instant', '{R}', 'Test Jolt deals 2 damage to target creature.'))]);
+        save(t);
+        t.cast(0, 'Test Jolt', aimAt(['A']));
+        expect([t.sc.find('A').zone, t.sc.find('A').damage]).toStrictEqual(['battlefield', 0]);
+      });
+
+      it("does nothing against \"it can't be regenerated\"", () => {
+        const t = table([finality()]);
+        save(t);
+        t.cast(0, 'Test Finality', aimAt(['A']));
+        expect(t.sc.find('A').zone).toBe('graveyard');
+      });
+
+      it('is over when the turn is', () => {
+        const t = table([murder()]);
+        save(t);
+        t.sc.state.turn.number += 1;
+        t.cast(0, 'Test Murder', aimAt(['A']));
+        expect(t.sc.find('A').zone).toBe('graveyard');
+      });
+    });
+
+    describe('every creature, none regenerated, a card for each destroyed', () => {
+      it('destroys all and draws that many', () => {
+        const wipe = read(sorcery('Test Decree', "Destroy all creatures. They can't be regenerated. Draw a card for each creature destroyed this way."));
+        const t = playTable({ hands: [[wipe], []], battlefield: [[bear('A')], [bear('B')]], libraries: [[bear('C'), bear('D'), bear('E')], []] });
+        t.cast(0, 'Test Decree');
+        expect([t.sc.find('A').zone, t.sc.find('B').zone, t.hand(0).length]).toStrictEqual(['graveyard', 'graveyard', 2]);
+      });
+    });
+
+    describe('destroy X target creatures', () => {
+      const cull = () => read(sorcery('Test Cull', 'Destroy X target creatures.', '{X}{B}'));
+
+      it('takes exactly as many targets as X', () => {
+        const t = playTable({ hands: [[cull()], []], battlefield: [[], [bear('A'), bear('B'), bear('C')]] });
+        t.cast(0, 'Test Cull', (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } as never : aimAt(['A', 'B'])(p, t)));
+        expect(['A', 'B', 'C'].map((n) => t.sc.find(n).zone)).toStrictEqual(['graveyard', 'graveyard', 'battlefield']);
+      });
+    });
+
+    describe('return each creature without a counter', () => {
+      it('leaves those with a +1/+1 counter', () => {
+        const wave = read(sorcery('Test Wave', "Return each creature without a +1/+1 counter on it to its owner's hand.", '{U}'));
+        const t = playTable({ hands: [[wave], []], battlefield: [[bear('A'), bear('B')], [bear('C')]] });
+        t.sc.find('A').counters['+1/+1'] = 1;
+        t.cast(0, 'Test Wave');
+        expect(['A', 'B', 'C'].map((n) => t.sc.find(n).zone)).toStrictEqual(['battlefield', 'hand', 'hand']);
+      });
+    });
+
+    describe('a permanent and all others with its name', () => {
+      const pulse = () => read(sorcery('Test Pulse', 'Destroy target nonland permanent and all other permanents with the same name as that permanent.'));
+
+      it("takes every permanent of that name, on every side", () => {
+        const t = playTable({ hands: [[pulse()], []], battlefield: [[bear('Twin'), bear('Other')], [bear('Twin')]] });
+        const twins = t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Twin');
+        t.cast(0, 'Test Pulse', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: twins[1]! }]] } : undefined));
+        expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(['Other']);
+      });
+    });
+
+    describe('a noncreature artifact or noncreature enchantment', () => {
+      it('cannot name a creature of either kind', () => {
+        const mite = read(written('Test Mite', 'Artifact Creature — Insect', '{G}', '{G}, Sacrifice Test Mite: Exile target noncreature artifact or noncreature enchantment.', { pt: '1/1' }));
+        const golem = written('Test Golem', 'Artifact Creature — Golem', '{3}', '', { pt: '3/3' });
+        const relic = written('Test Relic', 'Artifact', '{1}', '');
+        const t = playTable({ battlefield: [[mite], [golem, relic]] });
+        t.activate(0, 'Test Mite', 0);
+        t.settle();
+        expect([t.sc.find('Test Golem').zone, t.sc.find('Test Relic').zone]).toStrictEqual(['battlefield', 'exile']);
+      });
+    });
+  });
+
+  // "Return a land you control to its owner's hand" is chosen as it resolves, not targeted
+  // (CR 608.2d), and "sacrifices ... of their choice" is each player's own choice (CR 701.21a).
+  describe('ownReturnAndChoiceSacrifice', () => {
+    const karoo = () => written('Test Karoo', 'Land', '', "When ~ enters, return a land you control to its owner's hand.\n{T}: Add {W}{B}.");
+    const caller = () => written('Test Caller', 'Creature — Human', '{1}', "When ~ enters, return a creature you control to its owner's hand.", { pt: '1/1' });
+    const snuff = () => written('Test Snuff', 'Instant', '{B}', 'Destroy target creature.');
+    const harvest = () => written('Test Harvest', 'Sorcery', '{B}', 'Each other player sacrifices a creature of their choice. You create a 2/2 black Zombie creature token for each creature sacrificed this way.');
+    const purge = () => written('Test Purge', 'Sorcery', '{B}', 'Each player sacrifices two creatures of their choice.');
+    const tithe = () => written('Test Tithe', 'Sorcery', '{B}', 'Each opponent sacrifices a creature or planeswalker of their choice.');
+    const bear = (name: string) => written(name, 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
+    const sorted = (t: PlayTable, seat: number) => t.names(t.sc.state.zones.graveyard[seat] ?? []).sort();
+
+    describe('"return a land you control to its owner\'s hand"', () => {
+      it('reads whole', () => {
+        const a = karoo().extra[0]!;
+        expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+      });
+
+      it('the controller chooses which; it may be the land itself', () => {
+        const t = playTable({ hands: [[karoo()], []], battlefield: [[basic('Forest', 'My Forest')], [basic('Island', 'Their Island')]] });
+        const offered: string[] = [];
+        t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Karoo'), face: 'front' });
+        t.settle(both((p, tt) => { if (p.body.k === 'chooseObjects') offered.push(...tt.names(p.body.from).sort()); return undefined; }, pick('My Forest')));
+        expect(offered).toStrictEqual(['My Forest', 'Test Karoo']);
+        expect(t.sc.find('My Forest').zone).toBe('hand');
+        expect(t.sc.find('Test Karoo').zone).toBe('battlefield');
+      });
+
+      it('"another" with no other: the source does not return itself', () => {
+        const other = written('Test Fetcher', 'Creature — Human', '{1}', "When ~ enters, return another creature you control to its owner's hand.", { pt: '1/1' });
+        expect(isAutomatic(other.extra[0]!)).toBe(true);
+        const t = playTable({ hands: [[other], []] });
+        t.cast(0, 'Test Fetcher');
+        expect(t.sc.find('Test Fetcher').zone).toBe('battlefield');
+        const again = playTable({ hands: [[other], []], battlefield: [[bear('My Bear')], []] });
+        again.cast(0, 'Test Fetcher');
+        expect([again.sc.find('My Bear').zone, again.sc.find('Test Fetcher').zone]).toStrictEqual(['hand', 'battlefield']);
+      });
+
+      it('nothing left to return (the source gone first): nothing moves', () => {
+        const t = playTable({ hands: [[caller(), snuff()], []] });
+        t.put(0, 'Test Caller');
+        t.d.pass(t.sc.state.turn.priority!);
+        t.d.pass(t.sc.state.turn.priority!);
+        t.cast(0, 'Test Snuff', (p, tt) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: tt.sc.id('Test Caller') }]] } : undefined));
+        expect(t.sc.find('Test Caller').zone).toBe('graveyard');
+      });
+    });
+
+    describe('"sacrifices ... of their choice"', () => {
+      const board = () => [[bear('My Bear')], [bear('A Bear'), bear('B Bear'), bear('C Bear')], [bear('D Bear')]];
+
+      it('each other player: each chooses their own; a token for each', () => {
+        const t = playTable({ players: 3, hands: [[harvest()], [], []], battlefield: board() });
+        t.cast(0, 'Test Harvest', pick('B Bear'));
+        expect(sorted(t, 1)).toStrictEqual(['B Bear']);
+        expect(sorted(t, 2)).toStrictEqual(['D Bear']);
+        expect(t.sc.find('My Bear').zone).toBe('battlefield');
+        expect(t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Zombie').length).toBe(2);
+      });
+
+      it('each player, two each: a player with fewer gives what there is', () => {
+        const t = playTable({ players: 3, hands: [[purge()], [], []], battlefield: board() });
+        t.cast(0, 'Test Purge', pick('A Bear', 'C Bear'));
+        expect(sorted(t, 1)).toStrictEqual(['A Bear', 'C Bear']);
+        expect(sorted(t, 2)).toStrictEqual(['D Bear']);
+        expect(sorted(t, 0)).toContain('My Bear');
+      });
+
+      it('nobody has one: nothing happens', () => {
+        const t = playTable({ hands: [[tithe(), harvest()], []] });
+        t.cast(0, 'Test Tithe');
+        t.cast(0, 'Test Harvest');
+        expect(t.sc.state.zones.battlefield).toStrictEqual([]);
+      });
+    });
+  });
+
+  // Abilities of a card in hand paid for by discarding it (CR 113.6, 702.29e, 207.2c): typecycling
+  // searches the library, and an ability word's "discard this card" cost works from hand.
+  describe('fromHand', () => {
+    const flats = () => written('Test Flats', 'Land', '', '{T}: Add {C}.\nBasic landcycling {1} ({1}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)');
+    const beast = () => written('Test Beast', 'Creature — Beast', '{4}{G}{G}', 'Trample\nChannel — {2}{G}, Discard this card: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.', { pt: '6/5' });
+    const lib = (): CardSpec[] => [written('Test Ogre', 'Creature — Ogre', '{2}{R}', '', { pt: '3/3' }), basic('Forest', 'My Forest'), written('Test Tower', 'Land', '', '{T}: Add {C}.')];
+    const shuffles = (events: readonly GameEvent[]): number[] => events.flatMap((e) => (e.e.k === 'shuffle' ? [e.e.seat] : []));
+
+    describe('basic landcycling', () => {
+      it('reads whole', () => {
+        for (const a of flats().extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+      });
+
+      it('discards the card and fetches a basic land to hand', () => {
+        const t = playTable({ hands: [[flats()], []], libraries: [lib(), []] });
+        const offered: string[] = [];
+        const events = t.activate(0, 'Test Flats', 2, (p, tt) => { if (p.body.k === 'chooseObjects') offered.push(...tt.names(p.body.from)); return pick('My Forest')(p, tt); });
+        expect(t.sc.find('Test Flats').zone).toBe('graveyard');
+        expect(offered).toStrictEqual(['My Forest']);
+        expect(t.sc.find('My Forest').zone).toBe('hand');
+        expect(shuffles(events)).toStrictEqual([0]);
+      });
+
+      it('cannot be activated from the battlefield', () => {
+        const t = playTable({ battlefield: [[flats()], []], libraries: [lib(), []] });
+        expect(() => t.activate(0, 'Test Flats', 2)).toThrow(/refused/);
+      });
+    });
+
+    describe('"Channel — ..., discard this card"', () => {
+      it('reads whole', () => {
+        for (const a of beast().extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+      });
+
+      it('from hand, a basic land enters tapped', () => {
+        const t = playTable({ hands: [[beast()], []], libraries: [lib(), []] });
+        t.activate(0, 'Test Beast', 1, pick('My Forest'));
+        expect(t.sc.find('Test Beast').zone).toBe('graveyard');
+        const land = t.sc.find('My Forest');
+        expect([land.zone, land.status.tapped]).toStrictEqual(['battlefield', true]);
+      });
+
+      it('a library with no basic land: the card is still spent and the library shuffled', () => {
+        const t = playTable({ hands: [[beast()], []], libraries: [[written('Test Tower', 'Land', '', '{T}: Add {C}.')], []] });
+        const events = t.activate(0, 'Test Beast', 1);
+        expect(t.sc.find('Test Beast').zone).toBe('graveyard');
+        expect(shuffles(events)).toStrictEqual([0]);
+      });
+    });
+
+    describe('typecycling written with a dash', () => {
+      it.each(['Forestcycling—{2}', 'Basic landcycling—{1}', 'Swampcycling—{1}'])('%s reads whole', (text) => {
+        for (const a of written('Test Cycler', 'Creature — Beast', '{4}{G}', text, { pt: '4/4' }).extra) expect([a.conf, isAutomatic(a)]).toStrictEqual(['understood', true]);
+      });
+    });
+
+    describe('mana from a card discarded out of the hand', () => {
+      it('is left to the players: no way to activate it is offered', () => {
+        const [a] = written('Test Spirit', 'Creature — Spirit', '{2}{G}', 'Discard this card: Add {G}.', { pt: '2/2' }).extra;
+        expect(a!.conf).not.toBe('understood');
+      });
+    });
+  });
+});
+
+// Cards that make tokens.
+describe('tokens', () => {
+  // Tokens: making, copying, replacing and counting them.
+
+  // Token copies with a size or colour changed, haste that lasts, and losing half one's life.
+  describe('tokenCopies', () => {
+    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
+    const creature = (name: string, text = '', pt = '2/2') => written(name, 'Creature — Soldier', '{1}', text, { pt });
+    const spell = (text: string) => read(written('Test Spell', 'Sorcery', '{0}', text));
+
+    describe('a copy of an exiled card with another size', () => {
+      it('3/3 black Zombie creature as well', () => {
+        const card = spell("Exile target creature card from your graveyard. Create a token that's a copy of that card, except it's a 3/3 black Zombie creature in addition to its other types.");
+        const t = playTable({ hands: [[card], []], graveyards: [[creature('Corpse', '', '1/1')], []] });
+        t.cast(0, 'Test Spell', aimAt(['Corpse']));
+        const id = t.sc.state.zones.battlefield[0]!;
+        const d = chars(t.sc.state, t.sc.lib, id);
+        expect([d.power, d.toughness, d.colors, [...d.subtypes].sort()]).toStrictEqual([3, 3, ['B'], ['Soldier', 'Zombie']]);
+      });
+    });
+
+    describe('"it gains haste" of a token just made', () => {
+      it('lasts, and the token is sacrificed at the next end step', () => {
+        const t = playTable({ hands: [[spell('Create a 1/1 red Goblin creature token. It gains haste. Sacrifice it at the beginning of the next end step.')], []] });
+        t.cast(0, 'Test Spell');
+        const id = t.sc.state.zones.battlefield[0]!;
+        expect(chars(t.sc.state, t.sc.lib, id).keywords).toContain('haste');
+      });
+    });
+
+    describe('losing half their life, rounded up', () => {
+      it('of 37', () => {
+        const t = playTable({ battlefield: [[placed(read(creature('Test Reaver', 'Whenever Test Reaver deals combat damage to a player, that player loses half their life, rounded up.', '3/3')), {})], []] });
+        fight(t, [['Test Reaver', 1]]);
+        expect(t.life(1)).toBe(18);
+      });
+    });
+  });
+
+  // Copies of several tokens at once, copies for other opponents, halved copies, and tokens that
+  // replace a death or are doubled for a turn.
+  describe('tokenCopyWordings', () => {
+    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
+    const spell = (text: string, name = 'Test Spell') => read(written(name, 'Sorcery', '{0}', text));
+    const creature = (name: string, text = '', pt = '2/2', type = 'Soldier') => written(name, 'Creature — ' + type, '{1}', text, { pt });
+    type T = ReturnType<typeof playTable>;
+    const all = (t: T) => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id));
+    const named = (t: T, name: string) => all(t).filter((d) => d.name === name);
+    const goblin = () => spell('Create a 1/1 red Goblin creature token.', 'Test Goblin Call');
+    const squirrel = () => spell('Create a 1/1 green Squirrel creature token.', 'Test Nut Call');
+
+    describe('a copy of each token you control', () => {
+      const card = () => spell("For each token you control, create a token that's a copy of that permanent.");
+      it('doubles them, and leaves other permanents alone', () => {
+        const t = playTable({ hands: [[card(), goblin(), squirrel()], []], battlefield: [[creature('Solid')], []] });
+        t.cast(0, 'Test Goblin Call'); t.cast(0, 'Test Nut Call'); t.cast(0, 'Test Spell');
+        expect([named(t, 'Goblin').length, named(t, 'Squirrel').length, named(t, 'Solid').length]).toStrictEqual([2, 2, 1]);
+      });
+      it('nothing with no token', () => {
+        const t = playTable({ hands: [[card()], []] });
+        t.cast(0, 'Test Spell');
+        expect(all(t).length).toBe(0);
+      });
+    });
+
+    describe('a copy of a token, twice if it is a Squirrel', () => {
+      const card = () => read(written('Test Root', 'Enchantment', '{0}', "At the beginning of your end step, create a token that's a copy of target token you control. If that token is a Squirrel, instead create two tokens that are copies of it."));
+      it.each([['Test Nut Call', 'Squirrel', 3], ['Test Goblin Call', 'Goblin', 2]])('%s', (call, name, n) => {
+        const t = playTable({ hands: [[squirrel(), goblin()], []], battlefield: [[card()], []], libraries: [[creature('L1'), creature('L2')], [creature('M1'), creature('M2')]] });
+        t.cast(0, call as string);
+        t.d.run((s) => s.turn.step === 'end');
+        t.settle();
+        expect(named(t, name as string).length).toBe(n);
+      });
+    });
+
+    describe('attacking copies of the tokens that entered this turn', () => {
+      const card = () => read(creature('Test Singer', "Whenever Test Singer attacks, for each creature token you control that entered this turn, create a tapped and attacking token that's a copy of that token. At the beginning of the next end step, sacrifice those tokens.", '2/4'));
+      it('copies only the new token', () => {
+        const t = playTable({ hands: [[goblin()], []], battlefield: [[placed(card(), {}), creature('Solid')], []] });
+        t.cast(0, 'Test Goblin Call');
+        fight(t, [['Test Singer', 1]]);
+        expect(named(t, 'Goblin').length).toBeGreaterThanOrEqual(1);
+        expect(t.life(1)).toBe(37);
+      });
+    });
+
+    describe('a copy of itself for each other opponent', () => {
+      const card = () => read(written('Test Lord', 'Legendary Creature — Ninja', '{1}', "Whenever Test Lord attacks a player, for each other opponent, create a token that's a copy of Test Lord tapped and attacking that player, except it isn't legendary. Sacrifice those tokens at end of combat.", { pt: '3/3' }));
+      it('one for each opponent it is not attacking', () => {
+        const t = playTable({ players: 4, battlefield: [[placed(card(), {})], [], []] });
+        fight(t, [['Test Lord', 1]]);
+        expect([t.life(1), t.life(2), t.life(3), named(t, 'Test Lord').length]).toStrictEqual([37, 37, 37, 1]);
+      });
+    });
+
+    describe('halved copies of a destroyed creature', () => {
+      const card = () => spell("Destroy target creature. If that creature dies this way, its controller creates two tokens that are copies of that creature, except their power is half that creature's power and their toughness is half that creature's toughness. Round up each time.");
+      it('two halves, rounded up, for its controller', () => {
+        const t = playTable({ hands: [[card()], []], battlefield: [[], [creature('Ogre', '', '5/3')]] });
+        t.cast(0, 'Test Spell', aimAt(['Ogre']));
+        expect(named(t, 'Ogre').map((d) => [d.power, d.toughness, d.controller])).toStrictEqual([[3, 2, 1], [3, 2, 1]]);
+      });
+      it('none when it does not die', () => {
+        const t = playTable({ hands: [[card()], []], battlefield: [[], [creature('Rock', 'Indestructible')]] });
+        t.cast(0, 'Test Spell', aimAt(['Rock']));
+        expect(named(t, 'Rock').length).toBe(1);
+      });
+    });
+
+    describe('a death replaced with exile and a token', () => {
+      const card = () => read(creature('Test Traitor', 'If a nontoken creature an opponent controls would die, instead exile that card and create a 2/2 black Zombie creature token.', '3/4'));
+      it('exiles theirs and makes a Zombie, not for yours', () => {
+        const t = playTable({ hands: [[spell('Destroy all creatures with power 2 or less.')], []], battlefield: [[card(), creature('Mine')], [creature('Theirs')]] });
+        t.cast(0, 'Test Spell');
+        expect([t.sc.find('Theirs').zone, t.sc.find('Mine').zone, named(t, 'Zombie').length]).toStrictEqual(['exile', 'graveyard', 1]);
+      });
+    });
+
+    describe('tokens doubled until end of turn', () => {
+      const card = () => spell('Until end of turn, if one or more tokens would be created under your control, twice that many of those tokens are created instead.');
+      it('doubles the next ones', () => {
+        const t = playTable({ hands: [[card(), goblin()], []] });
+        t.cast(0, 'Test Spell'); t.cast(0, 'Test Goblin Call');
+        expect(named(t, 'Goblin').length).toBe(2);
+      });
+    });
+  });
+
+  // Replacement effects that make different tokens (CR 614.1a): another kind instead, or one of each.
+  describe('tokenInstead', () => {
+    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
+    const enchantment = (name: string, text: string) => read(written(name, 'Enchantment', '{W}', text));
+    const spell = (text: string) => read(written('Test Spell', 'Sorcery', '{0}', text));
+    const tokens = (t: PlayTable) => t.sc.state.zones.battlefield.map((id) => t.names([id])[0]!).filter((n) => !n.startsWith('Test ')).sort();
+
+    describe('other tokens instead', () => {
+      const host = () => enchantment('Test Host', 'If one or more creature tokens would be created under your control, that many 4/4 white Angel creature tokens with flying and vigilance are created instead.');
+      it('the same number of the other kind', () => {
+        const t = playTable({ hands: [[spell('Create two 1/1 white Soldier creature tokens.')], []], battlefield: [[host()], []] });
+        t.cast(0, 'Test Spell');
+        expect(tokens(t)).toStrictEqual(['Angel', 'Angel']);
+      });
+      it('a token that is no creature is left alone', () => {
+        const t = playTable({ hands: [[spell('Create a Treasure token.')], []], battlefield: [[host()], []] });
+        t.cast(0, 'Test Spell');
+        expect(tokens(t)).toStrictEqual(['Treasure']);
+      });
+    });
+
+    describe('one of each instead', () => {
+      const works = () => enchantment('Test Works', 'If you would create a Clue, Food, or Treasure token, instead create one of each.');
+      it('a Treasure becomes one of each', () => {
+        const t = playTable({ hands: [[spell('Create a Treasure token.')], []], battlefield: [[works()], []] });
+        t.cast(0, 'Test Spell');
+        expect(tokens(t)).toStrictEqual(['Clue', 'Food', 'Treasure']);
+      });
+      it('other tokens are left alone', () => {
+        const t = playTable({ hands: [[spell('Create a 1/1 white Soldier creature token.')], []], battlefield: [[works()], []] });
+        t.cast(0, 'Test Spell');
+        expect(tokens(t)).toHaveLength(1);
+      });
+    });
+  });
+
+  // Token choices, amass, counted pumps and triggers about creature tokens.
+  describe('tokenWordings', () => {
+    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
+    const spell = (text: string) => read(written('Test Spell', 'Sorcery', '{0}', text));
+    const creature = (name: string, text = '', pt = '2/2', type = 'Soldier') => written(name, 'Creature — ' + type, '{1}', text, { pt });
+    type T = ReturnType<typeof playTable>;
+    const tokens = (t: T, name: string) => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.name === name);
+
+    describe('a Food token or a Treasure token', () => {
+      const card = () => read(written('Test Farmer', 'Enchantment', '{0}', 'When Test Farmer enters, create a Food token or a Treasure token.'));
+      it.each([[0, 'Food'], [1, 'Treasure']])('choosing %s', (mode, name) => {
+        const t = playTable({ hands: [[card()], []] });
+        t.cast(0, 'Test Farmer', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [mode as number] } : undefined));
+        expect(tokens(t, name as string).length).toBe(1);
+      });
+    });
+
+    describe('amass', () => {
+      const card = () => spell('Amass Zombies 2.');
+      it('makes an Army when there is none', () => {
+        const t = playTable({ hands: [[card()], []] });
+        t.cast(0, 'Test Spell');
+        const army = tokens(t, 'Zombie Army');
+        expect(army.map((d) => [d.power, d.toughness, d.subtypes.join(' ')])).toStrictEqual([[2, 2, 'Zombie Army']]);
+      });
+      it('grows the Army there is, which becomes a Zombie', () => {
+        const t = playTable({ hands: [[card()], []], battlefield: [[creature('Host', '', '1/1', 'Orc Army')], []] });
+        t.cast(0, 'Test Spell');
+        const d = chars(t.sc.state, t.sc.lib, t.sc.id('Host'));
+        expect([d.power, d.subtypes.includes('Zombie'), tokens(t, 'Zombie Army').length]).toStrictEqual([3, true, 0]);
+      });
+    });
+
+    describe('a bonus for creatures with base power or toughness 1', () => {
+      const card = () => read(written('Test Blade', 'Artifact — Equipment', '{0}', 'Equipped creature gets +1/+1 for each creature you control with base power or toughness 1.\nEquip {0}'));
+      it('counts either', () => {
+        const t = playTable({ battlefield: [[card(), creature('Wall', '', '1/4'), creature('Pin', '', '3/1'), creature('Big', '', '3/3')], []] });
+        const equip = chars(t.sc.state, t.sc.lib, t.sc.id('Test Blade')).abilities.findIndex((x) => x.ir.kind === 'activated');
+        t.activate(0, 'Test Blade', equip, aimAt(['Big']));
+        const d = chars(t.sc.state, t.sc.lib, t.sc.id('Big'));
+        expect(t.sc.find('Test Blade').attachedTo).toStrictEqual({ obj: t.sc.id('Big') });
+        expect([d.power, d.toughness]).toStrictEqual([5, 5]);
+      });
+    });
+
+    describe('others shrink for each creature of a type you control', () => {
+      const card = () => spell('Each creature that isn\'t a Rat gets -1/-1 until end of turn for each creature you control that\'s a Rat.');
+      it('two Rats shrink the rest by two', () => {
+        const t = playTable({ hands: [[card()], []], battlefield: [[creature('R1', '', '1/1', 'Rat'), creature('R2', '', '1/1', 'Rat')], [creature('Ox', '', '3/3'), creature('Ant', '', '2/2')]] });
+        t.cast(0, 'Test Spell');
+        expect([chars(t.sc.state, t.sc.lib, t.sc.id('Ox')).power, t.sc.find('Ant').zone, t.sc.find('R1').zone]).toStrictEqual([1, 'graveyard', 'battlefield']);
+      });
+    });
+
+    describe('a creature token that leaves, attacking or not', () => {
+      const card = () => read(written('Test Warlord', 'Enchantment', '{0}', 'Whenever a creature token you control leaves the battlefield, draw a card if it was attacking. Otherwise, each opponent loses 1 life.'));
+      it('not attacking: each opponent loses 1', () => {
+        const t = playTable({ players: 3, hands: [[spell('Create a 1/1 red Goblin creature token.'), written('Test Blast', 'Instant', '{0}', 'Destroy target creature.')], [], []], battlefield: [[card()], [], []] });
+        t.cast(0, 'Test Spell');
+        t.cast(0, 'Test Blast', aimAt(['Goblin']));
+        expect([t.life(1), t.life(2), t.hand(0).length]).toStrictEqual([39, 39, 0]);
+      });
+    });
+
+    describe('attacking with it or your commander', () => {
+      const card = () => read(creature('Test Leader', 'Whenever you attack with Test Leader and/or your commander, for each opponent, create a 1/1 red Goblin creature token that\'s tapped and attacking that player.'));
+      it('a token at each opponent', () => {
+        const t = playTable({ players: 3, battlefield: [[placed(card(), {})], [], []] });
+        fight(t, [['Test Leader', 1]]);
+        expect(tokens(t, 'Goblin').length).toBe(2);
+      });
+      it('nothing for another attacker', () => {
+        const t = playTable({ players: 3, battlefield: [[placed(card(), {}), placed(creature('Grunt'), {})], [], []] });
+        fight(t, [['Grunt', 1]]);
+        expect(tokens(t, 'Goblin').length).toBe(0);
+      });
+    });
   });
 });

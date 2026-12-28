@@ -832,7 +832,10 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   const eff = effectBody(text, toks, c, colon + 1);
   const steps = modes.length > 0 ? unchosenModes([...eff.steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]) : eff.steps;
   const effect: EffectIR = { steps };
-  const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect);
+  // "Tap X untapped tokens you control: Add X mana": mana.ts cannot ask which to tap, so it is carried out as any other ability is
+  // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
+  const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
+  const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect) && !tapsAnyNumber;
   const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}) };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).
@@ -1129,6 +1132,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   if (/final chapter ability of a Saga/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bthat Saga's mana value\b/i, 'its mana value') };
   // "During your turn, ..." is what "as long as it's your turn" says.
   piece = { ...piece, text: piece.text.replace(/^During your turn, ([^.]+? (?:are|have|has|gets?) )/, "As long as it's your turn, $1") };
+  // "Sacrifice this artifact: It deals 20 damage": with nothing else spoken of, "it" is what was sacrificed.
+  piece = { ...piece, text: piece.text.replace(/(\bsacrifice ~[^:"]*: )it deals\b/i, '$1~ deals') };
   // "Except her name is ~ and she has this ability. Then put a +1/+1 counter on her": the card, called him or her.
   if (/\bexcept ~ name is\b/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bexcept ~ name\b/i, 'except its name').replace(/\band ~ has this ability\b/i, 'and it has this ability').replace(/\bcounters? on ~/gi, (m) => m.replace(/~$/, 'it')) };
   // "Create Avacyn, a legendary ... creature token": the token's name said first (CR 111.4).
