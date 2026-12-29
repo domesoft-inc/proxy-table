@@ -154,6 +154,13 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('you may'), word('cast', 'play'), target, dur), ([, verb, what, d]): Steps | null =>
     (ownGraveyardCard(what) ? [{ op: 'mayCast', what, dur: d, ...(verb === 'play' ? { play: true as const } : {}) }] : null)),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
+  // "You may cast a spell with mana value 3 or less from your hand without paying its mana cost": chosen as this resolves, and cast during it (CR 608.2g).
+  map(seq(opt(lit('you may')), word('cast'), word('a', 'an'), filterPhrase, unpaid), ([, , , f]): Steps | null => {
+    if (f.f.zone !== 'hand') return null;
+    const { zone: _stack, ...said } = f.f;
+    const filter: ObjectFilter = { ...said, zone: 'hand', not: { ...said.not, types: [...(said.not?.types ?? []), 'land'] } };
+    return [{ op: 'chooses', who: 'you', filter, n: 1, upTo: true }, { op: 'castNow', what: IT, free: true, optional: true }];
+  }),
   // Hideaway's other ability (CR 702.75, 607.2a): a land may be played only where one could be.
   map(seq(lit('you may'), word('cast', 'play'), lit('the exiled card'), unpaid), ([, verb]): Steps =>
     [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, free: true, optional: true, ...(verb === 'play' ? { play: true as const } : {}) }]),

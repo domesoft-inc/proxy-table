@@ -258,3 +258,13 @@ describe('exiling the top card', () => {
     expect([t.sc.find('Spare').zone, t.life(0)]).toEqual(['exile', 39]);
   });
 });
+
+describe('casting from hand without paying', () => {
+  it('casts a cheap card as the spell resolves', () => {
+    const gift = written('Free Pass', 'Sorcery', '{W}', 'You may cast a spell with mana value 3 or less from your hand without paying its mana cost.');
+    const cheer = written('Cheer', 'Sorcery', '{2}{W}', 'You gain 5 life.');
+    const t = playTable({ hands: [[gift, cheer], []] });
+    t.cast(0, 'Free Pass', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [t.sc.id('Cheer')] } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(t.life(0)).toBe(45);
+  });
+});
