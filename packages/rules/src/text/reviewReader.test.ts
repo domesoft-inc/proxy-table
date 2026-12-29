@@ -77,3 +77,22 @@ describe('paying life to cast "from your graveyard" is not casting from hand (CR
     expect(one('Once during each of your turns, you may cast creature spells by paying life equal to its mana value rather than paying its mana cost.').conf).toBe('none');
   });
 });
+
+describe('"This ability costs {1} less to activate" belongs to the ability it stands in (CR 113.3, 601.2f)', () => {
+  const quoted = '{3}: Draw a card. This ability costs {1} less to activate if you control a Zombie.';
+  const less = { n: 1, cond: { c: 'controls', filter: { subtypes: ['Zombie'] } } };
+  const granted = (a: AbilityIR): AbilityIR[] => (a.kind === 'activated' && a.effect.steps[0]?.op === 'grant' ? a.effect.steps[0].abilities : []);
+  it.each([
+    '{2}, {T}: Target creature gains "' + quoted + '" until end of turn.',
+    '{2}, {T}: Target creature gains "' + quoted + '"',
+  ])('%s', (text) => {
+    const a = one(text);
+    // The outer ability has no discount, read or by hand.
+    expect(a.kind === 'activated' && 'less' in a).toBe(false);
+    if (a.conf !== 'understood') return;
+    expect(granted(a)).toMatchObject([{ kind: 'activated', less }]);
+  });
+  it('at the end of its own ability it is still read', () => {
+    expect(understood(quoted)).toMatchObject({ kind: 'activated', less });
+  });
+});

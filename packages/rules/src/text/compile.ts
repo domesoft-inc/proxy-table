@@ -799,7 +799,8 @@ function colonAt(toks: readonly Token[]): number {
 
 /** Reads "cost: effect". null when the part before the colon is not a cost. */
 /** "This ability costs {1} less to activate for each ..." or "... if ...": the sentence of its own after an activated ability's effect. */
-const LESS_TO_ACTIVATE = /\s*(?:this ability|~) costs (\{\d+\}) less to activate (if|for each) ([^.]+)\./i;
+// The last sentence only: one inside a quoted ability belongs to that ability, which is read by itself (CR 113.3).
+const LESS_TO_ACTIVATE = /\s*(?:this ability|~) costs (\{\d+\}) less to activate (if|for each) ([^."]+)\.\s*$/i;
 
 /** That sentence read as the same cost change said of a spell (grammar/playerRules.ts), or null when it is not read whole. */
 function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR } | null {
