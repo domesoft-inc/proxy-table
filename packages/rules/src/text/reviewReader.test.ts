@@ -210,3 +210,28 @@ describe('"for each land you control, create a token that\'s a copy of it" (CR 6
     expect(a.kind === 'spell' && a.effect.steps.slice(1)).toStrictEqual(copies);
   });
 });
+
+describe('the explanation says what the reading does', () => {
+  const bare = (a: AbilityIR): unknown => JSON.parse(JSON.stringify(a, (k, x: unknown) => (k === 'span' || k === 'why' || k === 'texts' ? undefined : x)));
+  const OWN_WORDS = ['Choose any number of tokens', 'Search your library for a Forest card', "When ~ enters, create a token that's a copy of target creature, except"];
+  it.each<[string, string, boolean]>([
+    ['Whenever ~ attacks, each opponent loses life equal to the number of creatures attacking them.', 'Whenever ~ attacks, each opponent loses life equal to the number of creatures attacking them.', false],
+    ["Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that's a copy of it.", "Choose any number of tokens you control that are artifacts or creatures with different names. Create a token that's a copy of each of them.", true],
+    ['Exile each creature without a +1/+1 counter on it.', 'Exile each creature without a +1/+1 counter on it.', true],
+    ['If a nontoken creature an opponent controls would die, instead exile that card and create a 2/2 black Zombie creature token.', 'If a nontoken creature an opponent controls would die, instead exile that card and create a 2/2 black Zombie creature token.', false],
+    ['Until end of turn, if one or more tokens would be created under your control, twice that many of those tokens are created instead.', 'Until end of turn, if one or more tokens would be created under your control, twice that many of those tokens are created instead.', true],
+    ['If you would create a Clue, Food, or Treasure token, instead create one of each.', 'If you would create a Clue, Food, or Treasure token, instead create one of each.', false],
+    ['Search your library for a Forest card and a Plains card, put them onto the battlefield tapped, then shuffle.', 'Search your library for a Forest card and a Plains card, put them onto the battlefield tapped.', true],
+    ['Whenever you attack with ~ and/or your commander, draw a card.', 'Whenever you attack with ~ and/or your commander, draw a card.', false],
+    ['At the beginning of your second main phase, draw a card.', 'At the beginning of your second main phase, draw a card.', false],
+    ['Target creature has base power and base toughness each equal to its mana value until end of turn.', 'Target creature has base power and base toughness each equal to its mana value until end of turn.', true],
+    ['Creatures you control have base power and base toughness each equal to their mana value.', 'Creatures you control have base power and base toughness each equal to their mana value.', false],
+    ["When ~ enters, create a token that's a copy of target creature, except it's a 1/1 black Zombie creature in addition to its other types.", "When ~ enters, create a token that's a copy of target creature, except it's 1/1 and it's black and it's a Zombie creature in addition to its other types.", false],
+  ])('%s', (text, said, isSpell) => {
+    const a = understood(text, { isSpell });
+    expect(explainAbility(a)).toBe(said);
+    // What it says reads back to the same ability, except where the explanation uses words of its own.
+    if (OWN_WORDS.some((w) => said.startsWith(w))) return;
+    expect(bare(understood(said, { isSpell }))).toStrictEqual(bare(a));
+  });
+});
