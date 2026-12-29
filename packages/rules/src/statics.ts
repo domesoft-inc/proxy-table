@@ -160,6 +160,14 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, you).length;
   if ('poisonOnOpponents' in q) return opponentsOf(state, you).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[you]?.life ?? null : q.lifeOf === 'thatPlayer' && that !== undefined ? state.players[that]?.life ?? null : null;
+  if ('cardTypesIn' in q && lib) {
+    const types = new Set<string>();
+    for (const o of objectsIn(state, 'graveyard')) {
+      if (q.cardTypesIn !== 'all' && (o.owner === you) !== (q.cardTypesIn === 'you')) continue;
+      for (const t of printedValues(state, lib, o)?.types ?? []) types.add(t);
+    }
+    return types.size;
+  }
   if ('countersAmong' in q) return all.filter((p) => matchesPrinted(q.countersAmong, p, you, source, that, all)).reduce((n, p) => n + countersOf(p.obj.counters, q.kind), 0);
   if ('countersOn' in q && q.countersOn.t === 'self') return countersOf(state.objects[source]?.counters ?? {}, q.kind);
   if ('times' in q) {

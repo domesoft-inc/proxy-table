@@ -1500,6 +1500,7 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  [/\bequal to 1 plus (the number of card types among cards in (?:your graveyard|your opponents' graveyards|all graveyards))/g, 'equal to $1 plus 1'],
   // A Blood token has no colour, so a colour it becomes is the same added or set (CR 105.3).
   [/\b(target Blood token you control becomes a 2\/2 black Bat creature with flying and haste in addition to its other) types\b/g, '$1 colors and types'],
   [/^Choose target creature\. (You lose \d+ life\. Until end of turn, )that creature gains\b/g, '$1target creature gains'],

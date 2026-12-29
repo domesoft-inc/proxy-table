@@ -864,6 +864,8 @@ export type Quantity =
   | { artifactManaSpent: true }
   /** "For each poison counter your opponents have" (CR 122.1, 704.5c). */
   | { poisonOnOpponents: true }
+  /** "The number of card types among cards in your graveyard" (CR 205.2a): your own, your opponents', or every graveyard. */
+  | { cardTypesIn: 'you' | 'opponents' | 'all' }
   /** "For each time it was kicked": how often a repeatable additional cost of the spell was paid (CR 702.33d). */
   | { timesPaid: true }
   /** of: only those the player of that reference controls ("creatures target player controls"). */

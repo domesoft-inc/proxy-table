@@ -316,3 +316,14 @@ describe('the countered player drawing up to two later', () => {
     expect(t.hand(0).length).toBe(2);
   });
 });
+
+describe('power from the card types in graveyards', () => {
+  it('counts each type once, and one more', () => {
+    const bird = written('Gloom Bird', 'Creature — Bird', '{B}', "Gloom Bird's power is equal to 1 plus the number of card types among cards in your opponents' graveyards.", { pt: '*/3' });
+    const a = written('Ash', 'Sorcery', '{B}', 'You gain 1 life.');
+    const b = written('Ember', 'Sorcery', '{B}', 'You gain 1 life.');
+    const c = written('Husk', 'Creature — Zombie', '{B}', '', { pt: '1/1' });
+    const t = playTable({ hands: [[], []], battlefield: [[bird], []], graveyards: [[], [a, b, c]] });
+    expect(chars(t.sc.state, t.sc.lib, t.sc.find('Gloom Bird').id).power).toBe(3);
+  });
+});

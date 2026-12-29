@@ -62,6 +62,9 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   chanceAmount,
   // "the difference": between the two numbers the sentence compared (settleMore.ts says which).
   map(lit('the difference'), () => ({ bound: DIFFERENCE })),
+  map(lit('the number of card types among cards in your graveyard'), () => ({ cardTypesIn: 'you' as const })),
+  map(lit("the number of card types among cards in your opponents' graveyards"), () => ({ cardTypesIn: 'opponents' as const })),
+  map(lit('the number of card types among cards in all graveyards'), () => ({ cardTypesIn: 'all' as const })),
   map(seq(lit('the number of'), counterKind, word('counter', 'counters'), word('on'), filterPhrase), ([, kind, , , f]) => (f.f.zone === undefined && f.f.controller !== undefined ? { countersAmong: f.f, kind } : null)),
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
   map(seq(lit('the number of'), counterKind, word('counter', 'counters'), word('on'), counterHolder), ([, kind, , , on]) => ({ countersOn: on, kind })),
