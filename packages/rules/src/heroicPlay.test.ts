@@ -180,3 +180,11 @@ describe('a caster giving a land back', () => {
     expect(t.sc.find('Plain Field').zone).toBe('hand');
   });
 });
+
+describe('a bigger search when a condition holds', () => {
+  it('reads "instead" before the search', () => {
+    const read = written('Wild Growing', 'Sorcery', '{G}', 'Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle. If you control a creature with power 4 or greater, instead search your library for up to three basic land cards, put them onto the battlefield tapped, then shuffle.').extra[0];
+    expect(JSON.stringify(read)).toContain('"op":"if"');
+    expect(JSON.stringify(read)).not.toContain('"op":"manual"');
+  });
+});

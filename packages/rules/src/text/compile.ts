@@ -1498,6 +1498,9 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // "If C, instead do X." is "If C, do X instead." (CR 608.2c), for a search that ends in its shuffle.
+  [/\b(If [^.]+?), instead (search [^.]+?, put them onto the battlefield tapped, then shuffle)\./g, '$1, $2 instead.'],
+  [/\b(If [^.]+?), (search [^.]+?) instead, (put them onto the battlefield tapped, then shuffle)\./g, '$1, $2, $3 instead.'],
   [/\bthe upkeep of enchanted (creature|permanent|land)'s controller\b/g, "enchanted $1's controller's upkeep"],
   [/^(This creature gets [+-]\d+\/[+-]\d+ for each (?:Aura|Equipment)(?: you control)? attached) to it\b/g, '$1 to this creature'],
   [/\bThe "legend rule"/g, 'The legend rule'],
