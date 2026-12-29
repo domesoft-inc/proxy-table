@@ -1509,6 +1509,10 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // "Choose a color. Add one mana of that color for each charge counter on ~": so much mana of any one color (CR 106.4).
+  [/Choose a color\. Add one mana of that color for each (\w+) counter on (this artifact|~)\./g, 'Add X mana of any one color, where X is the number of $1 counters on $2.'],
+  // "Exile this Vehicle and four other ...": two things paid.
+  [/\bExile (this Vehicle|this artifact|this creature) and (\w+) other\b/g, 'Exile $1, Exile $2 other'],
   // "Create a token ... That token gains haste": the one just made, which "it" also says.
   [/([Cc]reate a token[^\n]*?\. )That token gains\b/g, '$1It gains'],
   [/\bproliferate twice\b/g, 'proliferate, then proliferate'],
