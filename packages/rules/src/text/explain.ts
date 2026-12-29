@@ -1050,6 +1050,7 @@ export function conditionText(c: ConditionIR): string {
     case 'newSinceUpkeep': return '~ came under your control since the beginning of your last upkeep';
     case 'mainPhase': return c.whose === 'your' ? "it's your main phase" : "it's a main phase";
     case 'compare':
+      if (typeof c.a === 'object' && 'count' in c.a && c.a.count.controller === 'opponent' && c.a.count.types?.[0] === 'land' && typeof c.b === 'number') return 'your opponents control ' + c.b + ' or more lands';
       { const chance = chanceCondition(c); if (chance !== null) return chance; }
       if (typeof c.a === 'object' && 'bound' in c.a && c.a.bound === 'castNth' && c.cmp === '=' && typeof c.b === 'number') return "it's the " + (['first', 'second', 'third', 'fourth'][c.b - 1] ?? c.b + 'th') + " spell you've cast this turn";
       if (typeof c.a === 'object' && 'spent' in c.a && c.cmp === '>=' && c.b === 1) return (c.a.spent === 'any' ? 'mana' : '{' + c.a.spent + '}') + ' was' + spentOn(c.a.of);
