@@ -92,6 +92,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
 export const quantityPhrase: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(plainQuantity, opt(seq(word('plus', 'minus'), number))), ([q, more]): Quantity =>
     (more === undefined ? q : { minus: [q, more[0] === 'plus' ? 0 - more[1] : more[1]] })),
+  map(seq(word('twice'), plainQuantity), ([, q]): Quantity => ({ times: 2, of: q })),
   // "... plus the number of Zombie cards in all graveyards": a sum, as a difference with the second turned about.
   map(seq(plainQuantity, word('plus'), plainQuantity), ([a, , b]): Quantity => ({ minus: [a, { times: -1, of: b }] })),
 );
