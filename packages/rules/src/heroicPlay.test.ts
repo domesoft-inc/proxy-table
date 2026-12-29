@@ -382,3 +382,16 @@ describe('countering a spell that targets you', () => {
     expect(t.life(1)).toBe(40);
   });
 });
+
+describe('copying a spell and sending the original home', () => {
+  it('leaves the original in hand and resolves the copy', () => {
+    const cheer = written('Cheer', 'Instant', '{W}', 'You gain 5 life.');
+    const turn = written('Turnabout', 'Instant', '{U}', "Copy target instant or sorcery spell, then return it to its owner's hand. You may choose new targets for the copy.");
+    const t = playTable({ hands: [[cheer], [turn]] });
+    t.put(0, 'Cheer');
+    t.d.pass(0);
+    t.cast(1, 'Turnabout');
+    t.settle();
+    expect([t.sc.find('Cheer', { zone: 'hand' }) !== undefined, t.life(1), t.life(0)]).toEqual([true, 45, 40]);
+  });
+});

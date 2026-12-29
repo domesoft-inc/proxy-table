@@ -81,6 +81,8 @@ function amendCopy(steps: readonly StepIR[], f: (s: Extract<StepIR, { op: 'copyS
   if (!last) return null;
   const put = (s: StepIR): StepIR[] => [...steps.slice(0, -1), s];
   if (last.op === 'copySpell') return put(f(last));
+  // "Copy target spell, then return it to its owner's hand. You may choose new targets for the copy."
+  if (last.op === 'returnToHand' && steps[steps.length - 2]?.op === 'copySpell') { const before = amendCopy(steps.slice(0, -1), f); return before ? [...before, last] : null; }
   if (last.op === 'may' && !last.ifYouDo && !last.whenYouDo && !last.ifYouDont) { const inner = amendCopy(last.body.steps, f); return inner ? put({ ...last, body: { steps: inner } }) : null; }
   if (last.op === 'if' && !last.otherwise) { const inner = amendCopy(last.then.steps, f); return inner ? put({ ...last, then: { steps: inner } }) : null; }
   if (last.op === 'pay' && last.then && !last.otherwise && !last.each) { const inner = amendCopy(last.then.steps, f); return inner ? put({ ...last, then: { steps: inner } }) : null; }
@@ -119,7 +121,9 @@ export function foldCopies(steps: StepIR[], whole?: string): StepIR[] {
       const amended = amendCopy(out, (c) => ({ ...c, newTargets: true }));
       if (amended) { out = amended; continue; }
     }
-    out.push(s);
+    // "Copy target spell, then return it": "it" is the spell that was targeted, not the copy just made.
+    const copied = out[out.length - 1];
+    out.push(s.op === 'returnToHand' && s.what.t === 'it' && copied?.op === 'copySpell' && copied.what.t === 'target' ? { ...s, what: copied.what } : s);
   }
   // "Otherwise, B." after a payment with its "if they do".
   const n = out.length;
