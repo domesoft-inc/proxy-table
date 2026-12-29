@@ -299,6 +299,8 @@ export interface GameObject {
   commanderStays: boolean;
   /** Indexes (into Derived.abilities) of once-per-turn abilities already activated this turn (CR 606.3, 602.5b). */
   usedAbilities: number[];
+  /** Indexes of exhaust abilities already activated: never again for this object (CR 702.177a). */
+  exhausted?: number[];
   /** The mana the spell this permanent was had been cast with, kept only when its own text asks about it (spent.ts, CR 106.4); absent otherwise. */
   castMana?: ManaUnit[];
   /**

@@ -38,3 +38,15 @@ describe('waterbend', () => {
     expect(before - floating(t)).toBe(2);
   });
 });
+
+describe('exhaust', () => {
+  it('can be activated only once', () => {
+    const boat = written('Small Sub', 'Creature — Fish', '{U}', 'Exhaust — Waterbend {1}: Put a +1/+1 counter on Small Sub.', { pt: '1/1' });
+    const t = playTable({ battlefield: [[boat], []] });
+    expect(readings(boat)).toEqual(['understood']);
+    t.activate(0, 'Small Sub', 0);
+    t.settle();
+    expect(() => t.activate(0, 'Small Sub', 0)).toThrow();
+    expect(t.sc.find('Small Sub').counters['+1/+1']).toBe(1);
+  });
+});

@@ -799,7 +799,11 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   if (said && !less) return null;
   const text = said ? printed.replace(LESS_TO_ACTIVATE, '') : printed;
   const toks = said ? lex(text) : lexed;
-  const before = toks.slice(0, colon);
+  let before = toks.slice(0, colon);
+  // "Exhaust — cost: effect": once only (CR 702.177a).
+  const lead = before[0];
+  const exhaust = lead?.k === 'word' && lead.w === 'exhaust' && before[1]?.k === 'punct';
+  if (exhaust) before = before.slice(2);
   const first = before[0];
   // A loyalty ability: "+1:", "-2:", "0:" (CR 606.4).
   let loyalty: number | undefined;
@@ -846,7 +850,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
   const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
   const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect) && !tapsAnyNumber;
-  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}) };
+  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}), ...(exhaust ? { exhaust: true as const } : {}) };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).
   if (pieces.parts.some((p) => p.k === 'discard' && p.what.t === 'self')) {

@@ -1413,7 +1413,7 @@ export function explainAbility(a: AbilityIR): string {
     case 'spell': return effectText(a.effect);
     case 'activated': {
       const cost = a.loyalty !== undefined ? (a.loyaltyX ? a.loyaltyX + 'X' : a.loyalty > 0 ? '+' + a.loyalty : String(a.loyalty)) : costText(a.cost);
-      let out = cost + ': ' + effectText(a.effect);
+      let out = (a.exhaust ? 'Exhaust — ' : '') + cost + ': ' + effectText(a.effect);
       if (a.less) {
         const { n, per, cond } = a.less;
         out += ' This ability costs {' + n + '} less to activate' + (per === undefined ? '' : amountTail(per) || ' for each of ' + quantityText(per)) + (cond ? ' if ' + conditionText(cond) : '') + '.';
