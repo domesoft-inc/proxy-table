@@ -80,7 +80,7 @@ export interface Settled { body: Body; unclear: string | null }
 /** Decides every "that <noun>" of an effect whose targets are numbered, and takes the nouns off. */
 export function settleThat(body: Body): Settled {
   const b = body as Body & { effect?: EffectIR; when?: { ev: string; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
-  if (!b.effect || !JSON.stringify(b.effect).includes('"noun":')) return { body, unclear: null };
+  if (!b.effect || !/"noun":|"saidIt":/.test(JSON.stringify(b.effect))) return { body, unclear: null };
   let unclear: string | null = null;
 
   const resolve = (noun: ThatNoun, st: State, later: boolean, each: boolean): Ref => {
@@ -118,6 +118,13 @@ export function settleThat(body: Body): Settled {
     if (Array.isArray(x)) return x.map((y) => own(y, st, later));
     const rec = x as Rec;
     if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later, rec.each === true);
+    // "For each land you control, create a token that's a copy of it": "it" is each of them only when
+    // nothing was spoken of before that "it" could mean instead.
+    if (rec.t === 'each' && rec.saidIt === true) {
+      if (st.any) unclear ??= 'whether "it" is each of them or what was named before';
+      const { saidIt: _said, ...each } = rec;
+      return own(each, st, later);
+    }
     // "... to any target. If that creature is ..., instead" (grammar/instead.ts): the target, unless the event was about such a thing too.
     if (rec.t === 'bound' && typeof rec.noun === 'string') {
       const noun = rec.noun as ThatNoun;
@@ -190,5 +197,5 @@ export function strip(x: unknown): unknown {
   const rec = x as Rec;
   if (rec.t === 'it' && 'noun' in rec) return { t: 'it' };
   if (rec.t === 'bound' && 'noun' in rec) return { t: 'bound', name: rec.name };
-  return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, strip(v)]));
+  return Object.fromEntries(Object.entries(rec).filter(([k]) => !(k === 'saidIt' && rec.t === 'each')).map(([k, v]) => [k, strip(v)]));
 }

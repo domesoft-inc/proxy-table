@@ -206,8 +206,9 @@ const copyEach: P<Steps> = map(
   seq(lit('for each'), filterPhrase, punct(','), word('create'), alt(
     map(lit("a tapped and attacking token that's a copy of"), () => true),
     map(lit("a token that's a copy of"), () => false),
-  ), alt(lit('that permanent'), lit('that token'), lit('that creature'), word('it'))),
-  ([, f, , , attacking]): Steps => [{ op: 'token', n: 1, ...(attacking ? { tapped: true as const, attacking: true as const } : {}), spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'each', filter: sortFilter(f.f) } } }],
+  ), alt(map(alt(lit('that permanent'), lit('that token'), lit('that creature')), () => false), map(word('it'), () => true))),
+  // Bare "it" is each of them only where nothing else can be meant: noted, and settleThat.ts decides.
+  ([, f, , , attacking, it]): Steps => [{ op: 'token', n: 1, ...(attacking ? { tapped: true as const, attacking: true as const } : {}), spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'each', filter: sortFilter(f.f), ...(it ? { saidIt: true as const } : {}) } } }],
 );
 
 /** "For each other opponent, create a token that's a copy of ~ tapped and attacking that player, except it isn't legendary" (CR 508.4). */

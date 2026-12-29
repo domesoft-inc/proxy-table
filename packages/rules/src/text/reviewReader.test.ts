@@ -190,3 +190,23 @@ describe('a capitalised word is not a creature type by its capital alone (CR 205
     expect(one('Amass Blue 2.', { isSpell: true }).conf).toBe('none');
   });
 });
+
+describe('"for each land you control, create a token that\'s a copy of it" (CR 608.2c, 707.2)', () => {
+  const copies = [{ op: 'token', n: 1, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'each', filter: { types: ['land'], controller: 'you' } } } }];
+  it('"it" is each of them when nothing else was named', () => {
+    const a = understood("For each land you control, create a token that's a copy of it.", { isSpell: true });
+    expect(a.kind === 'spell' && a.effect.steps).toStrictEqual(copies);
+    const b = understood("At the beginning of your upkeep, for each land you control, create a token that's a copy of it.");
+    expect(b.kind === 'triggered' && b.effect.steps).toStrictEqual(copies);
+  });
+  it.each<[string, boolean]>([
+    ["Exile target creature. For each land you control, create a token that's a copy of it.", true],
+    ["Whenever a creature enters, for each land you control, create a token that's a copy of it.", false],
+  ])('after something "it" could mean, it is not guessed: %s', (text, isSpell) => {
+    expect(one(text, { isSpell }).conf).toBe('none');
+  });
+  it('"that permanent" says which', () => {
+    const a = understood("Exile target creature. For each land you control, create a token that's a copy of that permanent.", { isSpell: true });
+    expect(a.kind === 'spell' && a.effect.steps.slice(1)).toStrictEqual(copies);
+  });
+});

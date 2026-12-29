@@ -682,7 +682,8 @@ export type Ref =
   /** The player or planeswalker the source is attacking (CR 508.1b). */
   | { t: 'attackedBySelf' }
   /** of: only what that player owns ("target player's graveyard"). */
-  | { t: 'each'; filter: ObjectFilter; of?: Ref }  // every object that matches when the instruction runs
+  | { t: 'each'; filter: ObjectFilter; of?: Ref;   // every object that matches when the instruction runs
+      /** A note of the reader, taken off again (text/settleThat.ts): the card called them "it" ("for each land you control, ... a copy of it"). */ saidIt?: true }
   /** What the source is attached to. noun: the card's word for it when that is not "creature" ("enchanted land"), for the explanation; the engine takes whatever it is attached to. */
   | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
