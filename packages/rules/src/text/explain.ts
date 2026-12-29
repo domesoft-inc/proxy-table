@@ -872,6 +872,7 @@ function costPartText(p: CostPart): string {
       if (p.totalPower !== undefined) return 'tap any number of untapped creatures you control with total power ' + p.totalPower + ' or more';
       return 'tap ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'life': return 'pay ' + amountText(p.n) + ' life';
+    case 'mill': return 'mill ' + (p.n === 1 ? 'a card' : amountText(p.n) + ' cards');
     case 'removeCounters': return 'remove ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + p.kind + ' ' + (p.n === 1 ? 'counter' : 'counters') + ' from ~';
     case 'unread': return p.text;
   }

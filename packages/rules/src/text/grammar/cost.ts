@@ -38,6 +38,7 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('sacrifice'), word('another'), filterPhrase),
     ([, , f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
   // "Discard this card": the ability of a card in hand (CR 113.6).
+  map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => ({ part: { k: 'mill' as const, n } })),
   map(lit('discard ~'), () => ({ part: { k: 'discard' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(word('discard'), count, filterPhrase), ([, n, f]) =>
     (f.f.zone === undefined || f.f.zone === 'hand'

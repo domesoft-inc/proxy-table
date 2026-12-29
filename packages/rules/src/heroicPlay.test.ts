@@ -231,3 +231,13 @@ describe('winning on an empty draw', () => {
     expect([t.sc.state.players[0]!.status, t.sc.state.players[1]!.status]).toEqual(['playing', 'lost']);
   });
 });
+
+describe('milling as a cost', () => {
+  it('puts a card in the graveyard and gives the mana', () => {
+    const toy = written('Tin Toy', 'Creature — Construct', '{2}', '{T}, Mill a card: Add {C}.', { pt: '0/1' });
+    const card = written('Spare', 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ battlefield: [[toy], []], libraries: [[card], []] });
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Tin Toy'), ability: 0, choice: null });
+    expect([t.sc.state.zones.graveyard[0]!.length, t.sc.state.players[0]!.pool.length]).toEqual([1, 16]);
+  });
+});

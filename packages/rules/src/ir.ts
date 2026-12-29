@@ -202,6 +202,8 @@ export type CostPart =
       totalPower?: number }
   | { k: 'life'; n: Quantity }
   | { k: 'removeCounters'; kind: string; n: Quantity }
+  /** "Mill a card" (CR 701.13): from the top of the payer's own library. */
+  | { k: 'mill'; n: Quantity }
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */
   | { k: 'unread'; text: string };
 /** What a cost part is paid with: this very object, or the payer's choice among matching objects. */

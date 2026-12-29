@@ -340,7 +340,7 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
 }
 
 interface Resolved { part: ObjectPart; objs: ObjId[] }
-interface PartsCheck { ok: true; objects: Resolved[]; life: number; counters: { kind: string; n: number }[] }
+interface PartsCheck { ok: true; objects: Resolved[]; mill: number; life: number; counters: { kind: string; n: number }[] }
 
 /** Checks every non-mana part of a cost; chosen[i] are the objects for parts[i]. */
 function checkParts(
@@ -350,12 +350,19 @@ function checkParts(
   const counters: { kind: string; n: number }[] = [];
   const taken = new Set<ObjId>();
   let life = 0;
+  let mill = 0;
   for (let i = 0; i < cost.parts.length; i++) {
     const part = cost.parts[i] as CostPart;
     if (part.k === 'unread') return refuse('This cost was not understood and has to be paid by hand: ' + part.text);
     const n = quantity(part.n, x);
     if (n === null) return refuse('The engine cannot work out how much this costs. Pay it by hand.');
     if (part.k === 'life') { life += n; continue; }
+    if (part.k === 'mill') {
+      // CR 701.13b: a player can't mill more than their library holds.
+      mill += n;
+      if (mill > zoneList(state, 'library', seat).length) return refuse('There are not enough cards in your library to mill.');
+      continue;
+    }
     if (part.k === 'removeCounters') {
       const have = source === null ? undefined : findObject(state, source);
       if (!have || (have.counters[part.kind] ?? 0) < n) return refuse('There are not enough ' + part.kind + ' counters to remove.');
@@ -384,7 +391,7 @@ function checkParts(
     }
     objects.push({ part, objs });
   }
-  return { ok: true, objects, life, counters };
+  return { ok: true, objects, mill, life, counters };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -499,6 +506,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const i of spend) pool.splice(i, 1);
   paid.mana = units.map((u) => clone(u));
   paid.life = pay(state, seat, lifeTotal);
+  if (parts.mill > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(0, parts.mill).map((obj) => makeMoveRequest(obj, 'graveyard', 'mill')));
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
@@ -558,7 +566,9 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     const n = quantity(part.n, x ?? 0);
     if (n === null) return false;
     if (part.k === 'life') life += n;
-    else if (part.k === 'removeCounters') {
+    else if (part.k === 'mill') {
+      if (zoneList(state, 'library', seat).length < n) return false;
+    } else if (part.k === 'removeCounters') {
       const obj = source === null ? undefined : findObject(state, source);
       if (!obj || (obj.counters[part.kind] ?? 0) < n) return false;
     } else if (part.k === 'tapOther' && part.totalPower !== undefined) {
@@ -657,7 +667,7 @@ const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 &&
 function choosingParts(cost: CostIR, x: number | null): { i: number; part: ObjectPart; n: number }[] {
   const found: { i: number; part: ObjectPart; n: number }[] = [];
   cost.parts.forEach((part, i) => {
-    if (part.k === 'life' || part.k === 'removeCounters' || part.k === 'unread' || part.what.t !== 'choose') return;
+    if (part.k === 'life' || part.k === 'mill' || part.k === 'removeCounters' || part.k === 'unread' || part.what.t !== 'choose') return;
     found.push({ i, part, n: quantity(part.n, x) ?? 0 });
   });
   return found;
