@@ -864,7 +864,7 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     // "It can't be regenerated" (CR 701.19c): said of the destruction just before.
     const lastStep = out.steps[out.steps.length - 1];
     if (lastStep?.op === 'playerSacrifices' && lastStep.elseDiscard === undefined && whole(lit("each (player|opponent) who can't discards a card"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, elseDiscard: 1 }]; return; }
-    if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(lit("(it|they) can't be regenerated"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
+    if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(alt(lit("(it|they) can't be regenerated"), lit("a creature destroyed this way can't be regenerated"), lit("creatures destroyed this way can't be regenerated")))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
     // "Look at ...; or look at ...": one of two things, and nothing here asks which. Both halves stay unread (library.ts).
     const halves = orHalves(all, e, to);
     if (halves !== null) {

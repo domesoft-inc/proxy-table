@@ -921,7 +921,10 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
       return [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: auraTarget(d) } }];
     }
     // CR 702.33g: "if it was kicked" is answered as the spell is cast.
-    return settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])));
+    // Overload and cleave: the spell's text is another when cast for that cost (CR 702.96a, 702.148a).
+    const tag = obj.stack?.way?.tag;
+    const way = tag === 'overload' || tag === 'cleave' ? tag : undefined;
+    return settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.way === way ? a.ir.effect.steps : [])));
   }
   const ability = st.ability;
   return ability && (ability.kind === 'activated' || ability.kind === 'triggered') ? ability.effect.steps : [];

@@ -43,7 +43,7 @@ export const STAGE4_KEYWORDS = [
   'hexproof', 'shroud', 'ward', 'protection', 'flash', 'equip', 'enchant', 'partner', 'partnerWith',
   'prowess', 'undying', 'persist', 'crew', 'cascade',
   // Added with the executors: toxic takes n; cycling and flashback take a cost.
-  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'toxic', 'cycling', 'flashback', 'devoid', 'exalted',
+  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'toxic', 'cycling', 'flashback', 'overload', 'cleave', 'devoid', 'exalted',
   // CR 702.73: every creature type, wherever the object is (creatureTypes.ts).
   'changeling',
 ] as const;
@@ -101,7 +101,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
   /** A keyword ability (CR 702): "Flying", "Ward {2}" (cost), "Equip {3}" (cost), "Crew 2" (n), "Protection from red" (filter), "Partner with X" (arg). */
   | { kind: 'keyword'; kw: KeywordId; n?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string }
   /** The body of an instant or sorcery (CR 113.3a). */
-  | { kind: 'spell'; effect: EffectIR }
+  /** way: what the spell does when cast for that alternative cost, with its text changed (overload, cleave; CR 702.96, 702.148). */
+  | { kind: 'spell'; effect: EffectIR; way?: 'overload' | 'cleave' }
   /**
    * "Cost: Effect" (CR 113.3b, 602). mana: a mana ability (CR 605.1a), resolved without the
    * stack. loyalty: the loyalty cost of a planeswalker ability (CR 606), which is also sorcery

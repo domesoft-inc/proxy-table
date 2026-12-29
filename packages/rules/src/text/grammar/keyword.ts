@@ -50,6 +50,8 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(lit('basic landcycling'), dash, cost), ([, , c]) => ({ kw: 'cycling' as const, cost: c, arg: 'basic land' })),
   map(seq(word('landcycling', 'plainscycling', 'islandcycling', 'swampcycling', 'mountaincycling', 'forestcycling'), dash, cost), ([w, , c]) => ({ kw: 'cycling' as const, cost: c, arg: w.slice(0, -'cycling'.length) })),
   map(seq(word('flashback'), dash, cost), ([, , c]) => ({ kw: 'flashback' as const, cost: c })),
+  map(seq(word('overload'), dash, cost), ([, , c]) => ({ kw: 'overload' as const, cost: c })),
+  map(seq(word('cleave'), dash, cost), ([, , c]) => ({ kw: 'cleave' as const, cost: c })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   // "Enchant player", "Ascend" (designations.ts).
   ...designationKeywords,

@@ -263,6 +263,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (a.kind === 'keyword' && a.kw === 'spectacle' && a.cost) {
         // CR 702.137a: only if an opponent lost life this turn.
         if (condition(state, lib, { c: 'happened', what: 'lifeLost', who: 'opponent' }, { controller: seat, source: obj.id }) === true) out.push(altWay('spectacle', a.cost, p));
+      } else if (a.kind === 'keyword' && (a.kw === 'overload' || a.kw === 'cleave') && a.cost) {
+        // CR 702.96a, 702.148a: an alternative cost that changes what the spell's text says.
+        out.push(altWay(a.kw, a.cost, p));
       } else if (a.kind === 'keyword' && a.kw === 'dash' && a.cost) {
         // CR 702.109a: whenever the card could be cast, for its dash cost instead (dash.ts has what follows).
         out.push(altWay('dash', a.cost, p));

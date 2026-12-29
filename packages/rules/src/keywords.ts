@@ -49,6 +49,8 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   toxic: info('toxic', 'Toxic', '702.164', 4, 'number'),
   cycling: info('cycling', 'Cycling', '702.29', 4, 'cost'),
   flashback: info('flashback', 'Flashback', '702.34', 4, 'cost'),
+  overload: info('overload', 'Overload', '702.96', 4, 'cost'),
+  cleave: info('cleave', 'Cleave', '702.148', 4, 'cost'),
   devoid: info('devoid', 'Devoid', '702.114', 4),
   exalted: info('exalted', 'Exalted', '702.83', 4),
   changeling: info('changeling', 'Changeling', '702.73', 4),

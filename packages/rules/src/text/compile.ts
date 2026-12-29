@@ -120,6 +120,8 @@ export interface CompileOptions {
   subtypes?: readonly string[];
   /** Names of the cards of the same pool (learnNames); a book from learnKeywords brings its own. */
   names?: readonly string[];
+  /** Reading one of the two texts of an overload or cleave card. */
+  asWay?: true;
 }
 
 /** What one face is read with. */
@@ -194,11 +196,11 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'escape', 'spectacle', 'ascend', 'fading', 'bushido', 'afflict', 'annihilator',
   'banding', 'flanking', 'evolve', 'extort', 'dethrone',
   'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'echo', 'emerge', 'entwine', 'evoke',
-  'madness', 'morph', 'overload', 'prowl', 'retrace', 'splice', 'surge', 'transmute', 'unearth', 'buyback',
+  'madness', 'morph', 'prowl', 'retrace', 'splice', 'surge', 'transmute', 'unearth', 'buyback',
   'champion', 'delve', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
   'encore', 'enlist', 'foretell', 'haunt', 'improvise', 'jump-start', 'living weapon', 'modular', 'mutate',
   'outlast', 'phasing', 'poisonous', 'rebound', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second', 'sunburst',
-  'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
+  'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'craft', 'daybound', 'disguise',
   'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath', 'embalm', 'eternalize',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning', 'discover',
@@ -1424,6 +1426,29 @@ function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileO
   }];
 }
 
+/**
+ * Overload and cleave (CR 702.96, 702.148): the card is read twice, as printed and with its text
+ * changed ("target" made "each"; the words in square brackets left out). The second reading's
+ * instructions are kept beside the first, marked for that cost. Unless both read whole, the
+ * keyword is left to the players, so the cost is never offered for half a reading.
+ */
+function textChanged(card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): (CompiledFace & { notes: string[] }) | null {
+  const way = /(?:^|\n)overload\b/i.test(card.text) ? 'overload' : /(?:^|\n)cleave\b/i.test(card.text) ? 'cleave' : null;
+  if (way === null) return null;
+  const lines = card.text.split('\n');
+  const keyword = new RegExp('^' + way + '\\b', 'i');
+  const rest = lines.filter((l) => !keyword.test(l)).join('\n');
+  const printed = way === 'cleave' ? card.text.replace(/[[\]]/g, '') : card.text;
+  const other = way === 'cleave' ? rest.replace(/\s*\[[^\]]*\]/g, '') : rest.replace(/\btarget\b/gi, 'each');
+  const base = compileFace({ ...card, text: printed }, file, { ...opts, asWay: true });
+  const second = compileFace({ ...card, text: other }, file, { ...opts, asWay: true });
+  const added = second.abilities.flatMap((a): AbilityIR[] => (a.kind === 'spell' ? [{ ...a, way }] : []));
+  const whole = added.length > 0 && second.summary === 'understood' && second.abilities.every((a) => a.kind !== 'unread');
+  const abilities = whole ? [...base.abilities, ...added]
+    : base.abilities.map((a) => (a.kind === 'keyword' && a.kw === way ? unread(a.span.text, a.span, 'the changed text did not read') : a));
+  return { abilities, summary: whole ? base.summary : minConfidence(base.summary, 'none'), notes: base.notes };
+}
+
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
   // A corrected type line changes how the text reads (a spell's text is its effect), CR 205.
   const card = applyCharOverrides(printed, file);
@@ -1438,6 +1463,10 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     book, typos: typosFrom(file), notes: [], depth: 0, links: linkWords(card.text),
   };
   const over: CardOverride | undefined = cardOverride(file, card.name);
+  if (f.isSpell && !opts.asWay) {
+    const changed = textChanged(card, file, opts);
+    if (changed) return changed;
+  }
   const lines = normalizeText(card.text, { name: card.name, subtypes: tl.subtypes, typos: f.typos });
   const ignored = new Set(over?.ignore ?? []);
   // A line that asks for a choice of modes is never left out: without it every mode under it would
