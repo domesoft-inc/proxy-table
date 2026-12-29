@@ -1017,7 +1017,22 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     zipText(picked, 'manifest.json').then((manifest) => {
       const found = readAnvil(manifest);
       say('');
-      leaving(() => layer.append(anvilDialog({ found, set: stem(file), has: matchHeld(doc!, found.cards, code()).map((at) => at >= 0), add: (cards) => addCards(cards, found) })));
+      leaving(() => {
+        const into = file;
+        const behind = [...layer.children] as HTMLElement[];
+        const dialog = anvilDialog({
+          found,
+          set: stem(into),
+          has: matchHeld(doc!, found.cards, code()).map((at) => at >= 0),
+          add: (cards) => {
+            if (file !== into) throw new Error(`${stem(into)} is no longer the set on screen.`);
+            addCards(cards, found);
+          },
+          closed: () => behind.forEach((el) => (el.inert = false)),
+        });
+        behind.forEach((el) => (el.inert = true));
+        layer.append(dialog);
+      });
     }).catch(failed('The export could not be read.'));
   });
   const paste = h('button.ws-btn', { type: 'button', title: 'Or press Ctrl+V' }, 'Paste a card');

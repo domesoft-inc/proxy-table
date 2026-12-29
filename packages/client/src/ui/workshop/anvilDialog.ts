@@ -9,6 +9,8 @@ export interface AnvilDialogDeps {
   /** Whether the set already has each card of the export. */
   has: readonly boolean[];
   add(cards: AnvilCard[]): void;
+  /** The list is gone, added or cancelled. */
+  closed?(): void;
 }
 
 const text = (tag: `span.${string}`, words: string): HTMLElement => {
@@ -17,7 +19,7 @@ const text = (tag: `span.${string}`, words: string): HTMLElement => {
   return el;
 };
 
-export function anvilDialog({ found, set, has, add }: AnvilDialogDeps): HTMLElement {
+export function anvilDialog({ found, set, has, add, closed }: AnvilDialogDeps): HTMLElement {
   const ticked = new Set<number>();
   let group = '';
   const list = h('div.ws-import-list');
@@ -90,11 +92,15 @@ export function anvilDialog({ found, set, has, add }: AnvilDialogDeps): HTMLElem
       h('div.ws-actions', null, cancel, confirm),
     ),
   );
-  cancel.addEventListener('click', () => element.remove());
+  const shut = (): void => {
+    element.remove();
+    closed?.();
+  };
+  cancel.addEventListener('click', shut);
   confirm.addEventListener('click', () => {
     try {
       add([...ticked].sort((a, b) => a - b).map((i) => found.cards[i]!));
-      element.remove();
+      shut();
     } catch (error) {
       problem.textContent = error instanceof Error ? error.message : String(error);
     }
