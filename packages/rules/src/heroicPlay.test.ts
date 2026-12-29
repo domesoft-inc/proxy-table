@@ -30,7 +30,7 @@ describe('damage to its controller is prevented', () => {
     const bolt = written('Bolt', 'Instant', '{R}', 'Bolt deals 3 damage to target player or planeswalker.');
     const t = playTable({ hands: [[], [bolt]], battlefield: [[vault], []] });
     t.d.pass(0);
-    t.cast(1, 'Bolt', (p) => (p.body.k === 'chooseTargets' ? undefined : undefined));
+    t.cast(1, 'Bolt');
     expect(t.life(0)).toBe(40);
     expect(t.life(1)).toBeLessThanOrEqual(40);
   });

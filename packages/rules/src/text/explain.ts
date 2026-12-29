@@ -131,9 +131,13 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   return out;
 }
 
+const HISTORIC = JSON.stringify([{ supertypes: ['legendary'] }, { types: ['artifact'] }, { subtypes: ['Saga'] }]);
+
 /** "nontoken creature an opponent controls"; with many, "nontoken creatures your opponents control". */
 export function filterText(f: ObjectFilter, many = false): string {
   if (f.nameIsSelf) return '~';
+  // CR 700.6: the three kinds together are called historic.
+  if (f.anyOf && JSON.stringify(f.anyOf) === HISTORIC) { const { anyOf: _all, ...rest } = f; return 'historic ' + filterText(rest, many); }
   return [...(f.other ? [many ? 'other' : 'another'] : []), ...adjectives(f), nounOf(f, many), ...suffixes(f, many)].join(' ');
 }
 
