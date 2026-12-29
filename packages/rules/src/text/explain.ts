@@ -994,6 +994,7 @@ export function conditionText(c: ConditionIR): string {
           return (c.who === 'opponent' ? 'an opponent cast ' : "you've cast ") + (more !== null ? more + spell + 's' : article(spell)) + ' this turn';
         case 'lifeLost': return (c.who === 'opponent' ? 'an opponent' : 'you') + ' lost life this turn';
         case 'lifeGained': return 'you gained ' + (more !== null ? more : '') + 'life this turn';
+        case 'landPlayed': return 'you have played a land this turn';
         case 'creatureDied': return c.who === 'you' ? 'a creature you controlled died this turn' : 'a creature died this turn';
         case 'attack': return c.who === 'anyone' ? 'a creature attacked this turn' : more !== null ? 'you attacked with ' + more + 'creatures this turn' : 'you attacked this turn';
       }
@@ -1055,6 +1056,7 @@ export function conditionText(c: ConditionIR): string {
       return subject + (has !== null ? ' has ' + has : ' is ' + is);
     }
     case 'not':
+      if (c.cond.c === 'happened' && c.cond.what === 'landPlayed') return "you haven't played a land this turn";
       if (c.cond.c === 'happened' && c.cond.what === 'attack' && c.cond.who === 'anyone') return 'no creatures attacked this turn';
       if (c.cond.c === 'happened' && (c.cond.what === 'spell' || c.cond.what === 'noncreatureSpell') && c.cond.who === 'you' && !c.cond.n) return "you haven't cast " + article(c.cond.what === 'spell' ? 'spell' : 'noncreature spell') + ' this turn';
       if (c.cond.c === 'attacked') return (c.cond.what.t === 'self' ? '~' : refText(c.cond.what)) + " didn't attack this turn";

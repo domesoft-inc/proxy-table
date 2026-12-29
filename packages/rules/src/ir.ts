@@ -921,6 +921,8 @@ export type Quantity =
 export type Happening = 'spell' | 'noncreatureSpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
+  /** landPlayed: the lands the player has played this turn (CR 305.2), from the player's own count. */
+  | 'landPlayed'
   /** playersAttacked: the players the player attacked with creatures. */
   | 'playersAttacked'
   /**

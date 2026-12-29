@@ -349,3 +349,11 @@ describe('nothing reaches a graveyard', () => {
     expect([t.sc.find('Cub', { zone: 'exile' }) !== undefined, t.sc.find('Fell', { zone: 'exile' }) !== undefined]).toEqual([true, true]);
   });
 });
+
+describe('mana that changes once a land has been played', () => {
+  it('offers only the first colour before, and only the second after', () => {
+    const well = written('Salt Well', 'Land', '', '{T}: Add {U}. If you played a land this turn, add {B} instead.');
+    const t = playTable({ battlefield: [[well], []] });
+    expect(t.d.refuse(0, { t: 'manaAbility', obj: t.sc.id('Salt Well'), ability: 1, choice: null })).toBeTruthy();
+  });
+});

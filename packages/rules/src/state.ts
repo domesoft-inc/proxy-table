@@ -723,6 +723,7 @@ export function readTurnLog(state: GameState): TurnLog | null {
 
 /** How much of something happened this turn, for a seat or for everyone. */
 function happenedCount(state: GameState, what: import('./ir.js').Happening, seats: readonly Seat[], of?: CardType): number {
+  if (what === 'landPlayed') return seats.reduce((n, s) => n + (state.players[s]?.landsPlayed ?? 0), 0);
   const log = readTurnLog(state);
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
