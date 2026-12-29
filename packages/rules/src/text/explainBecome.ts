@@ -31,6 +31,7 @@ export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boo
     case 'setTypes': return be + ' ' + article(typeWords(m));
     case 'addTypes': return be + ' ' + article(typeWords(m)) + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
     case 'addColors': return be + ' ' + and(m.colors.map((c) => COLOR_NAMES[c])) + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
+    case 'everyCreatureType': return many ? 'have all creature types' : 'has all creature types';
     case 'noIncrease': return "can't have " + (many ? 'their' : 'its') + ' power or toughness increased';
     case 'switchPT': return 'has its power and toughness switched';
     case 'addAbilities': return verb === 'becomes' && m.abilities.every((a) => a.kind === 'keyword') ? 'gains ' + and(m.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : ''))) : null;
