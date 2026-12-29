@@ -1,6 +1,6 @@
 // Small pieces the editor's panels share: what a panel is handed, card pictures that load when they
 // come into view, colour pips, menus and popovers, and what a drag carries.
-import type { Card, CardRef } from '@proxytable/shared';
+import type { Card, CardRef, ManaLetter } from '@proxytable/shared';
 import { cardArt, type ImageCache } from '../cardFace.js';
 import { h } from '../dom.js';
 import type { RulesReader } from './rulesRead.js';
@@ -47,12 +47,14 @@ export function cardBox(ctx: Pick<EditorCtx, 'images'>, ref: CardRef, card: Card
   return box;
 }
 
-const COLOR_NAMES: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colourless' };
+/** The names of the six kinds of mana, for every view. */
+export const MANA_NAME: Record<ManaLetter, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+const nameOf = (letter: string): string | undefined => (MANA_NAME as Record<string, string>)[letter];
 
 /** Colour pips for "WU"; an empty string is colourless. */
 export function colorPips(colors: string): HTMLElement {
   const letters = colors === '' ? ['C'] : [...colors];
-  const label = letters.map((c) => COLOR_NAMES[c] ?? c).join(', ');
+  const label = letters.map((c) => nameOf(c)?.toLowerCase() ?? c).join(', ');
   return h('span.mana-cost.de-colors', { title: label, 'aria-label': label, role: 'img' }, ...letters.map((c) => h('span.pip', { dataset: { c } }, c)));
 }
 

@@ -1,6 +1,6 @@
 // The record tab: how this deck has done in your games, from the matches kept in your profile.
 // A game is recorded when it is played with the rules engine to its end.
-import type { MatchRecord } from '@proxytable/shared';
+import { isLand, type MatchRecord } from '@proxytable/shared';
 import { onProfile, profile } from '../../progress/profile.js';
 import { h, setChildren } from '../dom.js';
 import { select, type EditorCtx } from './kit.js';
@@ -127,7 +127,7 @@ export class RecordView {
 
     const most = [...r.played].sort((a, b) => b[1].times - a[1].times || a[0].localeCompare(b[0], 'en')).slice(0, 15);
     // Only for one deck: across all of them "never played" means nothing.
-    const idle = this.scope === 'This deck' ? [...new Set(state.deck.entries.filter((e) => e.zone === 'main' && !/\bland\b/i.test(state.cardOf(e)?.typeLine ?? '')).map((e) => e.name))].filter((n) => !r.played.has(n)) : [];
+    const idle = this.scope === 'This deck' ? [...new Set(state.deck.entries.filter((e) => e.zone === 'main' && !isLand({ typeLine: state.cardOf(e)?.typeLine ?? '' })).map((e) => e.name))].filter((n) => !r.played.has(n)) : [];
     setChildren(this.body, [
       h(
         'div.de-rec-stats',

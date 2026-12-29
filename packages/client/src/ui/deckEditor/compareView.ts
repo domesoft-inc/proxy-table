@@ -1,10 +1,10 @@
 // The compare tab: this deck beside another of your decks, or beside itself a few changes ago.
 // What each has that the other does not, how their numbers differ, and one press to take a card
 // across or leave it out.
-import type { Color, DeckEntry } from '@proxytable/shared';
+import type { DeckEntry } from '@proxytable/shared';
 import type { StoredDeck } from '../../data/myDecks.js';
 import { h, setChildren } from '../dom.js';
-import { CURVE_TOP, buildReport, sizeOf, type Report, type ReportRow } from './deckReport.js';
+import { CURVE_TOP, buildReport, identityOf, reportRows, sizeOf, type Report } from './deckReport.js';
 import type { EditorCtx } from './kit.js';
 import { MAIN, changeCount, entryKey } from './model.js';
 
@@ -102,21 +102,13 @@ export class CompareView {
     this.draw();
   }
 
-  private rows(entries: readonly DeckEntry[]): ReportRow[] {
-    return entries.filter(playing).flatMap((e) => {
-      const card = this.ctx.state.cardOf(e);
-      return card ? [{ card, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }] : [];
-    });
-  }
-
   private draw(): void {
     const other = this.others.get(this.chosen);
     if (!other) return setChildren(this.body, [h('p.de-empty', null, 'There is nothing to compare with yet. Save a second deck, or change this one.')]);
     const { state } = this.ctx;
     const report = (entries: readonly DeckEntry[]): Report => {
-      const rows = this.rows(entries);
-      const own = [...new Set(rows.filter((r) => r.commander).flatMap((r) => r.card.colorIdentity))] as Color[];
-      return buildReport(rows, own.length > 0 ? own : undefined);
+      const rows = reportRows(entries, state.cardOf);
+      return buildReport(rows, identityOf(rows));
     };
     const mine = report(state.deck.entries);
     const theirs = report(other.entries);

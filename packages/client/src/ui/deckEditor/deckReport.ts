@@ -1,6 +1,6 @@
 // Everything the analytics tab says about a deck, worked out from its cards. Pure: no DOM.
 // The roles and keywords are read from rules text with simple patterns, so they are estimates.
-import { MANA_LETTERS, drawProbability, isLand, parseManaSource, pipsOf, type Color, type ManaLetter } from '@proxytable/shared';
+import { MANA_LETTERS, drawProbability, isLand, parseManaSource, pipsOf, type Color, type DeckEntry, type ManaLetter } from '@proxytable/shared';
 import type { IndexCard } from '../../data/cardIndex.js';
 import { normalizeCollectorNumber } from '../../data/collectorNumber.js';
 
@@ -11,6 +11,23 @@ export interface ReportRow {
   count: number;
   /** A commander is counted in the deck's make-up but never drawn. */
   commander?: boolean;
+}
+
+/** Which zones are counted: the cards that are played (main deck and commanders), or every zone. */
+export type Counted = 'played' | 'every';
+
+/** The rows of a deck that the numbers are worked out from. Every view asks here, so that they agree. */
+export function reportRows(entries: readonly DeckEntry[], cardOf: (entry: DeckEntry) => IndexCard | undefined, counted: Counted = 'played'): ReportRow[] {
+  return entries.flatMap((e) => {
+    const card = counted === 'every' || e.zone === 'main' || e.zone === 'commander' ? cardOf(e) : undefined;
+    return card ? [{ card, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }] : [];
+  });
+}
+
+/** The color identity of the commanders among the rows; undefined for a deck without one. */
+export function identityOf(rows: readonly ReportRow[]): Color[] | undefined {
+  const own = [...new Set(rows.filter((r) => r.commander).flatMap((r) => r.card.colorIdentity))] as Color[];
+  return own.length > 0 ? own : undefined;
 }
 
 /** Cards behind a number: each name with its copies. */
@@ -59,13 +76,17 @@ export function keywordsOf(card: Pick<IndexCard, 'text'>): string[] {
 
 export const colorKeyOf = (card: Pick<IndexCard, 'colors'>): ColorKey => (card.colors.length === 0 ? 'Colorless' : card.colors.length > 1 ? 'Multi' : (card.colors[0] as ColorKey));
 
+/** The front face's types, before the dash: "Legendary Creature" of "Legendary Creature — Elf // Land". */
+const frontTypesOf = (typeLine: string): string => (typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
+
 export function typeKeyOf(card: Pick<IndexCard, 'typeLine'>): TypeKey {
-  const front = (card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
+  const front = frontTypesOf(card.typeLine);
   // A card of two types counts once, under the one that matters most.
   return (['Land', 'Creature', 'Planeswalker', 'Instant', 'Sorcery', 'Artifact', 'Enchantment'] as const).find((t) => front.includes(t)) ?? 'Other';
 }
 
-const subtypesOf = (typeLine: string): string[] => {
+/** The front face's subtypes: what stands after its dash. */
+export const subtypesOf = (typeLine: string): string[] => {
   const front = typeLine.split(' // ')[0] ?? '';
   const dash = front.search(/\s[\u{2014}-]\s/u);
   return dash < 0 ? [] : front.slice(dash + 3).split(' ').filter(Boolean);
@@ -176,7 +197,7 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     if (land && source.kind === 'unknown') addTo(report.unreadLands, name, count);
 
     // Asked apart from the chart's one-type-each: a land creature is both.
-    if (/\bCreature\b/.test((card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '')) {
+    if (/\bCreature\b/.test(frontTypesOf(card.typeLine))) {
       report.creatures.count += count;
       for (const subtype of subtypesOf(card.typeLine)) put(report.creatureTypes, subtype, name, count);
       const [p = '', t = ''] = (card.pt ?? '').split('/');
@@ -205,6 +226,19 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
   report.creatures.avgToughness = measured > 0 ? toughness / measured : 0;
   report.costliest = report.costliest.sort((a, b) => b.cmc - a.cmc || a.name.localeCompare(b.name, 'en')).slice(0, 8);
   return report;
+}
+
+/**
+ * For each color the deck's costs ask for or its lands make: its share of the symbols in costs
+ * beside its share of the sources. The panel and the "looks short" line both read this.
+ */
+export function manaShares(r: Report): { letter: ManaLetter; asked: number; made: number }[] {
+  // An "any color" rock alone does not bring a color into the deck.
+  const letters = MANA_LETTERS.filter((c) => r.pips[c] > 0 || sizeOf(r.landSources[c]) > 0);
+  const sources = (c: ManaLetter): number => sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c]);
+  const pipTotal = letters.reduce((sum, c) => sum + r.pips[c], 0);
+  const sourceTotal = letters.reduce((sum, c) => sum + sources(c), 0);
+  return letters.map((letter) => ({ letter, asked: pipTotal > 0 ? r.pips[letter] / pipTotal : 0, made: sourceTotal > 0 ? sources(letter) / sourceTotal : 0 }));
 }
 
 // ---- the odds -----------------------------------------------------------------------------------

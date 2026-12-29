@@ -1,11 +1,31 @@
 // The numbers behind the analytics tab.
 import { describe, expect, it } from 'vitest';
 import { indexCard } from '../../testing/tableKit.js';
-import { buildOdds, buildReport, goalsOf, keywordsOf, rolesOf, sizeOf, type ReportRow } from './deckReport.js';
+import { buildOdds, buildReport, goalsOf, identityOf, keywordsOf, manaShares, reportRows, rolesOf, sizeOf, type ReportRow } from './deckReport.js';
 import { cardNamed } from './testKit.js';
 
 const row = (name: string, count: number, extra: Partial<ReportRow> = {}): ReportRow => ({ card: cardNamed(name), set: '', num: '', count, ...extra });
 const card = (typeLine: string, text: string, cost = '{2}') => indexCard('Test', typeLine, cost, text, {});
+
+describe('what every view counts', () => {
+  const entry = (name: string, count: number, zone: 'main' | 'side' | 'commander' = 'main') => ({ name, set: '', num: '', count, zone });
+  const cardOf = (e: { name: string }) => cardNamed(e.name);
+
+  it('takes the played rows and the commanders’ identity from one place', () => {
+    const entries = [entry('Plains', 3), entry('Stormcrown Titan', 1, 'side'), entry('Captain Ilsa Vane', 1, 'commander')];
+    const rows = reportRows(entries, cardOf);
+    expect(rows.map((r) => [r.card.name, r.count, r.commander])).toEqual([['Plains', 3, false], ['Captain Ilsa Vane', 1, true]]);
+    expect(identityOf(rows)).toEqual(['W', 'U']);
+    expect(identityOf(reportRows([entry('Plains', 3)], cardOf))).toBeUndefined();
+    expect(reportRows(entries, cardOf, 'every').length).toBe(3);
+  });
+
+  it('shares the symbols and the sources out over the colors the deck is in, once for every view', () => {
+    // Two white symbols; three Plains and a rock of any color make white. The rock brings no other color in.
+    const shares = manaShares(buildReport([row('Plains', 3), row('Dawn Recruit', 2), row('Amber Idol', 1)]));
+    expect(shares).toEqual([{ letter: 'W', asked: 1, made: 1 }]);
+  });
+});
 
 describe('the deck report', () => {
   const rows = [row('Plains', 3), row('Dawn Recruit', 2), row('Tidecaller Adept', 1), row('Captain Ilsa Vane', 1, { commander: true })];

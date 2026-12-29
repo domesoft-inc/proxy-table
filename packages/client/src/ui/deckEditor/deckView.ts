@@ -13,13 +13,13 @@ import { onProfile, profile } from '../../progress/profile.js';
 import { h, setChildren } from '../dom.js';
 import type { DbCard } from './cardDb.js';
 import { GROUP_BYS, SORT_KEYS, groupDeck, type DeckGroup, type DeckSection, type SortKey } from './deckGroups.js';
-import { buildReport, type ReportRow } from './deckReport.js';
-import { cardBox, draggable, dropTarget, menu, plural, select, slider, type EditorCtx, type MenuItem } from './kit.js';
+import { buildReport, identityOf, reportRows } from './deckReport.js';
+import { MANA_NAME, cardBox, draggable, dropTarget, menu, plural, select, slider, type EditorCtx, type MenuItem } from './kit.js';
 import { MAIN, SIDE, changeCount, entryKey, removeEntry, setCommander, swapEntry } from './model.js';
 
 const CARD_RATIO = 1.396;
 const SUGGESTIONS = 15;
-const COLORS = [['W', 'white'], ['U', 'blue'], ['B', 'black'], ['R', 'red'], ['G', 'green'], ['C', 'colorless']] as const;
+const COLORS = (['W', 'U', 'B', 'R', 'G', 'C'] as const).map((letter) => [letter, MANA_NAME[letter].toLowerCase()] as const);
 type ColorFilter = (typeof COLORS)[number][0];
 
 interface Tile {
@@ -106,11 +106,8 @@ export class DeckView {
 
   private drawSummary(): void {
     const { state } = this.ctx;
-    const rows: ReportRow[] = state.deck.entries.flatMap((e) => {
-      const card = e.zone === 'main' || e.zone === 'commander' ? state.cardOf(e) : undefined;
-      return card ? [{ card, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }] : [];
-    });
-    const report = buildReport(rows);
+    const rows = reportRows(state.deck.entries, state.cardOf);
+    const report = buildReport(rows, identityOf(rows));
     const creatures = report.creatures.count;
     const stat = (value: string, label: string): HTMLElement => h('div.de-dv-stat', null, h('b', null, value), h('span', null, label));
     const tallest = Math.max(1, ...report.curve.map((c) => c.total));

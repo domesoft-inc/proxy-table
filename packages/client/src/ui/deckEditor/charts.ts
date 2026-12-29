@@ -3,6 +3,7 @@
 // out beside the colours, so nothing is told by colour alone.
 import { h } from '../dom.js';
 import { sizeOf, type Group } from './deckReport.js';
+import { plural } from './kit.js';
 
 export interface Slice {
   label: string;
@@ -20,7 +21,7 @@ export interface ChartHost {
 
 export const pip = (c: string): HTMLElement => h('span.mana-cost', null, h('span.pip', { dataset: { c } }, c));
 export const percent = (part: number, whole: number): string => (whole > 0 ? Math.round((part / whole) * 100) : 0) + '%';
-const cards = (n: number): string => n + (n === 1 ? ' card' : ' cards');
+const cards = (n: number): string => plural(n, 'card');
 export const empty = (text = 'Nothing to chart yet.'): HTMLElement => h('p.de-dim', null, text);
 
 function mark(host: ChartHost, tag: `button.${string}`, title: string, group: Group, props: Record<string, unknown> = {}, ...children: (Node | string)[]): HTMLElement {

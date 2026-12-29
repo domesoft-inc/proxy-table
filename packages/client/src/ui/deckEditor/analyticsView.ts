@@ -2,17 +2,16 @@
 // costs ask for against what it can make, its types and creatures, what its cards do, the odds of
 // drawing them, the Commander deck check and how much of it the rules engine plays by itself.
 // Any number that stands for cards can be pressed to see which.
-import { MANA_LETTERS, type CardRef, type Color, type ManaLetter } from '@proxytable/shared';
+import { MANA_LETTERS, type CardRef, type ManaLetter } from '@proxytable/shared';
 import { h, setChildren } from '../dom.js';
 import { bars, chances, donut, empty, heatmap, percent, pip, stacked, type ChartHost, type Slice } from './charts.js';
-import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, buildOdds, buildReport, goalsOf, sizeOf, type ColorKey, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
-import { cardBox, plural, type EditorCtx } from './kit.js';
+import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, buildOdds, buildReport, goalsOf, identityOf, manaShares, reportRows, sizeOf, type ColorKey, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
+import { MANA_NAME, cardBox, plural, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 import { READ_WORDS, readGroup, type DeckReading, type ReadGroup } from './rulesRead.js';
 
 // The game's own colours for its five kinds of mana; every use is labelled with the symbol too.
 const MANA_COLOR: Record<ManaLetter, string> = { W: '#d9b84a', U: '#338ced', B: '#8d86a8', R: '#eb6263', G: '#0aac23', C: '#7f8a9c' };
-const MANA_NAME: Record<ManaLetter, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
 const COLOR_SLICE: Record<ColorKey, { label: string; color: string; pip?: string }> = {
   W: { label: 'White', color: MANA_COLOR.W, pip: 'W' }, U: { label: 'Blue', color: MANA_COLOR.U, pip: 'U' }, B: { label: 'Black', color: MANA_COLOR.B, pip: 'B' },
   R: { label: 'Red', color: MANA_COLOR.R, pip: 'R' }, G: { label: 'Green', color: MANA_COLOR.G, pip: 'G' }, Multi: { label: 'Multicolor', color: '#c78f3f' }, Colorless: { label: 'Colorless', color: MANA_COLOR.C, pip: 'C' },
@@ -145,21 +144,14 @@ export class AnalyticsView {
 
   private rows(): { rows: ReportRow[]; main: ReportRow[] } {
     const { state } = this.ctx;
-    const all = state.prefs.includeSideboard;
-    const make = (keep: (zone: string) => boolean): ReportRow[] =>
-      state.deck.entries.flatMap((e) => {
-        const card = keep(e.zone) ? state.cardOf(e) : undefined;
-        return card ? [{ card, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }] : [];
-      });
-    const main = make((zone) => zone === 'main' || zone === 'commander');
-    return { rows: all ? make(() => true) : main, main };
+    const main = reportRows(state.deck.entries, state.cardOf);
+    return { rows: state.prefs.includeSideboard ? reportRows(state.deck.entries, state.cardOf, 'every') : main, main };
   }
 
   draw(): void {
     const { state } = this.ctx;
     const { rows, main } = this.rows();
-    const identity = [...new Set(commandersOf(state.deck).flatMap((c) => state.cardOf(c)?.colorIdentity ?? []))] as Color[];
-    const own = identity.length > 0 ? identity : undefined;
+    const own = identityOf(main);
     const report = buildReport(rows, own);
     const odds = buildOdds(main, own);
     this.drawer.hidden = true;
@@ -257,13 +249,10 @@ export class AnalyticsView {
     if (r.nonlands > 0) out.push('Speed: your spells average ' + one(avg) + ' mana, which is ' + (avg < 2.5 ? 'quick and aggressive.' : avg < 3.5 ? 'a middle pace.' : 'slow and heavy.'));
     const peak = r.curve.reduce((best, c, i) => (c.total > (r.curve[best]?.total ?? 0) ? i : best), 0);
     if ((r.curve[peak]?.total ?? 0) > 0) out.push('Your curve peaks at mana value ' + peak + (peak === CURVE_TOP ? ' and up' : '') + '.');
-    const pipTotal = MANA_LETTERS.reduce((sum, c) => sum + r.pips[c], 0);
-    const sourceTotal = MANA_LETTERS.filter((c) => c !== 'C').reduce((sum, c) => sum + sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c]), 0);
-    for (const c of MANA_LETTERS) {
-      if (c === 'C' || r.pips[c] === 0 || pipTotal === 0) continue;
-      const asked = r.pips[c] / pipTotal;
-      const made = sourceTotal > 0 ? (sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c])) / sourceTotal : 0;
-      if (asked - made > 0.1) out.push(MANA_NAME[c] + ' looks short: ' + Math.round(asked * 100) + '% of your mana symbols but ' + Math.round(made * 100) + '% of your colored sources.');
+    // The same shares as the "Asked for against made" panel shows.
+    for (const { letter, asked, made } of manaShares(r)) {
+      if (letter === 'C' || r.pips[letter] === 0) continue;
+      if (asked - made > 0.1) out.push(MANA_NAME[letter] + ' looks short: ' + Math.round(asked * 100) + '% of your mana symbols but ' + Math.round(made * 100) + '% of your sources.');
     }
     if (odds.librarySize >= 7) out.push('About ' + Math.round((1 - odds.keepable) * 100) + '% of opening hands have fewer than 2 or more than 4 lands.');
     const top = [...r.creatureTypes].sort((a, b) => sizeOf(b[1]) - sizeOf(a[1]))[0];
@@ -321,19 +310,15 @@ export class AnalyticsView {
   // ---- colors and mana ----
 
   private mana(r: Report): HTMLElement[] {
-    // An "any color" rock alone does not bring a color into the deck.
-    const letters = MANA_LETTERS.filter((c) => r.pips[c] > 0 || sizeOf(r.landSources[c]) > 0);
-    const pipTotal = MANA_LETTERS.reduce((sum, c) => sum + r.pips[c], 0);
-    const sourceTotal = letters.reduce((sum, c) => sum + sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c]), 0);
-    const share = (label: string, n: number, total: number, color: string): HTMLElement =>
-      h('div.de-versus-line', null, h('span.de-versus-label', null, label), h('span.de-hbars-track', null, h('span.de-hbars-fill', { style: { width: percent(n, total), background: color } })), h('span.de-hbars-n', null, percent(n, total)));
+    const shares = manaShares(r);
+    const letters = shares.map((s) => s.letter);
+    const pipTotal = letters.reduce((sum, c) => sum + r.pips[c], 0);
+    const share = (label: string, part: number, color: string): HTMLElement =>
+      h('div.de-versus-line', null, h('span.de-versus-label', null, label), h('span.de-hbars-track', null, h('span.de-hbars-fill', { style: { width: percent(part, 1), background: color } })), h('span.de-hbars-n', null, percent(part, 1)));
     const versus = h(
       'div.de-versus',
       null,
-      ...letters.map((c) => {
-        const made = sizeOf(r.landSources[c]) + sizeOf(r.otherSources[c]);
-        return h('div.de-versus-row', null, pip(c), h('div', null, share('asked', r.pips[c], pipTotal, MANA_COLOR[c]), share('made', made, sourceTotal, 'color-mix(in srgb, ' + MANA_COLOR[c] + ' 55%, transparent)')));
-      }),
+      ...shares.map(({ letter: c, asked, made }) => h('div.de-versus-row', null, pip(c), h('div', null, share('asked', asked, MANA_COLOR[c]), share('made', made, 'color-mix(in srgb, ' + MANA_COLOR[c] + ' 55%, transparent)')))),
     );
     const count = (group: Group, heading: string): { text: string; strength: number; title: string; open?: () => void } => ({
       text: String(sizeOf(group)),

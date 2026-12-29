@@ -12,8 +12,8 @@ import { MANA_LETTERS, drawProbability, isLand, parseManaCost, type CardRef, typ
 import type { IndexCard } from '../../data/cardIndex.js';
 import { h, setChildren } from '../dom.js';
 import { chances, pip, type ChartHost } from './charts.js';
-import { buildOdds, buildReport, sizeOf, type ReportRow } from './deckReport.js';
-import { cardBox, select, type EditorCtx } from './kit.js';
+import { buildOdds, buildReport, identityOf, reportRows, sizeOf, type ReportRow } from './deckReport.js';
+import { cardBox, plural, select, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 
 const CRITERIA = ['Card Name', 'Type', 'Subtype', 'Mana Value'] as const;
@@ -95,7 +95,6 @@ export function handSummary(hand: readonly LibraryCard[], identity?: readonly Co
 }
 
 const VERDICT: Record<HandSummary['verdict'], string> = { keep: 'Looks keepable', few: 'Light on lands', many: 'Heavy on lands' };
-const plural = (n: number, word: string): string => n + ' ' + word + (n === 1 ? '' : 's');
 
 export class SampleHand {
   readonly element: HTMLElement;
@@ -197,8 +196,7 @@ export class SampleHand {
   }
 
   private identity(): Color[] | undefined {
-    const own = [...new Set(commandersOf(this.ctx.state.deck).flatMap((c) => this.ctx.state.cardOf(c)?.colorIdentity ?? []))] as Color[];
-    return own.length > 0 ? own : undefined;
+    return identityOf(reportRows(this.ctx.state.deck.entries, this.ctx.state.cardOf));
   }
 
   /** A multiplayer game gives the first mulligan free (CR 103.5c). */
