@@ -208,6 +208,9 @@ function faceOf(ctx: DialogDeps, entries: readonly DeckEntry[], banner: string |
 const initials = (name: string): string => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
 
 /** One deck: its picture and name, what is in it, and any buttons of its own. */
+/** What a row's picture needs, kept while the deck is unchanged: reading every deck in full is slow. */
+const faces = new WeakMap<object, Map<string, { updatedAt: number; entries: readonly DeckEntry[]; banner: string }>>();
+
 class LoadRow {
   readonly element: HTMLLIElement;
   private readonly art = h('span.de-load-art', { 'aria-hidden': 'true' });
@@ -263,7 +266,13 @@ export function openDeckDialog(ctx: DialogDeps): void {
   };
   search.addEventListener('input', filter);
 
+  /** Set when the window closes, and counted up at each redraw: an older pass over the rows stops. */
+  let closed = false;
+  let pass = 0;
+  const seen = faces.get(state.store) ?? new Map<string, { updatedAt: number; entries: readonly DeckEntry[]; banner: string }>();
+  faces.set(state.store, seen);
   const drawMine = async (): Promise<void> => {
+    const mineNow = ++pass;
     const decks = await state.decks.list().catch(() => [] as MyDeckInfo[]);
     const drawn = decks.map((deck) => {
       const open = deck.id === state.deck.id;
@@ -300,8 +309,14 @@ export function openDeckDialog(ctx: DialogDeps): void {
     myRows = drawn.map((x) => x.row);
     setChildren(mine, decks.length === 0 ? [h('li.de-dim', null, 'No decks yet. Every deck you build here is kept in this list.')] : myRows.map((r) => r.element));
     for (const { deck, open, row } of drawn) {
-      const full = open ? state.deck : await state.decks.load(deck.id);
-      row.show(ctx, faceOf(ctx, full?.entries ?? [], full?.bannerCard), plural(deck.cards, 'card') + ' · changed ' + when(deck.updatedAt));
+      if (closed || mineNow !== pass) return;
+      let kept = seen.get(deck.id);
+      if (open || kept?.updatedAt !== deck.updatedAt) {
+        const full = open ? state.deck : await state.decks.load(deck.id).catch(() => undefined);
+        kept = { updatedAt: deck.updatedAt, entries: full?.entries ?? [], banner: full?.bannerCard ?? '' };
+        if (full) seen.set(deck.id, kept);
+      }
+      row.show(ctx, faceOf(ctx, kept.entries, kept.banner), plural(deck.cards, 'card') + ' · changed ' + when(deck.updatedAt));
     }
     filter();
   };
@@ -329,6 +344,7 @@ export function openDeckDialog(ctx: DialogDeps): void {
     filter();
     // One at a time, as the room's deck list reads them.
     for (const { deck, row } of drawn) {
+      if (closed) return;
       try {
         const list = await ctx.folderDecks.loadDeck(deck.file);
         const cards = list.entries.reduce((n, e) => n + (e.zone === 'main' || e.zone === 'commander' ? e.count : 0), 0);
@@ -366,7 +382,7 @@ export function openDeckDialog(ctx: DialogDeps): void {
     folder,
     h('div.de-dialog-actions', null, fileInput, h('button.btn', { type: 'button', onclick: () => fileInput.click() }, 'Import .cod or .txt files…'), h('button.btn', { type: 'button', onclick: () => (d.close(), importDialog(ctx)) }, 'Paste a list…')),
   );
-  const d = dialog(ctx, 'Load deck', body, { wide: true });
+  const d = dialog(ctx, 'Load deck', body, { wide: true, onClose: () => (closed = true) });
   d.element.className += ' de-load';
   void drawMine();
   void drawFolder();

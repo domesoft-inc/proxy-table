@@ -3,12 +3,12 @@
 import type { IndexCard } from '../../data/cardIndex.js';
 import { manaValueOf } from './castOdds.js';
 import { CURVE_TOP, keywordsOf, rolesOf, type Group, type ReportRow } from './deckReport.js';
+import { frontType } from './deckReport.js';
 
 export const ANSWER_KINDS = ['Creatures', 'Artifacts', 'Enchantments', 'Planeswalkers'] as const;
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 const add = (group: Group, name: string, count: number): void => void group.set(name, (group.get(name) ?? 0) + count);
-const frontType = (card: Pick<IndexCard, 'typeLine'>): string => (card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
 
 /** The kinds named by the words after "target": "artifact or enchantment", "nonland permanent". */
 function kindsNamed(words: string): AnswerKind[] {
@@ -49,7 +49,7 @@ export function answerGroups(rows: readonly ReportRow[]): Map<AnswerKind, Group>
 export function instantSpeed(rows: readonly ReportRow[]): Group[] {
   const columns: Group[] = Array.from({ length: CURVE_TOP + 1 }, () => new Map());
   for (const { card, count } of rows) {
-    if (count < 1 || !(/\bInstant\b/.test(frontType(card)) || keywordsOf(card).includes('Flash'))) continue;
+    if (count < 1 || !(/\bInstant\b/.test(frontType(card.typeLine)) || keywordsOf(card).includes('Flash'))) continue;
     add(columns[Math.min(CURVE_TOP, manaValueOf(card))]!, card.name, count);
   }
   return columns;
@@ -80,7 +80,7 @@ function tribe(name: string): Test {
   return {
     name,
     pays: (text) => pays.test(text.replace(/\bcreates?\b[^.]*/g, '')),
-    supplies: (card, text) => (/\bCreature\b/.test(frontType(card)) && (card.typeLine.split(' // ')[0] ?? '').split(' ').includes(name)) || makes.test(text),
+    supplies: (card, text) => (/\bCreature\b/.test(frontType(card.typeLine)) && (card.typeLine.split(' // ')[0] ?? '').split(' ').includes(name)) || makes.test(text),
   };
 }
 
@@ -88,8 +88,8 @@ const OTHER: Test[] = [
   { name: '+1/+1 counters', pays: (t) => /(?:with|has|have) (?:an? )?\+1\/\+1 counters?|for each \+1\/\+1 counter|counters? (?:are|is) (?:put|placed)|\bproliferate\b/.test(t), supplies: (_, t) => /\bputs? [^.]*\+1\/\+1 counters? on|enters [^.]*with [^.]*\+1\/\+1 counters?/.test(t) },
   { name: 'Tokens', pays: (t) => /\btokens you control\b|for each [^.]*\btoken|number of [^.]*\btokens|whenever [^.]*\btokens? [^.]*enters/.test(t), supplies: (card) => rolesOf(card).includes('Tokens') },
   { name: 'Gaining life', pays: (t) => /whenever you gain life|if you(?:'ve)? gained life|life you (?:have )?gained/.test(t), supplies: (card) => rolesOf(card).includes('Life gain') },
-  { name: 'Artifacts', pays: (t) => /\bartifacts you control\b|for each artifact|whenever an? (?:[\w-]+ )?artifact|number of artifacts/.test(t), supplies: (card) => /\bArtifact\b/.test(frontType(card)) },
-  { name: 'Enchantments', pays: (t) => /\benchantments you control\b|for each enchantment|whenever an? (?:[\w-]+ )?enchantment|number of enchantments/.test(t), supplies: (card) => /\bEnchantment\b/.test(frontType(card)) },
+  { name: 'Artifacts', pays: (t) => /\bartifacts you control\b|for each artifact|whenever an? (?:[\w-]+ )?artifact|number of artifacts/.test(t), supplies: (card) => /\bArtifact\b/.test(frontType(card.typeLine)) },
+  { name: 'Enchantments', pays: (t) => /\benchantments you control\b|for each enchantment|whenever an? (?:[\w-]+ )?enchantment|number of enchantments/.test(t), supplies: (card) => /\bEnchantment\b/.test(frontType(card.typeLine)) },
 ];
 
 /** Every theme something in the deck rewards: the deck's creature types first, then the rest. */
@@ -97,7 +97,7 @@ export function payoffsOf(rows: readonly ReportRow[]): Theme[] {
   const live = rows.filter((r) => r.count > 0);
   const tribes = new Set<string>();
   for (const { card } of live) {
-    if (!/\bCreature\b/.test(frontType(card))) continue;
+    if (!/\bCreature\b/.test(frontType(card.typeLine))) continue;
     const types = (card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[1] ?? '';
     for (const t of types.split(' ').filter(Boolean)) tribes.add(t);
   }

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { identicalCopies, pileKey, tokenRefFor } from '../ui/viewModel.js';
 import { indexCard } from '../testing/tableKit.js';
-import { RANDOM_ART, setTokenArt, tokenArtRefs } from './tokenArt.js';
+import { RANDOM_ART, setTokenArt, tokenArtRefs, tokenPrintingsFrom } from './tokenArt.js';
 
 const printings = [{ set: 'AAA', num: '1' }, { set: 'BBB', num: '2' }, { set: 'CCC', num: '3' }];
 const card = { ...indexCard('Gremlin', 'Token Creature', '', '', {}), printings: printings.map((p) => ({ ...p, rarity: '' })) };
@@ -10,6 +10,7 @@ const card = { ...indexCard('Gremlin', 'Token Creature', '', '', {}), printings:
 afterEach(() => {
   setTokenArt({});
   vi.restoreAllMocks();
+  tokenPrintingsFrom(undefined);
 });
 
 describe('random token art', () => {
@@ -25,6 +26,22 @@ describe('random token art', () => {
   it('sends every printing to a rules game, so that the server can deal them out', () => {
     setTokenArt({ Gremlin: { ...RANDOM_ART, any: printings }, Elf: { set: 'AAA', num: '9' } });
     expect(tokenArtRefs()).toEqual([...printings.map((p) => ({ name: 'Gremlin', ...p })), { name: 'Elf', set: 'AAA', num: '9' }]);
+  });
+});
+
+describe('random token art sent with a deck', () => {
+  it('uses the printings the card has now', () => {
+    setTokenArt({ Gremlin: { ...RANDOM_ART, any: printings } });
+    tokenPrintingsFrom(() => [{ set: 'DDD', num: '4' }]);
+    expect(tokenArtRefs()).toEqual([{ name: 'Gremlin', set: 'DDD', num: '4' }]);
+  });
+
+  it('keeps a choice for every token when one has a great many printings', () => {
+    const many = Array.from({ length: 500 }, (_, i) => ({ set: 'AAA', num: String(i) }));
+    setTokenArt({ Gremlin: { ...RANDOM_ART, any: many }, Elf: { set: 'AAA', num: '9' } });
+    const sent = tokenArtRefs();
+    expect(sent).toHaveLength(400);
+    expect(sent.filter((r) => r.name === 'Elf')).toHaveLength(1);
   });
 });
 

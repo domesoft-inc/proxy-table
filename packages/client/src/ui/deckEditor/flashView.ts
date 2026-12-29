@@ -3,6 +3,7 @@
 import { isLand, type CardRef } from '@proxytable/shared';
 import { h, setChildren } from '../dom.js';
 import { cardBox, plural, type EditorCtx } from './kit.js';
+import { shuffle } from './deckReport.js';
 
 export class FlashView {
   readonly element: HTMLElement;
@@ -47,11 +48,7 @@ export class FlashView {
     if (made !== this.made) {
       this.made = made;
       this.shown = false;
-      this.queue = [...cards];
-      for (let i = this.queue.length - 1; i > 0; i--) {
-        const j = Math.floor(this.random() * (i + 1));
-        [this.queue[i], this.queue[j]] = [this.queue[j]!, this.queue[i]!];
-      }
+      this.queue = shuffle([...cards], this.random);
     }
     const ref = this.queue[0];
     if (!ref) {

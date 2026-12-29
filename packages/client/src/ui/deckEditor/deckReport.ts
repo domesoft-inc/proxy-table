@@ -4,6 +4,18 @@ import { MANA_LETTERS, drawProbability, isLand, parseManaSource, pipsOf, type Co
 import type { IndexCard } from '../../data/cardIndex.js';
 import { normalizeCollectorNumber } from '../../data/collectorNumber.js';
 
+/** The types before the dash, of the front face. */
+export const frontType = (typeLine: string): string => (typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
+
+/** Shuffles in place with the random source given. */
+export function shuffle<T>(list: T[], random: () => number): T[] {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [list[i], list[j]] = [list[j]!, list[i]!];
+  }
+  return list;
+}
+
 export interface ReportRow {
   card: IndexCard;
   set: string;
@@ -80,7 +92,7 @@ export function keywordGroups(rows: readonly ReportRow[], type: TypeKey | null):
 export const colorKeyOf = (card: Pick<IndexCard, 'colors'>): ColorKey => (card.colors.length === 0 ? 'Colorless' : card.colors.length > 1 ? 'Multi' : (card.colors[0] as ColorKey));
 
 export function typeKeyOf(card: Pick<IndexCard, 'typeLine'>): TypeKey {
-  const front = (card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
+  const front = frontType(card.typeLine);
   // A card of two types counts once, under the one that matters most.
   return (['Land', 'Creature', 'Planeswalker', 'Instant', 'Sorcery', 'Artifact', 'Enchantment'] as const).find((t) => front.includes(t)) ?? 'Other';
 }
@@ -196,7 +208,7 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     if (land && source.kind === 'unknown') addTo(report.unreadLands, name, count);
 
     // Asked apart from the chart's one-type-each: a land creature is both.
-    if (/\bCreature\b/.test((card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '')) {
+    if (/\bCreature\b/.test(frontType(card.typeLine))) {
       report.creatures.count += count;
       for (const subtype of subtypesOf(card.typeLine)) put(report.creatureTypes, subtype, name, count);
       const [p = '', t = ''] = (card.pt ?? '').split('/');

@@ -3,7 +3,9 @@
 // opponents are not played. Pure and seeded, so a deck always shows the same numbers.
 import { isLand, parseManaSource, type Color } from '@proxytable/shared';
 import type { IndexCard } from '../../data/cardIndex.js';
-import { manaValueOf, seeded } from './castOdds.js';
+import { seeded } from '../../set/worlds/scene.js';
+import { manaValueOf } from './castOdds.js';
+import { frontType, shuffle } from './deckReport.js';
 import { TURNS, type Group, type ReportRow } from './deckReport.js';
 
 const DEALS = 3000;
@@ -45,7 +47,7 @@ export function playOut(rows: readonly ReportRow[], identity?: readonly Color[])
   const commanders: Sim[] = [];
   for (const { card, count, commander } of rows) {
     if (count < 1) continue;
-    const front = (card.typeLine.split(' // ')[0] ?? '').split(/\s[\u{2014}-]\s/u)[0] ?? '';
+    const front = frontType(card.typeLine);
     const land = isLand(card);
     const spell = /\b(?:Instant|Sorcery)\b/.test(front);
     const source = spell ? null : parseManaSource(card, identity);
@@ -72,10 +74,7 @@ export function playOut(rows: readonly ReportRow[], identity?: readonly Color[])
   const power = zero();
   const random = seeded(2);
   for (let deal = 0; deal < DEALS; deal++) {
-    for (let i = library.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [library[i], library[j]] = [library[j]!, library[i]!];
-    }
+    shuffle(library, random);
     const hand = [...library.slice(0, 7), ...commanders];
     let drawn = 7;
     let fromLands = 0;

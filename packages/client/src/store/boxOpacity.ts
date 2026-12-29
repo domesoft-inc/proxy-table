@@ -27,7 +27,7 @@ export function boxTokens(tokens: Readonly<Record<string, string>>, percent: num
     const color = tokens[name];
     if (!color || color.length !== 9) continue;
     const step = parseInt(color.slice(7), 16) - parseInt(base, 16);
-    const alpha = percent >= 100 ? 255 : Math.min(255, chosen + step);
+    const alpha = percent >= 100 ? 255 : Math.max(0, Math.min(255, chosen + step));
     out[name] = color.slice(0, 7) + alpha.toString(16).padStart(2, '0');
   }
   return out;

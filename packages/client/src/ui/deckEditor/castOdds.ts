@@ -3,6 +3,8 @@
 // always shows the same numbers.
 import { isLand, parseManaCost, parseManaSource, type Color, type CostSymbol } from '@proxytable/shared';
 import { TURNS, type ReportRow } from './deckReport.js';
+import { seeded } from '../../set/worlds/scene.js';
+import { shuffle } from './deckReport.js';
 
 const DEALS = 4000;
 const LETTERS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -59,17 +61,6 @@ function colorsPaid(pips: readonly number[], lands: readonly number[]): boolean 
   return pips.every((_, pip) => place(pip, new Set()));
 }
 
-/** mulberry32: a small seeded generator. */
-export function seeded(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** A card's mana value: as its file says, or counted from its cost where the file says nothing. */
 export const manaValueOf = (card: { cmc: number; manaCost: string }): number => Math.max(0, Math.trunc(card.cmc) || needOf(card.manaCost)?.lands || 0);
 
@@ -117,10 +108,7 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
   const castable = (need: Need, turn: number, lands: readonly number[]): boolean => need.lands <= turn && need.lands <= lands.length && colorsPaid(need.pips, lands);
 
   for (let deal = 0; deal < DEALS; deal++) {
-    for (let i = library.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [library[i], library[j]] = [library[j]!, library[i]!];
-    }
+    shuffle(library, random);
     for (const c of commanders) for (let turn = 1; turn <= TURNS; turn++) if (castable(c.need, turn, landsSeen(7 + turn - 1))) c.hits[turn - 1]!++;
     // Holding the card: it is one of the cards seen, so one fewer of the others.
     for (const [name, s] of spells) if (castable(s.need, s.turn, landsSeen(7 + s.turn - 2, name))) s.hits++;

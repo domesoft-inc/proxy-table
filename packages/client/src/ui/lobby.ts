@@ -1,5 +1,6 @@
 // From "cards loaded" to playing: the room list, the waiting room, the table, and back. All game
 // state comes from the server; this only decides which screen shows the latest view.
+import { tokenPrintingsFrom } from '../data/tokenArt.js';
 import { LIMITS, ROOM_GONE, type RoomSummary } from '@proxytable/shared';
 import { knowsPrinting, withPrinting } from '../data/imageResolver.js';
 import { flipRef } from './viewModel.js';
@@ -81,6 +82,8 @@ type Entry = { how: 'create'; mode: RoomSummary['mode']; roomName: string; versu
 export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEditor, onStore, progression: rewards, desktop = isDesktopApp(), hosts, homeExtra }: LobbyServices): Lobby {
   /** The cards in use; a re-scan replaces them. Only from the home screen, so never under a room. */
   let index = loaded;
+  // Read when a deck is sent, so a card update is picked up.
+  tokenPrintingsFrom((name) => index.byName.get(name)?.printings);
   /**
    * The challenge board is dealt from the deck a finished game was played with, told with the result
    * as the game is paid: a result that turns out to be paid already (it is sent again on every

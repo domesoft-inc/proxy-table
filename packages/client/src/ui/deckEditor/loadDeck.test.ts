@@ -83,3 +83,15 @@ describe('a deck file edited while the deck is open', () => {
     made.state.dispose();
   });
 });
+
+describe('how much the Load deck window reads', () => {
+  it('reads a deck once until it changes', async () => {
+    const kit = await open();
+    let reads = 0;
+    const load = kit.state.decks.load.bind(kit.state.decks);
+    kit.state.decks.load = (id) => ((reads += 1), load(id));
+    openDeckDialog(kit.ctx);
+    await flush();
+    expect(reads).toBe(0);
+  });
+});
