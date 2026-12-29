@@ -1,0 +1,50 @@
+// Work that must not grow with the size of the card library or faster than the table: counted,
+// never timed, so that a busy machine cannot fail these.
+import type { CardLibrary } from './library.js';
+import { manaSources } from './mana.js';
+import type { GameState } from './state.js';
+import { playTable, written } from './testing/play.js';
+import { describe, expect, it } from 'vitest';
+
+/** The library, counting how often all of its definitions are listed (Object.values and the like). */
+function countingScans(lib: CardLibrary): { lib: CardLibrary; scans: () => number } {
+  let n = 0;
+  const defs = new Proxy(lib.defs, { ownKeys: (t) => { n++; return Reflect.ownKeys(t); } });
+  return { lib: { defs }, scans: () => n };
+}
+
+/** The state, counting how often an object of the game is looked up: what a pass over the battlefield costs. */
+function countingLookups(state: GameState): { state: GameState; lookups: () => number } {
+  let n = 0;
+  const objects = new Proxy(state.objects, { get: (t, k, r) => { n++; return Reflect.get(t, k, r) as unknown; } });
+  return { state: { ...state, objects }, lookups: () => n };
+}
+
+const forest = (n: string) => written(n, 'Basic Land — Forest', '', '({T}: Add {G}.)');
+const forests = (n: number) => Array.from({ length: n }, (_, i) => forest('Test Grove ' + i));
+const wake = () => written('Test Wake', 'Enchantment', '{1}', 'Whenever you tap a land for mana, add one mana of any type that land produced.');
+
+describe('reading the mana abilities of lands', () => {
+  it('does not list the whole card library for each land', () => {
+    const t = playTable({ battlefield: [forests(12), []] });
+    const counted = countingScans(t.sc.lib);
+    expect(manaSources(t.sc.state, counted.lib, 0)).toHaveLength(12);
+    // Whether any card of the game adds mana to a tapped land is a fact about the library: found once.
+    expect(counted.scans()).toBeLessThanOrEqual(1);
+    manaSources(t.sc.state, counted.lib, 0);
+    expect(counted.scans()).toBeLessThanOrEqual(1);
+  });
+  it('a card that adds mana to tapped lands does not cost another reading of the battlefield for each land', () => {
+    const idle = () => written('Test Idle', 'Enchantment', '{1}', '');
+    const lookups = (extra: ReturnType<typeof written>, mana: string[]): number => {
+      const t = playTable({ battlefield: [[...forests(16), extra], []] });
+      const counted = countingLookups(t.sc.state);
+      const found = manaSources(counted.state, t.sc.lib, 0);
+      expect(found.map((s) => s.produces)).toStrictEqual(Array.from({ length: 16 }, () => [mana]));
+      return counted.lookups();
+    };
+    const [plain, added] = [lookups(idle(), ['G']), lookups(wake(), ['G', 'G'])];
+    // Before the battlefield was read once for all lands this was nearly twice the work (1784 lookups against 948).
+    expect(added).toBeLessThan(plain * 1.25);
+  });
+});
