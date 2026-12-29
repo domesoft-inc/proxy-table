@@ -411,6 +411,8 @@ export function damagePlan(
 interface Entering { tapped: boolean; counters: Record<string, number>;
   /** "Enters tapped unless you revealed a ... card this way": the cards its controller may reveal to have it enter untapped (enterReveal.ts). */
   reveal: ObjectFilter[];
+  /** "You may pay N life. If you don't, it enters tapped" (enterReveal.ts). */
+  payLife?: number;
   /** Counters whose number two or more effects change: put as they are, and their controller is asked about the order next (replaceTasks.ts). */
   later: { kind: string; n: number }[] }
 
@@ -440,6 +442,7 @@ export function enteringChanges(
     if (excused(state, lib, rep, srcController, src)) return;
     if (rep.escaped && from?.stack?.way?.tag !== 'escape') return;
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
+    else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.payLife = rep.unlessPayLife;
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersWithCounters') {
       const n = amount(state, lib, rep.apply.n, from, controller, d.id);
@@ -487,16 +490,16 @@ export function enteringChanges(
  * returning: it comes back to the battlefield from the battlefield as a new object ("instead
  * return it to the battlefield"), which is entering too. later: see Entering.
  */
-export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false): { req: MoveRequest; later: Entering['later']; reveal: ObjectFilter[] } {
-  if (req.to !== 'battlefield' || (obj.zone === 'battlefield' && !returning) || req.cause === 'fix') return { req, later: [], reveal: [] };
+export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false): { req: MoveRequest; later: Entering['later']; reveal: ObjectFilter[]; payLife: number | undefined } {
+  if (req.to !== 'battlefield' || (obj.zone === 'battlefield' && !returning) || req.cause === 'fix') return { req, later: [], reveal: [], payLife: undefined };
   const d = chars(state, lib, obj.id);
   if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters
   const controller = req.controller ?? obj.owner;
   const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj);
-  if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal };
+  if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal, payLife: changes.payLife };
   const counters = { ...req.counters };
   for (const [kind, n] of Object.entries(changes.counters)) counters[kind] = (counters[kind] ?? 0) + n;
-  return { req: { ...req, tapped: req.tapped || changes.tapped, counters }, later: changes.later, reveal: changes.reveal };
+  return { req: { ...req, tapped: req.tapped || changes.tapped, counters }, later: changes.later, reveal: changes.reveal, payLife: changes.payLife };
 }
 
 // ---------------------------------------------------------------------------------------------

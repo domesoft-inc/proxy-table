@@ -1384,6 +1384,8 @@ export interface ReplacementIR { event: ReplacedEvent; match: EventFilter; apply
    * then it does not enter tapped (enterReveal.ts).
    */
   unlessReveal?: ObjectFilter;
+  /** With entersTapped: "As ~ enters, you may pay 2 life. If you don't, it enters tapped" (CR 614.1c, 119.4; enterReveal.ts). */
+  unlessPayLife?: number;
   /** "Once each turn, if ...": it applies to one event a turn. */
   limit?: 'oncePerTurn' }
 

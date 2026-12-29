@@ -14,6 +14,7 @@ import { emit } from './events.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { matchesFilter } from './mana.js';
+import { lifeLocked } from './playerRules.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject } from './state.js';
 
@@ -68,5 +69,46 @@ export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): voi
     seat, for: id, title: 'deciding whether to reveal a card as ' + name + ' enters', private: true,
     body: { k: 'chooseObjects', from: fitting(state, lib, seat, filters), min: 0, max: 1, text: 'As ' + name + ' enters, you may reveal one of these cards from your hand. If you reveal none, it enters tapped.' },
     default: { k: 'chooseObjects', objs: [] },
+  }), { ...t, stage: 1 });
+}
+
+export const PAY_LIFE = 'payLifeOrTapped';
+
+/**
+ * "As ~ enters, you may pay N life. If you don't, it enters tapped" (CR 614.1c, 614.12): as with
+ * a revealed card, the permanent is tapped until its controller has paid. Nothing is asked when
+ * they have less life than that (CR 119.4b) or something else already has it enter tapped.
+ */
+export function payLifeAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, n: number): void {
+  const obj = findObject(state, id);
+  if (!obj || obj.zone !== 'battlefield' || obj.status.tapped) return;
+  obj.status.tapped = true;
+  const seat = controllerOf(state, lib, obj);
+  // CR 119.8: a player who can't lose life can't pay any.
+  if ((state.players[seat]?.life ?? 0) < n || lifeLocked(state, lib, seat, 'lose', 'payment')) return;
+  queue(state, { k: 'custom', module: 'zones', name: PAY_LIFE, stage: 0, memo: { obj: id, seat, n } });
+}
+
+export function runPayLife(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const seat = typeof t.memo.seat === 'number' ? t.memo.seat : 0;
+  const n = typeof t.memo.n === 'number' ? t.memo.n : 0;
+  const obj = findObject(state, id);
+  const there = obj !== undefined && obj.zone === 'battlefield';
+  const player = state.players[seat];
+  if (t.stage >= 1) {
+    const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
+    if (!there || !obj || !player || !answer || answer.k !== 'yesNo' || !answer.yes || player.life < n) return;
+    player.life -= n;
+    emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'payment' });
+    obj.status.tapped = false;
+    return;
+  }
+  if (!there || !obj) return;
+  const name = chars(state, lib, id).name;
+  ask(state, makePrompt(state, {
+    seat, for: id, title: 'deciding whether to pay life as ' + name + ' enters', private: false,
+    body: { k: 'yesNo', text: 'As ' + name + ' enters, you may pay ' + n + ' life. If you don\'t, it enters tapped.' },
+    default: { k: 'yesNo', yes: false },
   }), { ...t, stage: 1 });
 }

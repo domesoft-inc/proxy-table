@@ -18,7 +18,7 @@ import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replace
 import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
-import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal.js';
+import { ENTER_REVEAL, PAY_LIFE, payLifeAfterEntering, revealAfterEntering, runEnterReveal, runPayLife } from './enterReveal.js';
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
@@ -361,6 +361,8 @@ function moveOne(
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') entersUnderAfterEntering(state, lib, result.obj);
   // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless ..." (enterReveal.ts), likewise.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') revealAfterEntering(state, lib, result.obj, entering.reveal);
+  // "As ~ enters, you may pay 2 life. If you don't, it enters tapped" (enterReveal.ts).
+  if (entering.payLife !== undefined && result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') payLifeAfterEntering(state, lib, result.obj, entering.payLife);
   // CR 614.12: "As ~ enters, choose ..." (enterChoice.ts), likewise.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') chooseAfterEntering(state, lib, result.obj);
   // Counters it entered with whose number two or more effects change: its controller is asked about their order now.
@@ -477,6 +479,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
     if (v.types.includes('battle')) chooseProtector(state, lib, obj.id);
     riotAfterEntering(state, lib, obj.id);
     revealAfterEntering(state, lib, obj.id, entering.reveal);
+    if (entering.payLife !== undefined) payLifeAfterEntering(state, lib, obj.id, entering.payLife);
     entersUnderAfterEntering(state, lib, obj.id);
     chooseAfterEntering(state, lib, obj.id);
     // CR 508.4: put onto the battlefield attacking; it was never declared, so no 'attack' event.
@@ -650,6 +653,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if (isReplaceTask(t as Task)) return runReplaceTask(state, lib, t as Task, resumeDraw);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterChoice') return runEnterChoice(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTER_REVEAL) return runEnterReveal(state, lib, t as Task);
+  if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PAY_LIFE) return runPayLife(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTERS_UNDER) return runEntersUnder(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
   if ((t as Task).k === 'custom') {

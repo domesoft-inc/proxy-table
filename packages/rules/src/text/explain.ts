@@ -1348,6 +1348,7 @@ function replacementText(r: ReplacementIR): string {
   switch (r.apply.k) {
     case 'chooseAsEnters': return enterChoiceText(r.apply);
     case 'entersTapped': {
+      if (r.unlessPayLife !== undefined) return 'As ~ enters, you may pay ' + r.unlessPayLife + " life. If you don't, ~ enters tapped";
       // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless you revealed ... this way or ..." (grammar/revealLand.ts).
       if (r.unlessReveal) {
         const card = article(filterText({ ...r.unlessReveal, zone: 'hand' }).replace(/ (?:in|from) (?:your|a) hand$/, ''));
