@@ -12,7 +12,7 @@ import { MANA_LETTERS, drawProbability, isLand, parseManaCost, type CardRef, typ
 import type { IndexCard } from '../../data/cardIndex.js';
 import { h, setChildren } from '../dom.js';
 import { chances, pip, type ChartHost } from './charts.js';
-import { buildOdds, buildReport, identityOf, reportRows, sizeOf, type ReportRow } from './deckReport.js';
+import { buildOdds, buildReport, identityOf, reportRows, sizeOf, subtypesOf, type ReportRow } from './deckReport.js';
 import { cardBox, plural, select, unknownNote, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 
@@ -41,9 +41,7 @@ export function oddsRows(library: readonly LibraryCard[], criterion: Criterion, 
     else if (criterion === 'Type') count(card.mainType === '' ? 'unknown' : card.mainType);
     else if (criterion === 'Mana Value') count(String(Math.trunc(card.cmc)));
     else {
-      const dash = card.typeLine.search(/\s[\u{2014}-]\s/u);
-      const subtypes = dash < 0 ? [] : card.typeLine.slice(dash + 3).split(' ').filter((w) => w !== '' && w !== '//');
-      for (const subtype of new Set(subtypes)) count(subtype);
+      for (const subtype of new Set(subtypesOf(card.typeLine))) count(subtype);
     }
   }
   return [...counts]

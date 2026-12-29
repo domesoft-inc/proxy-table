@@ -1,9 +1,9 @@
 // The sample hand: what the drawn hand holds, taking a mulligan, and drawing turn by turn.
 import { describe, expect, it } from 'vitest';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
-import { useFakeDom } from '../../testing/tableKit.js';
+import { indexCard, useFakeDom } from '../../testing/tableKit.js';
 import { MAIN, addCard } from './model.js';
-import { SampleHand, handSummary } from './sampleHand.js';
+import { SampleHand, handSummary, oddsRows } from './sampleHand.js';
 import { cardNamed, makeCtx } from './testKit.js';
 
 useFakeDom();
@@ -100,5 +100,12 @@ describe('the sample hand of a deck with cards the card database does not have',
     expect(text(el, 'de-hand-opening')).toContain('43% of your opening hands have two to four lands');
     expect(text(el, 'de-unknown')).toContain('32 cards are not in your card database');
     expect(rows(el, 'de-hand-card').length).toBe(7);
+  });
+});
+
+describe('the odds by subtype', () => {
+  it('reads the front face only, and no dash or card type as a subtype', () => {
+    const twoFaced = { ref: { name: 'Zz Two Faces', set: '', num: '' }, card: indexCard('Zz Two Faces', 'Creature — Human Werewolf // Creature — Werewolf', '{1}{G}') };
+    expect(oddsRows([twoFaced, twoFaced], 'Subtype', 1, 7, false).map((r) => r.category)).toEqual(['Human', 'Werewolf']);
   });
 });
