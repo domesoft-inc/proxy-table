@@ -316,6 +316,9 @@ const CHOOSERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'targetPlayer', 'ta
  * player"), and "target opponent chooses a creature they control" (what follows says "it").
  */
 const choices: P<Steps> = alt(
+  // "Put a +1/+1 counter on a creature you control": one of yours, chosen as this happens (CR 608.2d), no target.
+  map(seq(lit('put'), count, tok((tk) => (tk.k === 'pt' && tk.p === '+1' && tk.t === '+1' ? '+1/+1' : null)), word('counter', 'counters'), word('on'), word('a', 'an'), filterPhrase), ([, n, kind, , , , f]): Steps | null =>
+    (f.f.controller !== 'you' || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || f.plural ? null : [{ op: 'chooses', who: 'you', filter: (({ controller: _c, ...rest }) => rest)(f.f), n: 1 }, { op: 'counters', kind, n, on: { t: 'it' } }])),
   // "Put two cards from your hand on top of your library in any order": the last one chosen ends on top.
   map(seq(lit('put'), count, word('card', 'cards'), lit('from your hand on'), alt(map(lit('top of'), () => 'top' as const), map(lit('the bottom of'), () => 'bottom' as const)), lit('your library'), opt(lit('in any order'))), ([, n, , , pos]): Steps =>
     [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n }, { op: 'move', what: { t: 'it' }, to: 'library', pos }]),
