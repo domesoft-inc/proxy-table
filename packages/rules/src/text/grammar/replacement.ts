@@ -87,6 +87,8 @@ const tokensCreated: P<Rep> = alt<P<Rep>[]>(
     ({ event: 'token', match: { player: 'you', what: { token: true, subtypes: specs.flatMap((s) => s.subtypes) } }, apply: { k: 'otherTokens', tokens: specs } })),
   map(seq(lit('if one or more'), whichTokens, lit('would be created under your control'), comma, tokensInstead), ([, what, , , apply]): Rep =>
     ({ event: 'token', match: { player: 'you', ...(what ? { what } : {}) }, apply })),
+  map(seq(lit('if one or more'), whichTokens, lit('would be created'), comma, tokensInstead), ([, what, , , apply]): Rep =>
+    ({ event: 'token', match: { player: 'eachPlayer', ...(what ? { what } : {}) }, apply })),
   map(seq(lit('if an effect would create one or more'), whichTokens, lit('under your control'), comma, tokensInstead), ([, what, , , apply]): Rep =>
     ({ event: 'token', match: { player: 'you', ...(what ? { what } : {}) }, apply })),
 );
@@ -101,6 +103,11 @@ const countersPut: P<Rep> = map(
   seq(lit('if one or more'), counterKind, lit('counters would be put on'), selfOr(aThing), comma, more, counterKind, lit('counters are put on'),
     alt(word('it'), lit('that creature'), lit('that permanent'), lit('~')), word('instead')),
   ([, kind, , what, , m, kind2]): Rep | null => (kind !== kind2 ? null : { event: 'counters', match: { what, counter: kind }, apply: { k: 'change', by: m.by, ...(m.times !== 1 ? { times: m.times } : {}) } }));
+
+/** "If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead." Any kind; costs and turn-based actions are no effect (CR 614.1a, 122.6). */
+const anyCountersPut: P<Rep> = map(
+  seq(lit('if an effect would put one or more counters on'), aThing, comma, lit('it puts twice that many of those counters on'), alt(lit('that permanent'), lit('that creature')), word('instead')),
+  ([, what]): Rep => ({ event: 'counters', match: { what }, apply: { k: 'change', by: 0, times: 2 } }));
 
 // --- damage ----------------------------------------------------------------------------------
 
@@ -191,7 +198,7 @@ const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a trig
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, anyCountersPut, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

@@ -38,7 +38,7 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
     case 'zoneChange': return a.k === 'moveInstead' || a.k === 'returnInstead';
     case 'damage': return a.k === 'prevent' || fixed;
     case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities)) || (a.k === 'otherTokens' && a.tokens.every((t) => nested(t.abilities)));
-    case 'counters': return fixed && rep.match.counter !== undefined && rep.match.what !== undefined;
+    case 'counters': return fixed && rep.match.what !== undefined;
     case 'life': return fixed && rep.match.life === 'gain';
     case 'draw': return fixed && a.by === 0;
     case 'triggerFires': return fixed;
