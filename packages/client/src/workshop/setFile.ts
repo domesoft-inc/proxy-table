@@ -1,6 +1,7 @@
 // A set file edited as text, one <card> block at a time, so that everything not being edited stays
 // byte for byte as it was.
 import { parseCardDatabase, validateXml } from '@proxytable/shared';
+import { unescapeXml } from './xmlText.js';
 
 export interface Block {
   start: number;
@@ -32,7 +33,7 @@ export function cardBlocks(file: string): Block[] {
 }
 
 export function setCode(file: string): string | undefined {
-  return /<sets>\s*<set>[\s\S]*?<name>([^<]*)<\/name>/.exec(uncommented(file))?.[1]?.trim() || undefined;
+  return unescapeXml(/<sets>\s*<set>[\s\S]*?<name>([^<]*)<\/name>/.exec(uncommented(file))?.[1] ?? '').trim() || undefined;
 }
 
 const eolOf = (file: string): string => (file.includes('\r\n') ? '\r\n' : '\n');

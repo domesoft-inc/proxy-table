@@ -32,3 +32,7 @@ it('appends to a set file written on one line', () => {
   const file = '<cockatrice_carddatabase version="4"><cards><card><name>A</name></card></cards></cockatrice_carddatabase>';
   expect(validateXml(insertBlock(file, 1, '<card><name>B</name></card>'))).toBeNull();
 });
+
+it('decodes the set code', () => {
+  expect(setCode(setFile(card('A')).replace('<name>Test</name>', '<name>&#84;est</name>'))).toBe('Test');
+});
