@@ -49,6 +49,9 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     ([, n, kind]) => ({ part: { k: 'removeCounters' as const, kind, n } })),
   map(lit('exile ~ from your graveyard'), () => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1, from: 'graveyard' as const } })),
   map(lit('exile ~'), () => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1 } })),
+  // "four other artifact creatures and/or Vehicles you control": either kind counts.
+  map(seq(word('exile'), count, opt(word('other')), lit('artifact creatures'), opt(word('and')), opt(punct('/')), opt(word('or')), lit('vehicles you control')), ([, n, other]) =>
+    ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: { anyOf: [{ allTypes: ['artifact' as const, 'creature' as const] }, { subtypes: ['Vehicle'] }], controller: 'you' as const, ...(other !== undefined ? { other: true as const } : {}) } }, n } })),
   map(seq(word('exile'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(lit("return ~ to its owner's hand"), () => ({ part: { k: 'returnToHand' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(word('return'), count, filterPhrase, lit("to its owner's hand")),
