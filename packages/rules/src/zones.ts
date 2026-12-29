@@ -18,6 +18,7 @@ import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replace
 import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
+import { copyAfterEntering, runEnterCopy } from './enterCopy.js';
 import { ENTER_REVEAL, PAY_LIFE, payLifeAfterEntering, revealAfterEntering, runEnterReveal, runPayLife } from './enterReveal.js';
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
@@ -364,7 +365,8 @@ function moveOne(
   // "As ~ enters, you may pay 2 life. If you don't, it enters tapped" (enterReveal.ts).
   if (entering.payLife !== undefined && result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') payLifeAfterEntering(state, lib, result.obj, entering.payLife);
   // CR 614.12: "As ~ enters, choose ..." (enterChoice.ts), likewise.
-  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') chooseAfterEntering(state, lib, result.obj);
+  // A permanent that enters as a copy makes the other choices after that one (enterCopy.ts).
+  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix' && !copyAfterEntering(state, lib, result.obj)) chooseAfterEntering(state, lib, result.obj);
   // Counters it entered with whose number two or more effects change: its controller is asked about their order now.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield') for (const l of entering.later) putCounters(state, lib, result.obj, l.kind, l.n, undefined, l.n);
   // Said in the log: players expect a death here, and there was none (CR 614.6).
@@ -481,7 +483,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
     revealAfterEntering(state, lib, obj.id, entering.reveal);
     if (entering.payLife !== undefined) payLifeAfterEntering(state, lib, obj.id, entering.payLife);
     entersUnderAfterEntering(state, lib, obj.id);
-    chooseAfterEntering(state, lib, obj.id);
+    if (!copyAfterEntering(state, lib, obj.id)) chooseAfterEntering(state, lib, obj.id);
     // CR 508.4: put onto the battlefield attacking; it was never declared, so no 'attack' event.
     if (opts.attacking && state.turn.combat) {
       const defender = defenderFor(state, lib, opts.attacking);
@@ -652,6 +654,7 @@ function memoOf(t: Task): MoveMemo | null {
 export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if (isReplaceTask(t as Task)) return runReplaceTask(state, lib, t as Task, resumeDraw);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterChoice') return runEnterChoice(state, lib, t as Task);
+  if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterCopy') return runEnterCopy(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTER_REVEAL) return runEnterReveal(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PAY_LIFE) return runPayLife(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTERS_UNDER) return runEntersUnder(state, lib, t as Task);

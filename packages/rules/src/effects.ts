@@ -69,7 +69,7 @@ import { meld } from './meld.js';
 // ---------------------------------------------------------------------------------------------
 
 /** The questions of the zones module that a permanent's controller answers as it enters (enterChoice.ts, enterReveal.ts, keywordEnters.ts). */
-const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', ENTER_REVEAL, PAY_LIFE, 'riot']);
+const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', 'enterCopy', ENTER_REVEAL, PAY_LIFE, 'riot']);
 
 /**
  * Runs the 'effects' phase of a 'resolveTop' task: carries out the instructions of the stack

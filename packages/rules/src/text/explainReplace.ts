@@ -74,6 +74,11 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     if (!s || s.op !== 'loseLife' || typeof s.n !== 'number') return null;
     return m.attachedController ? "If enchanted creature's controller would scry, that player loses " + s.n + ' life instead' : 'If you would scry, you lose ' + s.n + ' life instead';
   }
+  if (r.event === 'enter' && a.k === 'entersAsCopy') {
+    const of = (a.of.zone === 'graveyard' ? 'a card in a graveyard that is ' : '') + thing({ ...a.of, zone: undefined }, w);
+    return 'You may have ~ enter' + (a.tapped ? ' tapped' : '') + ' as a copy of ' + of + (a.untilEOT ? ' until end of turn' : '')
+      + (a.mods.length > 0 || a.keepOwn ? ', with the changes the card states' : '');
+  }
   if (r.event === 'triggerFires' && m.cause) {
     const how = m.cause.evs.map((e) => (e === 'enters' ? 'entering' : 'dying')).join(' or ');
     const what = Object.keys(m.cause.filter).length === 0 ? 'a permanent' : thing(m.cause.filter, w);

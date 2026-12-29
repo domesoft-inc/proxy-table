@@ -1392,6 +1392,11 @@ export type ReplacementOutcome =
   | { k: 'instead'; effect: EffectIR }
   /** "As ~ enters, choose an opponent. ~ enters under their control" (CR 110.2, 614.12): its controller chooses as it enters (control.ts). */
   | { k: 'entersUnder'; who: 'chosenOpponent' }
+  /**
+   * "You may have ~ enter as a copy of ..." (CR 707.5): of says what may be copied (its zone when not
+   * the battlefield), mods the exceptions, keepOwn "except it has ~'s other abilities".
+   */
+  | { k: 'entersAsCopy'; of: ObjectFilter; mods: Modification[]; tapped?: true; untilEOT?: true; keepOwn?: true }
   | { k: 'manual'; text: string };
 
 /** unless: the replacement does not apply while this holds ("enters tapped unless you control ...", CR 614.1c). */

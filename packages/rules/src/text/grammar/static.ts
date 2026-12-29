@@ -6,14 +6,15 @@ import { enchantedRef } from './referents.js';
 import type { AbilityIR, ConditionIR, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { castSpellRules, castStatics } from './casts.js';
-import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import type { Modification } from '../../state.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { COLOR_WORDS, subtypeWord } from './vocab.js';
 import type { Color } from '@proxytable/shared';
 import { manaRun } from './cost.js';
 import { asLongAs, condition, unless } from './condition.js';
 import { cost } from './cost.js';
-import { granted } from './effect.js';
+import { granted, kwAbility } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { count, equalTo, forEach } from './quantity.js';
 import { staticAmount, xPump } from './staticMore.js';
@@ -24,6 +25,7 @@ import { becomeChange } from './become.js';
 import { skipStatic } from './turns.js';
 import { monarchStatic } from './designations.js';
 import { generalReplacement } from './replacement.js';
+import { exception } from './copies.js';
 import { revealOrTapped } from './revealLand.js';
 
 type Affected = { filter: ObjectFilter } | { t: 'self' } | { t: 'enchanted' } | { t: 'equipped' };
@@ -236,6 +238,30 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
 
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 
+/** One exception to a copy made as a permanent enters (CR 707.9). 'own': "it has ~'s other abilities". */
+const copyException: P<Modification[] | 'own'> = alt<P<Modification[] | 'own'>[]>(
+  map(seq(lit('it has ~'), word("'s"), lit('other abilities')), () => 'own' as const),
+  map(seq(lit("it's a vehicle artifact with crew"), number, lit('and it loses all other card types')), ([, n]): Modification[] =>
+    [{ k: 'setTypes', supertypes: null, types: ['artifact'], subtypes: ['Vehicle'] }, { k: 'addAbilities', abilities: [kwAbility({ kw: 'crew', n })] }]),
+  map(lazy(() => exception), (m) => [m]),
+);
+const copyExceptions = seq(punct(','), word('except'), many(copyException, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1));
+/** "any creature on the battlefield", "another creature you control", "any land card in a graveyard". */
+const copied: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(seq(word('another'), filterPhrase), ([, f]) => ({ ...f.f, other: true as const })),
+  map(seq(word('any', 'a', 'an'), filterPhrase), ([, f]) => f.f),
+);
+const asCopy = (of: ObjectFilter, except: readonly (Modification[] | 'own')[], more: { tapped?: true; untilEOT?: true }): ReplacementIR[] => [{
+  event: 'enter', match: { what: 'self' }, optional: true,
+  apply: { k: 'entersAsCopy', of, mods: except.flatMap((x) => (x === 'own' ? [] : x)), ...more, ...(except.includes('own') ? { keepOwn: true as const } : {}) },
+}];
+const entersAsCopy: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
+  map(seq(lit('you may have ~ enter'), opt(word('tapped')), lit('as a copy of'), copied, opt(copyExceptions)),
+    ([, tapped, , of, except]) => asCopy(of, except ? except[2] : [], tapped !== undefined ? { tapped: true } : {})),
+  map(seq(lit('as ~ enters'), punct(','), lit('you may have it become a copy of'), copied, lit('until end of turn'), opt(copyExceptions)),
+    ([, , , of, , except]) => asCopy(of, except ? except[2] : [], { untilEOT: true })),
+);
+
 /** "~ enters tapped", "~ enters with N <kind> counters on it" (CR 614.1c). */
 export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(lit('~ enters tapped with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) => [
@@ -246,6 +272,7 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(lit('~ enters tapped'), opt(punct(',')), word('unless'), condition), ([, , , unless]) =>
     [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersTapped' as const }, unless }]),
   map(lit('~ enters tapped'), () => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } }]),
+  lazy(() => entersAsCopy),
   // "If ~ would die, exile it instead" (CR 614.1a, 614.6).
   map(seq(lit('if ~ would die'), opt(punct(',')), lit('exile it instead')), () =>
     [{ event: 'zoneChange' as const, match: { what: 'self' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'exile' as const } }]),
