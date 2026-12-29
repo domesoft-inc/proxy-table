@@ -801,7 +801,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.noncombat && fact.combat) return false;
   if (when.counter !== undefined && fact.counter !== when.counter) return false;
   if (when.last && fact.left !== 0) return false;
-  if (when.turn === 'theirs' ? fact.player !== state.turn.active : when.turn && (state.turn.active === ctx.controller) !== (when.turn === 'your')) return false;
+  if (when.turn === 'notTheirs') { if (fact.player === state.turn.active) return false; } else if (when.turn === 'theirs' ? fact.player !== state.turn.active : when.turn && (state.turn.active === ctx.controller) !== (when.turn === 'your')) return false;
   // CR 506.2: "attacks you", "attacks a player other than you": a player, not a planeswalker.
   // "attacks you or a planeswalker you control", "attacks a player", "attacks one of your opponents or a planeswalker they control" (CR 508.1b).
   if (when.defender) {

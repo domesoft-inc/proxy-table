@@ -544,3 +544,26 @@ describe('protection from cheap things', () => {
     expect(t.sc.find('Tall Engine').zone).toBe('graveyard');
   });
 });
+
+describe('spells cast out of turn', () => {
+  it('makes a token only for one cast on somebody else\'s turn', () => {
+    const horn = written('War Horn', 'Enchantment', '{G}', "Whenever an opponent casts a spell, if it's not their turn, create a 3/3 green Elephant creature token.");
+    const quip = written('Quip', 'Instant', '{U}', 'Draw a card.');
+    const later = written('Later Quip', 'Instant', '{U}', 'Draw a card.');
+    const card = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ hands: [[quip], [later]], battlefield: [[], [horn]], libraries: [['A', 'B', 'C'].map(card), ['D', 'E', 'F'].map(card)] });
+    const herd = () => t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).subtypes.includes('Elephant')).length;
+    t.cast(0, 'Quip');
+    expect(herd()).toBe(0);
+    t.cast(1, 'Later Quip');
+    expect(herd()).toBe(0);
+  });
+  it('sees an instant on another turn', () => {
+    const horn = written('War Horn', 'Enchantment', '{G}', "Whenever an opponent casts a spell, if it's not their turn, create a 3/3 green Elephant creature token.");
+    const quip = written('Quip', 'Instant', '{U}', 'You gain 1 life.');
+    const t = playTable({ hands: [[], [quip]], battlefield: [[horn], []] });
+    t.d.pass(0);
+    t.cast(1, 'Quip');
+    expect(t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).subtypes.includes('Elephant')).length).toBe(1);
+  });
+});

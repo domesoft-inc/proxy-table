@@ -90,7 +90,7 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
       if (e.ev === 'enters' || e.ev === 'cast') out += fromText(e);
     }
     if (e.nth !== undefined && e.ev === 'losesLife') return out;
-    return out + (e.turn === 'your' ? ' during your turn' : e.turn === 'notYours' ? " during an opponent's turn" : '');
+    return out + (e.turn === 'your' ? ' during your turn' : e.turn === 'notYours' ? " during an opponent's turn" : e.turn === 'notTheirs' ? " during a turn that isn't theirs" : '');
   };
   const { or, ...first } = w;
   const [land] = or ?? [];

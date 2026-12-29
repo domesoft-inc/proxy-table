@@ -1159,7 +1159,8 @@ export interface TriggerIR {
   last?: true;
   /** Only an event in the controller's own turn, or in another player's; said per event of a list ("cast a spell during an opponent's turn or attack ..."). */
   /** theirs: only in the turn of the player the event is about ("loses life for the first time during each of their turns"). */
-  turn?: 'your' | 'notYours' | 'theirs';
+  /** notTheirs: only in a turn that is not that player's ("if it's not their turn"). */
+  turn?: 'your' | 'notYours' | 'theirs' | 'notTheirs';
   /** For dies and leaves, in a delayed trigger an effect made: only these permanents, by the ids they had on the battlefield (CR 603.7c). */
   objs?: string[];
   /**
