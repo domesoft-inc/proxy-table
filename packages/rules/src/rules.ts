@@ -101,6 +101,11 @@ export function extraLandDrops(state: GameState, lib: CardLibrary, seat: Seat): 
 }
 
 /** A seat's maximum hand size (CR 402.2) after static abilities; null is no maximum. */
+/** Whether drawing from an empty library wins this player the game instead of losing it. */
+export function winsOnEmptyDraw(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'winOnEmptyDraw' && playerMatches(m.rule.who, m.src.controller, seat));
+}
+
 export function maxHandSize(state: GameState, lib: CardLibrary, seat: Seat): number | null {
   let size = state.players[seat]?.maxHandSize ?? null;
   for (const m of ruleBoard(state, lib).mods) {

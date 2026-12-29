@@ -221,3 +221,13 @@ describe('wordings about attacking and sharing a draw', () => {
     }
   });
 });
+
+describe('winning on an empty draw', () => {
+  it('wins instead of losing', () => {
+    const scholar = written('Last Scholar', 'Creature — Wizard', '{U}', 'If you would draw a card while your library has no cards in it, you win the game instead.', { pt: '1/1' });
+    const muse = written('Muse', 'Sorcery', '{U}', 'Draw a card.');
+    const t = playTable({ hands: [[muse], []], battlefield: [[scholar], []] });
+    t.cast(0, 'Muse');
+    expect([t.sc.state.players[0]!.status, t.sc.state.players[1]!.status]).toEqual(['playing', 'lost']);
+  });
+});

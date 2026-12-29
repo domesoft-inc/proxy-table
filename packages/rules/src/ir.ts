@@ -1261,6 +1261,8 @@ export type RuleModIR =
    * exceptCombatDamage: combat damage still takes life ("can't be reduced by sources other than combat damage").
    */
   | { k: 'lifeCantChange'; who: PlayerRef; only?: 'gain' | 'lose'; exceptCombatDamage?: true }
+  /** "If you would draw a card while your library has no cards in it, you win the game instead" (CR 104.2b). */
+  | { k: 'winOnEmptyDraw'; who: PlayerRef }
   | { k: 'maxHandSize'; who: PlayerRef; n: number | null }                              // CR 402.2; null is no maximum
   /** "Skip your draw step", "players skip their untap steps" (CR 500.11, 614.10): each such step or phase of those players does not happen. */
   | { k: 'skip'; who: PlayerRef; what: Exclude<SkipWhat, 'turn'> }
