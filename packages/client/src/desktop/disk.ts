@@ -120,8 +120,9 @@ async function tauriDisk(local: boolean | 'Document', at: (path: string) => stri
     async remove(path) {
       try {
         await fs.remove(at(path), base);
-      } catch {
-        // Already gone.
+      } catch (error) {
+        // Already gone; a careful disk makes sure that is why.
+        if (careful && (await fs.exists(at(path), base))) throw error;
       }
     },
   };
