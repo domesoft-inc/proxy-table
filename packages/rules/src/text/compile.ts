@@ -1500,6 +1500,7 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  [/^Choose target creature\. (You lose \d+ life\. Until end of turn, )that creature gains\b/g, '$1target creature gains'],
   // Sacrificing none draws none, so "If you do" adds nothing (CR 608.2c).
   [/\b([Ss]acrifice any number of [^.]+?)\. (?:If you do, )?[Dd]raw that many cards\./g, '$1, then draw that many cards.'],
   [/\bEach land and Ally you control has\b/g, 'Lands and Allies you control have'],

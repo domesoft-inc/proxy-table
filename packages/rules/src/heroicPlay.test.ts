@@ -290,3 +290,14 @@ describe("countering a spell that was not cast from its owner's hand", () => {
     expect(t.d.refuse(1, { t: 'cast', obj: t.sc.id('Rinse'), face: 'front' })).toBeTruthy();
   });
 });
+
+describe('several kinds of counter at once', () => {
+  it('puts one of each on the same creature', () => {
+    const gift = written('Triple Gift', 'Sorcery', '{B}', 'Put a flying counter, a deathtouch counter, and a lifelink counter on target creature.');
+    const cub = written('Cub', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[gift], []], battlefield: [[cub], []] });
+    t.cast(0, 'Triple Gift');
+    const d = chars(t.sc.state, t.sc.lib, t.sc.find('Cub').id);
+    expect(['flying', 'deathtouch', 'lifelink'].every((k) => d.keywords.includes(k as never))).toBe(true);
+  });
+});

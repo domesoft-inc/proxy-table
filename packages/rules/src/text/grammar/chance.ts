@@ -203,6 +203,16 @@ const counterChoice: P<Steps> = map(
   },
 );
 
+/** "Put a flying counter, a deathtouch counter, and a lifelink counter on target creature": one of each, on the same object. */
+const severalKinds: P<Steps> = map(
+  seq(word('put'), many(map(seq(word('a', 'an'), kindInList, word('counter')), ([, k]) => k), alt(seq(punct(','), word('and')), punct(','), word('and')), 2), word('on'), objectRef),
+  ([, kinds, , on]): Steps | null => {
+    if (new Set(kinds).size !== kinds.length) return null;
+    const again: Ref = on.t === 'target' || on.t === 'each' || on.t === 'oneOf' ? { t: 'it' } : on;
+    return kinds.map((kind, i): StepIR => ({ op: 'counters', kind, n: 1, on: i === 0 ? on : again }));
+  },
+);
+
 // ---------------------------------------------------------------------------------------------
 // Divided amounts (CR 601.2d)
 // ---------------------------------------------------------------------------------------------
@@ -253,4 +263,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, gainsChoice, counterChoice, dividedDamage, dividedCounters, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, gainsChoice, counterChoice, severalKinds, dividedDamage, dividedCounters, getsCommaGains];
