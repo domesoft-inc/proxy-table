@@ -392,7 +392,9 @@ const impulse: P<Steps> = alt(
 );
 
 const anyOrder = opt(alt(lit('in any order'), lit('in a random order')));
-const restWhere: P<'bottom' | 'top' | 'graveyard'> = alt(
+const restWhere: P<'bottom' | 'bottomRandom' | 'top' | 'graveyard'> = alt(
+  // "in a random order": nobody knows afterwards which card is where (the dig step's random).
+  map(seq(alt(lit('on the bottom'), lit('at the bottom')), opt(lit('of your library')), lit('in a random order')), () => 'bottomRandom' as const),
   map(seq(alt(lit('on the bottom'), lit('at the bottom')), opt(lit('of your library')), anyOrder), () => 'bottom' as const),
   map(seq(opt(word('back')), lit('on top of your library'), anyOrder), () => 'top' as const),
   map(lit('into your graveyard'), () => 'graveyard' as const),
@@ -408,24 +410,26 @@ const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each d
 ]);
 
 /** "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom." */
-const dig: P<Steps> = alt<P<Steps>[]>(
+const digRead: P<Steps> = alt<P<Steps>[]>(
   // "Look at the top card of your library. If it's a creature card of the chosen type, you may reveal it and put it into your hand.":
   // one card looked at, taken only when it fits and shown only when taken; otherwise it stays where it is (CR 701.20).
   map(seq(lit('look at the top card of your library'), punct('.'), alt(lit("if it's"), lit('if it is')), word('a', 'an'), filterPhrase, punct(','), lit('you may reveal it and put it into your hand')),
     ([, , , , f]) => (f.plural ? null : one({ op: 'dig', who: 'you', n: 1, take: 1, filter: cardFilter(f.f), to: 'hand', rest: 'top', revealTaken: true }))),
   map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, word('put'), takeCount, opt(lit('of them')), takeTo, theRest, restWhere),
-    ([head, n, , , take, , to, , rest]) => one({ op: 'dig', who: 'you', n, take, to, rest, ...(head === 'reveal' ? { reveal: true as const } : {}) })),
+    ([head, n, , , take, , to, , rest]) => one({ op: 'dig', who: 'you', n, take, to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : {}) })),
   // "You may put one of them into your hand": any card fits (an empty filter), and taking none is allowed (CR 608.2d).
   map(seq(lit('look at'), topCards, breakWord, lit('you may put one of them'), takeTo, theRest, restWhere),
-    ([, n, , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: {}, to, rest })),
+    ([, n, , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: {}, to, rest: rest as 'bottom' })),
   map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, lit('you may reveal'), word('a', 'an'), filterPhrase, lit('from among them'), opt(word('and')), word('put'), alt(word('it'), lit('that card')), takeTo, theRest, restWhere),
-    ([head, n, , , , f, , , , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: cardFilter(f.f), to, rest, ...(head === 'reveal' ? { reveal: true as const } : { revealTaken: true as const }) })),
+    ([head, n, , , , f, , , , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: cardFilter(f.f), to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : { revealTaken: true as const }) })),
   // "Reveal any number of Soldier cards from among them and put them into your hand."
   map(seq(lit('look at'), topCards, breakWord, opt(lit('you may')), lit('reveal any number of'), filterPhrase, lit('from among them'), opt(word('and')), word('put'), word('them'), takeTo, theRest, restWhere),
-    ([, n, , , , f, , , , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: n, filter: cardFilter(f.f), to, rest, revealTaken: true })),
+    ([, n, , , , f, , , , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: n, filter: cardFilter(f.f), to, rest: rest as 'bottom', revealTaken: true })),
   map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, lit('you may put'), word('a', 'an'), filterPhrase, lit('from among them'), takeTo, theRest, restWhere),
-    ([head, n, , , , f, , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: cardFilter(f.f), to, rest, ...(head === 'reveal' ? { reveal: true as const } : {}) })),
+    ([head, n, , , , f, , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: cardFilter(f.f), to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : {}) })),
 );
+
+const dig: P<Steps> = map(digRead, (steps): Steps => steps.map((s) => (s.op === 'dig' && (s.rest as string) === 'bottomRandom' ? { ...s, rest: 'bottom' as const, random: true as const } : s)));
 
 /** A filter for cards in a library: "creature card" says nothing about a zone. */
 function cardFilter(f: NonNullable<Extract<StepIR, { op: 'dig' }>['filter']>): NonNullable<Extract<StepIR, { op: 'dig' }>['filter']> {
