@@ -532,7 +532,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'returnToHand': return one('return ' + refText(s.what) + " to its owner's hand");
     case 'draw': {
       const eq = equalTo(s.n);
-      return one(who(s.who, 'draw', 'draws') + ' ' + (eq ? 'cards ' + eq : cardsText(s.n)));
+      return one(who(s.who, 'draw', 'draws') + ' ' + (s.upTo ? 'up to ' : '') + (eq ? 'cards ' + eq : cardsText(s.n)));
     }
     case 'discard':
       if (s.what) return one(who(s.who, 'discard', 'discards') + ' ' + refText(s.what));

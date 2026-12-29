@@ -301,3 +301,18 @@ describe('several kinds of counter at once', () => {
     expect(['flying', 'deathtouch', 'lifelink'].every((k) => d.keywords.includes(k as never))).toBe(true);
   });
 });
+
+describe('the countered player drawing up to two later', () => {
+  it('lets that player choose how many at the next upkeep', () => {
+    const deny = written('Polite No', 'Instant', '{U}', 'Counter target spell. Its controller may draw up to two cards at the beginning of the next upkeep.');
+    const cheer = written('Cheer', 'Instant', '{W}', 'You gain 5 life.');
+    const filler = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ hands: [[cheer], [deny]], libraries: [['A', 'B', 'C', 'D'].map(filler), ['E', 'F', 'G', 'H'].map(filler)] });
+    t.put(0, 'Cheer');
+    t.d.pass(0);
+    t.cast(1, 'Polite No');
+    const yes = (p: { body: { k: string } }) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes: true } : undefined);
+    for (let i = 0; i < 80 && !(t.sc.state.turn.active === 1 && t.sc.state.turn.step === 'main1'); i++) { t.settle(yes); if (t.sc.state.turn.priority !== null) t.d.pass(t.sc.state.turn.priority); }
+    expect(t.hand(0).length).toBe(2);
+  });
+});

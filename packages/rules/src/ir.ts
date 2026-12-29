@@ -270,6 +270,8 @@ export type StepIR =
    * or 'targetOpponent' for the reader).
    */
   | { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil'; who: PlayerRef; whoRef?: Ref; n: Quantity;
+      /** On draw only: "draws up to two cards": the drawer says how many (CR 608.2d). */
+      upTo?: true;
       /** On mill only: "exile the top card of your library". Exiled, not milled (CR 701.13 is for the graveyard). */
       to?: 'exile';
       /** For discard: "unless they control a Plains": a player who controls such a permanent discards nothing (CR 608.2c). */
