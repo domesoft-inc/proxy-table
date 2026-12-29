@@ -2,10 +2,10 @@
 // <related attach="transform">.
 import { readFields, writeFields } from './fields.js';
 import { cardBlocks, replaceBlock } from './setFile.js';
+import { unescapeXml as unescape } from './xmlText.js';
 
 const LINK = /<related\s[^>]*attach="transform"[^>]*>([^<]*)<\/related>/g;
 const escape = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const unescape = (text: string): string => text.replace(/&(lt|gt|amp);/g, (_, n: string) => ({ lt: '<', gt: '>', amp: '&' })[n]!);
 const linksOf = (block: string): string[] => [...block.matchAll(LINK)].map((m) => unescape(m[1]!));
 const same = (a: string, b: string): boolean => a.trim() === b.trim();
 

@@ -36,3 +36,9 @@ it('appends to a set file written on one line', () => {
 it('decodes the set code', () => {
   expect(setCode(setFile(card('A')).replace('<name>Test</name>', '<name>&#84;est</name>'))).toBe('Test');
 });
+import { otherFaces } from './faces.js';
+
+it('decodes the name in a face link', () => {
+  const file = setFile(card('A', { extra: '<related attach="transform">Night &quot;Owl&quot;</related>' }), card('Night "Owl"'));
+  expect(otherFaces(file, 0)).toEqual(['Night "Owl"']);
+});
