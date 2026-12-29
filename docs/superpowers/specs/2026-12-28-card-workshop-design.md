@@ -1,6 +1,6 @@
 # Card workshop
 
-Date: 2026-12-28. Status: waiting for approval.
+Date: 2026-12-28. Status: approved 2026-12-28.
 
 ## What it is for
 
