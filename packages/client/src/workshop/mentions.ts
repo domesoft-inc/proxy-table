@@ -1,37 +1,47 @@
 // The places rules text says a card's name: the card's own text, and other cards that say
 // "named <it>" or "Partner with <it>". Only <text> is touched.
+import { escapeXml, unescapeXml } from './xmlText.js';
 
-const escape = (text: string): string => text.replaceAll('&amp;', '&').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const inText = (block: string, edit: (text: string) => string): string =>
-  block.replace(/(<text>)([\s\S]*?)(<\/text>)/, (_, open: string, text: string, close: string) => `${open}${edit(text)}${close}`);
+  block.replace(/(<text>)([\s\S]*?)(<\/text>)/, (whole, open: string, raw: string, close: string) => {
+    const text = unescapeXml(raw);
+    const next = edit(text);
+    // Left as spelled unless it changes.
+    return next === text ? whole : `${open}${escapeXml(next)}${close}`;
+  });
 
 /**
  * `before` says what must precede the name. The new name is matched too, and left alone, so that
  * text which already says it does not get it twice.
  */
-function swap(text: string, from: string, to: string, before = ''): string {
-  if (from === to || from === '') return text;
-  const whole = new RegExp(`(?<![\\p{L}\\p{N}])(${before})(?:(${literal(to)})|${literal(from)})(?![\\p{L}\\p{N}])`, 'gu');
-  return text.replace(whole, (all: string, lead: string, already: string | undefined) => (already === undefined ? `${lead}${to}` : all));
+function swap(text: string, pairs: readonly (readonly [string, string])[], before = ''): string {
+  const wanted = pairs.filter(([from, to]) => from !== to && from !== '');
+  if (wanted.length === 0) return text;
+  // All at once, so that one new name is not then taken for another old one.
+  const becomes = new Map(wanted.map(([, to]) => [to, to]));
+  for (const [from, to] of wanted) becomes.set(from, to);
+  const any = [...becomes.keys()].sort((a, b) => b.length - a.length).map(literal).join('|');
+  const whole = new RegExp(`(?<![\\p{L}\\p{N}])(${before})(${any})(?![\\p{L}\\p{N}])`, 'gu');
+  return text.replace(whole, (_, lead: string, name: string) => `${lead}${becomes.get(name)!}`);
 }
 
 const halves = (name: string): string[] => name.split('//').map((h) => h.trim());
 
 export function renameOwnText(block: string, from: string, to: string): string {
-  const typeLine = /<type>([^<]*)<\/type>/.exec(block)?.[1] ?? '';
+  const typeLine = unescapeXml(/<type>([^<]*)<\/type>/.exec(block)?.[1] ?? '');
   const now = halves(to);
-  return inText(block, (text) => halves(from).reduce((out, old, i) => {
+  const pairs = halves(from).flatMap((old, i): [string, string][] => {
     const next = now[i];
     // A token called after its creature type says the type, not its name.
-    if (next === undefined || next === old || new RegExp(`(?<!\\p{L})${literal(escape(old))}(?!\\p{L})`, 'u').test(typeLine)) return out;
-    out = swap(out, escape(old), escape(next));
+    if (next === undefined || next === old || new RegExp(`(?<!\\p{L})${literal(old)}(?!\\p{L})`, 'u').test(typeLine)) return [];
     const short = old.split(',')[0]!;
-    return short !== old && /\blegendary\b/i.test(typeLine) ? swap(out, escape(short), escape(next.split(',')[0]!)) : out;
-  }, text));
+    return short !== old && /\blegendary\b/i.test(typeLine) ? [[old, next], [short, next.split(',')[0]!]] : [[old, next]];
+  });
+  return inText(block, (text) => swap(text, pairs));
 }
 
 export function renameReferences(block: string, from: string, to: string): string {
-  return inText(block, (text) => swap(text, escape(from.trim()), escape(to.trim()), '[Nn]amed |[Pp]artner with '));
+  return inText(block, (text) => swap(text, [[from.trim(), to.trim()]], '[Nn]amed |[Pp]artner with '));
 }

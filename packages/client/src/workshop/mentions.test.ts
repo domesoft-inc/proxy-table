@@ -19,7 +19,7 @@ describe('a renamed card’s own rules text', () => {
   });
 
   it('follows one half of a split card', () => {
-    expect(own('Ember hits. Frost taps.', 'Ember // Frost', 'Ember // Ice &amp; Co', 'Instant')).toBe('Ember hits. Ice &amp; Co taps.');
+    expect(own('Ember hits. Frost taps.', 'Ember // Frost', 'Ember // Ice & Co', 'Instant')).toBe('Ember hits. Ice &amp; Co taps.');
   });
 
   it('leaves a name that is also the card’s own type', () => {

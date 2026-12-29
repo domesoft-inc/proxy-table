@@ -63,3 +63,22 @@ it('undoes the right one of two same-named cards after a rebase', () => {
   const left = cardList(doc).find((e) => e.index !== null)!;
   expect(cardBlocks(undoCard(doc, left).xml)[0]!.xml).toContain('second');
 });
+import { renameOwnText, renameReferences } from './mentions.js';
+
+const textOf = (block: string): string => /<text>([^<]*)<\/text>/.exec(block)![1]!;
+
+it('tells a literal &amp; in a name from an ampersand', () => {
+  const block = card('A', { text: 'A card named Ox.' });
+  expect(textOf(renameReferences(block, 'Ox', 'B &amp; C'))).toBe('A card named B &amp;amp; C.');
+  expect(textOf(renameReferences(block, 'Ox', 'B & C'))).toBe('A card named B &amp; C.');
+});
+
+it('matches a name however the file spells it', () => {
+  const block = card('A', { text: 'Search for a card named Frog&apos;s Friend.' });
+  expect(textOf(renameReferences(block, "Frog's Friend", 'Pip'))).toBe('Search for a card named Pip.');
+});
+
+it('renames both halves in one pass', () => {
+  const block = card('A', { text: 'Ember hits. Frost taps.', type: 'Instant' });
+  expect(textOf(renameOwnText(block, 'Ember // Frost', 'Frost // Ice'))).toBe('Frost hits. Ice taps.');
+});
