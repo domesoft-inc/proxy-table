@@ -6,7 +6,7 @@ import type { MyDeckInfo, StoredDeck } from '../../data/myDecks.js';
 import { h, setChildren } from '../dom.js';
 import { CURVE_TOP, deckNumbers, sizeOf, type Report } from './deckReport.js';
 import type { EditorCtx } from './kit.js';
-import { MAIN, addCard, changeCount, entryKey } from './model.js';
+import { MAIN, MAX_COMMANDERS, addCard, addCommander, changeCount, commandersOf, entryKey, type Change } from './model.js';
 
 export interface Difference {
   name: string;
@@ -203,13 +203,22 @@ export class CompareView {
             ),
       );
     const button = (label: string, title: string, onclick: () => void): HTMLElement => h('button.btn.mini', { type: 'button', title, onclick }, label);
+    // A commander of the other deck goes to the command zone here too, while there is a slot for it.
+    const asCommander = (d: Difference): boolean => d.here === 0 && there.some((e) => e.name === d.name && e.zone === 'commander') && commandersOf(state.deck).length < MAX_COMMANDERS;
     const take = (d: Difference): HTMLElement | null =>
       d.there > d.here
-        ? button('Add here', 'Add ' + (d.there - d.here) + ' to this deck', () => {
+        ? button('Add here', 'Add ' + (d.there - d.here) + ' to this deck' + (asCommander(d) ? ', as its commander' : ''), () => {
             const card = state.index.byName.get(d.name);
             if (!card) return;
             // Every copy in one change: one step to undo, one redraw.
-            state.apply(addCard(state.deck, state.toAdd(card), MAIN, d.there - d.here));
+            let change: Change | null = null;
+            let missing = d.there - d.here;
+            if (asCommander(d)) {
+              change = addCommander(state.deck, state.toAdd(card));
+              if (change) missing -= 1;
+            }
+            if (missing > 0) change = addCard(change?.deck ?? state.deck, state.toAdd(card), MAIN, missing) ?? change;
+            state.apply(change);
           })
         : null;
     const drop = (d: Difference): HTMLElement | null =>

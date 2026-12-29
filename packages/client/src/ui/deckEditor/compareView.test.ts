@@ -5,7 +5,7 @@ import { createMyDecks, emptyDeck } from '../../data/myDecks.js';
 import { asFake } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 import { CompareView, compareDecks } from './compareView.js';
-import { MAIN, SIDE, addCard } from './model.js';
+import { MAIN, SIDE, addCard, entryKey, removeEntry } from './model.js';
 import { cardNamed, flush, makeCtx, testIndex } from './testKit.js';
 
 useFakeDom();
@@ -88,5 +88,19 @@ describe('the work an edit costs the compare tab', () => {
     el.button('Take out').click();
     expect(plains()).toBe(4);
     expect(state.history.entries().filter((e) => e.kind === 'undo').length).toBe(2);
+  });
+});
+
+describe('taking a card across', () => {
+  it('"Add here" puts the other deck’s commander in the command zone', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    made.state.addAsCommander(cardNamed('Captain Ilsa Vane'));
+    const commander = made.state.deck.entries.find((e) => e.zone === 'commander')!;
+    made.state.apply(removeEntry(made.state.deck, entryKey(commander)));
+    const view = new CompareView(made.ctx);
+    await view.refresh();
+    asFake(view.element).button('Add here').click();
+    expect(made.state.deck.entries.map((e) => e.zone + ':' + e.name)).toEqual(['main:Plains', 'commander:Captain Ilsa Vane']);
   });
 });
