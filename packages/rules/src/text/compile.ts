@@ -1509,6 +1509,9 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // "Create a token ... That token gains haste": the one just made, which "it" also says.
+  [/([Cc]reate a token[^\n]*?\. )That token gains\b/g, '$1It gains'],
+  [/\bproliferate twice\b/g, 'proliferate, then proliferate'],
   // "mills X cards. If ~ ..., that player mills twice that many cards instead": one mill or the other (CR 614.1a).
   [/(Target player) mills X cards\. If (this spell|~) (was cast from a graveyard), that player mills twice that many cards instead\./g, 'If $2 $3, $1 mills double X cards. Otherwise, $1 mills X cards.'],
   // "It's still a Cave land": the land types are kept either way (CR 205.1b).
