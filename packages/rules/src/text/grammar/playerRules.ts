@@ -142,6 +142,7 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
  * them on a spell (CR 113.6: the ability then works on the stack).
  */
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
+  map(lit("each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"), () => ({ mods: [{ rule: { k: 'playerCant' as const, who: 'eachOpponent' as const, what: 'cast' as const, filter: { not: { types: ['creature' as const] } }, overLands: true as const } }] })),
   map(seq(lit('as long as ~ is on the stack'), opt(punct(',')), parts), ([, , mods]) => ({ mods, zone: 'stack' as const })),
   map(seq(asLongAs, punct(','), parts), ([cond, , mods]) => ({ mods, cond })),
   map(seq(parts, alt(lit('while you control ~'), lit('as long as you control ~'))), ([mods]) => ({ mods })),

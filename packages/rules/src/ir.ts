@@ -1118,6 +1118,8 @@ export interface TriggerIR {
   filter?: ObjectFilter;
   /** For cast: the spell has an object among its targets that fits ("a spell that targets this creature", CR 115.1). */
   targeting?: ObjectFilter;
+  /** For a cast: only a spell cast from somewhere other than its caster's hand (CR 601.2a). */
+  notFromHand?: true;
   step?: Step;
   whose?: 'your' | 'each' | 'opponent';
   combat?: true;
@@ -1301,7 +1303,9 @@ export type RuleModIR =
         | 'becomeMonarch'
         /** "You don't lose the game for having 0 or less life" (CR 704.5a, 101.2): poison, an empty library and the rest still lose. */
         | 'loseToLife';
-      filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[]; by?: 'opponents' | 'anyone'; owned?: true;
+      filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[];
+      /** For a cast: only of a spell with mana value greater than the number of lands the caster controls. */
+      overLands?: true; by?: 'opponents' | 'anyone'; owned?: true;
       /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
       during?: 'ownMain';
       /** For activate: "... unless they're mana abilities" (CR 605.1). */

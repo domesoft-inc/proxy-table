@@ -197,12 +197,15 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 export const whoseWord: P<'your' | 'opponent' | 'each'> = alt(
   map(word('you'), () => 'your' as const),
   map(lit('an opponent'), () => 'opponent' as const),
+  map(lit('another player'), () => 'opponent' as const),
   map(lit('a player'), () => 'each' as const),
 );
 
 /** "you cast an instant or sorcery spell", "an opponent draws a card", "you gain life". */
 const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('you cast ~'), () => ({ ev: 'cast' as const, filter: SELF, whose: 'your' as const })),
+  // "casts a spell from anywhere other than their hand" (CR 601.2a).
+  map(seq(whoseWord, word('cast', 'casts'), lit('a spell from anywhere other than'), word('your', 'their'), word('hand')), ([w]) => ({ ev: 'cast' as const, whose: w, notFromHand: true as const })),
   // "you cast a spell that targets this creature" (heroic), "... an Aura spell that targets a modified creature you control".
   map(seq(whoseWord, word('cast', 'casts'), word('a', 'an'), filterPhrase, lit('that targets'), alt(map(alt(lit('~'), lit('this creature')), () => ({ nameIsSelf: true as const })), map(seq(word('a', 'an'), filterPhrase), ([, t]) => t.f))), ([w, , , f, , aim]) => {
     const { zone, ...filter } = f.f;

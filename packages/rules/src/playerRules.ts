@@ -126,6 +126,7 @@ export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d:
       return says(f) + ' says you can\'t cast more than ' + rule.limitPerTurn + (rule.limitPerTurn === 1 ? ' spell' : ' spells') + ' of that kind each turn.';
     }
     if (!fits(state, rule.filter, d, f)) continue;
+    if (rule.overLands && d.manaValue <= allChars(state, lib, 'battlefield').filter((o) => o.controller === seat && o.types.includes('land')).length) continue;
     return says(f) + ' says you can\'t cast that now.';
   }
   return null;
