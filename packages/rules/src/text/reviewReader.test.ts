@@ -135,3 +135,26 @@ describe('a reference with nothing to refer to is not read (CR 608.2c)', () => {
     expect(JSON.stringify(a)).not.toMatch(/"noun"|"each":true/);
   });
 });
+
+describe('"A and B if C" after "Otherwise," (CR 608.2c)', () => {
+  const lead = 'If you control a Dragon, draw two cards. Otherwise, ';
+  const noCreatures = { c: 'not', cond: { c: 'controls', filter: { types: ['creature'] } } };
+  it('with only "and" between them nobody can say what the condition is said of: by hand', () => {
+    // Without "Otherwise," the same sentence is conditional as a whole; here the one card known to
+    // use the wording means the last instruction alone. Neither is guessed.
+    expect(one(lead + 'you lose 2 life and discard a card if you control no creatures.', { isSpell: true }).conf).toBe('none');
+  });
+  it('a comma or "then" sets the first instruction apart, as it does without "Otherwise,"', () => {
+    const split = [{ op: 'loseLife', who: 'you', n: 2 }, { op: 'if', cond: noCreatures, then: { steps: [{ op: 'discard', who: 'you', n: 1 }] } }];
+    for (const tail of ['you lose 2 life, then discard a card if you control no creatures.', 'you lose 2 life, and discard a card if you control no creatures.']) {
+      const a = understood(lead + tail, { isSpell: true });
+      expect(a.kind === 'spell' && a.effect.steps[0], tail).toMatchObject({ op: 'if', otherwise: { steps: split } });
+    }
+    const plain = understood('You lose 2 life, then discard a card if you control no creatures.', { isSpell: true });
+    expect(plain.kind === 'spell' && plain.effect.steps).toMatchObject(split);
+  });
+  it('one instruction with a condition is that instruction under the condition', () => {
+    const a = understood(lead + 'discard a card if you control no creatures.', { isSpell: true });
+    expect(a.kind === 'spell' && a.effect.steps[0]).toMatchObject({ op: 'if', otherwise: { steps: [{ op: 'if', cond: noCreatures, then: { steps: [{ op: 'discard', who: 'you', n: 1 }] } }] } });
+  });
+});

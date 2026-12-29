@@ -944,13 +944,21 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     if (lost !== null && continues((l) => (l.op === 'flip' && !l.lose ? { ...l, lose: body(lost) } : null))) return;
     const else_ = at(t, s, otherwise, c);
     if (else_ !== null && last && last.op === 'if' && !last.otherwise) {
-      // "Otherwise, put that card into your hand and draw a card if you control another Dragon": a condition
-      // at the end is said of the last instruction alone; the one before it is what "otherwise" does.
+      // "Otherwise, put that card into your hand, then draw a card if you control another Dragon": a
+      // condition at the end is said of the last instruction alone when a comma or "then" sets the one
+      // before it apart, as it is without "otherwise" ("A, then B if C"). With only "and" between
+      // them ("A and B if C") nobody can say whether A is conditional too: by hand, never guessed.
       for (let u = else_ + 1; u < e; u++) {
         const r = seq(opt(punct(',')), effectIf)(t, u, c);
         if (!r || r.i !== e) continue;
         let k = u - 1;
         while (k > else_ && !((toks[k] as Token).k === 'word' && ['and', 'then'].includes((toks[k] as Extract<Token, { k: 'word' }>).w))) k--;
+        const joint = toks[k] as Token;
+        const before = toks[k - 1] as Token | undefined;
+        if (k > else_ && !(joint.k === 'word' && joint.w === 'then') && !(before?.k === 'punct' && before.p === ',')) {
+          out.steps[out.steps.length - 1] = { ...last, otherwise: { steps: [{ op: 'manual', text: sliceText(text, toks, else_, e) }] } };
+          return;
+        }
         const first = k > else_ ? chain(text, toks, else_, k, c) : [];
         // Read as one sentence, so that "target opponent discards a card and draws a card" is that player's to the end.
         const whole = chain(text, toks, else_, u, c);
