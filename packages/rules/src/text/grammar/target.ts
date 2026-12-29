@@ -48,6 +48,12 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
     map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
       ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
     map(seq(fixed, word('target'), playerNoun), ([n, , p]) => req('player', n.min, n.max, { players: p })),
+    // A permanent or a spell, one target of either kind.
+    map(seq(fixed, opt(word('another', 'other')), word('target'), alt<P<ObjectFilter>[]>(
+      map(alt(lit('creature or spell'), lit('spell or creature')), () => ({ types: ['creature' as const] })),
+      map(alt(lit('spell or nonland permanent'), lit('nonland permanent or spell')), () => ({ not: { types: ['land' as const] } })),
+      map(alt(lit('spell or permanent'), lit('permanent or spell')), () => ({})),
+    )), ([n, other, , f]) => req('object', n.min, n.max, { orSpell: true, filter: other ? sortFilter({ ...f, other: true }) : f })),
     // "noncreature artifact or noncreature enchantment": the same words refused of both kinds.
     map(seq(fixed, word('target'), filterPhrase, word('or'), filterPhrase), ([n, , a, , b]) => {
       const { types: ta, not: na, ...ra } = a.f;

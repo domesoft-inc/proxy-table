@@ -9,6 +9,7 @@ import { clone } from '../clone.js';
 import { defenderFor } from '../combat.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeSacrificed } from '../playerRules.js';
+import { grantCast } from '../castWays.js';
 import { findObject, getObject, hasKeyword, hasType, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
@@ -54,6 +55,13 @@ export function exile(run: Run, step: StepOf<'exile'>): Out {
   // "until ~ leaves the battlefield", "exiled with ~", "face down" (effects/linked.ts).
   if (step.until || step.linked || step.faceDown) return exileLinked(run, step);
   memo.them = moveNoted(run, 'exiled', objectsOf(run, step.what), 'exile', 'effect');
+  if (step.castFor) {
+    // Each card for its own owner; what is not a card (a token, a spell's copy) ceases to exist and is offered nothing.
+    for (const id of memo.them) {
+      const o = findObject(run.state, id);
+      if (o?.kind === 'card' && o.zone === 'exile') grantCast(run.state, [id], o.owner, 'permanent', { cost: step.castFor, spellsOnly: true });
+    }
+  }
   return 'next';
 }
 

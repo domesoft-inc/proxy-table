@@ -238,7 +238,9 @@ export type StepIR =
        * card speaks of what this one exiled ("the exiled card", "exiled with ~", CR 607.2a), so the
        * source remembers it. faceDown: "exile ... face down" (CR 406.3).
        */
-      until?: 'sourceLeaves'; linked?: true; faceDown?: true;   // CR 701
+      until?: 'sourceLeaves'; linked?: true; faceDown?: true;
+      /** On exile only, airbend: while a card stays exiled its owner may cast it for this cost rather than its mana cost (CR 118.9, 701.65a). */
+      castFor?: CostSymbol[];   // CR 701
       /** With until: the permanent waited for when it is not the source ("until target enchantment you control leaves the battlefield"). */
       holder?: Ref }
   /** The source remembers what what names as "the chosen creature" for its other abilities (CR 607.2d); nothing else happens. */
@@ -1421,6 +1423,8 @@ export interface TargetReq {
   onePer?: 'opponent' | 'player';
   /** With onePer, filled in as the targets are asked for: what each such player controls (division.ts). */
   groups?: string[][];
+  /** "target creature or spell", "target spell or permanent": also any spell on the stack; filter describes the permanents (CR 115.1). */
+  orSpell?: true;
   /** The phrase as written, for the prompt. */
   text: string;
 }

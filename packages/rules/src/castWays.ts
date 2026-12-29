@@ -179,9 +179,9 @@ function grantedYardKeywords(state: GameState, obj: GameObject): AbilityIR[] {
   return out;
 }
 
-interface Permission { payLife?: true; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
+interface Permission { payLife?: true; via?: ObjId; free?: true; cost?: CostSymbol[]; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', life: 'life' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', life: 'life', airbend: 'airbend' };
 
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   const way: CastWay = { cost: 'alt', alt: clone(cost), tag, label: 'for its ' + (WORDS[tag] ?? tag) + ' cost, ' + costText(cost) + ', rather than its mana cost' };
@@ -222,6 +222,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (e.cast?.source !== undefined) p.via = e.cast.source;
       if (e.cast?.free) p.free = true;
       if (e.cast?.less) p.less = e.cast.less;
+      if (e.cast?.cost) p.cost = e.cast.cost;
       if (e.cast?.anyMana) p.anyMana = true;
       perms.push(p);
     }
@@ -229,6 +230,11 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
   for (const p of perms) {
     if (p.payLife) {
       out.push(altWay('life', { parts: [{ k: 'life', n: d.manaValue }] }, p));
+      continue;
+    }
+    if (p.cost) {
+      // Its only cost by this permission (CR 118.9a); also for a card with no mana cost.
+      out.push(altWay('airbend', { mana: clone(p.cost), parts: [] }, p));
       continue;
     }
     if (p.free) {

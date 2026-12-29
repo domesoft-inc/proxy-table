@@ -1123,6 +1123,8 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   if (!it || it.id === obj.id) return false;
   if (req === null) return true;
   if (req.what === 'player') return false;
+  // A spell is a spell whatever it is made of; an ability on the stack is none (CR 112.1).
+  if (req.orSpell && it.zone === 'stack') return it.kind !== 'ability' && !targetForbidden(state, lib, target, obj);
   const filter = req.filter ?? {};
   // Targets are chosen among public objects only (CR 115.1).
   if (it.zone === 'hand' || it.zone === 'library') return false;
@@ -1147,6 +1149,12 @@ export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameOb
     const zone = req.filter?.zone ?? 'battlefield';
     if (zone !== 'hand' && zone !== 'library') {
       for (const it of objectsIn(state, zone)) {
+        const target = { obj: it.id };
+        if (isLegalTarget(state, lib, obj, req, target)) out.push(target);
+      }
+    }
+    if (req.orSpell && zone !== 'stack') {
+      for (const it of objectsIn(state, 'stack')) {
         const target = { obj: it.id };
         if (isLegalTarget(state, lib, obj, req, target)) out.push(target);
       }

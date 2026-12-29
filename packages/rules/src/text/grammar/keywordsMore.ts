@@ -107,7 +107,17 @@ const earthbend: P<Steps> = map(seq(word('earthbend'), amount), ([, n]): Steps =
   },
 ]);
 
-export const keywordActions: P<Steps>[] = [connive, detain, earthbend];
+/**
+ * "Airbend target nonland permanent" (CR 701.65a): exile it; while it stays exiled, its owner may
+ * cast it for {2} rather than its mana cost.
+ */
+const airbend: P<Steps> = map(seq(word('airbend'), alt<P<Ref>[]>(
+  map(lit('that creature'), () => ({ t: 'it' as const })),
+  map(lit('all other creatures'), () => ({ t: 'each' as const, filter: { types: ['creature' as const], other: true as const } })),
+  objectRef,
+)), ([, what]): Steps => [{ op: 'exile', what, castFor: [{ kind: 'generic', n: 2 }] }]);
+
+export const keywordActions: P<Steps>[] = [connive, detain, earthbend, airbend];
 
 /**
  * "~ was kicked", "this spell was kicked", and "wasn't" (CR 702.33d). Only said of the card
