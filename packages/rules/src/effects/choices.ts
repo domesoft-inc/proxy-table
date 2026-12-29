@@ -164,8 +164,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     const yard = scr.yard ?? yards[0];
     from = from.filter((id) => getObject(state, id).owner === yard);
   }
-  /** One of each name, the first of each. */
-  const byName = (ids: readonly ObjId[]): ObjId[] => ids.filter((id, i) => ids.findIndex((x) => chars(state, lib, x).name === chars(state, lib, id).name) === i);
+  const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => chars(state, lib, id).name);
   const max = Math.min(n, step.differentNames ? byName(from).length : from.length);
   const min = step.upTo ? 0 : max;
   if (!answers && max > 0 && (from.length > max || min < max)) {
@@ -219,4 +218,15 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   }
   memo.them = picked.flat();
   return 'next';
+}
+
+/** One of each name, the first of each, in order. Each name is asked for once: working it out goes through the layers. */
+export function firstOfEachName(ids: readonly ObjId[], nameOf: (id: ObjId) => string): ObjId[] {
+  const seen = new Set<string>();
+  return ids.filter((id) => {
+    const name = nameOf(id);
+    if (seen.has(name)) return false;
+    seen.add(name);
+    return true;
+  });
 }

@@ -1,6 +1,7 @@
 // Work that must not grow with the size of the card library or faster than the table: counted,
 // never timed, so that a busy machine cannot fail these.
 import { allChars } from './characteristics.js';
+import { firstOfEachName } from './effects/choices.js';
 import type { CardLibrary } from './library.js';
 import { manaSources } from './mana.js';
 import type { GameState } from './state.js';
@@ -73,5 +74,14 @@ describe('the characteristics of cards off the battlefield', () => {
     const [plain, defined] = [lookups(cards('Creature — Beast', '', '3/3')), lookups(sized)];
     // Before: 7380 lookups against 2580 (two readings of the battlefield for each card). Now 260 against 220.
     expect(defined).toBeLessThan(plain * 1.5);
+  });
+});
+
+describe('choosing cards with different names', () => {
+  it('asks for each card\'s name once, however many cards there are', () => {
+    const ids = Array.from({ length: 30 }, (_, i) => 'o' + i);
+    let asked = 0;
+    const kept = firstOfEachName(ids, (id) => { asked++; return 'Test Name ' + (Number(id.slice(1)) % 7); });
+    expect([kept, asked]).toStrictEqual([['o0', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6'], 30]);
   });
 });
