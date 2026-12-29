@@ -470,3 +470,14 @@ describe('an opponent losing life instead of gaining it', () => {
     expect(t.life(0)).toBe(35);
   });
 });
+
+describe('lands entering untapped whatever they say', () => {
+  it('leaves a tapped-entry land untapped', () => {
+    const porch = written('Porch', 'Artifact', '{2}', 'Gates you control enter untapped.');
+    const door = written('Old Door', 'Land — Gate', '', 'This land enters tapped.\n{T}: Add {W}.');
+    const t = playTable({ hands: [[door], []], battlefield: [[porch], []] });
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Old Door'), face: 'front' });
+    t.settle();
+    expect(t.sc.find('Old Door').status.tapped).toBe(false);
+  });
+});

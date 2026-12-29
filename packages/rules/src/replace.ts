@@ -444,6 +444,8 @@ export function damagePlan(
 interface Entering { tapped: boolean; counters: Record<string, number>;
   /** "Enters tapped unless you revealed a ... card this way": the cards its controller may reveal to have it enter untapped (enterReveal.ts). */
   reveal: ObjectFilter[];
+  /** It enters untapped whatever else says. */
+  untapped?: true;
   /** "You may pay N life. If you don't, it enters tapped" (enterReveal.ts). */
   payLife?: number;
   /** Counters whose number two or more effects change: put as they are, and their controller is asked about the order next (replaceTasks.ts). */
@@ -477,6 +479,7 @@ export function enteringChanges(
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
     else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.payLife = rep.unlessPayLife;
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
+    else if (rep.apply.k === 'entersUntapped') out.untapped = true;
     else if (rep.apply.k === 'entersWithCounters') {
       const n = amount(state, lib, rep.apply.n, from, controller, d.id);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
@@ -507,6 +510,7 @@ export function enteringChanges(
       applyOne(ir.rep, src.id, src.controller);
     }
   }
+  if (out.untapped) { out.tapped = false; out.reveal = []; delete out.payLife; }
   // "If one or more +1/+1 counters would be put on a creature you control, twice that many ...":
   // the counters it enters with are put on it too (CR 122.6a). One such effect is applied here;
   // with two or more their order is its controller's to say, and is asked once it is there.
@@ -529,6 +533,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters
   const controller = req.controller ?? obj.owner;
   const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj);
+  if (changes.untapped) req = { ...req, tapped: false };
   if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal, payLife: changes.payLife };
   const counters = { ...req.counters };
   for (const [kind, n] of Object.entries(changes.counters)) counters[kind] = (counters[kind] ?? 0) + n;

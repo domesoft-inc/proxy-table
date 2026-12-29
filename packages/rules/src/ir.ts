@@ -1418,6 +1418,8 @@ export type ReplacementOutcome =
   | { k: 'entersWithCounters'; kind: string; n: Quantity }
   /** "That player loses that much life instead" of gaining it (CR 614.1a). */
   | { k: 'loseInstead' }
+  /** "Gates you control enter untapped": whatever would have it enter tapped (its controller applies this last, CR 616.1). */
+  | { k: 'entersUntapped' }
   | { k: 'moveInstead'; to: ZoneName;                  // "exile it instead", commander to the command zone
       /** Another ability of the same card speaks of the cards "exiled with ~" (CR 607.2a): the source remembers what this effect exiled. */
       linked?: true;
