@@ -6,7 +6,9 @@
 //    instructions the rules give them, which the engine already carries out;
 //  - "if ~ was kicked" (CR 702.33d).
 // keyword.ts, effect.ts and condition.ts list them among their own.
+import { keywordAbility } from '../../ir.js';
 import type { ConditionIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
+import { amount } from './quantity.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
@@ -83,7 +85,29 @@ const detain: P<Steps> = map(seq(word('detain'), objectRef), ([, what]): Steps |
   ];
 });
 
-export const keywordActions: P<Steps>[] = [connive, detain];
+/**
+ * "Earthbend 2", "earthbend X": target land you control becomes a 0/0 creature with haste that's
+ * still a land, gets that many +1/+1 counters, and comes back tapped when it dies or is exiled
+ * (a delayed triggered ability, CR 603.7). Written out as the instructions its reminder text gives.
+ */
+const earthbend: P<Steps> = map(seq(word('earthbend'), amount), ([, n]): Steps => [
+  {
+    op: 'become', dur: 'permanent',
+    what: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['land'], controller: 'you' }, min: 1, max: 1, text: 'target land you control' } },
+    mods: [
+      { layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['creature'], subtypes: [] } },
+      { layer: '7b', modify: { k: 'setPT', power: 0, toughness: 0 } },
+      { layer: '6', modify: { k: 'addAbilities', abilities: [keywordAbility('haste')] } },
+    ],
+  },
+  { op: 'counters', kind: '+1/+1', n, on: { t: 'it' } },
+  {
+    op: 'delayed', watch: 'object', on: { t: 'it' }, when: { ev: 'dies', or: [{ ev: 'exiled' }] },
+    body: { steps: [{ op: 'move', what: { t: 'it' }, to: 'battlefield', tapped: true, under: 'you' }] },
+  },
+]);
+
+export const keywordActions: P<Steps>[] = [connive, detain, earthbend];
 
 /**
  * "~ was kicked", "this spell was kicked", and "wasn't" (CR 702.33d). Only said of the card

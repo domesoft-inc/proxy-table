@@ -91,6 +91,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     // "When that creature dies this turn", "when it becomes tapped this turn": that permanent as it is now (CR 603.7c, 400.7).
     when.objs = objectsOf(run, step.on).filter((id) => state.objects[id]?.zone === 'battlefield');
     if (when.objs.length === 0) return run.blind === null ? 'next' : MANUAL(describe(step.body) + ' (later; the engine could not tell what to watch)');
+    for (const other of when.or ?? []) other.objs = when.objs;
   }
   if (step.watch === 'shield') {
     // "When damage is prevented this way": only the shield the instruction before made (CR 615.13); none made, nothing to wait for.
