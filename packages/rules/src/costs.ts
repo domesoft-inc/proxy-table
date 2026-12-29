@@ -314,6 +314,7 @@ const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard:
 
 /** The zone the objects of a part come from. */
 function zoneOfPart(part: ObjectPart): ZoneName {
+  if (part.from) return part.from;
   if (part.what.t === 'choose' && part.what.filter.zone) return part.what.filter.zone;
   return part.k === 'discard' ? 'hand' : 'battlefield';
 }

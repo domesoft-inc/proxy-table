@@ -8,7 +8,7 @@ import { defByName, faceValues, findDef, printedValues } from '../library.js';
 import { tokenBaseName, tokenEntryFor } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
 import { copiableValuesOf } from '../copyValues.js';
-import type { CopiableValues, Derived, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
+import type { CopiableValues, Derived, GameObject, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
 import { findObject, objectsIn, opponentsOf } from '../state.js';
 import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
@@ -34,6 +34,15 @@ function statOf(run: Run, q: Quantity | undefined): StatValue | null {
 }
 
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
+/** The card an object became when it changed zones, if it is still there. */
+function movedTo(run: Run, old: ObjId): GameObject | undefined {
+  for (let i = run.state.events.length - 1; i >= 0; i--) {
+    const e = run.state.events[i]?.e;
+    if (e && e.k === 'zone' && e.old === old) return e.new === null ? undefined : findObject(run.state, e.new);
+  }
+  return undefined;
+}
+
 function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
   if (spec.copyOf) {
@@ -43,7 +52,8 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     // One that is still there under the same id was not moved: it is an illegal target and nothing copies it (CR 608.2b).
     const gone = chosen && 'obj' in chosen && !findObject(state, chosen.obj) && !run.st.lostTargets?.includes(chosen.obj) ? chosen.obj : undefined;
     const id = of ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
-    const o = id === undefined ? undefined : findObject(state, id);
+    // "Exile this card from your graveyard: create a token that's a copy of it": it is the card in exile now.
+    const o = id === undefined ? undefined : findObject(state, id) ?? (run.st.paid.exiled.includes(id) ? movedTo(run, id) : undefined);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
     const values = o ? copiableValuesOf(state, lib, o) : null;
     if (!o) {

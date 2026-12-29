@@ -318,7 +318,9 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   }
   // lastTurn is what summoning sickness compares against (CR 302.6, state.isSummoningSick): a
   // permanent that came under control on an earlier turn stops being sick from here on.
-  playerOf(state, seat).lastTurn = n;
+  const whose = playerOf(state, seat);
+  if (whose.lastTurn > 0) whose.turnBefore = whose.lastTurn;
+  whose.lastTurn = n;
   // CR 305.2: land plays are counted per turn; so are once-per-turn abilities (CR 602.5b, 606.3).
   for (const p of state.players) p.landsPlayed = 0;
   for (const obj of Object.values(state.objects)) {

@@ -242,6 +242,10 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return a === null || b === null ? null : compare(a, c.cmp, b);
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
+    case 'newSinceUpkeep': {
+      const src = ctx.source !== null ? findObject(state, ctx.source) : undefined;
+      return src ? src.controlSinceTurn >= (state.players[ctx.controller]?.turnBefore ?? 0) : false;
+    }
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'not': {
       const v = condition(state, lib, c.cond, ctx);

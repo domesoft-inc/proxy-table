@@ -235,6 +235,7 @@ function writesOf(m: Modification): number {
     case 'addLinkedActivated':
     case 'addAbilities':
     case 'removeAbilities': return ABILITIES;
+    case 'noManaCost': return 0;
     case 'setPT': return (m.power !== null ? POWER : 0) | (m.toughness !== null ? TOUGHNESS : 0);
     case 'addPT':
     case 'noIncrease':
@@ -361,6 +362,7 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       break;
     case 'setColors': d.colors = sortColors(m.colors); break;
     case 'addColors': d.colors = sortColors([...d.colors, ...m.colors]); break;
+    case 'noManaCost': d.manaCost = []; d.manaValue = 0; break;
     case 'addAbilities':
       d.abilities = [...d.abilities, ...m.abilities.map((ir: AbilityIR): DerivedAbility => ({ ir, origin: { k: 'effect', effect: e.id } }))];
       d.keywords = keywordsOf(d.abilities);

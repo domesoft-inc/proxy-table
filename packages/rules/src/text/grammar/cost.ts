@@ -46,6 +46,7 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('pay'), amount, word('life')), ([, n]) => ({ part: { k: 'life' as const, n } })),
   map(seq(word('remove'), count, counterKind, word('counter', 'counters'), word('from'), alt(lit('~'), word('it'))),
     ([, n, kind]) => ({ part: { k: 'removeCounters' as const, kind, n } })),
+  map(lit('exile ~ from your graveyard'), () => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1, from: 'graveyard' as const } })),
   map(lit('exile ~'), () => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(word('exile'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'exile' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(lit("return ~ to its owner's hand"), () => ({ part: { k: 'returnToHand' as const, what: { t: 'self' as const }, n: 1 } })),

@@ -43,7 +43,7 @@ export const STAGE4_KEYWORDS = [
   'hexproof', 'shroud', 'ward', 'protection', 'flash', 'equip', 'enchant', 'partner', 'partnerWith',
   'prowess', 'undying', 'persist', 'crew', 'cascade',
   // Added with the executors: toxic takes n; cycling and flashback take a cost.
-  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'toxic', 'cycling', 'flashback', 'overload', 'cleave', 'devoid', 'exalted',
+  'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'toxic', 'cycling', 'flashback', 'overload', 'cleave', 'multikicker', 'buyback', 'devoid', 'exalted',
   // CR 702.73: every creature type, wherever the object is (creatureTypes.ts).
   'changeling',
 ] as const;
@@ -191,6 +191,8 @@ export interface CostIR {
 }
 export type CostPart =
   | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther'; what: Selection; n: Quantity;
+      /** "Exile this card from your graveyard": the zone the object paying is in, when not the usual one. */
+      from?: 'graveyard';
       /** On the discard of the card itself: it is cycling (CR 702.29a). */
       cycling?: true;
       /**
@@ -290,7 +292,7 @@ export type StepIR =
    * A payment inside an effect (CR 118.12). The player may pay cost: if they do, then is carried
    * out, otherwise otherwise is ("you may pay {2}. If you do, ..."; "... unless that player pays {1}").
    */
-  | { op: 'pay'; who: PlayerRef; whoRef?: Ref; cost: CostIR; then?: EffectIR; otherwise?: EffectIR;
+  | { op: 'pay'; /** "for each age counter on it": the cost so many times over (CR 702.24a). */ per?: Quantity; who: PlayerRef; whoRef?: Ref; cost: CostIR; then?: EffectIR; otherwise?: EffectIR;
       /** What the {X} of cost stands for, worked out as the payment is offered ("pay {X}, where X is ...", CR 107.3c). */
       x?: Quantity;
       /** "unless all players pay a combined cost of {5}": the players of who pay it between them, each what they offer in turn order (CR 101.4). */
@@ -847,6 +849,8 @@ export type Quantity =
   | { x: true }                                                  // the announced X (CR 107.3)
   /** "For each mana from an artifact source spent to cast it": asked of the spell as its permanent enters. */
   | { artifactManaSpent: true }
+  /** "For each time it was kicked": how often a repeatable additional cost of the spell was paid (CR 702.33d). */
+  | { timesPaid: true }
   /** of: only those the player of that reference controls ("creatures target player controls"). */
   | { count: ObjectFilter; of?: Ref; /** "The number of differently named tokens": each name once. */ distinct?: true }                             // "for each ..."
   | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }
@@ -935,6 +939,8 @@ export type ConditionIR =
   | { c: 'controls'; filter: ObjectFilter; n?: [Comparison, number] }     // "if you control ..." (at least one when n is absent)
   | { c: 'compare'; a: Quantity; cmp: Comparison; b: Quantity }
   | { c: 'yourTurn' }
+  /** The source came under its controller's control since the beginning of their last upkeep (echo, CR 702.30a). */
+  | { c: 'newSinceUpkeep' }
   /** "during your main phase": either main phase of your turn (CR 505.1). */
   | { c: 'mainPhase'; whose?: 'your' }
   | { c: 'not'; cond: ConditionIR }

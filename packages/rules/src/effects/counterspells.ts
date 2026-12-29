@@ -115,6 +115,15 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
 }
 
 /** A cost with its {X} given a value (CR 107.3c): X generic mana. */
+/** A cost so many times over: its mana and its life (CR 702.24a). */
+function timesCost(cost: CostIR, n: number): CostIR {
+  return {
+    ...cost,
+    ...(cost.mana ? { mana: Array.from({ length: n }, () => cost.mana ?? []).flat() } : {}),
+    parts: cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'number' ? { ...p, n: p.n * n } : p)),
+  };
+}
+
 function withX(cost: CostIR, x: number): CostIR {
   const mana = (cost.mana ?? []).flatMap((s) => (s.kind === 'x' ? (x > 0 ? [{ kind: 'generic' as const, n: x }] : []) : [s]));
   return { ...cost, ...(cost.mana ? { mana } : {}) };
@@ -131,6 +140,11 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     const x = whole(quantity(run, step.x));
     if (x === null) return MANUAL('Offer the payment (the engine could not work out X).');
     cost = withX(cost, x);
+  }
+  if (step.per !== undefined) {
+    const n = whole(quantity(run, step.per));
+    if (n === null) return MANUAL('Offer the payment (the engine could not work out how many times).');
+    cost = timesCost(cost, n);
   }
   if (step.together) return payTogether(run, step, cost, seats, answers);
   if (step.each) return payEach(run, step, cost, seats, answers);

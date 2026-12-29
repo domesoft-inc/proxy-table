@@ -201,6 +201,10 @@ const THIS_TURN = lit('this turn');
 const ONE: readonly Ref['t'][] = ['it', 'target', 'self', 'enchanted', 'equipped'];
 const forNow = (rep: Rep, dur: Duration, more: { what?: Ref; from?: Ref } = {}): Steps => [{ op: 'replace', rep, dur, ...more }];
 
+/** "If it would leave the battlefield, exile it instead of putting it anywhere else" (unearth, CR 702.84a). */
+const leavesInstead: P<Steps> = map(seq(word('if'), objectRef, lit('would leave the battlefield'), comma, lit('exile it instead of putting it anywhere else')), ([, what]): Steps | null =>
+  (!ONE.includes(what.t) ? null : forNow({ event: 'zoneChange', match: { from: ['battlefield'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'permanent', { what })));
+
 /** "If that creature would die this turn, exile it instead" (CR 614.1a): the creature the instruction before spoke of, or a target. */
 const diesThisTurn: P<Steps> = map(seq(word('if'), objectRef, lit('would die this turn'), comma, insteadOf(map(lit('exile it'), () => true))), ([, what]): Steps | null =>
   (!ONE.includes(what.t) ? null : forNow({ event: 'zoneChange', match: { to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'untilEOT', { what })));
@@ -220,4 +224,4 @@ const dealsThisTurn: P<Steps> = alt<P<Steps>[]>(
 /** "Until end of turn, if one or more tokens would be created under your control, twice that many ... instead." */
 const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() => tokensCreated)), ([, , rep]): Steps => forNow(rep, 'untilEOT'));
 
-export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, dealsThisTurn];
+export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, leavesInstead, dealsThisTurn];

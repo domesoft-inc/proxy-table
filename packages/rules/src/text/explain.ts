@@ -209,6 +209,7 @@ function quantityText(q: Quantity): string {
   if ('countersOn' in q) return 'the number of ' + (q.kind === '*' ? '' : q.kind + ' ') + 'counters on ' + (q.countersOn.t === 'self' ? '~' : 'it');
   if ('devotion' in q) return 'your devotion to ' + COLOR_NAMES[q.devotion];
   if ('artifactManaSpent' in q) return 'the amount of mana from artifact sources spent to cast it';
+  if ('timesPaid' in q) return 'the number of times it was kicked';
   if ('commanderCasts' in q) return "the number of times you've cast your commander from the command zone this game";
   if ('half' in q) return 'half ' + quantityText(q.half) + ', rounded ' + (q.up ? 'up' : 'down');
   if ('minus' in q && !isNum(q.minus[1]) && 'times' in q.minus[1] && q.minus[1].times === -1) return quantityText(q.minus[0]) + ' plus ' + quantityText(q.minus[1].of);
@@ -702,7 +703,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const otherwise = s.otherwise ? '. For ' + one1 + " who doesn't, " + chainText(s.otherwise.steps) : '';
         return one(head + then + otherwise);
       }
-      const head = s.who === 'you' ? 'you may pay ' + costText(s.cost) : PLAYER_WORDS[s.who] + ' may pay ' + costText(s.cost);
+      const many = s.per !== undefined && typeof s.per === 'object' && 'countersOn' in s.per ? ' for each ' + s.per.kind + ' counter on it' : '';
+      const head = (s.who === 'you' ? 'you may pay ' + costText(s.cost) : PLAYER_WORDS[s.who] + ' may pay ' + costText(s.cost)) + many;
       const then = s.then ? '. If ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.then.steps) : '';
       const otherwise = s.otherwise ? '. If ' + (s.who === 'you' ? "you don't" : "they don't") + ', ' + chainText(s.otherwise.steps) : '';
       if (s.x !== undefined && !(then + otherwise).includes('where X is')) pendingX = s.x;
@@ -1041,6 +1043,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.cond.c === 'compare' && typeof c.cond.a === 'object' && 'countersOn' in c.cond.a && c.cond.cmp === '>=' && c.cond.b === 1) return (c.cond.a.countersOn.t === 'self' ? '~' : 'it') + " doesn't have " + article(c.cond.a.kind + ' counter') + ' on it';
       return 'not ' + conditionText(c.cond);
     case 'yourTurn': return "it's your turn";
+    case 'newSinceUpkeep': return '~ came under your control since the beginning of your last upkeep';
     case 'mainPhase': return c.whose === 'your' ? "it's your main phase" : "it's a main phase";
     case 'compare':
       { const chance = chanceCondition(c); if (chance !== null) return chance; }

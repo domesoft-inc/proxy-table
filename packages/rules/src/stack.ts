@@ -253,7 +253,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
   } else {
     // CR 608.2n: an instant or sorcery is put into its owner's graveyard; CR 702.34a: one cast
     // with flashback is exiled instead.
-    zones.moveObject(state, lib, makeMoveRequest(id, flashedBack(state, lib, obj) ? 'exile' : 'graveyard', 'resolve'));
+    // CR 702.27a: a spell whose buyback was paid goes back to hand as it resolves.
+    const bought = wasKicked(obj) && chars(state, lib, obj.id).keywords.includes('buyback');
+    zones.moveObject(state, lib, makeMoveRequest(id, flashedBack(state, lib, obj) ? 'exile' : bought ? 'hand' : 'graveyard', 'resolve'));
   }
   emit(state, 'public', { k: 'resolve', obj: id });
 }

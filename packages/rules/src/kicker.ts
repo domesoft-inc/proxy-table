@@ -20,7 +20,7 @@ import { costText } from './text/explain.js';
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
 export function kickerCosts(state: GameState, lib: CardLibrary, id: ObjId): CostIR[] {
   const out: CostIR[] = [];
-  for (const a of chars(state, lib, id).abilities) if (a.ir.kind === 'keyword' && a.ir.kw === 'kicker' && a.ir.cost) out.push(a.ir.cost);
+  for (const a of chars(state, lib, id).abilities) if (a.ir.kind === 'keyword' && (a.ir.kw === 'kicker' || a.ir.kw === 'buyback') && a.ir.cost) out.push(a.ir.cost);
   return out;
 }
 
@@ -74,7 +74,7 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
 /** The cost of squad or replicate, which may be paid any number of times (CR 702.157a, 702.56a); the first, where a card has two. */
 function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; name: string } | null {
   for (const a of chars(state, lib, id).abilities) {
-    if (a.ir.kind === 'keyword' && (a.ir.kw === 'squad' || a.ir.kw === 'replicate') && a.ir.cost && readable(a.ir.cost)) return { cost: a.ir.cost, name: a.ir.kw === 'squad' ? 'Squad' : 'Replicate' };
+    if (a.ir.kind === 'keyword' && (a.ir.kw === 'squad' || a.ir.kw === 'replicate' || a.ir.kw === 'multikicker') && a.ir.cost && readable(a.ir.cost)) return { cost: a.ir.cost, name: a.ir.kw === 'squad' ? 'Squad' : a.ir.kw === 'replicate' ? 'Replicate' : 'Multikicker' };
   }
   return null;
 }

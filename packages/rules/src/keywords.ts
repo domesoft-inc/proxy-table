@@ -50,6 +50,8 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   cycling: info('cycling', 'Cycling', '702.29', 4, 'cost'),
   flashback: info('flashback', 'Flashback', '702.34', 4, 'cost'),
   overload: info('overload', 'Overload', '702.96', 4, 'cost'),
+  buyback: info('buyback', 'Buyback', '702.27', 4, 'cost'),
+  multikicker: info('multikicker', 'Multikicker', '702.33', 4, 'cost'),
   cleave: info('cleave', 'Cleave', '702.148', 4, 'cost'),
   devoid: info('devoid', 'Devoid', '702.114', 4),
   exalted: info('exalted', 'Exalted', '702.83', 4),

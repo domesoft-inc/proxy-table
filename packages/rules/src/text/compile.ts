@@ -192,11 +192,11 @@ const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain
  * still a keyword list: the others are read, this one is left by hand.
  */
 export const OTHER_KEYWORDS: readonly string[] = [
-  'multikicker', 'suspend',
+  'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 'bushido', 'afflict', 'annihilator',
   'banding', 'flanking', 'evolve', 'extort', 'dethrone',
   'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'echo', 'emerge', 'entwine', 'evoke',
-  'madness', 'morph', 'prowl', 'retrace', 'splice', 'surge', 'transmute', 'unearth', 'buyback',
+  'madness', 'morph', 'prowl', 'retrace', 'splice', 'surge', 'transmute', 'unearth',
   'champion', 'delve', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
   'encore', 'enlist', 'foretell', 'haunt', 'improvise', 'jump-start', 'living weapon', 'modular', 'mutate',
   'outlast', 'phasing', 'poisonous', 'rebound', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second', 'sunburst',
@@ -867,6 +867,8 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     if (mana) return null;
     body.zone = 'hand';
   }
+  // Paid for by exiling itself from the graveyard, so it works from there (CR 113.6).
+  if (/\bexile ~ from your graveyard\b/i.test(text.slice(0, toks[colon]?.from ?? 0))) body.zone = 'graveyard';
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
   const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.who ? { who: eff.who } : {}) };
@@ -1449,6 +1451,42 @@ function textChanged(card: Card, file: OverrideFile | null | undefined, opts: Co
   return { abilities, summary: whole ? base.summary : minConfidence(base.summary, 'none'), notes: base.notes };
 }
 
+/**
+ * Spree and tiered (CR 702.172, 702.183) say in one word what is otherwise written "choose ... and
+ * pay the additional cost", with a cost in front of each mode.
+ */
+function paidModeKeywords(text: string): string {
+  const head = /^(spree|tiered)(?:[ \t]*\([^)]*\))?[ \t]*$/im.exec(text);
+  if (!head) return text;
+  const how = (head[1] as string).toLowerCase() === 'spree' ? 'one or more' : 'one';
+  return text.replace(head[0], 'Choose ' + how + ' and pay the additional cost.').replace(/^\+[ \t]*(?=\{)/gm, '• ');
+}
+
+/**
+ * Keywords that are a short way of writing whole abilities, written out (CR 702): the reader then
+ * reads those, and a part it cannot carry out leaves them to the players as any text does.
+ */
+function writtenOut(text: string, card: Card): string {
+  const own = /^(echo|cumulative upkeep|unearth|transmute|eternalize|modular)\b[ \t]*[—-]?[ \t]*([^(\n]*?)[ \t]*(\([^)]*\))?[ \t]*$/gim;
+  return text.replace(own, (line: string, word: string, rest: string) => {
+    const cost = rest.replace(/\.$/, '').trim();
+    const symbols = /^(?:\{[^}]+\})+$/.test(cost);
+    const life = /^pay (\d+) life$/i.exec(cost);
+    switch (word.toLowerCase()) {
+      case 'echo': return symbols ? 'At the beginning of your upkeep, pay the echo ' + cost + '.' : line;
+      case 'cumulative upkeep': return symbols || life ? 'At the beginning of your upkeep, pay the cumulative upkeep ' + (life ? 'pay ' + life[1] + ' life' : cost) + '.' : line;
+      case 'unearth': return symbols ? cost + ': Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step. If it would leave the battlefield, exile it instead of putting it anywhere else. Activate only as a sorcery.' : line;
+      case 'transmute': return symbols ? cost + ', Discard this card: Search your library for a card with mana value ' + card.cmc + ', reveal it, put it into your hand, then shuffle. Activate only as a sorcery.' : line;
+      case 'eternalize': {
+        const sub = card.typeLine.split('—')[1]?.trim() ?? '';
+        return symbols ? cost + ", Exile this card from your graveyard: Create a token that's a copy of this card, except it's a 4/4 black Zombie " + sub + ' creature in addition to its other types and it has no mana cost. Activate only as a sorcery.' : line;
+      }
+      case 'modular': return /^\d+$/.test(cost) ? '~ enters with ' + cost + ' +1/+1 counter' + (cost === '1' ? '' : 's') + ' on it.\nWhen ~ dies, you may put a +1/+1 counter on target artifact creature for each +1/+1 counter on ~.' : line;
+      default: return line;
+    }
+  });
+}
+
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
   // A corrected type line changes how the text reads (a spell's text is its effect), CR 205.
   const card = applyCharOverrides(printed, file);
@@ -1467,7 +1505,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     const changed = textChanged(card, file, opts);
     if (changed) return changed;
   }
-  const lines = normalizeText(card.text, { name: card.name, subtypes: tl.subtypes, typos: f.typos });
+  const lines = normalizeText(writtenOut(paidModeKeywords(card.text), card), { name: card.name, subtypes: tl.subtypes, typos: f.typos });
   const ignored = new Set(over?.ignore ?? []);
   // A line that asks for a choice of modes is never left out: without it every mode under it would
   // read as an instruction of its own and all of them would be carried out (CR 700.2).

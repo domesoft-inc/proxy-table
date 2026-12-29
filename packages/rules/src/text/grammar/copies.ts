@@ -171,6 +171,7 @@ export const exception: P<Modification> = alt<P<Modification>[]>(
   ), (): Modification => ({ k: 'removeTypes', supertypes: ['legendary'], types: [], subtypes: [] })),
   map(seq(is, opt(word('a', 'an')), moreTypes, alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types'))), ([, , ts]): Modification =>
     ({ k: 'addTypes', supertypes: [], types: ts.types, subtypes: ts.subtypes })),
+  map(alt(lit('it has no mana cost'), lit('they have no mana cost')), (): Modification => ({ k: 'noManaCost' })),
   map(seq(opt(word('it', 'they')), word('has', 'have', 'gains', 'gain'), lazy(() => granted)), ([, , abilities]): Modification => ({ k: 'addAbilities', abilities: abilities as AbilityIR[] })),
 );
 

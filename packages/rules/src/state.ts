@@ -520,6 +520,8 @@ export interface PlayerState {
   maxHandSize: number | null;
   /** The number of this player's most recent turn; 0 before their first. See isSummoningSick(). */
   lastTurn: number;
+  /** The number of the turn before that one of theirs, for "since the beginning of your last upkeep" (CR 702.30a). */
+  turnBefore?: number;
   /** playing; lost: out by a rule; left: conceded or removed. Both are out of the game (CR 800.4a). */
   status: 'playing' | 'lost' | 'left';
   lossReason: LossReason | null;
@@ -789,6 +791,7 @@ export type Modification =
   | { k: 'setColors'; colors: Color[] }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5
   | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
+  | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
   | { k: 'removeAbilities'; which: 'all' | KeywordId[] }                             // 6
   | { k: 'setPT'; power: Quantity | null; toughness: Quantity | null }               // 7a when from a CDA, else 7b
   | { k: 'addPT'; power: Quantity; toughness: Quantity }                             // 7c

@@ -175,6 +175,7 @@ export function quantityAsEntering(state: GameState, lib: CardLibrary, q: Quanti
 
 /** An "as long as" condition (CR 611.3a) from copiable values; null when it cannot be told. */
 function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, self?: Printed, lib?: CardLibrary): boolean | null {
+  if (c.c === 'newSinceUpkeep') return null;
   /** What the source is attached to, if that is on the battlefield (CR 301.5, 303.4). */
   const attached = (): Printed | null => {
     const to = all.find((p) => p.obj.id === source)?.obj.attachedTo ?? null;

@@ -453,6 +453,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     return units === null ? null : units.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   }
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
+  if ('timesPaid' in q) return run.st.times ?? 0;
   const b = run.st.bindings[q.bound];
   return b && 'n' in b ? b.n : null;
 }

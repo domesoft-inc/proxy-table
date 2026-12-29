@@ -31,6 +31,7 @@ import { quantityAsEntering } from './statics.js';
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   if (typeof q === 'number') return Math.max(0, Math.floor(q));
   if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
+  if ('timesPaid' in q) return obj?.stack?.times ?? 0;
   // CR 107.3m: X is the value chosen as the spell was cast.
   if ('x' in q) return obj?.stack?.x ?? 0;
   // Counted as the permanent is about to enter, so without it (CR 614.12).

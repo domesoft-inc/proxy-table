@@ -7,7 +7,7 @@
 //  - "if ~ was kicked" (CR 702.33d).
 // keyword.ts, effect.ts and condition.ts list them among their own.
 import { keywordAbility } from '../../ir.js';
-import type { ConditionIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
+import type { ConditionIR, CostIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
 import { amount, whereX } from './quantity.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
@@ -120,7 +120,17 @@ const airbend: P<Steps> = map(seq(word('airbend'), alt<P<Ref>[]>(
   objectRef,
 )), ([, what]): Steps => [{ op: 'exile', what, castFor: [{ kind: 'generic', n: 2 }] }]);
 
-export const keywordActions: P<Steps>[] = [connive, detain, earthbend, airbend];
+/** Echo (CR 702.30a) and cumulative upkeep (702.24a), as compile.ts writes their keyword lines out. */
+const keptCost = alt<P<CostIR>[]>(cost, map(seq(word('pay'), number, word('life')), ([, n]): CostIR => ({ parts: [{ k: 'life', n }] })));
+const echo: P<Steps> = map(seq(lit('pay the echo'), keptCost), ([, c]): Steps => [{
+  op: 'if', cond: { c: 'newSinceUpkeep' }, then: { steps: [{ op: 'pay', who: 'you', cost: c, otherwise: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] } }] },
+}]);
+const cumulative: P<Steps> = map(seq(lit('pay the cumulative upkeep'), keptCost), ([, c]): Steps => [
+  { op: 'counters', kind: 'age', n: 1, on: { t: 'self' } },
+  { op: 'pay', who: 'you', cost: c, per: { countersOn: { t: 'self' }, kind: 'age' }, otherwise: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] } },
+]);
+
+export const keywordActions: P<Steps>[] = [connive, detain, earthbend, airbend, echo, cumulative];
 
 /**
  * "~ was kicked", "this spell was kicked", and "wasn't" (CR 702.33d). Only said of the card
