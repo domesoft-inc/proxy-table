@@ -130,3 +130,18 @@ describe("the upkeep of an enchanted creature's controller", () => {
     expect([t.life(0), t.life(1)]).toEqual([40, 38]);
   });
 });
+
+describe("losing hexproof and not being able to have it", () => {
+  it('takes it from an opposing creature, and a later grant does not bring it back', () => {
+    const beacon = written('Glare Tower', 'Land', '', "{1}, {T}: Until end of turn, creatures your opponents control lose hexproof and shroud and can't have hexproof or shroud.");
+    const sneak = written('Sneak', 'Creature — Rogue', '{U}', 'Hexproof', { pt: '1/1' });
+    const cloak = written('Cloak', 'Instant', '{G}', 'Target creature you control gains hexproof until end of turn.');
+    const t = playTable({ hands: [[], [cloak]], battlefield: [[beacon], [sneak]] });
+    t.activate(0, 'Glare Tower', 0);
+    const has = () => chars(t.sc.state, t.sc.lib, t.sc.find('Sneak').id).keywords.includes('hexproof');
+    expect(has()).toBe(false);
+    t.d.pass(0);
+    t.cast(1, 'Cloak');
+    expect(has()).toBe(false);
+  });
+});

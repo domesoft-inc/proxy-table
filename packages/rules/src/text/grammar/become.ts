@@ -181,6 +181,8 @@ const hasBase: P<BecomeMod[]> = alt(
   map(seq(word('has', 'have'), lit('base power'), number), ([, , n]) => setPT(n, null)),
   map(seq(word('has', 'have'), lit('base toughness'), number), ([, , n]) => setPT(null, n)),
 );
+/** "lose hexproof and shroud and can't have hexproof or shroud": gone, and not to be had again while this lasts. */
+const losesForGood: P<BecomeMod[]> = map(lit("(lose|loses) hexproof and shroud and can't have hexproof or shroud"), () => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ['hexproof' as const, 'shroud' as const], never: true as const } }]);
 /** "can't have its power or toughness increased": nothing adds to them in layer 7c from then on. */
 const noGrowth: P<BecomeMod[]> = map(lit("can't have (its|their) power or toughness increased"), () => [{ layer: '7c' as const, modify: { k: 'noIncrease' as const } }]);
 /** "and gains flying", said with something else of the same objects (alone it is effect.ts's own grant). */
@@ -191,7 +193,7 @@ const toSpec = (verb: P<string>, still: boolean): P<BecomeMod[]> => map(seq(verb
 
 /** One thing said of the objects, after their name: "loses all abilities", "becomes a 3/3 Elk creature", "has base power and toughness 1/1". */
 const part = (still: boolean): P<BecomeMod[]> => longest(
-  losesAll, losesKeywords, noGrowth, hasBase, toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
+  losesForGood, losesAll, losesKeywords, noGrowth, hasBase, toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
 );
 /** A sentence that only gives keywords is a grant (StepIR grant), not a become. */
 const notOnlyGains = (mods: BecomeMod[]): BecomeMod[] | null => (mods.every((m) => m.modify.k === 'addAbilities') ? null : mods);

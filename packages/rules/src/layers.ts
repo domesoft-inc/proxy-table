@@ -635,6 +635,14 @@ function runLayers(
     else for (const p of list) apply(p, false);
     afterLayer(state, layer, bf, pass.retype);
     if (layer === '6' && plan) granted = applyGranted(state, lib, bf, plan);
+    // "Can't have hexproof" (CR 613.1f): nothing later in the layer gives it back.
+    if (layer === '6') {
+      for (const p of list) {
+        const m = p.e.modify;
+        if (m.k !== 'removeAbilities' || !m.never || m.which === 'all') continue;
+        for (const d of affectedBy(pass, p, index)) applyMod(p.e, d, pass.retype, held);
+      }
+    }
   }
 
   for (const d of bf) {

@@ -792,7 +792,7 @@ export type Modification =
   | { k: 'addColors'; colors: Color[] }                                              // 5
   | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
   | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
-  | { k: 'removeAbilities'; which: 'all' | KeywordId[] }                             // 6
+  | { k: 'removeAbilities'; which: 'all' | KeywordId[]; never?: true }                           // 6
   | { k: 'setPT'; power: Quantity | null; toughness: Quantity | null }               // 7a when from a CDA, else 7b
   | { k: 'addPT'; power: Quantity; toughness: Quantity }                             // 7c
   /** "can't have its power or toughness increased": what 7c would add from then on is left out; counters: those it had as the effect began. */
