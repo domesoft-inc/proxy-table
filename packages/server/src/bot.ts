@@ -326,7 +326,8 @@ export class BotSeat {
       if (this.silent || this.chain > 2) continue;
       if (this.flavor() > (named ? 0.5 : bot ? 0.15 : 0.375)) continue;
       const reply = answer(text, from, this.talk, this.voice(), this.view ? visibleCard(this.view, this.flavor) : undefined);
-      if (hearing(text) === 'insult' && this.flavor() < 0.4) this.pester(from, 'insult');
+      // A run of bells answers an insult only when it was said to this player by name: "you suck" may be for anyone at the table.
+      if (named && hearing(text) === 'insult' && this.flavor() < 0.4) this.pester(from, 'insult');
       this.replies.push(this.o.timers.setTimeout(() => this.closed || this.silent || this.o.act({ t: 'chat', text: reply }), 1200 + Math.floor(this.flavor() * 2000)));
     }
   }

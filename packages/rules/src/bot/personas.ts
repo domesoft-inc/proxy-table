@@ -227,11 +227,36 @@ export const VOICES: Record<string, Voice> = {
   },
 };
 
+// An insult is a hard word said TO somebody: "you suck", "stupid bot", "your deck is trash". The same
+// words about a draw, a hand or the speaker ("not bad", "my bad", "bad luck", "I hate mana screw")
+// are table talk, and nobody is answered sharply, or rung at, for them.
+const WHOM = "(?:you|u|ya|ur|bot|robot|computer|machine)";
+const HARD = '(?:stupid|idiot\\w*|loser|noob|dumb\\w*|pathetic|moron\\w*|useless|worthless|ugly|trash|garbage|awful|terrible|bad|worst|crap\\w*|shit\\w*)';
+const EXTRA = "(?:(?:so|such|really|just|a|an|the|total|complete|absolute|fucking|pretty|very|too|kind of|all) )*";
+const INSULTS: readonly RegExp[] = [
+  // "fuck you", "I hate you", "screw this bot"
+  new RegExp('\\b(?:fuck|screw|hate|damn) (?:(?:this|the|that) )?' + WHOM + '\\b'),
+  /\bfuck off\b/,
+  // "you are so bad", "you're trash", "u idiot", "ur the worst"
+  new RegExp('\\b' + WHOM + "(?:'re|'s| are| is| r)? " + EXTRA + HARD + '\\b'),
+  new RegExp("\\b(?:you're|youre) " + EXTRA + HARD + '\\b'),
+  // "stupid bot"
+  new RegExp('\\b' + HARD + ' (?:bot|robot|computer|machine)\\b'),
+  // "you suck", "this bot sucks"
+  new RegExp('\\b' + WHOM + ' (?:really |totally |all )?(?:suck|stink|blow)s?\\b'),
+  // "your deck sucks", "your deck is garbage"
+  new RegExp("\\b(?:your|ur) \\w+(?: \\w+)? (?:sucks?|stinks?|(?:is|are|was|were) " + EXTRA + HARD + ')\\b'),
+  // Nothing but the word: "idiot", "you loser!"
+  /^\W*(?:you |u )?(?:stupid|idiot\w*|loser|noob|dumb\w*|pathetic|moron\w*)\W*$/,
+];
+
 /** What a chat line sounds like, roughly. */
 export function hearing(text: string): Heard {
-  const t = text.toLowerCase();
-  if (/\b(fuck\w*|shit\w*|suck\w*|trash|bad|stupid|idiot|loser|noob|hate|dumb\w*|garbage|ugly|worst|pathetic|crap)\b/.test(t)) return 'insult';
-  if (/\b(hi|hello|hey|yo|howdy|sup|glhf|good luck)\b/.test(t)) return 'greet';
-  if (/\b(gg|good game|well played|nice|good|great|cool|awesome|thanks?|love)\b/.test(t)) return 'praise';
+  const t = text.toLowerCase().replace(/[‘’]/g, "'");
+  if (INSULTS.some((re) => re.test(t))) return 'insult';
+  // "Good luck" and "nice to meet you" open a game; any other kind word is praise, also after a hello.
+  const rest = t.replace(/\bgood luck\b|\bnice to (?:meet|see) (?:you|u|ya|y'all|everyone)\b/g, ' hello ');
+  if (/\b(gg|good game|well played|nice|good|great|cool|awesome|thanks?|love)\b/.test(rest)) return 'praise';
+  if (/\b(hi|hello|hey|yo|howdy|sup|glhf)\b/.test(rest)) return 'greet';
   return t.includes('?') ? 'question' : 'other';
 }

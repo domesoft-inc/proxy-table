@@ -6,7 +6,7 @@ import type { Prompt } from '../prompts.js';
 import { basic, scenario, type CardSpec } from '../testing/scenario.js';
 import { written } from '../testing/play.js';
 import { viewFor } from '../view.js';
-import { decide, newMemory, type BotMemory } from './index.js';
+import { decide, hearing, newMemory, type BotMemory } from './index.js';
 
 const forests = (n: number, tag = 'Wood'): CardSpec[] => Array.from({ length: n }, (_, i) => basic('Forest', tag + ' ' + i));
 const fresh = (more: Partial<BotMemory> = {}): BotMemory => Object.assign(newMemory(), { stopsSet: true }, more);
@@ -72,5 +72,23 @@ describe('drawing from a library that has too few cards', () => {
     };
     expect(ask(10)).toMatchObject({ answer: { k: 'modes', modes: [1] } });
     expect(ask(1)).toMatchObject({ answer: { k: 'modes', modes: [0] } });
+  });
+});
+
+describe('what a chat line sounds like', () => {
+  it.each([
+    'not bad', 'my bad', 'too bad, good try', 'bad luck on that draw', 'I hate mana screw', 'that was the worst draw of my life',
+    'this hand is garbage', 'I suck at this', 'holy shit nice play', 'you are not bad at this', 'well that sucks', 'you had some bad luck there',
+  ])('"%s" is table talk, not an insult', (line) => {
+    expect(hearing(line)).not.toBe('insult');
+  });
+  it.each([
+    'you suck', 'u suck', 'you are so bad', "you're trash", 'you idiot', 'idiot', 'stupid bot', 'this bot sucks', 'fuck you', 'I hate you',
+    'your deck is garbage', 'your deck sucks', 'ur the worst', 'YOU ARE A LOSER',
+  ])('"%s" is an insult', (line) => {
+    expect(hearing(line)).toBe('insult');
+  });
+  it('praise after a greeting is praise, and a greeting alone is a greeting', () => {
+    expect([hearing('hey nice play'), hearing('hello there'), hearing('hi, good luck'), hearing('gg'), hearing('what does that do?'), hearing('ok')]).toStrictEqual(['praise', 'greet', 'greet', 'praise', 'question', 'other']);
   });
 });
