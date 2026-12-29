@@ -687,7 +687,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       name.input.value = fields.name.trimEnd();
       // Both boxes write the whole name, so neither loses what the other holds.
       const write = (): void => {
-        complain(change('name', name.input.value.trim() === '' ? '' : withSpaces(name.input.value, Number(count.value))));
+        complain(change('name', name.input.value.trim() === '' ? '' : withSpaces(name.input.value, Number(count.value), spaceCount(readFields(blockOf(entries[chosen]!), code()).name))));
         const now = readFields(blockOf(entries[chosen]!), code()).name;
         name.input.value = now.trimEnd();
         count.value = String(spaceCount(now));

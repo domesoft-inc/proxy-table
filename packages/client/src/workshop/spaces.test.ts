@@ -35,3 +35,11 @@ describe('spaces that tell tokens of one name apart', () => {
     expect([groupOf(groups, 'Ox'), groupOf(groups, 'Ox ')]).toEqual(['', 'Pond']);
   });
 });
+
+describe('a count already past the limit', () => {
+  it('is kept, and cannot be raised', () => {
+    const long = `Ox${' '.repeat(31)}`;
+    expect(withSpaces('Big Ox', 31, spaceCount(long))).toBe(`Big Ox${' '.repeat(31)}`);
+    expect(withSpaces(long, 40)).toBe(long);
+  });
+});
