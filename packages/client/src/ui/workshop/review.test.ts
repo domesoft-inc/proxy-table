@@ -18,3 +18,8 @@ it('restores the heading before renaming', () => {
   input.dispatch('keydown', { key: 'Enter' });
   expect(root.elements().some((e) => e.tagName === 'input')).toBe(false);
 });
+
+it('draws nested parentheses as written', () => {
+  const fields = { name: 'A', manaCost: '', typeLine: '', text: '(A (B) C)', flavorText: '', power: '', toughness: '', loyalty: '', rarity: '', number: '' } as CardFields;
+  expect(asFake(livePreview(fields, '')).textContent).toContain('(A (B) C)');
+});

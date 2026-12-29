@@ -41,7 +41,7 @@ export function costPips(raw: string): (HTMLElement | string)[] {
 function ruled(line: string): (HTMLElement | string)[] {
   return line.split(/(\{[^{}]{1,5}\}|\([^()]*\))/).map((part) => {
     if (/^\{.*\}$/.test(part)) return pip(part.slice(1, -1));
-    if (part.startsWith('(')) return h('em', null, ...ruled(part.slice(1, -1)).flatMap((p, i, all) => [...(i === 0 ? ['('] : []), p, ...(i === all.length - 1 ? [')'] : [])]));
+    if (/^\([^()]*\)$/.test(part)) return h('em', null, ...ruled(part.slice(1, -1)).flatMap((p, i, all) => [...(i === 0 ? ['('] : []), p, ...(i === all.length - 1 ? [')'] : [])]));
     return part;
   });
 }
