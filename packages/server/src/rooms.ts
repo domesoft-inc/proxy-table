@@ -236,7 +236,7 @@ export class Room {
         else {
           bot.given = give;
           bot.wears = wears;
-          this.startIfAllReady(0);
+          this.startIfAllReady(null);
         }
         return null;
       }
@@ -341,11 +341,12 @@ export class Room {
     if (on) this.startIfAllReady(from);
   }
 
-  private startIfAllReady(from: number): void {
+  /** from: the seat whose vote it is, who is told why when the game refuses to start; null when the room tries by itself, and nobody is. */
+  private startIfAllReady(from: number | null): void {
     if (this.started || this.readied.size === 0) return;
     const ready = new Set(this.readySeats());
     if (!this.game.roster().every((_, seat) => ready.has(seat))) return;
-    this.game.applyMessage(from, { t: 'start' });
+    this.game.applyMessage(from ?? 0, { t: 'start' }, from !== null);
     // Refused (a deck is missing): the votes stand, and the game has said why.
     if (this.started) this.readied.clear();
   }
@@ -522,7 +523,7 @@ export class Room {
     // A computer player is its host's guest: it is never left to be the host itself.
     if (this.presence(0) === 'bot') this.free(0, onPurpose);
     // Whoever held the game up may be the one who went.
-    if (onPurpose) this.startIfAllReady(0);
+    if (onPurpose) this.startIfAllReady(null);
     return true;
   }
 

@@ -63,6 +63,28 @@ describe('a seat that times out of the lobby', () => {
   });
 });
 
+describe('a start the room tries by itself', () => {
+  it('blames nobody when it is refused', () => {
+    const room = registry().reg.create('ABCD')!;
+    const [ann, bob, cat] = [sit(room, 'Ann'), sit(room, 'Bob'), sit(room, 'Cat')];
+    act(room, bob, namedDeck('bob'));
+    room.voteReady(1, true);
+    room.voteReady(2, true);
+    room.broadcast();
+    const told = bob.of('error').length;
+    // The host leaves: everyone left is ready, but Cat has no deck. Bob, now the first seat, did nothing.
+    room.vacate(ann);
+    room.broadcast();
+    expect(bob.view().started).toBe(false);
+    expect(bob.of('error').slice(told)).toEqual([]);
+    expect(cat.of('error')).toEqual([]);
+    // Whoever presses for it is still told why not.
+    room.voteReady(0, true);
+    room.broadcast();
+    expect(bob.of('error').slice(told).map((m) => m.text)).toEqual(['Waiting for decks from: Cat']);
+  });
+});
+
 describe('a whisper', () => {
   it('is refused when its seat is now someone else’s', () => {
     const { room, ann, bob } = table();
