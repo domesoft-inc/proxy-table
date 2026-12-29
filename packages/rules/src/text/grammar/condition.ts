@@ -258,6 +258,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you have'), number, lit('or less life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),
   map(seq(lit('your life total is'), number, lit('or greater')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('your life total is'), number, lit('or less')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),
+  map(lit('you have no cards in hand'), () => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: '<=' as const, b: 0 })),
   map(seq(lit('you have'), atLeast, alt(lit('cards in hand'), lit('cards in your hand'))), ([, n]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: n[0], b: n[1] })),
   // The conditions hideaway lands are printed with.
   map(seq(lit('creatures you control have total power'), number, lit('or greater')), ([, n]) =>

@@ -17,3 +17,13 @@ describe('activated abilities that cannot be activated', () => {
     expect(() => t.activate(0, 'Plain Healer', 0)).toThrow(/can't be activated/);
   });
 });
+
+describe('lands that give every land a type', () => {
+  it('lets a land tap for the added type', () => {
+    const wood = written('Deep Root', 'Legendary Land', '', 'Each land is a Forest in addition to its other land types.');
+    const sand = written('Dry Waste', 'Land', '', '');
+    const t = playTable({ battlefield: [[wood, sand], []] });
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Dry Waste'), ability: 0, choice: null });
+    expect(t.sc.state.players[0]?.pool.filter((u) => u.type === 'G').length).toBeGreaterThan(3);
+  });
+});

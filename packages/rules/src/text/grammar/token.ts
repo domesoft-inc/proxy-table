@@ -64,7 +64,11 @@ const withAbilities: P<AbilityIR[]> = (t, i, c) => {
   const counted = seq(word('with'), keywordRead)(t, i, c);
   if (counted && counted.v[1].n !== undefined) {
     const { kw, ...extra } = counted.v[1];
-    return { v: [keywordAbility(kw, extra)], i: counted.i };
+    // 'with toxic 1 and "This token can't block."'
+    const also = seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, counted.i, c);
+    if (!also) return { v: [keywordAbility(kw, extra)], i: counted.i };
+    const nested = c.compileQuoted(also.v[1]);
+    return nested.length === 0 ? null : { v: [keywordAbility(kw, extra), ...nested], i: also.i };
   }
   const quoted = seq(word('with'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, i, c);
   if (quoted) {

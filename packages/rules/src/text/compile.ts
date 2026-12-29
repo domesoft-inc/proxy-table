@@ -1487,6 +1487,23 @@ function writtenOut(text: string, card: Card): string {
   });
 }
 
+/**
+ * Ways a card says a thing that the reader knows in other words. Each pair means exactly the same
+ * (CR 608.2c), so nothing is read that the card does not say.
+ */
+const SAME_AS: readonly [RegExp, string][] = [
+  [/then shuffle and put the card on top/gi, 'then shuffle and put that card on top'],
+  [/\bEach other player discards a card\./g, 'Each opponent discards a card.'],
+  [/destroy all creatures you don't control and all planeswalkers you don't control/gi, "destroy all creatures and planeswalkers you don't control"],
+  [/^If you control two or more other lands, (this land|~) enters tapped\./gim, '$1 enters tapped unless you control one or fewer other lands.'],
+  [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
+  [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
+];
+
+function sameWords(text: string): string {
+  return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), text);
+}
+
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
   // A corrected type line changes how the text reads (a spell's text is its effect), CR 205.
   const card = applyCharOverrides(printed, file);
@@ -1505,7 +1522,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     const changed = textChanged(card, file, opts);
     if (changed) return changed;
   }
-  const lines = normalizeText(writtenOut(paidModeKeywords(card.text), card), { name: card.name, subtypes: tl.subtypes, typos: f.typos });
+  const lines = normalizeText(sameWords(writtenOut(paidModeKeywords(card.text), card)), { name: card.name, subtypes: tl.subtypes, typos: f.typos });
   const ignored = new Set(over?.ignore ?? []);
   // A line that asks for a choice of modes is never left out: without it every mode under it would
   // read as an instruction of its own and all of them would be carried out (CR 700.2).
