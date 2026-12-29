@@ -3,6 +3,11 @@
 // cards are only read.
 import { customImageCandidates } from '@proxytable/shared';
 import type { Disk } from '../../desktop/disk.js';
+import { READ_WORDS } from '../deckEditor/rulesRead.js';
+import { addFromAnvil, readAnvil, type AnvilCard } from '../../workshop/anvil.js';
+import { engineReader, type Reading } from '../../workshop/reading.js';
+import { zipText } from '../../workshop/zip.js';
+import { anvilDialog } from './anvilDialog.js';
 import { applyChange } from '../../workshop/change.js';
 import { clashes, summarize, type Clash, type Summary } from '../../workshop/clashes.js';
 import { cardList, changed, deleteCard, editCard, undoCard, type Entry, type SetDoc } from '../../workshop/doc.js';
@@ -24,7 +29,7 @@ const TYPING_PAUSE = 500;
 const RARITIES = ['common', 'uncommon', 'rare', 'mythic'];
 const INSERTS = ['T', 'W', 'U', 'B', 'R', 'G', 'C', '1', '2', 'X'];
 const MARKS: Record<Entry['state'], string> = { same: '', changed: 'edited', new: 'new', deleted: 'deleted' };
-type Filter = 'all' | 'changed' | 'warnings';
+type Filter = 'all' | 'changed' | 'warnings' | 'byhand';
 type Key = Exclude<keyof CardFields, 'token' | 'side'>;
 /** The layouts Cockatrice writes; a file's own stays in the list too. */
 const LAYOUTS: Record<string, string> = {
@@ -53,6 +58,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   let now: Summary[] = [];
   let was: Summary[] = [];
   let found: Clash[] = [];
+  /** How the engine reads each card of the file; undefined until it has been worked out. */
+  let readings: (Reading | null | undefined)[] = [];
+  let readOne: (block: string) => Reading | null = () => null;
+  let readRound = 0;
   /** The chosen card's place in `entries`. */
   let chosen = -1;
   let filter: Filter = 'all';
@@ -130,6 +139,28 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     was = summarize(doc.base);
     found = clashes(now, others(), stem(file));
     elsewhere.set(file, now);
+    readSoon();
+  };
+
+  /** Reads the cards a few at a time, so that a large set does not hold up the screen. */
+  const readSoon = (): void => {
+    const round = ++readRound;
+    readOne = engineReader(doc!.xml);
+    const blocks = cardBlocks(doc!.xml);
+    readings = blocks.map(() => undefined);
+    const step = (from: number): void => {
+      if (round !== readRound || !layer.isConnected) return;
+      const until = Math.min(blocks.length, from + 25);
+      for (let i = from; i < until; i++) readings[i] = readOne(blocks[i]!.xml);
+      drawChips();
+      drawList();
+      if (until < blocks.length) window.setTimeout(() => step(until), 0);
+    };
+    window.setTimeout(() => step(0), 0);
+  };
+  const byHand = (entry: Entry): boolean => {
+    const reading = entry.index === null ? null : readings[entry.index];
+    return !!reading && reading.group !== 'auto';
   };
 
   // --- header and list ---
@@ -148,8 +179,8 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   };
 
   const drawChips = (): void => {
-    const totals: Record<Filter, number> = { all: entries.length, changed: entries.filter((e) => e.state !== 'same').length, warnings: entries.filter(warned).length };
-    const names: Record<Filter, string> = { all: 'All', changed: 'Changed', warnings: 'Warnings' };
+    const totals: Record<Filter, number> = { all: entries.length, changed: entries.filter((e) => e.state !== 'same').length, warnings: entries.filter(warned).length, byhand: entries.filter(byHand).length };
+    const names: Record<Filter, string> = { all: 'All', changed: 'Changed', warnings: 'Warnings', byhand: 'Needs your hands' };
     chips.replaceChildren(
       ...(Object.keys(names) as Filter[]).map((f) => {
         const chip = h(`button.ws-chip${f === filter ? '.current' : ''}${f === 'warnings' && totals[f] > 0 ? '.warn' : ''}`, { type: 'button', ariaPressed: String(f === filter) }, `${names[f]} ${totals[f]}`);
@@ -165,7 +196,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
 
   const shownEntries = (): Entry[] => {
     const matching = filterEntries(entries, search.value, filter === 'changed');
-    return filter === 'warnings' ? matching.filter(warned) : matching;
+    return filter === 'warnings' ? matching.filter(warned) : filter === 'byhand' ? matching.filter(byHand) : matching;
   };
 
   /** Rows are reused, so that a click which also ends an edit is not lost when the list redraws. */
@@ -185,7 +216,8 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       row.dataset.at = String(at);
       row.className = `ws-row ${entry.state} frame-${frameOf(summary.colors, summary.typeLine)}${at === chosen ? ' chosen' : ''}`;
       // Only what differs is rebuilt: a whole set is a few hundred rows.
-      const drawn = JSON.stringify([summary, entry.state, clash]);
+      const reading = entry.index === null ? null : readings[entry.index]?.group ?? null;
+      const drawn = JSON.stringify([summary, entry.state, clash, reading]);
       if (row.dataset.drawn === drawn) return;
       row.dataset.drawn = drawn;
       const name = h('span.ws-row-name');
@@ -203,6 +235,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
             null,
             clash.name.length > 0 ? h('span.ws-tag.warn', { title: 'Another card has this name' }, 'name') : null,
             clash.number.length > 0 ? h('span.ws-tag.warn', { title: 'Another card has this number' }, 'number') : null,
+            reading && reading !== 'auto' ? h(`span.ws-tag.${reading}`, { title: `The game: ${READ_WORDS[reading]}` }, reading === 'hand' ? 'by hand' : 'partly') : null,
             entry.state === 'same' ? null : h(`span.ws-tag.${entry.state}`, null, MARKS[entry.state]),
           ),
         ),
@@ -410,7 +443,24 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     xml.value = block.replaceAll('\r\n', '\n');
     shownXml = xml.value;
 
+    const reads = h('div.ws-reads');
+    const drawReads = (): void => {
+      const reading = readOne(blockOf(entries[chosen]!));
+      if (!reading) return void reads.replaceChildren(h('p.ws-hint', null, 'The game cannot read this card.'));
+      const line = (words: string, tag: 'p' | `p.${string}`): HTMLElement => {
+        const el = h(tag);
+        el.append(document.createTextNode(words));
+        return el;
+      };
+      reads.replaceChildren(
+        h(`span.ws-verdict.${reading.group}`, null, READ_WORDS[reading.group]),
+        ...reading.report.abilities.map((a) => h(`div.ws-read.${a.conf}`, null, line(a.text, 'p.ws-read-text'), line(a.reads ?? 'Left to the players.', 'p.ws-hint'))),
+        ...(reading.report.abilities.length === 0 ? [h('p.ws-hint', null, 'No rules text to read.')] : []),
+        ...[...reading.report.notes, ...reading.report.warnings].map((n) => line(n, 'p.ws-hint')),
+      );
+    };
     const refresh = (): void => {
+      drawReads();
       xml.value = blockOf(entries[chosen]!).replaceAll('\r\n', '\n');
       shownXml = xml.value;
       undo.disabled = entries[chosen]!.state === 'same';
@@ -648,6 +698,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       problem,
       section('Layout and faces', layout, faces),
       ...body,
+      section('How the game reads it', reads),
       colorPanel,
       section('Stats', h('div.ws-grid', null, text('power', 'Power').row, text('toughness', 'Toughness').row, loyalty.row)),
       section('Printing', rarity, h('div.ws-grid', null, text('number', 'Number').row, h('label.ws-switch', null, token, h('span', null, 'This is a token')))),
@@ -655,6 +706,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     );
     drawFace();
     drawWarning();
+    drawReads();
     void drawPicture(entry.name).then(
       (has) => {
         if (!face.isConnected) return;
@@ -718,6 +770,37 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     leaving(() => settled(() => openSet(wanted)));
   };
 
+  // --- Card Anvil ---
+  const anvilFile = h('input', { type: 'file', accept: '.zip', hidden: true });
+  const anvil = h('button.ws-btn', { type: 'button' }, 'Import from Card Anvil');
+  anvil.addEventListener('click', () => anvilFile.click());
+  const addCards = (cards: AnvilCard[]): void => {
+    if (!doc || cards.length === 0) return;
+    const before = cardBlocks(doc.xml).length;
+    const next = addFromAnvil(doc, cards, code());
+    filter = 'changed';
+    search.value = '';
+    save(next);
+    const first = entries.findIndex((e) => e.index !== null && e.state !== 'same');
+    chosen = first;
+    drawList();
+    drawDetail();
+    say(`${cardBlocks(next.xml).length - before} cards added to ${stem(file)}. Pictures are not brought in yet.`);
+  };
+  anvilFile.addEventListener('change', () => {
+    const picked = anvilFile.files?.[0];
+    anvilFile.value = '';
+    if (!picked) return;
+    if (!doc) return say('Choose a set first.');
+    say('Reading the Card Anvil export…');
+    zipText(picked, 'manifest.json').then((manifest) => {
+      const found = readAnvil(manifest);
+      say('');
+      leaving(() => layer.append(anvilDialog({ found, set: stem(file), held: cardBlocks(doc!.xml).map((b) => b.name), add: addCards })));
+    }).catch(failed('The export could not be read.'));
+  });
+  upload.before(anvil, anvilFile);
+
   search.addEventListener('input', drawList);
   keepMine.addEventListener('click', () => leaving(() => void workshop.keep(doc!).then((next) => show(next, 'none'), failed('Not saved.'))));
   takeNew.addEventListener('click', () => {
@@ -729,6 +812,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   upload.addEventListener('click', () => void linking.then(showUploads).then(say, (error: unknown) => say(describe(error))));
   const onKey = (e: KeyboardEvent): void => {
     if (!layer.isConnected) return void document.removeEventListener('keydown', onKey);
+    if (layer.querySelector('.ws-import')) return;
     const typing = e.target instanceof HTMLElement && (e.target.matches('textarea, select') || (e.target.matches('input') && e.target !== search));
     if (typing) return;
     if (e.key === '/' && e.target !== search) {

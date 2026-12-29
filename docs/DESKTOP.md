@@ -55,6 +55,10 @@ cards linked together: choose the back face under **Layout and faces**. **Color*
 cost until you set it yourself, which is how tokens and back faces get one. A battle's defense is the
 **Defense** box. Joke-set symbols the picker lacks can be typed into the card's XML.
 
+**Import from Card Anvil** takes the .zip Card Anvil exports and adds the cards you tick to the set
+on screen. Cards the set already has are left unticked. Pictures are not brought in yet. Each card
+shows **How the game reads it**, and **Needs your hands** lists those the engine does not do by itself.
+
 To give the others your changes, press **Files to upload**. A file window opens: drag the set files
 from it into the `XML's` folder of the shared Google Drive folder, replacing the old ones. When the
 app next brings those files down, the copies are dropped by themselves. Unuploaded cards are not

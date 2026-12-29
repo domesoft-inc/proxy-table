@@ -191,3 +191,24 @@ body.pt-motion-off .ws *, body.pt-motion-off .ws *::before, body.pt-motion-off .
 .ws-tier-range { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
 .ws-tier-range small { font-size: 9px; }
 .ws-tier-pt { padding: 1px 9px; font-weight: 700; background: #fbf8ef; border: 1px solid rgb(0 0 0 / 35%); border-radius: 8px; }
+
+/* the engine's reading */
+.ws-reads { display: flex; flex-direction: column; gap: 9px; align-items: stretch; }
+.ws-verdict { align-self: flex-start; padding: 3px 12px; font-weight: 750; border-radius: 999px; text-transform: capitalize; }
+.ws-verdict.auto { color: var(--accent-2); background: rgb(94 224 197 / 16%); }
+.ws-verdict.part { color: var(--gold); background: rgb(242 194 97 / 16%); }
+.ws-verdict.hand { color: var(--bad); background: rgb(255 125 138 / 16%); }
+.ws-read { padding: 8px 11px; background: var(--bg); border-left: 3px solid var(--accent-2); border-radius: 8px; }
+.ws-read.partial { border-left-color: var(--gold); }
+.ws-read.none { border-left-color: var(--bad); }
+.ws-tag.part { color: var(--gold); border: 1px solid rgb(242 194 97 / 45%); }
+.ws-tag.hand { color: var(--bad); border: 1px solid rgb(255 125 138 / 45%); }
+
+/* cards from Card Anvil */
+.ws-import { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 20px; background: rgb(5 7 12 / 75%); backdrop-filter: blur(6px); }
+.ws-import-box { display: flex; flex-direction: column; gap: 10px; width: min(680px, 100%); height: min(760px, 100%); padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.ws-import-box h3 { margin: 0; font-size: 17px; }
+.ws-import-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.ws-import-row { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 44px; }
+.ws-import-row:hover { background: var(--panel-2); }
+.ws-import-row .ws-row-main { flex: 1; }
