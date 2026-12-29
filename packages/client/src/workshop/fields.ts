@@ -1,6 +1,7 @@
 // The fields of one <card> block. Writing rewrites only the elements behind the fields that differ
 // from what the block already says; everything else in it stays as it was.
-import { colorIdentityOf, parseCardDatabase, parseManaCost } from '@proxytable/shared';
+import { colorIdentityOf, parseCardDatabase } from '@proxytable/shared';
+import { parseCost } from './cost.js';
 
 export interface CardFields {
   name: string;
@@ -134,8 +135,9 @@ function cmcOf(cost: string, layout: string): number | null {
   const halves = cost.split('//').map((h) => h.trim());
   let total = 0;
   for (const half of FRONT_ONLY.includes(layout) ? halves.slice(0, 1) : halves) {
-    if (half !== '' && parseManaCost(half) === null) return null;
-    total += symbols(half).reduce((sum, s) => sum + (/^\d+$/.test(s) ? Number(s) : /^[XYZ]$/.test(s) ? 0 : s.startsWith('2/') ? 2 : 1), 0);
+    const cost = parseCost(half);
+    if (!cost || cost.symbols.includes('∞')) return null;
+    total += cost.symbols.reduce((sum, s) => sum + (/^[XYZ]$/.test(s) ? 0 : s.startsWith('2/') ? 2 : s === '½' || /^H[WUBRG]$/.test(s) ? 0.5 : 1), Number(cost.generic));
   }
   return total;
 }

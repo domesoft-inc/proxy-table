@@ -29,3 +29,11 @@ describe('the rarer symbols', () => {
     expect(parseCost('YZ{C/W}')).toEqual({ generic: '', symbols: ['Y', 'Z', 'C/W'] });
   });
 });
+
+describe('joke-set symbols', () => {
+  it('are symbols, written in braces', () => {
+    const cost = parseCost('2{HW}{½}{∞}')!;
+    expect(cost).toEqual({ generic: '2', symbols: ['HW', '½', '∞'] });
+    expect(formatCost(cost)).toBe('2{HW}{½}{∞}');
+  });
+});

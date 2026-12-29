@@ -2,16 +2,20 @@
 // and the mana cost picker.
 import type { CardFields } from '../../workshop/fields.js';
 import { formatCost, parseCost } from '../../workshop/cost.js';
+import { shapeText, type Shaped } from '../../workshop/shape.js';
 import { h } from '../dom.js';
 
 const PALETTE = ['W', 'U', 'B', 'R', 'G', 'C', 'X'];
-const PAIRS = ['W/U', 'U/B', 'B/R', 'R/G', 'G/W', 'W/B', 'U/R', 'B/G', 'R/W', 'G/U', '2/W', '2/U', '2/B', '2/R', '2/G', 'W/P', 'U/P', 'B/P', 'R/P', 'G/P', 'C/W', 'C/U', 'C/B', 'C/R', 'C/G', 'S', 'Y', 'Z'];
+const PAIRS = ['W/U', 'U/B', 'B/R', 'R/G', 'G/W', 'W/B', 'U/R', 'B/G', 'R/W', 'G/U', '2/W', '2/U', '2/B', '2/R', '2/G', 'W/P', 'U/P', 'B/P', 'R/P', 'G/P', 'C/W', 'C/U', 'C/B', 'C/R', 'C/G', 'S', 'Y', 'Z', 'HW', 'HU', 'HB', 'HR', 'HG', '½', '∞'];
 const NAMES: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless', X: 'X', S: 'snow' };
 
 export function pip(symbol: string): HTMLElement {
   const parts = symbol.toUpperCase().split('/');
   const el = h('span.ws-pip', { title: `{${symbol}}` });
-  if (parts.length === 1) {
+  if (parts.length === 1 && /^H[WUBRG]$/.test(parts[0]!)) {
+    el.dataset.c = parts[0]![1]!;
+    el.textContent = '½';
+  } else if (parts.length === 1) {
     el.dataset.c = /^[WUBRGC]$/.test(parts[0]!) ? parts[0]! : parts[0] === 'T' || parts[0] === 'Q' ? 'T' : 'N';
     el.textContent = parts[0] === 'T' ? '↷' : parts[0] === 'Q' ? '↶' : parts[0]!;
   } else {
@@ -51,6 +55,21 @@ export function frameOf(colors: string, typeLine: string): string {
   return /\bland\b/i.test(typeLine) ? 'land' : 'grey';
 }
 
+const paragraph = (line: string, lead: HTMLElement | null = null): HTMLElement => h('p', null, lead, ...plain(ruled(line)));
+
+/** One piece of the text box: a line, a saga's chapter, a class's level or a leveler's tier. */
+function block(piece: Shaped): HTMLElement {
+  if (piece.kind === 'break') return h('hr.ws-face-break');
+  if (piece.kind === 'line') return paragraph(piece.text);
+  if (piece.kind === 'chapter') return h('div.ws-chapter', null, h('span.ws-chapter-marks', null, ...piece.numbers.map((n) => h('b', null, n))), paragraph(piece.text));
+  if (piece.kind === 'level') {
+    const bar = h('div.ws-level-bar', null, h('span', null, ...plain(costPips(piece.cost)), document.createTextNode(':')), h('b', null, `Level ${piece.level}`));
+    return h('div.ws-level', null, bar, ...piece.lines.map((l) => paragraph(l)));
+  }
+  const range = h('span.ws-tier-range', null, h('small', null, 'LEVEL'), h('b', null, piece.range));
+  return h('div.ws-tier', null, range, h('div', null, ...piece.lines.map((l) => paragraph(l))), h('span.ws-tier-pt', null, piece.pt));
+}
+
 /** The card as it reads now. A drawing of the fields, not the card's picture. */
 export function livePreview(fields: CardFields, colors: string): HTMLElement {
   const bold = (text: string): HTMLElement => {
@@ -59,7 +78,7 @@ export function livePreview(fields: CardFields, colors: string): HTMLElement {
     return el;
   };
   const text = h('div.ws-face-text');
-  for (const line of fields.text.split('\n').filter((l) => l.trim() !== '')) text.append(line.trim() === '---' ? h('hr.ws-face-break') : h('p', null, ...plain(ruled(line))));
+  for (const piece of shapeText(fields.text, fields.typeLine)) text.append(block(piece));
   if (fields.flavorText !== '') {
     const flavor = h('p.ws-face-flavor');
     flavor.append(document.createTextNode(fields.flavorText));

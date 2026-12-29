@@ -89,7 +89,7 @@ describe('card fields', () => {
     expect(adventure).toContain("<colors>R</colors>");
   });
 
-  it("keeps the cmc it has for a cost it cannot count", () => {
+  it("keeps the cmc it has for infinity", () => {
     expect(write(card("A"), { manaCost: "{∞}" })).toContain("<cmc>3</cmc>");
   });
 
@@ -112,5 +112,11 @@ describe('card fields', () => {
 
   it("writes which side a face is", () => {
     expect(write(card("A"), { side: "back" })).toContain("<side>back</side>");
+  });
+
+  it("counts half mana as half", () => {
+    const out = write(card("A"), { manaCost: "1{HW}" });
+    expect(out).toContain("<cmc>1.5</cmc>");
+    expect(out).toContain("<colors>W</colors>");
   });
 });

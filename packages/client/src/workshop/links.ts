@@ -1,5 +1,6 @@
 // Cards name each other in <related> and <reverse-related> (a card and its tokens, or its other
 // face). When a card is renamed those names follow it, in every set.
+import { renameReferences } from './mentions.js';
 import { cardBlocks, replaceBlock } from './setFile.js';
 import type { Workshop } from './store.js';
 
@@ -12,7 +13,7 @@ export function relinkXml(file: string, from: string, to: string): { xml: string
   let xml = file;
   const cards: string[] = [];
   cardBlocks(file).forEach((block, i) => {
-    const next = block.xml.replace(/(<(related|reverse-related)(?:\s[^>]*)?>)([^<]*)(<\/\2>)/g, (whole, open: string, _tag, name: string, close: string) =>
+    const next = renameReferences(block.xml, from, to).replace(/(<(related|reverse-related)(?:\s[^>]*)?>)([^<]*)(<\/\2>)/g, (whole, open: string, _tag, name: string, close: string) =>
       unescape(name).trim() === from.trim() ? `${open}${escape(to)}${close}` : whole);
     if (next === block.xml) return;
     xml = replaceBlock(xml, i, next);

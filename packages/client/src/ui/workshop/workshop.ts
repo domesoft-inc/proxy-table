@@ -10,7 +10,8 @@ import { linkFaces, otherFaces, unlinkFaces } from '../../workshop/faces.js';
 import { readFields, type CardFields } from '../../workshop/fields.js';
 import { joinHalves, splitHalves, type Half } from '../../workshop/halves.js';
 import { relinkSets, relinkXml } from '../../workshop/links.js';
-import { cardBlocks, checkBlock, setCode } from '../../workshop/setFile.js';
+import { renameOwnText } from '../../workshop/mentions.js';
+import { cardBlocks, checkBlock, replaceBlock, setCode } from '../../workshop/setFile.js';
 import type { Incoming, Workshop } from '../../workshop/store.js';
 import { askConfirm, closeConfirm } from '../confirm.js';
 import { h, setText } from '../dom.js';
@@ -254,22 +255,29 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   };
 
   /**
-   * After a card's name changed: the cards that link to it follow. Not when another card has the old
-   * name (the links may mean that one) or the new one (they could never be told apart again).
+   * After a card's name changed: its own text says the new one, and the cards that link to it or
+   * name it follow. The others are left alone when another card has the old name (they may mean
+   * that one) or the new one (the two could never be told apart again).
    */
   const followRename = (at: number, from: string): void => {
     const to = now[at]?.name;
     if (!doc || to === undefined || to === from) return;
+    const mine = cardBlocks(doc.xml)[at]!.xml;
+    const renamed = renameOwnText(mine, from, to);
+    let xml = renamed === mine ? doc.xml : replaceBlock(doc.xml, at, renamed);
     const all = [...now.filter((_, i) => i !== at), ...others().flatMap((o) => o.cards)];
     const taken = (name: string): boolean => all.some((c) => c.name.trim().toLowerCase() === name.trim().toLowerCase());
-    if (taken(from) || taken(to)) return;
-    const here = relinkXml(doc.xml, from, to);
-    if (here.cards.length > 0) save({ ...doc, xml: here.xml });
-    const files = sets.filter((s) => s.editable && s.file !== file).map((s) => s.file);
+    const alone = !taken(from) && !taken(to);
+    const here = alone ? relinkXml(xml, from, to) : { xml, cards: [] };
+    xml = here.xml;
     const announce = (cards: string[]): void => {
-      if (cards.length > 0) say(`Links updated to "${to}" on ${cards.join(', ')}.`);
+      const said = [...(renamed === mine ? [] : ['its own rules text']), ...(cards.length > 0 ? [`links and mentions on ${cards.join(', ')}`] : [])];
+      if (said.length > 0) say(`Renamed to "${to}": updated ${said.join(' and ')}.`);
     };
+    if (xml !== doc.xml) save({ ...doc, xml });
     announce(here.cards);
+    if (!alone) return;
+    const files = sets.filter((s) => s.editable && s.file !== file).map((s) => s.file);
     linking = linking.then(async () => {
       const there = await relinkSets(workshop, files, from, to);
       if (there.length === 0) return;
@@ -278,7 +286,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       await readElsewhere();
       measure();
       redrawAll();
-    }).catch(failed('Links in other sets could not be updated.'));
+    }).catch(failed('Other sets could not be updated.'));
   };
 
   const readElsewhere = async (): Promise<void> => {
@@ -419,11 +427,20 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       if (result.problem !== null || result.doc === doc) return result.problem;
       say('');
       save(result.doc);
-      if (key === 'name') followRename(current.index!, current.name);
+      if (key === 'name') {
+        followRename(current.index!, current.name);
+        showText();
+      }
       refresh();
       return null;
     };
 
+    /** The rules text boxes, which a rename may have rewritten. */
+    const textBoxes: { input: HTMLInputElement | HTMLTextAreaElement; half: 0 | 1 | undefined }[] = [];
+    const showText = (): void => {
+      const latest = readFields(blockOf(entries[chosen]!), code());
+      for (const { input, half } of textBoxes) if (input !== document.activeElement) input.value = valueOf(latest, 'text', half);
+    };
     const controls: (HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement | HTMLSelectElement)[] = [remove];
     /** A field's value, or that of one half of it. */
     const valueOf = (from: CardFields, key: Key, half?: 0 | 1): string => (half === undefined ? from[key] : splitHalves(from)[half][key as keyof Half]);
@@ -454,6 +471,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
         if (reason !== null) input.value = valueOf(readFields(blockOf(entries[chosen]!), code()), key, half);
       });
       controls.push(input);
+      if (key === 'text') textBoxes.push({ input, half });
       return { row: labelled(label, input, `.ws-${key}${className}`), input };
     };
 

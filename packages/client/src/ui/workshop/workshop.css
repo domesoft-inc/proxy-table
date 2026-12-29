@@ -179,3 +179,15 @@ body.pt-motion-off .ws *, body.pt-motion-off .ws *::before, body.pt-motion-off .
 .ws .ws-color.current { border-color: var(--accent); box-shadow: 0 0 0 2px rgb(157 140 255 / 30%); }
 .ws .ws-color:not(.current) .ws-pip { opacity: 0.3; }
 .ws-face-break { width: 100%; margin: 0; border: 0; border-top: 2px solid rgb(0 0 0 / 30%); }
+
+/* sagas, classes and levelers on the drawn card */
+.ws-chapter { display: flex; align-items: flex-start; gap: 8px; padding-top: 6px; border-top: 1px solid rgb(0 0 0 / 18%); }
+.ws-chapter-marks { flex: none; display: flex; flex-direction: column; gap: 3px; }
+.ws-chapter-marks b { min-width: 24px; padding: 2px 4px; text-align: center; font-size: 11px; background: color-mix(in srgb, var(--frame) 70%, white); border: 1px solid rgb(0 0 0 / 45%); border-radius: 6px 6px 11px 11px; }
+.ws-level { display: flex; flex-direction: column; gap: 6px; }
+.ws-level-bar { display: flex; justify-content: space-between; align-items: center; margin: 0 -12px; padding: 3px 12px; background: color-mix(in srgb, var(--frame) 55%, white); border-block: 1px solid rgb(0 0 0 / 25%); }
+.ws-level-bar > span { display: flex; align-items: center; gap: 2px; }
+.ws-tier { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px; margin: 0 -12px; padding: 6px 12px; background: color-mix(in srgb, var(--frame) 28%, #fbf8ef); border-block: 1px solid rgb(0 0 0 / 20%); }
+.ws-tier-range { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.ws-tier-range small { font-size: 9px; }
+.ws-tier-pt { padding: 1px 9px; font-weight: 700; background: #fbf8ef; border: 1px solid rgb(0 0 0 / 35%); border-radius: 8px; }
