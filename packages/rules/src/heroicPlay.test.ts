@@ -521,3 +521,14 @@ describe('drawing the library and putting one back', () => {
     expect(t.hand(0).length).toBe(9);
   });
 });
+
+describe('an aura that turns a creature into a bug', () => {
+  it('loses its types and abilities but cannot die to damage', () => {
+    const bug = written('Bugging', 'Enchantment — Aura', '{1}{W}', 'Enchant creature\nEnchanted creature is an Insect artifact creature with base power and toughness 0/1 and has indestructible, and it loses all other abilities, card types, and creature types.');
+    const elder = written('Elder Drake', 'Creature — Dragon', '{5}', 'Flying', { pt: '6/6' });
+    const t = playTable({ hands: [[bug], []], battlefield: [[], [elder]] });
+    t.cast(0, 'Bugging', (p, x) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: x.sc.id('Elder Drake') }]] } : undefined));
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Elder Drake'));
+    expect([d.power, d.toughness, d.subtypes, d.types.includes('artifact'), d.abilities.length]).toStrictEqual([0, 1, ['Insect'], true, 1]);
+  });
+});

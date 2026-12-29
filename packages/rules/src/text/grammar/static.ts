@@ -101,6 +101,14 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] } }]),
   map(lit('(has|have) all activated abilities of all creature cards exiled with ~'), () => [{ layer: '6' as const, affected: who, modify: { k: 'addLinkedActivated' as const } }]),
   map(lit('(is|are) every creature type'), () => [{ layer: '4' as const, affected: who, modify: { k: 'everyCreatureType' as const } }]),
+  // "is an Insect artifact creature with base power and toughness 0/1 and has indestructible, and it loses all other abilities, card types, and creature types" (CR 205.1a, 613.1d, 613.1f): what it loses first, so what it is given stays.
+  map(seq(word('is'), word('a', 'an'), subtypes1, opt(word('artifact')), lit('creature with base power and toughness'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as const : null)),
+    lit('and has indestructible'), opt(punct(',')), lit('and it loses all other abilities'), punct(','), lit('card types'), punct(','), lit('and creature types')), ([, , subs, art, , [p, t]]): StaticIR[] => [
+    { layer: '4', affected: who, modify: { k: 'setTypes', supertypes: null, types: art !== undefined ? ['artifact', 'creature'] : ['creature'], subtypes: subs } },
+    { layer: '6', affected: who, modify: { k: 'removeAbilities', which: 'all' } },
+    grantMod(who, [kwAbility({ kw: 'indestructible' })]),
+    { layer: '7b', affected: who, modify: { k: 'setPT', power: p, toughness: t } },
+  ]),
   // "is a Wizard in addition to its other types" (CR 205.1b), "is green in addition to its other colors" (CR 105.3).
   map(seq(word('is', 'are'), opt(word('a', 'an')), subtypes1, alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types'))), ([, , subs]) =>
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: subs } }]),
