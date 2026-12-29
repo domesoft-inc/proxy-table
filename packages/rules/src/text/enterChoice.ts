@@ -219,6 +219,8 @@ function placed(a: AbilityIR): boolean {
 function made(abilities: readonly AbilityIR[]): Set<Kind> {
   const out = new Set<Kind>();
   for (const a of abilities) {
+    // A spell that chooses a creature type as its first instruction, as it resolves (CR 608.2d).
+    if (a.kind === 'spell' && a.effect.steps[0]?.op === 'chooseValue' && a.effect.steps[0].of === 'creatureType') out.add('creatureType');
     if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'chooseAsEnters' && a.onlyIfWord === undefined) {
       out.add(a.rep.apply.of);
       // "The chosen player" is also a chosen opponent.

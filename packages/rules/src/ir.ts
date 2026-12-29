@@ -494,7 +494,7 @@ export type StepIR =
    * binding is its place in the list from 0; what the card does with the word is read as "if"
    * instructions about it that follow.
    */
-  | { op: 'chooseValue'; of: 'number' | 'word'; min?: number; max?: number; values?: number[]; options?: string[];
+  | { op: 'chooseValue'; of: 'number' | 'word' | 'creatureType'; min?: number; max?: number; values?: number[]; options?: string[];
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** Any number of permanents and players with counters get one more of each kind they have. */

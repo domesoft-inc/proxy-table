@@ -192,6 +192,7 @@ const kindInList: P<string> = alt<P<string>[]>(
   tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && tk.n === undefined && !RULES_WORDS.has(tk.w) ? tk.w : null)),
 );
 /** "put a +1/+1 counter and your choice of a flying, lifelink, or indestructible counter on ~": one counter of the kind chosen. */
+const chooseCreatureType: P<Steps> = map(seq(opt(word('you')), word('choose'), lit('a creature type')), (): Steps => [{ op: 'chooseValue', of: 'creatureType' }]);
 const counterChoice: P<Steps> = map(
   seq(word('put'), opt(seq(count, counterKind, word('counter', 'counters'), word('and'))), lit('your choice of'), word('a', 'an'), many(kindInList, listSep, 2), word('counter'), word('on'), objectRef),
   ([, first, , , kinds, , , on]): Steps | null => {
@@ -263,4 +264,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, gainsChoice, counterChoice, severalKinds, dividedDamage, dividedCounters, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, counterChoice, severalKinds, dividedDamage, dividedCounters, getsCommaGains];

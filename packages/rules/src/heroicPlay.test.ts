@@ -327,3 +327,14 @@ describe('power from the card types in graveyards', () => {
     expect(chars(t.sc.state, t.sc.lib, t.sc.find('Gloom Bird').id).power).toBe(3);
   });
 });
+
+describe('choosing a creature type as a spell resolves', () => {
+  it('draws for each permanent of that type', () => {
+    const census = written('Census', 'Sorcery', '{G}', 'Choose a creature type. Draw a card for each permanent you control of that type.');
+    const cub = (n: string) => written(n, 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const filler = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ hands: [[census], []], battlefield: [[cub('Cub'), cub('Grizzly')], []], libraries: [['A', 'B', 'C'].map(filler), []] });
+    t.cast(0, 'Census', (p) => (p.body.k === 'chooseType' ? { k: 'chooseType' as const, type: 'Bear' } : undefined));
+    expect(t.hand(0).length).toBe(2);
+  });
+});
