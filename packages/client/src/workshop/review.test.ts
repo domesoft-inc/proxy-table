@@ -20,3 +20,8 @@ it('adds an element outside a commented-out property block', () => {
   expect(writeFields(block, { ...readFields(block, ''), layout: 'saga' }, '')).toContain('<!-- <prop>old</prop> -->');
   expect(readFields(writeFields(block, { ...readFields(block, ''), layout: 'saga' }, ''), '').layout).toBe('saga');
 });
+
+it('takes an adventure\'s colors from its first half', () => {
+  const block = card('A', { mana: '2G // 1U' }).replace('<colors>W</colors>', '<colors>G</colors>').replace('<layout>normal</layout>', '<layout>adventure</layout>');
+  expect(writeFields(block, { ...readFields(block, 'Test'), manaCost: '2R // 1U' }, 'Test')).toContain('<colors>R</colors>');
+});

@@ -150,7 +150,7 @@ function cmcOf(cost: string, layout: string): number | null {
 
 /** The colours that follow from a card: its cost, unless it has Devoid (CR 702.114a). A land has none. */
 const derivedColors = (fields: CardFields): string =>
-  isLand(fields.typeLine) || /^devoid\b/im.test(fields.text) ? '' : colorsOf(fields.manaCost);
+  isLand(fields.typeLine) || /^devoid\b/im.test(fields.text) ? '' : colorsOf(FRONT_ONLY.includes(fields.layout) ? fields.manaCost.split('//')[0]! : fields.manaCost);
 
 /** The identity colours that follow from a card's cost, colours, text and land types. */
 function identityOf(fields: CardFields, colors: string): string[] {
