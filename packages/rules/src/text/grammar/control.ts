@@ -32,7 +32,11 @@ const exchange: P<Steps> = alt<P<Steps>[]>(
     (a.t === 'target' && a.req.what === 'object' && a.req.min === 2 && a.req.max === 2 ? [{ op: 'exchangeControl', a }] : null)),
 );
 
-export const controlClauses: P<Steps>[] = [theyGain, exchange];
+/** "Each player gains control of all creatures they own." */
+const backToOwners: P<Steps> = map(lit('each player gains control of all creatures they own'),
+  (): Steps => [{ op: 'control', what: { t: 'each', filter: { types: ['creature'] } }, dur: 'permanent', toOwner: true }]);
+
+export const controlClauses: P<Steps>[] = [backToOwners, theyGain, exchange];
 
 /**
  * "You control enchanted creature." (CR 613.1b, 303.4e): a static ability in layer 2, as long as

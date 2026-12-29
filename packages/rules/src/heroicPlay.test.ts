@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
 import { playTable, written } from './testing/play.js';
 
 const pup = written('Pup', 'Creature — Dog', '{G}', 'Heroic — Whenever you cast a spell that targets this creature, put a +1/+1 counter on this creature.', { pt: '1/1' });
@@ -70,5 +71,19 @@ describe('permanents the legend rule leaves alone', () => {
     t.d.act(0, { t: 'cast', obj: t.sc.find('Old Sage', { zone: 'hand' }).id, face: 'front' });
     t.settle();
     expect(t.sc.state.zones.battlefield.length).toBe(3);
+  });
+});
+
+describe('creatures going back to their owners', () => {
+  it('returns a borrowed creature', () => {
+    const borrow = written('Borrow', 'Sorcery', '{R}', 'Gain control of target creature.');
+    const path = written('Way Home', 'Land', '', '{T}: Each player gains control of all creatures they own.');
+    const cub = written('Cub', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[borrow], []], battlefield: [[], [cub, path]] });
+    t.cast(0, 'Borrow');
+    expect(chars(t.sc.state, t.sc.lib, t.sc.find('Cub', { zone: 'battlefield' }).id).controller).toBe(0);
+    t.d.pass(0);
+    t.activate(1, 'Way Home', 0);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.find('Cub', { zone: 'battlefield' }).id).controller).toBe(1);
   });
 });

@@ -431,7 +431,9 @@ export type StepIR =
       oneOf?: true }
   | { op: 'control'; what: Ref; dur: Duration;
       /** "Target opponent gains control of ...", "that player gains control of it": who gains control; you, when absent. whoRef as for draw. */
-      who?: PlayerRef; whoRef?: Ref }
+      who?: PlayerRef; whoRef?: Ref;
+      /** "Each player gains control of all creatures they own" (CR 108.3): each goes to its owner; who is not said. */
+      toOwner?: true }
   /**
    * "Exchange control of A and B" (CR 701.12): both change controller or neither does. Without b,
    * a names exactly two permanents ("two target creatures").
