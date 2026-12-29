@@ -156,6 +156,9 @@ const lifeGained: P<Rep> = map(
 const cardDrawn: P<Rep> = map(seq(lit('if you would draw a card'), comma, opt(word('you')), word('draw'), number, lit('cards instead')), ([, , , , n]): Rep | null =>
   // Each of those cards is a draw the other such effects still apply to (CR 614.5, 616.1e): n times as many, not n - 1 more.
   (n < 2 ? null : { event: 'draw', match: { player: 'you' }, apply: { k: 'change', by: 0, times: n } }));
+/** "If an opponent would mill one or more cards, they mill twice that many cards instead." */
+const millTwice: P<Rep> = map(seq(lit('if an opponent would mill one or more cards'), comma, lit('they mill twice that many cards instead')),
+  (): Rep => ({ event: 'mill', match: { player: 'eachOpponent' }, apply: { k: 'change', by: 0, times: 2 } }));
 
 /** "If you would draw a card, you may untap a permanent instead" (CR 121.6): the player is asked for each draw (replaceTasks.ts). */
 const untapNotDraw: P<Rep> = map(seq(lit('if you would draw a card'), comma, lit('you may untap'), word('a', 'an'), filterPhrase, word('instead')), ([, , , , f]): Rep | null =>
@@ -202,7 +205,7 @@ const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a trig
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, anyCountersPut, preventAllToYou, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, anyCountersPut, preventAllToYou, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

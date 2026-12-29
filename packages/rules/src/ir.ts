@@ -1355,7 +1355,7 @@ export type SpendRestrictionIR =
 // ---------------------------------------------------------------------------------------------
 
 /** The kinds of event a replacement effect can watch. */
-export type ReplacedEvent = 'zoneChange' | 'damage' | 'enter' | 'draw' | 'counters' | 'token' | 'life' | 'skip'
+export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' | 'counters' | 'token' | 'life' | 'skip'
   /** "would scry" (CR 701.22), and "a triggered ability ... triggers" (CR 603.2d: not a replacement by the rules, kept here because it is read and applied the same way). */
   | 'scry' | 'triggerFires';
 

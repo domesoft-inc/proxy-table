@@ -41,6 +41,7 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
     case 'counters': return fixed && rep.match.what !== undefined;
     case 'life': return fixed && rep.match.life === 'gain';
     case 'draw': return fixed && a.by === 0;
+    case 'mill': return fixed && a.by === 0;
     case 'triggerFires': return fixed;
     case 'scry': return a.k === 'instead' && a.effect.steps.length === 1 && a.effect.steps.every((s) => (s.op === 'loseLife' || s.op === 'gainLife') && typeof s.n === 'number' && s.who === 'thatPlayer');
     default: return false;

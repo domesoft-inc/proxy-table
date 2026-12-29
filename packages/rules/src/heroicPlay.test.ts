@@ -201,3 +201,14 @@ describe('tokens of your own making', () => {
     expect(t.life(1)).toBe(39);
   });
 });
+
+describe('milling twice as much', () => {
+  it('doubles what an opponent mills and nothing of your own', () => {
+    const elder = written('Deep Elder', 'Enchantment', '{U}', 'If an opponent would mill one or more cards, they mill twice that many cards instead.');
+    const drip = written('Drip', 'Sorcery', '{U}', 'Target player mills two cards.');
+    const filler = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ hands: [[drip], []], battlefield: [[elder], []], libraries: [[], ['A', 'B', 'C', 'D', 'E'].map(filler)] });
+    t.cast(0, 'Drip', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 1 }]] } : undefined));
+    expect(t.sc.state.zones.graveyard[1]!.length).toBe(4);
+  });
+});

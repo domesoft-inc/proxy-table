@@ -1,5 +1,6 @@
 // Drawing, discarding, milling, looking at and searching a library (CR 121, 701.9, 701.13, 701.16,
 // 701.22-701.25).
+import { millCount } from '../replace.js';
 import { insteadOfScry } from './replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
@@ -33,7 +34,7 @@ export function mill(run: Run, step: StepOf<'mill'>): Out {
   if (n === null) return MANUAL('Mill the cards (the engine could not work out how many).');
   // CR 701.13a.
   // One instruction, whoever mills (CR 608.2c): "the cards milled this way" are all of them.
-  memo.them = moveNoted(run, 'milled', players(run, step.who, step.whoRef).flatMap((seat) => topOf(state, seat, n)), 'graveyard', 'mill');
+  memo.them = moveNoted(run, 'milled', players(run, step.who, step.whoRef).flatMap((seat) => topOf(state, seat, millCount(state, run.lib, seat, n))), 'graveyard', 'mill');
   return 'next';
 }
 

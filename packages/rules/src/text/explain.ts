@@ -1364,6 +1364,7 @@ function replacementText(r: ReplacementIR): string {
   const more = replacementMore(r, REPLACE_WORDS);
   if (more !== null) return more;
   // "Prevent all combat damage that would be dealt to ~" (CR 615).
+  if (r.event === 'mill' && r.apply.k === 'change') return 'If an opponent would mill cards, they mill ' + (r.apply.times === 2 ? 'twice' : r.apply.times + ' times') + ' that many cards instead';
   if (r.event === 'damage' && r.apply.k === 'prevent' && r.apply.countersOnIt && typeof r.match.what === 'object') {
     return 'If damage would be dealt to ' + aFilter(r.match.what) + ', prevent that damage. Put a ' + r.apply.countersOnIt + ' counter on that creature for each 1 damage prevented this way';
   }
