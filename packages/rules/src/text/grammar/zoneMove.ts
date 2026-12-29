@@ -90,6 +90,8 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n }, arrive({ t: 'it' }, h)];
   }),
+  // "Put your commander into your hand from the command zone" (CR 903.6): which one is chosen when there are two.
+  map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'move', what: { t: 'it' }, to: 'hand' }]),
   map(seq(word('put'), objectRef, lit('into your hand')), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   map(seq(word('put'), objectRef, lit("on top of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'top' }]),
   map(seq(word('put'), objectRef, lit('on top of your library')), ([, what]): Steps | null => (what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you' ? [{ op: 'move', what, to: 'library', pos: 'top' }] : null)),

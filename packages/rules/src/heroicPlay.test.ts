@@ -87,3 +87,13 @@ describe('creatures going back to their owners', () => {
     expect(chars(t.sc.state, t.sc.lib, t.sc.find('Cub', { zone: 'battlefield' }).id).controller).toBe(1);
   });
 });
+
+describe('a commander fetched to hand', () => {
+  it('moves from the command zone', () => {
+    const lantern = written('Lantern Post', 'Land', '', '{T}, Sacrifice this land: Put your commander into your hand from the command zone.');
+    const chief = { ...written('Old Chief', 'Legendary Creature — Human', '{W}', '', { pt: '2/2' }), commander: true };
+    const t = playTable({ battlefield: [[lantern], []], command: [[chief], []] });
+    t.activate(0, 'Lantern Post', 0, (p) => (p.body.k === 'commanderToCommand' ? { k: 'commanderToCommand', move: false } : undefined));
+    expect(t.sc.find('Old Chief').zone).toBe('hand');
+  });
+});
