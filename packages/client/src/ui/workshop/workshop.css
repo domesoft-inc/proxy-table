@@ -213,3 +213,18 @@ body.pt-motion-off .ws *, body.pt-motion-off .ws *::before, body.pt-motion-off .
 .ws-import-row { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 44px; }
 .ws-import-row:hover { background: var(--panel-2); }
 .ws-import-row .ws-row-main { flex: 1; }
+
+/* groups in the list */
+.ws-group { flex: none; display: flex; align-items: center; gap: 2px; position: sticky; top: 0; z-index: 1; background: var(--panel); border: 1px solid transparent; border-radius: 9px; }
+.ws-group.over, .ws-row.over { border-color: var(--accent-2); background: rgb(94 224 197 / 14%); }
+.ws-group-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 6px 4px; text-align: left; background: none; border: 0; }
+.ws-group-arrow { width: 12px; color: var(--dim); }
+.ws-group-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 750; }
+.ws-group-count { font-size: 11px; color: var(--dim); }
+.ws-group-tool { padding: 3px 6px; background: none; border: 0; border-radius: 6px; }
+.ws .ws-group-tool { color: var(--dim); }
+.ws .ws-group-tool:hover { color: var(--text); background: var(--panel-2); }
+.ws .ws-row.picked { background: rgb(94 224 197 / 16%); border-color: var(--accent-2); border-left-color: var(--frame); }
+.ws-bulk { display: flex; align-items: center; gap: 8px; }
+.ws-bulk .ws-input { flex: 1; }
+.ws-group-field { width: 100%; max-width: 370px; }

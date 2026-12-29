@@ -1,9 +1,10 @@
 // The workshop's copy of the sets. The library (the synced card folder) is only read. In the work
 // folder: upload/XML's/<file> is the edited copy, base/<file> what it was copied from, and
-// state/<file>.json which card came from where.
+// state/<file>.json which card came from where, and groups/<file>.json the player's groups.
 import type { Disk } from '../desktop/disk.js';
 import { md5 } from '../desktop/md5.js';
 import { changed, freshDoc, rebase, type SetDoc } from './doc.js';
+import { noGroups, type Groups } from './groups.js';
 
 /** What a sync brought since the copy was made. */
 export type Incoming = 'none' | 'arrived' | 'conflict';
@@ -22,6 +23,9 @@ export interface Workshop {
    * shared copy changed: uploading those would undo the change.
    */
   offerUpload(): Promise<{ files: string[]; held: string[] }>;
+  /** The player's groups of a set's cards. */
+  groups(file: string): Promise<Groups>;
+  saveGroups(file: string, groups: Groups): Promise<void>;
 }
 
 export const UPLOAD = "upload/XML's";
@@ -120,6 +124,11 @@ export function createWorkshop(library: Disk, work: Disk): Workshop {
       }));
     },
     open: (file) => inTurn(() => open(file)),
+    groups: (file) => inTurn(async () => {
+      const raw = await read(work, `groups/${file}.json`);
+      return raw === null ? noGroups() : (JSON.parse(raw) as Groups);
+    }),
+    saveGroups: (file, groups) => inTurn(() => work.write(`groups/${file}.json`, encode(JSON.stringify(groups)))),
     save: (doc) => inTurn(() => write(doc)),
     discard: (file) => inTurn(async () => {
       const xml = await synced(file);

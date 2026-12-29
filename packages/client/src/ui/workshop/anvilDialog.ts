@@ -28,7 +28,10 @@ export function anvilDialog({ found, set, held, add }: AnvilDialogDeps): HTMLEle
   const shown = (): number[] => found.cards.map((_, i) => i).filter((i) => group === '' || found.cards[i]!.group === group);
   const count = (): void => {
     const replacing = [...ticked].filter((i) => has[i]).length;
-    confirm.disabled = ticked.size === 0;
+    // With nothing ticked there may still be groups to bring over for the cards already here.
+    const here = has.filter(Boolean).length;
+    confirm.disabled = ticked.size === 0 && here === 0;
+    if (ticked.size === 0) return void (confirm.textContent = here === 0 ? 'Add' : `Only group the ${here} already in ${set}`);
     confirm.textContent = `Add ${ticked.size - replacing} new${replacing ? ` and replace ${replacing}` : ''} in ${set}`;
   };
   const draw = (): void => {

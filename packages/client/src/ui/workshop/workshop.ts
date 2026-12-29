@@ -4,10 +4,12 @@
 import { customImageCandidates } from '@proxytable/shared';
 import type { Disk } from '../../desktop/disk.js';
 import { READ_WORDS } from '../deckEditor/rulesRead.js';
-import { addFromAnvil, readAnvil, type AnvilCard } from '../../workshop/anvil.js';
+import { addFromAnvil, readAnvil, type AnvilCard, type AnvilExport } from '../../workshop/anvil.js';
 import { engineReader, type Reading } from '../../workshop/reading.js';
 import { zipText } from '../../workshop/zip.js';
 import { anvilDialog } from './anvilDialog.js';
+import { groupOf, importGroups, moveCards, noGroups, removeGroup, renameCard, renameGroup, addGroup, type Groups } from '../../workshop/groups.js';
+import { dropTarget, groupHead } from './groupList.js';
 import { applyChange } from '../../workshop/change.js';
 import { clashes, summarize, type Clash, type Summary } from '../../workshop/clashes.js';
 import { cardList, changed, deleteCard, editCard, undoCard, type Entry, type SetDoc } from '../../workshop/doc.js';
@@ -58,6 +60,11 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   let now: Summary[] = [];
   let was: Summary[] = [];
   let found: Clash[] = [];
+  /** The set's groups, which are folded, the cards picked to be moved together, and those in hand. */
+  let groups: Groups = noGroups();
+  const folded = new Set<string>();
+  const selected = new Set<number>();
+  let dragged: string[] = [];
   /** How the engine reads each card of the file; undefined until it has been worked out. */
   let readings: (Reading | null | undefined)[] = [];
   let readOne: (block: string) => Reading | null = () => null;
@@ -105,6 +112,11 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   const count = h('p.ws-hint.ws-count');
   const keepMine = h('button.ws-btn', { type: 'button' }, 'Keep mine');
   const takeNew = h('button.ws-btn', { type: 'button' }, 'Take the new one');
+  const newGroup = h('button.ws-chip', { type: 'button' }, '+ New group');
+  const newName = h('input.ws-input', { type: 'text', placeholder: 'Name the group, then press Enter', 'aria-label': 'New group name', hidden: true });
+  const bulkSaid = h('span.ws-hint');
+  const bulkPick = h('select.ws-input', { 'aria-label': 'Move the selected cards' });
+  const bulk = h('div.ws-bulk', { hidden: true }, bulkSaid, bulkPick);
   const conflict = h('div.ws-conflict', { hidden: true }, h('span', null, 'The shared copy of this set changed since you started editing.'), keepMine, takeNew);
   const stage = h('section.ws-stage', { 'aria-label': 'The card' });
   const editor = h('section.ws-editor', { 'aria-label': 'Edit the card' });
@@ -113,7 +125,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     null,
     h('header.ws-head', null, h('div.ws-title', null, h('span.ws-logo', { 'aria-hidden': 'true' }), h('h2', null, 'Card workshop')), tabs, h('span.ws-grow'), saved, upload, close),
     conflict,
-    h('div.ws-body', null, h('aside.ws-side', null, search, chips, list, count), stage, editor),
+    h('div.ws-body', null, h('aside.ws-side', null, search, chips, h('div.ws-chips', null, newGroup), newName, bulk, list, count), stage, editor),
     toast,
   );
   document.body.append(layer);
@@ -194,31 +206,80 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     );
   };
 
-  const shownEntries = (): Entry[] => {
+  // --- groups ---
+  const saveGroups = (next: Groups): void => {
+    if (next === groups) return;
+    groups = next;
+    workshop.saveGroups(file, next).catch(failed('The groups could not be saved.'));
+  };
+  /** Cards into a group, or out of any with ''. */
+  const move = (names: readonly string[], group: string): void => {
+    saveGroups(moveCards(groups, names, group));
+    selected.clear();
+    drawList();
+    drawGroupPick();
+  };
+
+  const matchingEntries = (): Entry[] => {
     const matching = filterEntries(entries, search.value, filter === 'changed');
     return filter === 'warnings' ? matching.filter(warned) : filter === 'byhand' ? matching.filter(byHand) : matching;
   };
+  /** The matching cards under their headings; one heading of null while there are no groups. */
+  const sections = (): { name: string | null; cards: Entry[] }[] => {
+    const matching = matchingEntries();
+    if (groups.names.length === 0) return [{ name: null, cards: matching }];
+    const all = [...groups.names, ''].map((name) => ({ name, cards: matching.filter((e) => groupOf(groups, e.name) === name) }));
+    // An empty group stays in view to be dragged into, but not while looking for something.
+    const looking = search.value !== '' || filter !== 'all';
+    return all.filter((s) => s.cards.length > 0 || (!looking && s.name !== ''));
+  };
+  /** In the order they are on screen, folded ones left out. */
+  const shownEntries = (): Entry[] => sections().flatMap((s) => (s.name !== null && folded.has(s.name) ? [] : s.cards));
 
+  const rows: HTMLButtonElement[] = [];
+  const clickRow = (at: number, event: MouseEvent): void => {
+    if (event.ctrlKey || event.metaKey) {
+      if (!selected.delete(at)) selected.add(at);
+      return drawList();
+    }
+    if (event.shiftKey) {
+      const shown = shownEntries().map((e) => entries.indexOf(e));
+      const [from, to] = [shown.indexOf(chosen), shown.indexOf(at)].sort((x, y) => x - y);
+      if (from! >= 0) for (const i of shown.slice(from!, to! + 1)) selected.add(i);
+      return drawList();
+    }
+    if (selected.size > 0) {
+      selected.clear();
+      drawList();
+    }
+    choose(at);
+  };
   /** Rows are reused, so that a click which also ends an edit is not lost when the list redraws. */
-  const drawList = (): void => {
-    const shown = shownEntries();
-    while (list.children.length > shown.length) list.lastElementChild!.remove();
-    shown.forEach((entry, i) => {
-      let row = list.children[i] as HTMLButtonElement | undefined;
-      if (!row) {
-        row = h('button.ws-row', { type: 'button' });
-        row.addEventListener('click', (event) => choose(Number((event.currentTarget as HTMLElement).dataset.at)));
-        list.append(row);
-      }
-      const at = entries.indexOf(entry);
-      const summary = summaryOf(entry);
+  const rowFor = (entry: Entry): HTMLButtonElement => {
+    const at = entries.indexOf(entry);
+    let row = rows[at];
+    if (!row) {
+      const made = h('button.ws-row', { type: 'button', draggable: true });
+      made.addEventListener('click', (event) => clickRow(at, event));
+      made.addEventListener('dragstart', (event) => {
+        const picked = selected.has(at) ? [...selected] : [at];
+        dragged = picked.flatMap((i) => (entries[i] ? [entries[i]!.name] : []));
+        event.dataTransfer?.setData('text/plain', dragged.join('\n'));
+      });
+      made.addEventListener('dragend', () => (dragged = []));
+      // Dropping on a card is dropping into its group.
+      dropTarget(made, () => {
+        if (dragged.length > 0 && groups.names.length > 0 && entries[at]) move(dragged, groupOf(groups, entries[at]!.name));
+      });
+      rows[at] = row = made;
+    }
+    const summary = summaryOf(entry);
       const clash = clashOf(entry);
-      row.dataset.at = String(at);
-      row.className = `ws-row ${entry.state} frame-${frameOf(summary.colors, summary.typeLine)}${at === chosen ? ' chosen' : ''}`;
+            row.className = `ws-row ${entry.state} frame-${frameOf(summary.colors, summary.typeLine)}${at === chosen ? ' chosen' : ''}${selected.has(at) ? ' picked' : ''}`;
       // Only what differs is rebuilt: a whole set is a few hundred rows.
       const reading = entry.index === null ? null : readings[entry.index]?.group ?? null;
       const drawn = JSON.stringify([summary, entry.state, clash, reading]);
-      if (row.dataset.drawn === drawn) return;
+      if (row.dataset.drawn === drawn) return row;
       row.dataset.drawn = drawn;
       const name = h('span.ws-row-name');
       name.append(document.createTextNode(entry.name || 'Unnamed'));
@@ -240,8 +301,77 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
           ),
         ),
       );
+    return row;
+  };
+
+  /** Headings are kept while they say the same, for the reason rows are. */
+  const heads = new Map<string, { says: string; element: HTMLElement }>();
+  const drawList = (): void => {
+    const nodes: HTMLElement[] = [];
+    for (const section of sections()) {
+      const name = section.name;
+      if (name !== null) {
+        const real = name !== '';
+        const says = `${section.cards.length} ${folded.has(name)}`;
+        let head = heads.get(name);
+        if (head?.says !== says) heads.set(name, (head = { says, element: groupHead(real ? name : 'Ungrouped', section.cards.length, folded.has(name), {
+          toggle: () => {
+            if (!folded.delete(name)) folded.add(name);
+            drawList();
+          },
+          drop: () => {
+            if (dragged.length > 0) move(dragged, name);
+          },
+          ...(real ? {
+            rename: (to: string) => {
+              saveGroups(renameGroup(groups, name, to));
+              drawList();
+              drawGroupPick();
+            },
+            remove: () => askConfirm(`Remove the group ${name}? Its cards stay in the set.`, 'Remove', () => {
+              saveGroups(removeGroup(groups, name));
+              drawList();
+              drawGroupPick();
+            }),
+          } : {}),
+        }) }));
+        nodes.push(head.element);
+      }
+      if (name === null || !folded.has(name)) nodes.push(...section.cards.map(rowFor));
+    }
+    // Only what moved is moved, so that what the pointer is on stays put.
+    nodes.forEach((node, i) => {
+      if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null);
     });
-    setText(count, entries.length === 0 ? '' : shown.length === 0 ? 'No cards match.' : `${shown.length} of ${entries.length} cards`);
+    while (list.children.length > nodes.length) list.lastElementChild!.remove();
+
+    bulk.hidden = selected.size === 0;
+    setText(bulkSaid, `${selected.size} selected`);
+    fillGroups(bulkPick, null);
+    const matching = matchingEntries().length;
+    setText(count, entries.length === 0 ? '' : matching === 0 ? 'No cards match.' : `${matching} of ${entries.length} cards`);
+  };
+
+  /** The choices of a group menu; `now` null for one that only moves. */
+  const fillGroups = (select: HTMLSelectElement, now: string | null): void => {
+    const option = (value: string, words: string): HTMLOptionElement => {
+      const o = document.createElement('option');
+      o.value = value;
+      o.textContent = words;
+      return o;
+    };
+    select.replaceChildren(
+      ...(now === null ? [option('\x01', 'Move to…')] : []),
+      option('', 'Ungrouped'),
+      ...groups.names.map((n) => option(n, n)),
+    );
+    select.value = now ?? '\x01';
+  };
+  /** The group menu under the chosen card. */
+  const drawGroupPick = (): void => {
+    const entry = entries[chosen];
+    const select = stage.querySelector<HTMLSelectElement>('.ws-group-pick');
+    if (entry && select) fillGroups(select, groupOf(groups, entry.name));
   };
 
   const redrawAll = (): void => {
@@ -295,6 +425,8 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   const followRename = (at: number, from: string): void => {
     const to = now[at]?.name;
     if (!doc || to === undefined || to === from) return;
+    saveGroups(renameCard(groups, from, to, now.some((c, i) => i !== at && c.name.trim().toLowerCase() === from.trim().toLowerCase())));
+    drawList();
     const mine = cardBlocks(doc.xml)[at]!.xml;
     const renamed = renameOwnText(mine, from, to);
     let xml = renamed === mine ? doc.xml : replaceBlock(doc.xml, at, renamed);
@@ -691,7 +823,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       body = [section('Name and cost', name, cost), section('Type and text', type, rules.row, inserts(rules.input), text('flavorText', 'Flavor text', true).row)];
     }
 
-    stage.replaceChildren(swap, face, h('div.ws-actions', null, undo, remove));
+    const groupPick = h('select.ws-input.ws-group-pick', { 'aria-label': 'Group' });
+    groupPick.addEventListener('change', () => move([entries[chosen]!.name], groupPick.value));
+    stage.replaceChildren(swap, face, h('div.ws-actions', null, undo, remove), h('label.ws-field.ws-group-field', null, h('span.ws-label', null, 'Group'), groupPick));
+    drawGroupPick();
     editor.classList.remove('locked');
     editor.replaceChildren(
       gone ? h('div.ws-warning', null, h('p', null, 'You deleted this card. Undo brings it back.')) : warning,
@@ -745,6 +880,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     chosen = first ? entries.indexOf(first) : -1;
     conflict.hidden = incoming !== 'conflict';
     say(incoming === 'arrived' ? 'Your upload of this set has arrived.' : '');
+    saved.className = 'ws-saved';
     setText(saved, '');
     redrawAll();
     drawDetail();
@@ -758,9 +894,15 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     measure();
     redrawAll();
     drawDetail();
-    linking.then(() => workshop.open(wanted)).then(
-      ({ doc: next, incoming }) => {
-        if (file === wanted) show(next, incoming);
+    selected.clear();
+    folded.clear();
+    heads.clear();
+    groups = noGroups();
+    linking.then(() => Promise.all([workshop.open(wanted), workshop.groups(wanted).catch(noGroups)])).then(
+      ([{ doc: next, incoming }, kept]) => {
+        if (file !== wanted) return;
+        groups = kept;
+        show(next, incoming);
       },
       failed('This set could not be opened.'),
     );
@@ -774,18 +916,24 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   const anvilFile = h('input', { type: 'file', accept: '.zip', hidden: true });
   const anvil = h('button.ws-btn', { type: 'button' }, 'Import from Card Anvil');
   anvil.addEventListener('click', () => anvilFile.click());
-  const addCards = (cards: AnvilCard[]): void => {
-    if (!doc || cards.length === 0) return;
-    const before = cardBlocks(doc.xml).length;
+  const addCards = (cards: AnvilCard[], from: AnvilExport): void => {
+    if (!doc) return;
     const next = addFromAnvil(doc, cards, code());
-    filter = 'changed';
+    // Card Anvil's groups come along, for every card of the export that is now in the set.
+    const inSet = new Set(cardBlocks(next.xml).map((b) => b.name.trim().toLowerCase()));
+    const names = new Map(from.groups.map((g) => [g.id, g.name]));
+    saveGroups(importGroups(groups, from.cards.filter((c) => inSet.has(c.fields.name.toLowerCase())).map((c) => ({ name: c.fields.name, group: names.get(c.group) ?? '' }))));
+    selected.clear();
+    const added = cardBlocks(next.xml).length - cardBlocks(doc.xml).length;
+    filter = next.xml === doc.xml ? 'all' : 'changed';
     search.value = '';
-    save(next);
-    const first = entries.findIndex((e) => e.index !== null && e.state !== 'same');
-    chosen = first;
+    if (next !== doc) save(next);
+    else redrawAll();
+    const first = shownEntries()[0];
+    chosen = first ? entries.indexOf(first) : -1;
     drawList();
     drawDetail();
-    say(`${cardBlocks(next.xml).length - before} cards added to ${stem(file)}. Pictures are not brought in yet.`);
+    say(`${added} cards added to ${stem(file)}, in their Card Anvil groups. Pictures are not brought in yet.`);
   };
   anvilFile.addEventListener('change', () => {
     const picked = anvilFile.files?.[0];
@@ -796,10 +944,39 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     zipText(picked, 'manifest.json').then((manifest) => {
       const found = readAnvil(manifest);
       say('');
-      leaving(() => layer.append(anvilDialog({ found, set: stem(file), held: cardBlocks(doc!.xml).map((b) => b.name), add: addCards })));
+      leaving(() => layer.append(anvilDialog({ found, set: stem(file), held: cardBlocks(doc!.xml).map((b) => b.name), add: (cards) => addCards(cards, found) })));
     }).catch(failed('The export could not be read.'));
   });
   upload.before(anvil, anvilFile);
+
+  newGroup.addEventListener('click', () => {
+    newName.hidden = false;
+    newName.focus();
+  });
+  const makeGroup = (): void => {
+    const name = newName.value.trim();
+    newName.value = '';
+    newName.hidden = true;
+    if (name === '' || !doc) return;
+    // Cards picked at the time go straight into it.
+    const picked = [...selected].flatMap((i) => (entries[i] ? [entries[i]!.name] : []));
+    saveGroups(addGroup(groups, name));
+    const made = groups.names.find((n) => n.toLowerCase() === name.toLowerCase())!;
+    if (picked.length > 0) move(picked, made);
+    else {
+      drawList();
+      drawGroupPick();
+    }
+  };
+  newName.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') makeGroup();
+    else if (e.key === 'Escape') {
+      newName.value = '';
+      newName.hidden = true;
+    }
+  });
+  newName.addEventListener('blur', makeGroup);
+  bulkPick.addEventListener('change', () => move([...selected].flatMap((i) => (entries[i] ? [entries[i]!.name] : [])), bulkPick.value));
 
   search.addEventListener('input', drawList);
   keepMine.addEventListener('click', () => leaving(() => void workshop.keep(doc!).then((next) => show(next, 'none'), failed('Not saved.'))));

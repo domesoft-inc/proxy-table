@@ -59,6 +59,10 @@ cost until you set it yourself, which is how tokens and back faces get one. A ba
 on screen. Cards the set already has are left unticked. Pictures are not brought in yet. Each card
 shows **How the game reads it**, and **Needs your hands** lists those the engine does not do by itself.
 
+The card list can be split into groups: **+ New group**, then drag cards onto a group, or pick one
+in the **Group** menu under a card. Ctrl-click or Shift-click picks several. Card Anvil's groups come
+with an import. Groups are only yours: they are not written into the set files.
+
 To give the others your changes, press **Files to upload**. A file window opens: drag the set files
 from it into the `XML's` folder of the shared Google Drive folder, replacing the old ones. When the
 app next brings those files down, the copies are dropped by themselves. Unuploaded cards are not
