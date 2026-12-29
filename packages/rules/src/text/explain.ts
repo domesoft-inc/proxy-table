@@ -115,6 +115,7 @@ const CMP_WORDS: Readonly<Record<string, string>> = { '>=': ' or greater', '<=':
 function suffixes(f: ObjectFilter, many: boolean): string[] {
   const out: string[] = [];
   if (f.controller === 'you' && f.zone !== 'graveyard' && f.zone !== 'hand') out.push(f.zone === 'exile' && !f.linkedTo ? 'you own in exile' : 'you control');
+  if (f.not?.attached === 'enchanted') out.push("that aren't enchanted");
   if (f.controller === 'opponent') out.push(many ? 'your opponents control' : 'an opponent controls');
   if (f.controller === 'defendingPlayer') out.push('defending player controls');
   if (f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') out.push('that player controls');

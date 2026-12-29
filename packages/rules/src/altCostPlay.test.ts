@@ -32,3 +32,15 @@ describe('where a countered spell goes', () => {
     expect(t.sc.find('Pup').zone).toBe('library');
   });
 });
+
+describe('creatures that are not enchanted', () => {
+  it('are the only ones destroyed', () => {
+    const sweep = written('Plain Sweep', 'Sorcery', '{W}', "Destroy all creatures that aren't enchanted.");
+    const ward = written('Kind Ward', 'Enchantment — Aura', '{W}', 'Enchant creature');
+    const t = playTable({ hands: [[ward, sweep], []], battlefield: [[pup], [written('Cub', 'Creature — Bear', '{G}', '', { pt: '2/2' })]] });
+    t.cast(0, 'Kind Ward', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [t.sc.id('Pup')] } : undefined));
+    t.cast(0, 'Plain Sweep');
+    expect(t.sc.find('Pup').zone).toBe('battlefield');
+    expect(t.sc.find('Cub').zone).toBe('graveyard');
+  });
+});

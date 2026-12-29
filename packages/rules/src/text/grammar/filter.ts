@@ -215,6 +215,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(word('without'), keywordName), ([, kw]) => ({ not: { keyword: kw as KeywordId } })),
   // "without a +1/+1 counter on it" (CR 122.1).
   map(seq(lit('without a'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counter on (it|them)')), ([, kind]) => ({ not: { counters: { kind } } })),
+  map(lit("that aren't enchanted"), (): Suffix => ({ not: { attached: 'enchanted' } })),
   map(lit('(in|from) your graveyard'), () => ({ zone: 'graveyard' as const, controller: 'you' as const })),
   map(lit('(in|from) a graveyard'), () => ({ zone: 'graveyard' as const })),
   map(lit('(in|from) all graveyards'), () => ({ zone: 'graveyard' as const })),
