@@ -208,6 +208,17 @@ const definedSize: P<StaticRead> = map(
     ? { mods: [{ layer: '7a' as const, affected: { t: 'self' as const }, modify: { k: 'setPT' as const, power: which === 'toughness' ? null : q, toughness: which === 'power' ? null : q } }] }
     : null));
 
+/** "As long as ~ has a slumber counter on it, it's a land": a land while the counter is there, and no creature (CR 205.1b). */
+const asleep: P<StaticRead> = map(
+  seq(asLongAs, punct(','), lit("it's a land")),
+  ([cond]) => ({
+    mods: [
+      { layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'removeTypes' as const, supertypes: [], types: ['creature' as const], subtypes: [] } },
+      { layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'addTypes' as const, supertypes: [], types: ['land' as const], subtypes: [] } },
+    ],
+    cond,
+  }));
+
 /** "As long as your devotion to white is less than five, ~ isn't a creature" (CR 700.5, 205.1b). */
 const littleDevotion: P<StaticRead> = map(
   seq(lit('as long as your devotion to'), word('white', 'blue', 'black', 'red', 'green'), lit('is less than'), number, punct(','), lit("~ isn't a creature")),
@@ -242,7 +253,7 @@ const noActivating: P<StaticRead> = map(
   seq(lit('activated abilities of'), filterPhrase, lit("can't be activated"), opt(lit("unless they're mana abilities"))),
   ([, f, , except]): StaticRead => ({ mods: [rule({ k: 'cantActivate', affected: { filter: f.f }, ...(except !== undefined ? { exceptMana: true as const } : {}) })] }));
 
-export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, asleep, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
