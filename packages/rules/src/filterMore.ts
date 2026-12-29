@@ -10,7 +10,7 @@ import type { Comparison, ObjectFilter, Ref } from './ir.js';
 import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
-import { controllerOf } from './characteristics.js';
+import { chars, controllerOf } from './characteristics.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
 import { readTurnLog } from './state.js';
 import { foughtTheGone } from './turnFacts.js';
@@ -33,7 +33,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
-  return f.targetsYou === true || f.noManaSpent === true || f.notFromHand === true || f.onSource === true || f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
+  return f.attackingYou === true || f.onCreature === true || f.targetsYou === true || f.noManaSpent === true || f.notFromHand === true || f.onSource === true || f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.controllerDamagedBy !== undefined
     || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
@@ -114,6 +114,15 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.notFromHand) {
     const spell = state.objects[d.id]?.stack;
     if (!spell || spell.castFrom === 'hand') return false;
+  }
+  if (f.attackingYou) {
+    const target = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
+    if (you === undefined || !target || !('player' in target) || target.player !== you) return false;
+  }
+  if (f.onCreature) {
+    const on = state.objects[d.id]?.attachedTo;
+    const host = on && 'obj' in on ? state.objects[on.obj] : undefined;
+    if (!host || !(env?.all?.find((x) => x.id === host.id) ?? (env?.lib ? chars(state, env.lib, host.id) : null))?.types.includes('creature')) return false;
   }
   if (f.onSource) {
     const on = state.objects[d.id]?.attachedTo;

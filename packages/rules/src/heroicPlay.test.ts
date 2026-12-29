@@ -395,3 +395,13 @@ describe('copying a spell and sending the original home', () => {
     expect([t.sc.find('Cheer', { zone: 'hand' }) !== undefined, t.life(1), t.life(0)]).toEqual([true, 45, 40]);
   });
 });
+
+describe('counting what is attached, and what attacks you', () => {
+  it('counts only Auras on creatures', () => {
+    const boon = written('Boon', 'Enchantment — Aura', '{W}', "Enchant creature\nEnchanted creature gets +1/+1 for each Aura you control that's attached to a creature.");
+    const cub = written('Cub', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[boon], []], battlefield: [[cub], []] });
+    t.cast(0, 'Boon', (p) => (p.body.k === 'targets' ? { k: 'targets' as const, chosen: [[{ obj: t.sc.id('Cub') }]] } : undefined));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.find('Cub').id).power).toBe(3);
+  });
+});

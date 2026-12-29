@@ -1500,6 +1500,10 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // Each creature once, and then each Vehicle that is not one: the same total (CR 208).
+  [/\b(it gets \+1\/\+1) for each creature and\/or Vehicle you control\.$/gm, '$1 for each creature you control.\nEnchanted permanent gets +1/+1 for each noncreature Vehicle you control as long as enchanted permanent is a creature.'],
+  [/^You may cast artifact spells and colorless spells from the top of your library\.$/gm, 'You may cast artifact spells from the top of your library.\nYou may cast colorless spells from the top of your library.'],
+  [/^During your turn, your opponents can't cast spells or activate abilities of artifacts, creatures, or enchantments\.$/gm, "Your opponents can't cast spells during your turn.\nYour opponents can't activate abilities of artifacts, creatures, or enchantments during your turn."],
   // What was spent on a spell never changes, so this "if" says which spells trigger it (CR 603.4).
   [/\b(Whenever an opponent casts a spell), if no mana was spent to cast it, counter that spell\b/g, '$1 that no mana was spent to cast, counter that spell'],
   // One ability with an "instead" is two, each usable only when the other is not (CR 602.5).

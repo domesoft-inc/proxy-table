@@ -808,6 +808,10 @@ export interface ObjectFilter {
   noManaSpent?: true;
   /** "A spell that targets you" (CR 115.1). */
   targetsYou?: true;
+  /** A creature attacking you, not your planeswalkers (CR 508.1b). */
+  attackingYou?: true;
+  /** Attached to a creature (CR 301.5, 303.4). */
+  onCreature?: true;
   /** "Each Aura attached to ~": attached to the source (CR 303.4, 301.5). */
   onSource?: true;
   /** An exact card name. In a search, '~' is the name of the source itself ("cards named ~": the other cards of that name). */
