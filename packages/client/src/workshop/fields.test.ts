@@ -76,4 +76,41 @@ describe('card fields', () => {
     expect(checkBlock(out)).toBeNull();
     expect(readFields(out, 'Test')).toMatchObject({ name: 'A & <B>', text: '"x" > y $& $1', rarity: 'rare', number: '"7"' });
   });
+
+  it("counts both halves of a split card, and only the front half of an adventure", () => {
+    const halves = card("A // B", { mana: "1R // 1U", type: "Instant // Sorcery" });
+    const split = write(halves, { layout: "split" });
+    expect(split).toContain("<layout>split</layout>");
+    expect(split).toContain("<cmc>4</cmc>");
+    expect(write(split, { manaCost: "1R // 3U" })).toContain("<cmc>6</cmc>");
+    const adventure = write(card("A"), { layout: "adventure", manaCost: "2R // 1R", typeLine: "Creature — Giant // Instant — Adventure" });
+    expect(adventure).toContain("<cmc>3</cmc>");
+    expect(adventure).toContain("<maintype>Creature</maintype>");
+    expect(adventure).toContain("<colors>R</colors>");
+  });
+
+  it("keeps the cmc it has for a cost it cannot count", () => {
+    expect(write(card("A"), { manaCost: "{∞}" })).toContain("<cmc>3</cmc>");
+  });
+
+  it("gives a Devoid card no colour, but keeps its identity", () => {
+    const out = write(card("A"), { text: "Devoid (This card has no color.)", manaCost: "2R" });
+    expect(out).not.toContain("<colors>");
+    expect(out).toContain("<coloridentity>R</coloridentity>");
+  });
+
+  it("sets the colour of a card with no cost, and a new cost leaves a colour chosen by hand", () => {
+    const token = card("T", { mana: "", type: "Token Creature — Frog" }).replace("<colors>W</colors>", "").replace("<coloridentity>W</coloridentity>", "");
+    expect(readFields(token, "Test").colors).toBe("");
+    const green = write(token, { colors: "UG" });
+    expect(green).toContain("<colors>UG</colors>");
+    expect(green).toContain("<coloridentity>UG</coloridentity>");
+    expect(write(green, { colors: "" })).not.toMatch(/<colors>|<coloridentity>/);
+    const marked = write(card("A"), { colors: "B" });
+    expect(write(marked, { manaCost: "4" })).toContain("<colors>B</colors>");
+  });
+
+  it("writes which side a face is", () => {
+    expect(write(card("A"), { side: "back" })).toContain("<side>back</side>");
+  });
 });

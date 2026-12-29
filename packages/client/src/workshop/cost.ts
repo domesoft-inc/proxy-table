@@ -7,7 +7,7 @@ export interface Cost {
   symbols: string[];
 }
 
-const SYMBOL = /^(?:[WUBRGCXS]|[WUBRGC2]\/[WUBRGP](?:\/P)?)$/;
+const SYMBOL = /^(?:[WUBRGCXYZS]|[WUBRGC2]\/[WUBRGP](?:\/P)?)$/;
 
 /** Null when this is not a plain cost (two halves, say), which the picker must leave alone. */
 export function parseCost(raw: string): Cost | null {
@@ -28,5 +28,5 @@ export function parseCost(raw: string): Cost | null {
 
 export function formatCost({ generic, symbols }: Cost): string {
   const written = (s: string): string => (s.length === 1 ? s : `{${s}}`);
-  return [...symbols.filter((s) => s === 'X').map(written), generic, ...symbols.filter((s) => s !== 'X').map(written)].join('');
+  return [...symbols.filter((s) => /^[XYZ]$/.test(s)).map(written), generic, ...symbols.filter((s) => !/^[XYZ]$/.test(s)).map(written)].join('');
 }

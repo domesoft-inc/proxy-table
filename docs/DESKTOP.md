@@ -49,6 +49,11 @@ set, unless another card has the old or new name. Two cards with one name, or on
 are marked as warnings; nothing is refused. The mana cost is picked as symbols and a number, and is
 written one way (`2WW`, with braces only round two-part symbols).
 
+Split, adventure, aftermath and flip cards have a box for each half. Double-faced cards are two
+cards linked together: choose the back face under **Layout and faces**. **Color** follows the mana
+cost until you set it yourself, which is how tokens and back faces get one. A battle's defense is the
+**Defense** box. Joke-set symbols the picker lacks can be typed into the card's XML.
+
 To give the others your changes, press **Files to upload**. A file window opens: drag the set files
 from it into the `XML's` folder of the shared Google Drive folder, replacing the old ones. When the
 app next brings those files down, the copies are dropped by themselves. Unuploaded cards are not

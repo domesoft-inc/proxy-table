@@ -5,7 +5,7 @@ import { formatCost, parseCost } from '../../workshop/cost.js';
 import { h } from '../dom.js';
 
 const PALETTE = ['W', 'U', 'B', 'R', 'G', 'C', 'X'];
-const PAIRS = ['W/U', 'U/B', 'B/R', 'R/G', 'G/W', 'W/B', 'U/R', 'B/G', 'R/W', 'G/U', '2/W', '2/U', '2/B', '2/R', '2/G', 'W/P', 'U/P', 'B/P', 'R/P', 'G/P', 'S'];
+const PAIRS = ['W/U', 'U/B', 'B/R', 'R/G', 'G/W', 'W/B', 'U/R', 'B/G', 'R/W', 'G/U', '2/W', '2/U', '2/B', '2/R', '2/G', 'W/P', 'U/P', 'B/P', 'R/P', 'G/P', 'C/W', 'C/U', 'C/B', 'C/R', 'C/G', 'S', 'Y', 'Z'];
 const NAMES: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless', X: 'X', S: 'snow' };
 
 export function pip(symbol: string): HTMLElement {
@@ -25,10 +25,11 @@ export function pip(symbol: string): HTMLElement {
 
 /** The symbols of a cost, or the cost as typed when it is not a plain one. */
 export function costPips(raw: string): (HTMLElement | string)[] {
+  if (raw.includes('//')) return raw.split('//').flatMap((half, i) => [...(i === 0 ? [] : ['//']), ...costPips(half.trim())]);
   const cost = parseCost(raw);
   if (!cost) return [raw];
-  const before = cost.symbols.filter((s) => s === 'X');
-  const after = cost.symbols.filter((s) => s !== 'X');
+  const before = cost.symbols.filter((s) => /^[XYZ]$/.test(s));
+  const after = cost.symbols.filter((s) => !/^[XYZ]$/.test(s));
   return [...before, ...(cost.generic === '' ? [] : [cost.generic]), ...after].map(pip);
 }
 
@@ -58,7 +59,7 @@ export function livePreview(fields: CardFields, colors: string): HTMLElement {
     return el;
   };
   const text = h('div.ws-face-text');
-  for (const line of fields.text.split('\n').filter((l) => l.trim() !== '')) text.append(h('p', null, ...plain(ruled(line))));
+  for (const line of fields.text.split('\n').filter((l) => l.trim() !== '')) text.append(line.trim() === '---' ? h('hr.ws-face-break') : h('p', null, ...plain(ruled(line))));
   if (fields.flavorText !== '') {
     const flavor = h('p.ws-face-flavor');
     flavor.append(document.createTextNode(fields.flavorText));

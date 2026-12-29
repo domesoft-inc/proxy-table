@@ -23,3 +23,9 @@ describe('a mana cost', () => {
     for (const raw of ['2W // 3U', '{2}{Q}', 'two', '1{W', '1W1']) expect(parseCost(raw), raw).toBeNull();
   });
 });
+
+describe('the rarer symbols', () => {
+  it('are symbols too', () => {
+    expect(parseCost('YZ{C/W}')).toEqual({ generic: '', symbols: ['Y', 'Z', 'C/W'] });
+  });
+});

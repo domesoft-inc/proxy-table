@@ -6,7 +6,9 @@ import type { Disk } from '../../desktop/disk.js';
 import { applyChange } from '../../workshop/change.js';
 import { clashes, summarize, type Clash, type Summary } from '../../workshop/clashes.js';
 import { cardList, changed, deleteCard, editCard, undoCard, type Entry, type SetDoc } from '../../workshop/doc.js';
+import { linkFaces, otherFaces, unlinkFaces } from '../../workshop/faces.js';
 import { readFields, type CardFields } from '../../workshop/fields.js';
+import { joinHalves, splitHalves, type Half } from '../../workshop/halves.js';
 import { relinkSets, relinkXml } from '../../workshop/links.js';
 import { cardBlocks, checkBlock, setCode } from '../../workshop/setFile.js';
 import type { Incoming, Workshop } from '../../workshop/store.js';
@@ -22,7 +24,15 @@ const RARITIES = ['common', 'uncommon', 'rare', 'mythic'];
 const INSERTS = ['T', 'W', 'U', 'B', 'R', 'G', 'C', '1', '2', 'X'];
 const MARKS: Record<Entry['state'], string> = { same: '', changed: 'edited', new: 'new', deleted: 'deleted' };
 type Filter = 'all' | 'changed' | 'warnings';
-type Key = Exclude<keyof CardFields, 'token'>;
+type Key = Exclude<keyof CardFields, 'token' | 'side'>;
+/** The layouts Cockatrice writes; a file's own stays in the list too. */
+const LAYOUTS: Record<string, string> = {
+  normal: 'Normal', split: 'Split (two halves)', adventure: 'Adventure or omen', aftermath: 'Aftermath', flip: 'Flip',
+  transform: 'Transform (two faces)', modal_dfc: 'Modal double-faced', meld: 'Meld', leveler: 'Leveler', saga: 'Saga',
+  class: 'Class', case: 'Case', mutate: 'Mutate', prototype: 'Prototype',
+};
+const TWO_HALVES = ['split', 'adventure', 'aftermath', 'flip'];
+const COLORS = ['W', 'U', 'B', 'R', 'G'];
 
 export interface WorkshopDeps {
   workshop: Workshop;
@@ -53,6 +63,8 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   let pictureShown = false;
   /** The XML box as it was last filled, to know whether the player typed in it. */
   let shownXml = '';
+  /** Whether the card in the middle is showing its other face. */
+  let flipped = false;
   /** Fields typed in and not yet saved. */
   let timers: number[] = [];
   let unsaved = false;
@@ -313,12 +325,25 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     // The card itself, drawn from the fields, or its picture.
     const face = h('div.ws-face-holder');
     const swap = h('div.ws-swap', { hidden: true });
+    const two = TWO_HALVES.includes(fields.layout) || fields.name.includes(' // ');
+    let hasPicture = false;
+    const otherNames = entry.index === null ? [] : otherFaces(doc.xml, entry.index);
+    const otherAt = now.findIndex((c, i) => i !== entry.index && otherNames.some((n) => n.trim() === c.name.trim()));
     const drawFace = (): void => {
       const current = entries[chosen]!;
-      if (pictureShown && pictureUrl !== '' && !swap.hidden) face.replaceChildren(h('img.ws-photo', { src: pictureUrl, alt: current.name }));
+      swap.hidden = !hasPicture && otherAt < 0;
+      const back = flipped && otherAt >= 0;
+      if (!back && pictureShown && hasPicture) face.replaceChildren(h('img.ws-photo', { src: pictureUrl, alt: current.name }));
+      else if (back) face.replaceChildren(livePreview(readFields(cardBlocks(doc!.xml)[otherAt]!.xml, code()), now[otherAt]!.colors));
       else face.replaceChildren(livePreview(readFields(blockOf(current), code()), summaryOf(current).colors));
+      const turn = h(`button.ws-chip${back ? '.current' : ''}`, { type: 'button', ariaPressed: String(back) }, 'Other face');
+      turn.addEventListener('click', () => {
+        flipped = !flipped;
+        drawFace();
+      });
       swap.replaceChildren(
-        ...(['Live card', 'Picture'] as const).map((label) => {
+        ...(otherAt < 0 ? [] : [turn]),
+        ...(hasPicture ? (['Live card', 'Picture'] as const) : []).map((label) => {
           const on = (label === 'Picture') === pictureShown;
           const b = h(`button.ws-chip${on ? '.current' : ''}`, { type: 'button', ariaPressed: String(on) }, label);
           b.addEventListener('click', () => {
@@ -381,6 +406,9 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       xml.value = blockOf(entries[chosen]!).replaceAll('\r\n', '\n');
       shownXml = xml.value;
       undo.disabled = entries[chosen]!.state === 'same';
+      const latest = readFields(blockOf(entries[chosen]!), code());
+      drawColors(latest.colors);
+      setText(loyaltyLabel, /\bbattle\b/i.test(latest.typeLine) ? 'Defense' : 'Loyalty');
       drawFace();
       drawWarning();
     };
@@ -397,33 +425,45 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     };
 
     const controls: (HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement | HTMLSelectElement)[] = [remove];
-    const text = (key: Key, label: string, area = false, className = ''): { row: HTMLElement; input: HTMLInputElement | HTMLTextAreaElement } => {
+    /** A field's value, or that of one half of it. */
+    const valueOf = (from: CardFields, key: Key, half?: 0 | 1): string => (half === undefined ? from[key] : splitHalves(from)[half][key as keyof Half]);
+    const commit = (key: Key, value: string, half?: 0 | 1): string | null => {
+      if (half === undefined) return change(key, value);
+      if (key === 'name' && half === 0 && value.trim() === '') return 'A card needs a name.';
+      const halves = splitHalves(readFields(blockOf(entries[chosen]!), code()));
+      const part = key as keyof Half;
+      halves[half][part] = value;
+      return change(part, joinHalves(part, halves[0][part], halves[1][part]));
+    };
+    const text = (key: Key, label: string, area = false, className = '', half?: 0 | 1): { row: HTMLElement; input: HTMLInputElement | HTMLTextAreaElement } => {
       const input = area ? h('textarea.ws-input', { rows: key === 'text' ? 6 : 3, readOnly: gone }) : h('input.ws-input', { type: 'text', readOnly: gone });
-      input.value = fields[key];
+      input.value = valueOf(fields, key, half);
       let timer = 0;
       input.addEventListener('input', () => {
         clearTimeout(timer);
         // A name is saved only when finished: links follow it, and half a name may be another card's.
         if (key === 'name') return;
         // Saved while still typing too, in case the app is closed.
-        timer = window.setTimeout(() => change(key, input.value), TYPING_PAUSE);
+        timer = window.setTimeout(() => commit(key, input.value, half), TYPING_PAUSE);
         timers.push(timer);
       });
       input.addEventListener('change', () => {
         clearTimeout(timer);
-        const reason = change(key, input.value);
+        const reason = commit(key, input.value, half);
         complain(reason);
-        if (reason !== null) input.value = readFields(blockOf(entries[chosen]!), code())[key];
+        if (reason !== null) input.value = valueOf(readFields(blockOf(entries[chosen]!), code()), key, half);
       });
       controls.push(input);
       return { row: labelled(label, input, `.ws-${key}${className}`), input };
     };
 
-    const mana = manaBox(fields.manaCost, gone, (cost) => complain(change('manaCost', cost)));
-    controls.push(...mana.controls);
+    const mana = (half?: 0 | 1): HTMLElement => {
+      const box = manaBox(valueOf(fields, 'manaCost', half), gone, (cost) => complain(commit('manaCost', cost, half)));
+      controls.push(...box.controls);
+      return box.element;
+    };
 
-    const rules = text('text', 'Rules text', true);
-    const inserts = h(
+    const inserts = (rules: HTMLInputElement | HTMLTextAreaElement, half?: 0 | 1): HTMLElement => h(
       'div.ws-inserts',
       null,
       h('span.ws-hint', null, 'Insert'),
@@ -432,15 +472,79 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
         // Keeps the cursor in the text box.
         b.addEventListener('mousedown', (e) => e.preventDefault());
         b.addEventListener('click', () => {
-          const box = rules.input;
+          const box = rules;
           box.setRangeText(`{${symbol}}`, box.selectionStart ?? box.value.length, box.selectionEnd ?? box.value.length, 'end');
           box.focus();
-          complain(change('text', box.value));
+          complain(commit('text', box.value, half));
         });
         controls.push(b);
         return b;
       }),
     );
+
+    const colorRow = h('div.ws-segments', { role: 'group', 'aria-label': 'Color' });
+    const drawColors = (colors: string): void => {
+      colorRow.replaceChildren(
+        ...COLORS.map((c) => {
+          const on = colors.includes(c);
+          const b = h(`button.ws-mana-key.ws-color${on ? '.current' : ''}`, { type: 'button', disabled: gone, ariaPressed: String(on), title: `Color ${c}` }, pip(c));
+          b.addEventListener('click', () => complain(change('colors', COLORS.filter((x) => (x === c ? !on : colors.includes(x))).join(''))));
+          return b;
+        }),
+        h('span.ws-hint', null, colors === '' ? 'Colorless' : ''),
+      );
+    };
+    drawColors(fields.colors);
+
+    /** Draws the whole card again, where a change alters which boxes there are. */
+    const reshape = (): void => {
+      const at = editor.scrollTop;
+      measure();
+      redrawAll();
+      drawDetail();
+      editor.scrollTop = at;
+    };
+    const layout = h('select.ws-input', { 'aria-label': 'Layout', disabled: gone }, ...Object.entries({ ...LAYOUTS, [fields.layout]: LAYOUTS[fields.layout] ?? fields.layout }).map(([value, label]) => h('option', { value }, label)));
+    layout.value = fields.layout;
+    layout.addEventListener('change', () => {
+      const reason = change('layout', layout.value);
+      if (reason !== null) return complain(reason);
+      reshape();
+    });
+    if (!gone) controls.push(layout);
+
+    const faces = h('div.ws-faces');
+    if (!gone && otherNames.length > 0) {
+      const unlink = h('button.ws-btn', { type: 'button' }, 'Unlink faces');
+      unlink.addEventListener('click', () => askConfirm(`Make ${entry.name} and ${otherNames.join(', ')} separate one-sided cards?`, 'Unlink', () => {
+        save({ ...doc!, xml: unlinkFaces(doc!.xml, entries[chosen]!.index!, code()) });
+        reshape();
+      }));
+      const go = h('button.ws-btn', { type: 'button', disabled: otherAt < 0 }, 'Edit the other face');
+      go.addEventListener('click', () => {
+        const at = entries.findIndex((e) => e.index === otherAt);
+        if (at < 0) return;
+        filter = 'all';
+        search.value = '';
+        drawChips();
+        choose(at);
+      });
+      const said = h('p.ws-hint');
+      said.append(document.createTextNode(`This is the ${fields.side} face. The other is ${otherNames.join(', ')}${otherAt < 0 ? ', which is not in this set' : ''}.`));
+      faces.append(said, h('div.ws-actions', null, go, unlink));
+      controls.push(go, unlink);
+    } else if (!gone) {
+      const free = now.map((c, i) => ({ c, i })).filter(({ i }) => i !== entry.index && otherFaces(doc!.xml, i).length === 0);
+      const pick = h('select.ws-input', { 'aria-label': 'Card to use as the back face' }, h('option', { value: '' }, 'Choose the card for the back face…'), ...free.map(({ c, i }) => h('option', { value: String(i) }, c.name)));
+      const link = h('button.ws-btn', { type: 'button' }, 'Link as back face');
+      link.addEventListener('click', () => {
+        if (pick.value === '') return complain('Choose the card for the back face first.');
+        save({ ...doc!, xml: linkFaces(doc!.xml, entries[chosen]!.index!, Number(pick.value), code()) });
+        reshape();
+      });
+      faces.append(pick, h('div.ws-actions', null, link));
+      controls.push(pick, link);
+    }
 
     let rarityNow = fields.rarity;
     const rarity = h('div.ws-segments', { role: 'group', 'aria-label': 'Rarity' });
@@ -475,7 +579,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       pending.hidden = !locked;
       editor.classList.toggle('locked', locked);
       // Buttons drawn again since the list was made are found where they are.
-      [...controls, ...editor.querySelectorAll<HTMLButtonElement>('.ws-mana-picked, .ws-segment')].forEach((c) => (c.disabled = locked || (gone && c === remove)));
+      [...controls, ...editor.querySelectorAll<HTMLButtonElement>('.ws-mana-picked, .ws-segment, .ws-color')].forEach((c) => (c.disabled = locked || (gone && c === remove)));
       undo.disabled = locked || entries[chosen]!.state === 'same';
     };
     xml.addEventListener('input', lock);
@@ -501,14 +605,33 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       drawDetail();
     });
 
+    const isBattle = /\bbattle\b/i.test(fields.typeLine);
+    const loyalty = text('loyalty', isBattle ? 'Defense' : 'Loyalty');
+    const loyaltyLabel = loyalty.row.querySelector<HTMLElement>('.ws-label')!;
+    const colorPanel = section('Color', colorRow, h('span.ws-hint', null, 'Follows the mana cost until you change it here. Tokens and back faces have no cost, so set theirs here.'));
+    const oneHalf = (half: 0 | 1): HTMLElement => {
+      const rules = text('text', 'Rules text', true, '', half);
+      return section(half === 0 ? 'First half' : 'Second half', text('name', 'Name', false, '', half).row, mana(half), text('typeLine', 'Type', false, '', half).row, rules.row, inserts(rules.input, half));
+    };
+    let body: HTMLElement[];
+    if (two) body = [oneHalf(0), oneHalf(1), section('Flavor', text('flavorText', 'Flavor text', true).row)];
+    else {
+      const name = text('name', 'Name').row;
+      const cost = mana();
+      const type = text('typeLine', 'Type').row;
+      const rules = text('text', 'Rules text', true);
+      body = [section('Name and cost', name, cost), section('Type and text', type, rules.row, inserts(rules.input), text('flavorText', 'Flavor text', true).row)];
+    }
+
     stage.replaceChildren(swap, face, h('div.ws-actions', null, undo, remove));
     editor.classList.remove('locked');
     editor.replaceChildren(
       gone ? h('div.ws-warning', null, h('p', null, 'You deleted this card. Undo brings it back.')) : warning,
       problem,
-      section('Name and cost', text('name', 'Name').row, mana.element),
-      section('Type and text', text('typeLine', 'Type').row, rules.row, inserts, text('flavorText', 'Flavor text', true).row),
-      section('Stats', h('div.ws-grid', null, text('power', 'Power').row, text('toughness', 'Toughness').row, text('loyalty', 'Loyalty').row)),
+      section('Layout and faces', layout, faces),
+      ...body,
+      colorPanel,
+      section('Stats', h('div.ws-grid', null, text('power', 'Power').row, text('toughness', 'Toughness').row, loyalty.row)),
       section('Printing', rarity, h('div.ws-grid', null, text('number', 'Number').row, h('label.ws-switch', null, token, h('span', null, 'This is a token')))),
       raw,
     );
@@ -517,7 +640,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     void drawPicture(entry.name).then(
       (has) => {
         if (!face.isConnected) return;
-        swap.hidden = !has;
+        hasPicture = has;
         drawFace();
       },
       () => undefined,
@@ -536,6 +659,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     if (at === chosen) return;
     leaving(() => {
       chosen = at;
+      flipped = false;
       say('');
       drawList();
       drawDetail();

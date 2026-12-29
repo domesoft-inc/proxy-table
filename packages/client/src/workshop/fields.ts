@@ -15,6 +15,10 @@ export interface CardFields {
   rarity: string;
   number: string;
   token: boolean;
+  /** Colour letters, in WUBRG order. */
+  colors: string;
+  layout: string;
+  side: 'front' | 'back';
 }
 
 const escape = (text: string): string => text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -47,6 +51,8 @@ function ownSet(block: string, code: string): ReturnType<typeof find> {
   return find(block, 'set', (s) => content(s).trim() === code) ?? find(block, 'set');
 }
 
+const WUBRG = ['W', 'U', 'B', 'R', 'G'];
+
 export function readFields(block: string, code: string): CardFields {
   const card = parseCardDatabase(`<cockatrice_carddatabase version="4"><cards>${block}</cards></cockatrice_carddatabase>`)[0];
   const [power = '', toughness = ''] = card?.pt?.split('/') ?? [];
@@ -65,6 +71,9 @@ export function readFields(block: string, code: string): CardFields {
     rarity: said('rarity'),
     number: said('num'),
     token: card?.isToken ?? false,
+    colors: WUBRG.filter((c) => (card?.colors as string[] | undefined)?.includes(c)).join(''),
+    layout: card?.layout ?? 'normal',
+    side: card?.side ?? 'front',
   };
 }
 
@@ -107,7 +116,8 @@ function put(block: string, tag: string, value: string | null, inside: 'prop' | 
 }
 
 function mainType(typeLine: string): string {
-  return ['Creature', 'Planeswalker', 'Battle', 'Land', 'Instant', 'Sorcery', 'Artifact', 'Enchantment'].find((t) => new RegExp(`\\b${t}\\b`, 'i').test(typeLine)) ?? '';
+  const front = typeLine.split('//')[0]!;
+  return ['Creature', 'Planeswalker', 'Battle', 'Land', 'Instant', 'Sorcery', 'Artifact', 'Enchantment'].find((t) => new RegExp(`\\b${t}\\b`, 'i').test(front)) ?? '';
 }
 const TABLEROW: Record<string, number> = { Land: 0, Creature: 2, Instant: 3, Sorcery: 3 };
 const isLand = (typeLine: string): boolean => /\bland\b/i.test(typeLine);
@@ -115,11 +125,24 @@ const BASIC: Record<string, string> = { plains: 'W', island: 'U', swamp: 'B', mo
 
 /** `2{B/R}` as the braced symbols the colour and cost helpers read. */
 const symbols = (cost: string): string[] => (cost.match(/\{[^{}]*\}|\d+|[A-Za-z]/g) ?? []).map((s) => s.replace(/[{}]/g, '').toUpperCase());
-const colorsOf = (cost: string): string => ['W', 'U', 'B', 'R', 'G'].filter((c) => symbols(cost).some((s) => s.includes(c))).join('');
-function cmcOf(cost: string): number {
-  const parsed = parseManaCost(cost) === null ? [] : symbols(cost);
-  return parsed.reduce((total, s) => total + (/^\d+$/.test(s) ? Number(s) : /^[XYZ]$/.test(s) ? 0 : s.startsWith('2/') ? 2 : 1), 0);
+const colorsOf = (cost: string): string => WUBRG.filter((c) => symbols(cost).some((s) => s.includes(c))).join('');
+/** Layouts whose card is, off the stack, only its first half (CR 715.4, 710.1b); a split card is both (CR 709.4b). */
+const FRONT_ONLY = ['adventure', 'flip', 'modal_dfc', 'prepare'];
+
+/** The mana value, or null for a cost that cannot be counted. */
+function cmcOf(cost: string, layout: string): number | null {
+  const halves = cost.split('//').map((h) => h.trim());
+  let total = 0;
+  for (const half of FRONT_ONLY.includes(layout) ? halves.slice(0, 1) : halves) {
+    if (half !== '' && parseManaCost(half) === null) return null;
+    total += symbols(half).reduce((sum, s) => sum + (/^\d+$/.test(s) ? Number(s) : /^[XYZ]$/.test(s) ? 0 : s.startsWith('2/') ? 2 : 1), 0);
+  }
+  return total;
 }
+
+/** The colours that follow from a card: its cost, unless it has Devoid (CR 702.114a). A land has none. */
+const derivedColors = (fields: CardFields): string =>
+  isLand(fields.typeLine) || /^devoid\b/im.test(fields.text) ? '' : colorsOf(fields.manaCost);
 
 /** The identity colours that follow from a card's cost, colours, text and land types. */
 function identityOf(fields: CardFields, colors: string): string[] {
@@ -142,12 +165,18 @@ export function writeFields(block: string, fields: CardFields, code: string): st
     card('tablerow', String(TABLEROW[mainType(fields.typeLine)] ?? 1));
   }
   if (differs('manaCost')) prop('manacost', fields.manaCost);
+  if (differs('layout')) prop('layout', fields.layout);
+  if (differs('side')) prop('side', fields.side);
   const landNow = isLand(fields.typeLine);
-  if (differs('manaCost') || landNow !== isLand(was.typeLine)) {
-    prop('cmc', landNow ? '' : String(cmcOf(fields.manaCost)));
-    prop('colors', landNow ? '' : colorsOf(fields.manaCost));
+  if (differs('manaCost', 'layout') || landNow !== isLand(was.typeLine)) {
+    const cmc = cmcOf(fields.manaCost, fields.layout);
+    if (landNow) prop('cmc', '');
+    else if (cmc !== null) prop('cmc', String(cmc));
   }
-  if (differs('manaCost', 'text', 'typeLine')) {
+  // A colour the maker chose, one that does not follow from the card, outlives other changes.
+  if (differs('colors')) prop('colors', fields.colors);
+  else if (was.colors === derivedColors(was) && derivedColors(fields) !== was.colors) prop('colors', derivedColors(fields));
+  if (differs('manaCost', 'text', 'typeLine', 'colors')) {
     const said = (xml: string, tag: string): string => {
       const element = find(xml, tag, undefined, 'prop');
       return element ? content(element.source).trim() : '';
@@ -157,7 +186,7 @@ export function writeFields(block: string, fields: CardFields, code: string): st
     // Colours the card states that do not follow from anything on it are the maker's own: they stay.
     if (before.join('') !== after.join('')) {
       const extra = [...said(block, 'coloridentity')].filter((c) => !(before as string[]).includes(c));
-      prop('coloridentity', ['W', 'U', 'B', 'R', 'G'].filter((c) => extra.includes(c) || (after as string[]).includes(c)).join(''));
+      prop('coloridentity', WUBRG.filter((c) => extra.includes(c) || (after as string[]).includes(c)).join(''));
     }
   }
   if (differs('power', 'toughness')) prop('pt', fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}`);

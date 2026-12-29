@@ -174,3 +174,8 @@ body.pt-motion-off .ws *, body.pt-motion-off .ws *::before, body.pt-motion-off .
   .ws-face-holder { max-width: 320px; }
   .ws-editor { overflow: visible; }
 }
+
+.ws-faces { display: flex; flex-direction: column; gap: 9px; }
+.ws .ws-color.current { border-color: var(--accent); box-shadow: 0 0 0 2px rgb(157 140 255 / 30%); }
+.ws .ws-color:not(.current) .ws-pip { opacity: 0.3; }
+.ws-face-break { width: 100%; margin: 0; border: 0; border-top: 2px solid rgb(0 0 0 / 30%); }
