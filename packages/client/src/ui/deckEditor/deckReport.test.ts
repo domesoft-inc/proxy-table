@@ -106,3 +106,14 @@ describe('the colors a two-part card asks for', () => {
     expect(buildReport([{ card: turning, set: '', num: '', count: 1 }]).pips).toEqual({ W: 0, U: 0, B: 0, R: 0, G: 1, C: 0 });
   });
 });
+
+describe('keywords', () => {
+  it('are not read from a sentence that only starts with the word', () => {
+    expect(keywordsOf({ text: 'Flying creatures you control get +1/+1.\nEquip abilities you activate cost {1} less.\nFlash cards in your hand cost less.\nWard costs are doubled.' })).toEqual([]);
+  });
+
+  it('are read alone, in a list, with a cost, a number or a reminder', () => {
+    expect(keywordsOf({ text: 'Flying, vigilance\nWard {2}\nEquip {1}\nCycling {2} ({2}, Discard this card: Draw a card.)\nFlash (You may cast this any time.)\nScry 2.' })).toEqual(['Flying', 'Vigilance', 'Flash', 'Ward', 'Scry', 'Equip', 'Cycling']);
+    expect(keywordsOf({ text: 'Ward—Pay 2 life.\nHexproof from black\nKicker {1}{G}\nReach.' })).toEqual(['Reach', 'Hexproof', 'Ward', 'Kicker']);
+  });
+});

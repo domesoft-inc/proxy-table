@@ -86,10 +86,14 @@ export function costsOf(card: Pick<IndexCard, 'manaCost' | 'layout'>): string[] 
   return (BOTH_COSTS.has(card.layout) ? parts : parts.slice(0, 1)).filter((part) => part !== '');
 }
 
-/** A keyword counts when the card has it as its own: at the start of a line or in a list of keywords. */
+// After the keyword: nothing, a reminder in brackets, a cost, a number or X, a dash before a cost in
+// words, or "from" (hexproof from). Anything else is a sentence that only starts with the word.
+const KEYWORD_TESTS = KEYWORDS.map((k) => [k, new RegExp('^' + k.toLowerCase() + '(?:\\.?$| ?\\(| \\{| \\d| x\\b| ?[—-]| from )')] as const);
+
+/** A keyword counts when the card has it as its own: alone on a line or in a list of keywords, with its cost or number if it takes one. */
 export function keywordsOf(card: Pick<IndexCard, 'text'>): string[] {
   const starts = card.text.toLowerCase().split(/\n|[,;] ?/).map((part) => part.trim());
-  return KEYWORDS.filter((k) => starts.some((part) => part === k.toLowerCase() || part.startsWith(k.toLowerCase() + ' ') || part.startsWith(k.toLowerCase() + ' {') || part.startsWith(k.toLowerCase() + '(')));
+  return KEYWORD_TESTS.filter(([, test]) => starts.some((part) => test.test(part))).map(([k]) => k);
 }
 
 export const colorKeyOf = (card: Pick<IndexCard, 'colors'>): ColorKey => (card.colors.length === 0 ? 'Colorless' : card.colors.length > 1 ? 'Multi' : (card.colors[0] as ColorKey));
