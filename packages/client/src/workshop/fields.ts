@@ -60,7 +60,10 @@ export function readFields(block: string, code: string): CardFields {
   const card = parseCardDatabase(`<cockatrice_carddatabase version="4"><cards>${block}</cards></cockatrice_carddatabase>`)[0];
   const [power = '', toughness = ''] = card?.pt?.split('/') ?? [];
   const set = ownSet(block, code)?.source ?? '';
-  const said = (name: string): string => unescape(new RegExp(`\\s${name}="([^"]*)"`).exec(set)?.[1] ?? '');
+  const said = (name: string): string => {
+    const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(set);
+    return unescape(found?.[1] ?? found?.[2] ?? '');
+  };
   const flavor = find(block, 'flavortext', undefined, 'prop');
   return {
     name: card?.name ?? '',
@@ -203,7 +206,7 @@ export function writeFields(block: string, fields: CardFields, code: string): st
   if (differs('rarity', 'number')) {
     const set = ownSet(out, code);
     if (set) {
-      const extra = (/^<set([^>]*?)\/?>/.exec(set.source)?.[1] ?? '').replace(/\s+(rarity|num)="[^"]*"/g, '');
+      const extra = (/^<set([^>]*?)\/?>/.exec(set.source)?.[1] ?? '').replace(/\s+(rarity|num)\s*=\s*(?:"[^"]*"|'[^']*')/g, '');
       const said = (name: string, value: string): string => (value === '' ? '' : ` ${name}="${attribute(value)}"`);
       const element = `<set${said('rarity', fields.rarity)}${said('num', fields.number)}${extra}>${/>([\s\S]*)<\//.exec(set.source)?.[1] ?? ''}</set>`;
       out = out.slice(0, set.start) + element + out.slice(set.end);
