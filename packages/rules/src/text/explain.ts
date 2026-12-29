@@ -338,7 +338,7 @@ function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true
   const many = isNum(n) ? n !== 1 : !each;
   const count = n === 1 || each ? 'a' : countText(n);
   const tail = amountTail(n);
-  const ta = attacking ? (many ? ' that are tapped and attacking' : " that's tapped and attacking") : '';
+  const ta = attacking ? (many ? ' that are ' : " that's ") + (tapped ? 'tapped and ' : '') + 'attacking' : '';
   const tappedWord = tapped && !attacking ? 'tapped ' : '';
   if (spec.copyOf) return (n === 1 ? "a token that's a copy of " : countText(n) + ' tokens that are copies of ') + refText(spec.copyOf) + exceptText(spec.except?.mods, n !== 1);
   if (spec.predefined) return count + ' ' + tappedWord + spec.predefined + ' ' + (many ? 'tokens' : 'token') + ta + tail;

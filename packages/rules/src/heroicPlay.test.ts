@@ -212,3 +212,12 @@ describe('milling twice as much', () => {
     expect(t.sc.state.zones.graveyard[1]!.length).toBe(4);
   });
 });
+
+describe('wordings about attacking and sharing a draw', () => {
+  it('reads them whole', () => {
+    for (const text of ['Whenever this creature deals combat damage to a player, create two 4/4 white Angel creature tokens with flying that are attacking.',
+      'Whenever this creature deals combat damage to a player, you and that player each draw that many cards.']) {
+      expect(JSON.stringify(written('Test Caller', 'Creature — Angel', '{W}', text).extra)).not.toContain('"op":"manual"');
+    }
+  });
+});

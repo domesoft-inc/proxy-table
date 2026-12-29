@@ -431,7 +431,10 @@ const pactDebt: P<Steps> = map(
   seq(lit('at the beginning of your next upkeep'), punct(','), word('pay'), manaRun, punct('.'), lit("if you don't"), punct(','), lit('you lose the game')),
   ([, , , mana]): Steps => [{ op: 'delayed', when: { ev: 'step', step: 'upkeep', whose: 'your' }, body: { steps: [{ op: 'pay', who: 'you', cost: { mana, parts: [] }, otherwise: { steps: [{ op: 'loseGame', who: 'you' }] } }] } }]);
 
-const acrossSentences: P<Steps> = alt(pactDebt, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
+/** "You and that player each draw that many cards." */
+const youAndThatDraw: P<Steps> = map(seq(lit('you and that player each draw'), thatMany, word('cards', 'card')), ([, n]): Steps => [{ op: 'draw', who: 'you', n }, { op: 'draw', who: 'thatPlayer', n }]);
+
+const acrossSentences: P<Steps> = alt(pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
 /** An invented keyword action the cards explain in reminder text: "loot", "recruit twice". */
 const actionWord: P<Steps> = (toks, i, c) => {

@@ -159,6 +159,9 @@ const tappedAndAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?:
   ([, whom]) => ({ tapped: true as const, attacking: true as const, ...(whom !== undefined ? { attackingPlayer: true as const } : {}) }),
 );
 
+/** "... tokens with flying that are attacking": attacking, and untapped unless said (CR 508.4). */
+const onlyAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true }> = map(lit('that are attacking'), () => ({ attacking: true as const }));
+
 /** "attached to target creature": the token enters attached (CR 303.4f, 301.5). */
 const attachedTo: P<Ref> = map(seq(lit('attached to'), objectRef), ([, r]) => (r.t === 'each' ? null : r));
 
@@ -190,7 +193,7 @@ export const predefinedList: P<TokenSpec[]> = map(
 );
 
 export const tokenPhrase: P<TokenRead> = alt(numbered, map(
-  seq(alt(count, thatMany), opt(word('tapped')), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
+  seq(alt(count, thatMany), opt(word('tapped')), alt(role, named, described, plain, byName), opt(alt(tappedAndAttacking, onlyAttacking)), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);
     if (q === null) return null;
