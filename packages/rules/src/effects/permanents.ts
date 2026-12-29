@@ -121,6 +121,19 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
   return 'next';
 }
 
+export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
+  const { state, lib } = run;
+  const hosts = new Set(objectsOf(run, step.from));
+  for (const id of state.zones.battlefield) {
+    const on = getObject(state, id).attachedTo;
+    if (on && 'obj' in on && hosts.has(on.obj) && chars(state, lib, id).subtypes.includes('Equipment')) {
+      getObject(state, id).attachedTo = null;
+      emit(state, 'public', { k: 'attach', obj: id, to: null });
+    }
+  }
+  return 'next';
+}
+
 export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
   const ids = objectsOf(run, step.what);
   phaseOut(run.state, ids);

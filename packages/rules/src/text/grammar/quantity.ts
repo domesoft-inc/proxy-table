@@ -80,6 +80,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
   map(seq(lit('your devotion to'), word('white', 'blue', 'black', 'red', 'green')), ([, c]) => ({ devotion: COLOR_WORDS[c as keyof typeof COLOR_WORDS] as Color })),
   map(lit('the number of tokens you created this turn'), () => ({ happened: 'tokenCreated' as const, who: 'you' as const })),
+  map(lit('the total toughness of creatures that died this turn'), () => ({ happened: 'toughnessDied' as const, who: 'anyone' as const })),
   map(lit('the number of creatures that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'anyone' as const })),
   map(lit('the number of creatures you controlled that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'you' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life you gained this turn')), () => ({ happened: 'lifeGained' as const, who: 'you' as const })),

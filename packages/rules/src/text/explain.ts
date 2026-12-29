@@ -237,6 +237,7 @@ function quantityText(q: Quantity): string {
   if ('happened' in q) {
     const moreWords = happenedMoreAmount(q);
     if (moreWords !== null) return moreWords;
+    if (q.happened === 'toughnessDied') return 'the total toughness of creatures that died this turn';
     return q.happened === 'creatureDied' ? (q.who === 'you' ? 'the number of creatures you controlled that died this turn' : 'the number of creatures that died this turn')
       : q.happened === 'lifeGained' ? 'the life you gained this turn' : q.happened === 'lifeLost' ? 'the life you lost this turn' : "the number of spells you've cast this turn";
   }
@@ -526,6 +527,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one((eq ? src + ' damage ' + eq + ' to ' + to : src + ' ' + amountText(s.n) + ' damage to ' + to + amountTail(s.n)) + fixed);
     }
     case 'regenerate': return one('regenerate ' + refText(s.what));
+    case 'unattach': return one('unattach all Equipment from ' + refText(s.from));
     case 'phaseOut': return one(refText(s.what) + (s.what.t === 'target' && s.what.req.max === 1 || s.what.t === 'self' ? ' phases out' : ' phase out'));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': if (s.op === 'exile' && s.castFor) return one('airbend ' + refText(s.what) + ' (exile it; while it stays exiled, its owner may cast it for ' + costText({ mana: s.castFor, parts: [] }) + ' rather than its mana cost)');
       return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)
@@ -807,6 +809,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         ? (JSON.parse(JSON.stringify(s.then.steps).split(JSON.stringify(c.a)).join('{"bound":"amount"}')) as StepIR[]) : s.then.steps;
       const instead = insteadText(s);
       if (instead !== null) return one(instead);
+      if (c.c === 'targeted' && s.otherwise) return one(chainText(s.then.steps).replace('up to one ', '') + ', or ' + chainText(s.otherwise.steps));
       // "Sacrifice it. When you do, ..." of a state trigger (settleDesignations.ts).
       if (c.c === 'couldNot' && s.then.steps.length === 0 && s.otherwise) return one('if you do, ' + chainText(s.otherwise.steps));
       return one('if ' + conditionText(s.cond) + ', ' + chainText(then) + (s.otherwise ? '. Otherwise, ' + chainText(s.otherwise.steps) : ''));
@@ -1034,6 +1037,7 @@ export function conditionText(c: ConditionIR): string {
     case 'halfLife': return "a player's life total is less than or equal to half their starting life total";
     case 'ownAll': return 'you both own and control ' + c.names.join(', ') + ', and ~';
     case 'designated': return c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
+    case 'targeted': return 'a target was chosen';
     case 'castFromZone': return '~ was cast from a ' + c.zone;
     case 'escaped': return '~ escaped';
     case 'youCast': return c.fromHand ? 'you cast it from your hand' : 'you cast it';

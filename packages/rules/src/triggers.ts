@@ -310,6 +310,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     case 'paidExtra': return ctx.source === null ? null : paidExtra(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
+    case 'targeted': return null;
     case 'castFromZone': return ctx.source === null ? null : findObject(state, ctx.source)?.stack?.castFrom === c.zone;
     case 'escaped': return ctx.source === null ? null : (findObject(state, ctx.source)?.designations ?? []).includes('escaped');
     case 'youCast': {
@@ -442,7 +443,11 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
       return;
     }
     case 'zone': {
-      if (b.from === 'battlefield' && b.to === 'graveyard' && b.lki.types.includes('creature')) bump(turnLog(state).creaturesDied, b.lki.controller);
+      if (b.from === 'battlefield' && b.to === 'graveyard' && b.lki.types.includes('creature')) {
+        const log = turnLog(state);
+        bump(log.creaturesDied, b.lki.controller);
+        bump(log.toughnessDied ??= log.creaturesDied.map(() => 0), b.lki.controller, Math.max(0, b.lki.toughness ?? 0));
+      }
       return;
     }
     case 'attack': {

@@ -651,6 +651,8 @@ export interface TurnLog {
   lifeGained: number[];
   /** Creatures of each seat that died (CR 700.4). */
   creaturesDied: number[];
+  /** The total toughness of the creatures of each seat that died, as they last were (CR 608.2h). */
+  toughnessDied?: number[];
   /** Creatures each seat attacked with (CR 508.1), and the attackers themselves. */
   attackedWith: number[];
   attacked: ObjId[];
@@ -729,6 +731,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   const log = readTurnLog(state);
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
+  if (what === 'toughnessDied') return seats.reduce((n, s) => n + (log.toughnessDied?.[s] ?? 0), 0);
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);

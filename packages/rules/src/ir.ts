@@ -502,6 +502,7 @@ export type StepIR =
   | { op: 'rebound' }
   | { op: 'proliferate' }                                                                 // CR 701.34
   | { op: 'goad'; what: Ref }
+  | { op: 'unattach'; from: Ref }                                                       // CR 701.3d: all Equipment
   | { op: 'phaseOut'; what: Ref }                                                        // CR 702.26                                                             // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /**
@@ -934,6 +935,8 @@ export type Quantity =
 export type Happening = 'spell' | 'noncreatureSpell' | 'lifeLost' | 'lifeGained' | 'creatureDied' | 'attack'
   /** tokenCreated: tokens the player created (CR 111.1). */
   | 'tokenCreated'
+  /** toughnessDied: the total toughness of the creatures that died (CR 700.4, 608.2h). */
+  | 'toughnessDied'
   /** landPlayed: the lands the player has played this turn (CR 305.2), from the player's own count. */
   | 'landPlayed'
   /** playersAttacked: the players the player attacked with creatures. */
@@ -1023,6 +1026,8 @@ export type ConditionIR =
   | { c: 'escaped' }
   /** "If this spell was cast from a graveyard": where the spell on the stack was cast from (CR 601.2a). */
   | { c: 'castFromZone'; zone: 'graveyard' }
+  /** "Exile target X, or ...": whether that optional target was chosen as the spell was cast (CR 601.2c). */
+  | { c: 'targeted'; i: number }
   /** "If you spent mana from a Treasure to activate this ability": mana that such a permanent produced paid for it (CR 106.4, 601.2h). of as in Quantity spent. */
   | { c: 'spentFrom'; filter: ObjectFilter; of: 'this' | 'source' }
   /**

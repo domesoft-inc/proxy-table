@@ -307,6 +307,22 @@ const phasesOut: P<Steps> = map(seq(objectRef, word('phases', 'phase'), word('ou
   return until !== undefined && !yours ? null : one({ op: 'phaseOut', what });
 });
 
+const unattachAll: P<Steps> = map(seq(lit('unattach all equipment from'), objectRef), ([, from]) => one({ op: 'unattach', from }));
+
+// "Exile target Equipment, or creatures ... get -3/-0": the one target is optional, and without it the other thing is done.
+// The other thing is read where it is a pump of its own, or any other one instruction.
+const otherThing: P<Steps> = alt<P<Steps>[]>(
+  map(seq(filterPhrase, word('get', 'gets'), tok((tk) => (tk.k === 'pt' ? [Number(tk.p), Number(tk.t)] : null)), lit('until end of turn')), ([f, , [p, t]]) =>
+    one({ op: 'pump', what: { t: 'each', filter: f.f }, p: (p as number) + 0, t: (t as number) + 0, dur: 'untilEOT' })),
+  lazy(() => clause),
+);
+// (The target is spelled out: a general target phrase would take "or creatures ..." as more of what may be targeted.)
+const exileTargetOr: P<Steps> = map(seq(lit('exile target equipment'), punct(','), word('or'), otherThing), ([, , , rest]): Steps | null => {
+  if (rest === null) return null;
+  const what: Ref = { t: 'target', i: 0, req: { what: 'object', filter: { subtypes: ['Equipment'] }, min: 0, max: 1, text: 'target Equipment' } };
+  return one({ op: 'if', cond: { c: 'targeted', i: 0 }, then: { steps: [{ op: 'exile', what }] }, otherwise: { steps: rest } });
+});
+
 const goad: P<Steps> = map(seq(word('goad'), objectRef), ([, what]) => one({ op: 'goad', what }));
 
 const manaStep: P<Steps> = alt(
@@ -551,7 +567,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, phasesOut, playerSacrifices, oneShotRule, transform, choices,
+  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,
