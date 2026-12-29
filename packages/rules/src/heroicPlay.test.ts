@@ -439,3 +439,14 @@ describe('only when cast from hand', () => {
     expect(t.hand(0).length).toBe(1);
   });
 });
+
+describe('losing life unless a card is discarded', () => {
+  it('takes the life from a player who keeps the card', () => {
+    const toll = written('Bitter Toll', 'Enchantment', '{B}', 'Whenever an opponent casts a spell, that player loses 5 life unless they discard a card.');
+    const cheer = written('Cheer', 'Instant', '{W}', 'You gain 1 life.');
+    const spare = written('Spare', 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ hands: [[cheer, spare], []], battlefield: [[], [toll]] });
+    t.cast(0, 'Cheer', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes: false } : undefined));
+    expect(t.life(0)).toBe(36);
+  });
+});

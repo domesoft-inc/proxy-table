@@ -604,6 +604,7 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true
   // "unless you return a land you control to its owner's hand": a cost that is not mana (CR 118.12).
   map(seq(word('unless'), word('you'), ahead(word('return')), cost), ([, , , c]) => ({ who: 'you' as const, cost: c })),
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
+  map(seq(word('unless'), payer, word('discards', 'discard'), word('a'), word('card')), ([, p]) => (PAYERS.includes(p) ? { who: p, cost: { parts: [{ k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 1 }] }, they: true as const } : null)),
 );
 const lifeCost: P<CostIR> = map(seq(number, word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
 const mayPay: P<{ who: PlayerRef; cost: CostIR }> = map(seq(opt(who), lit('may pay'), alt(cost, lifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null));
@@ -1038,7 +1039,7 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
       const before = chain(text, toks, s, u, c);
       // "unless they pay": only the player the ability was already about. With a target in the
       // sentence "they" may be that target's controller instead: not read.
-      if (r.v.they && JSON.stringify(before).includes('"t":"target"')) break;
+      if (r.v.they && /"t":"target"|"each(Player|Opponent)"/.test(JSON.stringify(before))) break;
       const only = before.length === 1 ? before[0] : undefined;
       if (only && only.op === 'counter' && r.v.who === 'controllerOfIt') out.steps.push({ ...only, unless: r.v.cost });
       else {

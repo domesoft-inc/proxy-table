@@ -723,7 +723,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one(head + then + otherwise);
       }
       const many = s.per !== undefined && typeof s.per === 'object' && 'countersOn' in s.per ? ' for each ' + s.per.kind + ' counter on it' : '';
-      const head = (s.who === 'you' ? 'you may pay ' + costText(s.cost) : PLAYER_WORDS[s.who] + ' may pay ' + costText(s.cost)) + many;
+      const act = s.cost.parts.length === 1 && s.cost.parts[0]?.k === 'discard' && (s.cost.mana ?? []).length === 0 ? 'discard a card' : 'pay ' + costText(s.cost);
+      const head = (s.who === 'you' ? 'you may ' + act : PLAYER_WORDS[s.who] + ' may ' + act) + many;
       const then = s.then ? '. If ' + (s.who === 'you' ? 'you do' : 'they do') + ', ' + chainText(s.then.steps) : '';
       const otherwise = s.otherwise ? '. If ' + (s.who === 'you' ? "you don't" : "they don't") + ', ' + chainText(s.otherwise.steps) : '';
       if (s.x !== undefined && !(then + otherwise).includes('where X is')) pendingX = s.x;
