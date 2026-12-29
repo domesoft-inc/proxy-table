@@ -10,6 +10,7 @@ describe('what Files to upload says', () => {
     expect(uploadMessage({ files: [], held: [] })).toBe('Nothing to upload yet.');
     expect(uploadMessage({ files: ['A.xml'], held: ['B.xml'] })).toContain('Do not upload B.xml yet');
     expect(uploadMessage({ files: [], held: ['B.xml'] })).toContain('Do not upload B.xml yet');
+    expect(uploadMessage({ files: ['A.xml'], held: [], uncopied: true })).toContain('Documents');
   });
 });
 

@@ -83,14 +83,20 @@ export async function workshopDisk(): Promise<Disk> {
   return tauriDisk(true, (path) => join('workshop', path), true);
 }
 
+/** Where the player can reach the edited set files: "Proxy Table Decks" in Documents. */
+export const COPIES = 'Proxy Table Decks';
+export async function copiesDisk(): Promise<Disk> {
+  return tauriDisk('Document', (path) => (path === '' ? COPIES : join(COPIES, path)));
+}
+
 /**
  * A disk over the real file system; `at` turns a path of the disk into one for the shell. A `careful`
  * one holds the only copy of something: it says when a folder could not be listed, instead of
  * calling it empty, and writes beside a file before putting the new one in its place.
  */
-async function tauriDisk(local: boolean, at: (path: string) => string, careful = false): Promise<Disk> {
+async function tauriDisk(local: boolean | 'Document', at: (path: string) => string, careful = false): Promise<Disk> {
   const fs = await import('@tauri-apps/plugin-fs');
-  const base = local ? { baseDir: fs.BaseDirectory.AppLocalData } : {};
+  const base = local === 'Document' ? { baseDir: fs.BaseDirectory.Document } : local ? { baseDir: fs.BaseDirectory.AppLocalData } : {};
   return {
     async list(dir) {
       try {

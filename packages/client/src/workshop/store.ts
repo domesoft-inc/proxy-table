@@ -1,5 +1,5 @@
 // The workshop's copy of the sets. The library (the synced card folder) is only read. In the work
-// folder: upload/XML's/<file> is the edited copy, base/<file> what it was copied from, and
+// folder (with a second copy of each edited set where the player can reach it): upload/XML's/<file> is the edited copy, base/<file> what it was copied from, and
 // state/<file>.json which card came from where, and groups/<file>.json the player's groups.
 import type { Disk } from '../desktop/disk.js';
 import { md5 } from '../desktop/md5.js';
@@ -22,7 +22,7 @@ export interface Workshop {
    * Remembers what is to be uploaded, so its arrival is known for your own. `held` are sets whose
    * shared copy changed: uploading those would undo the change.
    */
-  offerUpload(): Promise<{ files: string[]; held: string[] }>;
+  offerUpload(): Promise<{ files: string[]; held: string[]; uncopied?: boolean }>;
   /** The player's groups of a set's cards. */
   groups(file: string): Promise<Groups>;
   saveGroups(file: string, groups: Groups): Promise<void>;
@@ -44,7 +44,9 @@ const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 // Without ignoreBOM the mark at the start of a set file would be lost on saving.
 const decode = (bytes: Uint8Array): string => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 
-export function createWorkshop(library: Disk, work: Disk): Workshop {
+export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Workshop {
+  /** Whether it was written. A failure never stops a save: the work folder has the edit. */
+  const copyOut = async (file: string, xml: string): Promise<boolean> => copies === undefined || copies.write(file, encode(xml)).then(() => true, () => false);
   const files = async (disk: Disk, dir: string): Promise<string[]> => (await disk.list(dir)).filter((e) => !e.dir && /\.xml$/i.test(e.name)).map((e) => e.name);
   const read = async (disk: Disk, path: string): Promise<string | null> => {
     const at = path.lastIndexOf('/');
@@ -74,6 +76,7 @@ export function createWorkshop(library: Disk, work: Disk): Workshop {
 
   const write = async (doc: SetDoc): Promise<void> => {
     const { offered } = await readState(doc.file);
+    if (changed(doc) || offered.length > 0 || (await copies?.list(''))?.some((e) => e.name === doc.file)) await copyOut(doc.file, doc.xml);
     // Something already offered for upload may still arrive, so undoing it has to be remembered.
     if (!changed(doc) && offered.length === 0) return drop(doc.file);
     const state: State = { origins: doc.origins, deleted: doc.deleted, offered, copy: md5(encode(doc.xml)), from: md5(encode(doc.base)) };
@@ -133,6 +136,8 @@ export function createWorkshop(library: Disk, work: Disk): Workshop {
     discard: (file) => inTurn(async () => {
       const xml = await synced(file);
       await drop(file);
+      // Else the second copy would keep what was thrown away.
+      if (copies && (await copies.list('')).some((e) => e.name === file)) await copyOut(file, xml);
       return freshDoc(file, xml);
     }),
     keep: (doc) => inTurn(async () => {
@@ -141,7 +146,7 @@ export function createWorkshop(library: Disk, work: Disk): Workshop {
       return next;
     }),
     offerUpload: () => inTurn(async () => {
-      const offer: { files: string[]; held: string[] } = { files: [], held: [] };
+      const offer: { files: string[]; held: string[]; uncopied?: boolean } = { files: [], held: [] };
       for (const file of (await files(work, UPLOAD)).sort((a, b) => a.localeCompare(b))) {
         if ((await open(file)).incoming === 'conflict') {
           offer.held.push(file);
@@ -153,6 +158,7 @@ export function createWorkshop(library: Disk, work: Disk): Workshop {
         state.offered = [...state.offered.filter((s) => s !== sum), sum].slice(-OFFERED_KEPT);
         await work.write(`state/${file}.json`, encode(JSON.stringify(state)));
         offer.files.push(file);
+        if (!(await copyOut(file, (await read(work, `${UPLOAD}/${file}`))!))) offer.uncopied = true;
       }
       return offer;
     }),

@@ -75,6 +75,9 @@ The card list can be split into groups: **+ New group**, then drag cards onto a 
 in the **Group** menu under a card. Ctrl-click or Shift-click picks several. Card Anvil's groups come
 with an import. Groups are only yours: they are not written into the set files.
 
+Each edited set file is also saved in **Documents\Proxy Table Decks**, and **Files to upload** shows it
+there. Those copies are only for you to pick up: the app writes over them.
+
 To give the others your changes, press **Files to upload**. A file window opens: drag the set files
 from it into the `XML's` folder of the shared Google Drive folder, replacing the old ones. When the
 app next brings those files down, the copies are dropped by themselves. Unuploaded cards are not
