@@ -1518,6 +1518,11 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
   // Affinity given to spells is the cost reduction it stands for (CR 702.41a).
   [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
+  // Two events, each an ability of its own with the same effect (CR 603.2).
+  [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
+  [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],
+  // Both arrive under your control; one after the other here, where the card has them arrive together.
+  [/exile up to one target creature you own, then search your library for a basic land card\. Put both cards onto the battlefield under your control, then shuffle\./g, 'exile up to one target creature you own. Return that card to the battlefield under your control. Search your library for a basic land card, put it onto the battlefield, then shuffle.'],
   // "One or more creatures ... to one or more players": the engine triggers once for all of them as it is.
   [/combat damage to one or more players/g, 'combat damage to a player'],
   // Each source that damages it is a damage event of its own, so this is "is dealt damage", once per source.

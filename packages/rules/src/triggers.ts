@@ -757,6 +757,10 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.firstPostcombat && readTurnLog(state)?.postcombatMains !== 1) return false;
   // "enchanted player", "the monarch" (CR 303.4m, 726.1): the player the event is about must be that one.
   if (when.player && !eventPlayerIs(state, when.player, fact.player, ctx.source, ctx.lki)) return false;
+  if (when.notOwned) {
+    const owner = fact.subject ? state.objects[fact.subject.id]?.owner ?? fact.subject.owner : undefined;
+    if (owner === undefined || owner === (when.ev === 'cast' ? fact.player : ctx.controller)) return false;
+  }
   if (when.notFromHand && (fact.from === undefined || fact.from === 'hand')) return false;
   if (when.whose !== undefined) {
     if (fact.player === null || !whoseOk(when.whose, fact.player, ctx)) return false;

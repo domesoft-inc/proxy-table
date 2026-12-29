@@ -204,6 +204,8 @@ export const whoseWord: P<'your' | 'opponent' | 'each'> = alt(
 /** "you cast an instant or sorcery spell", "an opponent draws a card", "you gain life". */
 const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('you cast ~'), () => ({ ev: 'cast' as const, filter: SELF, whose: 'your' as const })),
+  map(seq(whoseWord, word('cast', 'casts'), lit("a spell they don't own")), ([w]) => ({ ev: 'cast' as const, whose: w, notOwned: true as const })),
+  map(lit('a nonland permanent an opponent owns enters under your control'), () => ({ ev: 'enters' as const, filter: { controller: 'you' as const, not: { types: ['land' as const] } }, notOwned: true as const })),
   // "casts a spell from anywhere other than their hand" (CR 601.2a).
   map(seq(whoseWord, word('cast', 'casts'), lit('a spell from anywhere other than'), word('your', 'their'), word('hand')), ([w]) => ({ ev: 'cast' as const, whose: w, notFromHand: true as const })),
   // "you cast a spell that targets this creature" (heroic), "... an Aura spell that targets a modified creature you control".

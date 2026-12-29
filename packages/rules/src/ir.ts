@@ -295,7 +295,7 @@ export type StepIR =
       /** "sacrifices all creatures they control": every one that fits, whatever n says; nothing is chosen. */
       all?: true;
       /** Only those with the greatest power among the ones that fit ("with the greatest power among creatures they control"). */
-      greatest?: 'power';
+      greatest?: 'power' | 'manaValue';
       /** "Each player who can't discards a card": this many, by those with nothing that fits. */
       elseDiscard?: number }
   /** "Double the number of +1/+1 counters on it"; no kind: of every kind (CR 701.10e). */
@@ -513,7 +513,9 @@ export type StepIR =
   /** "Each opponent loses all counters" (CR 122.1). */
   | { op: 'loseCounters'; who: PlayerRef; whoRef?: Ref }
   /** "Each player discards all the cards in their hand, then draws that many cards minus one": each their own number. */
-  | { op: 'wheel'; who: PlayerRef; whoRef?: Ref; less: number }
+  | { op: 'wheel'; who: PlayerRef; whoRef?: Ref; less: number;
+      /** "... then creates that many ...": tokens in place of the cards. */
+      token?: TokenSpec }
   /** "For as long as that card remains exiled, its owner may cast it": each card by its own owner. */
   | { op: 'ownerMayCast'; what: Ref }
   | { op: 'phaseOut'; what: Ref }                                                        // CR 702.26                                                             // CR 701.15
@@ -1124,6 +1126,8 @@ export interface TriggerIR {
   targeting?: ObjectFilter;
   /** For a cast: only a spell cast from somewhere other than its caster's hand (CR 601.2a). */
   notFromHand?: true;
+  /** For a cast or an entering: a card another player owns ("a spell they don't own", "a permanent an opponent owns", CR 108.3). */
+  notOwned?: true;
   step?: Step;
   whose?: 'your' | 'each' | 'opponent';
   combat?: true;

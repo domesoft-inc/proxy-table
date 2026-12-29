@@ -25,6 +25,14 @@ export function wheel(run: Run, step: StepOf<'wheel'>): Out {
   const { state, lib, memo } = run;
   const held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
   memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
+  const { token } = step;
+  if (token) {
+    return held.flatMap(([seat, ids]) => {
+      if (ids.length === 0) return [];
+      run.st.bindings['wheelSeat' + seat] = { player: seat };
+      return [{ op: 'token' as const, spec: token, n: ids.length, under: 'thatPlayer' as const, underRef: { t: 'bound' as const, name: 'wheelSeat' + seat } }];
+    });
+  }
   for (const [seat, ids] of held) drawCards(state, lib, seat, Math.max(0, ids.length - step.less));
   return 'next';
 }

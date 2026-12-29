@@ -87,7 +87,8 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   const seats = players(run, step.who, step.whoRef);
   const fitting = (seat: Seat) => {
     const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
-    const most = step.greatest ? Math.max(...all.map((d) => d.power ?? 0)) : null;
+    const size = (d: (typeof all)[number]): number => (step.greatest === 'manaValue' ? d.manaValue : d.power ?? 0);
+    const most = step.greatest ? Math.max(...all.map(size)) : null;
     return most === null ? all : all.filter((d) => (d.power ?? 0) === most);
   };
   const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)

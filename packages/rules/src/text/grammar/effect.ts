@@ -508,7 +508,10 @@ const payOrLose: P<Steps> = map(seq(lit('each opponent loses'), number, lit('lif
   one({ op: 'pay', who: 'eachOpponent', each: true, cost: { parts: [{ k: 'discard', what: { t: 'choose', filter: { zone: 'hand' } }, n }] }, otherwise: { steps: [{ op: 'loseLife', who: 'thatPlayer', n: life }] } }));
 const asMonarch: P<Steps> = map(seq(payOrLose, punct('.'), lit("if you're the monarch"), punct(','), word('instead'), payOrLose), ([plain, , , , , crowned]) =>
   one({ op: 'if', cond: { c: 'designated', as: 'monarch' }, then: { steps: crowned }, otherwise: { steps: plain } }));
-const acrossSentences: P<Steps> = alt(asMonarch, wheelHands, pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
+// "... then creates that many 2/2 black Zombie creature tokens".
+const wheelTokens: P<Steps> = map(seq(lit('each player discards'), alt(lit('all'), lit('each')), lit('the cards in their hand'), punct(','), lit('then creates that many 2/2 black zombie creature tokens')), () =>
+  one({ op: 'wheel', who: 'eachPlayer', less: 0, token: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: ['Zombie'], power: 2, toughness: 2, abilities: [] } }));
+const acrossSentences: P<Steps> = alt(wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
 /** An invented keyword action the cards explain in reminder text: "loot", "recruit twice". */
 const actionWord: P<Steps> = (toks, i, c) => {
