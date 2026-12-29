@@ -976,7 +976,13 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     const didNot = at(t, s, ifTheyDont, c);
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);
+    // "When you do, if it has four or more quest counters on it, ...": asked as the reflexive ability resolves (CR 603.4).
+    const sinceThen = reflexive === null ? null : seq(effectIf, punct(','))(t, reflexive, c);
+    if (sinceThen !== null && sinceThen.i < e && continues((l) => reflexiveAfterCounters(l, { steps: [{ op: 'if', cond: sinceThen.v[0], then: body(sinceThen.i) }] }))) return;
     if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
+    // "When you do, put a counter on target creature. It gains trample": "it" is that creature, so the sentence is the reflexive ability's too.
+    const itAfter = at(t, s, word('it'), c);
+    if (itAfter !== null && last?.op === 'may' && last.whenYouDo && JSON.stringify(last.whenYouDo).includes('"t":"target"') && continues((l) => (l.op === 'may' && l.whenYouDo ? { ...l, whenYouDo: { ...l.whenYouDo, steps: [...l.whenYouDo.steps, ...body(s).steps] } } : null))) return;
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win ? { ...l, win: body(won) } : null))) return;

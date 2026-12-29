@@ -666,3 +666,19 @@ describe('spells given convoke', () => {
     expect(t.sc.find('Bear').status.tapped).toBe(true);
   });
 });
+
+describe('a counter, then when you do', () => {
+  const text = 'Whenever a land you control enters, put a quest counter on this enchantment. When you do, if it has two or more quest counters on it, put a +1/+1 counter on target creature you control. It gains trample until end of turn.';
+  it('waits for enough counters, and gives trample to the creature', () => {
+    const climb = written('Climb', 'Enchantment', '{G}', text);
+    const bear = written('Bear', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const wood = written('Wood', 'Basic Land — Forest', '', '');
+    const t = playTable({ hands: [[wood], []], battlefield: [[climb, bear], []] });
+    const aim = (p: { body: { k: string } }) => (p.body.k === 'targets' ? { k: 'targets' as const, chosen: [[{ obj: t.sc.id('Bear') }]] } : undefined);
+    t.sc.find('Climb').counters.quest = 1;
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Wood'), face: 'front' });
+    t.settle(aim);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Bear')).power).toBe(3);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Bear')).keywords).toContain('trample');
+  });
+});
