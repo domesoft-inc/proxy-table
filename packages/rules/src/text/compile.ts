@@ -1516,6 +1516,10 @@ function writtenOut(text: string, card: Card): string {
  */
 const SAME_AS: readonly [RegExp, string][] = [
   [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
+  // Affinity given to spells is the cost reduction it stands for (CR 702.41a).
+  [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
+  // "One or more creatures ... to one or more players": the engine triggers once for all of them as it is.
+  [/combat damage to one or more players/g, 'combat damage to a player'],
   // Each source that damages it is a damage event of its own, so this is "is dealt damage", once per source.
   [/Whenever a source deals damage to (this creature|~), that source's controller/g, 'Whenever $1 is dealt damage, that source\'s controller'],
   // "if that player has ..., they lose 2 life": "they" is that player.

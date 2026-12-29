@@ -238,7 +238,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
     case 'activated': {
       const cost = b.cost as { mana?: { kind?: string }[]; parts?: { k?: string; n?: unknown }[] } | undefined;
       // "with mana value X or less": only with an X in the cost, announced before the targets are chosen (CR 107.3a, 601.2b-c).
-      if (moreFields(unquoted(b)).has('manaValueX') && !(cost?.mana ?? []).some((s) => s.kind === 'x')) return null;
+      if (moreFields(unquoted(b)).has('manaValueX') && !(b.kind === 'activated' && b.loyaltyX) && !(cost?.mana ?? []).some((s) => s.kind === 'x')) return null;
       // costs.ts judges what may be paid with mana.ts' small matcher.
       if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf') || !seenFromSource({ cond: b.cond })) return null;
       const sacs = (cost?.parts ?? []).filter((p) => p.k === 'sacrifice');

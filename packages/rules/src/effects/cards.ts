@@ -15,7 +15,7 @@ import { drawCards, searchForbidden } from '../playerRules.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole, objectsOf } from './context.js';
+import { MANUAL, filterEnv, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole, objectsOf } from './context.js';
 import { moveNoted } from './results.js';
 import { randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
@@ -272,7 +272,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const barred = step.notSelfName ? sourceDerived(run)?.name.toLowerCase() : undefined;
   if (step.notSelfName && barred === undefined) return MANUAL('Search for the cards with another name than this one (the engine no longer knows that name).');
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
-    .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self)).map((d) => d.id));
+    .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   /**
    * "that each have different names" (CR 201.2a): one card of each name. It counts how many can be
    * found; an answer with two cards of one name never gets here, answers.ts refuses it and the
