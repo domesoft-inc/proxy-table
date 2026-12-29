@@ -93,7 +93,7 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
 }
 
 /** Adds counters to, or removes them from, a permanent or a player (CR 122). by: the player who does it, for the event. */
-export function changeCounters(state: GameState, on: Target, kind: string, delta: number, by?: Seat): void {
+export function changeCounters(state: GameState, on: Target, kind: string, delta: number, by?: Seat, source?: ObjId): void {
   if (delta === 0) return;
   let applied = 0;
   if ('player' in on) {
@@ -124,7 +124,9 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
       }
     }
   }
-  if (applied !== 0) emit(state, 'public', { k: 'counters', on: clone(on), kind, delta: applied, ...(by === undefined ? {} : { by }) });
+  if (applied === 0) return;
+  const event = emit(state, 'public', { k: 'counters', on: clone(on), kind, delta: applied, ...(by === undefined ? {} : { by }) });
+  if (source !== undefined) event.source = source;
 }
 
 /** CR 701.34a: the controller chooses any number of permanents and players that have counters; each gets one more of each kind it has. */

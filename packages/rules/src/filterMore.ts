@@ -84,7 +84,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   // CR 702.112b: a designation is the permanent's own, not part of what is computed.
   if (f.designation && !(state.objects[d.id]?.designations ?? []).includes(f.designation)) return false;
   // "that entered this turn": the turn's log has the ids of what came onto the battlefield (turnFacts.ts).
-  if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.lib ? controllerOf(state, env.lib, o) : o.controller) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
+  if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
   if (f.diedThisTurn && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;

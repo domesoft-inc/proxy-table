@@ -352,6 +352,8 @@ export type Binding = { obj: ObjId } | { player: Seat } | { n: number } | { lki:
 /** The stack-only part of an object: a spell, an ability or a manual item (CR 405, 113.7a). */
 export interface StackData {
   kind: StackKind;
+  /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */
+  lostTargets?: ObjId[];
   /** The object the ability came from. null for a spell (it is its own source) and for rule-made items. */
   source: ObjId | null;
   /** The source as it was when the ability was put on the stack: it exists independently (CR 113.7a). */

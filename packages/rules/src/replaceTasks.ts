@@ -37,15 +37,15 @@ export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number,
  * that many" and "that many plus one" (CR 614.1a). put: how many of the n are on it already (a
  * permanent that entered with them): only the difference is added.
  */
-export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0): void {
+export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId): void {
   if (n <= 0 || !findObject(state, on)) return;
   const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind), n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: on }, kind, plan.n - put, by);
+    changeCounters(state, { obj: on }, kind, plan.n - put, by, source);
     return;
   }
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, picks: [] } }, () => undefined);
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, picks: [] } }, () => undefined);
 }
 
 /** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. */
@@ -165,7 +165,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     const plan = amountPlan(counterEffects(state, lib, d, kind), n, p);
     if (plan.ask) { again({ seat: d.controller, options: plan.ask.map((o) => o + ' (' + kind + ' counters on ' + d.name + ')') }, id); return; }
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: id }, kind, plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), typeof t.memo.by === 'number' ? t.memo.by : undefined);
+    changeCounters(state, { obj: id }, kind, plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);
     return;
   }
   if (!isPlaying(state, seat)) return;

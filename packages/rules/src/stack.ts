@@ -77,6 +77,9 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
         const source = st.source === null ? undefined : findObject(state, st.source);
         if (!source || !worksIn(st.ability, source.zone)) return go('finish');
       }
+      // A target already gone or illegal now is not affected, even by what reads where it last was (CR 608.2b).
+      const lost = lostAsResolving(state, lib, obj);
+      if (lost.length > 0) st.lostTargets = lost;
       // "if this is the second time this ability has resolved this turn": counted as it starts to resolve (turnFacts.ts).
       noteResolving(state, st);
       // CR 702.131a: a spell with ascend looks as it resolves.
@@ -123,6 +126,14 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
 };
 
 /** CR 608.2b: the object has targets and every one of them is now illegal. */
+/** The chosen objects that are not legal targets as the spell or ability begins to resolve. */
+function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): ObjId[] {
+  const st = obj.stack;
+  if (!st) return [];
+  const reqs = targetReqs(effectSteps(state, lib, obj), st.modes);
+  return st.targets.flatMap((list, i) => list.flatMap((t) => ('obj' in t && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.obj] : [])));
+}
+
 function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const st = obj.stack;
   if (!st) return false;

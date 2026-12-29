@@ -41,7 +41,7 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     // A target that left is still the object chosen, as it last was (CR 608.2h).
     const chosen = spec.copyOf.t === 'target' ? run.st.targets[spec.copyOf.i]?.[0] : undefined;
     // One that is still there under the same id was not moved: it is an illegal target and nothing copies it (CR 608.2b).
-    const gone = chosen && 'obj' in chosen && !findObject(state, chosen.obj) ? chosen.obj : undefined;
+    const gone = chosen && 'obj' in chosen && !findObject(state, chosen.obj) && !run.st.lostTargets?.includes(chosen.obj) ? chosen.obj : undefined;
     const id = of ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
     const o = id === undefined ? undefined : findObject(state, id);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.

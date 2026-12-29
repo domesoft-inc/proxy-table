@@ -526,7 +526,7 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
     produce = options.flatMap((o, j) => Array.from({ length: picked[j] ?? 0 }, () => o).flat());
   } else if (!made) {
     // The amount does not depend on X ("Remove X counters: Add {C}"): the one thing it adds.
-    produce = [...(info.options[0] ?? [])];
+    produce = (info.options[0] ?? []).slice(0, (info.options[0]?.length ?? 0) - (info.bonus ?? 0));
   }
   // Built as any other ability's mana is, with what other permanents add to it (CR 605.4a).
   const full: ManaAbilityInfo = { ...info, options: [produce], bonus: 0, bonusFrom: [] };

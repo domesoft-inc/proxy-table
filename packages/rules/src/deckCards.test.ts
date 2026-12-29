@@ -2569,3 +2569,44 @@ describe('review: the commander-turn permission is said as it is', () => {
     expect(out).not.toMatch(/next turn/);
   });
 });
+
+describe('review: follow-ups', () => {
+  const beast = (n: string, pt = '2/2', text = '') => written(n, 'Creature — Beast', '{1}', text, { pt });
+  const tokens = (t: PlayTable) => t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.kind === 'token');
+
+  it('counted counters go by who controls each permanent now, also from a computed board', () => {
+    const t = playTable({ battlefield: [[placed(beast('Mine'), {})], [placed(beast('Theirs'), { counters: { '+1/+1': 5 } })]] });
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Mine'));
+    const all = ['Mine', 'Theirs'].map((n) => ({ ...chars(t.sc.state, t.sc.lib, t.sc.id(n)), controller: 0 }));
+    expect(matchesObjectFilter(t.sc.state, { manaValueAmong: true } as never, { ...d, manaValue: 4 }, 0, null, { all })).toBe(true);
+  });
+  it('a land with X counters and a fixed amount of mana gets its aura\'s mana once', () => {
+    const store = written('Test Store', 'Artifact Land', '', '{T}, Remove X charge counters from Test Store: Add {C}.');
+    const bloom = written('Test Bloom', 'Enchantment — Aura', '{G}', 'Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional {G}.');
+    const t = playTable({ pools: ['', ''], battlefield: [[placed(store, { counters: { charge: 3 } }), bloom], []] });
+    t.sc.find('Test Bloom').attachedTo = { obj: t.sc.id('Test Store') };
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Store'), ability: 0, choice: null });
+    t.settle((p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: 2 } : undefined));
+    expect(t.sc.state.players[0]!.pool.map((u) => [u.type, u.artifact === true])).toStrictEqual([['C', true], ['G', false]]);
+  });
+  it('a later "another target" may need the second of a group', () => {
+    const one = { what: 'object' as const, min: 1, max: 1, text: 't', groups: [['a', 'b']] };
+    const two = { what: 'object' as const, min: 1, max: 1, text: 'u', apart: true as const };
+    expect(firstTargets([one, two], [[{ obj: 'a' }, { obj: 'b' }], [{ obj: 'a' }]])).toStrictEqual([[{ obj: 'b' }], [{ obj: 'a' }]]);
+  });
+  it('the counters made of prevented damage come from what prevented it', () => {
+    const wall = written('Test Vim', 'Enchantment', '{0}', 'If damage would be dealt to another creature you control, prevent that damage. Put a +1/+1 counter on that creature for each 1 damage prevented this way.');
+    const t = playTable({ hands: [[written('Test Spell', 'Sorcery', '{0}', 'Test Spell deals 3 damage to target creature.')], []], battlefield: [[wall, beast('Ox', '2/9')], []] });
+    const put = t.cast(0, 'Test Spell', aimAt(['Ox'])).find((e) => e.e.k === 'counters');
+    expect(put?.source).toBe(t.sc.id('Test Vim'));
+  });
+  it.each([[true], [false]])('a creature that left before the spell resolved is not copied (left: %s)', (left) => {
+    const spell = written('Test Spell', 'Sorcery', '{0}', "Test Spell deals 1 damage to target player. Create a token that's a copy of target creature.");
+    const zap = written('Test Zap', 'Instant', '{0}', 'Destroy target creature.');
+    const t = playTable({ hands: [[spell, zap], []], battlefield: [[], [beast('Ox')]] });
+    t.put(0, 'Test Spell', aimAt([1], ['Ox']));
+    if (left) t.cast(0, 'Test Zap', aimAt(['Ox']));
+    else t.settle();
+    expect(tokens(t).length).toBe(left ? 0 : 1);
+  });
+});

@@ -224,7 +224,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (!hit.unpreventable) n -= shielded ? shielded.stop[dealt.length] ?? 0 : prevented(state, board, hit, target, combat);
     // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
     const rider = target && n < whole ? preventionCounters(state, board, hit, target) : null;
-    if (rider && target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, whole - Math.max(0, n), board.find((d) => d.id === rider.src)?.controller);
+    if (rider && target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, whole - Math.max(0, n), undefined, 0, rider.src);
     if (n <= 0) { dealt.push(0); continue; }
     // The changes its affected player put after prevention apply to what is left (CR 616.1e).
     for (const c of changes.after[dealt.length] ?? []) n = Math.max(0, Math.floor(n * c.times) + c.by);
