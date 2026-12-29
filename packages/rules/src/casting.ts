@@ -527,7 +527,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const source = st.source === null ? undefined : findObject(state, st.source);
           const max = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
             : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
-          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', body: { k: 'x', max }, default: { k: 'x', x: 0 } });
+          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', body: { k: 'x', max, ...(st.ability?.kind === 'activated' && st.ability.xMin !== undefined ? { min: st.ability.xMin } : {}) }, default: { k: 'x', x: st.ability?.kind === 'activated' ? st.ability.xMin ?? 0 : 0 } });
           ask(state, prompt, { ...t, stage: 3 });
           return;
         }

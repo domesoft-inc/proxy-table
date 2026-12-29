@@ -113,6 +113,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       /** "This ability costs {N} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f): n generic less, per each, while cond holds. */
       less?: { n: number; per?: Quantity; cond?: ConditionIR };
       timing: 'instant' | 'sorcery'; limit?: 'oncePerTurn'; zone?: ZoneName;
+      /** "X can't be 0". */
+      xMin?: number;
       /** "Exhaust — ...": activated only once for as long as it is that object (CR 702.177a). */
       exhaust?: true;
       /** "Activate only if ..." (CR 602.5): the ability cannot be activated while this does not hold. */

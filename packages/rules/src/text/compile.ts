@@ -794,6 +794,13 @@ function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n:
 }
 
 function readActivated(printed: string, lexed: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody | null {
+  // "X can't be 0.": the least X that may be announced.
+  const zero = /\s*X can't be 0\./.exec(printed);
+  if (zero) {
+    const text = printed.replace(zero[0], '');
+    const body = readActivated(text, lex(text), colon, c, modes);
+    return body && body.kind === 'activated' ? { ...body, xMin: 1 } : null;
+  }
   const said = LESS_TO_ACTIVATE.exec(printed);
   const less = said ? abilityLess(said[1] as string, said[2] as string, said[3] as string, c) : null;
   if (said && !less) return null;

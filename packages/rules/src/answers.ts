@@ -64,6 +64,7 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
     }
     case 'x': {
       const a = answer as AnswerOf<'x'>;
+      if (body.min !== undefined && a.x < body.min) return 'X must be at least ' + body.min + '.';
       return body.max !== null && a.x > body.max ? 'X can be at most ' + body.max + '.' : null;
     }
     case 'divide': {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
 import { explainAbility } from './text/explain.js';
 import { playTable, readings, written, type PlayTable } from './testing/play.js';
 import type { Prompt } from './prompts.js';
@@ -68,5 +69,18 @@ describe('paying a waterbend cost as a spell resolves', () => {
     t.cast(0, 'Tide Scout', yes);
     t.settle(yes);
     expect(t.hand(0)).toHaveLength(1);
+  });
+});
+
+describe('waterbend X', () => {
+  const sage = written('Tide Sage', 'Creature — Human', '{U}', "Waterbend {X}: Creatures you control have base power and toughness X/X until end of turn. X can't be 0.", { pt: '1/1' });
+
+  it('sets the base size to the X paid, which must be at least 1', () => {
+    const t = playTable({ battlefield: [[sage, rock], []] });
+    t.activate(0, 'Tide Sage', 0, (p) => (p.body.k === 'x' ? { k: 'x', x: 4 } : tapAll(p, t)));
+    t.settle();
+    const c = chars(t.sc.state, t.sc.lib, t.sc.id('Tide Sage'));
+    expect([c.power, c.toughness]).toEqual([4, 4]);
+    expect(t.asked.find((p) => p.body.k === 'x')?.body).toMatchObject({ min: 1 });
   });
 });
