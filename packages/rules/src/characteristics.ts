@@ -8,7 +8,7 @@
 // abilities, nothing more.) The cost is one pass over the effects per call; use allChars to
 // compute many objects with one pass.
 import type { CharacteristicsModule } from './contracts.js';
-import type { StaticIR } from './ir.js';
+import type { Quantity, StaticIR } from './ir.js';
 import { expandKeywords } from './builtin.js';
 import { cloakAbilities } from './cloak.js';
 import { gainedSuspend } from './suspend.js';
@@ -18,7 +18,7 @@ import type { CardLibrary } from './library.js';
 import { colorsOfCost, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
-import { staticControl } from './statics.js';
+import { quantityAsEntering, staticControl } from './statics.js';
 
 /** The values of an object that has none: an emblem, or an ability on the stack (CR 113.7a). */
 const NO_VALUES: CopiableValues = {
@@ -90,6 +90,23 @@ function everyTypeElsewhere(state: GameState, lib: CardLibrary, id: ObjId, d: De
   if (says) d.everyCreatureType = true;
 }
 
+/** A power or toughness the card's own text defines is defined in every zone, not only on the battlefield (CR 604.3). */
+function definedSizeElsewhere(state: GameState, lib: CardLibrary, id: ObjId, d: Derived): void {
+  const obj = getObject(state, id);
+  if (obj.zone === 'battlefield' || !d.types.includes('creature')) return;
+  for (const a of d.abilities) {
+    if (a.ir.kind !== 'static') continue;
+    for (const m of a.ir.mods) {
+      if ('rule' in m || m.layer !== '7a' || !('t' in m.affected) || m.affected.t !== 'self' || m.modify.k !== 'setPT') continue;
+      const size = (q: Quantity | null): number | null => (q === null ? null : quantityAsEntering(state, lib, q, obj.zone === 'stack' ? obj.controller : obj.owner, id));
+      const power = size(m.modify.power);
+      const toughness = size(m.modify.toughness);
+      if (power !== null) d.power = power;
+      if (toughness !== null) d.toughness = toughness;
+    }
+  }
+}
+
 export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   const d = baseDerived(state, lib, getObject(state, id));
   // The other permanents are worked out too only when the answer depends on them (CR 613.8, layers.ts).
@@ -98,6 +115,7 @@ export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   cloakAbilities(state, lib, d);   // CR 701.58
   expandKeywords(d);
   everyTypeElsewhere(state, lib, id, d);
+  definedSizeElsewhere(state, lib, id, d);
   gainedSuspend(state, d);   // CR 702.62: an exiled card that was given suspend
   return d;
 };
@@ -125,6 +143,6 @@ export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = '
   const base: Record<ObjId, Derived> = {};
   const out = objects.map((obj) => (base[obj.id] = baseDerived(state, lib, obj)));
   applyLayers(state, lib, base);
-  for (const d of out) { cloakAbilities(state, lib, d); expandKeywords(d); everyTypeElsewhere(state, lib, d.id, d); gainedSuspend(state, d); }
+  for (const d of out) { cloakAbilities(state, lib, d); expandKeywords(d); everyTypeElsewhere(state, lib, d.id, d); definedSizeElsewhere(state, lib, d.id, d); gainedSuspend(state, d); }
   return out;
 };

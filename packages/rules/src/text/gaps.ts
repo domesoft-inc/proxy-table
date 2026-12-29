@@ -19,8 +19,7 @@
 // copy of each of several tokens, halved copies, a death replaced by exile and a token, tokens doubled
 // for a turn; casting from your graveyard and a cheaper spell while a condition holds. Still by hand in
 // these families: cost changes on a condition about another player, costs of abilities that fall by a
-// count, casting another card from a graveyard by permission for a turn, "discard a card or pay life"
-// and a sacrifice of any number as a cost to cast.
+// count, casting another card from a graveyard by permission for a turn and a sacrifice of any number as a cost to cast.
 // Closed in Stage 4: payments inside an effect, enters tapped unless a condition, activation
 // conditions and limits, trigger limits, looking at the top cards, playing exiled cards, one-shot
 // rule changes on objects, the attached creature as a trigger's subject, two types at once in a

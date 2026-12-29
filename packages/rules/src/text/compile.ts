@@ -973,7 +973,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (repeats && modes.length > 0) {
       const times = repeats[1]?.toLowerCase() === 'two' ? 2 : 3;
       const each = modes.flatMap((m) => Array.from({ length: times }, () => m));
-      return { bodies: [{ kind: 'spell', effect: { steps: [modalStep('choose ' + repeats[1], each, c)] } }] };
+      const step = modalStep('choose ' + repeats[1], each, c);
+      return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, repeat: times } : step] } }] };
     }
     const paid = paidModal(text, modes, c);
     if (paid) return { bodies: paid };

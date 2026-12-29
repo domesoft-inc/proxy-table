@@ -9,7 +9,7 @@ import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { GameEvent } from './events.js';
 import { aimAt, blockChoices, both, fight, pick, playTable, say, type Chooser, type PlayTable, written } from './testing/play.js';
-import { explainAbility } from './text/explain.js';
+import { explainAbilities, explainAbility } from './text/explain.js';
 import { describe, expect, it } from 'vitest';
 
 // Keywords, casting conditions and smaller wordings.
@@ -1131,14 +1131,28 @@ describe('tokens counted by name', () => {
     t.cast(0, 'Test Battle', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined));
     expect([count(t, 'Soldier'), count(t, 'Elf')]).toStrictEqual([2, 2]);
   });
-  it('exiles a card for each name, playable only when the commander attacked', () => {
-    const card = read(written('Test Vanguard', 'Creature — Dragon', '{1}', 'Whenever Test Vanguard attacks, exile a number of cards from the top of your library equal to the number of differently named tokens you control. During any turn you attacked with a commander, you may play those cards.', { pt: '4/4' }));
-    const t = playTable({ pools: ['CCC', ''], hands: [[make('Soldier'), make('Elf')], []], battlefield: [[card], []], libraries: [[make('A'), make('B'), make('C')], []] });
+  const vanguard = () => read(written('Test Vanguard', 'Creature — Dragon', '{1}', 'Whenever Test Vanguard attacks, exile a number of cards from the top of your library equal to the number of differently named tokens you control. During any turn you attacked with a commander, you may play those cards.', { pt: '4/4' }));
+  const free = (n: string) => written('Test Free ' + n, 'Instant', '{0}', 'You gain 1 life.');
+  it.each([[false], [true]])('exiles a card for each name, playable only when a commander attacked (commander: %s)', (commander) => {
+    const t = playTable({ pools: ['CCC', ''], hands: [[make('Soldier'), make('Elf')], []], battlefield: [[commander ? asCommander(vanguard()) : vanguard()], []], libraries: [[free('A'), free('B'), free('C')], []] });
     t.cast(0, 'Test Make Soldier');
     t.cast(0, 'Test Make Elf');
     fight(t, [['Test Vanguard', 1]]);
     expect(t.sc.state.zones.exile.length).toBe(2);
-    expect(() => t.cast(0, 'Test Make A')).toThrow();
+    if (commander) {
+      const life = t.life(0);
+      t.cast(0, 'Test Free A');
+      expect(t.life(0)).toBe(life + 1);
+    } else expect(() => t.cast(0, 'Test Free A')).toThrow(/cast/);
+  });
+  it('a wound left by wither counts as damage dealt this turn, within one spell', () => {
+    const card = written('Test Spell', 'Instant', '{0}', 'Test Spell deals 1 damage to target creature. Destroy each creature that was dealt damage this turn.');
+    const archer = written('Test Spell', 'Instant', '{0}', 'Wither\nTest Spell deals 1 damage to target creature. Destroy each creature that was dealt damage this turn.');
+    for (const [spell, kind] of [[card, 'marked'], [archer, 'wither']] as const) {
+      const t = playTable({ hands: [[spell], []], battlefield: [[], [written('Ox', 'Creature — Beast', '{1}', '', { pt: '2/9' })]] });
+      t.cast(0, 'Test Spell', aimAt(['Ox']));
+      expect([kind, t.sc.find('Ox').zone]).toStrictEqual([kind, 'graveyard']);
+    }
   });
 });
 
@@ -2528,5 +2542,20 @@ describe('review: the rest of the findings', () => {
   it('an exact count of replacement tokens other than "that many" is not read', () => {
     const card = written('Test Choir', 'Enchantment', '{0}', 'If one or more creature tokens would be created under your control, two 4/4 white Angel creature tokens are created instead.');
     expect(card.extra.every(isAutomatic)).toBe(false);
+  });
+});
+
+describe('review: explanations say the effect', () => {
+  const said = (name: string, type: string, text: string, pt?: string) => explainAbilities(written(name, type, '{1}', text, pt ? { pt } : {}).extra);
+  it.each([
+    ['Enchantment', 'Creatures you control are every creature type. The same is true for creature spells you control and creature cards you own that aren\'t on the battlefield.', /every creature type/],
+    ['Creature — Soldier', 'Skeletons you control and other Zombies you control get +1/+1.', /Skeletons .*and .*Zombies/],
+    ['Creature — Soldier', 'When Test Card enters untapped, you gain 2 life.', /enters untapped/],
+    ['Artifact', '{3}: You gain 2 life. This ability costs {3} less to activate if you control a Soldier.', /costs \{3\} less .*Soldier/],
+    ['Enchantment', 'If damage would be dealt to another creature you control, prevent that damage. Put a +1/+1 counter on that creature for each 1 damage prevented this way.', /to another creature/],
+  ])('%s: %s', (type, text, want) => {
+    const out = said('Test Card', type, text, type.startsWith('Creature') ? '2/2' : undefined);
+    expect(out).toMatch(want);
+    expect(out).not.toMatch(/undefined|\[object|an another|a condition| change\.|\?\/\?/);
   });
 });
