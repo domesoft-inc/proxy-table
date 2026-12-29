@@ -725,6 +725,12 @@ function settleOwnWords(body: AbilityBody): AbilityBody {
 /** "Choose one —" left as words by the effect grammar, and nothing else: the header of the modes under it. Words before it are kept. */
 const modeHeader = (s: StepIR): boolean => s.op === 'manual' && /^choose (?:one|two|three|one or both|one or more|any number)(?: of them)?\s*[—:.-]?\s*$/i.test(s.text.trim());
 
+/** The header's own words say how many modes are chosen (CR 700.2). */
+function headerWords(steps: readonly StepIR[]): string {
+  const head = steps.find(modeHeader);
+  return head?.op === 'manual' ? head.text.trim() : 'choose one';
+}
+
 function howMany(how: string, n: number): [number, number] {
   return how === 'one' ? [1, 1] : how === 'two' ? [2, 2] : how === 'three' ? [3, 3] : how === 'one or both' ? [1, 2] : how === 'one or more' ? [1, n] : [0, n];
 }
@@ -853,7 +859,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     pieces = { ...pieces, parts: [...pieces.parts, ...unreadParts] };
   }
   const eff = effectBody(text, toks, c, colon + 1);
-  const steps = modes.length > 0 ? unchosenModes([...eff.steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]) : eff.steps;
+  const steps = modes.length > 0 ? unchosenModes([...eff.steps.filter((s) => !modeHeader(s)), modalStep(headerWords(eff.steps), modes, c)]) : eff.steps;
   const effect: EffectIR = { steps };
   // "Tap X untapped tokens you control: Add X mana": mana.ts cannot ask which to tap, so it is carried out as any other ability is
   // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
@@ -955,7 +961,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const [when, , cond] = th.v;
     const eff = effectBody(text, toks, c, th.i);
     let steps = eff.steps;
-    if (modes.length > 0) steps = unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]);
+    if (modes.length > 0) steps = unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep(headerWords(steps), modes, c)]);
     // "triggers only twice each turn"; "if ..., A. Otherwise, B." (grammar/triggerLimits.ts).
     const limited = takeTriggerLimit(steps);
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;

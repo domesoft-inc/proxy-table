@@ -44,3 +44,10 @@ describe('a debt due at the next upkeep', () => {
     expect(t.sc.state.delayed.length).toBe(1);
   });
 });
+
+describe('how many modes an ability lets its controller choose', () => {
+  it('is what its header says', () => {
+    const read = written('Two Ways', 'Creature — Wizard', '{U}', 'When this creature enters, choose two —\n• Draw a card.\n• Create a Treasure token.\n• You gain 1 life.').extra[0];
+    expect(JSON.stringify(read)).toContain('"min":2,"max":2');
+  });
+});
