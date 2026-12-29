@@ -541,7 +541,10 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
  * new object that never was in a graveyard (CR 400.7, 614.6).
  */
 export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; token?: { spec: TokenSpec; seat: Seat } } | { ask: OrderAsk } {
-  if (obj.zone !== 'battlefield' || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
+  if (req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
+  // "From anywhere, exile it instead": it is exiled, so it never was in the graveyard and nothing else about going there applies.
+  if (req.to === 'graveyard' && effectsOn(state, lib, 'zoneChange').some((c) => c.rep.match.anyZone === true)) return { req: { ...req, to: 'exile' }, returned: false };
+  if (obj.zone !== 'battlefield') return { req, returned: false };
   const me = findObject(state, obj.id) ? chars(state, lib, obj.id) : null;
   if (!me) return { req, returned: false };
   const all = effectsOn(state, lib, 'zoneChange').filter((c) => {

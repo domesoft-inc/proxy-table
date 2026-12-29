@@ -338,3 +338,14 @@ describe('choosing a creature type as a spell resolves', () => {
     expect(t.hand(0).length).toBe(2);
   });
 });
+
+describe('nothing reaches a graveyard', () => {
+  it('exiles a resolved spell and a destroyed creature', () => {
+    const peace = written('Quiet Ground', 'Enchantment', '{W}', 'If a card or token would be put into a graveyard from anywhere, exile it instead.');
+    const bolt = written('Fell', 'Sorcery', '{B}', 'Destroy target creature.');
+    const cub = written('Cub', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[bolt], []], battlefield: [[peace], [cub]] });
+    t.cast(0, 'Fell');
+    expect([t.sc.find('Cub', { zone: 'exile' }) !== undefined, t.sc.find('Fell', { zone: 'exile' }) !== undefined]).toEqual([true, true]);
+  });
+});

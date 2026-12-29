@@ -45,6 +45,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   const a = r.apply;
   const m = r.match;
   const once = r.limit === 'oncePerTurn' ? 'Once each turn, if ' : 'If ';
+  if (r.event === 'zoneChange' && m.anyZone) return 'If a card or token would be put into a graveyard from anywhere, exile it instead';
   if (r.event === 'zoneChange' && m.what !== undefined && (a.k === 'moveInstead' || a.k === 'returnInstead')) {
     const head = once + thing(m.what, w) + ' would die, ';
     if (a.k === 'moveInstead') return a.to === 'exile' ? head + 'exile it instead' : null;

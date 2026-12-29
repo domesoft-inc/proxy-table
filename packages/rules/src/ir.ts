@@ -1373,6 +1373,8 @@ export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' 
 
 /** Which events of that kind it applies to. Every field given must hold. */
 export interface EventFilter {
+  /** "Would be put into a graveyard from anywhere" (CR 614.6): a zone change from whatever zone, not only the battlefield's. */
+  anyZone?: true;
   /** The object moved, damaged, entering or getting counters; 'self' is the source. */
   what?: ObjectFilter | 'self';
   from?: ZoneName[];
