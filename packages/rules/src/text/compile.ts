@@ -1503,6 +1503,8 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // "Whenever X and whenever Y" triggers on either (CR 603.2).
+  [/\b(Whenever you cast a spell from exile) and whenever (a permanent you control enters from exile,)/g, '$1 or $2'],
   [/(target creatures\. )They gain\b/g, '$1Those creatures gain'],
   // What may become a creature stays a land (CR 205.1b): said after the offer, it adds nothing.
   [/(you may have it become a [^.]*? until end of turn\.) It's still a land\./gi, '$1'],
