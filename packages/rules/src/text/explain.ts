@@ -212,6 +212,7 @@ function quantityText(q: Quantity): string {
   if ('lifeOf' in q) return q.lifeOf === 'you' ? 'your life total' : "that player's life total";
   if ('colorsOf' in q) return 'the number of ' + (q.colorsOf.t === 'self' ? "~'s" : 'its') + ' colors';
   if ('stillExiled' in q) return 'the number of those cards that are still exiled';
+  if ('countersAmong' in q) return 'the number of ' + q.kind + ' counters on ' + filterText(q.countersAmong, true);
   if ('countersOn' in q) return 'the number of ' + (q.kind === '*' ? '' : q.kind + ' ') + 'counters on ' + (q.countersOn.t === 'self' ? '~' : 'it');
   if ('devotion' in q) return 'your devotion to ' + COLOR_NAMES[q.devotion];
   if ('artifactManaSpent' in q) return 'the amount of mana from artifact sources spent to cast it';

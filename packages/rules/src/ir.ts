@@ -872,6 +872,8 @@ export type Quantity =
   | { stillExiled: true }
   /** kind '*': the counters of every kind together ("for each counter it had"). */
   | { countersOn: Ref; kind: string }
+  /** "The number of +1/+1 counters on lands you control": those of every permanent that fits, together. */
+  | { countersAmong: ObjectFilter; kind: string }
   | { bound: string }                                            // a numeric StackData binding ('castNth': which of its caster's spells this turn the spell that triggered was)
   | { times: number; of: Quantity }
   /** How much of it happened this turn: "the number of creatures that died this turn", "the life you gained this turn". */

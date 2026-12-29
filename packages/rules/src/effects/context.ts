@@ -428,6 +428,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seat = players(run, q.lifeOf)[0];
     return seat === undefined ? null : run.state.players[seat]?.life ?? null;
   }
+  if ('countersAmong' in q) return allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).reduce((n, d) => n + countersOf(d.counters, q.kind), 0);
   if ('countersOn' in q) {
     const d = derivedOf(run, q.countersOn);
     return d ? countersOf(d.counters, q.kind) : null;

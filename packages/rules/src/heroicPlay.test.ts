@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { playTable, written } from './testing/play.js';
+import { placed } from './testing/scenario.js';
 
 const pup = written('Pup', 'Creature — Dog', '{G}', 'Heroic — Whenever you cast a spell that targets this creature, put a +1/+1 counter on this creature.', { pt: '1/1' });
 const grow = written('Grow', 'Instant', '{G}', 'Target creature gets +1/+1 until end of turn.');
@@ -95,5 +96,15 @@ describe('a commander fetched to hand', () => {
     const t = playTable({ battlefield: [[lantern], []], command: [[chief], []] });
     t.activate(0, 'Lantern Post', 0, (p) => (p.body.k === 'commanderToCommand' ? { k: 'commanderToCommand', move: false } : undefined));
     expect(t.sc.find('Old Chief').zone).toBe('hand');
+  });
+});
+
+describe('power that counts counters on a group', () => {
+  it('adds up the counters on every permanent that fits', () => {
+    const keeper = written('Sum Keeper', 'Creature — Golem', '{3}', "This creature's power is equal to the number of +1/+1 counters on lands you control.", { pt: '*/4' });
+    const field = written('Plain Field', 'Land', '', '{T}: Add {G}.');
+    const t = playTable({ battlefield: [[keeper, placed(field, { counters: { '+1/+1': 3 } })], []] });
+    const d = chars(t.sc.state, t.sc.lib, t.sc.find('Sum Keeper').id);
+    expect(d.power).toBe(3);
   });
 });
