@@ -911,7 +911,10 @@ function plainTriggerText(w: TriggerIR): string {
     case 'dies':
       if (w.damagedBy) return 'Whenever ' + subject + (w.damagedInCombat ? ' dealt combat damage by ' : ' dealt damage by ') + (w.damagedBy === 'self' ? '~' : 'equipped creature') + ' this turn dies';
       return (f?.nameIsSelf ? 'When ' : 'Whenever ') + subject + ' dies' + (w.unsacrificed ? ", if it wasn't sacrificed" : '');
-    case 'leaves': return (f?.nameIsSelf ? 'When ' : 'Whenever ') + subject + ' leaves the battlefield';
+    case 'leaves': {
+      const where = !w.to ? ' leaves the battlefield' : w.to.includes('graveyard') ? ' dies or is put into exile from the battlefield' : ' is put into exile from the battlefield';
+      return (f?.nameIsSelf ? 'When ' : 'Whenever ') + subject + where;
+    }
     case 'attacks': return 'Whenever ' + subject + (w.oneOrMore ? ' attack' : ' attacks') + (w.alone ? ' alone' : '') + (w.defender ? ' ' + ATTACKED[w.defender] : '');
     case 'blocks': return 'Whenever ' + subject + ' blocks' + (w.opposing ? ' ' + aFilter(w.opposing) : '') + (w.alone ? ' alone' : '');
     case 'dealsDamage':

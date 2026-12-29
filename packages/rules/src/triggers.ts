@@ -377,6 +377,8 @@ interface Fact {
   opposing?: Derived | null;
   /** The zone the object came from: for a zone change, a spell cast and a land played. */
   from?: ZoneName;
+  /** For leaves: the zone the permanent went to. */
+  to?: ZoneName;
   /** With from: whose zone that was (the owner of the card). */
   zoneOwner?: Seat;
   /** For a cast: the object whose ability or effect let the card be cast (StackData.way.via). */
@@ -515,7 +517,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         const it: Record<string, Binding> = { itLki: { lki: clone(b.lki) } };
         if (b.new !== null) it.it = { obj: b.new };
         const leave = { ...base, subject: b.lki, player: b.lki.controller, looksBack: true, bindings: it, was: b.old, ...(b.held ? { held: b.held } : {}) };
-        out.push({ ...leave, ev: 'leaves' });
+        out.push({ ...leave, ev: 'leaves', to: b.to });
         if (b.to === 'graveyard') out.push({ ...leave, ev: 'dies', ...(b.cause === 'sacrifice' ? { sacrificed: true as const } : {}) });
         // CR 701.21a: a sacrifice; "that player" is who sacrificed it.
         if (b.cause === 'sacrifice') out.push({ ...leave, ev: 'sacrificed', bindings: { ...it, player: { player: b.lki.controller } } });
@@ -714,6 +716,8 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.untapped && (!fact.subject || findObject(state, fact.subject.id)?.status.tapped !== false)) return false;
   if (when.combat && !fact.combat) return false;
   if (when.cycled && !fact.cycled) return false;
+  // "Is put into exile from the battlefield": only when it left for one of those zones (CR 603.6c).
+  if (when.to && (fact.to === undefined || !when.to.includes(fact.to))) return false;
   if (when.mode !== undefined && !(fact.modes ?? []).includes(when.mode)) return false;   // the mode that says it was chosen (CR 700.2)
   // "Attacks alone", "blocks alone" (CR 506.5): the only creature declared as an attacker, or as a
   // blocker. collect runs once every defending player has declared (priority.ts), so the count is whole.

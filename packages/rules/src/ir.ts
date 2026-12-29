@@ -1070,6 +1070,11 @@ export interface TriggerIR {
   or?: TriggerIR[];
   /** The zone the object came from: "enters from exile", "cast from exile", "exiled from a graveyard", "put into a graveyard from a library". */
   from?: ZoneName[];
+  /**
+   * For leaves: only when it went to one of these zones ("is put into exile from the battlefield",
+   * "dies or is put into exile from the battlefield"; CR 603.6c, 603.10a).
+   */
+  to?: ZoneName[];
   /** With from: that zone is the ability's controller's own ("enters from your hand"). */
   fromWhose?: 'your';
   /**
