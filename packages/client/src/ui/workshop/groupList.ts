@@ -40,10 +40,11 @@ export function groupHead(name: string, count: number, folded: boolean, deps: Gr
       const finish = (save: boolean): void => {
         if (done) return;
         done = true;
+        // Back first: a name that is refused leaves the heading as it was.
+        head.replaceChildren(...kept);
         if (save && input.value.trim() !== name) rename(input.value);
-        else head.replaceChildren(...kept);
       };
-      const kept = [...head.children];
+      const kept = [...head.childNodes];
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') finish(true);
         else if (e.key === 'Escape') finish(false);
