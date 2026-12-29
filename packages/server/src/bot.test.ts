@@ -5,7 +5,7 @@ import { PlaymatSocket } from './playmats.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apply, defaultAnswer, viewFor, waitingOn, type SeatView } from '@proxytable/rules';
 import { scenario, sorcery } from '@proxytable/rules/testing';
-import type { Aim, AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
+import { PERSONAS, type Aim, type AnyClientMsg, type AnyServerMsg } from '@proxytable/shared';
 import { BotSeat, BOT_NAME, botName, COLLEAGUES } from './bot.js';
 import { defaultMove, lastView, NAME_PATTERN, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Peer, Room, RoomRegistry } from './rooms.js';
@@ -392,6 +392,21 @@ describe('a game against it', () => {
     };
     expect(rings(false)).toEqual([{ t: 'cue', cue: 'ding', from: 1, to: 0, why: 'slow' }]);
     expect(rings(true)).toEqual([]);
+  });
+});
+
+describe('the personality of a computer player', () => {
+  it('is the one the host chooses, or drawn again', () => {
+    const { ann } = table();
+    expect(ann.bot({ op: 'add' })).toBeNull();
+    const persona = () => ann.of('room').at(-1)!.bots![0]!.persona;
+    const other = persona() === 'goblin' ? 'saint' : 'goblin';
+    expect(ann.bot({ op: 'set', seat: 1, persona: other })).toBeNull();
+    expect(persona()).toBe(other);
+    expect(ann.bot({ op: 'set', seat: 1, persona: 'nobody' })).toBe('Unknown personality.');
+    expect(persona()).toBe(other);
+    expect(ann.bot({ op: 'set', seat: 1, persona: 'random' })).toBeNull();
+    expect(PERSONAS.map((p) => p.id)).toContain(persona());
   });
 });
 

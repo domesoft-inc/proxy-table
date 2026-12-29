@@ -3,7 +3,7 @@
 // sockets here: a Peer is anything that can be sent a ServerMsg.
 import { cleanText } from './validate.js';
 import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS, BOT_LINES_PER_GAME, PERSONAS, looksFor, MAX_BOT_LEVEL, parseBotLines, type ExtraLines, backFor, finishGame, freshProgress, kitFor, pickLevel, type BotKit, type BotOptions, type Receipt, type ReceiptRow } from '@proxytable/shared';
+import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS, BOT_LINES_PER_GAME, PERSONAS, isPersona, looksFor, MAX_BOT_LEVEL, parseBotLines, type ExtraLines, backFor, finishGame, freshProgress, kitFor, pickLevel, type BotKit, type BotOptions, type Receipt, type ReceiptRow } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import type { Game } from './game.js';
 import { randomInt, randomUUID } from './ids.js';
@@ -210,6 +210,8 @@ export class Room {
     const seat = m.seat as number;
     switch (m.op) {
       case 'set':
+        if (m.persona !== undefined && m.persona !== 'random' && !isPersona(m.persona)) return 'Unknown personality.';
+        if (m.persona !== undefined) bot.persona = m.persona === 'random' ? this.randomPersona() : m.persona;
         if (level) bot.level = level;
         if (typeof m.quiet === 'boolean') bot.quiet = m.quiet;
         if (typeof m.open === 'boolean') {
