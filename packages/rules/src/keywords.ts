@@ -84,6 +84,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   mountainwalk: info('mountainwalk', 'Mountainwalk', '702.14', 4),
   plainswalk: info('plainswalk', 'Plainswalk', '702.14', 4),
   mobilize: info('mobilize', 'Mobilize', '702.181', 4, 'number'),
+  firebending: info('firebending', 'Firebending', '702.189', 4, 'number'),
   hideaway: info('hideaway', 'Hideaway', '702.75', 4, 'number'),
   // The group's own: no rule of the Comprehensive Rules to cite.
   syphon: info('syphon', 'Syphon', 'custom', 4),

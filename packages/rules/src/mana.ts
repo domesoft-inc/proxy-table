@@ -51,7 +51,7 @@ export interface ManaAbilityInfo {
   options: ManaType[][];
   restriction: SpendRestrictionIR | null;
   /** The mana stays in the pool as steps and phases end, until end of turn (CR 500.5). */
-  keep?: true;
+  keep?: true | 'combat';
   /** What the mana does when it is spent on a spell (spentRiders.ts). */
   whenSpent?: ManaSpentIR;
   oncePerTurn: boolean;
@@ -144,7 +144,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     if (n === null && isX(step.n) && info.x && info.x.made === null && ir.effect.steps.length === 1) {
       // "Add X mana": X is the X of the cost (CR 107.3a). What it comes to is asked when X is known.
       if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
-      if (step.keep) info.keep = true;
+      if (step.keep) info.keep = step.keep === 'untilEndOfCombat' ? 'combat' : true;
       if (step.whenSpent) info.whenSpent = step.whenSpent;
       info.x.made = { choices: stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? [...(step.or ?? []), ...manaOfChosen(d)] : step.choices, 1), combination: step.combination === true };
       steps++;
@@ -154,7 +154,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     // More ways than a list of choices can show: the players add it with a fix.
     if (step.combination && n > MAX_COMBINATION) { bad('it adds ' + n + ' mana in any combination'); continue; }
     if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
-    if (step.keep) info.keep = true;
+    if (step.keep) info.keep = step.keep === 'untilEndOfCombat' ? 'combat' : true;
     if (step.whenSpent) info.whenSpent = step.whenSpent;
     const here = stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? [...(step.or ?? []), ...manaOfChosen(d)] : step.choices, n, step.combination === true);
     const next = new Map<string, ManaType[]>();
@@ -402,7 +402,7 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
     return { type, snow: by?.snow ?? false, source: by?.source ?? d.id, restriction: null, ...(by?.artifact ? { artifact: true as const } : {}) };
   };
   return made.map((type, i) => (i >= own ? added(type, i) : {
-    type, snow, source: d.id, ...from, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}),
+    type, snow, source: d.id, ...from, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: info.keep } : {}),
     ...(info.whenSpent ? { whenSpent: clone(info.whenSpent) } : {}),
   }));
 }
@@ -614,10 +614,10 @@ export function manaSources(state: GameState, lib: CardLibrary, seat: Seat): Man
 
 export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]): void {
   const pool = playerOf(state, seat).pool;
-  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: true as const } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
+  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
-export function emptyPools(state: GameState, all = true): void {
-  for (const p of state.players) p.pool = all ? [] : p.pool.filter((u) => u.keep === true);
+export function emptyPools(state: GameState, all = true, combatOver = false): void {
+  for (const p of state.players) p.pool = all ? [] : p.pool.filter((u) => u.keep === true || (u.keep === 'combat' && !combatOver));
 }
 

@@ -1,5 +1,6 @@
 // Keyword abilities as written on a card (CR 702): "Flying", "Ward {2}", "Ward—Pay 3 life",
 // "Equip {1}{W}", "Crew 3", "Protection from red", "Enchant creature", "Partner with <name>".
+import type { Quantity } from '../../ir.js';
 import type { CostIR, KeywordId, ObjectFilter } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
@@ -14,7 +15,7 @@ import { designationKeywords } from './designations.js';
 import { suspendKeywordReads } from './suspend.js';
 
 /** A keyword with its parameter, as the fields of a keyword AbilityIR. */
-export interface KeywordRead { kw: KeywordId; n?: number; cost?: CostIR; filter?: ObjectFilter; arg?: string }
+export interface KeywordRead { kw: KeywordId; n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string }
 
 const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 

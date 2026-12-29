@@ -68,7 +68,7 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   // Token copies attacking each other opponent (effects/myriad.ts, CR 702.116).
   'myriad',
   // Mobilize N (keywordAbilities.ts, CR 702.181) and hideaway N (effects/hideaway.ts, CR 702.75): both take n.
-  'mobilize', 'hideaway',
+  'mobilize', 'hideaway', 'firebending',
   // Mentor (CR 702.134), evolve (CR 702.100) and fabricate (CR 702.123) through keywordAbilities.ts; landwalk (CR 702.14) in rules.ts.
   'mentor', 'evolve', 'fabricate',
   // A cost paid any number of times: squad copies the permanent (CR 702.157), replicate the spell (CR 702.56). Both take a cost.
@@ -99,7 +99,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
    */
   onlyIfWord?: string } & (
   /** A keyword ability (CR 702): "Flying", "Ward {2}" (cost), "Equip {3}" (cost), "Crew 2" (n), "Protection from red" (filter), "Partner with X" (arg). */
-  | { kind: 'keyword'; kw: KeywordId; n?: number; cost?: CostIR; filter?: ObjectFilter; arg?: string }
+  | { kind: 'keyword'; kw: KeywordId; n?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string }
   /** The body of an instant or sorcery (CR 113.3a). */
   | { kind: 'spell'; effect: EffectIR }
   /**
@@ -535,7 +535,7 @@ export type StepIR =
       /** "n mana in any combination of colors": each of the n is chosen on its own among the choices (CR 106.1). */
       combination?: true;
       /** "You don't lose this mana as steps and phases end" for the rest of the turn (CR 500.5). */
-      keep?: 'untilEOT' }                                                                    // CR 106
+      keep?: 'untilEOT' | 'untilEndOfCombat' }                                                                    // CR 106
   /**
    * CR 700.2. costs: an additional cost for each mode ("• {1} — Draw a card."), paid as the spell
    * is cast for the modes chosen (CR 601.2b, 601.2f); null is a mode with none. freeIf: the mode
@@ -1480,7 +1480,7 @@ export function dataSpan(text: string): Span {
 }
 
 /** A keyword ability given as data, fully understood. */
-export function keywordAbility(kw: KeywordId, extra: { n?: number; cost?: CostIR; filter?: ObjectFilter; arg?: string } = {}): AbilityOf<'keyword'> {
+export function keywordAbility(kw: KeywordId, extra: { n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string } = {}): AbilityOf<'keyword'> {
   return { kind: 'keyword', kw, conf: 'understood', span: dataSpan(kw), ...extra };
 }
 

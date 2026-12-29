@@ -365,7 +365,7 @@ function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
     else if (r.k === 'spellsOrAbilities') out += '. Spend this mana only to cast ' + filterText({ ...r.filter, zone: 'stack' }, true) + ' or activate abilities' + (r.anyAbility ? '' : ' of ' + filterText(r.filter, true));
     else if (r.k === 'manual') out += '. ' + r.text;
   }
-  if (s.keep) out += ". You don't lose this mana until end of turn";
+  if (s.keep) out += ". You don't lose this mana until " + (s.keep === 'untilEndOfCombat' ? 'end of combat' : 'end of turn');
   if (s.whenSpent) {
     const w = s.whenSpent;
     out += '. When that mana is spent to cast ' + article(w.on ? filterText({ ...w.on, zone: 'stack' }) : 'spell') + (w.sharesCommanderType ? ' that shares a creature type with your commander' : '') + ', ' + ((x: string): string => x.charAt(0).toLowerCase() + x.slice(1))(effectText(w.effect));
@@ -1374,6 +1374,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'partnerWith') return 'Partner with ' + (a.arg ?? '');
   if (a.kw === 'crew') return 'Crew ' + (a.n ?? 0);
   if (a.kw === 'suspend') return 'Suspend' + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
+  if (a.kw === 'firebending') return 'Firebending ' + (a.n ?? 'X');
   if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway') && a.n !== undefined) return name + ' ' + a.n;
   if (a.cost) {
     const onlyMana = a.cost.parts.length === 0 && !a.cost.tap && !a.cost.untap;

@@ -136,7 +136,7 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
   // CR 500.5: effects that last until the end of this step end, then mana pools empty.
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && d.untilStep === ending && d.turn <= t.number);
   // Mana an effect lets a player keep stays until the turn ends.
-  emptyPools(state, ending === 'cleanup');
+  emptyPools(state, ending === 'cleanup', ending === 'endCombat');
 
   switch (ending) {
     case 'cleanup':

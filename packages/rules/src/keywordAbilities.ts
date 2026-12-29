@@ -103,6 +103,16 @@ function mobilize(n: number): AbilityIR[] {
   })];
 }
 
+/** CR 702.189a: red mana when it attacks, which stays until the end of combat. */
+function firebending(a: AbilityOf<'keyword'>): AbilityIR[] {
+  const n = a.x ?? a.n;
+  if (n === undefined) return NONE;
+  return [made('Firebending ' + (a.n ?? 'X') + ' (when it attacks, add that much {R}; it lasts until end of combat)', {
+    kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
+    effect: { steps: [{ op: 'addMana', choices: [['R']], n, keep: 'untilEndOfCombat' }] },
+  })];
+}
+
 /** CR 702.75a: effects/hideaway.ts. */
 function hideaway(n: number): AbilityIR[] {
   return [made('Hideaway ' + n + ' (when it enters, look at the top ' + n + ' cards of your library, exile one face down, and put the rest on the bottom in a random order)', {
@@ -142,7 +152,7 @@ const BY_N = new Map<string, AbilityIR[]>();
 const NONE: AbilityIR[] = [];
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate'];
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'firebending'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -156,6 +166,7 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'cascade': return CASCADE;
     case 'squad': return SQUAD;
     case 'replicate': return REPLICATE;
+    case 'firebending': return firebending(a);
     case 'vanishing': return VANISHING;
     case 'crew': return crewAbilities(a);
     case 'suspend': return suspendAbilities(a);

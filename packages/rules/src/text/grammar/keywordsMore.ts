@@ -8,7 +8,7 @@
 // keyword.ts, effect.ts and condition.ts list them among their own.
 import { keywordAbility } from '../../ir.js';
 import type { ConditionIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
-import { amount } from './quantity.js';
+import { amount, whereX } from './quantity.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
@@ -23,6 +23,8 @@ export const moreGrantable: P<KeywordRead>[] = [
   map(seq(word('rampage'), atLeastOne), ([, n]) => ({ kw: 'rampage' as const, n })),
   map(seq(word('renown'), atLeastOne), ([, n]) => ({ kw: 'renown' as const, n })),
   map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
+  map(seq(word('firebending'), atLeastOne), ([, n]) => ({ kw: 'firebending' as const, n })),
+  map(seq(word('firebending'), word('x'), whereX), ([, , x]) => ({ kw: 'firebending' as const, x })),
 ];
 
 /** Keyword lines of a card. Vanishing with no number has no counters of its own (CR 702.63b). */

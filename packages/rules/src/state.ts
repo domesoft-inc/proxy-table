@@ -447,7 +447,8 @@ export interface ManaUnit {
   artifact?: true;
   restriction: SpendRestrictionIR | null;
   /** Stays in the pool as steps and phases end, until the turn does (CR 500.5). */
-  keep?: true;
+  /** Mana a player keeps: true until the turn ends, 'combat' until the combat phase ends (CR 500.5). */
+  keep?: true | 'combat';
   /** "When that mana is spent to cast ...": the delayed trigger this unit carries (spentRiders.ts). */
   whenSpent?: ManaSpentIR;
 }
