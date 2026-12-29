@@ -152,3 +152,15 @@ it('keeps a deleted card\'s edits when a later save fails', async () => {
   const again = (await createWorkshop(library, work).open('T.xml')).doc;
   expect(undoCard(again, cardList(again).find((e) => e.state === 'deleted')!).xml).toContain('Edited');
 });
+
+it('keeps the edit when the second copy cannot be put back', async () => {
+  const library = shared();
+  const work = memoryDisk();
+  const copies = memoryDisk();
+  let broken = false;
+  const workshop = createWorkshop(library, work, { ...copies, write: (path, bytes) => (broken ? Promise.reject(new Error('open elsewhere')) : copies.write(path, bytes)) });
+  await workshop.save(editCard((await workshop.open('T.xml')).doc, 0, card('C')));
+  broken = true;
+  await expect(workshop.discard('T.xml')).rejects.toThrow('Documents');
+  expect((await workshop.open('T.xml')).doc.xml).toContain('<name>C</name>');
+});

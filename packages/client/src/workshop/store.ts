@@ -160,9 +160,9 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     saveRenames: (renames) => inTurn(() => work.write('renames/pending.json', encode(JSON.stringify(renames)))),
     discard: (file) => inTurn(async () => {
       const xml = await synced(file);
+      // First, or the second copy would keep what was thrown away with nothing left to mend it.
+      if (copies && (await copies.list('')).some((e) => e.name === file) && !(await copyOut(file, xml))) throw new Error('The copy in Documents could not be reset, so nothing was discarded. Close the file and try again.');
       await drop(file);
-      // Else the second copy would keep what was thrown away.
-      if (copies && (await copies.list('')).some((e) => e.name === file)) await copyOut(file, xml);
       return freshDoc(file, xml);
     }),
     keep: (doc) => inTurn(async () => {
