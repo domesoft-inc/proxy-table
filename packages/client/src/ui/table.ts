@@ -16,6 +16,7 @@ import { hoverZoomPref } from './hoverZoom.js';
 import { closeConfirm } from './confirm.js';
 import { cardArt, cardBack } from './cardFace.js';
 import { ChatTab } from './chatTab.js';
+import { releaseSelection } from './selection.js';
 import { GhostLayer, type Ghost } from './ghosts.js';
 import { MirrorLayer } from './mirror.js';
 import { closeMenu } from './menus.js';
@@ -312,6 +313,7 @@ class Table {
     cancelAttach();
     closeMenu();
     closeConfirm();
+    releaseSelection();
     this.root.replaceChildren();
   }
 
