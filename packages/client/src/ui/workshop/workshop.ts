@@ -86,6 +86,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   /** Fields typed in and not yet saved. */
   let timers: number[] = [];
   let unsaved = false;
+  let lastSave: Promise<void> = Promise.resolve();
   /** Links being rewritten in other sets; opening a set waits for it. */
   let linking: Promise<unknown> = Promise.resolve();
 
@@ -397,14 +398,18 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     redrawAll();
     saved.className = 'ws-saved busy';
     setText(saved, 'Saving…');
-    workshop.save(next).then(
+    unsaved = true;
+    const mine = (lastSave = workshop.save(next));
+    mine.then(
       () => {
+        // A newer save has its own say.
+        if (mine !== lastSave) return;
         unsaved = false;
         saved.className = 'ws-saved ok';
         setText(saved, 'All changes saved');
       },
       (error: unknown) => {
-        unsaved = true;
+        if (mine !== lastSave) return;
         saved.className = 'ws-saved bad';
         setText(saved, 'Not saved');
         failed('Not saved.')(error);
@@ -415,15 +420,23 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   /** Goes on once the last change is on disk, or the player says to go on without it. */
   const settled = (go: () => void): void => {
     if (!unsaved || !doc) return go();
-    workshop.save(doc).then(
+    const waiting = lastSave;
+    waiting.then(
+      () => settled(go),
       () => {
-        unsaved = false;
-        go();
+        if (waiting !== lastSave) return settled(go);
+        // One more try before asking.
+        workshop.save(doc!).then(
+          () => {
+            unsaved = false;
+            go();
+          },
+          () => askConfirm('Your last change could not be saved. Go on and lose it?', 'Go on', () => {
+            unsaved = false;
+            go();
+          }),
+        );
       },
-      () => askConfirm('Your last change could not be saved. Go on and lose it?', 'Go on', () => {
-        unsaved = false;
-        go();
-      }),
     );
   };
 
