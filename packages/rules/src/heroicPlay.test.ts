@@ -35,3 +35,12 @@ describe('damage to its controller is prevented', () => {
     expect(t.life(1)).toBeLessThanOrEqual(40);
   });
 });
+
+describe('a debt due at the next upkeep', () => {
+  it('leaves a delayed trigger behind', () => {
+    const debt = written('Late Debt', 'Instant', '{B}', "At the beginning of your next upkeep, pay {2}{B}. If you don't, you lose the game.");
+    const t = playTable({ hands: [[debt], []], battlefield: [[], []] });
+    t.cast(0, 'Late Debt');
+    expect(t.sc.state.delayed.length).toBe(1);
+  });
+});
