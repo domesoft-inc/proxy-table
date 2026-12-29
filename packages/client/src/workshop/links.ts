@@ -21,15 +21,40 @@ export function relinkXml(file: string, from: string, to: string, others: readon
   return { xml, cards };
 }
 
-/** The same across sets, saved into the workshop's copies; returns the cards that were touched. */
+/**
+ * The same across sets, saved into the workshop's copies; returns the cards that were touched. The
+ * rename is written down first and struck off set by set, so one that fails is finished later.
+ */
 export async function relinkSets(workshop: Workshop, files: readonly string[], from: string, to: string): Promise<string[]> {
+  if (files.length > 0) await workshop.saveRenames([...(await workshop.renames()), { from, to, files: [...files] }]);
+  return finishRenames(workshop);
+}
+
+export async function finishRenames(workshop: Workshop): Promise<string[]> {
   const touched: string[] = [];
-  for (const file of files) {
-    const { doc } = await workshop.open(file);
-    const { xml, cards } = relinkXml(doc.xml, from, to);
-    if (cards.length === 0) continue;
-    await workshop.save({ ...doc, xml });
-    touched.push(...cards);
+  const pending = await workshop.renames();
+  if (pending.length === 0) return touched;
+  const sets = (await workshop.sets()).filter((s) => s.editable).map((s) => s.file);
+  const names: string[] = [];
+  for (const file of sets) names.push(...cardBlocks((await workshop.open(file)).doc.xml).map((b) => b.name));
+  while (pending.length > 0) {
+    const rename = pending[0]!;
+    while (rename.files.length > 0) {
+      const file = rename.files[0]!;
+      // A set that is gone has nothing left to rename.
+      if (sets.includes(file)) {
+        const { doc } = await workshop.open(file);
+        const { xml, cards } = relinkXml(doc.xml, rename.from, rename.to, names);
+        if (cards.length > 0) {
+          await workshop.save({ ...doc, xml });
+          touched.push(...cards);
+        }
+      }
+      rename.files.shift();
+      await workshop.saveRenames(pending);
+    }
+    pending.shift();
+    await workshop.saveRenames(pending);
   }
   return touched;
 }

@@ -26,6 +26,16 @@ export interface Workshop {
   /** The player's groups of a set's cards. */
   groups(file: string): Promise<Groups>;
   saveGroups(file: string, groups: Groups): Promise<void>;
+  /** Renames that have not reached every set yet, oldest first. */
+  renames(): Promise<Rename[]>;
+  saveRenames(renames: Rename[]): Promise<void>;
+}
+
+export interface Rename {
+  from: string;
+  to: string;
+  /** The sets still to be gone through. */
+  files: string[];
 }
 
 export const UPLOAD = "upload/XML's";
@@ -133,6 +143,8 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     }),
     saveGroups: (file, groups) => inTurn(() => work.write(`groups/${file}.json`, encode(JSON.stringify(groups)))),
     save: (doc) => inTurn(() => write(doc)),
+    renames: () => inTurn(async () => JSON.parse((await read(work, 'renames/pending.json')) ?? '[]') as Rename[]),
+    saveRenames: (renames) => inTurn(() => work.write('renames/pending.json', encode(JSON.stringify(renames)))),
     discard: (file) => inTurn(async () => {
       const xml = await synced(file);
       await drop(file);

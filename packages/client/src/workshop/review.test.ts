@@ -120,3 +120,18 @@ it('gives every imported token its own name', () => {
   const names = readPasted([two, two, token('White 11 Ox 1')].join(',')).map((c) => c.fields.name);
   expect(new Set(names).size).toBe(3);
 });
+import { memoryDisk } from '../desktop/disk.js';
+import { relinkSets } from './links.js';
+import { createWorkshop } from './store.js';
+
+it('finishes a rename that failed part way, before the next one', async () => {
+  const enc = (x: string): Uint8Array => new TextEncoder().encode(x);
+  const library = memoryDisk({ 'customsets/B.xml': enc(setFile(card('X', { extra: '<related>Ox</related>' }))) });
+  const work = memoryDisk();
+  let broken = true;
+  const workshop = createWorkshop(library, { ...work, write: (path, bytes) => (broken && path.startsWith('upload') ? Promise.reject(new Error('full')) : work.write(path, bytes)) });
+  await expect(relinkSets(workshop, ['B.xml'], 'Ox', 'Elk')).rejects.toThrow();
+  broken = false;
+  await relinkSets(createWorkshop(library, work), ['B.xml'], 'Elk', 'Yak');
+  expect((await createWorkshop(library, work).open('B.xml')).doc.xml).toContain('<related>Yak</related>');
+});
