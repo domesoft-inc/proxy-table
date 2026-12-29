@@ -95,10 +95,12 @@ function adjectives(f: ObjectFilter): string[] {
   if (f.blocking) out.push('blocking');
   if (f.token === false) out.push('nontoken');
   if (f.commander) out.push('commander');
+  // CR 700.6: the three kinds together are called historic.
+  if (f.anyOf && JSON.stringify(f.anyOf) === HISTORIC) out.push('historic');
   for (const s of f.supertypes ?? []) out.push(s);
   for (const c of f.colors ?? []) out.push(COLOR_NAMES[c]);
   if (f.colorless) out.push('colorless');
-  out.push(...moreAdjectives(f));
+  out.push(...moreAdjectives(f.anyOf && JSON.stringify(f.anyOf) === HISTORIC ? { ...f, anyOf: undefined } : f));
   const n = f.not;
   if (n) {
     // ("Permanent card" says both for a card or a permanent, nounOf; a spell keeps them: "noninstant, nonsorcery spells".)
@@ -136,9 +138,7 @@ const HISTORIC = JSON.stringify([{ supertypes: ['legendary'] }, { types: ['artif
 /** "nontoken creature an opponent controls"; with many, "nontoken creatures your opponents control". */
 export function filterText(f: ObjectFilter, many = false): string {
   if (f.nameIsSelf) return '~';
-  // CR 700.6: the three kinds together are called historic.
-  if (f.anyOf && JSON.stringify(f.anyOf) === HISTORIC) { const { anyOf: _all, ...rest } = f; return 'historic ' + filterText(rest, many); }
-  return [...(f.other ? [many ? 'other' : 'another'] : []), ...adjectives(f), nounOf(f, many), ...suffixes(f, many)].join(' ');
+  return [...(f.other ? [many ? 'other' : 'another'] : []), ...adjectives(f), nounOf(f, many), ...suffixes(f.anyOf && JSON.stringify(f.anyOf) === HISTORIC ? { ...f, anyOf: undefined } : f, many)].join(' ');
 }
 
 /** "a creature", "another Soldier you control", "an artifact". */
