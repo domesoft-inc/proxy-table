@@ -72,9 +72,9 @@ function picker(label: string, folder: boolean, take: (files: File[]) => void): 
 const bytesOf = async (file: File): Promise<Uint8Array> => new Uint8Array(await file.arrayBuffer());
 
 /** Opens the workshop on these files, with the import buttons in its header. */
-function open(files: Files, imported: boolean): void {
+function open(files: Files, imported: boolean, work = memoryDisk()): void {
   const library = memoryDisk(files);
-  const workshop = createWorkshop(library, memoryDisk());
+  const workshop = createWorkshop(library, work);
   document.querySelector('.ws')?.remove();
   openWorkshop({
     workshop,
@@ -97,7 +97,7 @@ function open(files: Files, imported: boolean): void {
     const images = chosen.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
     // A set's pictures are in a folder named after it, however deep the chosen folder is.
     void Promise.all(images.map(async (f) => [`pics/CUSTOM/${f.webkitRelativePath.split('/').slice(-2).join('/')}`, await bytesOf(f)] as const)).then((read) => {
-      if (read.length > 0) open({ ...files, ...Object.fromEntries(read) }, imported);
+      if (read.length > 0) open({ ...files, ...Object.fromEntries(read) }, imported, work);
     });
   });
   document.querySelector('.ws-head .ws-saved')!.before(sets, pictures);
