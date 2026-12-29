@@ -14,3 +14,9 @@ it('adds the set element a printing field needs', () => {
   const bare = '<card><name>A</name></card>';
   expect(writeFields(bare, { ...readFields(bare, 'Test'), number: '2' }, 'Test')).toContain('<set num="2">Test</set>');
 });
+
+it('adds an element outside a commented-out property block', () => {
+  const block = '<card><name>A</name><!-- <prop>old</prop> --><prop><type>Creature</type></prop></card>';
+  expect(writeFields(block, { ...readFields(block, ''), layout: 'saga' }, '')).toContain('<!-- <prop>old</prop> -->');
+  expect(readFields(writeFields(block, { ...readFields(block, ''), layout: 'saga' }, ''), '').layout).toBe('saga');
+});

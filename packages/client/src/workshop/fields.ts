@@ -118,7 +118,7 @@ function put(block: string, tag: string, value: string | null, inside: 'prop' | 
     if (before) return `${block.slice(0, before.end)}${eol}${indent}${element}${block.slice(before.end)}`;
   }
   const open = `<${inside || 'card'}>`;
-  const at = block.indexOf(open) + open.length;
+  const at = block.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length)).indexOf(open) + open.length;
   return `${block.slice(0, at)}${eol}${indent}${element}${block.slice(at)}`;
 }
 
