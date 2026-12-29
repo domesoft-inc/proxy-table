@@ -23,3 +23,15 @@ describe('a creature that comes back as an enchantment only', () => {
     expect(() => t.cast(0, 'Lasting Wisp')).toThrow();
   });
 });
+
+describe('damage to its controller is prevented', () => {
+  it('takes no damage from a burn spell', () => {
+    const vault = written('Still Vault', 'Land', '', 'Prevent all damage that would be dealt to you.');
+    const bolt = written('Bolt', 'Instant', '{R}', 'Bolt deals 3 damage to target player or planeswalker.');
+    const t = playTable({ hands: [[], [bolt]], battlefield: [[vault], []] });
+    t.d.pass(0);
+    t.cast(1, 'Bolt', (p) => (p.body.k === 'chooseTargets' ? undefined : undefined));
+    expect(t.life(0)).toBe(40);
+    expect(t.life(1)).toBeLessThanOrEqual(40);
+  });
+});
