@@ -2559,3 +2559,13 @@ describe('review: explanations say the effect', () => {
     expect(out).not.toMatch(/undefined|\[object|an another|a condition| change\.|\?\/\?/);
   });
 });
+
+describe('review: the commander-turn permission is said as it is', () => {
+  it('names the condition and counts by name', () => {
+    const card = written('Test Card', 'Creature — Soldier', '{1}', 'Whenever Test Card attacks, exile a number of cards from the top of your library equal to the number of differently named tokens you control. During any turn you attacked with a commander, you may play those cards.', { pt: '2/2' });
+    const out = explainAbilities(card.extra);
+    expect(out).toMatch(/during any turn you attacked with a commander/);
+    expect(out).toMatch(/differently named tokens/);
+    expect(out).not.toMatch(/next turn/);
+  });
+});
