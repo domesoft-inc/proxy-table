@@ -328,6 +328,9 @@ export interface ReceiptRow {
   bot?: true;
   /** Absent until that player's app has sent it (or from one too old to). */
   receipt?: Receipt;
+  /** What they did in the game, and how long it lasted in seconds, for someone who only watched. */
+  stats?: MatchStats;
+  seconds?: number;
 }
 
 export interface GameResultMsg {

@@ -15,6 +15,8 @@
 .mirror-item[data-side] > .mirror-whose { display: none; }
 /* As on their screen: a pop-up lies over their enlarged card. */
 .mirror-item:has(> .r-prompt) { z-index: 1; }
+/* But the picture of a card named in the pop-up lies over it (cardPeek.css). */
+.mirror-item:has(> .r-peek) { z-index: 2; }
 .mirror-whose { position: absolute; bottom: 100%; left: 0; white-space: nowrap; padding: 1px 8px; border-radius: 6px 6px 0 0; background: var(--pt-accent-2, #62b2ea); color: #06131f; font-size: 11px; font-weight: 800; }
 /* Their text boxes read as boxes, not as greyed out. */
 .mirror-item input:not([type='checkbox']):disabled { background: var(--pt-bg); opacity: 1; }

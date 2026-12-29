@@ -57,6 +57,26 @@ export function keywordsOf(card: Pick<IndexCard, 'text'>): string[] {
   return KEYWORDS.filter((k) => starts.some((part) => part === k.toLowerCase() || part.startsWith(k.toLowerCase() + ' ') || part.startsWith(k.toLowerCase() + ' {') || part.startsWith(k.toLowerCase() + '(')));
 }
 
+const hasType = (card: Pick<IndexCard, 'typeLine'>, type: TypeKey): boolean => new RegExp('\\b' + type + '\\b', 'i').test(card.typeLine.split(/[—]| - /)[0] ?? '');
+
+/** The card types found among these cards. An artifact creature is both. */
+export function keywordTypes(rows: readonly ReportRow[]): TypeKey[] {
+  return TYPE_KEYS.filter((type) => rows.some((r) => r.count > 0 && hasType(r.card, type)));
+}
+
+/** The keywords of the cards of one type (null: of every card), each with the cards that have it. */
+export function keywordGroups(rows: readonly ReportRow[], type: TypeKey | null): Map<string, Group> {
+  const out = new Map<string, Group>();
+  for (const { card, count } of rows) {
+    if (count < 1 || (type !== null && !hasType(card, type))) continue;
+    for (const keyword of keywordsOf(card)) {
+      const group = out.get(keyword) ?? new Map<string, number>();
+      out.set(keyword, group.set(card.name, (group.get(card.name) ?? 0) + count));
+    }
+  }
+  return out;
+}
+
 export const colorKeyOf = (card: Pick<IndexCard, 'colors'>): ColorKey => (card.colors.length === 0 ? 'Colorless' : card.colors.length > 1 ? 'Multi' : (card.colors[0] as ColorKey));
 
 export function typeKeyOf(card: Pick<IndexCard, 'typeLine'>): TypeKey {

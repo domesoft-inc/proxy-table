@@ -112,6 +112,16 @@ export interface MyDecks {
   duplicate(id: string): Promise<StoredDeck | undefined>;
 }
 
+type Saved = { copy: (deck: StoredDeck) => Promise<void>; failed: (error: unknown) => void; gone: (id: string) => Promise<void> };
+const listeners = new Set<Saved>();
+
+/** Told of every deck saved or deleted, however it was done. Neither waits for it, or fails with it. */
+export function onDeckSaved(copy: Saved['copy'], failed: Saved['failed'], gone: Saved['gone'] = async () => {}): () => void {
+  const listener = { copy, failed, gone };
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 /** One queue for each store, shared by everything that keeps decks in it. */
 const queues = new WeakMap<KeyValueStore, Promise<unknown>>();
 
@@ -139,10 +149,12 @@ export function createMyDecks(store: KeyValueStore, now: () => number = () => Da
     async save(deck) {
       await store.set(deckKey(deck.id), deck);
       await changeIndex((list) => [...list.filter((d) => d.id !== deck.id), infoOf(deck)]);
+      for (const l of listeners) void l.copy(deck).catch(l.failed);
     },
     async remove(id) {
       await store.del(deckKey(id));
       await changeIndex((list) => list.filter((d) => d.id !== id));
+      for (const l of listeners) void l.gone(id).catch((error: unknown) => console.warn('Deck file not removed', error));
     },
     async rename(id, name) {
       const deck = await decks.load(id);

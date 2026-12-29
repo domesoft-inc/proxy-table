@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { createMemoryStore as memoryStore } from '../data/kvStore.js';
+import { writeCod } from '@proxytable/shared';
+import { createMyDecks, emptyDeck, onDeckSaved, storedToDeckList } from '../data/myDecks.js';
+import { deckFolder, type DeckFolder } from './deckFolder.js';
+
+function folder(files: Record<string, string> = {}): DeckFolder & { files: Map<string, string> } {
+  const kept = new Map(Object.entries(files));
+  return {
+    files: kept,
+    list: async () => [...kept.keys()],
+    read: async (name) => kept.get(name)!,
+    exists: async (name) => kept.has(name),
+    write: async (name, text) => void kept.set(name, text),
+    remove: async (name) => void kept.delete(name),
+  };
+}
+const named = (name: string) => ({ ...emptyDeck(name, 1), entries: [{ zone: 'main' as const, count: 2, name: 'Plains', set: '', num: '' }] });
+
+describe('the deck folder in Documents', () => {
+  it('writes a .cod file for each saved deck', async () => {
+    const at = folder();
+    await deckFolder(at, memoryStore()).save(named('Harbor'));
+    expect([...at.files.keys()]).toEqual(['Harbor.cod']);
+    expect(at.files.get('Harbor.cod')).toContain('Plains');
+  });
+
+  it('follows a rename, without leaving the old file', async () => {
+    const at = folder();
+    const save = deckFolder(at, memoryStore()).save;
+    const deck = named('Harbor');
+    await save(deck);
+    await save({ ...deck, name: 'Hearth' });
+    expect([...at.files.keys()]).toEqual(['Hearth.cod']);
+  });
+
+  it('never writes over a file that is not this deck’s', async () => {
+    const at = folder({ 'Harbor.cod': 'mine' });
+    const save = deckFolder(at, memoryStore()).save;
+    const deck = named('Harbor');
+    await Promise.all([save(deck), save(deck), save(named('Harbor'))]);
+    expect(at.files.get('Harbor.cod')).toBe('mine');
+    expect([...at.files.keys()].sort()).toEqual(['Harbor (2).cod', 'Harbor (3).cod', 'Harbor.cod']);
+  });
+
+  const cod = (name: string, card: string) => writeCod(storedToDeckList({ ...named(name), entries: [{ zone: 'main', count: 1, name: card, set: '', num: '' }] }));
+
+  it('takes in a .cod file put there by hand, once, and leaves it as it is', async () => {
+    const at = folder({ 'From a friend.cod': cod('', 'Forest'), 'notes.txt': 'x', 'broken.cod': 'not xml <' });
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const both = deckFolder(at, store);
+    const off = onDeckSaved(both.save, () => {});
+    await both.scan();
+    await both.scan();
+    off();
+    expect((await decks.list()).map((d) => d.name)).toEqual(['From a friend']);
+    expect(at.files.get('From a friend.cod')).toBe(cod('', 'Forest'));
+    expect(at.files.size).toBe(3);
+  });
+
+  it('keeps a file the player has replaced, and reads it as another deck', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const both = deckFolder(at, store);
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await both.save(deck);
+    at.files.set('Harbor.cod', cod('Harbor', 'Forest'));
+    await both.save(deck);
+    expect(at.files.get('Harbor.cod')).toBe(cod('Harbor', 'Forest'));
+    expect(at.files.has('Harbor (2).cod')).toBe(true);
+    await both.scan();
+    expect((await decks.list()).map((d) => d.name).sort()).toEqual(['Harbor', 'Harbor (2)']);
+  });
+
+  it('removes the file of a deleted deck, unless the player changed it', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const both = deckFolder(at, store);
+    const deck = named('Harbor');
+    const other = named('Hearth');
+    const off = onDeckSaved(both.save, () => {}, both.remove);
+    await decks.save(deck);
+    await decks.save(other);
+    await both.scan();
+    at.files.set('Hearth.cod', cod('Hearth', 'Forest'));
+    await decks.remove(deck.id);
+    await decks.remove(other.id);
+    await both.scan();
+    off();
+    expect([...at.files.keys()]).toEqual(['Hearth.cod']);
+    expect((await decks.list()).map((d) => d.name)).toEqual(['Hearth']);
+  });
+
+  it('is told of every save of My decks, and a failing copy does not fail the save', async () => {
+    const seen: string[] = [];
+    const failed: unknown[] = [];
+    const off = onDeckSaved(
+      async (d) => {
+        seen.push(d.name);
+        throw new Error('disk full');
+      },
+      (e) => failed.push(e),
+    );
+    const decks = createMyDecks(memoryStore());
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await new Promise((r) => setTimeout(r));
+    off();
+    expect(seen).toEqual(['Harbor']);
+    expect(failed).toHaveLength(1);
+    expect(await decks.load(deck.id)).toBeDefined();
+  });
+});

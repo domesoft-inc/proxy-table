@@ -219,6 +219,16 @@ describe('auto-passing by stops (CR 733.1)', () => {
     expect(t.sc.state.players[0]?.stops.passUntil).toBeNull();
   });
 
+  it('"pass until your turn" skips the rest of this turn and the others\' turns, then ends', () => {
+    const t = defaults();
+    const turn = t.sc.state.turn.number;
+    t.d.act(0, { t: 'setStops', stops: { ...defaultStops(), opponents: ['main1', 'end'], passUntil: { k: 'myTurn', turn } } });
+    t.d.run((s) => s.turn.priority === 0);
+    // Not stopped in seat 1's turn despite the stops there: the next time seat 0 is asked is its own turn.
+    expect(t.sc.state.turn).toMatchObject({ number: turn + 2, active: 0 });
+    expect(t.sc.state.players[0]?.stops.passUntil).toBeNull();
+  });
+
   it('"pass until something changes" passes until an event the seat can see, other than passing itself', () => {
     const t = defaults({ hands: [[basic('Forest')], []], turn: { step: 'main2' } });
     (t.sc.state.players[1] as GameState['players'][number]).stops = { ...defaultStops(), opponents: ['main2', 'end'], passUntil: { k: 'change', sinceSeq: t.sc.state.eventSeq } };

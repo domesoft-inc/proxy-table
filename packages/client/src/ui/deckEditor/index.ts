@@ -17,6 +17,7 @@ import './sampleHand.css';
 import './tokensView.css';
 import './compareView.css';
 import './recordView.css';
+import './extraTabs.css';
 import type { CardIndex } from '../../data/cardIndex.js';
 import { imageUrl } from '../../data/imageResolver.js';
 import { defaultStore, type KeyValueStore } from '../../data/kvStore.js';
@@ -27,7 +28,7 @@ import { CardInfo } from './cardInfo.js';
 import { DbView } from './dbView.js';
 import { DeckDock } from './deckDock.js';
 import { DeckView } from './deckView.js';
-import { WHERE_DECKS_LIVE, confirmDialog, copyTextDialog, editAsTextDialog, exportAll, importDialog, openDeckDialog, type DialogDeps } from './dialogs.js';
+import { DELETED_FROM, WHERE_DECKS_LIVE, confirmDialog, copyTextDialog, editAsTextDialog, exportAll, importDialog, openDeckDialog, type DialogDeps } from './dialogs.js';
 import { deckAsCod } from './importDeck.js';
 import { closePopover, menu, type EditorCtx, type MenuItem } from './kit.js';
 import { RulesReader } from './rulesRead.js';
@@ -35,6 +36,9 @@ import { sendDialog } from './sendDialog.js';
 import { SampleHand } from './sampleHand.js';
 import { CompareView } from './compareView.js';
 import { RecordView } from './recordView.js';
+import { CombosView } from './combosView.js';
+import { CutView } from './cutView.js';
+import { FlashView } from './flashView.js';
 import { TokensView } from './tokensView.js';
 import { DEFAULT_PREFS, EditorState, type SavedState, type Timers } from './state.js';
 import { codFileName } from '@proxytable/shared';
@@ -57,7 +61,7 @@ export interface DeckEditorDeps {
   timers?: Timers;
 }
 
-const TABS = ['Visual Deck View', 'Visual Database Display', 'Deck Analytics', 'Sample Hand', 'Tokens', 'Compare', 'Record'] as const;
+const TABS = ['Visual Deck View', 'Visual Database Display', 'Deck Analytics', 'Sample Hand', 'Tokens', 'Compare', 'Record', 'Cut Helper', 'Flashcards', 'Combos'] as const;
 type Tab = (typeof TABS)[number];
 const PANES = ['Cards', 'Card', 'Deck'] as const;
 
@@ -137,22 +141,30 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
   const tokens = new TokensView(ctx);
   const compare = new CompareView(ctx);
   const record = new RecordView(ctx);
+  const cut = new CutView(ctx);
+  const flash = new FlashView(ctx);
+  const combos = new CombosView(ctx);
   const grip = h('div.de-info-grip', { role: 'separator', tabIndex: 0, 'aria-orientation': 'horizontal', 'aria-label': 'Resize the card picture', title: 'Drag down to make the card bigger, up to make it smaller' });
   const info = new CardInfo(ctx, grip);
   const dock = new DeckDock(ctx);
-  disposers.push(() => db.dispose(), () => deckView.dispose(), () => analytics.dispose(), () => sample.dispose(), () => tokens.dispose(), () => compare.dispose(), () => record.dispose(), () => info.dispose(), () => dock.dispose());
+  disposers.push(() => db.dispose(), () => deckView.dispose(), () => analytics.dispose(), () => sample.dispose(), () => tokens.dispose(), () => compare.dispose(), () => record.dispose(), () => cut.dispose(), () => flash.dispose(), () => combos.dispose(), () => info.dispose(), () => dock.dispose());
 
   // ---- the tabs at the left ----
-  const tabBodies: Record<Tab, HTMLElement> = { 'Visual Deck View': deckView.element, 'Visual Database Display': db.element, 'Deck Analytics': analytics.element, 'Sample Hand': sample.element, Tokens: tokens.element, Compare: compare.element, Record: record.element };
+  const tabBodies: Record<Tab, HTMLElement> = { 'Visual Deck View': deckView.element, 'Visual Database Display': db.element, 'Deck Analytics': analytics.element, 'Sample Hand': sample.element, Tokens: tokens.element, Compare: compare.element, Record: record.element, 'Cut Helper': cut.element, Flashcards: flash.element, Combos: combos.element };
   const tabStrip = h('div.de-tabs', { role: 'tablist', 'aria-label': 'Views' });
   const tabBody = h('div.de-tab-body', { role: 'tabpanel' });
   // As in Cockatrice: an empty deck starts at the database, any other at the deck's pictures.
   let tab: Tab = state.deck.entries.length === 0 ? 'Visual Database Display' : 'Visual Deck View';
+  const shownTabs = (): Tab[] => TABS.filter((name) => !state.prefs.hiddenTabs.includes(name));
+  if (!shownTabs().includes(tab)) tab = shownTabs()[0] ?? tab;
   const showTab = (next: Tab, focus = false): void => {
     tab = next;
+    // Going to a hidden tab (a shortcut, a new deck) brings it back.
+    if (state.prefs.hiddenTabs.includes(next)) state.setPref('hiddenTabs', state.prefs.hiddenTabs.filter((x) => x !== next));
+    const shown = shownTabs();
     setChildren(
       tabStrip,
-      TABS.map((name) => {
+      shown.map((name) => {
         const button = h('button.de-tab', { type: 'button', role: 'tab', tabIndex: name === tab ? 0 : -1, onclick: () => showTab(name, true) }, name);
         button.setAttribute('aria-selected', String(name === tab));
         return button;
@@ -165,14 +177,18 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     tokens.setVisible(tab === 'Tokens');
     compare.setVisible(tab === 'Compare');
     record.setVisible(tab === 'Record');
+    cut.setVisible(tab === 'Cut Helper');
+    flash.setVisible(tab === 'Flashcards');
+    combos.setVisible(tab === 'Combos');
     if (tab === 'Visual Database Display') db.deckChanged();
-    if (focus) (Array.from(tabStrip.childNodes) as HTMLElement[])[TABS.indexOf(tab)]?.focus();
+    if (focus) (Array.from(tabStrip.childNodes) as HTMLElement[])[shown.indexOf(tab)]?.focus();
   };
   tabStrip.addEventListener('keydown', (event: Event) => {
     const key = (event as KeyboardEvent).key;
     if (key !== 'ArrowRight' && key !== 'ArrowLeft') return;
     event.preventDefault();
-    showTab(TABS[(TABS.indexOf(tab) + (key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length] as Tab, true);
+    const shown = shownTabs();
+    showTab(shown[(shown.indexOf(tab) + (key === 'ArrowRight' ? 1 : shown.length - 1)) % shown.length] as Tab, true);
   });
   disposers.push(state.onDeck(() => tab === 'Visual Database Display' && db.deckChanged()));
 
@@ -192,7 +208,7 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
   };
   const deleteDeck = async (): Promise<void> => {
     const name = state.deck.name === '' ? 'this deck' : '“' + state.deck.name + '”';
-    if (!(await confirmDialog(ctx, 'Delete this deck?', 'Delete ' + name + ' from this browser? This cannot be undone.', 'Delete'))) return;
+    if (!(await confirmDialog(ctx, 'Delete this deck?', 'Delete ' + name + ' ' + DELETED_FROM + '? This cannot be undone.', 'Delete'))) return;
     await state.remove(state.deck.id);
     showTab('Visual Database Display');
   };
@@ -291,11 +307,24 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
       state.setPref('hidden', hidden);
       applyLayout();
     };
+    const flipTab = (name: Tab): void => {
+      const hidden = state.prefs.hiddenTabs;
+      state.setPref('hiddenTabs', hidden.includes(name) ? hidden.filter((x) => x !== name) : [...hidden, name]);
+      showTab(shownTabs().includes(tab) ? tab : (shownTabs()[0] as Tab));
+    };
     menu(ctx, anchor, [
       { label: 'Card Info', checked: !state.prefs.hidden.includes('info'), run: () => flip('info') },
       { label: 'Deck', checked: !state.prefs.hidden.includes('deck'), run: () => flip('deck') },
       { label: 'Printing', checked: !state.prefs.hidden.includes('printings'), run: () => flip('printings') },
+      ...TABS.map((name, i): MenuItem => {
+        const on = !state.prefs.hiddenTabs.includes(name);
+        // The last tab left cannot be hidden.
+        return { label: name, checked: on, separator: i === 0, disabled: on && shownTabs().length === 1, run: () => flipTab(name) };
+      }),
       { label: 'Reset layout', separator: true, run: () => {
+        state.setPref('hiddenTabs', DEFAULT_PREFS.hiddenTabs);
+        if (!shownTabs().includes(tab)) tab = shownTabs()[0] ?? tab;
+        showTab(tab);
         state.setPref('hidden', []);
         state.setPref('infoWidth', DEFAULT_PREFS.infoWidth);
         state.setPref('deckWidth', DEFAULT_PREFS.deckWidth);

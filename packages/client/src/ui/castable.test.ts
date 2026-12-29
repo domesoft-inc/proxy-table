@@ -2,7 +2,7 @@
 import type { CardView, PlayerSummary } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { cardView as cv, indexCard as card, lookup, makeView, playerSummary } from '../testing/tableKit.js';
-import { analyzeCasts, castableMap, manaSummary, splitCosts, unknownSources } from './castable.js';
+import { analyzeCasts, castableMap, manaBank, manaSummary, splitCosts, unknownSources } from './castable.js';
 import { Overrides } from './overrides.js';
 
 const index = lookup([
@@ -16,6 +16,7 @@ const index = lookup([
   card('Gear Den', 'Artifact Land'),
   card('Study // Cave', 'Sorcery // Land', '{1}{W}', '', { mainType: 'Sorcery' }),
   card('Odd Rock', 'Artifact', '{2}', 'If you control a Wizard, {T}: Add one mana of any color.'),
+  card('Two Rock', 'Artifact', '{2}', '{T}: Add {C}{C}.'),
   card('Mana Elf', 'Creature — Elf', '{G}', '{T}: Add {G}.'),
   card('Maker', 'Creature', '', '', { related: [{ name: 'Spirit' }] }),
   card('Grizzly Recruit', 'Creature — Bear', '{1}{W}'),
@@ -173,5 +174,21 @@ describe('unknownSources and manaSummary', () => {
   it('summarizes untapped sources', () => {
     const v = table([], ['Plains', 'Plains', tapped('Island'), 'Odd Rock', 'Mana Elf']).view;
     expect(manaSummary(v, index, none)).toEqual({ sources: 3, unknown: 1, colors: { W: 2, G: 1 } });
+  });
+});
+
+describe('manaBank', () => {
+  it('counts the mana untapped permanents can make, and how much of each type', () => {
+    const t = table([], ['Plains', 'Plains', tapped('Island'), 'Gate Of Two Uses', 'Two Rock']);
+    expect(manaBank(t.view, index, none)).toEqual({ total: 5, colors: { W: 2, C: 3 }, unknown: 1 });
+  });
+
+  it('adds mana already floating', () => {
+    const t = table([], ['Plains']);
+    expect(manaBank(t.view, index, none, ['U', 'U'])).toMatchObject({ total: 3, colors: { W: 1, U: 2 } });
+  });
+
+  it('is empty with nothing that makes mana', () => {
+    expect(manaBank(table([], ['Grizzly Recruit']).view, index, none)).toEqual({ total: 0, colors: {}, unknown: 0 });
   });
 });

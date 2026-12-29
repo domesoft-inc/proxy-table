@@ -5,7 +5,7 @@
 import { lifeShield } from './lifePanel.js';
 import type { CardView, PlayerSummary, PublicZone } from '@proxytable/shared';
 import { LIMITS } from '@proxytable/shared';
-import { dropZone, setPile } from './cards.js';
+import { dropZone, setPile, setStack } from './cards.js';
 import { h, setChildren, setText } from './dom.js';
 import { groupsCards } from './grouping.js';
 import { LifePanel } from './lifePanel.js';
@@ -13,7 +13,7 @@ import { numberField, openMenu, type MenuEntry } from './menus.js';
 import { rulesBadges, rulesClasses } from './rules/cardRules.js';
 import type { Slot, Ui } from './uiTypes.js';
 import {
-  arrangeBattlefield, commanderDamage, initialOf, LANES, playerCounters, playerName, unitSpan, viewerOf, type BattlefieldFacts, type BattlefieldUnit, type Lane,
+  arrangeBattlefield, commanderDamage, identicalCopies, initialOf, LANES, playerCounters, playerName, unitSpan, viewerOf, type BattlefieldFacts, type BattlefieldUnit, type Lane,
 } from './viewModel.js';
 
 /** What a rules game knows about battlefield cards: their real types, what is attached to what, their state. */
@@ -63,6 +63,8 @@ export class Battlefield {
   private readonly lanes: Record<Lane, HTMLElement>;
   /** The cards (iids) of the piles the player split up: they stay loose when one of them is tapped. */
   private readonly fanned = new Set<string>();
+  /** The cards the player stacked by hand. */
+  private readonly stacked = new Set<string>();
   /** Pile, fan and attachment wrappers by unit key: kept across renders so a click on them is never lost. */
   private readonly wrappers = new Map<string, Wrapper>();
 
@@ -79,10 +81,29 @@ export class Battlefield {
     this.element = h(mine ? 'div.bf' : 'div.bf.small', { dataset: { aim: 'battlefield' } }, ...(mine ? OWN_ORDER : OPPONENT_ORDER).map((lane) => this.lanes[lane]));
   }
 
+  /** The cards that could be stacked with one, as of the last render. */
+  private copies: (card: CardView) => string[] = () => [];
+
+  /** Offers, on a card's menu, to stack it with the copies that are not in its pile yet. */
+  private offerStack(el: HTMLElement, card: CardView, have: number): void {
+    const iids = this.copies(card);
+    setStack(el, iids.length <= have ? null : { count: iids.length, stack: () => this.stack(iids) });
+  }
+
+  private stack(iids: readonly string[]): void {
+    for (const iid of iids) {
+      this.stacked.add(iid);
+      this.fanned.delete(iid);
+    }
+    this.ui().rerender();
+  }
+
   render(cards: readonly CardView[]): void {
     const ui = this.ui();
     const slot: Slot = this.mine ? 'main' : 'opp';
-    const lanes = arrangeBattlefield(cards, ui.index, factsOf(ui), this.fanned, groupsCards());
+    const facts = factsOf(ui);
+    const lanes = arrangeBattlefield(cards, ui.index, facts, this.fanned, groupsCards(), this.stacked);
+    this.copies = (card) => identicalCopies(card, cards, facts);
     const live = new Set<string>();
     for (const lane of LANES) {
       const units = lanes[lane];
@@ -93,7 +114,7 @@ export class Battlefield {
     }
     for (const key of this.wrappers.keys()) if (!live.has(key)) this.wrappers.delete(key);
     const here = new Set(cards.map((c) => c.iid));
-    for (const iid of this.fanned) if (!here.has(iid)) this.fanned.delete(iid);
+    for (const set of [this.fanned, this.stacked]) for (const iid of set) if (!here.has(iid)) set.delete(iid);
     this.element.classList.toggle('empty', cards.length === 0);
     this.element.dataset.cards = String(cards.length);
   }
@@ -105,6 +126,7 @@ export class Battlefield {
     const card = (c: CardView): HTMLElement => {
       const el = ui.card(slot, c, 'battlefield', small);
       setPile(el, null);
+      this.offerStack(el, c, 1);
       return el;
     };
     if (unit.attachments.length > 0) {
@@ -130,6 +152,7 @@ export class Battlefield {
     w.cards = unit.cards;
     const top = card(first);
     setPile(top, { cards: unit.cards, fanOut: () => this.fan(unit.cards, true) });
+    this.offerStack(top, first, count);
     w.el.dataset.count = String(count);
     w.el.classList.toggle('tapped-pile', first.tapped);
     setText(w.control, `×${count}`);

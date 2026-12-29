@@ -1,0 +1,71 @@
+// The "Load deck" menu: a picture row for every deck, a search box and a menu of actions.
+import type { DeckList } from '@proxytable/shared';
+import { describe, expect, it } from 'vitest';
+import { emptyDeck } from '../../data/myDecks.js';
+import type { FakeElement } from '../../testing/fakeDom.js';
+import { useFakeDom } from '../../testing/tableKit.js';
+import { openDeckDialog } from './dialogs.js';
+import { closePopover } from './kit.js';
+import { flush, makeCtx, testIndex, CARDS } from './testKit.js';
+
+useFakeDom();
+
+const entry = (name: string, zone: 'main' | 'commander' = 'main') => ({ count: 1, name, set: '', num: '', zone });
+
+const folder: Record<string, DeckList> = {
+  'Grove.cod': { name: 'Grove', format: 'commander', entries: [entry('Old Rootmother', 'commander'), entry('Forest')] },
+};
+
+const rows = (layer: FakeElement): FakeElement[] => layer.elements().filter((el) => el.className.split(' ').includes('de-load-row'));
+const row = (layer: FakeElement, name: string): FakeElement => layer.find('row ' + name, (el) => el.className.split(' ').includes('de-load-row') && el.dataset.name === name);
+const art = (el: FakeElement): FakeElement => el.find('art', (x) => x.className.split(' ').includes('de-load-art'));
+
+async function open() {
+  const kit = makeCtx(testIndex(CARDS, folder));
+  const soldiers = { ...emptyDeck('Soldiers'), entries: [entry('Captain Ilsa Vane', 'commander'), entry('Plains')], updatedAt: 3 };
+  const bannered = { ...emptyDeck('Titans'), bannerCard: 'Stormcrown Titan', entries: [entry('Captain Ilsa Vane', 'commander'), entry('Stormcrown Titan')], updatedAt: 2 };
+  const bare = { ...emptyDeck('Empty idea'), updatedAt: 1 };
+  for (const deck of [soldiers, bannered, bare]) await kit.state.decks.save(deck);
+  openDeckDialog(kit.ctx);
+  await flush();
+  return kit;
+}
+
+describe('the Load deck menu', () => {
+  it('shows the banner card beside a deck, else its commander, else its initials', async () => {
+    const { layer } = await open();
+    expect(art(row(layer, 'Titans')).dataset.card).toBe('Stormcrown Titan');
+    expect(art(row(layer, 'Soldiers')).dataset.card).toBe('Captain Ilsa Vane');
+    expect(art(row(layer, 'Empty idea')).textContent).toBe('EI');
+  });
+
+  it('shows folder decks the same way', async () => {
+    const { layer } = await open();
+    expect(art(row(layer, 'Grove')).dataset.card).toBe('Old Rootmother');
+    expect(row(layer, 'Grove').textContent).toContain('Old Rootmother');
+    expect(row(layer, 'Grove').textContent).toContain('opens as a copy');
+  });
+
+  it('searches deck names and commanders', async () => {
+    const { layer } = await open();
+    const search = layer.find('search', (el) => el.className.split(' ').includes('de-load-search'));
+    (search as unknown as { value: string }).value = 'rootmother';
+    search.dispatch('input');
+    expect(rows(layer).filter((el) => !(el as unknown as { hidden: boolean }).hidden).map((el) => el.dataset.name)).toEqual(['Grove']);
+  });
+
+  it('keeps Duplicate, Export and Delete behind one button', async () => {
+    const { layer, downloads } = await open();
+    const titans = row(layer, 'Titans');
+    expect(titans.textContent).not.toContain('Delete');
+    titans.byTitle('More for Titans').click();
+    layer.button('Export').click();
+    await flush();
+    expect(downloads.map(([name]) => name)).toEqual(['Titans.cod']);
+    row(layer, 'Titans').byTitle('More for Titans').click();
+    layer.button('Duplicate').click();
+    await flush();
+    expect(rows(layer).map((el) => el.dataset.name)).toContain('Titans copy');
+    closePopover();
+  });
+});

@@ -4,8 +4,11 @@
 // Any number that stands for cards can be pressed to see which.
 import { MANA_LETTERS, type CardRef, type Color, type ManaLetter } from '@proxytable/shared';
 import { h, setChildren } from '../dom.js';
+import { buildCastOdds, type CastOdds } from './castOdds.js';
+import { ANSWER_KINDS, answerGroups, instantSpeed, payoffsOf } from './deckThemes.js';
+import { playOut, type PlayOut } from './playSim.js';
 import { bars, chances, donut, empty, heatmap, percent, pip, stacked, type ChartHost, type Slice } from './charts.js';
-import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, buildOdds, buildReport, goalsOf, sizeOf, type ColorKey, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
+import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, buildOdds, buildReport, goalsOf, keywordGroups, keywordTypes, sizeOf, type ColorKey, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
 import { cardBox, plural, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 import { READ_WORDS, readGroup, type DeckReading, type ReadGroup } from './rulesRead.js';
@@ -39,6 +42,8 @@ export class AnalyticsView {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private visible = false;
   private curveBy: 'color' | 'type' = 'color';
+  /** The card type the keyword panel is narrowed to; null: every card. */
+  private keywordType: TypeKey | null = null;
   private full = false;
 
   constructor(private readonly ctx: EditorCtx) {
@@ -182,8 +187,8 @@ export class AnalyticsView {
       mana: this.mana(report),
       types: this.types(report),
       creatures: this.creatures(report),
-      roles: this.roles(report),
-      odds: this.odds(odds),
+      roles: [...this.roles(report, rows), ...this.themes(rows)],
+      odds: [...this.odds(odds), ...(odds.librarySize >= 7 ? [...this.castOdds(buildCastOdds(main, own)), ...this.played(playOut(main, own))] : [])],
       check: [check, coverage],
     };
     this.sections.clear();
@@ -406,9 +411,8 @@ export class AnalyticsView {
 
   // ---- what the deck does ----
 
-  private roles(r: Report): HTMLElement[] {
+  private roles(r: Report, rows: readonly ReportRow[]): HTMLElement[] {
     const roles: Slice[] = ROLES.map((role, i) => ({ label: role, color: series(i), group: r.roles.get(role) ?? new Map() }));
-    const keywords: Slice[] = [...r.keywords].map(([label, group]) => ({ label, color: series(0), group }));
     const costliest = h(
       'ol.de-costly',
       null,
@@ -416,9 +420,65 @@ export class AnalyticsView {
     );
     return [
       this.panel('Jobs your cards do', 'Estimated from the card text. A card can do more than one.', bars(this.host, roles)),
-      this.panel('Keywords', 'Abilities your cards have themselves.', bars(this.host, keywords, { limit: 14 })),
+      this.keywords(rows),
       this.panel('Most expensive spells', 'By mana value.', r.costliest.length === 0 ? empty() : costliest),
     ];
+  }
+
+  /** What it can answer, what it does on other turns, and what rewards it. */
+  private themes(rows: readonly ReportRow[]): HTMLElement[] {
+    const groups = answerGroups(rows);
+    const none = ANSWER_KINDS.filter((k) => groups.get(k)!.size === 0);
+    const answers = this.panel(
+      'What you can answer',
+      'Removal, board wipes and counterspells that can deal with each kind. Estimated from the card text.',
+      bars(this.host, ANSWER_KINDS.map((k) => ({ label: k, color: series(3), group: groups.get(k)! }))),
+      none.length > 0 ? h('p.de-dim', null, 'Nothing found for: ' + none.join(', ').toLowerCase() + '.') : null,
+    );
+    const columns = instantSpeed(rows);
+    const instant = this.panel(
+      'At instant speed',
+      'Instants and cards with flash, by mana value: what you can do on other players’ turns.',
+      columns.every((c) => c.size === 0) ? empty('No instants or flash cards.') : bars(this.host, columns.map((group, i) => ({ label: 'Mana value ' + i + (i === CURVE_TOP ? '+' : ''), color: series(1), group }))),
+    );
+    const themes = payoffsOf(rows);
+    const number = (group: Group, heading: string): { text: string; strength: number; title: string; open?: () => void } => ({
+      text: String(sizeOf(group)),
+      strength: Math.min(1, sizeOf(group) / 20),
+      title: heading + ': ' + plural(sizeOf(group), 'card'),
+      ...(group.size > 0 ? { open: () => this.drill(heading, group) } : {}),
+    });
+    const payoffs = this.panel(
+      'Payoffs and support',
+      'Cards that reward something, beside the cards that supply it. Estimated from the card text.',
+      themes.length === 0
+        ? empty('No card was found that rewards a creature type, counters, tokens, life, artifacts or enchantments.')
+        : heatmap('Theme', ['Payoffs', 'Support'], themes.map((t) => ({ head: [t.name], cells: [number(t.payoffs, 'Rewards ' + t.name), number(t.support, 'Supplies ' + t.name)] })), this.host),
+    );
+    return [answers, instant, payoffs];
+  }
+
+  private keywords(rows: readonly ReportRow[]): HTMLElement {
+    const types = keywordTypes(rows);
+    // The last card of the chosen type left the deck: back to all of them.
+    if (this.keywordType !== null && !types.includes(this.keywordType)) this.keywordType = null;
+    const list = h('div');
+    const fill = (): void => {
+      const slices: Slice[] = [...keywordGroups(rows, this.keywordType)].map(([label, group]) => ({ label, color: series(0), group }));
+      setChildren(list, [bars(this.host, slices, { limit: 14 })]);
+    };
+    const filter = h(
+      'select.de-select',
+      { 'aria-label': 'Card type' },
+      h('option', { value: '' }, 'All card types'),
+      ...types.map((type) => h('option', { value: type, selected: type === this.keywordType }, type)),
+    );
+    filter.addEventListener('change', () => {
+      this.keywordType = (filter.value || null) as TypeKey | null;
+      fill();
+    });
+    fill();
+    return this.panel('Keywords', 'Abilities your cards have themselves.', filter, list);
   }
 
   // ---- odds ----
@@ -439,6 +499,55 @@ export class AnalyticsView {
     colors.classList.add('wide');
     roles.classList.add('wide');
     return [opening, drops, colors, roles];
+  }
+
+  /** Both at once: enough lands, and the right colors, in time. */
+  private castOdds(o: CastOdds): HTMLElement[] {
+    const note = 'Enough lands and the right colors, going first. Lands only: mana rocks and creatures are not counted.';
+    const commanders = o.commanders.map((c) =>
+      this.panel('Casting ' + c.name, note, chances(this.host, c.chances.map((v, i) => ({ label: 'T' + (i + 1), value: v, tip: c.name + ' castable by turn ' + (i + 1) + ': ' + (v * 100).toFixed(1) + '%' })), series(3))),
+    );
+    const list = h(
+      'ol.de-costly',
+      null,
+      ...o.hardest.slice(0, 8).map((c) =>
+        h('li', null, h('button.de-link', { type: 'button', onclick: () => this.drill(c.name, new Map([[c.name, c.copies]])) }, c.name), h('span', null, Math.round(c.chance * 100) + '% on turn ' + c.turn)),
+      ),
+    );
+    const hardest = this.panel('Hardest to cast on time', 'Chance of casting each on the turn that matches its cost, once it is in your hand. Lands only.', o.hardest.length === 0 ? empty() : list);
+    return [...commanders, hardest];
+  }
+
+  /** Tapped lands, and the mana and power the deck puts down turn by turn. */
+  private played(p: PlayOut): HTMLElement[] {
+    const turns = Array.from({ length: TURNS }, (_, i) => String(i + 1));
+    const list = (heading: string, group: Group): HTMLElement =>
+      h('p', null, h('button.de-link', { type: 'button', disabled: group.size === 0, onclick: () => this.drill(heading, group) }, heading + ': ' + sizeOf(group)));
+    const tapped = this.panel(
+      'Lands that enter tapped',
+      'The chart: the chance the land you play that turn is tapped, with no untapped one to play instead. Lands that are only sometimes tapped count as untapped.',
+      list('Always tapped', p.tapped.always),
+      list('Sometimes tapped', p.tapped.sometimes),
+      chances(this.host, p.slowed.map((v, i) => ({ label: 'T' + (i + 1), value: v, tip: 'Turn ' + (i + 1) + ': ' + (v * 100).toFixed(1) + '%' })), series(1)),
+    );
+    const row = (name: string, values: number[], top: number): { head: string[]; cells: { text: string; strength: number; title: string }[] } => ({
+      head: [name],
+      cells: values.map((v, i) => ({ text: v.toFixed(1), strength: v / top, title: name + ' on turn ' + (i + 1) + ': ' + v.toFixed(2) })),
+    });
+    const most = Math.max(1, ...p.mana);
+    const mana = this.panel(
+      'Mana by turn',
+      'Average mana over thousands of sample games, going first. Colors are not checked, and ramp that fetches lands is not played.',
+      heatmap('Turn', turns, [row('Lands only', p.landMana, most), row('With rocks and creatures', p.mana, most)], this.host),
+    );
+    const power = this.panel(
+      'Power on board by turn',
+      'Average creature power in the same sample games, casting the biggest creatures you can. Nothing dies; tokens and power boosts are not counted.',
+      heatmap('Turn', turns, [row('Power', p.power, Math.max(1, ...p.power))], this.host),
+    );
+    mana.classList.add('wide');
+    power.classList.add('wide');
+    return [tapped, mana, power];
   }
 
   // ---- totals, deck check, rules coverage ----

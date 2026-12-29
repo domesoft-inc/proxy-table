@@ -248,7 +248,7 @@ function autoPass(state: GameState, lib: CardLibrary, seat: Seat): boolean {
     const st = top.stack;
     if (st !== null && st.kind !== 'spell' && player.yields.includes(yieldKey(st.sourceLki, st.abilityIndex, st.text))) return true;
     if (top.controller !== seat) {
-      // Both kinds of "pass until" end when an opponent adds to the stack.
+      // Every kind of "pass until" ends when an opponent adds to the stack.
       stops.passUntil = null;
       stop = stops.onOpponentStack;
     } else {
@@ -258,6 +258,9 @@ function autoPass(state: GameState, lib: CardLibrary, seat: Seat): boolean {
     const until = stops.passUntil;
     if (until !== null && until.k === 'endOfTurn') {
       if (t.number <= until.turn) return true;
+      stops.passUntil = null;
+    } else if (until !== null && until.k === 'myTurn') {
+      if (t.active !== seat || t.number <= until.turn) return true;
       stops.passUntil = null;
     } else if (until !== null) {
       const changed = state.events.some((ev) =>

@@ -1,0 +1,152 @@
+// The desktop app's "Proxy Table Decks" folder under the player's Documents folder. Every saved deck
+// is written there as a .cod file, and a .cod file put there by hand becomes one of My decks. Deleting a
+// deck removes its file. A file the player has changed is never written over or removed.
+import { codFileName, parseCod, writeCod } from '@proxytable/shared';
+import type { KeyValueStore } from '../data/kvStore.js';
+import { createMyDecks, deckListToStored, freeName, onDeckSaved, storedToDeckList, type StoredDeck } from '../data/myDecks.js';
+
+export const DECK_FOLDER = 'Proxy Table Decks';
+
+/** File names inside the folder. */
+export interface DeckFolder {
+  /** The files in the folder; none when there is no folder yet. */
+  list(): Promise<string[]>;
+  exists(name: string): Promise<boolean>;
+  read(name: string): Promise<string>;
+  write(name: string, text: string): Promise<void>;
+  remove(name: string): Promise<void>;
+}
+
+/** What is known about a file in the folder, by file name. */
+interface Known {
+  /** The deck it belongs to. */
+  id: string;
+  /** The file's text as last written or read: anything else means the player changed it. */
+  disk: string;
+  /** The deck as it was then, written out: the same again needs no writing. */
+  made: string;
+}
+
+const FILES_KEY = 'mydecks:files';
+const textOf = (deck: StoredDeck): string => writeCod(storedToDeckList(deck));
+
+export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(deck: StoredDeck): Promise<void>; remove(id: string): Promise<void>; scan(): Promise<void> } {
+  const known = async (): Promise<Record<string, Known>> => (await store.get<Record<string, Known>>(FILES_KEY)) ?? {};
+
+  const save = async (deck: StoredDeck): Promise<void> => {
+    const files = await known();
+    let old = Object.keys(files).find((file) => files[file]!.id === deck.id);
+    // Changed by hand: the file is the player's now, and the next look at the folder reads it.
+    if (old !== undefined && (await folder.exists(old)) && (await folder.read(old)) !== files[old]!.disk) old = undefined;
+    const made = textOf(deck);
+    if (old !== undefined && files[old]!.made === made && (await folder.exists(old))) return;
+    const name = deck.name.trim() || 'Untitled deck';
+    // Windows takes two names that differ only in case for one file.
+    const same = (a: string, b: string | undefined): boolean => a.toLowerCase() === b?.toLowerCase();
+    const taken = async (file: string): Promise<boolean> => !same(file, old) && (Object.keys(files).some((f) => same(f, file)) || (await folder.exists(file)));
+    let file = codFileName(name);
+    for (let n = 2; await taken(file); n++) file = codFileName(name + ' (' + n + ')');
+    await folder.write(file, made);
+    if (old !== undefined) {
+      if (!same(old, file)) await folder.remove(old);
+      delete files[old];
+    }
+    await store.set(FILES_KEY, { ...files, [file]: { id: deck.id, disk: made, made } });
+  };
+
+  const remove = async (id: string): Promise<void> => {
+    const files = await known();
+    for (const [file, about] of Object.entries(files)) {
+      if (about.id !== id) continue;
+      if ((await folder.exists(file)) && (await folder.read(file)) === about.disk) await folder.remove(file);
+      delete files[file];
+    }
+    await store.set(FILES_KEY, files);
+  };
+
+  const scan = async (): Promise<void> => {
+    const decks = createMyDecks(store);
+    const there = await folder.list();
+    const files = await known();
+    // A file that is gone is forgotten, so that putting it back reads it again.
+    for (const file of Object.keys(files)) if (!there.includes(file)) delete files[file];
+    for (const file of there) {
+      if (!/\.cod$/i.test(file)) continue;
+      try {
+        const text = await folder.read(file);
+        if (files[file]?.disk === text) continue;
+        const list = parseCod(text);
+        if (list.entries.length === 0) continue;
+        const names = (await decks.list()).map((d) => d.name);
+        const deck = deckListToStored(list, { name: freeName(list.name || file.replace(/\.cod$/i, ''), names) });
+        files[file] = { id: deck.id, disk: text, made: textOf(deck) };
+        // Recorded first: saving the deck asks for its file, which must be found to be this one.
+        await store.set(FILES_KEY, files);
+        await decks.save(deck);
+      } catch (error) {
+        // Half-copied or not a deck: looked at again next time.
+        console.warn('Deck file not read: ' + file, error);
+      }
+    }
+    await store.set(FILES_KEY, files);
+  };
+
+  // One at a time: two at once could pick the same file name, or read a file twice.
+  let last: Promise<unknown> = Promise.resolve();
+  const queued = (job: () => Promise<void>): Promise<void> => {
+    const next = last.then(job);
+    last = next.catch(() => undefined);
+    return next;
+  };
+  return { save: (deck) => queued(() => save(deck)), remove: (id) => queued(() => remove(id)), scan: () => queued(scan) };
+}
+
+async function documentsFolder(): Promise<DeckFolder> {
+  const fs = await import('@tauri-apps/plugin-fs');
+  const base = { baseDir: fs.BaseDirectory.Document };
+  const at = (name: string): string => DECK_FOLDER + '/' + name;
+  const make = (): Promise<void> => fs.mkdir(DECK_FOLDER, { ...base, recursive: true });
+  return {
+    async list() {
+      // Made at the first look, so that there is somewhere to put a file.
+      await make();
+      return (await fs.readDir(DECK_FOLDER, base)).filter((e) => !e.isDirectory).map((e) => e.name);
+    },
+    exists: (name) => fs.exists(at(name), base),
+    read: (name) => fs.readTextFile(at(name), base),
+    async write(name, text) {
+      await make();
+      await fs.writeTextFile(at(name), text, base);
+    },
+    async remove(name) {
+      if (await fs.exists(at(name), base)) await fs.remove(at(name), base);
+    },
+  };
+}
+
+/** From now on decks and the Documents folder are kept together. */
+export async function keepDeckCopies(store: KeyValueStore): Promise<void> {
+  const both = deckFolder(await documentsFolder(), store);
+  onDeckSaved(both.save, showProblem, both.remove);
+  const look = (): void => void both.scan().catch((error: unknown) => console.warn('Deck folder not read', error));
+  look();
+  // A file is put there from another window, so coming back is when to look again.
+  globalThis.addEventListener('focus', look);
+}
+
+let warning: HTMLElement | null = null;
+
+/** A note on screen for a few seconds: the deck itself is saved, only the copy is missing. */
+function showProblem(error: unknown): void {
+  console.warn('Deck copy not written', error);
+  if (warning) return;
+  warning = document.createElement('div');
+  warning.setAttribute('role', 'alert');
+  warning.textContent = 'Your deck is saved, but a copy could not be written to Documents\\' + DECK_FOLDER + '.';
+  warning.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:1000;padding:10px 16px;border-radius:6px;background:#5a2a2a;color:#fff';
+  document.body.append(warning);
+  setTimeout(() => {
+    warning?.remove();
+    warning = null;
+  }, 8000);
+}

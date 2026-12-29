@@ -264,6 +264,29 @@ export function unknownSources(view: PlayerView, index: CardLookup, overrides: O
   return [...byName.values()];
 }
 
+/**
+ * The mana the viewer could spend now: what is already floating, plus the most their untapped
+ * permanents can make. `colors` is the most of each type, so a two-colour land counts under both.
+ * `unknown` sources may make more than is counted.
+ */
+export function manaBank(
+  view: PlayerView,
+  index: CardLookup,
+  overrides: OverrideLookup,
+  floating: readonly string[] = [],
+): { total: number; colors: Record<string, number>; unknown: number } {
+  const { profiles, supply, unknown } = untappedSources(view, index, overrides);
+  const colors: Record<string, number> = {};
+  for (const type of floating) colors[type] = (colors[type] ?? 0) + 1;
+  for (const profile of profiles) {
+    if (profile.kind !== 'known') continue;
+    for (const type of new Set(profile.choices.flat())) {
+      colors[type] = (colors[type] ?? 0) + Math.max(...profile.choices.map((c) => c.filter((m) => m === type).length));
+    }
+  }
+  return { total: supply + floating.length, colors, unknown };
+}
+
 /** Untapped mana sources: how many known ones, how many unknown, and how many can make each type. */
 export function manaSummary(
   view: PlayerView,

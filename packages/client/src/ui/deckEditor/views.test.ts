@@ -847,3 +847,50 @@ describe('the editor and Escape', () => {
     expect(tile.classList.contains('current')).toBe(false);
   });
 });
+
+describe('hiding tabs from the View menu', () => {
+  const tabs = (root: FakeElement): string[] => rowsOf(root, 'de-tab').filter((x) => !['Cards', 'Card', 'Deck'].includes(x.textContent)).map((x) => x.textContent);
+  const entry = (root: FakeElement, name: string): FakeElement => rowsOf(root, 'de-menu-item').find((x) => x.textContent.endsWith(name))!;
+
+  it('starts with Cut Helper, Flashcards and Combos off, and Reset layout goes back to that', async () => {
+    const host = document.createElement('div');
+    const close = openDeckEditor(host, { index: testIndex(), store: createMemoryStore(), onClose: () => {}, timers: manualTimers() });
+    await flush();
+    const root = asFake(host);
+    const start = ['Visual Deck View', 'Visual Database Display', 'Deck Analytics', 'Sample Hand', 'Tokens', 'Compare', 'Record'];
+    expect(tabs(root)).toEqual(start);
+    root.button('View ▾').click();
+    entry(root, 'Combos').click();
+    expect(tabs(root)).toContain('Combos');
+    root.button('View ▾').click();
+    entry(root, 'Reset layout').click();
+    expect(tabs(root)).toEqual(start);
+    close();
+  });
+
+  it('takes a tab off the strip, remembers it, and keeps at least one', async () => {
+    const store = createMemoryStore();
+    const host = document.createElement('div');
+    const close = openDeckEditor(host, { index: testIndex(), store, onClose: () => {}, timers: manualTimers() });
+    await flush();
+    const root = asFake(host);
+    const flip = (name: string): void => {
+      root.button('View ▾').click();
+      entry(root, name).click();
+    };
+    flip('Flashcards');
+    flip('Combos');
+    expect(tabs(root)).toContain('Flashcards');
+    flip('Flashcards');
+    expect(tabs(root)).not.toContain('Flashcards');
+    expect(tabs(root)).toContain('Combos');
+    // Hiding the tab on screen moves to one that is left.
+    flip('Visual Database Display');
+    expect(rowsOf(root, 'de-tab').filter((x) => x.getAttribute('aria-selected') === 'true').map((x) => x.textContent)).toContain('Visual Deck View');
+    for (const name of ['Visual Deck View', 'Deck Analytics', 'Sample Hand', 'Tokens', 'Compare', 'Record']) flip(name);
+    expect(tabs(root)).toEqual(['Combos']);
+    close();
+    await flush();
+    expect(await store.get('deckeditor:prefs')).toMatchObject({ hiddenTabs: expect.arrayContaining(['Flashcards', 'Record']) });
+  });
+});

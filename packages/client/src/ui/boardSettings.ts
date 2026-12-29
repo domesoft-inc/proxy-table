@@ -1,5 +1,5 @@
-// Settings with no feature of their own: how much the table moves (Board) and full screen (Display
-// and Sound). Importing this keeps <body>'s motion class in step with the setting.
+// Settings with no feature of their own: how much the table moves (Board), stacking identical cards
+// (Gameplay), and card effects and full screen (Display and Sound). Importing this keeps <body>'s motion class in step with the setting.
 import { effectsOn, setEffectsOn } from '../cosmetics/worn.js';
 import { h } from './dom.js';
 import { groupsCards, setGroupsCards } from './grouping.js';
@@ -38,8 +38,8 @@ registerSettingsSection({
 registerSettingsSection({
   id: 'grouping',
   title: 'Identical cards',
-  group: 'board',
-  order: 24,
+  group: 'gameplay',
+  order: 10,
   render(body) {
     const input = h('input', { type: 'checkbox', checked: groupsCards() });
     input.addEventListener('change', () => setGroupsCards(input.checked));
@@ -50,8 +50,8 @@ registerSettingsSection({
 registerSettingsSection({
   id: 'cardEffects',
   title: 'Card effects',
-  group: 'board',
-  order: 26,
+  group: 'display',
+  order: 30,
   render(body) {
     const input = h('input', { type: 'checkbox', checked: effectsOn() });
     input.addEventListener('change', () => setEffectsOn(input.checked));

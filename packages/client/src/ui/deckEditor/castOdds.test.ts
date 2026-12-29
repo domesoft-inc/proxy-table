@@ -1,0 +1,43 @@
+// The chance of having the lands and colors for a card in time.
+import { describe, expect, it } from 'vitest';
+import { indexCard } from '../../testing/tableKit.js';
+import { buildCastOdds } from './castOdds.js';
+import type { ReportRow } from './deckReport.js';
+
+const row = (name: string, typeLine: string, cost: string, count: number, commander = false): ReportRow => ({ card: indexCard(name, typeLine, cost, '', {}), set: '', num: '', count, commander });
+const plains = (n: number) => row('Plains', 'Basic Land — Plains', '', n);
+const island = (n: number) => row('Island', 'Basic Land — Island', '', n);
+
+describe('buildCastOdds', () => {
+  it('is certain on curve when every card is the right land', () => {
+    const odds = buildCastOdds([plains(99), row('Captain', 'Legendary Creature', '{2}{W}', 1, true)]);
+    expect(odds.commanders).toEqual([{ name: 'Captain', chances: [0, 0, 1, 1, 1, 1, 1, 1] }]);
+  });
+
+  it('is impossible without a source of the color', () => {
+    const odds = buildCastOdds([island(99), row('Captain', 'Legendary Creature', '{W}', 1, true)]);
+    expect(odds.commanders[0]!.chances).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it('needs a land for each colored symbol, not one land for all', () => {
+    // One Plains in the whole deck can never pay {W}{W}.
+    const odds = buildCastOdds([plains(1), island(98), row('Captain', 'Legendary Creature', '{W}{W}', 1, true)]);
+    expect(odds.commanders[0]!.chances[7]).toBe(0);
+  });
+
+  it('gets likelier with more turns, and gives the same numbers every time', () => {
+    const rows = [plains(36), row('Filler', 'Creature', '{5}', 63), row('Captain', 'Legendary Creature', '{2}{W}', 1, true)];
+    const [first, again] = [buildCastOdds(rows), buildCastOdds(rows)];
+    expect(first).toEqual(again);
+    const c = first.commanders[0]!.chances;
+    expect(c[2]!).toBeGreaterThan(0.3);
+    expect(c[2]!).toBeLessThan(0.8);
+    expect(c[7]!).toBeGreaterThan(c[2]!);
+  });
+
+  it('lists the hardest cards to cast on curve first, and leaves out lands', () => {
+    const odds = buildCastOdds([plains(30), island(8), row('Easy', 'Creature', '{W}', 30), row('Hard', 'Instant', '{U}{U}{U}', 31)]);
+    expect(odds.hardest.map((h) => [h.name, h.turn, h.copies])).toEqual([['Hard', 3, 31], ['Easy', 1, 30]]);
+    expect(odds.hardest[0]!.chance).toBeLessThan(odds.hardest[1]!.chance);
+  });
+});

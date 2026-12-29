@@ -353,7 +353,10 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     if (!client || !watchingNow) return [];
     const all = getPref(ALL_CURSORS, false);
     const players = client.view?.players ?? [];
+    // A player who is out watches from their own seat: their mouse needs no ghost.
+    const own = client.spectator ? undefined : client.view?.seat;
     return client.cursors
+      .filter((c) => c.seat !== own)
       // Only the watched player's windows are drawn, so only their pointer can be on one.
       .filter((c) => (all || c.seat === watchedSeat) && players[c.seat] && (c.aim.zone !== 'panel' || c.seat === watchedSeat))
       // Their own enlarged card, when it is drawn, says what they are looking at already.

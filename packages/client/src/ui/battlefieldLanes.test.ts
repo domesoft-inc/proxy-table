@@ -2,7 +2,7 @@
 // attached card goes, and where each opponent sits at tables of two to six.
 import { describe, expect, it } from 'vitest';
 import { cardView, indexCard, lookup } from '../testing/tableKit.js';
-import { arrangeBattlefield, arrangeSeats, initialOf, laneOf, pileKey, unitSpan, type BattlefieldUnit } from './viewModel.js';
+import { arrangeBattlefield, arrangeSeats, identicalCopies, initialOf, laneOf, pileKey, unitSpan, type BattlefieldUnit } from './viewModel.js';
 
 const index = lookup([
   indexCard('Plains', 'Basic Land — Plains'),
@@ -71,6 +71,16 @@ describe('piles', () => {
     expect(names(lanes.creatures)).toEqual(['Dawn Recruit x2', 'Dawn Recruit']);
   });
 
+  it('stacks the copies the player chose, counters and all, when counters and tap state match', () => {
+    const two = (iid: string, extra = {}) => cardView('Dawn Recruit', { iid, counters: { '+1/+1': 2 }, ...extra });
+    const cards = [two('a'), two('b'), two('c', { tapped: true }), two('d', { counters: { '+1/+1': 3 } })];
+    expect(identicalCopies(cards[0]!, cards)).toEqual(['a', 'b']);
+    const all = new Set(['a', 'b', 'c', 'd']);
+    expect(names(arrangeBattlefield(cards, index, {}, new Set(), true, all).creatures)).toEqual(['Dawn Recruit x2', 'Dawn Recruit', 'Dawn Recruit']);
+    // Chosen by hand, it holds even with piles switched off.
+    expect(names(arrangeBattlefield(cards, index, {}, new Set(), false, all).creatures)).toEqual(['Dawn Recruit x2', 'Dawn Recruit', 'Dawn Recruit']);
+  });
+
   it('keeps apart a token and a card of the same name, other printings, other owners and the other face', () => {
     const base = pileKey(cardView('Goblin'));
     expect(pileKey(cardView('Goblin', { token: true }))).not.toBe(base);
@@ -78,6 +88,11 @@ describe('piles', () => {
     expect(pileKey(cardView('Goblin', { owner: 1 }))).not.toBe(base);
     expect(pileKey(cardView('Goblin', { transformed: true }))).not.toBe(base);
     expect(pileKey(cardView('Goblin'))).toBe(base);
+  });
+
+  it('stacks tokens of one name whatever their art', () => {
+    const token = (num: string) => cardView('Goblin', { token: true, ref: { name: 'Goblin', set: 'TST', num } });
+    expect(pileKey(token('1'))).toBe(pileKey(token('2')));
   });
 
   it('keeps apart cards the game says different things about', () => {

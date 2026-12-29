@@ -4,7 +4,7 @@ import type { CardRef, DeckEntry, DeckList } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
 import type { KeyValueStore } from '../../data/kvStore.js';
 import { createMyDecks, deckListToStored, emptyDeck, freeName, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
-import { setTokenArt } from '../../data/tokenArt.js';
+import { RANDOM_ART, setTokenArt, type TokenArt } from '../../data/tokenArt.js';
 import { CardDb, preferredRef } from './cardDb.js';
 import type { GroupBy, SortKey } from './deckGroups.js';
 import { DeckHistory, addCard, addCommander, decrementCard, type CardToAdd, type Change, type ZoneRef, setAllPrintings } from './model.js';
@@ -34,9 +34,13 @@ export interface EditorPrefs {
   /** The printing chosen for a card name, used whenever that card is added. */
   chosenPrintings: Record<string, { set: string; num: string }>;
   /** The same for tokens alone: games use it when the token is made. */
-  tokenArt: Record<string, { set: string; num: string }>;
+  tokenArt: Record<string, TokenArt>;
+  /** The card combos named for each deck, by the deck's id. */
+  combos: Record<string, string[][]>;
   lastDeck: string | null;
   hidden: string[];
+  /** Tabs of the left column taken off the strip from the View menu. */
+  hiddenTabs: string[];
   /** Whether the deck's comments, format, banner card and tags are unfolded; null until the player chooses (then it goes by the window's height). */
   detailsOpen: boolean | null;
 }
@@ -62,8 +66,10 @@ export const DEFAULT_PREFS: EditorPrefs = {
   dbRefine: true,
   chosenPrintings: {},
   tokenArt: {},
+  combos: {},
   lastDeck: null,
   hidden: [],
+  hiddenTabs: ['Cut Helper', 'Flashcards', 'Combos'],
   detailsOpen: null,
 };
 
@@ -180,6 +186,13 @@ export class EditorState {
     // With no copy to change there is no deck change, but the choice is new all the same.
     if (!this.apply(setAllPrintings(this.deck, card.name, ref.set, ref.num))) this.emit(this.deckListeners);
     this.show({ name: card.name, set: ref.set, num: ref.num });
+  }
+
+  /** Every token of this kind made from now on gets one of its printings at random. */
+  chooseRandomArt(card: IndexCard): void {
+    this.setPref('tokenArt', { ...this.prefs.tokenArt, [card.name]: { ...RANDOM_ART, any: card.printings.map(({ set, num }) => ({ set, num })) } });
+    setTokenArt(this.prefs.tokenArt);
+    this.emit(this.deckListeners);
   }
 
   toAdd(card: IndexCard, ref: CardRef = this.printingOf(card)): CardToAdd {
