@@ -6,7 +6,7 @@ import { MANA_LETTERS, type CardRef, type ManaLetter } from '@proxytable/shared'
 import { h, setChildren } from '../dom.js';
 import { bars, chances, donut, empty, heatmap, percent, pip, stacked, type ChartHost, type Slice } from './charts.js';
 import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, buildOdds, buildReport, goalsOf, identityOf, manaShares, reportRows, sizeOf, type ColorKey, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
-import { MANA_NAME, cardBox, plural, type EditorCtx } from './kit.js';
+import { MANA_NAME, cardBox, plural, unknownNote, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 import { READ_WORDS, readGroup, type DeckReading, type ReadGroup } from './rulesRead.js';
 
@@ -217,6 +217,7 @@ export class AnalyticsView {
       tile('keepable opening hand', odds.librarySize >= 7 ? Math.round(odds.keepable * 100) + '%' : '–', '2 to 4 lands'),
     );
     if (r.cards === 0) return [tiles, h('p.de-dim.wide', null, 'Add cards and the dashboard fills in.')];
+    const unknown = r.unknown.size === 0 ? [] : [h('p.de-unknown.wide', null, unknownNote(sizeOf(r.unknown)) + ' ', h('button.de-link', { type: 'button', onclick: () => this.drill('Not in your card database', r.unknown) }, 'Show them'))];
     const goals = goalsOf(r);
     const words = { low: 'below', good: 'on target', high: 'above' };
     const icon = { low: '▼', good: '✓', high: '▲' };
@@ -240,7 +241,7 @@ export class AnalyticsView {
         }),
       ),
     );
-    return [tiles, meters, this.panel('At a glance', '', h('ul.de-insights', null, ...this.insights(r, odds).map((line) => h('li', null, line))))];
+    return [tiles, ...unknown, meters, this.panel('At a glance', '', h('ul.de-insights', null, ...this.insights(r, odds).map((line) => h('li', null, line))))];
   }
 
   private insights(r: Report, odds: Odds): string[] {

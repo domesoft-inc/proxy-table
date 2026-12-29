@@ -225,4 +225,7 @@ export function slider(label: string, min: number, max: number, value: number, o
   return h('label.de-slider-wrap', null, h('span', null, label), input);
 }
 
+/** What a view says of the cards it counted without knowing them (an import's unmatched names, a set not synced yet). */
+export const unknownNote = (n: number): string => plural(n, 'card is', 'cards are') + ' not in your card database: counted as cards, with nothing else known about them.';
+
 export const plural = (n: number, one: string, many = one + 's'): string => n + ' ' + (n === 1 ? one : many);

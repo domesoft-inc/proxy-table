@@ -5,7 +5,10 @@ import type { IndexCard } from '../../data/cardIndex.js';
 import { normalizeCollectorNumber } from '../../data/collectorNumber.js';
 
 export interface ReportRow {
-  card: IndexCard;
+  /** Undefined for a card the card database does not have: it is still a card of the deck. */
+  card: IndexCard | undefined;
+  /** The name the deck gives it; only needed where there is no card. */
+  name?: string;
   set: string;
   num: string;
   count: number;
@@ -16,17 +19,20 @@ export interface ReportRow {
 /** Which zones are counted: the cards that are played (main deck and commanders), or every zone. */
 export type Counted = 'played' | 'every';
 
-/** The rows of a deck that the numbers are worked out from. Every view asks here, so that they agree. */
+/**
+ * The rows of a deck that the numbers are worked out from. Every view asks here, so that they agree.
+ * A card the database does not have (an import's unmatched name, a set not synced yet) keeps its row.
+ */
 export function reportRows(entries: readonly DeckEntry[], cardOf: (entry: DeckEntry) => IndexCard | undefined, counted: Counted = 'played'): ReportRow[] {
   return entries.flatMap((e) => {
-    const card = counted === 'every' || e.zone === 'main' || e.zone === 'commander' ? cardOf(e) : undefined;
-    return card ? [{ card, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }] : [];
+    if (counted !== 'every' && e.zone !== 'main' && e.zone !== 'commander') return [];
+    return [{ card: cardOf(e), name: e.name, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }];
   });
 }
 
 /** The color identity of the commanders among the rows; undefined for a deck without one. */
 export function identityOf(rows: readonly ReportRow[]): Color[] | undefined {
-  const own = [...new Set(rows.filter((r) => r.commander).flatMap((r) => r.card.colorIdentity))] as Color[];
+  const own = [...new Set(rows.filter((r) => r.commander).flatMap((r) => r.card?.colorIdentity ?? []))] as Color[];
   return own.length > 0 ? own : undefined;
 }
 
@@ -99,7 +105,10 @@ export interface CurveColumn {
 }
 
 export interface Report {
+  /** Every card counted, those the card database does not have among them. */
   cards: number;
+  /** The cards the card database does not have. They are in cards and unique and in nothing else. */
+  unknown: Group;
   unique: number;
   lands: number;
   nonlands: number;
@@ -140,7 +149,7 @@ const addTo = (group: Group, name: string, count: number): void => void group.se
 
 export function buildReport(rows: readonly ReportRow[], identity?: readonly Color[]): Report {
   const report: Report = {
-    cards: 0, unique: 0, lands: 0, nonlands: 0, legendary: 0, avgManaValue: 0, avgManaValueNonland: 0, medianManaValue: 0, totalManaValue: 0,
+    cards: 0, unknown: new Map(), unique: 0, lands: 0, nonlands: 0, legendary: 0, avgManaValue: 0, avgManaValueNonland: 0, medianManaValue: 0, totalManaValue: 0,
     curve: Array.from({ length: CURVE_TOP + 1 }, emptyColumn),
     colors: new Map(), types: new Map(), creatureTypes: new Map(), rarities: new Map(), sets: new Map(),
     pips: { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }, pipCards: perLetter(), landSources: perLetter(), otherSources: perLetter(), unreadLands: new Map(),
@@ -153,8 +162,15 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
   const values = new Map<number, number>();
   let toughness = 0;
   let measured = 0;
-  for (const { card, set, num, count } of rows) {
+  for (const { card, name: listed, set, num, count } of rows) {
     if (count < 1) continue;
+    if (!card) {
+      const unknown = listed ?? 'Unknown card';
+      report.cards += count;
+      names.add(unknown);
+      addTo(report.unknown, unknown, count);
+      continue;
+    }
     const { name } = card;
     const land = isLand(card);
     const cmc = Number.isFinite(card.cmc) && card.cmc > 0 ? card.cmc : 0;
@@ -214,7 +230,9 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
     }
   }
   report.unique = names.size;
-  report.avgManaValue = report.cards > 0 ? report.totalManaValue / report.cards : 0;
+  // Over the cards that are known: the mana value of the others is anyone's guess.
+  const known = report.lands + report.nonlands;
+  report.avgManaValue = known > 0 ? report.totalManaValue / known : 0;
   report.avgManaValueNonland = report.nonlands > 0 ? report.totalManaValue / report.nonlands : 0;
   const steps = [...values].sort((a, b) => a[0] - b[0]);
   const at = (index: number): number => {

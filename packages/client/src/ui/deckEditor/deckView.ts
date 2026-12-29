@@ -13,7 +13,7 @@ import { onProfile, profile } from '../../progress/profile.js';
 import { h, setChildren } from '../dom.js';
 import type { DbCard } from './cardDb.js';
 import { GROUP_BYS, SORT_KEYS, groupDeck, type DeckGroup, type DeckSection, type SortKey } from './deckGroups.js';
-import { buildReport, identityOf, reportRows } from './deckReport.js';
+import { buildReport, identityOf, reportRows, sizeOf } from './deckReport.js';
 import { MANA_NAME, cardBox, draggable, dropTarget, menu, plural, select, slider, type EditorCtx, type MenuItem } from './kit.js';
 import { MAIN, SIDE, changeCount, entryKey, removeEntry, setCommander, swapEntry } from './model.js';
 
@@ -128,6 +128,7 @@ export class DeckView {
       stat(String(report.lands), 'lands'),
       stat(String(creatures), 'creatures'),
       stat(String(Math.round(report.avgManaValueNonland * 100) / 100), 'average mana value'),
+      ...(report.unknown.size > 0 ? [stat(String(sizeOf(report.unknown)), 'not in your card database')] : []),
       curve,
     ]);
     this.summary.hidden = report.cards === 0;

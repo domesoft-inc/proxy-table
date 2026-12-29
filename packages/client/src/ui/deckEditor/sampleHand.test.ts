@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
-import { MAIN } from './model.js';
+import { MAIN, addCard } from './model.js';
 import { SampleHand, handSummary } from './sampleHand.js';
 import { cardNamed, makeCtx } from './testKit.js';
 
@@ -85,5 +85,20 @@ describe('the sample hand tab', () => {
     find.value = 'plai';
     find.dispatch('input');
     expect(rows(el, 'de-odds-name').map((e) => e.textContent)).toEqual(['Plains']);
+  });
+});
+
+describe('the sample hand of a deck with cards the card database does not have', () => {
+  it('works out its opening hands over the whole library', () => {
+    const made = makeCtx();
+    made.state.apply(addCard(made.state.deck, made.state.toAdd(cardNamed('Plains')), MAIN, 8));
+    made.state.apply(addCard(made.state.deck, { name: 'Zz Not Synced', set: '', num: '' }, MAIN, 32));
+    const view = new SampleHand(made.ctx, () => 0.5);
+    view.setVisible(true);
+    const el = asFake(view.element);
+    // 8 lands in 40 cards: two to four lands in seven is 42.9%.
+    expect(text(el, 'de-hand-opening')).toContain('43% of your opening hands have two to four lands');
+    expect(text(el, 'de-unknown')).toContain('32 cards are not in your card database');
+    expect(rows(el, 'de-hand-card').length).toBe(7);
   });
 });

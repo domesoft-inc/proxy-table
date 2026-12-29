@@ -14,7 +14,7 @@ describe('what every view counts', () => {
   it('takes the played rows and the commanders’ identity from one place', () => {
     const entries = [entry('Plains', 3), entry('Stormcrown Titan', 1, 'side'), entry('Captain Ilsa Vane', 1, 'commander')];
     const rows = reportRows(entries, cardOf);
-    expect(rows.map((r) => [r.card.name, r.count, r.commander])).toEqual([['Plains', 3, false], ['Captain Ilsa Vane', 1, true]]);
+    expect(rows.map((r) => [r.card?.name, r.count, r.commander])).toEqual([['Plains', 3, false], ['Captain Ilsa Vane', 1, true]]);
     expect(identityOf(rows)).toEqual(['W', 'U']);
     expect(identityOf(reportRows([entry('Plains', 3)], cardOf))).toBeUndefined();
     expect(reportRows(entries, cardOf, 'every').length).toBe(3);
@@ -64,5 +64,30 @@ describe('the deck report', () => {
     const goals = goalsOf(buildReport([row('Plains', 100)]));
     expect(goals[0]).toMatchObject({ label: 'Lands', low: 35, high: 39, state: 'high' });
     expect(goals[1]).toMatchObject({ label: 'Ramp', state: 'low' });
+  });
+});
+
+describe('cards the card database does not have', () => {
+  const missing = (name: string, count: number): ReportRow => ({ card: undefined, name, set: '', num: '', count });
+
+  it('count as cards of the deck, and are named as unknown', () => {
+    const r = buildReport([row('Plains', 10), row('Dawn Recruit', 2), missing('Zz Not Synced', 28)]);
+    expect([r.cards, r.unique, r.lands, r.nonlands, sizeOf(r.unknown)]).toEqual([40, 3, 10, 2, 28]);
+    // The averages are over the cards that are known.
+    expect(r.avgManaValueNonland).toBe(1);
+    expect(r.avgManaValue).toBeCloseTo(2 / 12, 9);
+  });
+
+  it('are in the library the odds are worked out over', () => {
+    // 8 lands in 40 cards: two to four lands in seven is 0.42908.
+    const odds = buildOdds([row('Plains', 8), missing('Zz Not Synced', 32)]);
+    expect(odds.librarySize).toBe(40);
+    expect(odds.keepable).toBeCloseTo(0.42908, 5);
+  });
+
+  it('are kept by the rows every view counts', () => {
+    const entries = [{ name: 'Plains', set: '', num: '', count: 10, zone: 'main' as const }, { name: 'Zz Not Synced', set: '', num: '', count: 30, zone: 'main' as const }];
+    const rows = reportRows(entries, (e) => (e.name === 'Plains' ? cardNamed('Plains') : undefined));
+    expect(buildReport(rows).cards).toBe(40);
   });
 });

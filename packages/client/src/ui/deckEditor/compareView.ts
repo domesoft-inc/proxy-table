@@ -42,6 +42,9 @@ const NUMBERS: [string, (r: Report) => number][] = [
   ['Board wipes', (r) => sizeOf(r.roles.get('Board wipes'))],
 ];
 
+/** Shown only when either deck has such cards: they are in "Cards" and in no other number. */
+const UNKNOWN: (typeof NUMBERS)[number] = ['Not in your card database', (r) => sizeOf(r.unknown)];
+
 interface Other {
   name: string;
   entries: readonly DeckEntry[];
@@ -123,7 +126,7 @@ export class CompareView {
       h(
         'tbody',
         null,
-        ...NUMBERS.map(([label, of]) => {
+        ...[...NUMBERS, ...(mine.unknown.size + theirs.unknown.size > 0 ? [UNKNOWN] : [])].map(([label, of]) => {
           const [a, b] = [of(mine), of(theirs)];
           const d = a - b;
           return h('tr', null, h('th', { scope: 'row' }, label), h('td', null, shown(a)), h('td', null, shown(b)), h('td', { class: d === 0 ? 'de-dim' : 'de-cmp-changed' }, d > 0 ? '+' + shown(d) : shown(d)));

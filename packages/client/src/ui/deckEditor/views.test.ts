@@ -16,7 +16,7 @@ import { DeckView } from './deckView.js';
 import { adoptDeck, importDeckFiles } from './dialogs.js';
 import { openDeckEditor } from './index.js';
 import { setDragged } from './kit.js';
-import { MAIN, SIDE, commandersOf, entryKey, zoneCount } from './model.js';
+import { MAIN, SIDE, addCard, commandersOf, entryKey, zoneCount } from './model.js';
 import { oddsRows } from './sampleHand.js';
 import { AUTOSAVE_MS } from './state.js';
 import { cardNamed, flush, makeCtx, manualTimers, testIndex } from './testKit.js';
@@ -682,6 +682,14 @@ describe('the deck in pictures: finding, folding and acting on cards', () => {
   it('sums the deck up over the pictures', () => {
     const { el } = opened();
     expect(rowsOf(el, 'de-dv-stat').map((x) => x.textContent)).toEqual(['3cards', '1lands', '2creatures', '1average mana value']);
+  });
+
+  it('counts cards the card database does not have in the sum over the pictures', () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    made.state.apply(addCard(made.state.deck, { name: 'Zz Not Synced', set: '', num: '' }, MAIN, 3));
+    const el = asFake(new DeckView(made.ctx).element);
+    expect(rowsOf(el, 'de-dv-stat').map((x) => x.textContent)).toEqual(['4cards', '1lands', '0creatures', '0average mana value', '3not in your card database']);
   });
 
   it('dims the cards that do not match what is typed or the colors pressed', () => {

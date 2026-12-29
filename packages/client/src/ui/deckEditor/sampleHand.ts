@@ -13,7 +13,7 @@ import type { IndexCard } from '../../data/cardIndex.js';
 import { h, setChildren } from '../dom.js';
 import { chances, pip, type ChartHost } from './charts.js';
 import { buildOdds, buildReport, identityOf, reportRows, sizeOf, type ReportRow } from './deckReport.js';
-import { cardBox, plural, select, type EditorCtx } from './kit.js';
+import { cardBox, plural, select, unknownNote, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 
 const CRITERIA = ['Card Name', 'Type', 'Subtype', 'Mana Value'] as const;
@@ -51,7 +51,8 @@ export function oddsRows(library: readonly LibraryCard[], criterion: Criterion, 
     .sort((a, b) => b.odds - a.odds || (criterion === 'Mana Value' ? Number(a.category) - Number(b.category) : a.category.localeCompare(b.category, 'en')));
 }
 
-const toRows = (cards: readonly LibraryCard[]): ReportRow[] => cards.flatMap(({ ref, card }) => (card ? [{ card, set: ref.set, num: ref.num, count: 1 }] : []));
+/** A row for every card, known to the card database or not: an unknown card is still drawn. */
+const toRows = (cards: readonly LibraryCard[]): ReportRow[] => cards.map(({ ref, card }) => ({ card, name: ref.name, set: ref.set, num: ref.num, count: 1 }));
 
 export interface HandSummary {
   lands: number;
@@ -386,17 +387,20 @@ export class SampleHand {
 
   /** How every opening hand of this deck comes out, worked out exactly. */
   private drawOpening(): void {
-    const cards = toRows(this.library());
+    const library = this.library();
+    const cards = toRows(library);
     if (cards.length === 0) return setChildren(this.opening, []);
+    const unknown = library.filter((c) => !c.card).length;
     const odds = buildOdds(cards, this.identity());
     const host: ChartHost = { tip: (el, text) => void (el.title = text), drill: () => {} };
     const lands = this.turn === 0 && this.held.length === OPENING ? handSummary(this.held).lands : -1;
-    const panel = (title: string, note: string, chart: HTMLElement): HTMLElement => h('section.de-an-panel', null, h('header', null, h('h3', null, title)), h('p.de-dim', null, note), chart);
+    const panel = (title: string, note: string, chart: HTMLElement, more: HTMLElement | null = null): HTMLElement => h('section.de-an-panel', null, h('header', null, h('h3', null, title)), h('p.de-dim', null, note), more, chart);
     setChildren(this.opening, [
       panel(
         'Lands in an opening hand',
         Math.round(odds.keepable * 100) + '% of your opening hands have two to four lands.' + (lands >= 0 && lands <= OPENING ? ' This one’s count is lit.' : ''),
         chances(host, odds.openingLands.map((v, n) => ({ label: String(n), value: v, strong: lands < 0 || n === lands, tip: n + ' lands in the opening hand: ' + (v * 100).toFixed(1) + '%' })), '#338ced'),
+        unknown > 0 ? h('p.de-unknown', null, unknownNote(unknown)) : null,
       ),
       panel(
         'Making every land drop',
