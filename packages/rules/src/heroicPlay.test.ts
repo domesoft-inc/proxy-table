@@ -579,3 +579,19 @@ describe('everybody throwing their hand away', () => {
     expect([t.hand(0).length, t.hand(1).length, t.sc.state.zones.graveyard[1]!.length]).toStrictEqual([7, 7, 3]);
   });
 });
+
+describe('lands counted by their different names', () => {
+  it('counts names, not lands, and gates lend their colours', () => {
+    const field = written('Old Field', 'Land', '', 'Whenever this land or another land you control enters, if you control three or more lands with different names, create a 2/2 black Zombie creature token.');
+    const gate = written('Red Door', 'Land — Gate', '', '{T}: Add {R}.');
+    const lock = written('Other Door', 'Land — Gate', '', '{T}: Add one mana of any color that a Gate you control could produce.');
+    const twin = written('Field Two', 'Land', '', '{T}: Add {G}.');
+    const t = playTable({ hands: [[twin], []], battlefield: [[field, gate, lock], []] });
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Field Two'), face: 'front' });
+    t.settle();
+    expect(t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).subtypes.includes('Zombie')).length).toBe(1);
+    const before = t.sc.state.players[0]!.pool.length;
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Other Door'), ability: 0, choice: null });
+    expect(t.sc.state.players[0]!.pool.slice(before).map((m) => m.type)).toStrictEqual(['R']);
+  });
+});

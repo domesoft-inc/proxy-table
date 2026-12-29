@@ -874,6 +874,8 @@ export type Quantity =
   | { poisonOnOpponents: true }
   /** "The number of card types among cards in your graveyard" (CR 205.2a): your own, your opponents', or every graveyard. */
   | { cardTypesIn: 'you' | 'opponents' | 'all' }
+  /** "Lands with different names": how many names there are among the permanents that match. */
+  | { distinctNames: ObjectFilter }
   /** "For each time it was kicked": how often a repeatable additional cost of the spell was paid (CR 702.33d). */
   | { timesPaid: true }
   /** of: only those the player of that reference controls ("creatures target player controls"). */
@@ -1363,7 +1365,9 @@ export type CombatRuleIR =
  * you control could produce" (CR 106.7): whose lands are looked at, and whether colours only or
  * every type (colourless too). Worked out as the mana is made (couldProduce.ts).
  */
-export interface LandsMana { lands: 'you' | 'opponent'; of: 'color' | 'type' }
+export interface LandsMana { lands: 'you' | 'opponent'; of: 'color' | 'type';
+  /** "A Gate you control could produce": only lands of this type. */
+  subtype?: string }
 
 /** What mana does when it is spent on a spell (StepIR addMana whenSpent). */
 export interface ManaSpentIR { on?: ObjectFilter; sharesCommanderType?: true; effect: EffectIR; text: string }

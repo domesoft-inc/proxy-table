@@ -230,6 +230,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   namedCondition,
   ownAllCondition,
   // "you control a commander": any player's (CR 903.3d).
+  map(seq(lit('you control'), atLeast, filterPhrase, lit('with different names')), ([, n, f]) => ({ c: 'compare' as const, a: { distinctNames: { ...f.f, controller: 'you' as const, zone: 'battlefield' as const } }, cmp: n[0], b: n[1] })),
   map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
   // "Lieutenant": a commander that is yours (CR 903.3d).
   map(lit('you control a creature with the greatest power among creatures on the battlefield'), () => ({ c: 'all' as const, conds: [

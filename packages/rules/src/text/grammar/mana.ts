@@ -46,8 +46,13 @@ const landsMana: P<AddBody> = map(
   seq(opt(word('one', 'a')), lit('mana of any'), alt(map(colorWord, () => 'color' as const), map(word('type'), () => 'type' as const)), word('that'), whoseLands, lit('could produce')),
   ([, , of, , lands]) => ({ choices: { lands, of }, n: 1 }),
 );
+const gatesMana: P<AddBody> = map(
+  seq(opt(word('one', 'a')), lit('mana of any color that a gate you control could produce')),
+  () => ({ choices: { lands: 'you' as const, of: 'color' as const, subtype: 'Gate' }, n: 1 }),
+);
 
 const anyColor: P<AddBody> = alt<P<AddBody>[]>(
+  gatesMana,
   landsMana,
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, lit("in your commander's color identity")), () => ({ choices: 'commanderIdentity' as const, n: 1 })),
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, lit("in your commander's colour identity")), () => ({ choices: 'commanderIdentity' as const, n: 1 })),
