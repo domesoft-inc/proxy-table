@@ -750,6 +750,12 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.filter && onPlayer === null) {
     if (!fact.subject || !matchesFilter(state, when.filter, fact.subject, ctx)) return false;
   }
+  if (when.targeting) {
+    // The targets as they are now that the spell has been cast (CR 601.2i).
+    const spell = fact.subject ? findObject(state, fact.subject.id)?.stack : undefined;
+    const aimed = (spell?.targets ?? []).flat().flatMap((x) => ('obj' in x && findObject(state, x.obj) ? [characteristics.chars(state, (lib ?? ctx.lib) as CardLibrary, x.obj)] : []));
+    if (!aimed.some((d) => matchesFilter(state, when.targeting as ObjectFilter, d, ctx))) return false;
+  }
   if (when.victim) {
     if (!fact.victim || !matchesFilter(state, when.victim, fact.victim, ctx)) return false;
   }

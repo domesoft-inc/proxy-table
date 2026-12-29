@@ -202,6 +202,12 @@ export const whoseWord: P<'your' | 'opponent' | 'each'> = alt(
 /** "you cast an instant or sorcery spell", "an opponent draws a card", "you gain life". */
 const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('you cast ~'), () => ({ ev: 'cast' as const, filter: SELF, whose: 'your' as const })),
+  // "you cast a spell that targets this creature" (heroic), "... an Aura spell that targets a modified creature you control".
+  map(seq(whoseWord, word('cast', 'casts'), word('a', 'an'), filterPhrase, lit('that targets'), alt(map(alt(lit('~'), lit('this creature')), () => ({ nameIsSelf: true as const })), map(seq(word('a', 'an'), filterPhrase), ([, t]) => t.f))), ([w, , , f, , aim]) => {
+    const { zone, ...filter } = f.f;
+    if (zone !== 'stack') return null;
+    return { ev: 'cast' as const, whose: w, targeting: aim, ...(Object.keys(filter).length === 0 ? {} : { filter: sortFilter(filter) }) };
+  }),
   map(seq(whoseWord, word('cast', 'casts'), word('a', 'an'), filterPhrase), ([w, , , f]) => {
     const filter: ObjectFilter = { ...f.f };
     // ("an instant or sorcery" without "spell": what is cast is a spell, and only a spell is either, CR 304.1, 307.1.)

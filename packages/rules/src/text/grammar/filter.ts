@@ -37,6 +37,8 @@ const adjectiveWord: P<Adj> = tok((tk) => {
   if (color) return { color };
   if (w === 'colorless') return { colorless: true };
   if (w === 'commander') return { more: { commander: true } };
+  // CR 700.9: modified is having a counter, an Equipment, or an Aura its controller controls.
+  if (w === 'modified') return { more: { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'you' }] } };
   const non = /^non-?([a-z]+)$/.exec(w);
   if (non) {
     const rest = non[1] as string;

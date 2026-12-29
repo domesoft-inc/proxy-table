@@ -1047,6 +1047,8 @@ export interface TriggerIR {
    */
   player?: 'enchanted' | 'monarch';
   filter?: ObjectFilter;
+  /** For cast: the spell has an object among its targets that fits ("a spell that targets this creature", CR 115.1). */
+  targeting?: ObjectFilter;
   step?: Step;
   whose?: 'your' | 'each' | 'opponent';
   combat?: true;
