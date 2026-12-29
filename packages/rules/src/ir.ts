@@ -800,6 +800,8 @@ export interface ObjectFilter {
   zone?: ZoneName;
   /** Only the source itself. */
   nameIsSelf?: true;
+  /** "A spell that wasn't cast from its owner's hand" (CR 601.2a): a copy, which was not cast, counts. */
+  notFromHand?: true;
   /** "Each Aura attached to ~": attached to the source (CR 303.4, 301.5). */
   onSource?: true;
   /** An exact card name. In a search, '~' is the name of the source itself ("cards named ~": the other cards of that name). */

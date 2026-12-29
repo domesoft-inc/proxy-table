@@ -279,3 +279,14 @@ describe('protection from a colour of your choice', () => {
     expect(d.abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'protection').length).toBe(1);
   });
 });
+
+describe("countering a spell that was not cast from its owner's hand", () => {
+  it('has no target while the only spell came from a hand', () => {
+    const wash = written('Rinse', 'Instant', '{U}', "Counter target spell that wasn't cast from its owner's hand.");
+    const cheer = written('Cheer', 'Instant', '{W}', 'You gain 5 life.');
+    const t = playTable({ hands: [[cheer], [wash]] });
+    t.put(0, 'Cheer');
+    t.d.pass(0);
+    expect(t.d.refuse(1, { t: 'cast', obj: t.sc.id('Rinse'), face: 'front' })).toBeTruthy();
+  });
+});
