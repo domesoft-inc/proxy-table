@@ -507,7 +507,7 @@ export type StepIR =
   /** Any number of permanents and players with counters get one more of each kind they have. */
   /** CR 702.88a: a spell with rebound, cast from hand, is exiled as it resolves and may be cast at its controller's next upkeep. */
   | { op: 'rebound' }
-  | { op: 'proliferate' }                                                                 // CR 701.34
+  | { op: 'proliferate'; again?: true }                                                   // CR 701.34; again: added by an effect, not doubled again
   | { op: 'goad'; what: Ref }
   | { op: 'unattach'; from: Ref }                                                       // CR 701.3d: all Equipment
   /** "Each opponent loses all counters" (CR 122.1). */
@@ -1437,7 +1437,9 @@ export type SpendRestrictionIR =
 /** The kinds of event a replacement effect can watch. */
 export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' | 'counters' | 'token' | 'life' | 'skip'
   /** "would scry" (CR 701.22), and "a triggered ability ... triggers" (CR 603.2d: not a replacement by the rules, kept here because it is read and applied the same way). */
-  | 'scry' | 'triggerFires';
+  | 'scry' | 'triggerFires'
+  /** "If you would proliferate, proliferate, then proliferate instead" (CR 701.34, 614.1a). */
+  | 'proliferate';
 
 /** Which events of that kind it applies to. Every field given must hold. */
 export interface EventFilter {
@@ -1445,6 +1447,8 @@ export interface EventFilter {
   anyZone?: true;
   /** The object moved, damaged, entering or getting counters; 'self' is the source. */
   what?: ObjectFilter | 'self';
+  /** Counters: who would put them ("if you would put", "if an opponent would put"), on a permanent or a player alike. */
+  by?: 'you' | 'opponent';
   from?: ZoneName[];
   to?: ZoneName[];
   /** The player drawing, gaining or losing life, or being damaged. */

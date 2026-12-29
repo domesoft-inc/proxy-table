@@ -112,6 +112,13 @@ const anyCountersPut: P<Rep> = map(
   seq(lit('if an effect would put one or more counters on'), aThing, comma, lit('it puts twice that many of those counters on'), alt(lit('that permanent'), lit('that creature')), word('instead')),
   ([, what]): Rep => ({ event: 'counters', match: { what }, apply: { k: 'change', by: 0, times: 2 } }));
 
+/** "If you would put ... put twice that many ... instead", and the opponent's half (CR 122.6, 614.1a). */
+const playerPuts: P<Rep> = alt(
+  map(seq(lit('if you would put one or more counters on a permanent or player'), punct(','), lit('put twice that many of each of those kinds of counters on that permanent or player instead')), (): Rep => ({ event: 'counters', match: { by: 'you' }, apply: { k: 'change', by: 0, times: 2 } })),
+  map(seq(lit('if an opponent would put one or more counters on a permanent or player'), punct(','), lit('they put half that many of each of those kinds of counters on that permanent or player instead'), punct(','), lit('rounded down')), (): Rep => ({ event: 'counters', match: { by: 'opponent' }, apply: { k: 'change', by: 0, times: 0.5 } })));
+/** Proliferating twice (CR 701.34). */
+const proliferatesTwice: P<Rep> = map(seq(lit('if you would proliferate'), punct(','), lit('proliferate'), punct(','), lit('then proliferate instead')), (): Rep => ({ event: 'proliferate', match: {}, apply: { k: 'change', by: 0, times: 2 } }));
+
 /** "Prevent all damage that would be dealt to you." (CR 615.1) */
 const preventAllToYou: P<Rep> = map(lit('prevent all damage that would be dealt to you'), (): Rep =>
   ({ event: 'damage', match: { recipient: 'player', player: 'you' }, apply: { k: 'prevent', n: 'all' } }));
@@ -211,7 +218,7 @@ const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a trig
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, fromAnywhere, diesForToken, tokensCreated, countersPut, anyCountersPut, preventAllToYou, wouldDeal, doubleAll, preventForCounters, lifeGained, gainIsLoss, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, fromAnywhere, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, proliferatesTwice, preventAllToYou, wouldDeal, doubleAll, preventForCounters, lifeGained, gainIsLoss, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

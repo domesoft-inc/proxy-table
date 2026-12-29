@@ -7,6 +7,7 @@
 //
 // The caster keeps turn.priority while casting (CR 117.3c gives it back anyway); nothing else
 // can be started meanwhile because the agenda is not empty.
+import { amountPlan, counterEffects } from './replace.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import type { FilterEnv } from './filterMore.js';
@@ -619,8 +620,10 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         // CR 606.4: the cost of a loyalty ability with a plus is to put that many loyalty counters on its source.
         const plus = st.ability?.kind === 'activated' && st.ability.loyalty !== undefined ? (st.ability.loyaltyX === '+' ? st.x ?? 0 : st.ability.loyaltyX === '-' ? 0 : st.ability.loyalty) : 0;
         if (source && source.zone === 'battlefield' && plus > 0) {
-          source.counters.loyalty = (source.counters.loyalty ?? 0) + plus;
-          emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: plus, by: seat });
+          // "If you would put counters": a cost puts them too (CR 606.4, 614.1a).
+          const put = amountPlan(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus, { picks: [], used: 0 }).n;
+          source.counters.loyalty = (source.counters.loyalty ?? 0) + put;
+          emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: put, by: seat });
         }
         // CR 602.5b, 606.3: remember once-per-turn abilities on the source.
         // An ability with a number of times a turn is noted every time (restrictions.ts counts them).

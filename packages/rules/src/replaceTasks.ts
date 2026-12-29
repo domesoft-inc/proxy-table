@@ -39,7 +39,7 @@ export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number,
  */
 export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId): void {
   if (n <= 0 || !findObject(state, on)) return;
-  const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind), n, { picks: [], used: 0 });
+  const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind, undefined, by), n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
     changeCounters(state, { obj: on }, kind, plan.n - put, by, source);
@@ -170,7 +170,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     // Gone meanwhile: the counters are put on nothing (CR 400.7).
     if (!obj || obj.zone !== 'battlefield') return;
     const d = chars(state, lib, id);
-    const plan = amountPlan(counterEffects(state, lib, d, kind), n, p);
+    const plan = amountPlan(counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined), n, p);
     if (plan.ask) { again({ seat: d.controller, options: plan.ask.map((o) => o + ' (' + kind + ' counters on ' + d.name + ')') }, id); return; }
     for (const c of plan.applied) markUsed(state, c);
     changeCounters(state, { obj: id }, kind, plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);

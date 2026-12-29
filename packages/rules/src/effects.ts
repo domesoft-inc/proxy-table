@@ -218,7 +218,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   exile,
   sacrifice,
   playerSacrifices,
-  proliferate: (run, _step, answers) => proliferate(run, answers),
+  proliferate: (run, step, answers) => proliferate(run, step, answers),
   flip,
   roll,
   chooseValue,

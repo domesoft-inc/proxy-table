@@ -1,6 +1,7 @@
 // Dealing damage (CR 120): one function for combat damage and for damage from effects, so that
 // deathtouch, lifelink, infect, wither, toxic, protection, prevention, planeswalker loyalty and
 // commander damage are the same wherever damage comes from.
+import { playerCounterAmount } from './replace.js';
 import { putCounters } from './replaceTasks.js';
 import { allChars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
@@ -245,8 +246,9 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       if (infect || damagedAsInfect(force, seat)) {
         // CR 702.90b, 120.3b: poison counters instead of life loss.
         if (!noPoison) {
-          p.poison += n;
-          emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'poison', delta: n }).source = src.id;
+          const given = playerCounterAmount(state, lib, 'poison', n, src.controller);
+          p.poison += given;
+          emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'poison', delta: given }).source = src.id;
         }
       } else if (!lifeLocked(state, lib, seat, 'lose', combat ? 'combatDamage' : 'other', force)) {
         p.life -= n;   // CR 120.3a
@@ -256,8 +258,9 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       const toxic = combat ? toxicOf(src) : 0;
       if (toxic > 0 && !noPoison) {
         // CR 702.164c, 120.3g.
-        p.poison += toxic;
-        emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'poison', delta: toxic }).source = src.id;
+        const given = playerCounterAmount(state, lib, 'poison', toxic, src.controller);
+        p.poison += given;
+        emit(state, 'public', { k: 'counters', on: { player: seat }, kind: 'poison', delta: given }).source = src.id;
       }
       continue;
     }

@@ -197,13 +197,29 @@ export function amountPlan(cands: readonly Applicable[], n: number, p: Picker): 
 }
 
 /** The effects on counters of this kind about to be put on this permanent (CR 122.6, 614.1a). */
-export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, kind: string, board?: readonly Derived[]): Applicable[] {
+export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, kind: string, board?: readonly Derived[], by?: Seat): Applicable[] {
   return effectsOn(state, lib, 'counters', board).filter((c) => {
     const m = c.rep.match;
     if (c.rep.apply.k !== 'change' || (m.counter !== undefined && m.counter !== kind)) return false;
-    if (m.what === undefined) return false;
+    // Counters a permanent enters with are its controller's doing (CR 122.6a).
+    if (m.by !== undefined && (m.by === 'you') !== ((by ?? on.controller) === c.controller)) return false;
+    if (m.what === undefined) return m.by !== undefined;
     return m.what === 'self' ? c.source === on.id : matchBody(state, m.what, on, c.controller, c.source);
   });
+}
+
+/** How many counters a player gets when one would be given this many ("... on a permanent or player"). */
+export function playerCounterAmount(state: GameState, lib: CardLibrary, kind: string, n: number, by: Seat): number {
+  const cands = effectsOn(state, lib, 'counters').filter((c) => c.rep.apply.k === 'change' && c.rep.match.by !== undefined && c.rep.match.what === undefined
+    && (c.rep.match.counter === undefined || c.rep.match.counter === kind) && (c.rep.match.by === 'you') === (by === c.controller));
+  // Doubling first, then halving: the order the affected player would take (CR 616.1).
+  const order = [...cands].sort((a, b) => ((b.rep.apply.k === 'change' ? b.rep.apply.times ?? 1 : 1) - (a.rep.apply.k === 'change' ? a.rep.apply.times ?? 1 : 1)));
+  return order.reduce((total, c) => (c.rep.apply.k === 'change' ? Math.floor(total * (c.rep.apply.times ?? 1)) : total), n);
+}
+
+/** How often a player proliferates when told to once. */
+export function proliferateTimes(state: GameState, lib: CardLibrary, seat: Seat): number {
+  return effectsOn(state, lib, 'proliferate').filter((c) => c.controller === seat && c.rep.apply.k === 'change').reduce((n, c) => (c.rep.apply.k === 'change' ? n * (c.rep.apply.times ?? 1) : n), 1);
 }
 
 /** The effects on life this player would gain (CR 119.9, 614.1a). */

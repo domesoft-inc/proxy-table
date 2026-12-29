@@ -1,4 +1,6 @@
 // Counters on permanents and players, and proliferate (CR 122, 701.34).
+import { playerCounterAmount, proliferateTimes } from '../replace.js';
+import type { StepIR } from '../ir.js';
 import { makePrompt } from '../agenda.js';
 import { clone } from '../clone.js';
 import { dividedShares } from '../division.js';
@@ -87,7 +89,7 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
     if (step.remove) changeCounters(state, { obj: id }, step.kind, -n, run.you);
     else putCounters(state, run.lib, id, step.kind, n, run.you);
   }
-  for (const seat of playersOfRef(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -n : n, run.you);
+  for (const seat of playersOfRef(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -n : playerCounterAmount(state, run.lib, step.kind, n, run.you), run.you);
   if (ids.length > 0) memo.them = ids;
   return 'next';
 }
@@ -140,8 +142,12 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
 }
 
 /** CR 701.34a: the controller chooses any number of permanents and players that have counters; each gets one more of each kind it has. */
-export function proliferate(run: Run, answers: readonly Answer[] | null): Out {
+export function proliferate(run: Run, _step: Extract<StepIR, { op: 'proliferate' }>, answers: readonly Answer[] | null): Out {
   const { state, memo } = run;
+  const extra = (): Out => {
+    const times = _step.again ? 1 : proliferateTimes(state, run.lib, run.you);
+    return times > 1 ? Array.from({ length: times - 1 }, () => ({ op: 'proliferate' as const, again: true as const })) : 'next';
+  };
   const kinds = (c: Record<string, number>): string[] => Object.keys(c).filter((k) => (c[k] ?? 0) > 0);
   if (!answers) {
     const from = state.zones.battlefield.filter((id) => kinds(getObject(state, id).counters).length > 0);
@@ -163,7 +169,7 @@ export function proliferate(run: Run, answers: readonly Answer[] | null): Out {
     }
     if (prompts.length > 0) return askFor(run, prompts);
     emit(state, 'public', { k: 'proliferated', seat: run.you });
-    return 'next';
+    return extra();
   }
   const asked = memo.scr as { from: ObjId[]; seats: Seat[] };
   const offset = asked.from.length > 0 ? 1 : 0;
@@ -177,9 +183,10 @@ export function proliferate(run: Run, answers: readonly Answer[] | null): Out {
     if (a?.k !== 'yesNo' || !a.yes) return;
     const p = state.players[seat];
     if (!p) return;
-    if (p.poison > 0 && may({ player: seat }, 'poison')) changeCounters(state, { player: seat }, 'poison', 1);
-    for (const kind of kinds(p.counters)) if (may({ player: seat }, kind)) changeCounters(state, { player: seat }, kind, 1);
+    const got = (kind: string): number => playerCounterAmount(state, run.lib, kind, 1, run.you);
+    if (p.poison > 0 && may({ player: seat }, 'poison')) changeCounters(state, { player: seat }, 'poison', got('poison'));
+    for (const kind of kinds(p.counters)) if (may({ player: seat }, kind)) changeCounters(state, { player: seat }, kind, got(kind));
   });
   memo.them = chosen;
-  return 'next';
+  return extra();
 }
