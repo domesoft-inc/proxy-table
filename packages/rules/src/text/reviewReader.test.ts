@@ -158,3 +158,17 @@ describe('"A and B if C" after "Otherwise," (CR 608.2c)', () => {
     expect(a.kind === 'spell' && a.effect.steps[0]).toMatchObject({ op: 'if', otherwise: { steps: [{ op: 'if', cond: noCreatures, then: { steps: [{ op: 'discard', who: 'you', n: 1 }] } }] } });
   });
 });
+
+describe('"Wall creature or artifact": the subtype is said of the creature only (CR 205.3)', () => {
+  it.each([
+    ['Destroy target Wall creature or artifact.', 'Wall', 'artifact'],
+    ['Destroy target Dragon creature or planeswalker.', 'Dragon', 'planeswalker'],
+  ])('%s', (text, sub, other) => {
+    const a = one(text, { isSpell: true });
+    // An artifact that is no Wall must be a legal target, or the line is the players'.
+    expect(JSON.stringify(a)).not.toContain('"types":["creature","' + other + '"],"subtypes":["' + sub + '"]');
+    if (a.conf !== 'understood') return;
+    const s = a.kind === 'spell' ? a.effect.steps[0] : undefined;
+    expect(s?.op === 'destroy' && s.what.t === 'target' && s.what.req.filter).toStrictEqual({ anyOf: [{ types: ['creature'], subtypes: [sub] }, { types: [other] }] });
+  });
+});
