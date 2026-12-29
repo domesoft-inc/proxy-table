@@ -131,11 +131,22 @@ export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d:
   return null;
 }
 
+/** Whether any card of the game says abilities can't be activated: the battlefield is only derived for that when one does. */
+const forbidding = new WeakMap<CardLibrary, boolean>();
+function someCardForbids(lib: CardLibrary): boolean {
+  let has = forbidding.get(lib);
+  if (has === undefined) {
+    has = Object.values(lib.defs).some((d) => JSON.stringify(d).includes('"k":"cantActivate"'));
+    forbidding.set(lib, has);
+  }
+  return has;
+}
+
 /** Why a rule stops the seat from activating an ability of this source, or null. mana: it is a mana ability, which is an activated ability too (CR 602.5, 605.1a). */
 export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived, mana = false): string | null {
   // CR 701.35a: a detained permanent's activated abilities can't be activated (a rule a resolved effect made, state.ruleEffects).
-  const board = ruleBoard(state, lib);
-  if (board.mods.some((m) => m.rule.k === 'cantActivate' && !(mana && m.rule.exceptMana) && affectedBy(state, m.rule, m.src, source, board.all))) return 'Something says the activated abilities of ' + source.name + " can't be activated.";
+  const board = someCardForbids(lib) ? ruleBoard(state, lib) : null;
+  if (board?.mods.some((m) => m.rule.k === 'cantActivate' && !(mana && m.rule.exceptMana) && affectedBy(state, m.rule, m.src, source, board.all))) return 'Something says the activated abilities of ' + source.name + " can't be activated.";
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
