@@ -104,3 +104,8 @@ it('matches the token with the same spaces at the end', () => {
   expect(pasted[0]!.fields.name).toBe('Ox ');
   expect(matchHeld(doc, pasted, 'Test')).toEqual([1]);
 });
+
+it('reads printed colors apart from color identity', () => {
+  const [read] = readPasted(token('Elk', { colors: ['W'], color_identity: ['W', 'G'], oracle_text: '{T}: Add {G}.' }));
+  expect([read!.fields.colors, read!.fields.identity]).toEqual(['W', 'WG']);
+});

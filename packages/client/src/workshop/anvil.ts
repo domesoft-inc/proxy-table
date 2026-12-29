@@ -70,6 +70,10 @@ function toCard(raw: Record<string, unknown>): AnvilCard | null {
   const layout = str(card.layout);
   const painted = (Array.isArray(card.color_identity) ? card.color_identity : []).filter((c): c is string => typeof c === 'string' && /^[WUBRG]$/.test(c)).join('');
   const identity = union(painted, '');
+  // Its own colors where it states them; typed identity outweighs those of the card it began as.
+  const typedOver = (raw.scryfallOverrides ?? {}) as Record<string, unknown>;
+  const stated = typedOver.colors ?? (typedOver.color_identity ? undefined : (raw.scryfallCard as Record<string, unknown> | undefined)?.colors);
+  const printed = union(Array.isArray(stated) ? stated.join('') : '', '');
   const token = layout === 'token' || /\btoken\b/i.test(typeLine);
   // Spaces at a token's end are part of its name (spaces.ts).
   const name = token ? called.trimStart() : called.trim();
@@ -89,7 +93,7 @@ function toCard(raw: Record<string, unknown>): AnvilCard | null {
       rarity: str(card.rarity),
       number: '',
       token,
-      colors: cost === '' && !isLand(typeLine) ? identity : '',
+      colors: cost === '' && !isLand(typeLine) ? printed || identity : '',
       identity,
       layout: LAYOUTS.includes(layout) ? layout : 'normal',
       side: 'front',
