@@ -149,6 +149,9 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       return;
     }
     entries = cardList(doc);
+    // The tabs and the upload count go by this once the set is off the screen.
+    const listed = sets.find((s) => s.file === doc!.file);
+    if (listed) listed.changed = changed(doc);
     now = summarize(doc.xml);
     was = summarize(doc.base);
     found = clashes(now, others(), stem(file));
