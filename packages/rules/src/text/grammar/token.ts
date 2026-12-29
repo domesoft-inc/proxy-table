@@ -121,7 +121,7 @@ const byName: P<TokenSpec> = map(seq(many(tok((tk) => (tk.k === 'word' && /^[A-Z
   ([ws]) => ({ name: ws.join(' '), colors: [], supertypes: [], types: [], subtypes: [], abilities: [] }));
 
 /** "Amass Zombies 2" (CR 701.47a): an Army of your own first if you have none, then counters on one and the creature type. */
-export const amass: P<StepIR[]> = map(seq(word('amass'), tok((tk) => (tk.k === 'word' && /^[A-Z].*s$/.test(tk.raw) ? tk.raw.replace(/s$/, '') : null)), count), ([, type, n]): StepIR[] => {
+export const amass: P<StepIR[]> = map(seq(word('amass'), (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c), count), ([, { subtype: type }, n]): StepIR[] => {
   const armies: ObjectFilter = { types: ['creature'], subtypes: ['Army'] };
   return [
     { op: 'if', cond: { c: 'not', cond: { c: 'controls', filter: { ...armies, controller: 'you' } } }, then: { steps: [{ op: 'token', spec: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: [type, 'Army'], power: 0, toughness: 0, abilities: [] }, n: 1 }] } },

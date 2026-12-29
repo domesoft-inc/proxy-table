@@ -199,7 +199,7 @@ const thatIs: P<Suffix> = (t, i, c) => alt<P<Suffix>[]>(
 const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
-  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) ? titleCase(singular(tk.w).w) : null))), ([, s]) => s), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
+  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c)), ([, s]) => s.subtype), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
   map(lit('with base power or toughness 1'), () => ({ baseEither: 1 })),
   map(lit('you control'), () => ({ controller: 'you' as const })),
   map(lit("you don't control"), () => ({ controller: 'opponent' as const })),

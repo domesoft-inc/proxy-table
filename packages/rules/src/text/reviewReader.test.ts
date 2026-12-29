@@ -172,3 +172,21 @@ describe('"Wall creature or artifact": the subtype is said of the creature only 
     expect(s?.op === 'destroy' && s.what.t === 'target' && s.what.req.filter).toStrictEqual({ anyOf: [{ types: ['creature'], subtypes: [sub] }, { types: [other] }] });
   });
 });
+
+describe('a capitalised word is not a creature type by its capital alone (CR 205.3m)', () => {
+  it('"that isn\'t a Rat, Squirrel or Blue": a colour is no subtype, and the line is by hand', () => {
+    const a = one("Destroy each creature that isn't a Rat, Squirrel or Blue.", { isSpell: true });
+    expect(a.conf).toBe('none');
+    expect(JSON.stringify(a)).not.toContain('"Blue"');
+    const b = understood("Destroy each creature that isn't a Rat, Squirrel, or Elves.", { isSpell: true });
+    expect(b.kind === 'spell' && b.effect.steps).toStrictEqual([{ op: 'destroy', what: { t: 'each', filter: { types: ['creature'], not: { subtypes: ['Rat', 'Squirrel', 'Elf'] } } } }]);
+  });
+  it.each([['Amass Glass 2.', 'Glass'], ['Amass Elves 2.', 'Elf'], ['Amass Zombies 2.', 'Zombie']])('%s makes a %s Army', (text, type) => {
+    const a = understood(text, { isSpell: true });
+    expect(JSON.stringify(a)).toContain('"subtypes":["' + type + '","Army"]');
+    expect(explainAbility(a)).toContain(type + ' Army');
+  });
+  it('"Amass Blue 2." is not read', () => {
+    expect(one('Amass Blue 2.', { isSpell: true }).conf).toBe('none');
+  });
+});
