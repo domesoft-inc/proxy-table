@@ -424,6 +424,7 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
     if (d.zone === 'battlefield') bf.push(d);
     else if (d.zone === 'stack' && d.faceDown) applyFaceDown(d);
   }
+  grantToSpells(state, lib, base);
   if (bf.length === 0) return;
 
   // CR 611.3: the effects of static abilities are read from the battlefield now, never stored.
@@ -452,6 +453,19 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
 }
 
 const FIRST_PT_LAYER = LAYERS.indexOf('7a');
+
+/** "Creature spells you control have trample": abilities that static abilities give to spells on the stack (CR 611.3a, 613.1f). */
+function grantToSpells(state: GameState, lib: CardLibrary, base: Record<ObjId, Derived>): void {
+  const spells = Object.values(base).filter((d) => d.zone === 'stack' && state.zones.stack.includes(d.id));
+  if (spells.length === 0) return;
+  for (const e of staticEffects(state, lib)) {
+    const affected = e.affected;
+    if (e.modify.k !== 'addAbilities' || 'locked' in affected || affected.filter.zone !== 'stack') continue;
+    for (const d of spells) {
+      if (matchesObjectFilter(state, affected.filter, d, e.controller, e.source, { lib })) applyMod(e, d, new Set());
+    }
+  }
+}
 
 /** What one pass over the layers needs to judge and apply an effect. */
 interface Pass {

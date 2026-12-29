@@ -654,3 +654,15 @@ describe('untapping your own creature as a cost', () => {
     expect(t.sc.find('Bear').status.tapped).toBe(false);
   });
 });
+
+describe('spells given convoke', () => {
+  it('can be paid for by tapping a creature', () => {
+    const forge = written('Forge', 'Enchantment', '{2}', 'Artifact spells you cast have convoke.');
+    const rock = written('Rock', 'Artifact', '{1}', '');
+    const bear = written('Bear', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[rock], []], battlefield: [[forge, bear], []], pools: ['', ''] });
+    t.cast(0, 'Rock', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [...p.body.from] } : undefined));
+    expect(t.sc.find('Rock').zone).toBe('battlefield');
+    expect(t.sc.find('Bear').status.tapped).toBe(true);
+  });
+});

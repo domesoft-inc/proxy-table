@@ -1503,6 +1503,8 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // Convoke given to spells as they are cast (CR 702.51a) is a keyword the spells on the stack have.
+  [/\bspells you cast have convoke\b/g, 'spells you control have convoke'],
   // "Whenever X and whenever Y" triggers on either (CR 603.2).
   [/\b(Whenever you cast a spell from exile) and whenever (a permanent you control enters from exile,)/g, '$1 or $2'],
   [/(target creatures\. )They gain\b/g, '$1Those creatures gain'],
