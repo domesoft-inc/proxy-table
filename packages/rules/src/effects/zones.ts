@@ -12,6 +12,7 @@ import { cantBeSacrificed } from '../playerRules.js';
 import { findObject, getObject, hasKeyword, hasType, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
+import { useRegeneration } from '../replace.js';
 import { moveNoted } from './results.js';
 import { turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
@@ -19,15 +20,32 @@ import { exileLinked } from './linked.js';
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const { state, lib, memo } = run;
   // CR 701.8, 702.12b.
-  const ids = objectsOf(run, step.what).filter((id) => {
-    const o = getObject(state, id);
-    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible');
-  });
   const all = objectsOf(run, step.what);
+  if (step.andSameName) {
+    // A face-down permanent has no name, and shares none (CR 708.2).
+    const names = new Set(all.map((id) => chars(state, lib, id).name).filter((n) => n !== ''));
+    all.push(...state.zones.battlefield.filter((id) => !all.includes(id) && names.has(chars(state, lib, id).name)));
+  }
+  const ids = all.filter((id) => {
+    const o = getObject(state, id);
+    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id));
+  });
   const destroyed = moveNoted(run, 'destroyed', ids, 'graveyard', 'destroy');
   // What was not destroyed (indestructible, regenerated, replaced) is still what the text
   // goes on about: "Destroy target permanent. Its controller creates ..." (CR 608.2c).
   memo.them = [...destroyed, ...all.filter((id) => findObject(state, id)?.zone === 'battlefield')];
+  return 'next';
+}
+
+/** "Regenerate target creature": one shield for this turn (CR 701.19a). */
+export function regenerate(run: Run, step: StepOf<'regenerate'>): Out {
+  const { state, memo } = run;
+  const ids = objectsOf(run, step.what).filter((id) => findObject(state, id)?.zone === 'battlefield');
+  for (const id of ids) {
+    const o = getObject(state, id);
+    o.regeneration = { turn: state.turn.number, n: (o.regeneration?.turn === state.turn.number ? o.regeneration.n : 0) + 1 };
+  }
+  memo.them = ids;
   return 'next';
 }
 
@@ -58,8 +76,12 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   const n = step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
   if (n === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
   const seats = players(run, step.who, step.whoRef);
-  const options = (seat: Seat): ObjId[] => allChars(state, lib, 'battlefield')
-    .filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)
+  const fitting = (seat: Seat) => {
+    const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+    const most = step.greatest ? Math.max(...all.map((d) => d.power ?? 0)) : null;
+    return most === null ? all : all.filter((d) => (d.power ?? 0) === most);
+  };
+  const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
     .filter((id) => !cantBeSacrificed(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
   if (!answers) {
     // CR 701.21a, 101.4: each player chooses, in APNAP order, then all are sacrificed at once.
@@ -89,8 +111,13 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     if (chosen.length < Math.min(n, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, from.length));
     all.push(...chosen.slice(0, n));
   }
+  const without = step.elseDiscard === undefined ? [] : seats.filter((seat) => options(seat).length === 0);
   memo.them = moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice');
-  return 'next';
+  if (without.length === 0) return 'next';
+  return without.map((seat) => {
+    run.st.bindings['cant' + seat] = { player: seat };
+    return { op: 'discard' as const, who: 'thatPlayer' as const, whoRef: { t: 'bound' as const, name: 'cant' + seat }, n: step.elseDiscard as number };
+  });
 }
 
 /**
@@ -154,7 +181,8 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     }
     if (step.counters) over.counters = { [step.counters.kind]: step.counters.n };
   }
-  const moved = moveAll(run, ids, step.to, 'effect', over);
+  // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : moveAll(run, ids, step.to, 'effect', over);
   if (step.to === 'battlefield' && step.attacking) enterAttacking(run, moved);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = moved;

@@ -69,7 +69,7 @@ function question(state: GameState, lib: CardLibrary, d: Derived, c: Choice, hav
   const lead = 'As ' + d.name + ' enters: ';
   switch (c.of) {
     case 'color':
-      return { prompt: makePrompt(state, { ...base, body: { k: 'chooseColor', options: [...COLORS], text: lead + 'choose a color.' }, default: { k: 'chooseColor', color: 'W' } }) };
+      return { prompt: makePrompt(state, { ...base, body: { k: 'chooseColor', options: COLORS.filter((x) => x !== c.except), text: lead + 'choose a color.' }, default: { k: 'chooseColor', color: c.except === 'W' ? 'U' : 'W' } }) };
     case 'creatureType': {
       const taken = (have.types ?? []).map((t) => t.toLowerCase());
       const options = seen(state, lib, 'types').filter((t) => !taken.includes(t.toLowerCase()));

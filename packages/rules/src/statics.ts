@@ -15,6 +15,7 @@
 //    (the dependency of CR 613.8). Counters and control changes are therefore not seen by them.
 //  - Who "you" is for a static ability is its permanent's base controller, corrected for
 //    stored control effects that name the permanent (CR 613.1b).
+import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { worksIn } from './ir.js';
@@ -22,9 +23,9 @@ import type { CardLibrary } from './library.js';
 import { faceOf, findDef, manaValueOf, printedValues } from './library.js';
 import { chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
-import { linkedCount } from './linked.js';
+import { linkedCount, linkedIds } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
-import { LAYERS, apnapOrder, happened, isPlaying, objectsIn, readTurnLog } from './state.js';
+import { LAYERS, apnapOrder, happened, isCommander, isPlaying, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
@@ -45,7 +46,7 @@ export function quickController(state: GameState, obj: GameObject): Seat {
   return seat;
 }
 
-interface Printed { obj: GameObject; v: CopiableValues; controller: Seat }
+interface Printed { obj: GameObject; v: CopiableValues; controller: Seat; commander?: boolean }
 
 /** A filter against copiable values (no layers): enough for the conditions and counts of static abilities. */
 function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | null, that?: Seat, all?: readonly Printed[]): boolean {
@@ -65,12 +66,16 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.tapped !== undefined && p.obj.status.tapped !== f.tapped) return false;
   if (f.other && p.obj.id === source) return false;
   if (f.nameIsSelf && p.obj.id !== source) return false;
+  if (f.owner === 'you' && p.obj.owner !== you) return false;
+  if (f.commander !== undefined && (p.commander === true) !== f.commander) return false;
   if (f.token !== undefined && (p.obj.kind === 'token') !== f.token) return false;
   if (f.name !== undefined && v.name.toLowerCase() !== f.name.toLowerCase()) return false;
   if (f.power && (v.power === null || !cmp(v.power.n, f.power[0], f.power[1]))) return false;
   if (f.toughness && (v.toughness === null || !cmp(v.toughness.n, f.toughness[0], f.toughness[1]))) return false;
+  // Copiable values are the base ones here (CR 613.4).
+  if (f.baseEither !== undefined && v.power?.n !== f.baseEither && v.toughness?.n !== f.baseEither) return false;
   if (f.keyword && !v.abilities.some((a) => a.kind === 'keyword' && a.kw === f.keyword)) return false;
-  if (f.zone !== undefined && f.zone !== 'battlefield') return false;
+  if (f.zone !== undefined && f.zone !== 'battlefield' && f.zone !== p.obj.zone) return false;
   if (f.not && matchesPrinted(f.not, p, you, source, that, all)) return false;
   // Counters, damage and the number of colours are read as they are; what is attached, from the
   // other permanents when the caller has them. Combat and comparisons with another object are not
@@ -91,12 +96,46 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   return true;
 }
 
+/** The devotion of a player to a colour (CR 700.5): each mana symbol of it among the costs of their permanents. */
+function devotionIn(all: readonly Printed[], you: Seat, color: Color): number {
+  let n = 0;
+  for (const p of all) {
+    if (p.controller !== you) continue;
+    for (const s of p.v.manaCost) if (('c' in s && s.c === color) || ('options' in s && s.options?.includes(color))) n += 1;
+  }
+  return n;
+}
+
+/** How many times a player has cast a commander of theirs from the command zone (CR 903.8). */
+export function commanderCasts(state: GameState, you: Seat): number {
+  return Object.values(state.cards).reduce((n, c) => (c.owner === you && c.commander ? n + c.castsFromCommand : n), 0);
+}
+
+export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color): number {
+  return devotionIn(everyoneOf(state, lib)(), you, color);
+}
+
+/** The cards of a zone off the battlefield that a filter names, by their printed values (CR 208.2); their owner stands for the controller (CR 108.4a). */
+function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat, source: ObjId | null, that?: Seat): Printed[] {
+  const out: Printed[] = [];
+  for (const o of objectsIn(state, f.zone as 'graveyard' | 'hand' | 'exile')) {
+    const v = printedValues(state, lib, o);
+    if (!v) continue;
+    const p = { obj: o, v, controller: o.owner, commander: isCommander(state, o) };
+    if (matchesPrinted(f, p, you, source, that)) out.push(p);
+  }
+  return out;
+}
+
 /** A number for a static ability; null when it cannot be worked out here. */
 function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, lib?: CardLibrary): number | null {
   if (typeof q === 'number') return q;
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
+  if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? cardsIn(state, lib, q.count, you, source, that).length : null;
   if ('count' in q) return all.filter((p) => matchesPrinted(q.count, p, you, source, that, all)).length;
+  if ('devotion' in q) return devotionIn(all, you, q.devotion);
+  if ('commanderCasts' in q) return commanderCasts(state, you);
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
@@ -112,11 +151,12 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     for (const o of objectsIn(state, zone)) {
       if (q.of.controller === 'you' && o.owner !== you) continue;
       const v = printedValues(state, lib, o);
-      if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner }, you, source, that)) continue;
+      if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner, commander: isCommander(state, o) }, you, source, that)) continue;
       each.push(q.total === 'manaValue' ? manaValueOf(v.manaCost) : (q.total === 'power' ? v.power?.n : v.toughness?.n) ?? 0);
     }
-    return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
+    return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
   }
+  if ('players' in q && q.players === 'opponents') return opponentsOf(state, you).length;
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[you]?.life ?? null : q.lifeOf === 'thatPlayer' && that !== undefined ? state.players[that]?.life ?? null : null;
   if ('countersOn' in q && q.countersOn.t === 'self') return countersOf(state.objects[source]?.counters ?? {}, q.kind);
   if ('times' in q) {
@@ -128,8 +168,13 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   return null;
 }
 
+/** A number as a permanent enters ("enters with a counter on it for each ...", CR 614.1c, 614.12). */
+export function quantityAsEntering(state: GameState, lib: CardLibrary, q: Quantity, you: Seat, self: ObjId): number | null {
+  return quantityPrinted(state, q, everyoneOf(state, lib)(), you, self, undefined, lib);
+}
+
 /** An "as long as" condition (CR 611.3a) from copiable values; null when it cannot be told. */
-function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, self?: Printed): boolean | null {
+function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, self?: Printed, lib?: CardLibrary): boolean | null {
   /** What the source is attached to, if that is on the battlefield (CR 301.5, 303.4). */
   const attached = (): Printed | null => {
     const to = all.find((p) => p.obj.id === source)?.obj.attachedTo ?? null;
@@ -141,18 +186,18 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return c.n ? cmp(n, c.n[0], c.n[1]) : n >= 1;
     }
     case 'compare': {
-      const a = quantityPrinted(state, c.a, all, you, source, that);
-      const b = quantityPrinted(state, c.b, all, you, source, that);
+      const a = quantityPrinted(state, c.a, all, you, source, that, lib);
+      const b = quantityPrinted(state, c.b, all, you, source, that, lib);
       return a === null || b === null ? null : cmp(a, c.cmp, b);
     }
     case 'yourTurn': return state.turn.active === you;
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
     case 'not': {
-      const v = conditionPrinted(state, c.cond, all, you, source, that, self);
+      const v = conditionPrinted(state, c.cond, all, you, source, that, self, lib);
       return v === null ? null : !v;
     }
     case 'all': case 'any': {
-      const vs = c.conds.map((x) => conditionPrinted(state, x, all, you, source, that, self));
+      const vs = c.conds.map((x) => conditionPrinted(state, x, all, you, source, that, self, lib));
       if (c.c === 'all') return vs.includes(false) ? false : vs.includes(null) ? null : true;
       return vs.includes(true) ? true : vs.includes(null) ? null : false;
     }
@@ -198,13 +243,15 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       } else {
         seats = apnapOrder(state).filter((s) => isPlaying(state, s) && (c.who === 'aPlayer' || c.who === 'eachPlayer' || s !== you));
       }
-      const vs = seats.map((seat) => conditionPrinted(state, c.cond, all, you, source, seat, self));
+      const vs = seats.map((seat) => conditionPrinted(state, c.cond, all, you, source, seat, self, lib));
       if (c.who === 'anOpponent' || c.who === 'aPlayer') return vs.includes(true) ? true : vs.includes(null) ? null : false;
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Said of a resolving effect only (effects/flow.ts).
     case 'couldNot': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
+    case 'gifted': return false;
+    case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
     case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
@@ -232,7 +279,7 @@ function everyoneOf(state: GameState, lib: CardLibrary): () => Printed[] {
       all = [];
       for (const o of objectsIn(state, 'battlefield')) {
         const v = printedValues(state, lib, o);
-        if (v) all.push({ obj: o, v, controller: quickController(state, o) });
+        if (v) all.push({ obj: o, v, controller: quickController(state, o), commander: isCommander(state, o) });
       }
     }
     return all;
@@ -253,7 +300,7 @@ function abilityEffects(
   if (!a.mods.some((m) => !('rule' in m))) return out;
   // CR 113.6: a card in the command zone is not among the permanents, and "as long as ~ is ..." is still said of it.
   const away = obj.zone === 'battlefield' || !a.cond ? null : printedValues(state, lib, obj);
-  if (a.cond && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you } : undefined) !== true) return out;
+  if (a.cond && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you, commander: isCommander(state, obj) } : undefined, lib) !== true) return out;
   let first = LAYERS.length;
   for (const m of a.mods) if (!('rule' in m)) first = Math.min(first, LAYERS.indexOf(m.layer));
   for (let j = 0; j < a.mods.length; j++) {
@@ -267,9 +314,20 @@ function abilityEffects(
       affected = { locked: [obj.attachedTo.obj] };
     } else continue;
     let modify = mod.modify;
+    if (modify.k === 'addLinkedActivated') {
+      const theirs = linkedIds(state, obj.id, 'exiled').flatMap((id) => {
+        const card = state.objects[id];
+        const v = card ? printedValues(state, lib, card) : null;
+        return v?.types.includes('creature') ? v.abilities.filter((x) => x.kind === 'activated') : [];
+      });
+      if (theirs.length === 0) continue;
+      modify = { k: 'addAbilities', abilities: theirs };
+    }
     // "You control enchanted creature" (CR 613.1b): the controller of the ability's source, whoever that is now.
     if (modify.k === 'control') modify = { k: 'control', to: you };
-    if (modify.k === 'addPT' || modify.k === 'setPT') {
+    // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
+    const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
+    if (modify.k === 'addPT' || (modify.k === 'setPT' && !ofEach(modify.power))) {
       // CR 613.4: a number that depends on the game is worked out each time.
       const p = modify.power === null ? null : quantityPrinted(state, modify.power, everyone(), you, obj.id, undefined, lib);
       const t = modify.toughness === null ? null : quantityPrinted(state, modify.toughness, everyone(), you, obj.id, undefined, lib);

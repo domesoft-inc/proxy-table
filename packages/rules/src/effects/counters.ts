@@ -12,6 +12,21 @@ import { MANUAL, askFor, chosenOf, objectsOf, playersOfRef, quantity, whole } fr
 import { began, resultLog } from './results.js';
 import { putCounters } from '../replaceTasks.js';
 
+/** As many again of each counter the object has, or of one kind (CR 701.10e). */
+export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
+  const { state, memo } = run;
+  const ids = objectsOf(run, step.on).filter((id) => findObject(state, id)?.zone === 'battlefield');
+  // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
+  const force = rulesInForce(state, run.lib);
+  for (const id of ids) {
+    for (const [kind, n] of Object.entries(getObject(state, id).counters)) {
+      if (n > 0 && (step.kind === undefined || step.kind === kind) && !countersForbidden(state, run.lib, { obj: id }, kind, force)) putCounters(state, run.lib, id, kind, n, run.you);
+    }
+  }
+  memo.them = ids;
+  return 'next';
+}
+
 export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   let step = asked;
@@ -78,7 +93,7 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
 }
 
 /** Adds counters to, or removes them from, a permanent or a player (CR 122). by: the player who does it, for the event. */
-export function changeCounters(state: GameState, on: Target, kind: string, delta: number, by?: Seat): void {
+export function changeCounters(state: GameState, on: Target, kind: string, delta: number, by?: Seat, source?: ObjId): void {
   if (delta === 0) return;
   let applied = 0;
   if ('player' in on) {
@@ -109,7 +124,9 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
       }
     }
   }
-  if (applied !== 0) emit(state, 'public', { k: 'counters', on: clone(on), kind, delta: applied, ...(by === undefined ? {} : { by }) });
+  if (applied === 0) return;
+  const event = emit(state, 'public', { k: 'counters', on: clone(on), kind, delta: applied, ...(by === undefined ? {} : { by }) });
+  if (source !== undefined) event.source = source;
 }
 
 /** CR 701.34a: the controller chooses any number of permanents and players that have counters; each gets one more of each kind it has. */

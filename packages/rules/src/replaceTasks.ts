@@ -13,9 +13,10 @@ import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { lifeLocked } from './playerRules.js';
 import type { OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, drawEffects, lifeGainEffects, markUsed, orderPrompt, untapInstead } from './replace.js';
+import { amountPlan, counterEffects, drawEffects, lifeGainEffects, markUsed, orderPrompt, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
-import { findObject, isPlaying, untapOrUnstun } from './state.js';
+import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
+import * as zones from './zones.js';
 
 const NAMES: readonly string[] = ['replCounters', 'replLife', 'replDraw', 'replUntap'];
 export const isReplaceTask = (t: Task): boolean => t.k === 'custom' && NAMES.includes(t.name);
@@ -36,15 +37,15 @@ export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number,
  * that many" and "that many plus one" (CR 614.1a). put: how many of the n are on it already (a
  * permanent that entered with them): only the difference is added.
  */
-export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0): void {
+export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId): void {
   if (n <= 0 || !findObject(state, on)) return;
   const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind), n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: on }, kind, plan.n - put, by);
+    changeCounters(state, { obj: on }, kind, plan.n - put, by, source);
     return;
   }
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, picks: [] } }, () => undefined);
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, picks: [] } }, () => undefined);
 }
 
 /** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. */
@@ -93,6 +94,7 @@ function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { 
   const left = typeof t.memo.left === 'number' ? t.memo.left : 0;
   const plain = typeof t.memo.plain === 'number' ? t.memo.plain : 0;
   if (left + plain <= 0) return;
+  if (!t.memo.noReveal && revealsInstead(state, lib, seat)) { runRevealInstead(state, lib, t, seat, draw, left, plain); return; }
   const from = untapInstead(state, lib, seat);
   const a = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
   if (a === undefined && from.length > 0) {
@@ -109,6 +111,30 @@ function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { 
   // CR 122.1d: a stun counter goes instead of untapping.
   if (untapOrUnstun(chosen)) emit(state, 'public', { k: 'untap', obj: chosen.id });
   else emit(state, 'public', { k: 'counters', on: { obj: chosen.id }, kind: 'stun', delta: -1 });
+  if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1); } else if (left > 1) draw(state, lib, seat, left - 1, []);
+}
+
+/** "You may instead choose land or nonland and reveal ...": not a draw, so nothing that watches draws sees it (CR 121.5). */
+function runRevealInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { k: 'custom' }>, seat: Seat, draw: DrawOn, left: number, plain: number): void {
+  const a = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
+  if (a === undefined) {
+    ask(state, makePrompt(state, {
+      seat, title: 'drawing a card or revealing for one instead',
+      body: { k: 'modes', min: 1, max: 1, texts: ['Draw the card', 'Reveal until a land card', 'Reveal until a nonland card', ...(untapInstead(state, lib, seat).length > 0 ? ['Untap a permanent instead'] : [])] },
+      default: { k: 'modes', modes: [0] },
+    }), { ...t, stage: t.stage + 1 });
+    return;
+  }
+  const mode = a.k === 'modes' ? a.modes[0] : 0;
+  if (mode === 3) { start(state, lib, { k: 'custom', module: 'zones', name: 'replUntap', stage: 0, memo: { seat, left, plain, noReveal: true } }, draw); return; }
+  if (mode !== 1 && mode !== 2) { draw(state, lib, seat, left, [], true, plain); return; }
+  const top = [...zoneList(state, 'library', seat)].reverse();
+  const at = top.findIndex((id) => chars(state, lib, id).types.includes('land') === (mode === 1));
+  const seen = at < 0 ? top : top.slice(0, at + 1);
+  if (seen.length > 0) emit(state, 'public', { k: 'note', text: 'Revealed: ' + seen.map((id) => chars(state, lib, id).name).join(', ') + '.' });
+  const rest = seen.filter((_, i) => i !== at);
+  if (at >= 0) zones.moveObject(state, lib, makeMoveRequest(top[at] as ObjId, 'hand', 'effect'));
+  for (const id of rest) zones.moveObject(state, lib, makeMoveRequest(id, 'library', 'effect', { pos: 'bottom' }));
   if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1); } else if (left > 1) draw(state, lib, seat, left - 1, []);
 }
 
@@ -139,7 +165,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     const plan = amountPlan(counterEffects(state, lib, d, kind), n, p);
     if (plan.ask) { again({ seat: d.controller, options: plan.ask.map((o) => o + ' (' + kind + ' counters on ' + d.name + ')') }, id); return; }
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: id }, kind, plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), typeof t.memo.by === 'number' ? t.memo.by : undefined);
+    changeCounters(state, { obj: id }, kind, plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);
     return;
   }
   if (!isPlaying(state, seat)) return;

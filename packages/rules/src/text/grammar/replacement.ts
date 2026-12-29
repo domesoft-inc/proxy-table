@@ -21,11 +21,11 @@
 // instead of drawing) and an "instead" with a target are not read: nobody but a spell or ability on the stack can target (CR 115.1).
 import type { Duration, EventFilter, ObjectFilter, ReplacementIR, ReplacementOutcome, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
-import { tokenPhrase } from './token.js';
+import { predefinedList, tokenPhrase } from './token.js';
 import { COLOR_WORDS } from './vocab.js';
 
 type Rep = ReplacementIR;
@@ -54,6 +54,10 @@ const insteadOf = <T>(p: P<T>): P<T> => alt<P<T>[]>(map(seq(word('instead'), p),
 const wouldDie: P<Rep> = map(seq(opt(ONCE), word('if'), selfOr(aThing), lit('would die'), comma, insteadOf(goesInstead)), ([once, , what, , , apply]): Rep =>
   ({ event: 'zoneChange', match: { what, to: ['graveyard'] }, apply, ...(once ? { limit: 'oncePerTurn' as const } : {}) }));
 
+/** "If a nontoken creature an opponent controls would die, instead exile that card and create a 2/2 black Zombie creature token." */
+const diesForToken: P<Rep> = map(seq(word('if'), aThing, lit('would die'), comma, lit('instead exile that card and create'), tokenPhrase), ([, what, , , , r]): Rep | null =>
+  (r.tapped || r.attacking || r.attachTo || r.spec.copyOf || r.n !== 1 ? null : { event: 'zoneChange', match: { what, to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile', token: r.spec } }));
+
 // --- tokens ----------------------------------------------------------------------------------
 
 /** "tokens", "creature tokens": which tokens the effect speaks of. */
@@ -77,6 +81,10 @@ const tokensInstead: P<ReplacementOutcome> = alt<P<ReplacementOutcome>[]>(
   map(seq(opt(word('create')), lit('those tokens plus'), additionalToken, opt(lit('are created')), word('instead')), ([, , more]): ReplacementOutcome => ({ k: 'also', token: more.token, n: more.n })),
 );
 const tokensCreated: P<Rep> = alt<P<Rep>[]>(
+  map(seq(lit('if one or more'), whichTokens, lit('would be created under your control'), comma, tokenPhrase, lit('are created instead')), ([, what, , , r]): Rep | null =>
+    (r.tapped || r.attacking || r.attachTo || r.spec.copyOf || !(typeof r.n === 'object' && 'bound' in r.n && r.n.bound === 'amount') ? null : { event: 'token', match: { player: 'you', ...(what ? { what } : {}) }, apply: { k: 'otherTokens', tokens: [r.spec] } })),
+  map(seq(lit('if you would create'), predefinedList, comma, lit('instead create one of each')), ([, specs]): Rep =>
+    ({ event: 'token', match: { player: 'you', what: { token: true, subtypes: specs.flatMap((s) => s.subtypes) } }, apply: { k: 'otherTokens', tokens: specs } })),
   map(seq(lit('if one or more'), whichTokens, lit('would be created under your control'), comma, tokensInstead), ([, what, , , apply]): Rep =>
     ({ event: 'token', match: { player: 'you', ...(what ? { what } : {}) }, apply })),
   map(seq(lit('if an effect would create one or more'), whichTokens, lit('under your control'), comma, tokensInstead), ([, what, , , apply]): Rep =>
@@ -142,6 +150,10 @@ const cardDrawn: P<Rep> = map(seq(lit('if you would draw a card'), comma, opt(wo
 const untapNotDraw: P<Rep> = map(seq(lit('if you would draw a card'), comma, lit('you may untap'), word('a', 'an'), filterPhrase, word('instead')), ([, , , , f]): Rep | null =>
   (f.plural || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null : { event: 'draw', match: { player: 'you' }, apply: { k: 'untapInstead', filter: f.f }, optional: true }));
 
+const revealNotDraw: P<Rep> = map(seq(lit('if you would draw a card'), comma, lit('you may instead choose land or nonland and reveal cards from the top of your library until you reveal a card of the chosen kind'), punct('.'),
+  lit('put that card into your hand and put all other cards revealed this way on the bottom of your library in any order')),
+  (): Rep => ({ event: 'draw', match: { player: 'you' }, apply: { k: 'revealKindInstead' }, optional: true }));
+
 const loses = (n: number): ReplacementOutcome => ({ k: 'instead', effect: { steps: [{ op: 'loseLife', who: 'thatPlayer', n }] } });
 const wouldScry: P<Rep> = alt<P<Rep>[]>(
   map(seq(word('if', 'whenever'), lit("enchanted creature's controller would scry"), comma,
@@ -154,8 +166,21 @@ const wouldScry: P<Rep> = alt<P<Rep>[]>(
 const triggersAgain: P<Rep> = map(seq(lit('if a triggered ability of'), selfOr(aThing), word('triggers'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
   ({ event: 'triggerFires', match: { source }, apply: { k: 'change', by: 1 } }));
 
+/** "Double all damage that creatures you control with counters on them would deal" (CR 614.1a). */
+const doubleAll: P<Rep> = map(seq(lit('double all damage that'), filterPhrase, lit('would deal')), ([, f]): Rep | null =>
+  (f.f.zone !== undefined ? null : damageRep(f.f, undefined, undefined, { by: 0, times: 2 })));
+
+/** "If damage would be dealt to another creature you control, prevent that damage. Put a +1/+1 counter on that creature for each 1 damage prevented this way." (CR 615.1, 615.5) */
+const preventForCounters: P<Rep> = map(
+  seq(lit('if damage would be dealt to'), filterPhrase, comma, lit('prevent that damage'), punct('.'), lit('put a +1/+1 counter on that creature for each 1 damage prevented this way')),
+  ([, f]): Rep | null => (f.plural || f.f.zone !== undefined ? null : { event: 'damage', match: { what: f.f }, apply: { k: 'prevent', n: 'all', countersOnIt: '+1/+1' } }));
+
+/** "If a player drawing a card causes a triggered ability of a permanent you control to trigger ..." (CR 603.2d). */
+const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a triggered ability of'), aThing, lit('to trigger'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
+  ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
+
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, tokensCreated, countersPut, wouldDeal, lifeGained, cardDrawn, untapNotDraw, wouldScry, triggersAgain), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 
@@ -181,4 +206,7 @@ const dealsThisTurn: P<Steps> = alt<P<Steps>[]>(
 );
 
 /** The clauses effect.ts adds to its list. */
-export const replacementClauses: P<Steps>[] = [diesThisTurn, dealsThisTurn];
+/** "Until end of turn, if one or more tokens would be created under your control, twice that many ... instead." */
+const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() => tokensCreated)), ([, , rep]): Steps => forNow(rep, 'untilEOT'));
+
+export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, dealsThisTurn];

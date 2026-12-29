@@ -120,6 +120,15 @@ export function manaValueOf(cost: readonly CostSymbol[]): number {
   return total;
 }
 
+/** The costs of the halves of a fused card with these abilities (CR 702.102b), or null for any other card. */
+export function halfCosts(abilities: readonly AbilityIR[]): CostSymbol[][] | null {
+  for (const a of abilities) {
+    if (a.kind !== 'spell') continue;
+    for (const s of a.effect.steps) if (s.op === 'modal' && s.halves) return (s.costs ?? []).map((c) => c?.mana ?? []);
+  }
+  return null;
+}
+
 /** The colors of the mana symbols in a cost (CR 202.2). */
 export function colorsOfCost(cost: readonly CostSymbol[]): Color[] {
   const found: string[] = [];
@@ -135,7 +144,11 @@ export function colorsOfCost(cost: readonly CostSymbol[]): Color[] {
 }
 
 function makeFace(card: WireCard, extra: AbilityIR[], warnings: string[]): FaceDef {
-  const cost = parseManaCost(card.manaCost);
+  // A split card with fuse whose halves were both read is cast for no more than the halves chosen;
+  // its mana value and colors are those of both (CR 709.4b, 702.102).
+  const halves = extra.some((a) => a.kind === 'spell' && a.effect.steps.some((s) => s.op === 'modal' && s.halves));
+  const both = halves ? parseManaCost(card.manaCost.split('//').join(' ').replace(/\s+/g, '')) : null;
+  const cost = halves ? both : parseManaCost(card.manaCost);
   if (cost === null) warnings.push(card.name + ': the mana cost "' + card.manaCost + '" could not be read');
   const manaCost = cost ?? [];
   const typeLine = parseTypeLine(card.typeLine, card.mainType);

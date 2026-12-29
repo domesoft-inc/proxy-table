@@ -12,7 +12,9 @@ import { clone } from './clone.js';
 import type { Quantity, Ref, StepIR, TargetReq } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
-import type { GameObject, GameState, StackData, Target } from './state.js';
+import { allChars } from './characteristics.js';
+import type { GameObject, GameState, Seat, StackData, Target } from './state.js';
+import { opponentsOf } from './state.js';
 import { itOf, quantity } from './triggers.js';
 
 type Divided = Extract<StepIR, { op: 'damage' | 'counters' }> & { divide: true };
@@ -54,10 +56,17 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one the engine can't tell is left to the player.
   const itLki = st?.bindings.itLki;
   const upTo = (req: TargetReq): TargetReq => {
+    if (req.onePer) {
+      const seats = req.onePer === 'opponent' ? opponentsOf(state, obj.controller) : state.players.map((_p, i) => i as Seat);
+      // "Counter up to one target spell that player controls": the groups are of the zone the targets come from.
+      const board = allChars(state, lib, req.filter?.zone ?? 'battlefield');
+      return { ...req, max: seats.length, groups: seats.map((seat) => board.filter((c) => c.controller === seat).map((c) => c.id)) };
+    }
     if (req.upTo === undefined || !st) return req;
     const n = totalOf(st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
-    const { upTo: _u, ...rest } = req;
-    return { ...rest, max: Math.min(req.max, n === null ? req.max : Math.max(0, Math.floor(n))) };
+    const { upTo: _u, exactly, ...rest } = req;
+    const max = Math.min(req.max, n === null ? req.max : Math.max(0, Math.floor(n)));
+    return { ...rest, max, ...(exactly && n !== null ? { min: max } : {}) };
   };
   return slots.map((s) => ({ ...s, req: upTo(s.req) })).map((slot) => (d && total !== null && slot.i === d.i ? { ...slot.req, min: Math.min(slot.req.min, total), max: Math.min(slot.req.max, total) } : slot.req));
 }

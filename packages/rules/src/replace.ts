@@ -22,15 +22,19 @@ import { applyFaceDown, matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
 import { findObject } from './state.js';
+import { removeFromCombat } from './combat.js';
+import { emit } from './events.js';
 import { condition } from './triggers.js';
 import { vanishingCounters } from './keywordEnters.js';
+import { quantityAsEntering } from './statics.js';
 
-function amount(state: GameState, q: Quantity, obj: GameObject | null): number {
+function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   if (typeof q === 'number') return Math.max(0, Math.floor(q));
+  if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
   // CR 107.3m: X is the value chosen as the spell was cast.
   if ('x' in q) return obj?.stack?.x ?? 0;
-  if ('count' in q) return 0;
-  return 0;
+  // Counted as the permanent is about to enter, so without it (CR 614.12).
+  return Math.max(0, quantityAsEntering(state, lib, q, you, self) ?? 0);
 }
 
 /** Whether "unless ..." lets the replacement off (CR 614.1c). Unknown: it applies, and the table corrects. */
@@ -112,6 +116,7 @@ function outcomeWords(rep: ReplacementIR): string {
       if (rep.event === 'triggerFires') return 'it triggers an additional time';
       return (times === 2 ? 'twice that' : times !== 1 ? times + ' times that' : 'that') + (rep.event === 'damage' || rep.event === 'life' ? ' much' : ' many') + (by > 0 ? ' plus ' + by : '') + ' instead';
     }
+    case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
     case 'instead': return 'something else happens instead';
@@ -218,6 +223,11 @@ export function untapInstead(state: GameState, lib: CardLibrary, seat: Seat): Ob
     .filter((d) => d.tapped && offers.some((c) => c.rep.apply.k === 'untapInstead' && matchBody(state, c.rep.apply.filter, d, c.controller, c.source))).map((d) => d.id);
 }
 
+/** Whether this player may reveal for a land or a nonland card instead of drawing (CR 614.11). */
+export function revealsInstead(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return effectsOn(state, lib, 'draw').some((c) => c.rep.apply.k === 'revealKindInstead' && seatFits(state, lib, c, seat));
+}
+
 /** The effects that replace this player's scry with something else (CR 701.22, 614.1a). */
 export function scryEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
   return effectsOn(state, lib, 'scry').filter((c) => c.rep.apply.k === 'instead' && seatFits(state, lib, c, seat));
@@ -228,8 +238,9 @@ export function scryEffects(state: GameState, lib: CardLibrary, seat: Seat): App
  * "triggers an additional time" whose description fits the source. They add up in any order, so
  * nothing is asked.
  */
-export function extraTriggers(state: GameState, lib: CardLibrary, source: Derived, board?: readonly Derived[]): number {
+export function extraTriggers(state: GameState, lib: CardLibrary, source: Derived, board?: readonly Derived[], drawn = false): number {
   return effectsOn(state, lib, 'triggerFires', board).filter((c) => {
+    if (c.rep.match.drawn && !drawn) return false;
     const s = c.rep.match.source;
     if (c.rep.apply.k !== 'change' || s === undefined) return false;
     return s === 'self' ? c.source === source.id : matchBody(state, s, source, c.controller, c.source);
@@ -268,7 +279,7 @@ export function tokenPlan(
 ): { groups: TokenGroup[]; ask: string[] | null; byHand: string[]; applied: Applicable[] } {
   let groups = wanted.filter((g) => g.n > 0).map((g) => ({ ...g }));
   const byHand: string[] = [];
-  const all = effectsOn(state, lib, 'token').filter((c) => (c.rep.apply.k === 'change' || c.rep.apply.k === 'also') && seatFits(state, lib, c, seat));
+  const all = effectsOn(state, lib, 'token').filter((c) => (c.rep.apply.k === 'change' || c.rep.apply.k === 'also' || c.rep.apply.k === 'otherTokens') && seatFits(state, lib, c, seat));
   const fits = (c: Applicable, g: TokenGroup): boolean => {
     const what = c.rep.match.what;
     return what === undefined || (what !== 'self' && matchBody(state, what, tokenAs(g.def, seat), c.controller, c.source));
@@ -285,8 +296,21 @@ export function tokenPlan(
     applied.push(c);
     const a = c.rep.apply;
     if (a.k === 'change') groups = groups.map((g) => (fits(c, g) ? { ...g, n: changed(g.n, c.rep) } : g));
-    else if (a.k === 'also') {
-      const more = make(a.token, a.n);
+    else if (a.k === 'otherTokens') {
+      const other: TokenGroup[] = [];
+      for (const g of groups) {
+        if (!fits(c, g)) { other.push(g); continue; }
+        for (const spec of a.tokens) {
+          const made = make(spec, g.n);
+          if (made) other.push({ ...made, ...(g.added ? { added: true } : {}) });
+          else byHand.push('Create the token ' + c.name + ' makes instead: the engine could not work out what it is.');
+        }
+      }
+      groups = other;
+    } else if (a.k === 'also') {
+      // "those tokens plus that many ...": as many as the tokens this effect applies to.
+      const many = typeof a.n === 'object' && 'bound' in a.n && a.n.bound === 'amount' ? groups.reduce((sum, g) => sum + (fits(c, g) ? g.n : 0), 0) : a.n;
+      const more = make(a.token, many);
       if (more && more.n > 0) groups.push({ ...more, added: true });
       else if (!more) byHand.push('Create the additional token ' + c.name + ' adds: the engine could not work out what it is.');
     }
@@ -414,15 +438,17 @@ export function enteringChanges(
   const out: Entering = { tapped: false, counters: {}, later: [], reveal: [] };
   const applyOne = (rep: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
     if (excused(state, lib, rep, srcController, src)) return;
+    if (rep.escaped && from?.stack?.way?.tag !== 'escape') return;
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersWithCounters') {
-      const n = amount(state, rep.apply.n, from);
+      const n = amount(state, lib, rep.apply.n, from, controller, d.id);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
   };
   // CR 714.3a: a Saga enters with a lore counter.
-  if (d.subtypes.includes('Saga')) out.counters.lore = 1;
+  // CR 702.155b: with read ahead the chapter is chosen as it enters, and the counters follow (keywordEnters.ts).
+  if (d.subtypes.includes('Saga') && !own.some((a) => a.kind === 'keyword' && a.kw === 'readAhead')) out.counters.lore = 1;
   // CR 702.63a: vanishing N is, among other things, "enters with N time counters".
   const time = vanishingCounters(own);
   if (time > 0) out.counters.time = (out.counters.time ?? 0) + time;
@@ -486,7 +512,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
  * effect about dying no longer applies. returned: it comes back to the battlefield instead, as a
  * new object that never was in a graveyard (CR 400.7, 614.6).
  */
-export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean } | { ask: OrderAsk } {
+export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; token?: { spec: TokenSpec; seat: Seat } } | { ask: OrderAsk } {
   if (obj.zone !== 'battlefield' || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
   const me = findObject(state, obj.id) ? chars(state, lib, obj.id) : null;
   if (!me) return { req, returned: false };
@@ -503,6 +529,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   const done: Applicable[] = [];
   let cur = req;
   let returned = false;
+  let token: { spec: TokenSpec; seat: Seat } | undefined;
   while (!returned) {
     const cands = all.filter((c) => {
       const m = c.rep.match;
@@ -516,6 +543,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     if ('ask' in next) return { ask: { seat: me.controller, options: next.ask } };
     const a = next.one.rep.apply;
     done.push(next.one);
+    if (a.k === 'moveInstead' && a.token) token = { spec: a.token, seat: next.one.controller };
     if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
       // CR 110.2a: it comes back under its owner's control.
@@ -525,5 +553,26 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     }
   }
   for (const c of done) markUsed(state, c);
-  return { req: cur, returned };
+  return { req: cur, returned, ...(token ? { token } : {}) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Regeneration (CR 701.19): a shield against the next destruction of a permanent this turn.
+// ---------------------------------------------------------------------------------------------
+
+/** Uses up one shield of the permanent, if it has one this turn: tapped, out of combat and healed instead of destroyed (CR 701.19a). */
+export function useRegeneration(state: GameState, id: ObjId): boolean {
+  const obj = findObject(state, id);
+  const shield = obj?.regeneration;
+  if (!obj || !shield || shield.turn !== state.turn.number || shield.n < 1) return false;
+  if (shield.n === 1) delete obj.regeneration;
+  else shield.n -= 1;
+  if (!obj.status.tapped) {
+    obj.status.tapped = true;
+    emit(state, 'public', { k: 'tap', obj: id });
+  }
+  obj.damage = 0;
+  obj.deathtouched = false;
+  removeFromCombat(state, id);
+  return true;
 }

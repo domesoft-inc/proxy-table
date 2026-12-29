@@ -10,10 +10,11 @@ import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
-import type { ConditionIR, CostIR, EffectIR, StepIR } from './ir.js';
+import type { ConditionIR, CostIR, CostPart, EffectIR, StepIR } from './ir.js';
 import type { CardLibrary } from './library.js';
-import type { GameObject, GameState, ObjId, Task } from './state.js';
-import { findObject } from './state.js';
+import type { GameObject, GameState, ObjId, Seat, Task } from './state.js';
+import { findObject, opponentsOf } from './state.js';
+import { canPay } from './costs.js';
 import { costText } from './text/explain.js';
 
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
@@ -70,6 +71,120 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
   ask(state, prompt, { ...t, stage: 1 });
 }
 
+/** The cost of squad or replicate, which may be paid any number of times (CR 702.157a, 702.56a); the first, where a card has two. */
+function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; name: string } | null {
+  for (const a of chars(state, lib, id).abilities) {
+    if (a.ir.kind === 'keyword' && (a.ir.kw === 'squad' || a.ir.kw === 'replicate') && a.ir.cost && readable(a.ir.cost)) return { cost: a.ir.cost, name: a.ir.kw === 'squad' ? 'Squad' : 'Replicate' };
+  }
+  return null;
+}
+
+/** The most times offered: what cannot be paid is refused when the cost is paid. */
+const MOST_TIMES = 20;
+
+/** The task that asks how often squad or replicate is paid (CR 601.2b). */
+export function timesTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
+  return repeatable(state, lib, spell) ? { k: 'custom', module: 'casting', name: 'times', stage: 0, memo: { obj: spell } } : null;
+}
+
+export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const obj = findObject(state, id);
+  const st = obj?.stack;
+  if (!obj || !st || state.casting?.obj !== id) {
+    if (state.pending !== null && t.stage > 0) state.pending = null;
+    return;
+  }
+  if (t.stage >= 1) {
+    const answer = takeAnswers(state).answers[0];
+    const n = answer?.k === 'chooseNumber' ? Math.min(MOST_TIMES, Math.max(0, Math.trunc(answer.n))) : 0;
+    if (n > 0) st.times = n;
+    else delete st.times;
+    return;
+  }
+  const way = repeatable(state, lib, id);
+  if (!way) return;
+  ask(state, makePrompt(state, {
+    seat: obj.controller, for: obj.id, title: 'choosing how often to pay a cost',
+    body: { k: 'chooseNumber', min: 0, max: MOST_TIMES, text: way.name + ': how many times do you pay an additional ' + costText(way.cost) + ' for ' + chars(state, lib, id).name + '?' },
+    default: { k: 'chooseNumber', n: 0 },
+  }), { ...t, stage: 1 });
+}
+
+/** The task that asks whether a gift is promised, and to whom (CR 702.174a). */
+export function giftTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
+  return chars(state, lib, spell).keywords.includes('gift') ? { k: 'custom', module: 'casting', name: 'gift', stage: 0, memo: { obj: spell } } : null;
+}
+
+export function runGift(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const obj = findObject(state, id);
+  const st = obj?.stack;
+  if (!obj || !st || state.casting?.obj !== id) {
+    if (state.pending !== null && t.stage > 0) state.pending = null;
+    return;
+  }
+  const others = opponentsOf(state, obj.controller);
+  const name = chars(state, lib, id).name;
+  if (t.stage === 1) {
+    const answer = takeAnswers(state).answers[0];
+    if (answer?.k !== 'yesNo' || !answer.yes || others.length === 0) { st.giftTo = null; return; }
+    if (others.length === 1) { st.giftTo = others[0] as Seat; return; }
+    ask(state, makePrompt(state, {
+      seat: obj.controller, for: obj.id, title: 'choosing who gets the gift',
+      body: { k: 'choosePlayer', options: others, text: 'Which opponent is promised the gift?' },
+      default: { k: 'choosePlayer', seat: others[0] as Seat },
+    }), { ...t, stage: 2 });
+    return;
+  }
+  if (t.stage === 2) {
+    const answer = takeAnswers(state).answers[0];
+    st.giftTo = answer?.k === 'choosePlayer' && others.includes(answer.seat) ? answer.seat : null;
+    return;
+  }
+  ask(state, makePrompt(state, {
+    seat: obj.controller, for: obj.id, title: 'deciding whether to promise a gift',
+    body: { k: 'yesNo', text: 'Gift: promise an opponent a card as you cast ' + name + '?' },
+    default: { k: 'yesNo', yes: false },
+  }), { ...t, stage: 1 });
+}
+
+/** The two costs of an "A or B" additional cost, the first such on the spell. */
+function eitherCosts(state: GameState, lib: CardLibrary, id: ObjId): [CostIR, CostIR] | null {
+  for (const a of chars(state, lib, id).abilities) {
+    if (a.ir.kind !== 'static') continue;
+    for (const m of a.ir.mods) if ('rule' in m && m.rule.k === 'additionalCost' && m.rule.or) return [m.rule.cost, m.rule.or];
+  }
+  return null;
+}
+
+/** The task that asks which of the two is paid (CR 601.2b). */
+export function eitherTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
+  return eitherCosts(state, lib, spell) ? { k: 'custom', module: 'casting', name: 'either', stage: 0, memo: { obj: spell } } : null;
+}
+
+export function runEither(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const obj = findObject(state, id);
+  const st = obj?.stack;
+  if (!obj || !st || state.casting?.obj !== id) {
+    if (state.pending !== null && t.stage > 0) state.pending = null;
+    return;
+  }
+  if (t.stage >= 1) {
+    const answer = takeAnswers(state).answers[0];
+    st.either = answer?.k === 'modes' && answer.modes[0] === 1 ? 1 : 0;
+    return;
+  }
+  const both = eitherCosts(state, lib, id);
+  if (!both) return;
+  ask(state, makePrompt(state, {
+    seat: obj.controller, for: obj.id, title: 'choosing which additional cost to pay',
+    body: { k: 'modes', min: 1, max: 1, texts: both.map((c) => 'Additional cost: ' + costText(c)) },
+    default: { k: 'modes', modes: [canPay(state, lib, obj.controller, both[0], id) ? 0 : 1] },
+  }), { ...t, stage: 1 });
+}
+
 /** CR 702.33d: the spell on the stack was kicked. */
 export function wasKicked(obj: GameObject | undefined): boolean {
   return obj !== undefined && ((obj.stack?.kicked?.length ?? 0) > 0 || (obj.designations ?? []).includes('kicked'));
@@ -81,22 +196,40 @@ export function markKicked(perm: GameObject): void {
 }
 
 /** CR 601.2b, 601.2f: the kicker costs chosen join the total cost, mana with mana. */
+/**
+ * A part that asks for objects joins an equal one already in the cost, so that paying twice asks
+ * once for two different objects (CR 601.2h: each object pays once).
+ */
+function addPart(parts: CostPart[], part: CostPart): void {
+  if (part.k !== 'life' && part.k !== 'removeCounters' && part.k !== 'unread' && part.what.t === 'choose' && typeof part.n === 'number') {
+    const what = JSON.stringify(part.what);
+    const at = parts.findIndex((p) => p.k === part.k && 'what' in p && JSON.stringify(p.what) === what && typeof p.n === 'number');
+    const same = parts[at];
+    if (same && 'what' in same && typeof same.n === 'number') {
+      parts[at] = { ...same, n: same.n + part.n };
+      return;
+    }
+  }
+  parts.push(part);
+}
+
 export function withKicker<C extends CostIR>(state: GameState, lib: CardLibrary, obj: GameObject, cost: C): C {
-  const chosen = obj.stack?.kicked ?? [];
-  if (chosen.length === 0) return cost;
   const all = kickerCosts(state, lib, obj.id);
+  const chosen = (obj.stack?.kicked ?? []).flatMap((i) => (all[i] ? [all[i] as CostIR] : []));
+  const times = obj.stack?.times ?? 0;
+  const way = times > 0 ? repeatable(state, lib, obj.id) : null;
+  if (way) for (let i = 0; i < times; i++) chosen.push(way.cost);
+  if (chosen.length === 0) return cost;
   const mana: CostSymbol[] = clone(cost.mana ?? []);
   const parts = [...cost.parts];
-  for (const i of chosen) {
-    const extra = all[i];
-    if (!extra) continue;
+  for (const extra of chosen) {
     for (const s of extra.mana ?? []) {
       const generic = s.kind === 'generic' ? mana.find((m) => m.kind === 'generic') : undefined;
       if (s.kind === 'generic' && generic && generic.kind === 'generic') generic.n += s.n;
       else if (s.kind === 'generic') mana.unshift(clone(s));
       else mana.push(clone(s));
     }
-    parts.push(...clone(extra.parts));
+    for (const part of clone(extra.parts)) addPart(parts, part);
   }
   return { ...cost, mana, parts };
 }
@@ -104,13 +237,21 @@ export function withKicker<C extends CostIR>(state: GameState, lib: CardLibrary,
 /** What the pay prompt says of a kicked spell (PromptBody pay.changes), or nothing. */
 export function kickerNotes(state: GameState, lib: CardLibrary, obj: GameObject | undefined): string[] {
   const chosen = obj?.stack?.kicked ?? [];
-  if (!obj || chosen.length === 0) return [];
-  const all = kickerCosts(state, lib, obj.id);
-  return chosen.flatMap((i) => (all[i] ? ['kicked: ' + costText(all[i] as CostIR) + ' more'] : []));
+  if (!obj) return [];
+  const all = chosen.length > 0 ? kickerCosts(state, lib, obj.id) : [];
+  const times = obj.stack?.times ?? 0;
+  const way = times > 0 ? repeatable(state, lib, obj.id) : null;
+  return [
+    ...chosen.flatMap((i) => (all[i] ? ['kicked: ' + costText(all[i] as CostIR) + ' more'] : [])),
+    ...(way ? [way.name.toLowerCase() + ': ' + costText(way.cost) + ' more, ' + times + (times === 1 ? ' time' : ' times')] : []),
+  ];
 }
 
-const isKicked = (c: ConditionIR): boolean | null =>
-  c.c === 'kicked' ? true : c.c === 'not' && c.cond.c === 'kicked' ? false : null;
+/** What a condition asks about a decision made as the spell was cast, or null when it asks nothing of the kind. */
+const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted'; so: boolean } | null => {
+  const inner = c.c === 'not' ? c.cond : c;
+  return inner.c === 'kicked' || inner.c === 'gifted' ? { what: inner.c, so: c.c !== 'not' } : null;
+};
 
 /**
  * A spell's instructions with "if it was kicked" already answered (CR 702.33d, 702.33g): the part
@@ -118,16 +259,19 @@ const isKicked = (c: ConditionIR): boolean | null =>
  * question is still open (the cast is offered, not begun) the spell counts as not kicked.
  */
 export function settleKicked(obj: GameObject, steps: StepIR[]): StepIR[] {
-  if (!steps.some(mentionsKicked)) return steps;
+  // CR 702.174b: the promised card is drawn before anything else the spell does.
+  const promised = obj.stack?.giftTo !== undefined && obj.stack.giftTo !== null;
+  const gift: StepIR[] = promised ? [{ op: 'draw', who: 'giftee', n: 1 }] : [];
+  if (!steps.some(mentionsKicked)) return promised ? [...gift, ...steps] : steps;
   const kicked = wasKicked(obj);
   const eff = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : { steps: fix(e.steps) });
   const fix = (list: readonly StepIR[]): StepIR[] => list.flatMap((s): StepIR[] => {
     if (s.op !== 'if') return [s];
     const asks = isKicked(s.cond);
     if (asks === null) return [{ ...s, then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) }];
-    return fix((asks === kicked ? s.then : s.otherwise)?.steps ?? []);
+    return fix((asks.so === (asks.what === 'kicked' ? kicked : promised) ? s.then : s.otherwise)?.steps ?? []);
   });
-  return fix(steps);
+  return [...gift, ...fix(steps)];
 }
 
 function mentionsKicked(s: StepIR): boolean {

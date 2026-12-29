@@ -130,6 +130,8 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) combat damage')), ([a]) => ({ ev: 'dealsDamage' as const, ...a, combat: true as const })),
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) damage')), ([a]) => ({ ev: 'dealsDamage' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('is dealt damage')), ([a]) => ({ ev: 'dealtDamage' as const, ...a })),
+  // "Whenever you attack with ~ and/or your commander": once, when either or both do (CR 508.3).
+  map(seq(lit('you attack with ~ and'), punct('/'), lit('or your commander')), () => ({ ev: 'attacks' as const, filter: { controller: 'you' as const, anyOf: [{ nameIsSelf: true as const }, { commander: true, owner: 'you' as const }] }, oneOrMore: true as const })),
   // "Whenever you attack": one or more creatures you control attack (CR 508.1).
   // "Whenever you attack a player": once for each player attacked (triggers.ts).
   map(seq(lit('you attack'), alt(map(lit('a player'), () => 'player' as const), map(alt(lit('an opponent'), lit('one of your opponents')), () => 'notYou' as const))), ([, d]) => ({ ev: 'attacks' as const, filter: { types: ['creature' as const], controller: 'you' as const }, oneOrMore: true as const, defender: d })),
@@ -150,13 +152,17 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "untaps" is "becomes untapped" (CR 701.26b, 603.2e).
   map(seq(subject, alt(lit('becomes untapped'), word('untaps'))), ([f]) => ({ ev: 'untapped' as const, filter: f })),
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
+  map(seq(subject, word('enters'), word('untapped')), ([f]) => ({ ev: 'enters' as const, filter: f, untapped: true as const })),
   map(seq(subject, word('enters'), theBattlefield, underYourControl), ([f, , , y]) => ({ ev: 'enters' as const, filter: withController(f, y) })),
+  map(seq(subject, lit('dies or is put into exile from the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f, to: ['graveyard' as const, 'exile' as const] })),
   map(seq(subject, word('dies'), punct(','), lit("if it wasn't sacrificed")), ([f]) => ({ ev: 'dies' as const, filter: f, unsacrificed: true as const })),
   map(seq(subject, word('dies')), ([f]) => ({ ev: 'dies' as const, filter: f })),
   // "a creature dealt damage by ~ this turn dies" (CR 603.10a looks back at the turn).
   // "dealt combat damage by": only the damage of the combat damage step counts (CR 510.2).
   map(seq(word('a', 'an'), filterPhrase, word('dealt'), opt(word('combat')), lit('damage by'), alt(map(lit('~'), () => 'self' as const), map(lit('(equipped|enchanted) creature'), () => 'attached' as const)), lit('this turn dies')),
     ([, f, , combat, , by]) => (f.plural ? null : { ev: 'dies' as const, filter: kindOf(f.f), damagedBy: by, ...(combat ? { damagedInCombat: true as const } : {}) })),
+  map(seq(subject, lit('is put into exile from the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f, to: ['exile' as const] })),
+  map(seq(subject, lit('is put into a graveyard from anywhere')), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f })),
   map(seq(subject, lit('is put into a graveyard from the battlefield')), ([f]) => ({ ev: 'dies' as const, filter: f })),
   // "your graveyard": only a card, or a token, you own (CR 404.2), whoever controlled it. Not "dies": that is any graveyard.
   map(seq(subject, lit('is put into your graveyard from the battlefield')), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f, whose: 'your' as const, from: ['battlefield' as const] })),

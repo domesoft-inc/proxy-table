@@ -14,16 +14,16 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, untapInstead } from './replace.js';
+import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
-import { riotAfterEntering, runRiot } from './keywordEnters.js';
+import { riotAfterEntering, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
 import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal.js';
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
-import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
+import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, StatValue, Task, TaskOf, TokenDef, ZoneName } from './state.js';
 import {
   HIDDEN_ZONES, cardOf, findObject, getObject, makeMoveRequest, makeObject, makeStackData, objectsIn,
   playerOf, stamp, task, zoneList,
@@ -271,6 +271,7 @@ function rememberValues(state: GameState, obj: GameObject, values: CopiableValue
 /** The object's last known information (CR 603.10, 608.2h), taken before it moves. */
 function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   const lki = clone(chars(state, lib, id));
+  if (state.turn.combat?.attackers.some((a) => a.id === id)) lki.leftAttacking = true;
   // The engine keeps no copiable values of an object that is gone; that they were another's is kept (CR 707.2).
   const obj = findObject(state, id);
   if (obj && isCopying(state, obj)) lki.copied = true;
@@ -304,6 +305,18 @@ function moveOne(
     return { k: 'deferred' };
   }
   const entering = replaceEntering(state, lib, obj, leaving.req, leaving.returned);
+  // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
+  const instead = leaving.token;
+  if (instead) {
+    const t = instead.spec;
+    const stat = (n: unknown): StatValue | null => (typeof n === 'number' ? { n, star: false } : null);
+    const defOf = (s: typeof t) => ({ values: { name: s.name ?? (s.subtypes.join(' ') || 'Token'), manaCost: [], colors: [...s.colors], supertypes: [...s.supertypes], types: [...s.types], subtypes: [...s.subtypes], power: stat(s.power), toughness: stat(s.toughness), loyalty: null, abilities: clone(s.abilities) }, def: null });
+    // CR 614.1a: "twice that many" and the like meet it too; two or more apply in the order listed (nothing can be asked mid-move).
+    const plan = tokenPlan(state, lib, instead.seat, [{ def: defOf(t), n: 1 }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' ? { def: defOf(s as typeof t), n: q } : null));
+    for (const c of plan.applied) markUsed(state, c);
+    for (const g of plan.groups) createToken(state, lib, g.def, instead.seat, { n: g.n, tapped: false, attacking: null });
+    for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });
+  }
   req = entering.req;
   const enters = req.to === 'battlefield' && (obj.zone !== 'battlefield' || leaving.returned);
   // CR 306.5b: a planeswalker enters with loyalty counters equal to its printed loyalty. This is
@@ -471,7 +484,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       const defender = defenderFor(state, lib, opts.attacking);
       if (defender !== null) state.turn.combat.attackers.push({ id: obj.id, target: clone(opts.attacking), defender, blockedBy: [], blocked: false });
     }
-    emit(state, 'public', { k: 'created', obj: obj.id, zone: 'battlefield', controller });
+    emit(state, 'public', { k: 'created', obj: obj.id, zone: 'battlefield', controller, ...(opts.copied ? { copied: true as const } : {}) });
     ids.push(obj.id);
   }
   return ids;
@@ -534,6 +547,9 @@ export function createSpellCopy(state: GameState, init: { values: CopiableValues
  * draw first that were already replaced; sure: the player chose to draw the first card rather than
  * untap a permanent instead (asked once for each draw, and for each card one draw became, CR 614.5).
  */
+/** Whether a draw may be something else instead, so that the player is asked first. */
+const offersInstead = (state: GameState, lib: CardLibrary, seat: Seat): boolean => revealsInstead(state, lib, seat) || untapInstead(state, lib, seat).length > 0;
+
 function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: readonly number[] = [], plain = 0, sure = false): ObjId[] {
   const drawn: ObjId[] = [];
   const player = playerOf(state, seat);
@@ -543,7 +559,7 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
   let settled = sure;
   for (let i = 0; i < n || owed > 0;) {
     if (owed === 0) {
-      if (!settled && untapInstead(state, lib, seat).length > 0) {
+      if (!settled && offersInstead(state, lib, seat)) {
         askUntapInstead(state, lib, seat, n - i, 0, resumeDraw);
         break;
       }
@@ -558,7 +574,7 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
       if (several) settled = false;
       if (owed === 0) { settled = false; continue; }
     }
-    if (several && !settled && untapInstead(state, lib, seat).length > 0) {
+    if (several && !settled && offersInstead(state, lib, seat)) {
       askUntapInstead(state, lib, seat, n - i, owed, resumeDraw);
       break;
     }
@@ -636,7 +652,10 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTER_REVEAL) return runEnterReveal(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTERS_UNDER) return runEntersUnder(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
-  if ((t as Task).k === 'custom') return (t as Task & { name?: string }).name === 'riot' ? runRiot(state, lib, t as Task) : runLoyalty(state, lib, t as Task);
+  if ((t as Task).k === 'custom') {
+    const name = (t as Task & { name?: string }).name;
+    return name === 'riot' ? runRiot(state, lib, t as Task) : name === 'readAhead' ? runReadAhead(state, lib, t as Task) : runLoyalty(state, lib, t as Task);
+  }
   const memo = memoOf(t);
   let req = t.req;
   if (t.stage >= 1 && t.memo.q === 'order') {

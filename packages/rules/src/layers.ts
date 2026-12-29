@@ -179,12 +179,14 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
   if (f.nameIsSelf && d.id !== source) return false;
   if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
+  if (f.owner === 'you' && (state.objects[d.id]?.owner ?? controller) !== controller) return false;
   if (f.keyword && !d.keywords.includes(f.keyword)) return false;
   if (f.power && (d.power === null || !compare(f.power[0], d.power, f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(f.toughness[0], d.toughness, f.toughness[1]))) return false;
   if (f.manaValue && !compare(f.manaValue[0], d.manaValue, f.manaValue[1])) return false;
   if (f.name !== undefined && d.name.toLowerCase() !== f.name.toLowerCase()) return false;
-  if (f.attacking !== undefined && (state.turn.combat?.attackers.some((a) => a.id === d.id) ?? false) !== f.attacking) return false;
+  // Of what has left the battlefield: whether it was attacking as it left (CR 608.2h).
+  if (f.attacking !== undefined && (d.leftAttacking === true || (state.turn.combat?.attackers.some((a) => a.id === d.id) ?? false)) !== f.attacking) return false;
   if (f.blocking !== undefined && (state.turn.combat?.blockers.some((b) => b.id === d.id) ?? false) !== f.blocking) return false;
   if (f.blocked !== undefined && state.turn.combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;
   if (f.not && matchBody(state, f.not, d, controller, source, env)) return false;
@@ -225,10 +227,12 @@ function writesOf(m: Modification): number {
     case 'copy': return TYPES | SUBTYPES | SUPERTYPES | COLORS | ABILITIES | POWER | TOUGHNESS | NAME | VALUE;
     case 'control': return CONTROLLER;
     case 'setTypes': return (m.types ? TYPES : 0) | (m.subtypes ? SUBTYPES : 0) | (m.supertypes ? SUPERTYPES : 0);
+    case 'everyCreatureType': return SUBTYPES;
     case 'addTypes':
     case 'removeTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'setColors':
     case 'addColors': return COLORS;
+    case 'addLinkedActivated':
     case 'addAbilities':
     case 'removeAbilities': return ABILITIES;
     case 'setPT': return (m.power !== null ? POWER : 0) | (m.toughness !== null ? TOUGHNESS : 0);
@@ -317,6 +321,8 @@ const unique = <T>(a: readonly T[]): T[] => a.filter((x, i) => a.indexOf(x) === 
 /** A number from a Quantity. Stage 1 stores fixed numbers only (CR 611.2d); anything else counts as 0 and flags the object. */
 function number_(q: Quantity, d: Derived): number {
   if (typeof q === 'number') return q;
+  // "Each equal to its mana value": the affected permanent's own.
+  if ('stat' in q && q.stat === 'manaValue' && q.of.t === 'self') return d.manaValue;
   d.partial = true;
   return 0;
 }
@@ -335,6 +341,10 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
         // CR 305.7: a land set to a basic land type loses the abilities of its rules text.
         if (d.types.includes('land') && d.subtypes.some((s) => Object.hasOwn(BASIC_LAND_MANA, s))) d.abilities = [];
       }
+      abilitiesAtLayer4.add(d.id);
+      break;
+    case 'everyCreatureType':
+      d.everyCreatureType = true;
       abilitiesAtLayer4.add(d.id);
       break;
     case 'addTypes':

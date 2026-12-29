@@ -3,8 +3,10 @@
 import { thatRef, thatRefs } from './referents.js';
 import type { Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, longest, map, number, opt, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase } from './filter.js';
+import { COLOR_WORDS } from './vocab.js';
+import type { Color } from '@proxytable/shared';
 import { forEachCounter } from './counterWords.js';
 import { amountThisWay, forEachThisWay } from './thisWay.js';
 import { amountSpent, forEachSpent } from './spent.js';
@@ -63,12 +65,17 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
   map(seq(lit('the number of'), counterKind, word('counter', 'counters'), word('on'), counterHolder), ([, kind, , , on]) => ({ countersOn: on, kind })),
   map(seq(lit('the number of cards in your'), word('hand', 'graveyard', 'library')), ([, z]) => ({ cards: z as 'hand' | 'graveyard' | 'library', of: 'you' as const })),
+  map(seq(lit('the number of'), filterPhrase, lit('target player controls')), ([, f]) => ({ count: f.f, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: 'any' as const, min: 1, max: 1, text: 'target player' } } })),
   map(seq(lit('the number of'), filterPhrase), ([, f]) => ({ count: f.f })),
   map(seq(statOwner, stat), ([of, s]) => ({ stat: s, of })),
   map(seq(opt(word('the')), word('total', 'combined'), stat, word('of'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f })),
   map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f, greatest: true as const })),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
+  map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
   // What happened this turn (state.ts TurnLog).
+  map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
+  map(seq(lit('your devotion to'), word('white', 'blue', 'black', 'red', 'green')), ([, c]) => ({ devotion: COLOR_WORDS[c as keyof typeof COLOR_WORDS] as Color })),
+  map(lit('the number of tokens you created this turn'), () => ({ happened: 'tokenCreated' as const, who: 'you' as const })),
   map(lit('the number of creatures that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'anyone' as const })),
   map(lit('the number of creatures you controlled that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'you' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life you gained this turn')), () => ({ happened: 'lifeGained' as const, who: 'you' as const })),
@@ -78,8 +85,12 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
 );
 
 /** "... plus 1", "... minus 2" after a quantity (CR 107.1). */
-export const quantityPhrase: P<Quantity> = map(seq(plainQuantity, opt(seq(word('plus', 'minus'), number))), ([q, more]): Quantity =>
-  (more === undefined ? q : { minus: [q, more[0] === 'plus' ? 0 - more[1] : more[1]] }));
+export const quantityPhrase: P<Quantity> = longest<P<Quantity>[]>(
+  map(seq(plainQuantity, opt(seq(word('plus', 'minus'), number))), ([q, more]): Quantity =>
+    (more === undefined ? q : { minus: [q, more[0] === 'plus' ? 0 - more[1] : more[1]] })),
+  // "... plus the number of Zombie cards in all graveyards": a sum, as a difference with the second turned about.
+  map(seq(plainQuantity, word('plus'), plainQuantity), ([a, , b]): Quantity => ({ minus: [a, { times: -1, of: b }] })),
+);
 
 /** "equal to ~'s power", "equal to the number of Soldiers you control", "equal to your life total". */
 export const equalTo: P<Quantity> = map(seq(lit('equal to'), quantityPhrase), ([, q]) => q);
@@ -95,6 +106,8 @@ export const CAST_WORDS = 'castWords';
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each player being attacked" (CR 506.2).
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
+  map(seq(lit('for each opponent'), opt(lit('you have'))), () => ({ players: 'opponents' as const })),
+  map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).
   forEachCounter,
   forEachThisWay,

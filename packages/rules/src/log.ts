@@ -253,6 +253,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       const name = event.was?.name;
       return capital(name === undefined ? obj(e.obj) : ours(name, e.controller)) + ' triggers' + targetsOf(e.obj) + wording(event.was);
     }
+    case 'chapterResolved': return null;
     case 'resolve': return capital(stacked(e.obj)) + ' resolves' + targetsOf(e.obj) + wording(putOn(e.obj)?.was);
     case 'countered': {
       const by = doer(e.obj);

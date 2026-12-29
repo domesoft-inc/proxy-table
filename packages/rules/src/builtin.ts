@@ -1,8 +1,7 @@
 // What the rules themselves define: the predefined tokens (CR 111.10) and the abilities that
 // keywords stand for (CR 702). Both are written as ability IR, so the same executor, trigger
-// matcher and activation code that run a card's own text run these.
-import { SIEGE_DEFEAT } from './battles.js';
-import type { AbilityIR, AbilityOf, CostIR, KeywordId, TargetReq } from './ir.js';
+// matcher and activation code that run a card's own text run these.import { SIEGE_DEFEAT } from './battles.js';
+import type { AbilityIR, AbilityOf, CostIR, KeywordId, ObjectFilter, TargetReq } from './ir.js';
 import { dataSpan, keywordAbility } from './ir.js';
 import type { CopiableValues, Derived, DerivedAbility } from './state.js';
 import { MORE_ABILITY_KEYWORDS, moreKeywordAbilities } from './keywordAbilities.js';
@@ -91,6 +90,11 @@ export const PREDEFINED_TOKENS: Readonly<Record<string, CopiableValues>> = deepF
   Gold: artifactToken('Gold', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('Sacrifice this artifact: Add one mana of any color.', {
     kind: 'activated', cost: { parts: [SAC_SELF] }, effect: { steps: [{ op: 'addMana', choices: 'anyColor', n: 1 }] }, mana: true, timing: 'instant',
   })]),
+  // CR 111.10.
+  Mutagen: artifactToken('Mutagen', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.', {
+    kind: 'activated', cost: { mana: generic(1), tap: true, parts: [SAC_SELF] },
+    effect: { steps: [{ op: 'counters', on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, text: 'target creature' } }, kind: '+1/+1', n: 1 }] }, mana: false, timing: 'sorcery',
+  })]),
   // Explore (CR 701.44) has no executor: the Map's own ability is carried out by hand.
   Map: artifactToken('Map', [{
     kind: 'activated', conf: 'partial', span: dataSpan('{1}, {T}, Sacrifice this artifact: Target creature you control explores. Activate only as a sorcery.'),
@@ -127,6 +131,10 @@ const PERSIST = returning('Persist', '-1/-1');
 
 const EQUIP_TARGET: TargetReq = { what: 'object', filter: { types: ['creature'], controller: 'you' }, min: 1, max: 1, text: 'target creature you control' };
 
+const cycledFor = (kind: string): ObjectFilter => (kind === 'basic land' ? { types: ['land'], supertypes: ['basic'] }
+  : kind === 'land' ? { types: ['land'] } : { subtypes: [kind.charAt(0).toUpperCase() + kind.slice(1)] });
+const ANY_PLAYER: TargetReq = { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' };
+
 /** The ability a keyword stands for, or null when the keyword works some other way (evasion, damage, casting). */
 function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
   switch (a.kw) {
@@ -148,19 +156,27 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
         kind: 'activated', cost: a.cost, mana: false, timing: 'sorcery',
         effect: { steps: [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: EQUIP_TARGET } }] },
       });
+    case 'partnerWith':
+      // CR 702.124j: as it enters, a target player may search for the named card.
+      if (!a.arg) return null;
+      return understood<Triggered>(a.span.text, {
+        kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+        effect: { steps: [{ op: 'may', who: 'targetPlayer', whoRef: { t: 'target', i: 0, req: ANY_PLAYER }, body: { steps: [{ op: 'search', who: 'targetPlayer', filter: { name: a.arg }, to: 'hand', n: 1, reveal: true }] } }] },
+      });
     case 'cycling':
       // CR 702.29a: "<cost>, Discard this card: Draw a card", from hand.
       if (!a.cost) return null;
       return understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>(a.span.text, {
-        kind: 'activated', cost: { ...a.cost, parts: [...a.cost.parts, { k: 'discard', what: { t: 'self' }, n: 1 }] }, mana: false, timing: 'instant', zone: 'hand',
-        effect: { steps: [{ op: 'draw', who: 'you', n: 1 }] },
+        kind: 'activated', cost: { ...a.cost, parts: [...a.cost.parts, { k: 'discard', what: { t: 'self' }, n: 1, cycling: true }] }, mana: false, timing: 'instant', zone: 'hand',
+        // CR 702.29e: typecycling searches for that kind of card instead of drawing.
+        effect: { steps: [a.arg ? { op: 'search', who: 'you', filter: cycledFor(a.arg), to: 'hand', n: 1, reveal: true } : { op: 'draw', who: 'you', n: 1 }] },
       });
     default: return null;
   }
 }
 
 /** Keywords whose ability keywordAbilityOf makes. */
-export const ABILITY_KEYWORDS: readonly KeywordId[] = ['prowess', 'exalted', 'undying', 'persist', 'ward', 'equip', 'cycling', ...MORE_ABILITY_KEYWORDS];
+export const ABILITY_KEYWORDS: readonly KeywordId[] = ['prowess', 'exalted', 'undying', 'persist', 'ward', 'equip', 'cycling', 'partnerWith', ...MORE_ABILITY_KEYWORDS];
 
 /**
  * Adds, after the abilities an object has, the ability each of its keywords stands for (origin

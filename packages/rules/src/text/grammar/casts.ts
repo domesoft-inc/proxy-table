@@ -25,9 +25,10 @@ import { target } from './target.js';
 
 type Steps = StepIR[];
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn';
-interface StaticRead { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' }
+interface StaticRead { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' }
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 const dash = opt(alt(punct('—'), punct('-'), punct(':')));
+const thisSpell = alt(lit('~'), lit('this spell'), lit('this card'));
 
 /** "Spectacle {B}", "Escape—{G}{G}{U}{U}, Exile five other cards from your graveyard": the cost read whole or the line is not read. */
 export const castKeywordReads: P<KeywordRead>[] = [
@@ -55,8 +56,14 @@ function spellsFromYard(f: ObjectFilter): ObjectFilter | null {
 export const castStatics: P<StaticRead>[] = [
   // CR 601.3b. ("as though it had flash" of several spells is a slip the group makes.)
   map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })] })),
+  // "You may cast ~ from your graveyard as long as you control a Zombie" (CR 601.2a, 113.6).
+  map(seq(lit('you may cast ~ from your graveyard as long as'), lazy(() => condition)), ([, cond]) =>
+    ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you' })], cond, zone: 'graveyard' as const })),
   // CR 401.5.
   map(seq(lit('you may look at the top card of your library'), opt(alt(lit('any time'), lit('at any time')))), () => ({ mods: [rule({ k: 'lookAtTop', who: 'you' })] })),
+  map(lit('play with the top card of your library revealed'), () => ({ mods: [rule({ k: 'revealTop', who: 'you' })] })),
+  map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('by paying life equal to its mana value rather than paying its mana cost')), ([, , , , f]) =>
+    ({ mods: [rule({ k: 'castFrom', zone: 'hand', cards: sortFilter({ ...f.f, zone: undefined }), who: 'you', oncePerTurn: true, yourTurn: true, payLife: true })] })),
   // "Once during each of your turns, you may cast a Dragon creature spell from your graveyard" (CR 601.2a): one spell a turn by this permission.
   // (The description takes "from your graveyard" with it, as the zone of your own cards.)
   map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase), ([, , , , f]) => {
@@ -83,7 +90,6 @@ const altCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => condition),
 );
 
-const thisSpell = alt(lit('~'), lit('this spell'), lit('this card'));
 
 /** What a card says of its own casting (static.ts spellRule lists them). */
 export const castSpellRules: P<StaticRead>[] = [
@@ -136,6 +142,9 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
     [{ op: 'mayCast', what: IT, dur: 'permanent', ...(any ? { anyMana: true as const } : {}) }]),
   map(seq(lit('you may cast'), thoseCards, lit('for as long as it remains exiled'), opt(anyMana)), ([, , , any]): Steps =>
     [{ op: 'mayCast', what: IT, dur: 'permanent', ...(any ? { anyMana: true as const } : {}) }]),
+  // "You may cast target Zombie creature card from your graveyard this turn" (CR 601.2a, 611.2).
+  map(seq(lit('you may'), word('cast', 'play'), target, dur), ([, verb, what, d]): Steps | null =>
+    (ownGraveyardCard(what) ? [{ op: 'mayCast', what, dur: d, ...(verb === 'play' ? { play: true as const } : {}) }] : null)),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
   // Hideaway's other ability (CR 702.75, 607.2a): a land may be played only where one could be.
   map(seq(lit('you may'), word('cast', 'play'), lit('the exiled card'), unpaid), ([, verb]): Steps =>
@@ -148,7 +157,40 @@ function ownGraveyardCard(r: Ref): boolean {
 }
 
 /** Instructions of several sentences (effect.ts acrossSentences tries them before its own). */
+/** "That player's" library, or that of an opponent the ability targets. */
+const othersLibrary: P<Ref> = alt<P<Ref>[]>(
+  map(lit("that player's"), (): Ref => ({ t: 'player', p: 'thatPlayer' })),
+  map(lit("target opponent's"), (): Ref => ({ t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'target opponent' } })),
+);
+const spendAny = seq(opt(punct(',')), lit('and you may spend mana as though it were mana of any color to cast'), alt(lit('that spell'), word('it')));
+
 export const castsAcross: P<Steps> = alt<P<Steps>[]>(
+  // "You may tap X untapped Myr you control. If you do, ~ gets +X/+0 ... and deals X damage to the player or planeswalker it's attacking."
+  map(seq(lit('you may tap x untapped'), filterPhrase, punct('.'), lit('if you do'), punct(','), lit("~ gets +x/+0 until end of turn and deals x damage to the player or planeswalker it's attacking")), ([, f]): Steps => {
+    const filter: ObjectFilter = { ...f.f, controller: 'you', tapped: false };
+    const tapped: Quantity = { result: 'tapped' };
+    return [{ op: 'chooses', who: 'you', filter, n: { count: filter }, upTo: true }, { op: 'tap', what: IT },
+      { op: 'pump', what: { t: 'self' }, p: tapped, t: 0, dur: 'untilEOT' }, { op: 'damage', from: { t: 'self' }, to: { t: 'attackedBySelf' }, n: tapped }];
+  }),
+  map(seq(lit('exile a number of cards from the top of your library equal to the number of differently named tokens you control'), punct('.'), lit('during any turn you attacked with a commander'), opt(punct(',')), lit('you may play those cards')), (): Steps =>
+    [{ op: 'impulse', who: 'you', n: { count: { token: true, controller: 'you' }, distinct: true }, dur: 'permanent', commanderTurns: true }]),
+  // "Choose any number of artifact tokens and/or creature tokens you control with different names. For each of them, create a token that's a copy of it."
+  map(seq(lit('choose any number of artifact tokens and'), punct('/'), lit('or creature tokens you control with different names'), punct('.'), lit('for each of them'), punct(','), lit("create a token that's a copy of it")), (): Steps => {
+    const filter: ObjectFilter = { token: true, controller: 'you', anyOf: [{ types: ['artifact'] }, { types: ['creature'] }] };
+    return [{ op: 'chooses', who: 'you', filter, n: { count: filter }, upTo: true, differentNames: true }, { op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: IT }, n: 1, every: true }];
+  }),
+  // "Choose target creature with a counter on it. When that creature dies this turn, return that card to its owner's hand."
+  map(seq(word('choose'), target, punct('.'), lit('when that creature dies this turn'), opt(punct(',')), lit("return that card to its owner's hand")), ([, on]): Steps =>
+    [{ op: 'delayed', when: { ev: 'dies' }, on, watch: 'object', body: { steps: [{ op: 'move', what: IT, to: 'hand' }] }, dur: 'untilEOT' }]),
+  // "Exile the top card of that player's library. Until end of turn, you may cast that card and you may spend mana as though ..."
+  map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('until end of turn'), opt(punct(',')), lit('you may cast that card'), spendAny), ([, of]): Steps =>
+    [{ op: 'impulse', who: 'you', n: 1, of, dur: 'untilEOT', castOnly: true, anyMana: true }]),
+  // "... You may play that card for as long as it remains exiled, and you may spend mana as though ..."
+  map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('you may'), word('cast', 'play'), lit('that card for as long as it remains exiled'), spendAny), ([, of, , , , verb]): Steps =>
+    [{ op: 'impulse', who: 'you', n: 1, of, dur: 'permanent', anyMana: true, ...(verb === 'cast' ? { castOnly: true as const } : {}) }]),
+  // "Exile the top X cards of target opponent's library. You may play lands and cast spells from among cards exiled this way ...": as it resolves.
+  map(seq(lit('exile the top x cards of'), othersLibrary, word('library'), breakWord, lit('you may play lands and cast spells from among cards exiled this way without paying their mana costs')), ([, of]): Steps =>
+    [{ op: 'impulse', who: 'you', n: { x: true }, of, dur: 'untilEOT', now: true }, { op: 'castNow', what: IT, free: true, optional: true, play: true, any: true }]),
   // Hideaway written out (CR 702.75a).
   map(seq(lit('look at'), topCards, breakWord, word('exile'), word('one'), opt(lit('of them')), lit('face down'), breakWord, word('put'), alt(lit('the rest'), lit('the others')),
     lit('on the bottom'), opt(lit('of your library')), lit('in a random order')), ([, n]): Steps => [{ op: 'hideaway', n }]),

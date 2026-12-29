@@ -31,13 +31,13 @@ const PT_LAYERS: readonly string[] = ['7a', '7b', '7c', '7d'];
  */
 export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested: (abs: readonly import('../ir.js').AbilityIR[]) => boolean = () => true): boolean {
   const a = rep.apply;
-  if (rep.optional) return rep.event === 'draw' && a.k === 'untapInstead';
+  if (rep.optional) return rep.event === 'draw' && (a.k === 'untapInstead' || a.k === 'revealKindInstead');
   const fixed = a.k === 'change' && typeof a.by === 'number';
   switch (rep.event) {
     case 'enter': return a.k === 'entersTapped' || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self');
     case 'zoneChange': return a.k === 'moveInstead' || a.k === 'returnInstead';
     case 'damage': return a.k === 'prevent' || fixed;
-    case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities));
+    case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities)) || (a.k === 'otherTokens' && a.tokens.every((t) => nested(t.abilities)));
     case 'counters': return fixed && rep.match.counter !== undefined && rep.match.what !== undefined;
     case 'life': return fixed && rep.match.life === 'gain';
     case 'draw': return fixed && a.by === 0;
@@ -55,6 +55,10 @@ const KEYWORDS_BY_HAND: readonly string[] = [];
  * understood, every step has an executor, every cost can be paid by the engine, and a static or
  * replacement ability is one the engine applies itself.
  */
+/** "The greatest power among creatures on the battlefield": a static ability cannot work that out (statics.ts). */
+const totalsOnBattlefield = (v: unknown): boolean => typeof v === 'object' && v !== null
+  && (('total' in v && 'of' in v && ((v as { of: { zone?: string } }).of.zone ?? 'battlefield') === 'battlefield') || Object.values(v).some(totalsOnBattlefield));
+
 export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
   type AbilityIR = import('../ir.js').AbilityIR;
   if (a.conf !== 'understood') return false;
@@ -74,7 +78,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     if (s.op === 'delayed') return stepsOk(s.body.steps);
     if (s.op === 'addMana') return s.restriction?.k !== 'manual';
     if (s.op === 'combatRule') return !('cost' in s.rule) || payableByEngine(s.rule.cost);
-    if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined : s.rep.event === 'damage');
+    if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined : s.rep.event === 'damage' || s.rep.event === 'token');
     return true;
   });
   switch (a.kind) {
@@ -84,10 +88,10 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     // "Whenever you cast a creature spell, it becomes ...": the spell and the permanent it becomes; the engine changes permanents only (effects/become.ts).
     case 'triggered': return a.ifCond?.c !== 'manual' && stepsOk(a.effect.steps) && !(a.when.ev === 'cast' && a.effect.steps[0]?.op === 'become' && a.effect.steps[0].what.t === 'it');
     case 'static':
-      return a.cond?.c !== 'manual' && a.mods.every((m) => ('rule' in m
+      return a.cond?.c !== 'manual' && !totalsOnBattlefield(a.cond) && a.mods.every((m) => ('rule' in m
         ? m.rule.k !== 'manual' && !((m.rule.k === 'attackCost' || m.rule.k === 'blockCost') && !payableByEngine(m.rule.cost))
           // A cost to cast the card that was not read whole is paid by hand; so is a condition nobody read (castWays.ts).
-          && !((m.rule.k === 'altCost' || m.rule.k === 'additionalCost') && !costOk(m.rule.cost)) && !(m.rule.k === 'altCost' && m.rule.cond?.c === 'manual')
+          && !((m.rule.k === 'altCost' || m.rule.k === 'additionalCost') && !costOk(m.rule.cost)) && !(m.rule.k === 'additionalCost' && m.rule.or && !costOk(m.rule.or)) && !(m.rule.k === 'altCost' && m.rule.cond?.c === 'manual')
         : m.modify.k !== 'addAbilities' || given(m.modify.abilities)));
     case 'replacement': return replacementApplied(a.rep, nested);
     case 'deckRule': return true;

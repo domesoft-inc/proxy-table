@@ -36,12 +36,12 @@ import { draw, mill, shuffle, impulse, discard, scry, search, dig } from './effe
 import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
-import { destroy, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
+import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
 import { tapOrUntap, pump, grant, goad, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { become } from './effects/become.js';
-import { counters, proliferate } from './effects/counters.js';
-import { makeTokens } from './effects/tokens.js';
+import { counters, doubleCounters, proliferate } from './effects/counters.js';
+import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
 import { life, damage, fight, prevent } from './effects/damage.js';
 import { modal, may, choosePlayer, playerChooses } from './effects/choices.js';
@@ -212,7 +212,9 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   gainLife: life,
   loseLife: life,
   damage,
+  doubleCounters,
   destroy,
+  regenerate,
   exile,
   sacrifice,
   playerSacrifices,
@@ -239,7 +241,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   shuffleInto,
   _shuffleLibraries: shuffleLibraries,
   becomeCopy,
-  myriad, _myriadToken: myriadToken, _myriadExile: myriadExile,
+  myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt,
   addMana: mana,
   modal,
   choosePlayer,

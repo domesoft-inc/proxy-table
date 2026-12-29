@@ -10,6 +10,7 @@ import type { Comparison, ObjectFilter, Ref } from './ir.js';
 import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
+import { controllerOf } from './characteristics.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
 import { readTurnLog } from './state.js';
 import { foughtTheGone } from './turnFacts.js';
@@ -32,8 +33,8 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
-  return f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.colorCount !== undefined
-    || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.attackedThisTurn !== undefined
+  return f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
+    || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.controllerDamagedBy !== undefined
     || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
@@ -83,6 +84,9 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   // CR 702.112b: a designation is the permanent's own, not part of what is computed.
   if (f.designation && !(state.objects[d.id]?.designations ?? []).includes(f.designation)) return false;
   // "that entered this turn": the turn's log has the ids of what came onto the battlefield (turnFacts.ts).
+  if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
+  if (f.diedThisTurn && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
+  if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;
   // "exiled with ~", "the chosen creature": the source's own links (CR 607.2a, 607.2d; linked.ts).
   if (f.linkedTo && !isLinked(state, source, f.linkedTo, d.id)) return false;
@@ -112,6 +116,8 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const theirs = other ? other[f.powerVs.ofStat ?? stat] : null;
     if (mine === null || theirs === null || theirs === undefined || !compare(mine, f.powerVs.cmp, theirs)) return false;
   }
+  // Marked damage too: the log is written only once the ability that dealt it has finished.
+  if (f.wasDealtDamage && (state.objects[d.id]?.damage ?? 0) === 0 && (readTurnLog(state)?.damagedBy[d.id] ?? []).length === 0) return false;
   if (f.dealtDamageTo) {
     // The log has both by the ids they had on the battlefield (CR 120.3, 608.2h).
     const hurt = look(f.dealtDamageTo)?.id;

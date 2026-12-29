@@ -50,15 +50,20 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
     // Back from the cast: the spell is on the stack above this, or it is gone again.
     const scr = memo.scr as { spell?: string } | null;
     const spell = scr && typeof scr.spell === 'string' ? findObject(state, scr.spell) : undefined;
-    memo.them = spell && spell.zone === 'stack' && spell.stack?.complete ? [spell.id] : [];
-    return 'next';
+    const cast = spell && spell.zone === 'stack' && spell.stack?.complete ? [spell.id] : [];
+    if (!step.any || cast.length === 0) { if (!step.any) memo.them = cast; return 'next'; }
+    // "Any number": on to the next one.
+    memo.sub = 0;
+    memo.scr = null;
+    answers = null;
   }
   const free = step.free === true;
   // "The exiled card" of a permanent that changed hands may be another player's (CR 607.2a): it is cast
   // or played from exile all the same, and goes to its owner's zones afterwards.
   const ids = objectsOf(run, step.what);
   const linked = step.what.t === 'linked' && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile'; });
-  const named = linked ? { mine: ids, others: false } : ownCards(run, ids);
+  const faceUp = step.any === true && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
+  const named = linked || faceUp ? { mine: ids.filter((id) => findObject(state, id)?.zone === 'exile' || !step.any), others: false } : ownCards(run, ids);
   if (named.others) return MANUAL('Cast that card as the effect says: the game does this by itself only for your own cards.');
   const faces = step.transformed ? { face: 'back' as const, transformed: true } : {};
   /** The face that can be played as a land now: either one of a modal double-faced card (CR 712.11b). */
@@ -114,7 +119,12 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
       body: { k: 'yesNo', text: 'Play it as a land? No: cast the other face' + how + '.' }, default: { k: 'yesNo', yes: false },
     }));
   }
-  if (face !== undefined && asLand !== false) { memo.them = [putPlayedLand(state, lib, run.you, chosen, face)]; return 'next'; }
+  if (face !== undefined && asLand !== false) {
+    const put = putPlayedLand(state, lib, run.you, chosen, face);
+    if (step.any) { memo.sub = 0; memo.scr = null; return castNow(run, step, null); }
+    memo.them = [put];
+    return 'next';
+  }
   // The effect as it goes on when the cast is taken back (CR 734.1): past this instruction, nothing cast.
   const without: Memo = { ...memo, q: memo.q.slice(1), sub: 0, scr: null, asked: null, them: [], ...(typeof memo.pre === 'number' ? { pre: null, did: false } : {}) };
   const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;

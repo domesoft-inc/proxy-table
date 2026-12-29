@@ -178,6 +178,8 @@ export interface Derived {
   /** After layers 7a and 7b only (CR 208.4b). */
   basePower: number | null;
   baseToughness: number | null;
+  /** Last known information of a creature that was attacking as it left (CR 608.2h). */
+  leftAttacking?: true;
   /** Printed loyalty off the battlefield, loyalty counters on it (CR 209.1, 306.5c). */
   loyalty: number | null;
   abilities: DerivedAbility[];
@@ -268,6 +270,8 @@ export interface GameObject {
   damage: number;
   /** Dealt damage by a source with deathtouch since SBAs were last checked (CR 704.5h). */
   deathtouched: boolean;
+  /** Regeneration shields made this turn (CR 701.19a); they go with the turn. */
+  regeneration?: { turn: number; n: number };
   /** CR 613.7: from stamp(), set when the object enters its zone. */
   timestamp: number;
   /**
@@ -303,6 +307,8 @@ export interface GameObject {
    * 702.33d-e). Absent when it has none.
    */
   designations?: string[];
+  /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
+  paidTimes?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
   melded?: ObjId[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
@@ -346,6 +352,8 @@ export type Binding = { obj: ObjId } | { player: Seat } | { n: number } | { lki:
 /** The stack-only part of an object: a spell, an ability or a manual item (CR 405, 113.7a). */
 export interface StackData {
   kind: StackKind;
+  /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */
+  lostTargets?: ObjId[];
   /** The object the ability came from. null for a spell (it is its own source) and for rule-made items. */
   source: ObjId | null;
   /** The source as it was when the ability was put on the stack: it exists independently (CR 113.7a). */
@@ -381,6 +389,14 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
+  /** How often squad or replicate was paid (CR 702.157a, 702.56a); absent for never. */
+  times?: number;
+  /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
+  either?: number;
+  /** The opponent a gift was promised to (CR 702.174a); null once its caster has declined. */
+  giftTo?: Seat | null;
+  /** The creatures tapped to convoke it (CR 702.51); absent before its caster has said. */
+  convoked?: ObjId[];
   /**
    * How the spell is cast when it is not simply for its mana cost from where a card is normally
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.
@@ -427,6 +443,8 @@ export interface ManaUnit {
   snow: boolean;
   /** The permanent that produced it. null for mana added by a fix. */
   source: ObjId | null;
+  /** That permanent was an artifact as it made the mana (a Treasure is gone by the time the mana is spent). */
+  artifact?: true;
   restriction: SpendRestrictionIR | null;
   /** Stays in the pool as steps and phases end, until the turn does (CR 500.5). */
   keep?: true;
@@ -505,6 +523,8 @@ export interface PlayerState {
   yields: string[];
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c). Absent when there is none. */
   designations?: string[];
+  /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
+  paidTimes?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -625,6 +645,8 @@ export interface TurnLog {
   /** Creatures each seat attacked with (CR 508.1), and the attackers themselves. */
   attackedWith: number[];
   attacked: ObjId[];
+  /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
+  commanderAttacked?: Seat[];
   /** For each object dealt damage this turn, the objects that dealt it (CR 120). */
   damagedBy: Record<ObjId, ObjId[]>;
   /** The same for combat damage only (CR 510.2); absent until combat damage is dealt to an object. */
@@ -638,6 +660,10 @@ export interface TurnLog {
   cardsDrawn?: number[];
   /** How many times each seat lost life (CR 119.3), whatever the amounts. */
   lifeLossTimes?: number[];
+  /** Tokens each seat created (CR 111.1). */
+  tokensCreated?: number[];
+  /** The players each seat attacked (CR 508.1), each once. */
+  playersAttacked?: Seat[][];
   /** Permanents each seat sacrificed (CR 701.21), by card type; '*' counts them all. */
   sacrificed?: Record<string, number>[];
   /** Damage dealt to players (CR 120.3): [the seat that controlled the source][the seat dealt it]. */
@@ -649,6 +675,8 @@ export interface TurnLog {
   targeted?: Record<string, number[]>;
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
+  /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
+  died?: ObjId[];
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */
   blocks?: Record<ObjId, ObjId[]>;
   /** The same for the latest combat only: started again as a combat begins (CR 506.1), for what a creature that has left "was blocking or blocked by". */
@@ -663,6 +691,8 @@ export interface TurnLog {
   counts?: Record<string, number>;
   /** The number of the next event the log has not counted: collect counts as it reads, and a resolving effect that asks about the turn brings the log up to date first (triggers.syncTurnLog). */
   noted?: number;
+  /** Postcombat main phases begun this turn (CR 505.1a). */
+  postcombatMains?: number;
 }
 
 /** The log of the turn being played, started when asked for the first time in that turn. */
@@ -689,6 +719,8 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   const log = readTurnLog(state);
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
+  if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
+  if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);
   if (what === 'damageToOpponents') return seats.reduce((n, s) => n + (log.damageToPlayers?.[s] ?? []).reduce((m, d, to) => m + (to === s ? 0 : d), 0), 0);
   if (what === 'damageTaken') return seats.reduce((n, s) => n + (log.damageToPlayers ?? []).reduce((m, row) => m + (row[s] ?? 0), 0), 0);
@@ -743,6 +775,10 @@ export type Modification =
   | { k: 'setTypes'; supertypes: Supertype[] | null; types: CardType[] | null; subtypes: string[] | null;   // 4 (CR 205.1a)
       /** With subtypes: only the creature types are replaced ("becomes a Frog"); the subtypes of its other card types stay (CR 205.1a). */
       creatureTypes?: true }
+  /** "Are every creature type" (CR 205.3m). elsewhere: also its controller's creature spells and owned creature cards off the battlefield. */
+  | { k: 'everyCreatureType'; elsewhere?: true }
+  /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
+  | { k: 'addLinkedActivated' }
   | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
   | { k: 'setColors'; colors: Color[] }                                              // 5
@@ -849,7 +885,7 @@ export interface RuleEffect {
    */
   cast?: { free?: true; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). */
-    anyMana?: true };
+    anyMana?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true };
 }
 
 /**
@@ -1014,7 +1050,9 @@ export interface MoveRequest {
 }
 export type MoveCause =
   | 'draw' | 'play' | 'cast' | 'resolve' | 'countered' | 'destroy' | 'sacrifice' | 'discard' | 'mill'
-  | 'sba' | 'cost' | 'effect' | 'cleanup' | 'mulligan' | 'commander' | 'left' | 'fix';
+  | 'sba' | 'cost' | 'effect' | 'cleanup' | 'mulligan' | 'commander' | 'left' | 'fix'
+  /** A discard paid as the cost of the card's own cycling ability (CR 702.29a). */
+  | 'cycle';
 
 /** Fields every task has. */
 interface TaskBase {

@@ -1,6 +1,7 @@
 // Dealing damage (CR 120): one function for combat damage and for damage from effects, so that
 // deathtouch, lifelink, infect, wither, toxic, protection, prevention, planeswalker loyalty and
 // commander damage are the same wherever damage comes from.
+import { putCounters } from './replaceTasks.js';
 import { allChars } from './characteristics.js';
 import { makePrompt } from './agenda.js';
 import { emit, eventsSince } from './events.js';
@@ -87,6 +88,19 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
     if (s.side !== 'to' && s.objs.includes(hit.src.id)) return ALL;
   }
   return { all: false, stop };
+}
+
+/** The counters a static prevention puts on what it protects, and whose ability it is; null when none does. */
+function preventionCounters(state: GameState, board: readonly Derived[], hit: Hit, target: Derived): { kind: string; src: ObjId } | null {
+  for (const src of board) {
+    for (const entry of src.abilities) {
+      const ir = entry.ir;
+      if (ir.kind !== 'replacement' || ir.rep.event !== 'damage' || ir.rep.apply.k !== 'prevent' || !ir.rep.apply.countersOnIt) continue;
+      const m = ir.rep.match;
+      if (m.what !== undefined && m.what !== 'self' && 'obj' in hit.to && matchBody(state, m.what, target, src.controller, src.id)) return { kind: ir.rep.apply.countersOnIt, src: src.id };
+    }
+  }
+  return null;
 }
 
 function shieldPlan(state: GameState, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly Hit[], combat: boolean, picks: readonly number[]): ShieldPlan | null {
@@ -206,7 +220,11 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     let n = hit.n;
     if (n <= 0 || ('obj' in hit.to && !target) || ('player' in hit.to && !isPlaying(state, hit.to.player))) { dealt.push(0); continue; }   // CR 120.8
     if (target && !(hasType(target, 'creature') || hasType(target, 'planeswalker') || hasType(target, 'battle'))) { dealt.push(0); continue; }   // CR 120.1
+    const whole = n;
     if (!hit.unpreventable) n -= shielded ? shielded.stop[dealt.length] ?? 0 : prevented(state, board, hit, target, combat);
+    // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
+    const rider = target && n < whole ? preventionCounters(state, board, hit, target) : null;
+    if (rider && target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, whole - Math.max(0, n), undefined, 0, rider.src);
     if (n <= 0) { dealt.push(0); continue; }
     // The changes its affected player put after prevention apply to what is left (CR 616.1e).
     for (const c of changes.after[dealt.length] ?? []) n = Math.max(0, Math.floor(n * c.times) + c.by);

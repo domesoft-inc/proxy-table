@@ -65,6 +65,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   if (r.event === 'life' && a.k === 'change' && m.life === 'gain') {
     return 'If you would gain life, you gain ' + ((a.times ?? 1) === 2 ? 'twice that much life' : 'that much life plus ' + (typeof a.by === 'number' ? a.by : 0)) + ' instead';
   }
+  if (r.event === 'draw' && a.k === 'revealKindInstead') return 'If you would draw a card, you may instead choose land or nonland, reveal cards until you reveal one of that kind, and put it into your hand and the rest on the bottom';
   if (r.event === 'draw' && a.k === 'untapInstead') return 'If you would draw a card, you may untap ' + thing(a.filter, w) + ' instead';
   if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card, draw ' + num(a.times ?? 1) + ' cards instead';
   if (r.event === 'scry' && a.k === 'instead') {
@@ -72,6 +73,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     if (!s || s.op !== 'loseLife' || typeof s.n !== 'number') return null;
     return m.attachedController ? "If enchanted creature's controller would scry, that player loses " + s.n + ' life instead' : 'If you would scry, you lose ' + s.n + ' life instead';
   }
+  if (r.event === 'triggerFires' && m.drawn && m.source !== undefined) return 'If a player drawing a card causes a triggered ability of ' + thing(m.source, w) + ' to trigger, that ability triggers an additional time';
   if (r.event === 'triggerFires' && m.source !== undefined) return 'If a triggered ability of ' + thing(m.source, w) + ' triggers, that ability triggers an additional time';
   return null;
 }

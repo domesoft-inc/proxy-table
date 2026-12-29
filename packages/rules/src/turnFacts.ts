@@ -65,12 +65,17 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const mine = (all[b.lki.controller] ??= {});
         for (const key of ['*', ...b.lki.types]) mine[key] = (mine[key] ?? 0) + 1;
       }
+      if (b.from === 'battlefield' && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);
       return;
     }
     case 'created': {
       if (b.zone !== 'battlefield') return;
       const entered = (turnLog(state).entered ??= []);
       if (!entered.includes(b.obj)) entered.push(b.obj);
+      if (inRange(b.controller) && !b.copied) {
+        const made = (turnLog(state).tokensCreated ??= zeros());
+        made[b.controller] = (made[b.controller] ?? 0) + 1;
+      }
       return;
     }
     case 'damage': {
@@ -218,7 +223,7 @@ export function resolvedTimes(state: GameState, st: StackData): number | null {
 
 type Modal = Extract<StepIR, { op: 'modal' }>;
 const unchosenModal = (ability: AbilityIR | null | undefined): Modal | null => {
-  if (!ability || ability.kind !== 'activated') return null;
+  if (!ability || (ability.kind !== 'activated' && ability.kind !== 'triggered')) return null;
   const m = ability.effect.steps.find((s): s is Modal => s.op === 'modal');
   return m && m.unchosenThisTurn ? m : null;
 };

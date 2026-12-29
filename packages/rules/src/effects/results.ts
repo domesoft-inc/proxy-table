@@ -45,7 +45,7 @@ export interface ResultLog {
   lifeLost: number;
   countersRemoved: number;
   /** Damage really dealt (CR 120.3), with the part beyond lethal damage or loyalty (CR 120.10). */
-  damage: { to: Target; n: number; excess: number }[];
+  damage: { to: Target; n: number; excess: number; creature?: true }[];
 }
 
 export function resultLog(run: Run): ResultLog {
@@ -161,6 +161,8 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
     case 'countersRemoved': return log?.countersRemoved ?? 0;
     case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
     case 'excess': return (log?.damage ?? []).reduce((a, d) => a + d.excess, 0);
+    // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).
+    case 'damaged': return new Set((log?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && d.creature ? [d.to.obj] : []))).size;
     default: return resultItems(run, q.result, q.filter, q.paid)?.length ?? null;
   }
 }

@@ -10,7 +10,7 @@ import { endCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } fro
 import { fingerprint, fullyAutomatic, runEffects } from './effects.js';
 import { condition, itOf } from './triggers.js';
 import { noteResolving } from './turnFacts.js';
-import { worksIn } from './ir.js';
+import { dataSpan, worksIn } from './ir.js';
 import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
@@ -77,6 +77,9 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
         const source = st.source === null ? undefined : findObject(state, st.source);
         if (!source || !worksIn(st.ability, source.zone)) return go('finish');
       }
+      // A target already gone or illegal now is not affected, even by what reads where it last was (CR 608.2b).
+      const lost = lostAsResolving(state, lib, obj);
+      if (lost.length > 0) st.lostTargets = lost;
       // "if this is the second time this ability has resolved this turn": counted as it starts to resolve (turnFacts.ts).
       noteResolving(state, st);
       // CR 702.131a: a spell with ascend looks as it resolves.
@@ -123,6 +126,14 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
 };
 
 /** CR 608.2b: the object has targets and every one of them is now illegal. */
+/** The chosen objects that are not legal targets as the spell or ability begins to resolve. */
+function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): ObjId[] {
+  const st = obj.stack;
+  if (!st) return [];
+  const reqs = targetReqs(effectSteps(state, lib, obj), st.modes);
+  return st.targets.flatMap((list, i) => list.flatMap((t) => ('obj' in t && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.obj] : [])));
+}
+
 function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const st = obj.stack;
   if (!st) return false;
@@ -169,6 +180,15 @@ function carryWithRiot(state: GameState, lib: CardLibrary, spell: ObjId, permane
   else if (typeof waiting.memo.left === 'number' && waiting.memo.left < n) waiting.memo = { ...waiting.memo, left: n };
 }
 
+/** "Whenever the final chapter ability of a Saga you control resolves" hears of it here, while the Saga is still there. */
+function noteFinalChapter(state: GameState, lib: CardLibrary, obj: GameObject): void {
+  const ability = obj.stack?.ability as { kind: string; when?: { ev: string; chapters?: number[] } } | null | undefined;
+  const saga = obj.stack?.source;
+  if (ability?.kind !== 'triggered' || ability.when?.ev !== 'chapter' || !saga || !findObject(state, saga)) return;
+  const last = Math.max(0, ...chars(state, lib, saga).abilities.flatMap((x) => (x.ir.kind === 'triggered' && x.ir.when.ev === 'chapter' ? x.ir.when.chapters ?? [] : [])));
+  if (last > 0 && ability.when.chapters?.includes(last)) emit(state, 'public', { k: 'chapterResolved', saga });
+}
+
 /** The last part of resolving (CR 608.2n, 608.3): where the object goes. */
 function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject): void {
   const id = obj.id;
@@ -184,6 +204,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const made = token !== undefined && dashedCopy ? findObject(state, token) : undefined;
     if (made) dashedEnters(state, made);
   } else if (obj.kind === 'ability') {
+    noteFinalChapter(state, lib, obj);
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).
     zones.moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'resolve'));
   } else if (isPermanentSpell(chars(state, lib, id))) {
@@ -193,15 +214,21 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const target = d.subtypes.includes('Aura') ? obj.stack?.targets[0]?.[0] ?? null : null;
     const face = obj.face;
     const kicked = wasKicked(obj);
+    const times = obj.stack?.times ?? 0;
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = obj.stack?.way?.tag === DASH_TAG;
+    const giftTo = obj.stack?.giftTo ?? null;
+    const caster = obj.controller;
+    const text = d.name + ': the promised gift';
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 712.10: it enters with the face up that was up on the stack.
     if (now && face === 'back') now.face = face;
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
     if (now && kicked) markKicked(now);
+    // CR 702.157a: the permanent's squad ability asks how often its cost was paid.
+    if (now && times > 0) now.paidTimes = times;
     // CR 702.138c: a permanent "escaped" if the spell it was had been cast for its escape cost.
     if (now && escaped && !(now.designations ?? []).includes('escaped')) now.designations = [...(now.designations ?? []), 'escaped'];
     // CR 702.62a: a creature cast by suspend's last ability has haste (suspend.ts).
@@ -211,6 +238,16 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed) dashedEnters(state, now);
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
+    // CR 702.174b: for a permanent, the gift is given by an ability that triggers as it enters.
+    if (now && giftTo !== null) {
+      const made = zones.createStackAbility(state, lib, {
+        kind: 'triggered', controller: caster, source: now.id, abilityIndex: null, text, confidence: 'understood', bindings: {}, sourceLki: null,
+        ability: { kind: 'triggered', conf: 'understood', span: dataSpan(text), when: { ev: 'step' }, optional: false, effect: { steps: [{ op: 'draw', who: 'giftee', n: 1 }] } },
+      });
+      const onStack = findObject(state, made)?.stack;
+      if (onStack) onStack.giftTo = giftTo;
+      emit(state, 'public', { k: 'trigger', obj: made, controller: caster });
+    }
   } else {
     // CR 608.2n: an instant or sorcery is put into its owner's graveyard; CR 702.34a: one cast
     // with flashback is exiled instead.

@@ -5,7 +5,7 @@
 // earlier instruction can be meant, and leaves the words by hand anywhere else.
 import type { AbilityIR, Comparison, ConditionIR, CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultAmount, ResultOf, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, seq, punct, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 
 type Steps = StepIR[];
@@ -48,6 +48,7 @@ export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each 1 life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
   map(seq(lit('for each 1 life'), word('lost'), THIS_WAY), () => ({ result: 'lifeLost' as const })),
   map(seq(lit('for each 1 damage dealt'), THIS_WAY), () => ({ result: 'damage' as const })),
+  map(seq(lit('for each creature dealt damage'), THIS_WAY), () => ({ result: 'damaged' as const })),
 );
 
 const amountOf = opt(alt(lit('the amount of'), lit('the total'), word('the')));
@@ -79,6 +80,10 @@ const dealtTo: P<'anOpponent' | 'aPlayer' | 'you'> = alt<P<'anOpponent' | 'aPlay
   map(seq(lit('a player'), word('is', 'was')), () => 'aPlayer' as const),
   map(seq(word('you'), word('are', 'were')), () => 'you' as const),
 );
+
+/** "If you control a Squirrel or returned a Squirrel card to your hand this way" (CR 608.2c): condition.ts reads it before "you control" alone. */
+export const heldOrReturned: P<ConditionIR> = map(seq(lit('you control'), word('a', 'an'), noun, word('or'), word('returned'), word('a', 'an'), noun, lit('to your hand'), THIS_WAY), ([, , held, , , , back]) =>
+  (held.f && !held.plural && !back.plural ? { c: 'any' as const, conds: [{ c: 'controls' as const, filter: held.f }, withFilter({ c: 'result' as const, of: 'returned' as const }, back.f)] } : null));
 
 /** Conditions about what the instruction before did; hooked into condition.ts (inside an effect only). */
 export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
@@ -125,6 +130,15 @@ const toHand = alt(lit("to its owner's hand"), lit("to their owners' hands"), li
 
 /** "Return up to three creatures sacrificed this way to the battlefield under your control"; hooked into effect.ts clause. */
 export const movesThisWay: P<Steps> = alt<P<Steps>[]>(
+  // "Put a permanent card from among the cards milled this way into your hand": one of them (CR 701.17c).
+  map(seq(word('put'), word('a', 'an'), filterPhrase, alt(lit('from among the cards milled this way'), lit('from among the milled cards'), lit('from among them'), lit('milled this way')), alt(map(lit('into your hand'), () => 'hand' as const), map(lit('onto the battlefield'), () => 'battlefield' as const))), ([, , f, , to]): Steps | null => {
+    if (f.plural) return null;
+    const { zone: _z, controller, ...only } = f.f;
+    if (controller !== undefined) return null;
+    return [{ op: 'move', what: { t: 'result', of: 'milled', only: sortFilter(only) }, to, pick: { n: 1 } }];
+  }),
+  // "For each creature card exiled this way, you gain 1 life" (CR 608.2c).
+  map(seq(forEachThisWay, opt(punct(',')), lit('you gain 1 life')), ([n]): Steps => [{ op: 'gainLife', who: 'you', n }]),
   map(seq(word('return'), picked, lit('to the battlefield'), how), ([, r, , h]) => arrive(r, h)),
   map(seq(lit('return to the battlefield'), how, picked), ([, h, r]) => arrive(r, h)),
   map(seq(word('put'), picked, lit('onto the battlefield'), how), ([, r, , h]) => arrive(r, h)),
@@ -154,12 +168,13 @@ function leaves(s: StepIR): Kind[] {
     case 'exile': return ['exiled'];
     case 'mill': return ['milled'];
     case 'returnToHand': return ['returned'];
+    case 'move': return s.to === 'hand' ? ['returned'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
     case 'counters': return s.remove ? ['countersRemoved'] : [];
-    case 'damage': return ['damage', 'excess', 'dealt'];
+    case 'damage': return ['damage', 'excess', 'dealt', 'damaged'];
     default: return [];
   }
 }

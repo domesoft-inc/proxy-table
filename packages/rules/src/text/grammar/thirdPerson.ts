@@ -65,12 +65,15 @@ export const discardsHand: P<Steps> = map(seq(player, word('discards'), lit('the
   (ONE_PLAYER.includes(p) ? [{ op: 'discard', who: p, n: { cards: 'hand', of: p } }] : null));
 
 type Sacrifice = Extract<StepIR, { op: 'playerSacrifices' }>;
-type Given = Pick<Sacrifice, 'filter' | 'n' | 'all'>;
+type Given = Pick<Sacrifice, 'filter' | 'n' | 'all' | 'greatest'>;
 
 /** What one player gives up: "a land", "two creatures", "all legendary creatures", each with an optional "they control". */
 const given: P<Given> = alt<P<Given>[]>(
+  // "a creature with the greatest power among creatures they control": one of those tied for it.
+  map(seq(count, filterPhrase, lit('with the greatest power among creatures they control')), ([n, f]): Given => ({ filter: f.f, n, greatest: 'power' })),
   map(seq(word('all'), filterPhrase, opt(lit('they control'))), ([, f]): Given => ({ filter: f.f, n: 0, all: true })),
-  map(seq(count, filterPhrase, opt(lit('they control'))), ([n, f]): Given => ({ filter: f.f, n })),
+  map(seq(count, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given => ({ filter: f.f, n })),
+  map(seq(word('another'), filterPhrase), ([, f]): Given | null => (f.plural ? null : { filter: { ...f.f, other: true }, n: 1 })),
 );
 
 /**
@@ -79,7 +82,7 @@ const given: P<Given> = alt<P<Given>[]>(
  * control": the player chooses which (CR 701.21); with "all" there is nothing to choose.
  */
 export const playerSacrifices: P<Steps> = map(
-  seq(opt(player), word('sacrifice', 'sacrifices'), given, opt(seq(word('and'), given))),
+  seq(opt(alt(player, map(lit('each other player'), () => 'eachOpponent' as const))), word('sacrifice', 'sacrifices'), given, opt(seq(word('and'), given))),
   ([p, verb, first, more]): Steps | null => {
     const who = p ?? 'you';
     // With nobody named it is an order to you: "sacrifice a creature".
@@ -94,7 +97,7 @@ export const playerSacrifices: P<Steps> = map(
         if (c !== undefined && !(who === 'you' ? c === 'you' : c === 'thatPlayer')) return null;
         if (g.filter.zone !== undefined && g.filter.zone !== 'battlefield') return null;
       }
-      out.push({ op: 'playerSacrifices', who, filter: g.filter, n: g.n, ...(g.all ? { all: true as const } : {}) });
+      out.push({ op: 'playerSacrifices', who, filter: g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}) });
     }
     return out;
   },

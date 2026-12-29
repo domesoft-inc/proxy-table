@@ -9,7 +9,7 @@ import { keywordName } from './vocab.js';
 import { cardName, namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
 import { chanceCondition } from './chanceWords.js';
-import { conditionThisWay } from './thisWay.js';
+import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
 import { kickedCondition } from './keywordsMore.js';
 import { escapedCondition } from './casts.js';
@@ -214,6 +214,7 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  lazy(() => heldOrReturned),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition),
   aboutOthers,
@@ -224,6 +225,12 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   ownAllCondition,
   // "you control a commander": any player's (CR 903.3d).
   map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
+  // "Lieutenant": a commander that is yours (CR 903.3d).
+  map(lit('you control a creature with the greatest power among creatures on the battlefield'), () => ({ c: 'all' as const, conds: [
+    { c: 'controls' as const, filter: { types: ['creature' as const] } },
+    { c: 'compare' as const, a: { total: 'power' as const, of: { types: ['creature' as const], controller: 'you' as const }, greatest: true as const }, cmp: '>=' as const, b: { total: 'power' as const, of: { types: ['creature' as const] }, greatest: true as const } },
+  ] })),
+  map(lit('you control your commander'), () => ({ c: 'controls' as const, filter: { commander: true, owner: 'you' as const } })),
   // "you control both a legendary Elf and a legendary Druid": one of each (one permanent may be both).
   map(seq(lit('you control both'), aOrN, word('and'), aOrN), ([, a, , b]) => ({ c: 'all' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).
@@ -243,6 +250,10 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('it is your turn'), () => ({ c: 'yourTurn' as const })),
   map(lit("it's not your turn"), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),
   map(lit('it is not your turn'), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),
+  // "unless you have two or more opponents" (CR 102.2).
+  // "you have four or more creature cards in your graveyard": counted in the zone.
+  map(seq(lit('you have'), number, lit('or more'), filterPhrase), ([, n, , f]) => (f.f.zone === 'graveyard' && f.f.controller === 'you' && f.plural ? { c: 'compare' as const, a: { count: f.f }, cmp: '>=' as const, b: n } : null)),
+  map(seq(lit('you have'), number, lit('or more opponents')), ([, n]) => ({ c: 'compare' as const, a: { players: 'opponents' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or more life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or less life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),
   map(seq(lit('your life total is'), number, lit('or greater')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),
@@ -261,10 +272,13 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   thisTurn,
   kickedCondition,
   lazy(() => escapedCondition),
+  // "draw a card if it was attacking": of a creature that left, as it last was (CR 608.2h).
+  map(lit('it was attacking'), (): ConditionIR => ({ c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { attacking: true } })),
   // "When ~ enters, if you cast it" (settleCast.ts keeps it to that).
   map(lit('you cast it'), () => ({ c: 'youCast' as const })),
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
+  map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
 );
 
 /** A condition inside an effect, which may also speak of "it" (CR 608.2c). */

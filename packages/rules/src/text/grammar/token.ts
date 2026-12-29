@@ -1,7 +1,7 @@
 // Token specifications from text: "two 1/1 white Soldier creature tokens with flying", "a
 // Treasure token", "a 2/2 red Dragon creature token named Ember with \"...\"" (CR 111.4, 111.10).
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, Quantity, Ref, TokenSpec } from '../../ir.js';
+import type { AbilityIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TokenSpec } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { CardType, Supertype } from '../../state.js';
 import type { P } from './kit.js';
@@ -9,11 +9,11 @@ import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
-import { count, forEach, thatMany, withForEach } from './quantity.js';
+import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantity.js';
 import { COLOR_WORDS, RULES_WORDS, singular, subtypeWord, titleCase } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
-export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard'];
+export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen'];
 
 export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attachTo?: Ref }
 
@@ -120,6 +120,23 @@ const plain: P<TokenSpec> = map(
 const byName: P<TokenSpec> = map(seq(many(tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w) ? tk.raw : null)), undefined, 1), tokenWord),
   ([ws]) => ({ name: ws.join(' '), colors: [], supertypes: [], types: [], subtypes: [], abilities: [] }));
 
+/** "Amass Zombies 2" (CR 701.47a): an Army of your own first if you have none, then counters on one and the creature type. */
+export const amass: P<StepIR[]> = map(seq(word('amass'), tok((tk) => (tk.k === 'word' && /^[A-Z].*s$/.test(tk.raw) ? tk.raw.replace(/s$/, '') : null)), count), ([, type, n]): StepIR[] => {
+  const armies: ObjectFilter = { types: ['creature'], subtypes: ['Army'] };
+  return [
+    { op: 'if', cond: { c: 'not', cond: { c: 'controls', filter: { ...armies, controller: 'you' } } }, then: { steps: [{ op: 'token', spec: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: [type, 'Army'], power: 0, toughness: 0, abilities: [] }, n: 1 }] } },
+    { op: 'chooses', who: 'you', filter: armies, n: 1 },
+    { op: 'counters', kind: '+1/+1', n, on: { t: 'it' } },
+    { op: 'become', what: { t: 'it' }, mods: [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [type] } }], dur: 'permanent' },
+  ];
+});
+
+/** "Create a Food token or a Treasure token": which one is chosen as it is made (CR 608.2d). */
+export const eitherToken: P<StepIR[]> = map(seq(word('create'), word('a', 'an'), predefined, word('token'), word('or'), word('a', 'an'), predefined, word('token')), ([, , a, , , , b]): StepIR[] => {
+  const make = (name: string): EffectIR => ({ steps: [{ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name }, n: 1 }] });
+  return [{ op: 'may', who: 'you', body: make(a), ifYouDont: make(b) }];
+});
+
 /** A predefined token: "a Treasure token", "two Food tokens", "a Clue artifact token". */
 const named: P<TokenSpec> = map(seq(predefined, opt(word('artifact')), tokenWord), ([name]) => ({
   colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name,
@@ -150,7 +167,19 @@ const role: P<TokenSpec> = map(
 );
 
 /** What follows "create": how many, which token, and how it enters. */
-export const tokenPhrase: P<TokenRead> = map(
+/** "a number of 1/1 black Rat creature tokens equal to ..." (CR 107.3): the amount said after the token. */
+const numbered: P<TokenRead> = map(
+  seq(lit('a number of'), opt(word('tapped')), alt(named, described, plain), lit('equal to'), quantityPhrase),
+  ([, tapped, spec, , n]) => ({ spec, n, ...(tapped !== undefined ? { tapped: true } : {}) }),
+);
+
+/** "a Clue, Food, or Treasure token": the predefined tokens named. */
+export const predefinedList: P<TokenSpec[]> = map(
+  seq(word('a', 'an'), many(predefined, alt(seq(punct(','), opt(word('or'))), word('or')), 2), tokenWord),
+  ([, names]) => names.map((name) => ({ colors: [], supertypes: [], types: ['artifact' as const], subtypes: [name], abilities: [], predefined: name })),
+);
+
+export const tokenPhrase: P<TokenRead> = alt(numbered, map(
   seq(alt(count, thatMany), opt(word('tapped')), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);
@@ -162,4 +191,4 @@ export const tokenPhrase: P<TokenRead> = map(
     if (to) out.attachTo = to;
     return out;
   },
-);
+));

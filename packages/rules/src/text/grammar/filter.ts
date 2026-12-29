@@ -10,7 +10,7 @@ import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
-import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, keywordName, singular, subtypeWord } from './vocab.js';
+import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, keywordName, singular, subtypeWord, titleCase } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { linkedSuffix } from './linked.js';
 import { moreAdjective, moreSuffix, thatIsMore } from './filterMore.js';
@@ -21,7 +21,7 @@ type Adj =
   | { nonSub: string }
   | { more: Partial<ObjectFilter> };
 
-const adjective: P<Adj> = tok((tk) => {
+const adjectiveWord: P<Adj> = tok((tk) => {
   if (tk.k !== 'word') return null;
   const w = tk.w;
   const more = moreAdjective(tk);
@@ -196,6 +196,9 @@ const thatIs: P<Suffix> = (t, i, c) => alt<P<Suffix>[]>(
 
 const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
+  // "each creature that isn't an Insect, Rat, or Squirrel".
+  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) ? titleCase(singular(tk.w).w) : null))), ([, s]) => s), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
+  map(lit('with base power or toughness 1'), () => ({ baseEither: 1 })),
   map(lit('you control'), () => ({ controller: 'you' as const })),
   map(lit("you don't control"), () => ({ controller: 'opponent' as const })),
   map(lit('you do not control'), () => ({ controller: 'opponent' as const })),
@@ -209,8 +212,13 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   statSuffix('power', 'power'), statSuffix('toughness', 'toughness'), statSuffix('manaValue', 'mana value'),
   map(seq(word('with'), keywordName), ([, kw]) => ({ keyword: kw as KeywordId })),
   map(seq(word('without'), keywordName), ([, kw]) => ({ not: { keyword: kw as KeywordId } })),
+  // "without a +1/+1 counter on it" (CR 122.1).
+  map(seq(lit('without a'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counter on (it|them)')), ([, kind]) => ({ not: { counters: { kind } } })),
   map(lit('(in|from) your graveyard'), () => ({ zone: 'graveyard' as const, controller: 'you' as const })),
   map(lit('(in|from) a graveyard'), () => ({ zone: 'graveyard' as const })),
+  map(lit('(in|from) all graveyards'), () => ({ zone: 'graveyard' as const })),
+  map(lit('(in|from) graveyards'), () => ({ zone: 'graveyard' as const })),
+  map(lit("(in|from) your opponents' graveyards"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
   map(lit("(in|from) an opponent's graveyard"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
   // Your cards in exile, where nobody controls them: the owner stands for the controller (CR 108.4).
   map(lit('you own (in|from) exile'), () => ({ zone: 'exile' as const, controller: 'you' as const })),
@@ -227,6 +235,10 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
 
 function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
   const prev = f.not ?? {};
+  // Exclusions of two kinds ("non-Saga, nonland"): it is none of either.
+  const kinds = prev.anyOf ?? Object.entries(prev).map(([k, v]) => ({ [k]: v }) as ObjectFilter);
+  const fresh = Object.keys(part)[0] as keyof ObjectFilter;
+  if (kinds.length > 0 && kinds.some((x) => Object.keys(x)[0] !== fresh)) return { ...f, not: { anyOf: [...kinds, part] } };
   const next: ObjectFilter = { ...prev };
   for (const [key, value] of Object.entries(part) as [keyof ObjectFilter, unknown][]) {
     const old = prev[key];
@@ -238,6 +250,12 @@ function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
   if (Object.keys(next).length > 1) return null;
   return { ...f, not: next };
 }
+
+/** "Attacking or blocking" is either; any other adjective is one word. */
+const adjective: P<Adj> = alt<P<Adj>[]>(
+  map(lit('attacking or blocking'), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }] } })),
+  adjectiveWord,
+);
 
 /** The whole phrase. The value also says whether its noun was plural. */
 export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
@@ -272,7 +290,10 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
   if (n.subtypes.length > 0) f.subtypes = n.subtypes;
   if (n.allTypes) f.allTypes = n.allTypes;
   if (n.allSubtypes) f.allSubtypes = n.allSubtypes;
-  if (n.anyOf) f.anyOf = n.anyOf;
+  if (n.anyOf) {
+    if (f.anyOf) return null;
+    f.anyOf = n.anyOf;
+  }
   if (n.token) {
     if (f.token === false) return null;
     f.token = true;
@@ -304,7 +325,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
-    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];
   return out as ObjectFilter;

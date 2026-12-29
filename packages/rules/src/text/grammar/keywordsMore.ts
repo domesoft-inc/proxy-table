@@ -28,9 +28,19 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   ...moreGrantable,
   map(seq(word('vanishing'), opt(atLeastOne)), ([, n]) => (n === undefined ? { kw: 'vanishing' as const } : { kw: 'vanishing' as const, n })),
   // With no number it is the four cards it was first printed with (CR 702.75a).
+  map(seq(word('fabricate'), atLeastOne), ([, n]) => ({ kw: 'fabricate' as const, n })),
   map(seq(word('hideaway'), opt(atLeastOne)), ([, n]) => ({ kw: 'hideaway' as const, n: n ?? 4 })),
   // A cost of mana only, or one with other parts after a dash; "{1} and/or {2}" (CR 702.33b) does not read and stays by hand.
   map(seq(word('kicker'), dash, cost), ([, , c]) => ({ kw: 'kicker' as const, cost: c })),
+  map(word('convoke'), () => ({ kw: 'convoke' as const })),
+  // Sacrificing any number and copying the spell for each is replicate by another name (CR 702.56a).
+  map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), lit('you may sacrifice one or more creatures'), punct('.'), lit('when you do'), punct(','), lit('copy'), alt(lit('~'), lit('this spell')), lit('for each creature sacrificed this way')),
+    () => ({ kw: 'replicate' as const, cost: { parts: [{ k: 'sacrifice' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const] } }, n: 1 }] } })),
+  map(lit('read ahead'), () => ({ kw: 'readAhead' as const })),
+  // Only a card can be promised here; other gifts are not read.
+  map(seq(word('gift'), lit('a card')), () => ({ kw: 'gift' as const })),
+  map(seq(word('squad'), dash, cost), ([, , c]) => ({ kw: 'squad' as const, cost: c })),
+  map(seq(word('replicate'), dash, cost), ([, , c]) => ({ kw: 'replicate' as const, cost: c })),
 ];
 
 type Steps = StepIR[];
@@ -83,4 +93,6 @@ export const keywordActions: P<Steps>[] = [connive, detain];
 export const kickedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit('~'), lit('this spell')), alt(lit("wasn't kicked"), lit('was not kicked'))), () => ({ c: 'not' as const, cond: { c: 'kicked' as const } })),
   map(seq(alt(lit('~'), lit('this spell')), lit('was kicked')), () => ({ c: 'kicked' as const })),
+  map(lit('the gift was promised'), () => ({ c: 'gifted' as const })),
+  map(alt(lit("the gift wasn't promised"), lit('the gift was not promised')), () => ({ c: 'not' as const, cond: { c: 'gifted' as const } })),
 );

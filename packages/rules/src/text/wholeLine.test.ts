@@ -23,7 +23,7 @@ const byHand = (a: AbilityIR, text: string): void => {
 
 describe('class 1: read instructions never run around an unread part', () => {
   it('a condition that was not read takes the whole line by hand; the event still triggers', () => {
-    const text = 'When ~ dies, draw a card if it was attacking. Otherwise, each opponent loses 1 life.';
+    const text = 'When ~ dies, draw a card if it was blocking. Otherwise, each opponent loses 1 life.';
     const a = one(text);
     expect(a.kind).toBe('triggered');
     expect(a.kind === 'triggered' && a.when).toStrictEqual({ ev: 'dies', filter: { nameIsSelf: true } });
@@ -161,7 +161,7 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
 
   it('an event with words the reader has no place for never triggers by itself', () => {
     for (const text of [
-      'When ~ enters untapped, create a Food token.',
+      'When ~ enters face down, create a Food token.',
       'Whenever a land you control enters tapped, choose one —\n• Untap that land.\n• Draw a card.',
       'Whenever you cast a spell with {X} in its mana cost, draw a card.',
       'Whenever ~ attacks while you control no other creatures, put a stun counter on it.',

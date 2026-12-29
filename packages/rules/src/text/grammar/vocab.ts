@@ -26,8 +26,8 @@ export const KNOWN_SUBTYPES: readonly string[] = [
   'Hydra', 'Illusion', 'Insect', 'Knight', 'Merfolk', 'Minotaur', 'Monk', 'Mouse', 'Mutant', 'Ninja', 'Noble', 'Ogre',
   'Orc', 'Ox', 'Peasant', 'Pegasus', 'Pirate', 'Plant', 'Rabbit', 'Rat', 'Robot', 'Rogue', 'Saproling', 'Scout',
   'Serpent', 'Shaman', 'Shark', 'Skeleton', 'Snake', 'Soldier', 'Sphinx', 'Spider', 'Spirit', 'Squirrel', 'Thopter',
-  'Treefolk', 'Troll', 'Vampire', 'Vehicle', 'Wall', 'Warlock', 'Warrior', 'Wizard', 'Wolf', 'Wurm', 'Zombie',
-  'Citizen', 'Food', 'Treasure', 'Clue', 'Blood', 'Gold', 'Map', 'Powerstone', 'Junk', 'Forest', 'Island', 'Mountain',
+  'Treefolk', 'Troll', 'Turtle', 'Vampire', 'Vehicle', 'Wall', 'Warlock', 'Warrior', 'Wizard', 'Wolf', 'Wurm', 'Zombie',
+  'Citizen', 'Food', 'Treasure', 'Clue', 'Blood', 'Gold', 'Map', 'Powerstone', 'Junk', 'Mutagen', 'Forest', 'Island', 'Mountain',
   'Plains', 'Swamp', 'Gate', 'Cave', 'Desert', 'Town', 'Shrine', 'Saga', 'Curse', 'Role', 'Rune', 'Shard',
 ];
 const KNOWN_LOWER = new Set(KNOWN_SUBTYPES.map((s) => s.toLowerCase()));
@@ -78,7 +78,8 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'reach', 'menace', 'deathtouch', 'lifelink', 'indestructible', 'defender', 'hexproof', 'shroud', 'flash', 'prowess',
   'first', 'double', 'strike', 'undying', 'persist', 'cascade', 'there', 'where', 'equal', 'number', 'turn', 'end',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'toxic', 'cycling', 'flashback', 'changeling',
-  'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
+  'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
+  'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
 ]);
 
 /**
@@ -120,5 +121,5 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'flying', 'reach', 'haste', 'vigilance', 'firstStrike', 'doubleStrike', 'deathtouch', 'lifelink', 'trample', 'menace',
   'defender', 'indestructible', 'hexproof', 'shroud', 'flash', 'prowess', 'undying', 'persist', 'cascade',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
-  'riot', 'melee', 'storm', 'syphon', 'myriad',
+  'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
 ]);

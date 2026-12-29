@@ -152,6 +152,8 @@ export function untargetable(state: GameState, d: Derived, by: Seat, from: Deriv
 // Blocking (CR 509.1b)
 // ---------------------------------------------------------------------------------------------
 
+const LANDWALK: Partial<Record<string, string>> = { forestwalk: 'Forest', islandwalk: 'Island', swampwalk: 'Swamp', mountainwalk: 'Mountain', plainswalk: 'Plains' };
+
 /** Whether blocker may block attacker, as far as keywords and rule changes say (CR 509.1b, 702). */
 export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blocker: Derived): boolean {
   if (!evasionAllows(attacker.keywords, blocker.keywords)) return false;                       // CR 702.9b, 702.17b
@@ -161,6 +163,8 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   // CR 702.36b: fear; CR 702.13b: intimidate.
   if (ak.includes('fear') && !artifact && !blocker.colors.includes('B')) return false;
   if (ak.includes('intimidate') && !artifact && !blocker.colors.some((c) => attacker.colors.includes(c))) return false;
+  // CR 702.14c: landwalk, by what the defending player controls.
+  if (ak.some((k) => LANDWALK[k] !== undefined && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && d.subtypes.includes(LANDWALK[k] as string)))) return false;
   // CR 702.118b: skulk.
   if (ak.includes('skulk') && (blocker.power ?? 0) > (attacker.power ?? 0)) return false;
   // CR 702.28b: shadow, both ways. CR 702.31b: horsemanship.

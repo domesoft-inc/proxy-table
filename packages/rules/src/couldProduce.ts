@@ -32,9 +32,11 @@ export function isLandsMana(choices: unknown): choices is LandsMana {
  * a number, the counters on the land itself, or permanents counted on the battlefield ("for each
  * creature you control"). null: the engine cannot tell here.
  */
-function amountNow(state: GameState, lib: CardLibrary, d: Derived, board: readonly Derived[], q: Quantity): number | null {
+export function amountNow(state: GameState, lib: CardLibrary, d: Derived, board: readonly Derived[], q: Quantity): number | null {
   if (typeof q === 'number') return q;
   if ('countersOn' in q) return q.countersOn.t === 'self' ? countersOf(d.counters, q.kind) : null;
+  // "where X is ~'s power".
+  if ('stat' in q) return q.of.t !== 'self' ? null : q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
   if ('count' in q) {
     const f = q.count;
     if ((f.zone ?? 'battlefield') !== 'battlefield' || f.controller === 'defendingPlayer' || f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') return null;
@@ -105,7 +107,7 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       if (n !== null && n <= 0) continue;
       const c = step.choices;
       if (c === 'anyColor') for (const m of COLORS) out.add(m);
-      else if (c === 'chosenColor') for (const g of manaOfChosen(d)) for (const m of g) out.add(m as ManaType);
+      else if (c === 'chosenColor') for (const g of [...(step.or ?? []), ...manaOfChosen(d)]) for (const m of g) out.add(m as ManaType);
       else if (c === 'commanderIdentity') {
         for (const m of identity(lib, Object.values(state.cards).filter((card) => card.commander && card.owner === d.controller).map((card) => card.def))) out.add(m);
       } else if (isLandsMana(c)) {

@@ -8,16 +8,17 @@
 // abilities, nothing more.) The cost is one pass over the effects per call; use allChars to
 // compute many objects with one pass.
 import type { CharacteristicsModule } from './contracts.js';
+import type { Quantity, StaticIR } from './ir.js';
 import { expandKeywords } from './builtin.js';
 import { cloakAbilities } from './cloak.js';
 import { gainedSuspend } from './suspend.js';
 import { applyChosen } from './chosen.js';
 import { applyLayers, applyLayersAmong, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { printedValues } from './library.js';
+import { colorsOfCost, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
-import { staticControl } from './statics.js';
+import { quantityAsEntering, staticControl } from './statics.js';
 
 /** The values of an object that has none: an emblem, or an ability on the stack (CR 113.7a). */
 const NO_VALUES: CopiableValues = {
@@ -59,11 +60,51 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
     partial: false,
   };
   setCopiable(d, printedValues(state, lib, obj) ?? NO_VALUES);
+  // A fused card on the stack has the characteristics of the halves chosen only (CR 709.3b, 702.102c).
+  const halves = obj.zone === 'stack' && obj.stack && obj.stack.modes.length > 0 ? halfCosts(d.abilities.map((a) => a.ir)) : null;
+  if (halves && obj.stack) {
+    d.manaCost = obj.stack.modes.flatMap((i) => halves[i] ?? []);
+    d.manaValue = manaValueOf(d.manaCost);
+    d.colors = colorsOfCost(d.manaCost);
+  }
   // What was chosen for it as it entered: an anchor word's abilities, and the choice for last known information (chosen.ts).
   applyChosen(d, obj);
   // An ability on the stack is named after its source as it was (CR 113.7a).
   if (obj.kind === 'ability' && obj.stack?.sourceLki) d.name = obj.stack.sourceLki.name;
   return d;
+}
+
+const saysEveryType = (abilities: readonly { kind: string; mods?: readonly StaticIR[] }[]): boolean =>
+  abilities.some((a) => a.kind === 'static' && (a.mods ?? []).some((m) => 'modify' in m && m.modify.k === 'everyCreatureType' && m.modify.elsewhere === true));
+
+/** "The same is true for creature spells you control and creature cards you own that aren't on the battlefield." */
+function everyTypeElsewhere(state: GameState, lib: CardLibrary, id: ObjId, d: Derived): void {
+  const obj = getObject(state, id);
+  if (obj.zone === 'battlefield' || !d.types.includes('creature')) return;
+  const whose = obj.zone === 'stack' ? obj.controller : obj.owner;
+  const says = objectsIn(state, 'battlefield').some((o) => {
+    if (!saysEveryType((printedValues(state, lib, o)?.abilities ?? []).map((x) => x))) return false;
+    const source = chars(state, lib, o.id);
+    return source.controller === whose && saysEveryType(source.abilities.map((x) => x.ir));
+  });
+  if (says) d.everyCreatureType = true;
+}
+
+/** A power or toughness the card's own text defines is defined in every zone, not only on the battlefield (CR 604.3). */
+function definedSizeElsewhere(state: GameState, lib: CardLibrary, id: ObjId, d: Derived): void {
+  const obj = getObject(state, id);
+  if (obj.zone === 'battlefield' || !d.types.includes('creature')) return;
+  for (const a of d.abilities) {
+    if (a.ir.kind !== 'static') continue;
+    for (const m of a.ir.mods) {
+      if ('rule' in m || m.layer !== '7a' || !('t' in m.affected) || m.affected.t !== 'self' || m.modify.k !== 'setPT') continue;
+      const size = (q: Quantity | null): number | null => (q === null ? null : quantityAsEntering(state, lib, q, obj.zone === 'stack' ? obj.controller : obj.owner, id));
+      const power = size(m.modify.power);
+      const toughness = size(m.modify.toughness);
+      if (power !== null) d.power = power;
+      if (toughness !== null) d.toughness = toughness;
+    }
+  }
 }
 
 export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
@@ -73,6 +114,8 @@ export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   // CR 702: the abilities keywords stand for (ward, prowess, equip, ...), after the layers.
   cloakAbilities(state, lib, d);   // CR 701.58
   expandKeywords(d);
+  everyTypeElsewhere(state, lib, id, d);
+  definedSizeElsewhere(state, lib, id, d);
   gainedSuspend(state, d);   // CR 702.62: an exiled card that was given suspend
   return d;
 };
@@ -100,6 +143,6 @@ export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = '
   const base: Record<ObjId, Derived> = {};
   const out = objects.map((obj) => (base[obj.id] = baseDerived(state, lib, obj)));
   applyLayers(state, lib, base);
-  for (const d of out) { cloakAbilities(state, lib, d); expandKeywords(d); gainedSuspend(state, d); }
+  for (const d of out) { cloakAbilities(state, lib, d); expandKeywords(d); everyTypeElsewhere(state, lib, d.id, d); definedSizeElsewhere(state, lib, d.id, d); gainedSuspend(state, d); }
   return out;
 };

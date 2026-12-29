@@ -14,7 +14,7 @@ import { drawCards, searchForbidden } from '../playerRules.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addRule, askFor, chosenOf, moveAll, players, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
+import { MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { moveNoted } from './results.js';
 import { randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
@@ -48,10 +48,14 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   const n = whole(quantity(run, step.n));
   const seat = players(run, step.who)[0];
   if (n === null || seat === undefined) return MANUAL('Exile the cards from the top of the library; they may be played for the time the card says.');
-  const moved = moveAll(run, topOf(state, seat, n), 'exile', 'effect');
+  const from = step.of ? playersOfRef(run, step.of)[0] : seat;
+  if (from === undefined) return 'next';
+  const moved = moveAll(run, topOf(state, from, n), 'exile', 'effect');
+  memo.them = moved;
+  if (step.now) return 'next';
   // What the permission says beyond "play them", and whose ability gave it ("a spell cast this way"): castWays.ts.
   // "Until your next end step": this turn's while it is still to come (later.ts, CR 611.2a).
-  grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
+  grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
   memo.them = moved;
   memo.impulsed = true;
   return 'next';
@@ -223,6 +227,20 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
    * question stays.
    */
   const oneOfEach = (ids: ObjId[]): ObjId[] => {
+    const kinds = step.oneOf;
+    if (kinds) {
+      // "A Forest card and a Plains card": each card kept stands for a different one of them.
+      const held = new Map<number, ObjId>();
+      const place = (id: ObjId, seen: Set<number>): boolean => kinds.some((f, i) => {
+        if (seen.has(i) || !matchBody(state, { ...f, controller: 'any' }, chars(state, lib, id), seat, run.self)) return false;
+        seen.add(i);
+        const other = held.get(i);
+        if (other !== undefined && !place(other, seen)) return false;
+        held.set(i, id);
+        return true;
+      });
+      return ids.filter((id) => place(id, new Set()));
+    }
     if (!step.differentNames) return ids;
     const seen = new Set<string>();
     return ids.filter((id) => { const name = chars(state, lib, id).name.toLowerCase(); if (seen.has(name)) return false; seen.add(name); return true; });

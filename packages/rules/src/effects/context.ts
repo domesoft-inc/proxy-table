@@ -18,6 +18,7 @@ import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, stamp, zoneList } from '../state.js';
+import { commanderCasts, devotion } from '../statics.js';
 import { syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import { manaSpent } from '../spent.js';
@@ -35,6 +36,8 @@ export type QStep = StepIR | { op: '_reflexive'; effect: EffectIR; text: string 
   | { op: '_endTurn'; combat: boolean }
   /** Myriad (effects/myriad.ts): one token attacking what was chosen, then the delayed trigger that exiles the tokens made. */
   | { op: '_myriadToken'; attacks: Target } | { op: '_myriadExile' }
+  /** One opponent's tokens of an eachOpponent token instruction, attacking them or their planeswalker. */
+  | { op: '_tokenAt'; step: Extract<StepIR, { op: 'token' }>; attacks: Target }
   /** These players shuffle their libraries: the shuffle of "shuffles it into their library", put off until a move that waits on a choice is done (effects/shuffleInto.ts). */
   | { op: '_shuffleLibraries'; seats: Seat[] };
 
@@ -143,7 +146,10 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
       const seen = spokenOf(run, ref.filter);
       if (seen === null) return [];
       const zone = seen.filter.zone ?? 'battlefield';
-      return allChars(state, lib, zone).filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+      const owners = ref.of ? playersOfRef(run, ref.of) : null;
+      // Wither and infect leave no marked damage: the log is brought up to date before it is asked (CR 702.80a).
+      if (seen.filter.wasDealtDamage) syncTurnLog(state, lib);
+      return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
     }
     // The driver asks which one before the instruction runs (effects/pick.ts); reached any other way, nobody was asked.
     case 'oneOf': run.blind = 'which one was meant'; return [];
@@ -154,6 +160,7 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
     }
     case 'player': return [];
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);
+    case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
   }
 }
@@ -171,6 +178,9 @@ export function spokenOf(run: Run, f: ObjectFilter): { filter: ObjectFilter; sea
 }
 
 /** The players a reference names: a player target, a bound player, a PlayerRef. */
+/** What the source of this ability is attacking; null when it attacks nothing. */
+const attackedBy = (run: Run): Target | null => run.state.turn.combat?.attackers.find((x) => x.id === run.self)?.target ?? null;
+
 export function playersOfRef(run: Run, ref: Ref): Seat[] {
   switch (ref.t) {
     case 'target': return legalTargets(run, ref.i).flatMap((t) => ('player' in t ? [t.player] : []));
@@ -181,6 +191,7 @@ export function playersOfRef(run: Run, ref: Ref): Seat[] {
       return b && 'player' in b && isPlaying(run.state, b.player) ? [b.player] : [];
     }
     case 'player': return players(run, ref.p);
+    case 'attackedBySelf': { const to = attackedBy(run); return to && 'player' in to ? [to.player] : []; }
     default: return [];
   }
 }
@@ -204,6 +215,7 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return that.length === 0 ? [] : opponentsOf(state, run.you).filter((s) => !that.includes(s));
     }
     case 'eachPlayer': return apnapOrder(state);
+    case 'giftee': { const seat = run.st.giftTo; return seat === undefined || seat === null ? [] : alive([seat]); }
     case 'chosenPlayer': {
       // The player chosen for the source as it entered (chosen.ts), or the one it last had (CR 608.2h); nobody when none was.
       const seat = chosenFor(state, run.self, run.st.sourceLki).player;
@@ -278,7 +290,7 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
   }
   // What left the battlefield is spoken of as it last was there (CR 603.10a, 608.2h), not as the card it is now.
   const itLki = run.st.bindings.itLki;
-  const past = ref.t === 'self' ? run.st.sourceLki : ref.t === 'it' && itLki && 'lki' in itLki ? itLki.lki : null;
+  const past = ref.t === 'self' ? run.st.sourceLki : (ref.t === 'it' || (ref.t === 'bound' && ref.name === 'itLki')) && itLki && 'lki' in itLki ? itLki.lki : null;
   if (past && (!here || here.zone !== 'battlefield')) return past;
   if (id !== undefined) return chars(run.state, run.lib, id);
   // "It" entered and has left again before this resolved: it is spoken of as it last was on the battlefield (CR 113.7a, 608.2h).
@@ -371,7 +383,13 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seen = spokenOf(run, q.count);
     if (seen === null) return null;
     const zone = seen.filter.zone ?? 'battlefield';
-    return allChars(run.state, run.lib, zone).filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run))).length;
+    const theirs = q.of ? playersOfRef(run, q.of) : null;
+    const found = allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
+    return q.distinct ? new Set(found.map((d) => d.name)).size : found.length;
+  }
+  if ('half' in q) {
+    const v = quantity(run, q.half);
+    return v === null ? null : (q.up ? Math.ceil(v / 2) : Math.floor(v / 2));
   }
   if ('times' in q) {
     const n = quantity(run, q.of);
@@ -385,7 +403,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (seen === null) return null;
     const of = allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield').filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
     const each = of.map((d) => (q.total === 'manaValue' ? d.manaValue : (q.total === 'power' ? d.power : d.toughness) ?? 0));
-    return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
+    return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
   }
   if ('cards' in q) {
     const seat = players(run, q.of)[0];
@@ -418,7 +436,10 @@ export function quantity(run: Run, q: Quantity): number | null {
     const b = quantity(run, q.minus[1]);
     return a === null || b === null ? null : a - b;
   }
+  if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
+  if ('commanderCasts' in q) return commanderCasts(run.state, run.you);
   if ('players' in q) {
+    if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.
     const seats = new Set<Seat>();
     for (const a of run.state.turn.combat?.attackers ?? []) if (a.target && 'player' in a.target) seats.add(a.target.player);
@@ -430,6 +451,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const units = manaSpent(run.state, run.obj, q.of);
     return units === null ? null : units.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   }
+  if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
   const b = run.st.bindings[q.bound];
   return b && 'n' in b ? b.n : null;
 }
@@ -489,7 +511,7 @@ export const chosenOf = (answers: Answer[] | null, k: number): ObjId[] => {
 export function describe(e: EffectIR): string {
   const words: Record<string, string> = {
     draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life',
-    damage: 'deal damage', destroy: 'destroy', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
+    damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
     grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
     modal: 'choose a mode', choosePlayer: 'choose a player', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',

@@ -12,7 +12,7 @@
 // unsupported and never offered or planned: the players use a fix for it.
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
-import { isLandsMana, landsCouldProduce } from './couldProduce.js';
+import { amountNow, isLandsMana, landsCouldProduce } from './couldProduce.js';
 import type { Color } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
@@ -21,7 +21,7 @@ import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
 import { emit } from './events.js';
 import type { AbilityOf, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR } from './ir.js';
-import type { CardLibrary, DefKey } from './library.js';
+import type { CardDef, CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task } from './state.js';
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf } from './state.js';
@@ -55,6 +55,10 @@ export interface ManaAbilityInfo {
   /** What the mana does when it is spent on a spell (spentRiders.ts). */
   whenSpent?: ManaSpentIR;
   oncePerTurn: boolean;
+  /** How many units at the end of each option another permanent adds ("is tapped for mana"). */
+  bonus?: number;
+  /** The permanent that produces each of those units, in order. */
+  bonusFrom?: { source: ObjId; snow: boolean; artifact: boolean }[];
   /** null when this module can carry the ability out; otherwise why not. */
   unsupported: string | null;
   /**
@@ -132,13 +136,17 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     riders.add(JSON.stringify(step.whenSpent ?? null));
     // "Add {R} for each charge counter on ~": counted as the ability is activated, before its cost is paid (CR 605.3b, 608.2h).
     const counted = typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(d.counters, step.n.kind) : null;
-    const n = num(step.n) ?? counted;
+    // A count of permanents or a number of its own is worked out as it is activated (CR 605.3b, 608.2h).
+    // What is sacrificed to pay is not there to be counted (CR 608.2h).
+    const board = (): Derived[] => allChars(state, lib, 'battlefield').filter((o) => !(info.sacrificeSelf && o.id === d.id));
+    const worked = counted === null && typeof step.n === 'object' && ('count' in step.n || 'stat' in step.n) ? amountNow(state, lib, d, board(), step.n) : null;
+    const n = num(step.n) ?? counted ?? (worked === null ? null : Math.max(0, worked));
     if (n === null && isX(step.n) && info.x && info.x.made === null && ir.effect.steps.length === 1) {
       // "Add X mana": X is the X of the cost (CR 107.3a). What it comes to is asked when X is known.
       if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
       if (step.keep) info.keep = true;
       if (step.whenSpent) info.whenSpent = step.whenSpent;
-      info.x.made = { choices: stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? manaOfChosen(d) : step.choices, 1), combination: step.combination === true };
+      info.x.made = { choices: stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? [...(step.or ?? []), ...manaOfChosen(d)] : step.choices, 1), combination: step.combination === true };
       steps++;
       continue;
     }
@@ -148,7 +156,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     if (step.restriction) info.restriction = restrictionWith(step.restriction, chosenOf(d));
     if (step.keep) info.keep = true;
     if (step.whenSpent) info.whenSpent = step.whenSpent;
-    const here = stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? manaOfChosen(d) : step.choices, n, step.combination === true);
+    const here = stepOptions(state, lib, d.controller, step.choices === 'chosenColor' ? [...(step.or ?? []), ...manaOfChosen(d)] : step.choices, n, step.combination === true);
     const next = new Map<string, ManaType[]>();
     for (const a of options) for (const b of here) next.set([...a, ...b].join(','), [...a, ...b]);
     options = [...next.values()];
@@ -157,7 +165,50 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (steps === 0) bad('it adds no mana');
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
+  if (info.tap && d.types.includes('land') && Object.values(lib.defs).some(givesTapBonus)) addTapBonuses(state, lib, d, info);
   return info;
+}
+
+/** Whether a card has such an ability at all: the battlefield is only searched when one in the game does. */
+const bonusCards = new WeakMap<CardDef, boolean>();
+function givesTapBonus(def: CardDef): boolean {
+  let has = bonusCards.get(def);
+  if (has === undefined) {
+    has = def.faces.some((f) => f.abilities.some((x) => x.kind === 'static' && x.mods.some((m) => 'rule' in m && m.rule.k === 'tapBonus')));
+    bonusCards.set(def, has);
+  }
+  return has;
+}
+
+/**
+ * "Whenever enchanted land is tapped for mana, its controller adds an additional {G}" and its kind
+ * (CR 605.1b, 605.4a): the mana comes with the land's, so it is part of each choice the ability
+ * offers, and payment counts it. It is the other permanent's mana: not snow, and no rider of the land's.
+ */
+function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo): void {
+  for (const src of allChars(state, lib, 'battlefield')) {
+    for (const a of src.abilities) {
+      if (a.ir.kind !== 'static') continue;
+      for (const m of a.ir.mods) {
+        if (!('rule' in m) || m.rule.k !== 'tapBonus') continue;
+        const rule = m.rule;
+        const host = findObject(state, src.id)?.attachedTo;
+        if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : src.controller !== d.controller) continue;
+        const next = new Map<string, ManaType[]>();
+        for (const o of info.options) {
+          if (o.length === 0) continue;
+          const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : [rule.add];
+          for (const x of extras) next.set([...o, ...x].join(','), [...o, ...x]);
+        }
+        if (next.size === 0) continue;
+        const added = rule.add === 'produced' ? 1 : rule.add.length;
+        info.bonus = (info.bonus ?? 0) + added;
+        const producer = { source: src.id, snow: src.supertypes.includes('snow'), artifact: src.types.includes('artifact') };
+        info.bonusFrom = [...(info.bonusFrom ?? []), ...Array.from({ length: added }, () => producer)];
+        info.options = [...next.values()];
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -342,8 +393,16 @@ export function optionFor(info: ManaAbilityInfo, produce: readonly ManaType[]): 
 /** The mana one activation adds, without adding it. */
 export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): ManaUnit[] {
   const snow = d.supertypes.includes('snow');
-  return (info.options[option] as ManaType[]).map((type) => ({
-    type, snow, source: d.id, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}),
+  const made = info.options[option] as ManaType[];
+  // The units another permanent adds (addTapBonuses) are last, and plain.
+  const own = made.length - (info.bonus ?? 0);
+  const from = d.types.includes('artifact') ? { artifact: true as const } : {};
+  const added = (type: ManaType, i: number): ManaUnit => {
+    const by = info.bonusFrom?.[i - own];
+    return { type, snow: by?.snow ?? false, source: by?.source ?? d.id, restriction: null, ...(by?.artifact ? { artifact: true as const } : {}) };
+  };
+  return made.map((type, i) => (i >= own ? added(type, i) : {
+    type, snow, source: d.id, ...from, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}),
     ...(info.whenSpent ? { whenSpent: clone(info.whenSpent) } : {}),
   }));
 }
@@ -467,10 +526,12 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
     produce = options.flatMap((o, j) => Array.from({ length: picked[j] ?? 0 }, () => o).flat());
   } else if (!made) {
     // The amount does not depend on X ("Remove X counters: Add {C}"): the one thing it adds.
-    produce = [...(info.options[0] ?? [])];
+    produce = (info.options[0] ?? []).slice(0, (info.options[0]?.length ?? 0) - (info.bonus ?? 0));
   }
-  const snow = d.supertypes.includes('snow');
-  const units: ManaUnit[] = produce.map((type) => ({ type, snow, source: d.id, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: true as const } : {}), ...(info.whenSpent ? { whenSpent: clone(info.whenSpent) } : {}) }));
+  // Built as any other ability's mana is, with what other permanents add to it (CR 605.4a).
+  const full: ManaAbilityInfo = { ...info, options: [produce], bonus: 0, bonusFrom: [] };
+  if (full.tap && d.types.includes('land') && Object.values(lib.defs).some(givesTapBonus)) addTapBonuses(state, lib, d, full);
+  const units = unitsOf(d, full, 0);
   carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, x);
 }
 
@@ -553,7 +614,7 @@ export function manaSources(state: GameState, lib: CardLibrary, seat: Seat): Man
 
 export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]): void {
   const pool = playerOf(state, seat).pool;
-  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: true as const } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
+  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: true as const } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
 export function emptyPools(state: GameState, all = true): void {

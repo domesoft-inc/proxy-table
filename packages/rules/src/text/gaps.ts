@@ -7,6 +7,19 @@
 // guess. About 35 more unread lines are flavour text typed into the rules box or lines that speak
 // of the card by a nickname: those are for the override file.
 //
+// Also closed, with the second deck batch: sizes and counts worked out from the game, devotion, regeneration,
+// removal by name, "X target" and X from a cost that is not mana, mentor, evolve, fabricate, landwalk, support,
+// a token attacking each opponent, one target of each player's, other tokens instead of the ones that
+// would be created, and token copies with another size. A size defined by the card itself (CR 604.3) is
+// still applied on the battlefield only.
+// Also closed, with the third deck batch: cards put onto the battlefield or into a hand from among those
+// just milled, a search for one card of each of two land types, a sacrifice of any number, "put there
+// from the battlefield this turn", "When you cycle ~", counters a card escapes with, a choice of two
+// tokens, amass, "base power or toughness", "it was attacking" and attacking with your commander; a
+// copy of each of several tokens, halved copies, a death replaced by exile and a token, tokens doubled
+// for a turn; casting from your graveyard and a cheaper spell while a condition holds. Still by hand in
+// these families: cost changes on a condition about another player, costs of abilities that fall by a
+// count, casting another card from a graveyard by permission for a turn and a sacrifice of any number as a cost to cast.
 // Closed in Stage 4: payments inside an effect, enters tapped unless a condition, activation
 // conditions and limits, trigger limits, looking at the top cards, playing exiled cards, one-shot
 // rule changes on objects, the attached creature as a trigger's subject, two types at once in a
@@ -114,6 +127,27 @@
 // creatures have base power and toughness 1/1", "enchanted land is a 4/4 Giant creature. It's
 // still a land." and "equipped creature gets +10/+0 and loses all abilities".
 
+// Also closed, with a batch of wordings from the decks (none were in the survey above): a whole
+// graveyard ("exile target player's graveyard", "shuffle your graveyard into your library"),
+// "return a land you control to its owner's hand", "sacrifices ... of their choice" and "each other
+// player sacrifices", "the number of opponents you have" and "for each opponent you have", tokens
+// created this turn, "a number of ... tokens equal to", "a color other than green" and "{G} or one
+// mana of the chosen color", typecycling and "discard this card" costs from hand, "Partner" followed
+// by a word, the search of "Partner with", "your second main phase" (read as the first postcombat
+// one) and "Do this only once each turn". Also fixed: "Add {B} or {G} for each ..." chooses a colour
+// for each mana; a card named for a creature type still speaks of that type; a Saga stays until its
+// last chapter has resolved (CR 714.4).
+
+// Also closed, with the preconstructed deck batches: mobilize and myriad, gift, fuse, read ahead,
+// replicate, squad and tempting offer; Class levels; convoke and regeneration; damage doubled or
+// turned into counters; modes chosen more than once; counting and copying tokens by different names;
+// exile until another permanent leaves; playing exiled cards only on turns a commander attacked;
+// revealing for a land or nonland card instead of drawing; counters for mana from artifacts; a copy
+// that keeps its ability; the activated abilities of exiled cards; a Saga's final chapter as a trigger.
+// Known limits of those: "tap X untapped tokens: add X mana" is carried out on the stack, which by the
+// rules a mana ability would not be (CR 605.3b); cards a draw replacement reveals go to the bottom in
+// the order revealed; Class levels are read up to level 3.
+
 export interface IrGap {
   id: string;
   what: string;
@@ -190,15 +224,15 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'keyword-actions',
-    what: 'Keyword actions with no step: explore, connive, amass, populate, adapt and similar (CR 701). Transform has a step.',
+    what: 'Keyword actions with no step: explore, connive, populate, adapt and similar (CR 701). Transform has a step.',
     example: 'Whenever ~ attacks, explore.',
     survey: 7,
     compiledAs: 'partial: manual step',
   },
   {
     id: 'other-cr-keywords',
-    what: 'CR keyword abilities not in KeywordId: multikicker and others (CR 702). (Carried out: ascend (blessing.ts), storm and cascade (copyKeywords.ts), crew and suspend (keywordCrewSuspend.ts), escape and spectacle (castWays.ts), myriad (effects/myriad.ts), mobilize, hideaway (effects/hideaway.ts), riot, melee, rampage, renown, vanishing and kicker with one or several costs, and the keyword actions connive and detain: keywordAbilities.ts, keywordEnters.ts, kicker.ts, grammar/keywordsMore.ts. Not read: "Kicker A and/or B", "target creature connives" for a creature that may be another player\'s, "it was kicked".)',
-    example: 'Convoke',
+    what: 'CR keyword abilities not in KeywordId: multikicker and others (CR 702). (Carried out: ascend (blessing.ts), storm and cascade (copyKeywords.ts), crew and suspend (keywordCrewSuspend.ts), escape and spectacle (castWays.ts), convoke (convoke.ts), squad and replicate (kicker.ts), myriad (effects/myriad.ts), mobilize, hideaway (effects/hideaway.ts), riot, melee, rampage, renown, vanishing and kicker with one or several costs, and the keyword actions connive and detain: keywordAbilities.ts, keywordEnters.ts, kicker.ts, grammar/keywordsMore.ts. Not read: "Kicker A and/or B", "target creature connives" for a creature that may be another player\'s, "it was kicked".)',
+    example: 'Delve',
     survey: 27,
     compiledAs: 'unread, with why naming the keyword',
   },
@@ -278,7 +312,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cost-changes',
-    what: 'Cost changes about abilities ("abilities cost {2} less to activate", CR 601.2f, 602.2b), with a condition written after them ("costs {2} less to cast if ..."), or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself, for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
+    what: 'Cost changes about abilities ("abilities cost {2} less to activate", CR 601.2f, 602.2b), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..."), for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
     example: 'Activated abilities of creatures you control cost {2} less to activate.',
     survey: 14,
     compiledAs: 'unread',
@@ -288,14 +322,6 @@ export const IR_GAPS: readonly IrGap[] = [
     what: 'What is said about one extra turn beyond a single instruction for its end step ("skip the untap step of that turn"), extra steps (CR 500.9), an extra phase "after your next combat phase", a turn skipped by a static ability, and controlling another player\'s turn. Read: "take an extra turn after this one" (also with "at the beginning of that turn\'s end step, ..."), "after this phase, there is an additional combat phase [followed by an additional main phase]", "end the turn", "end the combat phase", "skips their next turn / draw step / untap step / upkeep / combat phase", static "skip your draw step", and "remove ... from combat" (CR 500.7, 500.8, 500.11, 614.10, 725).',
     example: 'Take an extra turn after this one. Skip the untap step of that turn.',
     survey: 4,
-    compiledAs: 'unread',
-    spell: true,
-  },
-  {
-    id: 'each-player-acts',
-    what: 'Something done once for each opponent with a target of its own: "for each opponent, gain control of up to one target creature that player controls" (CR 115.1, 601.2c): a TargetReq is one requirement, not one for each player. Read: what each player does with a permanent of their own choice, "each player returns a creature they control to its owner\'s hand", "each player puts two +1/+1 counters on up to one creature they control" (StepIR chooses told of a group, CR 101.4).',
-    example: 'For each opponent, gain control of up to one target creature that player controls.',
-    survey: 11,
     compiledAs: 'unread',
     spell: true,
   },
@@ -312,14 +338,6 @@ export const IR_GAPS: readonly IrGap[] = [
     example: 'When ~ enters, exile all creatures until ~ leaves the battlefield.',
     survey: 9,
     compiledAs: 'partial: manual step',
-  },
-  {
-    id: 'control-changes',
-    what: 'Gaining control of one permanent of each opponent at once, with a target for each player (CR 115.1, 613.1b). Closed: control until the source leaves, exchanges, giving control away, an Aura that gives control, entering under a chosen opponent.',
-    example: 'For each opponent, gain control of up to one target creature that player controls.',
-    survey: 1,
-    compiledAs: 'partial: manual step',
-    spell: true,
   },
   {
     id: 'as-enters-choices',

@@ -20,10 +20,10 @@ import { scenario } from './scenario.js';
  * An invented card given as its rules text and compiled by the text compiler: what the type
  * line says ('Creature — Soldier', 'Instant', 'Artifact — Equipment'), its cost and its text.
  */
-export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec } = {}): CardSpec {
+export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec; layout?: 'split' } = {}): CardSpec {
   const mainType = (typeLine.split(' \u{2014} ')[0] ?? typeLine).split(' ').pop() ?? typeLine;
   const card: WireCard = {
-    name, text, typeLine, mainType, manaCost, colors: [], colorIdentity: [], layout: more.back ? 'transform' : 'normal', side: 'front',
+    name, text, typeLine, mainType, manaCost, colors: [], colorIdentity: [], layout: more.layout ?? (more.back ? 'transform' : 'normal'), side: 'front',
     isToken: false, related: [], ...(more.pt !== undefined ? { pt: more.pt } : {}), ...(more.loyalty !== undefined ? { loyalty: more.loyalty } : {}),
   };
   const compiled = compileCard({ ...card, cmc: 0, printings: [] } as unknown as Card);
@@ -85,10 +85,11 @@ export function playTable(opts: ScenarioOptions = {}): PlayTable {
           const seat = waitingOn(state)[0]?.seat;
           if (seat === undefined) throw new Error('a prompt waits for nobody');
           const fallback = defaultAnswer(state, sc.lib, seat);
-          if (!fallback || fallback.t !== 'answer') throw new Error('no default for the prompt of seat ' + seat);
-          const prompt = state.pending.prompts.find((p) => p.id === fallback.prompt) as Prompt;
+          // A prompt with no default (which of several to sacrifice) is the chooser's to answer.
+          const prompt = state.pending.prompts.find((p) => (fallback?.t === 'answer' ? p.id === fallback.prompt : p.seat === seat)) as Prompt;
           asked.push(prompt);
-          const answer = choose(prompt, t) ?? fallback.answer;
+          const answer = choose(prompt, t) ?? (fallback?.t === 'answer' ? fallback.answer : undefined);
+          if (!answer) throw new Error('no default for the prompt of seat ' + seat);
           events.push(...d.act(seat, { t: 'answer', prompt: prompt.id, answer }).events);
           continue;
         }

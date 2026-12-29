@@ -35,6 +35,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   // The player an Aura is attached to (CR 303.4m), and the monarch (CR 726.1); text/settleDesignations.ts keeps them to where the engine knows who that is.
   map(lit('enchanted player'), () => 'enchantedPlayer' as const),
   map(lit('the monarch'), () => 'monarch' as const),
+  map(lit('the promised opponent'), () => 'giftee' as const),
   map(lit('you'), () => 'you' as const),
 );
 
@@ -44,7 +45,7 @@ export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   defendingPlayer: 'defending player', controllerOfIt: 'its controller', ownerOfIt: 'its owner',
   thatPlayer: 'that player', targetOpponent: 'target opponent',
   eachOtherOpponent: 'each other opponent', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
-  enchantedPlayer: 'enchanted player', monarch: 'the monarch',
+  enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent',
 };
 
 /** True for players named in the third person singular ("each opponent loses", "you lose"). */

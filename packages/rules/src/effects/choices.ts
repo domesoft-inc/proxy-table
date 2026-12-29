@@ -8,10 +8,11 @@ import { emit } from '../events.js';
 import type { ResultOf, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
+import { countersForbidden, rulesInForce } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
-import { apnapOrder, findObject, getObject, opponentsOf } from '../state.js';
+import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, describe, filterEnv, players, quantity, spokenOf, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, spokenOf, whole } from './context.js';
 
 export function modal(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
@@ -42,8 +43,20 @@ const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded',
 
 export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Out {
   const { state } = run;
-  const seat = players(run, step.who)[0];
+  const seat = players(run, step.who, step.whoRef)[0];
   if (seat === undefined) return 'next';
+  // "Do this only once each turn" (CR 603.2h): kept in the turn's log, for this object of the source,
+  // by the id the ability keeps after the source has left (CR 113.7a); a spell has only its own.
+  const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
+  if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
+  if (step.again !== undefined && zoneList(state, 'graveyard', seat).length < step.again) return 'next';
+  // "Put counters on it, or create tokens": with the permanent gone there is nothing to choose (CR 608.2d, 702.123a).
+  const lone = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
+  if (step.ifYouDont && lone?.op === 'counters' && lone.on.t === 'self' && !objectsOf(run, lone.on).some((id: ObjId) => state.objects[id]?.zone === 'battlefield')) return [...step.ifYouDont.steps];
+  // "When you do" follows what was done (CR 603.12): not where no counter can be put.
+  const none = lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
+    || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
+  if (step.must) return [...step.body.steps, ...(step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo) }] : [])];
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to do something optional',
@@ -52,6 +65,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   }
   const a = answers[0];
   if (!a || a.k !== 'yesNo' || !a.yes) return step.ifYouDont ? [...step.ifYouDont.steps] : 'next';
+  if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
   // "You may discard a card. If you do, ...": what follows happens only when a card really was
   // discarded, a permanent really was sacrificed (CR 118.12, 608.2c): saying yes with nothing to
   // discard does nothing. Other things that may be done are taken as done once chosen.
@@ -63,7 +77,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
   if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: describe(step.whenYouDo) });
-  return [...step.body.steps, ...gate(then)];
+  return [...step.body.steps, ...gate(step.again === undefined ? then : [...then, step])];
 }
 
 /**
@@ -150,17 +164,20 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     const yard = scr.yard ?? yards[0];
     from = from.filter((id) => getObject(state, id).owner === yard);
   }
-  const max = Math.min(n, from.length);
+  /** One of each name, the first of each. */
+  const byName = (ids: readonly ObjId[]): ObjId[] => ids.filter((id, i) => ids.findIndex((x) => chars(state, lib, x).name === chars(state, lib, id).name) === i);
+  const max = Math.min(n, step.differentNames ? byName(from).length : from.length);
   const min = step.upTo ? 0 : max;
   if (!answers && max > 0 && (from.length > max || min < max)) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'choosing for an effect', ...(hand ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max, text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + '.' },
+      body: { k: 'chooseObjects', from, min, max, ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (step.differentNames ? ', each with a different name' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id));
   if (chosen.length < min) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))];
+  if (step.differentNames) chosen = byName(chosen);
   memo.them = chosen.slice(0, answers || !step.upTo ? max : 0);
   return 'next';
 }

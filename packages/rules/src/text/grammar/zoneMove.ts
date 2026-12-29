@@ -3,8 +3,8 @@
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
 import type { StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, seq, word } from './kit.js';
-import { filterPhrase } from './filter.js';
+import { alt, lit, many, map, opt, seq, word } from './kit.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { count } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { objectRef } from './target.js';
@@ -48,8 +48,26 @@ export const arrive = (what: Move['what'], h: How): Move => ({
 
 const ownersHand = alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"), lit('to its owners hand'), lit("to their owner's hands"), lit('to your hand'));
 
+/** "target player's graveyard": every card that player has there, the player being the target (CR 115.1). */
+const theirGraveyard: P<Move['what']> = map(alt(
+  map(lit("target player's graveyard"), () => ({ players: 'any' as const, text: 'target player' })),
+  map(lit("target opponent's graveyard"), () => ({ players: 'opponent' as const, text: 'target opponent' })),
+), (who) => ({ t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who.players, min: 1, max: 1, text: who.text } } }));
+
+/** The chooser's own is what "chooses" means: the words "you control" are not said twice. */
+const theirOwn = ({ controller: _c, ...f }: Extract<Move['what'], { t: 'each' }>['filter']) => f;
+
 export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
+  map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
+  map(seq(word('put'), objectRef, lit("into its owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
+  // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).
+  map(seq(word('put'), objectRef, lit("into ~ owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what: what.t === 'self' ? { t: 'it' } : what, to: 'library', pos: 2 }]),
+  map(seq(word('shuffle'), objectRef, lit("into its owner's library")), ([, what]): Steps => [{ op: 'shuffleInto', what }]),
+  map(lit('shuffle your graveyard into your library'), (): Steps => [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard', controller: 'you' } } }]),
   map(seq(word('return'), objectRef, ownersHand), ([, what]): Steps => [{ op: 'returnToHand', what }]),
+  // "return a land you control to its owner's hand": your own, chosen as it resolves, not a target (CR 608.2d, 115.1).
+  map(seq(word('return'), alt(count, map(word('another'), () => 'another' as const)), filterPhrase, alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"))), ([, n, f]): Steps | null =>
+    (f.f.controller === 'you' && f.f.zone === undefined && !f.f.linkedTo ? [{ op: 'chooses', who: 'you', filter: theirOwn(n === 'another' ? sortFilter({ ...f.f, other: true }) : f.f), n: n === 'another' ? 1 : n }, { op: 'returnToHand', what: { t: 'it' } }] : null)),
   // "Put the exiled card into its owner's hand" (CR 607.2a).
   map(seq(word('put'), objectRef, alt(lit("into its owner's hand"), lit("into their owner's hand"), lit('into your hand'))), ([, what]): Steps | null => (what.t === 'linked' ? [{ op: 'returnToHand', what }] : null)),
   // "return it to the battlefield transformed under its owner's control" (CR 712.14a).
@@ -66,5 +84,6 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   }),
   map(seq(word('put'), objectRef, lit('into your hand')), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   map(seq(word('put'), objectRef, lit("on top of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'top' }]),
+  map(seq(word('put'), objectRef, lit('on top of your library')), ([, what]): Steps | null => (what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you' ? [{ op: 'move', what, to: 'library', pos: 'top' }] : null)),
   map(seq(word('put'), objectRef, lit("on the bottom of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'bottom' }]),
 );

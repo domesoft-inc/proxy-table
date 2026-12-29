@@ -11,14 +11,16 @@ import { clone } from './clone.js';
 import { tax } from './commander.js';
 import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contracts.js';
 import { emit } from './events.js';
-import type { CostIR, CostPart, ObjectFilter, Quantity } from './ir.js';
+import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity } from './ir.js';
 import type { CardLibrary } from './library.js';
+import { halfCosts } from './library.js';
 import {
   activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, unitsOf,
 } from './mana.js';
 import { exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import type { CostChanges } from './playerRules.js';
-import { cantBeSacrificed, lifeLocked, spellCostChanges } from './playerRules.js';
+import { cantBeSacrificed, counted, lifeLocked, spellCostChanges } from './playerRules.js';
+import { condition } from './triggers.js';
 import type { PaymentPlan, Prompt } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, TaskOf, ZoneName } from './state.js';
 import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, zoneList } from './state.js';
@@ -198,6 +200,18 @@ export function changedParts(state: GameState, lib: CardLibrary, seat: Seat, d: 
   return d === null ? [] : clone(spellCostChanges(state, lib, d, seat, 0).parts ?? []);
 }
 
+/** An activated ability's cost with what makes it cheaper taken off (CR 602.2b, 601.2f), as the permanent stands. */
+export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, ir: AbilityOf<'activated'>): CostIR {
+  const less = ir.less;
+  if (!less || !ir.cost.mana) return ir.cost;
+  const ctx = { controller: seat, source };
+  if (less.cond && condition(state, lib, less.cond, ctx) !== true) return ir.cost;
+  const times = less.per === undefined ? 1 : counted(state, lib, less.per, seat, source, 0) ?? 0;
+  const sum = split(ir.cost.mana, 0);
+  reduceBy(sum, { kind: 'generic', n: less.n * Math.max(0, Math.floor(times)) });
+  return { ...ir.cost, mana: [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest] };
+}
+
 /** Builds a cost without absent-or-undefined fields: state must stay plain JSON. */
 function costOf(mana: CostSymbol[] | null, tap: boolean, untap: boolean, parts: CostPart[]): CostIR {
   const cost: CostIR = { parts };
@@ -207,7 +221,7 @@ function costOf(mana: CostSymbol[] | null, tap: boolean, untap: boolean, parts: 
   return cost;
 }
 
-export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
+export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) => {
   const obj = getObject(state, id);
   const sd = obj.stack;
   if (!sd) throw new Error('totalCost: ' + id + ' is not on the stack');
@@ -218,7 +232,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
       const d = chars(state, lib, id);
       // CR 601.2b, 118.9: the way it is cast says what is paid: the mana cost, another cost
       // (flashback, escape, spectacle), or nothing in its place (castWays.ts).
-      base = wayCost(sd.way, d.manaCost);
+      base = wayCost(sd.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost);
       // A spell put on the stack with no way said (a scenario, a fix): cast from a graveyard with
       // flashback, the flashback cost is paid rather than the mana cost (CR 702.34a).
       const flashback = sd.way === undefined && sd.castFrom === 'graveyard' ? d.abilities.find((a) => a.ir.kind === 'keyword' && a.ir.kw === 'flashback')?.ir : undefined;
@@ -230,7 +244,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
         for (const m of a.ir.mods) {
           if (!('rule' in m) || m.rule.k !== 'additionalCost') continue;
           if (m.rule.optional && !(sd.extras ?? []).includes(optional++)) continue;
-          const extra = m.rule.cost;
+          const extra = m.rule.or && sd.either === 1 ? m.rule.or : m.rule.cost;
           base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)] };
         }
       }
@@ -244,6 +258,8 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
       if (remove !== null) base = { ...base, parts: [...base.parts, { k: 'removeCounters', kind: 'loyalty', n: remove }] };
     }
   }
+  // What the modes, kickers and the like add joins the cost before any increase or reduction (CR 601.2f).
+  if (assemble) base = assemble(base);
   const hasMana = base.mana !== undefined;
   const sum = split(base.mana ?? [], x);
   // Additional costs and cost increases, then reductions (CR 601.2f).
@@ -268,6 +284,15 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id) => {
     }
     // "Spells that target ~ cost an additional 3 life to cast": a cost that is not mana (CR 118.8, 601.2f).
     if (changes.parts && changes.parts.length > 0) base = { ...base, parts: [...base.parts, ...clone(changes.parts)] };
+  }
+  // "This ability costs {1} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f).
+  const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
+  if (less) {
+    const source = sourceOf(state, id);
+    const ctx = { controller: obj.controller, source };
+    const holds = !less.cond || condition(state, lib, less.cond, ctx) === true;
+    const times = less.per === undefined ? 1 : counted(state, lib, less.per, obj.controller, source, 0) ?? 0;
+    if (holds) reduceBy(sum, { kind: 'generic', n: less.n * Math.max(0, Math.floor(times)) });
   }
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
   return costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
@@ -487,7 +512,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       continue;
     }
     const to: ZoneName = part.k === 'returnToHand' ? 'hand' : part.k === 'exile' ? 'exile' : 'graveyard';
-    const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? 'discard' : 'cost';
+    const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? (part.cycling ? 'cycle' : 'discard') : 'cost';
     for (const id of objs) moves.push(makeMoveRequest(id, to, cause));
     const into = part.k === 'sacrifice' ? paid.sacrificed : part.k === 'discard' ? paid.discarded : part.k === 'exile' ? paid.exiled : paid.returned;
     into.push(...objs);

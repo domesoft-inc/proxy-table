@@ -11,6 +11,9 @@ import { sameTarget } from './state.js';
 /** What is wrong with these choices between the requirements; null when nothing is. */
 export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (readonly Target[] | undefined)[]): string | null {
   for (const [i, req] of reqs.entries()) {
+    const of = (t: Target): number => (req.groups ?? []).findIndex((g) => 'obj' in t && g.includes(t.obj));
+    const seen = (chosen[i] ?? []).map(of).filter((g) => g >= 0);
+    if (new Set(seen).size < seen.length) return 'Choose at most one target each of those players controls for ' + req.text + '.';
     if (!req.apart) continue;
     const before = chosen.slice(0, i).flatMap((list) => list ?? []);
     if ((chosen[i] ?? []).some((t) => before.some((b) => sameTarget(b, t)))) return 'Choose a different target for ' + req.text + ': it says "another target".';
@@ -33,7 +36,10 @@ const MAX_TRIES = 20000;
  */
 export function firstTargets(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[]): Target[][] | null {
   if (reqs.some((req, i) => (legal[i] ?? []).length < req.min)) return null;
-  const plain = reqs.map((req, i) => (legal[i] ?? []).slice(0, req.min));
+  // Of a requirement that takes at most one from each group ("that player controls"), the first of each group.
+  const first = legal.map((list, i) => list.filter((t, k) => !list.slice(0, k).some((u) => sameGroup(reqs[i] as TargetReq, t, u))));
+  if (reqs.some((req, i) => (first[i] ?? []).length < req.min)) return null;
+  const plain = reqs.map((req, i) => (first[i] ?? []).slice(0, req.min));
   if (!reqs.some((r) => r.apart)) return plain;
   const found = search(reqs, legal);
   if (found !== 'gaveUp') return found;
@@ -42,6 +48,11 @@ export function firstTargets(reqs: readonly TargetReq[], legal: readonly (readon
   const sorted = legal.map((list, i) => list.map((t, k) => ({ t, k, n: wanted(t, i) })).sort((a, b) => a.n - b.n || a.k - b.k).map((e) => e.t));
   const second = search(reqs, sorted);
   return second === 'gaveUp' ? null : second;
+}
+
+/** Whether two targets are of one group of a requirement that takes at most one of each. */
+function sameGroup(req: TargetReq, a: Target, b: Target): boolean {
+  return 'obj' in a && 'obj' in b && (req.groups ?? []).some((g) => g.includes(a.obj) && g.includes(b.obj));
 }
 
 /** One search, each requirement's targets tried in the order given. 'gaveUp': out of steps, nothing proved. */
@@ -65,7 +76,11 @@ function search(reqs: readonly TargetReq[], legal: readonly (readonly Target[])[
         return false;
       }
       // (Stops where what is left of open could no longer make up min.)
-      for (let k = from; open.length - k >= req.min - picked.length && tries <= MAX_TRIES; k++) if (take(k + 1, [...picked, open[k] as Target])) return true;
+      for (let k = from; open.length - k >= req.min - picked.length && tries <= MAX_TRIES; k++) {
+        const t = open[k] as Target;
+        if (picked.some((u) => sameGroup(req, t, u))) continue;
+        if (take(k + 1, [...picked, t])) return true;
+      }
       return false;
     };
     return take(0, []);

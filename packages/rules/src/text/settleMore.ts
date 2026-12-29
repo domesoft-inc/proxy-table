@@ -12,6 +12,8 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 
 /** "creatures other than target creature": the target inside the filter is one of the ability's targets (CR 115.1); it takes the next number. */
 export function numberOthers(r: Ref, next: () => number): Ref {
+  // "target player's graveyard": the player is the target, and takes its own number.
+  if (r.t === 'each' && r.of?.t === 'target') return { ...r, of: { ...r.of, i: next() } };
   if (r.t !== 'each' || r.filter.notRef?.t !== 'target') return r;
   return { ...r, filter: { ...r.filter, notRef: { ...r.filter.notRef, i: next() } } };
 }
@@ -22,7 +24,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'powerVs' || k === 'notRef' || k === 'inCombatWith' || k === 'attached' || k === 'anyOf' || k === 'damaged' || k === 'colorCount' || k === 'manaValueX' || k === 'enteredThisTurn' || k === 'dealtDamageTo') out.add(k);
+    if (k === 'powerVs' || k === 'notRef' || k === 'inCombatWith' || k === 'attached' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
   }
@@ -186,7 +188,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
 
 /** Rule changes rules.ts judges with the whole battlefield at hand, so what is attached can be asked. */
 const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap'];
-const WORDS = /"k":"inCombat"|"(?:manaValueX|enteredThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|anyOf|damaged|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+const WORDS = /"k":"inCombat"|"(?:manaValueX|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
@@ -247,7 +249,16 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       const effect = b.effect as EffectIR;
       return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: false }) } } as unknown as T;
     }
-    // Keywords with a description (protection), replacement effects: their matchers do not know these fields.
+    case 'replacement': {
+      // The source of damage is matched against the permanent as it is (replace.ts, matchBody), counters included.
+      const rep = b.rep as { event?: string; match?: { source?: unknown } } | undefined;
+      if (rep?.event === 'damage' && rep.match) {
+        const { source, ...rest } = rep.match;
+        return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'counters') ? body : null;
+      }
+      return moreFields(body).size === 0 ? body : null;
+    }
+    // Keywords with a description (protection), other replacement effects: their matchers do not know these fields.
     default: return moreFields(body).size === 0 ? body : null;
   }
 }

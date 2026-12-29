@@ -18,11 +18,13 @@ const typeWords = (m: Types): string => [...(m.subtypes ?? []), ...(m.types ?? [
  * grant, a subtype or a colour "in addition"). verb: "becomes" in an effect, "is" in a static
  * ability; many: the subject is several objects.
  */
-export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boolean): string | null {
+export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boolean, say?: (q: Quantity) => string): string | null {
   const be = verb === 'is' ? (many ? 'are' : 'is') : many ? 'become' : 'becomes';
   switch (m.k) {
     case 'removeAbilities': return (many ? 'lose ' : 'loses ') + (m.which === 'all' ? 'all abilities' : and(m.which.map((k) => KEYWORDS[k].name.toLowerCase())));
     case 'setPT':
+      // A size that is counted ("X/X", "equal to its mana value"): said as the amount it is.
+      if (say && m.power !== null && typeof m.power !== 'number') return (many ? 'have' : 'has') + ' base power and toughness each equal to ' + say(m.power);
       if (m.power !== null && m.toughness !== null) return (many ? 'have' : 'has') + ' base power and toughness ' + num(m.power) + '/' + num(m.toughness);
       return (many ? 'have' : 'has') + (m.power !== null ? ' base power ' + num(m.power) : ' base toughness ' + num(m.toughness));
     case 'setColors': return be + ' ' + (m.colors.length === 0 ? 'colorless' : and(m.colors.map((c) => COLOR_NAMES[c])));
@@ -41,7 +43,7 @@ export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boo
  * green Elk creature". A type change, the colour that goes with it and a base power and
  * toughness are said together where the words allow it.
  */
-export function becomeText(mods: readonly BecomeMod[]): string {
+export function becomeText(mods: readonly BecomeMod[], say?: (q: Quantity) => string): string {
   const out: string[] = [];
   for (let i = 0; i < mods.length; i++) {
     const m = (mods[i] as BecomeMod).modify;
@@ -59,7 +61,7 @@ export function becomeText(mods: readonly BecomeMod[]): string {
       i += (color ? 1 : 0) + (pt ? 1 : 0) + (has ? 1 : 0);
       continue;
     }
-    out.push(becomeModText(m, 'becomes', false) ?? 'changes');
+    out.push(becomeModText(m, 'becomes', false, say) ?? 'changes');
   }
   return out.join(' and ');
 }

@@ -7,7 +7,9 @@
 import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
-import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, EffectIR, PlayerRef, Ref, Span, StepIR, TargetReq } from '../ir.js';
+import { parseManaCost } from '@proxytable/shared';
+import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
+import type { ManaType } from '../state.js';
 import { minConfidence } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
@@ -16,6 +18,7 @@ import type { CardOverride, LineOverride, OverrideFile } from '../overrides.js';
 import { applyCharOverrides, cardOverride } from '../overrides.js';
 import type { Token } from './lexer.js';
 import { lex, sliceText } from './lexer.js';
+import { costChangeStatic } from './grammar/playerRules.js';
 import type { NormContext } from './normalize.js';
 import { normalizeLine, normalizeText, stripLabel } from './normalize.js';
 import type { Piece } from './split.js';
@@ -187,16 +190,16 @@ const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain
  * still a keyword list: the others are read, this one is left by hand.
  */
 export const OTHER_KEYWORDS: readonly string[] = [
-  'multikicker', 'suspend', 'convoke',
+  'multikicker', 'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 'bushido', 'afflict', 'annihilator',
   'banding', 'flanking', 'evolve', 'extort', 'dethrone',
   'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'echo', 'emerge', 'entwine', 'evoke',
-  'madness', 'morph', 'overload', 'prowl', 'replicate', 'retrace', 'splice', 'surge', 'transmute', 'unearth', 'buyback',
+  'madness', 'morph', 'overload', 'prowl', 'retrace', 'splice', 'surge', 'transmute', 'unearth', 'buyback',
   'champion', 'delve', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
   'encore', 'enlist', 'foretell', 'haunt', 'improvise', 'jump-start', 'living weapon', 'modular', 'mutate',
   'outlast', 'phasing', 'poisonous', 'rebound', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second', 'sunburst',
   'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
-  'exploit', 'fabricate', 'frenzy', 'graft', 'read ahead', 'ravenous', 'squad', 'compleated', 'islandwalk',
+  'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath', 'embalm', 'eternalize',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning', 'discover',
 ];
@@ -364,19 +367,31 @@ function numberEffect(effect: EffectIR): EffectIR {
     switch (s.op) {
       case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }
-      case 'if': return drop({ ...s, then: steps(s.then), otherwise: opt(s.otherwise) });
+      case 'if': {
+        if (s.cond.c !== 'is' || s.cond.what.t !== 'target') return drop({ ...s, then: steps(s.then), otherwise: opt(s.otherwise) });
+        // "... a copy of target token, two if it is a Squirrel": the branches speak of the one target the condition asks about.
+        const phrase = JSON.stringify(s.cond.what.req);
+        const what = ref(s.cond.what);
+        const same = (x: StepIR): boolean => x.op === 'token' && x.spec.copyOf?.t === 'target' && JSON.stringify(x.spec.copyOf.req) === phrase;
+        const branch = (e: EffectIR): EffectIR => ({ steps: e.steps.map((x) => (x.op === 'token' && same(x) ? { ...x, spec: { ...x.spec, copyOf: what } } : step(x))) });
+        return drop({ ...s, cond: { ...s.cond, what }, then: branch(s.then), otherwise: s.otherwise === undefined ? undefined : branch(s.otherwise) });
+      }
+      case 'doubleCounters': return { ...s, on: ref(s.on) };
+      case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': return { ...s, what: ref(s.what) };
       case 'combatRule': { const what = ref(s.what); return s.rule.k === 'mustBlock' && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
       case 'becomeBlocked': return { ...s, what: ref(s.what) };
       case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;
       case 'damage': return s.from ? { ...s, from: ref(s.from), to: ref(s.to) } : { ...s, to: ref(s.to) };
-      case 'destroy': case 'exile': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad':
+      case 'exile': { const what = ref(s.what); return s.holder ? { ...s, what, holder: ref(s.holder) } : { ...s, what }; }
+      case 'destroy': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad':
         return { ...s, what: ref(s.what) };
       // "Target opponent gains control of target creature": the player first, as the words go.
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }
       case 'exchangeControl': { const a = ref(s.a); return s.b === undefined ? { ...s, a } : { ...s, a, b: ref(s.b) }; }
       case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
       case 'counters': return { ...s, on: ref(s.on) };
+      case 'impulse': return s.of ? { ...who(s), of: ref(s.of) } : who(s);
       case 'fight': { const a = ref(s.a); return { ...s, a, b: ref(s.b) }; }
       case 'attach': { const what = ref(s.what); return { ...s, what, to: ref(s.to) }; }
       // "Target creature becomes a copy of another target creature": two targets, in the order of the words (CR 115.3).
@@ -764,7 +779,26 @@ function colonAt(toks: readonly Token[]): number {
 }
 
 /** Reads "cost: effect". null when the part before the colon is not a cost. */
-function readActivated(text: string, toks: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody | null {
+/** "This ability costs {1} less to activate for each ..." or "... if ...": the sentence of its own after an activated ability's effect. */
+const LESS_TO_ACTIVATE = /\s*(?:this ability|~) costs (\{\d+\}) less to activate (if|for each) ([^.]+)\./i;
+
+/** That sentence read as the same cost change said of a spell (grammar/playerRules.ts), or null when it is not read whole. */
+function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR } | null {
+  const read = whole(costChangeStatic)(lex('~ costs ' + mana + ' less to cast ' + how + ' ' + what), 0, c)?.v;
+  const mod = read?.mods[0];
+  if (!read || !mod || !('rule' in mod) || mod.rule.k !== 'costChange') return null;
+  const { delta, per } = mod.rule;
+  const generic = delta[0];
+  if (delta.length !== 1 || generic?.kind !== 'generic') return null;
+  return { n: generic.n, ...(per !== undefined ? { per } : {}), ...(read.cond ? { cond: read.cond } : {}) };
+}
+
+function readActivated(printed: string, lexed: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody | null {
+  const said = LESS_TO_ACTIVATE.exec(printed);
+  const less = said ? abilityLess(said[1] as string, said[2] as string, said[3] as string, c) : null;
+  if (said && !less) return null;
+  const text = said ? printed.replace(LESS_TO_ACTIVATE, '') : printed;
+  const toks = said ? lex(text) : lexed;
   const before = toks.slice(0, colon);
   const first = before[0];
   // A loyalty ability: "+1:", "-2:", "0:" (CR 606.4).
@@ -798,7 +832,7 @@ function readActivated(text: string, toks: readonly Token[], colon: number, c: P
     let any = false;
     for (const [s, e] of parts) {
       const slice = before.slice(s, e);
-      const r = whole(seq(opt(word('and')), many(costPart, undefined, 1)))(slice, 0, c);
+      const r = whole(seq(opt(word('and')), many(costPart, opt(word('and')), 1)))(slice, 0, c);
       if (r) { read.push(...r.v[1]); any = true; } else unreadParts.push({ k: 'unread', text: sliceText(text, toks, s, e) });
     }
     if (!any && !before.some((tk) => tk.k === 'sym')) return null;
@@ -808,9 +842,18 @@ function readActivated(text: string, toks: readonly Token[], colon: number, c: P
   const eff = effectBody(text, toks, c, colon + 1);
   const steps = modes.length > 0 ? unchosenModes([...eff.steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]) : eff.steps;
   const effect: EffectIR = { steps };
-  const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect);
-  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant' };
+  // "Tap X untapped tokens you control: Add X mana": mana.ts cannot ask which to tap, so it is carried out as any other ability is
+  // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
+  const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
+  const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect) && !tapsAnyNumber;
+  const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}) };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
+  // Paid for by discarding itself, so it works from hand (CR 113.6).
+  if (pieces.parts.some((p) => p.k === 'discard' && p.what.t === 'self')) {
+    // A mana ability has no way to be activated from hand, so it is left to the players.
+    if (mana) return null;
+    body.zone = 'hand';
+  }
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
   const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.who ? { who: eff.who } : {}) };
@@ -847,7 +890,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   // Rules about casting the card itself (additional costs, CR 601.2b; "can't be countered"): read
   // whole or not at all, so a cost is never mistaken for an effect.
   const casting = whole(spellRule)(toks, 0, c);
-  if (casting) return { bodies: [{ kind: 'static', mods: casting.v.mods, ...(casting.v.zone ? { zone: casting.v.zone } : {}) }] };
+  if (casting) return { bodies: [{ kind: 'static', mods: casting.v.mods, ...(casting.v.cond ? { cond: casting.v.cond } : {}), ...(casting.v.zone ? { zone: casting.v.zone } : {}) }] };
   if (/^(?:as an additional cost to cast|~ can't be countered|this spell can't be countered)/i.test(text)) return null;
   // "Whenever ~ enters or attacks", "attacks or blocks", "blocks or becomes blocked": two events, so
   // two abilities with the same effect (CR 603.2).
@@ -870,6 +913,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     if (r && b && b.kind === 'triggered' && !r.loose && !b.ifCond && b.limit === undefined && !b.when.or && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, limit: 'oncePerTurn' }] };
   }
+  // "At the beginning of your second main phase": a postcombat main phase (CR 505.1a), and the first of them only.
+  const secondMain = /^(at the beginning of (?:your|each player's) )second main phase(?=,)/i.exec(text);
+  if (secondMain) {
+    const r = readAbility((secondMain[1] as string) + 'postcombat main phase' + text.slice(secondMain[0].length), modes, f, c);
+    const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
+    if (r && b && b.kind === 'triggered' && b.limit === undefined) return { ...r, bodies: [{ ...b, when: { ...b.when, firstPostcombat: true } }] };
+  }
   // Fixed idioms first.
   for (const tpl of COMPILED_TEMPLATES) {
     const r = whole(tpl.p)(toks, 0, c);
@@ -890,7 +940,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const [when, , cond] = th.v;
     const eff = effectBody(text, toks, c, th.i);
     let steps = eff.steps;
-    if (modes.length > 0) steps = [...steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)];
+    if (modes.length > 0) steps = unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]);
     // "triggers only twice each turn"; "if ..., A. Otherwise, B." (grammar/triggerLimits.ts).
     const limited = takeTriggerLimit(steps);
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;
@@ -904,6 +954,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const closing = toks[th.i - 1];    const loose = !(closing && closing.k === 'punct' && closing.p === ',');
     return { bodies: [cond && !either ? { ...body, ifCond: cond[0] } : body], loose };
   }
+  // A land that taps for more (CR 605.1b): no trigger on the stack, so it is read as a rule.
+  const bonus = tapBonus(text);
+  if (bonus) return { bodies: [{ kind: 'static', mods: [{ rule: bonus }] }] };
   // Activated (CR 602).
   const colon = colonAt(toks);
   if (colon > 0) {
@@ -912,6 +965,17 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   }
   // Instant and sorcery bodies (CR 113.3a).
   if (f.isSpell) {
+    const tempted = temptingOffer(text, c);
+    if (tempted) return { bodies: [{ kind: 'spell', effect: { steps: tempted } }] };
+    // "Choose three. You may choose the same mode more than once" (CR 700.2d): every mode is offered three
+    // times over, so each choice of it is a mode of its own with targets of its own, in printed order.
+    const repeats = /^choose (two|three)\. you may choose the same mode more than once\.?$/i.exec(text);
+    if (repeats && modes.length > 0) {
+      const times = repeats[1]?.toLowerCase() === 'two' ? 2 : 3;
+      const each = modes.flatMap((m) => Array.from({ length: times }, () => m));
+      const step = modalStep('choose ' + repeats[1], each, c);
+      return { bodies: [{ kind: 'spell', effect: { steps: [step.op === 'modal' ? { ...step, repeat: times } : step] } }] };
+    }
     const paid = paidModal(text, modes, c);
     if (paid) return { bodies: paid };
     const m = MODAL.exec(text);
@@ -941,6 +1005,25 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (st) return { bodies: [{ kind: 'static', mods: st.v.mods, ...(st.v.cond ? { cond: st.v.cond } : {}), ...(st.v.zone ? { zone: st.v.zone } : {}) }] };
   const more = staticVariants(text, toks, c);
   return more ? { bodies: more } : null;
+}
+
+/**
+ * A tempting offer of tokens: you make them; each opponent may make them too, and for each who does you
+ * make them again. Read only when all three sentences name the same tokens.
+ */
+function temptingOffer(text: string, c: ParseCtx): StepIR[] | null {
+  const m = /^(?:Tempting offer\s*[—-]\s*)?(Create [^.]+)\. Each opponent may (create [^.]+)\. For each opponent who does, (create [^.]+)\.$/i.exec(text);
+  if (!m || (m[1] as string).toLowerCase() !== (m[2] as string).toLowerCase() || m[2] !== m[3]) return null;
+  const made = effectBody(m[1] + '.', lex(m[1] + '.'), c).steps;
+  const token = made.length === 1 && made[0]?.op === 'token' ? made[0] : null;
+  if (!token || token.under !== undefined) return null;
+  return [token, { op: 'pay', who: 'eachOpponent', cost: { parts: [] }, each: true, then: { steps: [{ ...token, under: 'thatPlayer' }, token] } }];
+}
+
+function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
+  const aura = /^Whenever enchanted land is tapped for mana, its controller adds an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
+  if (aura) return { k: 'tapBonus', on: 'enchanted', add: [...(aura[1] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
+  return /^Whenever you tap a land for mana, add one mana of any type that land produced\.?$/i.test(text) ? { k: 'tapBonus', on: 'yours', add: 'produced' } : null;
 }
 
 /** A static ability or an enters replacement read whole (CR 604, 614.1c), or null. */
@@ -997,11 +1080,22 @@ function spanOf(p: Piece): Span {
 }
 
 /** All the abilities of one piece of text. */
+/** An ability under a Class's level line: it has it only from that level on (CR 716.2). One this cannot say that of is left by hand. */
+function atLevel(a: AbilityIR, level: number): AbilityIR {
+  const has: ConditionIR = { c: 'is', what: { t: 'self' }, filter: { designation: ('level' + level) as Designation } };
+  if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [has, a.cond] } : has };
+  if (a.kind === 'triggered') return { ...a, ifCond: a.ifCond ? { c: 'all', conds: [has, a.ifCond] } : has };
+  return a.kind === 'unread' ? a : unread(a.span.text, a.span, 'a Class level ability the engine cannot hold back until that level');
+}
+
 function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[] {
   const span = spanOf(p);
   if (override && 'manual' in override) return [unread(p.text, span, 'marked by hand in the override file')];
   if (override && 'ir' in override) return override.ir.map((a) => ({ ...a, span }));
   let piece = p;
+  // "Choose one. If you control a commander as you cast this spell, you may choose both instead.": the second sentence of the header says what a line under the modes says.
+  const inHeader = p.modes.length > 0 && !p.rider ? /^(.*?choose one)\.\s+(if .+, you may choose both(?: instead)?\.?)$/i.exec(p.text) : null;
+  if (inHeader) piece = { ...p, text: (inHeader[1] as string) + ' —', rider: inHeader[2] as string };
   if (override && 'as' in override) {
     const norm = normalizeLine(override.as, { name: f.name, subtypes: f.subtypes, typos: f.typos }, p.line);
     piece = { ...p, text: norm.text, reminders: norm.reminders, modes: [] };
@@ -1011,9 +1105,61 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // "Mobilize X, where X is its power": the number is worked out as the trigger resolves, so it is read as the trigger it stands for (CR 702.181a).
   const mobilized = /^mobilize x, where x is (.+?)\.?$/i.exec(piece.text);
   if (mobilized) piece = { ...piece, text: 'Whenever ~ attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is ' + (mobilized[1] as string) + '. Sacrifice them at the beginning of the next end step.', reminders: [] };
+  // "... where X is Y. It's still a land.": the second sentence says of the first what "in addition to its other types" says (CR 205.1b), where the sentence's own X can reach it.
+  const stillLand = /(becomes an? X\/X [^.]*?) until end of turn(, where X is [^.]+)\. It's still a land\./i;
+  if (stillLand.test(piece.text)) piece = { ...piece, text: piece.text.replace(stillLand, '$1 in addition to its other types until end of turn$2.') };
+  // "..., you may A. If C, instead you may B.": the trigger is read with A, and its effect is then B while C holds and A otherwise (CR 608.2c).
+  const upgraded = /^(.*?, )you may ([^.]+)\. (If [^.]+?), instead you may ([^.]+)\.$/i.exec(piece.text);
+  if (upgraded) {
+    const [, head, small, when, big] = upgraded as unknown as string[];
+    const body = when + ', you may ' + big + '. Otherwise, you may ' + small + '.';
+    const steps = effectBody(body, lex(body), parseCtxFor(f)).steps;
+    const base = compilePiece({ ...piece, text: head + 'you may ' + small + '.' }, f);
+    const only = base[0];
+    if (base.length === 1 && only && only.kind === 'triggered' && only.conf === 'understood' && !steps.some((s) => s.op === 'manual')) return [{ ...only, optional: false, effect: { steps }, span }];
+  }
+  // "Attacks you and/or one or more planeswalkers you control" is one attack on either (CR 508.1).
+  piece = { ...piece, text: piece.text.replace(/\battacks you and\/or one or more planeswalkers you control\b/i, 'attacks you or a planeswalker you control') };
+  // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
+  piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
+  // "Has mobilize X, where X is its power" (CR 702.181a), written out: the keyword takes only a number.
+  piece = { ...piece, text: piece.text.replace(/\b(Equipped creature has menace) and mobilize X, where X is its power\./i, '$1 and "Whenever this creature attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is this creature\'s power. Sacrifice them at the beginning of the next end step."') };
+  // "If you do, repeat this process" (CR 608.2c): read as a draw, then given its real instructions below.
+  const again = /^(When ~ enters, (create [^,.]+), then you may exile (two|three|four) cards from your graveyard\. If you do, )repeat this process\.$/i.exec(piece.text);
+  if (again) {
+    const [whole] = compilePiece({ ...piece, text: again[1] + 'draw a card.' }, f, override);
+    const steps = whole?.kind === 'triggered' && whole.conf === 'understood' ? whole.effect.steps : [];
+    const [made, may] = steps;
+    if (whole?.kind === 'triggered' && steps.length === 2 && made?.op === 'token' && may?.op === 'may') {
+      const n = { two: 2, three: 3, four: 4 }[(again[3] as string).toLowerCase() as 'two' | 'three' | 'four'];
+      return [{ ...whole, effect: { steps: [made, { ...may, again: n, ifYouDo: { steps: [made] } }] } }];
+    }
+  }
+  // "For each opponent, choose up to one target creature that player controls. ~ deals X damage to each of those creatures."
+  piece = { ...piece, text: piece.text.replace(/\bFor each opponent, choose up to one target creature that player controls\. (.+?) deals X damage to each of those creatures\. You create\b/i, 'For each opponent, $1 deals X damage to up to one target creature that player controls. Create') };
+  // "Non-Saga, nonland permanent": two exclusions, read without the comma between them.
+  piece = { ...piece, text: piece.text.replace(/\b(non-?[A-Za-z]+), (?=non-?[A-Za-z]+ (?:permanent|creature|card|spell)s?\b)/gi, '$1 ') };
+  // "Where X is that Saga's mana value": the Saga the event is about.
+  if (/final chapter ability of a Saga/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bthat Saga's mana value\b/i, 'its mana value') };
+  // "During your turn, ..." is what "as long as it's your turn" says.
+  piece = { ...piece, text: piece.text.replace(/^During your turn, ([^.]+? (?:are|have|has|gets?) )/, "As long as it's your turn, $1") };
+  // "Sacrifice this artifact: It deals 20 damage": with nothing else spoken of, "it" is what was sacrificed.
+  piece = { ...piece, text: piece.text.replace(/(\bsacrifice ~[^:"]*: )it deals\b/i, '$1~ deals') };
+  // "Except her name is ~ and she has this ability. Then put a +1/+1 counter on her": the card, called him or her.
+  if (/\bexcept ~ name is\b/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bexcept ~ name\b/i, 'except its name').replace(/\band ~ has this ability\b/i, 'and it has this ability').replace(/\bcounters? on ~/gi, (m) => m.replace(/~$/, 'it')) };
+  // "Create Avacyn, a legendary ... creature token": the token's name said first (CR 111.4).
+  piece = { ...piece, text: piece.text.replace(/\bCreate ([A-Z][A-Za-z'-]+), (a legendary [^.]*? creature token)\b/, 'Create $2 named $1') };
+  // "Its controller may pay 1 life. If they do, they draw a card": "they" is that controller.
+  piece = { ...piece, text: piece.text.replace(/(its controller may pay [^.]*\. If they do, )they draw\b/i, '$1its controller draws') };
+  // A quoted ability of a creature token that calls itself "this token" says "this creature" (CR 201.4).
+  const tokenSelf = /(creature tokens? with "[^"]*?)\bthis token\b/i;
+  if (tokenSelf.test(piece.text)) piece = { ...piece, text: piece.text.replace(tokenSelf, '$1this creature') };
   const told = explainedAction(piece.text, piece.reminders, f.book);
   if (told) f.book[told.word] = told.def;
   const c = parseCtxFor(f);
+  // "Partner—<word>": two commanders that both have it may lead a deck together (CR 702.124g); commander.ts reads the rule.
+  const variant = /^partner\s*—\s*(.+?)\.?$/i.exec(piece.text);
+  if (variant) return [{ kind: 'deckRule', rule: 'partner', arg: (variant[1] as string).toLowerCase(), conf: 'understood', span }];
   // One keyword with its parameter, read whole first: "Partner with Name, Title" has a comma.
   const single = readKnownKeyword(piece.text, c);
   if (single) return [{ kind: 'keyword', ...single, conf: 'understood', span }];
@@ -1218,9 +1364,51 @@ function typosFrom(file: OverrideFile | null | undefined): TypoRule[] {
 }
 
 /** One face of a card, read. */
+/** How many target slots these instructions use. */
+function targetsIn(steps: readonly StepIR[]): number {
+  let n = 0;
+  JSON.stringify(steps, (_k, v: unknown) => {
+    const r = v as { t?: unknown; i?: unknown } | null;
+    if (r && typeof r === 'object' && r.t === 'target' && typeof r.i === 'number') n = Math.max(n, r.i + 1);
+    return v;
+  });
+  return n;
+}
+
+/** The same instructions with every target slot moved up by n. */
+const shiftTargets = (steps: StepIR[], n: number): StepIR[] => JSON.parse(JSON.stringify(steps, (_k, v: unknown) => {
+  const r = v as { t?: unknown; i?: unknown } | null;
+  return r && typeof r === 'object' && r.t === 'target' && typeof r.i === 'number' ? { ...r, i: r.i + n } : v;
+})) as StepIR[];
+
+/**
+ * A split card with fuse (CR 702.102, 709), as one spell that chooses one or both of its halves,
+ * each with its own cost. Null when either half was not read whole: the card is then read as it
+ * stands, and played by hand.
+ */
+function fused(card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): AbilityIR[] | null {
+  if (card.layout !== 'split' || !/^fuse\b/im.test(card.text)) return null;
+  const texts = card.text.split(/^-{3,}\s*$/m).map((t) => t.replace(/^fuse\b.*$/gim, '').trim());
+  const costs = card.manaCost.split('//').map((c) => parseManaCost(c.trim()));
+  if (texts.length !== 2 || costs.length !== 2) return null;
+  const modes: EffectIR[] = [];
+  for (const text of texts) {
+    const read = compileFace({ ...card, layout: 'normal', text }, file, opts).abilities;
+    if (read.length === 0 || read.some((a) => a.kind !== 'spell' || a.conf !== 'understood')) return null;
+    const steps = read.flatMap((a) => (a.kind === 'spell' ? a.effect.steps : []));
+    modes.push({ steps: shiftTargets(steps, targetsIn(modes[0]?.steps ?? [])) });
+  }
+  return [{
+    kind: 'spell', conf: 'understood', span: { line: 0, from: 0, to: card.text.length, text: card.text },
+    effect: { steps: [{ op: 'modal', min: 1, max: 2, modes, costs: costs.map((mana) => (mana ? { mana, parts: [] } : null)), halves: true }] },
+  }];
+}
+
 export function compileFace(printed: Card, file?: OverrideFile | null, opts: CompileOptions = {}): CompiledFace & { notes: string[] } {
   // A corrected type line changes how the text reads (a spell's text is its effect), CR 205.
   const card = applyCharOverrides(printed, file);
+  const halves = fused(card, file, opts);
+  if (halves) return { abilities: halves, summary: 'understood', notes: [] };
   const tl = parseTypeLine(card.typeLine, card.mainType);
   const book: KeywordBook = { ...lowerKeys(file?.keywords ?? {}), ...(opts.keywords ?? {}) };
   const f: FaceCtx = {
@@ -1268,8 +1456,22 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   let open: Piece | null = null;
   /** On an instant or sorcery: the piece before, when it gave exactly one instruction list read whole. */
   let openSpell: Piece | null = null;
+  /** A Class (CR 716): the level whose abilities the lines now read belong to. */
+  let level = 1;
   for (const p of pieces) {
     const lo = over?.lines?.[String(p.line)];
+    const next = !lo && f.subtypes.includes('Class') ? /^((?:\{[^}]+\})+): level ([23])\.?$/i.exec(p.text) : null;
+    if (next && Number(next[2]) === level + 1) {
+      // "{2}{G}: Level 2": an ability, only as a sorcery and only at the level below (CR 716.2a).
+      const [made] = compilePiece({ ...p, text: next[1] + ': You gain 1 life.' }, f);
+      if (made?.kind === 'activated') {
+        level += 1;
+        const has = (n: number): ConditionIR => ({ c: 'is', what: { t: 'self' }, filter: { designation: ('level' + n) as Designation } });
+        abilities.push({ ...made, timing: 'sorcery', cond: level === 2 ? { c: 'not', cond: has(2) } : { c: 'all', conds: [has(2), { c: 'not', cond: has(3) }] }, effect: { steps: [{ op: 'designate', what: { t: 'self' }, as: ('level' + level) as Designation }] }, span: spanOf(p) });
+        open = null;
+        continue;
+      }
+    }
     // A line the override rewrites is read once, however many abilities the printed line held.
     if (lo) {
       if (rewritten.has(p.line)) continue;
@@ -1308,7 +1510,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
           continue;
         }
       }
-      abilities.push(...made);
+      abilities.push(...(level === 1 ? made : made.map((x) => atLevel(x, level))));
       const only = made.length === 1 ? made[0] : undefined;
       openSpell = f.isSpell && !lo && only && only.kind === 'spell' && only.conf === 'understood' && p.modes.length === 0 ? p : null;
       open = !lo && only && (only.kind === 'triggered' || only.kind === 'activated') && p.modes.length === 0 ? p : null;
