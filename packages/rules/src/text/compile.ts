@@ -363,7 +363,26 @@ function numberEffect(effect: EffectIR): EffectIR {
     return { ...s, whoRef: playerTarget };
   };
   const drop = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+  // "The number of creatures target player controls": the player inside an amount is a target of
+  // the effect like any other (CR 115.1) and takes the next number, after the instruction's own.
+  // The effects an instruction holds were numbered as they were read, and quoted abilities are
+  // abilities of their own.
+  const counted = (v: unknown, key = ''): unknown => {
+    if (Array.isArray(v)) return key === 'abilities' ? v : v.map((x) => counted(x));
+    if (typeof v !== 'object' || v === null) return v;
+    const rec = v as Record<string, unknown>;
+    if (Array.isArray(rec.steps)) return v;
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(rec)) out[k] = counted(x, k);
+    const of = out.of as Ref | undefined;
+    if (out.count !== undefined && typeof of === 'object' && of.t === 'target') out.of = { ...of, i: next++ };
+    return out;
+  };
   const step = (s: StepIR): StepIR => {
+    const read = own(s);
+    return JSON.stringify(read).includes('"count"') ? Object.fromEntries(Object.entries(read).map(([k, x]) => [k, counted(x, k)])) as unknown as StepIR : read;
+  };
+  const own = (s: StepIR): StepIR => {
     switch (s.op) {
       case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }

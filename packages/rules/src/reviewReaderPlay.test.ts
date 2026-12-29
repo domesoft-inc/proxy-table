@@ -30,3 +30,24 @@ describe('"is put into exile from the battlefield" (CR 603.6c, 603.10a)', () => 
     }
   });
 });
+
+describe('a count of what "target player controls" beside another target (CR 115.1, 601.2c)', () => {
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  it('the player is a target of its own, asked for after the artifact', () => {
+    const card = written('Test Tally', 'Sorcery', '{1}', 'Destroy target artifact. You gain life equal to the number of creatures target player controls.');
+    expect(readings(card)).toStrictEqual(['understood']);
+    const targets = [...JSON.stringify(card.extra).matchAll(/"t":"target","i":(\d+)/g)].map((m) => Number(m[1]));
+    expect(targets).toStrictEqual([0, 1]);
+    const t = playTable({ hands: [[card], []], battlefield: [[man('Mine')], [man('A'), man('B'), man('C'), written('Test Relic', 'Artifact', '{1}', '')]] });
+    const before = t.life(0);
+    t.cast(0, 'Test Tally', aimAt(['Test Relic'], [1]));
+    expect(t.sc.find('Test Relic').zone).toBe('graveyard');
+    expect(t.life(0) - before).toBe(3);
+  });
+  it('a pump by that count has both targets', () => {
+    const card = written('Test Swell', 'Instant', '{1}', 'Target creature gets +X/+0 until end of turn, where X is the number of creatures target player controls.');
+    if (readings(card)[0] !== 'understood') return;   // by hand is a fair reading too; a shared target is not
+    const targets = [...JSON.stringify(card.extra).matchAll(/"t":"target","i":(\d+)/g)].map((m) => Number(m[1]));
+    expect(new Set(targets).size).toBe(targets.length);
+  });
+});
