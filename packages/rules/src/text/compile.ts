@@ -1504,7 +1504,7 @@ function writtenOut(text: string, card: Card): string {
 const SAME_AS: readonly [RegExp, string][] = [
   // Affinity for Auras is this reduction of generic mana (CR 702.41a).
   [/^Enchantment spells you cast have affinity for Auras\.$/gm, 'Enchantment spells you cast cost {1} less to cast for each Aura you control.'],
-  [/\b(dies or )is put into exile\b/g, '$1is exiled'],
+  [/\b(dies or )is put into exile\b(?! from)/g, '$1is exiled'],
   [/^Equip legendary creature (\{[^.]*\})$/gm, '$1: Attach this Equipment to target legendary creature you control. Activate only as a sorcery.'],
   // Each creature once, and then each Vehicle that is not one: the same total (CR 208).
   [/\b(it gets \+1\/\+1) for each creature and\/or Vehicle you control\.$/gm, '$1 for each creature you control.\nEnchanted permanent gets +1/+1 for each noncreature Vehicle you control as long as enchanted permanent is a creature.'],
