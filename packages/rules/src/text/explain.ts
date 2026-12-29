@@ -228,6 +228,7 @@ function quantityText(q: Quantity): string {
   if ('minus' in q && !isNum(q.minus[1]) && 'times' in q.minus[1] && q.minus[1].times === -1) return quantityText(q.minus[0]) + ' plus ' + quantityText(q.minus[1].of);
   if ('minus' in q) return quantityText(q.minus[0]) + (isNum(q.minus[1]) && q.minus[1] < 0 ? ' plus ' + (0 - q.minus[1]) : ' minus ' + quantityText(q.minus[1]));
   if ('opponentsWhoCouldNot' in q) return 'the number of opponents who could not';
+  if ('commanderColors' in q) return "the number of colors in your commanders' color identity";
   if ('playersPoisoned' in q) return 'the number of opponents who have ' + q.playersPoisoned + ' or more poison counters';
   if ('poisonOf' in q) return 'the number of poison counters that player has';
   if ('poisonShortOf' in q) return 'as many as that player is short of ' + q.poisonShortOf;
@@ -258,7 +259,7 @@ function amountText(q: Quantity): string {
   const flips = chanceEach(q);
   if (flips) return flips.n;
   if ('bound' in q) return q.bound === 'castWords' ? '1' : 'that many';
-  if ('count' in q || 'players' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'opponentsWhoCouldNot' in q || 'cardTypesIn' in q || 'distinctNames' in q || 'spent' in q || 'colorsOf' in q || 'stillExiled' in q) return '1';
+  if ('count' in q || 'players' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'commanderColors' in q || 'opponentsWhoCouldNot' in q || 'cardTypesIn' in q || 'distinctNames' in q || 'spent' in q || 'colorsOf' in q || 'stillExiled' in q) return '1';
   if ('times' in q && perCastWord(q) && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'stillExiled' in q.of && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'count' in q.of && q.times > 0) return String(q.times);
@@ -904,7 +905,7 @@ function costPartText(p: CostPart): string {
       // Crew (CR 702.122a).
       if (p.totalPower !== undefined) return 'tap any number of untapped creatures you control with total power ' + p.totalPower + ' or more';
       return 'tap ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
-    case 'life': return 'pay ' + amountText(p.n) + ' life';
+    case 'life': return typeof p.n === 'object' && 'commanderColors' in p.n ? "pay life equal to the number of colors in your commanders' color identity" : 'pay ' + amountText(p.n) + ' life';
     case 'mill': return 'mill ' + (p.n === 1 ? 'a card' : amountText(p.n) + ' cards');
     case 'removeCounters': return 'remove ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + p.kind + ' ' + (p.n === 1 ? 'counter' : 'counters') + ' from ~';
     case 'unread': return p.text;
@@ -1128,11 +1129,15 @@ export function conditionText(c: ConditionIR): string {
         const { zone: _z, controller: _c, ...f } = c.a.count;
         return 'you have ' + c.b + ' or more ' + filterText(f, true).replace(/ cards$/, '') + ' cards in your graveyard';
       }
-      if (typeof c.a === 'object' && 'total' in c.a && c.a.greatest && typeof c.b === 'object' && 'total' in c.b && c.b.greatest && c.cmp === '>=') {
+      if (typeof c.a === 'object' && 'total' in c.a && c.a.greatest && c.a.total === 'power' && typeof c.b === 'object' && 'total' in c.b && c.b.greatest && c.cmp === '>=') {
         return 'you control a creature with the greatest power among creatures on the battlefield';
       }
+      if (JSON.stringify(c.a).startsWith('{"minus":[{"count":{"subtypes":["Cave"]')) return 'the number of other Caves you control plus the number of Cave cards in your graveyard is three or greater';
       return statCompareText(c, quantityText) ?? 'a condition';
-    case 'all': return c.conds.map(conditionText).join(' and ');
+    case 'all':
+      // The count beside it only says that there is one to be the greatest.
+      if (c.conds.length === 2 && JSON.stringify(c.conds[1]).includes('"total":"manaValue","of":{"types":["artifact"]},"greatest":true')) return 'you control the artifact with the greatest mana value or tied for the greatest mana value';
+      return c.conds.map(conditionText).join(' and ');
     case 'any': {
       // "it's a commander or legendary creature".
       const [x, y] = c.conds;
@@ -1484,7 +1489,7 @@ export function explainAbility(a: AbilityIR): string {
     case 'spell': return effectText(a.effect);
     case 'activated': {
       const cost = a.loyalty !== undefined ? (a.loyaltyX ? a.loyaltyX + 'X' : a.loyalty > 0 ? '+' + a.loyalty : String(a.loyalty)) : costText(a.cost);
-      let out = (a.exhaust ? 'Exhaust — ' : '') + cost + ': ' + effectText(a.effect) + (a.xMin ? " X can't be 0." : '');
+      let out = (a.exhaust ? 'Exhaust — ' : '') + cost + ': ' + (a.zone === 'hand' ? effectText(a.effect).replace('Return ~ to the battlefield', 'Put ~ from your hand onto the battlefield') : effectText(a.effect)) + (a.xMin ? " X can't be 0." : '');
       if (a.less) {
         const { n, per, cond } = a.less;
         out += ' This ability costs {' + n + '} less to activate' + (per === undefined ? '' : amountTail(per) || ' for each of ' + quantityText(per)) + (cond ? ' if ' + conditionText(cond) : '') + '.';

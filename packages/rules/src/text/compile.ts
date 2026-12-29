@@ -879,6 +879,8 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   }
   // Paid for by exiling itself from the graveyard, so it works from there (CR 113.6).
   if (/\bexile ~ from your graveyard\b/i.test(text.slice(0, toks[colon]?.from ?? 0))) body.zone = 'graveyard';
+  // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
+  if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(text)) body.zone = 'hand';
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
   // "Activate only during combat", "only twice each turn", "any player may activate this ability" (CR 602.5b, 602.2).
   const more = { ...(eff.during ? { during: eff.during } : {}), ...(eff.perTurn !== undefined ? { perTurn: eff.perTurn } : {}), ...(eff.who ? { who: eff.who } : {}) };

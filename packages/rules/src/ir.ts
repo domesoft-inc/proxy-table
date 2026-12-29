@@ -895,6 +895,8 @@ export type Quantity =
   | { poisonOnOpponents: true }
   /** "The number of opponents who have three or more poison counters". */
   | { playersPoisoned: number }
+  /** "The number of colors in your commanders' color identity" (CR 903.4). */
+  | { commanderColors: true }
   /** "For each opponent who can't": the opponents who had no card to discard just now. */
   | { opponentsWhoCouldNot: true }
   /** "For each poison counter they have": the player the event or the instruction is about. */

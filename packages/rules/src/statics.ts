@@ -15,6 +15,7 @@
 //    (the dependency of CR 613.8). Counters and control changes are therefore not seen by them.
 //  - Who "you" is for a static ability is its permanent's base controller, corrected for
 //    stored control effects that name the permanent (CR 613.1b).
+import { identityColors } from './mana.js';
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
@@ -163,6 +164,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, you).length;
   if ('opponentsWhoCouldNot' in q) return null;
+  if ('commanderColors' in q) return lib ? identityColors(state, lib, you).length : null;
   if ('playersPoisoned' in q) return opponentsOf(state, you).filter((s) => (state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
   if ('poisonOf' in q || 'poisonShortOf' in q) return null;
   if ('poisonOnOpponents' in q) return opponentsOf(state, you).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);

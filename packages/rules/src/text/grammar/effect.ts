@@ -347,6 +347,9 @@ const handLines: P<Steps> = alt<P<Steps>[]>(
     one({ op: 'pay', who: 'eachOpponent', each: true, cost: { parts: [{ k: 'discard', what: { t: 'choose', filter: { zone: 'hand' } }, n }] }, otherwise: { steps: [{ op: 'loseLife', who: 'thatPlayer', n: life }] } })),
 );
 
+// Its ability works from hand (compile.ts).
+const putSelfIn: P<Steps> = map(lit('put ~ from your hand onto the battlefield'), () => one({ op: 'move', what: { t: 'self' }, to: 'battlefield' }));
+
 const goad: P<Steps> = map(seq(word('goad'), objectRef), ([, what]) => one({ op: 'goad', what }));
 
 const manaStep: P<Steps> = alt(
@@ -598,7 +601,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, handLines, poisonLines, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
+  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, putSelfIn, handLines, poisonLines, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,

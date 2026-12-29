@@ -45,6 +45,7 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
       ? { part: { k: 'discard' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'hand' as const }) }, n } }
       : null)),
   map(seq(word('pay'), amount, word('life')), ([, n]) => ({ part: { k: 'life' as const, n } })),
+  map(lit("pay life equal to the number of colors in your commanders' color identity"), () => ({ part: { k: 'life' as const, n: { commanderColors: true as const } } })),
   map(seq(word('remove'), count, counterKind, word('counter', 'counters'), word('from'), alt(lit('~'), word('it'))),
     ([, n, kind]) => ({ part: { k: 'removeCounters' as const, kind, n } })),
   map(lit('exile ~ from your graveyard'), () => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1, from: 'graveyard' as const } })),

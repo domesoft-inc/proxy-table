@@ -1,6 +1,7 @@
 // What every executor shares (effects.ts drives, effects/*.ts carry out): the instruction queue and
 // the resolution in progress (Run, Memo), asking a question, and the lookups that work out what an
 // instruction speaks of: objects, players, numbers, conditions.
+import { identityColors } from '../mana.js';
 import { ask } from '../agenda.js';
 import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../casting.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
@@ -451,6 +452,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(run.state, run.you);
   if ('opponentsWhoCouldNot' in q) return players(run, 'opponentsWhoCouldNot').length;
+  if ('commanderColors' in q) return identityColors(run.state, run.lib, run.you).length;
   if ('playersPoisoned' in q) return opponentsOf(run.state, run.you).filter((s) => (run.state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
   if ('poisonOf' in q) { const s = players(run, q.poisonOf)[0]; return s === undefined ? null : run.state.players[s]?.poison ?? 0; }
   if ('poisonShortOf' in q) { const s = run.st.targets.flat().flatMap((t) => ('player' in t ? [t.player] : []))[0]; return s === undefined ? 0 : Math.max(0, q.poisonShortOf - (run.state.players[s]?.poison ?? 0)); }

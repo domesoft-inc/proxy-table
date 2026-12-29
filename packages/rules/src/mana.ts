@@ -79,7 +79,7 @@ const isX = (q: Quantity): boolean => typeof q === 'object' && q !== null && 'x'
 const num = (q: Quantity): number | null => (typeof q === 'number' && Number.isInteger(q) && q >= 0 ? q : null);
 
 /** The colors of the commander identity of a seat's commanders (the mana of "commander identity" abilities). */
-function identityColors(state: GameState, lib: CardLibrary, seat: Seat): Color[] {
+export function identityColors(state: GameState, lib: CardLibrary, seat: Seat): Color[] {
   const defs: DefKey[] = Object.values(state.cards).filter((c) => c.commander && c.owner === seat).map((c) => c.def);
   return identity(lib, defs);
 }

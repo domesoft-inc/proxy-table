@@ -1,7 +1,7 @@
 // Conditions: an intervening "if" (CR 603.4), "as long as" (CR 611.3a) and "if ..., ..." inside an
 // effect (CR 608.2c).
 import { thatRef } from './referents.js';
-import type { Comparison, ConditionIR, Happening, ObjectFilter, Ref } from '../../ir.js';
+import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -294,6 +294,10 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "When ~ enters, if you cast it" (settleCast.ts keeps it to that).
   map(lit('you cast it from your hand'), () => ({ c: 'youCast' as const, fromHand: true as const })),
   map(lit('you cast it'), () => ({ c: 'youCast' as const })),
+  map(lit('the number of other caves you control plus the number of cave cards in your graveyard is three or greater'), () =>
+    ({ c: 'compare' as const, a: { minus: [{ count: { subtypes: ['Cave'], controller: 'you' as const, other: true as const } }, { times: -1, of: { count: { subtypes: ['Cave'], controller: 'you' as const, zone: 'graveyard' as const } } }] as [Quantity, Quantity] }, cmp: '>=' as const, b: 3 })),
+  map(lit('you control the artifact with the greatest mana value or tied for the greatest mana value'), () =>
+    ({ c: 'all' as const, conds: [{ c: 'compare' as const, a: { count: { types: ['artifact' as const], controller: 'you' as const } }, cmp: '>=' as const, b: 1 }, { c: 'compare' as const, a: { total: 'manaValue' as const, of: { types: ['artifact' as const], controller: 'you' as const }, greatest: true as const }, cmp: '>=' as const, b: { total: 'manaValue' as const, of: { types: ['artifact' as const] }, greatest: true as const } }] })),
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
