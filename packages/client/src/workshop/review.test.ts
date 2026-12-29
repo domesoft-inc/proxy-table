@@ -93,3 +93,14 @@ it('follows a link spelled with a numeric reference', () => {
   const file = setFile(card('A', { extra: '<related>Frog&#39;s Friend</related>' }));
   expect(relinkXml(file, "Frog's Friend", 'Pip').xml).toContain('<related>Pip</related>');
 });
+import { addFromAnvil, matchHeld, readPasted } from './anvil.js';
+
+const token = (name: string, more: object = {}): string => JSON.stringify({ name, type_line: 'Token Creature - Ox', power: '1', toughness: '1', ...more });
+const tokenBlock = (name: string, pt: string): string => card(name, { type: 'Token Creature — Ox' }).replace('<pt>2/2</pt>', `<pt>${pt}</pt>`).replace('<tablerow>', '<token>1</token>\n      <tablerow>');
+
+it('matches the token with the same spaces at the end', () => {
+  const doc = freshDoc('a.xml', setFile(tokenBlock('Ox', '1/1'), tokenBlock('Ox ', '2/2')));
+  const pasted = readPasted(token('Ox ', { power: '3', toughness: '3' }));
+  expect(pasted[0]!.fields.name).toBe('Ox ');
+  expect(matchHeld(doc, pasted, 'Test')).toEqual([1]);
+});

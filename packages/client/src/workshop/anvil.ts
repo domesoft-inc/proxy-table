@@ -59,8 +59,8 @@ const LAYOUTS = ['split', 'adventure', 'aftermath', 'flip', 'transform', 'modal_
 function toCard(raw: Record<string, unknown>): AnvilCard | null {
   // What the player typed lies over the card they started from.
   const card = { ...(raw.scryfallCard as object), ...(raw.scryfallOverrides as object) } as Record<string, unknown>;
-  const name = (str(raw.nickname) || str(card.name) || str(raw.cardName)).trim();
-  if (name === '') return null;
+  const called = str(raw.nickname) || str(card.name) || str(raw.cardName);
+  if (called.trim() === '') return null;
   const typed = str(card.type_line);
   const typeLine = tidyType(typed);
   const { text, guessed } = joinLines(str(card.oracle_text));
@@ -70,6 +70,9 @@ function toCard(raw: Record<string, unknown>): AnvilCard | null {
   const layout = str(card.layout);
   const painted = (Array.isArray(card.color_identity) ? card.color_identity : []).filter((c): c is string => typeof c === 'string' && /^[WUBRG]$/.test(c)).join('');
   const identity = union(painted, '');
+  const token = layout === 'token' || /\btoken\b/i.test(typeLine);
+  // Spaces at a token's end are part of its name (spaces.ts).
+  const name = token ? called.trimStart() : called.trim();
   return {
     painted,
     group: str(raw.groupId),
@@ -85,7 +88,7 @@ function toCard(raw: Record<string, unknown>): AnvilCard | null {
       loyalty: /\b(planeswalker|battle)\b/i.test(typeLine) ? str(card.loyalty) || str(card.defense) : '',
       rarity: str(card.rarity),
       number: '',
-      token: layout === 'token' || /\btoken\b/i.test(typeLine),
+      token,
       colors: cost === '' && !isLand(typeLine) ? identity : '',
       identity,
       layout: LAYOUTS.includes(layout) ? layout : 'normal',
@@ -102,7 +105,7 @@ export function readAnvil(manifest: string): AnvilExport {
   return { groups: (state.groups ?? []).map(({ id, name }) => ({ id, name })), cards };
 }
 
-const key = (name: string): string => name.trim().toLowerCase();
+const key = (name: string): string => name.trimStart().toLowerCase();
 
 /** `name` and which of that name it is: six tokens of one name stay six. */
 export function nthNames(names: readonly string[]): string[] {
