@@ -213,6 +213,8 @@ const everyLandIs: P<StaticRead> = map(
   seq(lit('each land is a'), alt(map(word('plains'), () => 'Plains'), map(word('island'), () => 'Island'), map(word('swamp'), () => 'Swamp'), map(word('mountain'), () => 'Mountain'), map(word('forest'), () => 'Forest')), lit('in addition to its other land types')),
   ([, type]): StaticRead => ({ mods: [{ layer: '4', affected: { filter: { types: ['land'] } }, modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [type] } }] }));
 
+const noLegendRule: P<StaticRead> = map(seq(alt(lit('the "legend rule" doesn\'t apply to permanents you control'), lit("the legend rule doesn't apply to permanents you control"))), (): StaticRead => ({ mods: [rule({ k: 'noLegendRule', affected: { filter: { controller: 'you' } } })] }));
+
 const everyTypeEverywhere: P<StaticRead> = map(
   seq(lit('creatures you control are every creature type'), punct('.'), lit("the same is true for creature spells you control and creature cards you own that aren't on the battlefield")),
   (): StaticRead => ({ mods: [{ layer: '4', affected: { filter: { types: ['creature'], controller: 'you' } }, modify: { k: 'everyCreatureType', elsewhere: true } }] }));
@@ -231,7 +233,7 @@ const noActivating: P<StaticRead> = map(
   seq(lit('activated abilities of'), filterPhrase, lit("can't be activated"), opt(lit("unless they're mana abilities"))),
   ([, f, , except]): StaticRead => ({ mods: [rule({ k: 'cantActivate', affected: { filter: f.f }, ...(except !== undefined ? { exceptMana: true as const } : {}) })] }));
 
-export const staticAbility: P<StaticRead> = longest(everyLandIs, noActivating, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

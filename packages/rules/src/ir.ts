@@ -1184,6 +1184,8 @@ export type RuleModIR =
   | { k: 'maxBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
   /** "~ can't be put into the command zone from exile": its owner is not offered the move of CR 903.9a from there. Works in exile (CR 113.6b). */
   | { k: 'staysExiled'; affected: Ref }
+  /** "The legend rule doesn't apply to permanents you control" (CR 704.5j). */
+  | { k: 'noLegendRule'; affected: { filter: ObjectFilter } | Ref }
   /**
    * A cost to attack or to block (CR 508.1g-h, 509.1d-e): the affected creatures can't unless their
    * controller pays cost for each of them. defender 'you': only for attacking the controller of the

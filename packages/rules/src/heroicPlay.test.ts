@@ -51,3 +51,24 @@ describe('how many modes an ability lets its controller choose', () => {
     expect(JSON.stringify(read)).toContain('"min":2,"max":2');
   });
 });
+
+describe('put into a graveyard from the battlefield', () => {
+  it('counts a permanent that is no creature', () => {
+    const mourner = written('Quiet Mourner', 'Creature — Cleric', '{W}', 'Whenever an artifact you control is put into a graveyard from the battlefield, you gain 1 life.', { pt: '1/1' });
+    const trinket = written('Trinket', 'Artifact', '{1}', 'Sacrifice this artifact: You gain 0 life.');
+    const t = playTable({ battlefield: [[mourner, trinket], []] });
+    t.activate(0, 'Trinket', 0);
+    expect(t.life(0)).toBe(41);
+  });
+});
+
+describe('permanents the legend rule leaves alone', () => {
+  it('keeps both of the same name', () => {
+    const mirror = written('Twin Glass', 'Artifact', '{1}', 'The "legend rule" doesn\'t apply to permanents you control.');
+    const sage = written('Old Sage', 'Legendary Creature — Human', '{W}', '', { pt: '1/1' });
+    const t = playTable({ hands: [[sage], []], battlefield: [[mirror, sage], []] });
+    t.d.act(0, { t: 'cast', obj: t.sc.find('Old Sage', { zone: 'hand' }).id, face: 'front' });
+    t.settle();
+    expect(t.sc.state.zones.battlefield.length).toBe(3);
+  });
+});

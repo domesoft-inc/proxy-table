@@ -1498,6 +1498,7 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  [/\bThe "legend rule"/g, 'The legend rule'],
   [/\bat the beginning of the next turn's upkeep\b/gi, 'at the beginning of the next upkeep'],
   [/^You, planeswalkers you control, and other creatures you control have hexproof\./gim, 'You have hexproof.\nPlaneswalkers you control and other creatures you control have hexproof.'],
   [/\bhas hexproof unless it's attacking\./g, 'has hexproof as long as ~ isn\'t attacking.'],

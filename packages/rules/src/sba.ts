@@ -22,7 +22,7 @@ import type { Leaving } from './multiplayer.js';
 import { eliminatePlayers } from './multiplayer.js';
 import { cantLose, cantLoseToLife, heldOn } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
-import { protectedFrom } from './rules.js';
+import { affects, protectedFrom, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, MoveCause, MoveRequest, ObjId, Seat, Task, TaskOf, ZoneName } from './state.js';
 import {
   apnapOrder, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isCommander, isPlaying, makeMoveRequest,
@@ -221,9 +221,11 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
   // CR 704.5j: by controller and name. Permanents already leaving in this pass are left out;
   // a group that still has two or more members asks its controller.
   const queued = queuedChoices(state);
+  const board = ruleBoard(state, lib);
   const groups = new Map<string, Derived[]>();
   for (const d of derived) {
     if (!hasSupertype(d, 'legendary') || moving.has(d.id)) continue;
+    if (board.mods.some((m) => m.rule.k === 'noLegendRule' && affects(state, m.rule, m.src, d, board.all))) continue;
     const obj = findObject(state, d.id);
     if (!obj) continue;
     const key = d.controller + '|' + d.name;
