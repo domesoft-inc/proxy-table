@@ -1047,6 +1047,8 @@ export interface TriggerIR {
     | 'state' | 'becomesMonarch';
   /** "Your second main phase": the first postcombat main phase of the turn only (CR 505.1a). */
   firstPostcombat?: true;
+  /** For enters: only what was created there (CR 111.1: "whenever you create a token"), not what moved there. */
+  made?: true;
   /** For a state trigger: the state it watches for (CR 603.8). */
   cond?: ConditionIR;
   /**

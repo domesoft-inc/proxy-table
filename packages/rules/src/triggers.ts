@@ -352,6 +352,8 @@ interface Fact {
   looksBack: boolean;
   /** What was attached to a permanent that left, and stays on the battlefield. */
   held?: ObjId[];
+  /** An enters fact of a permanent that was created there. */
+  made?: true;
   combat: boolean;
   /** A discard that was the card's own cycling. */
   cycled?: true;
@@ -547,6 +549,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'created': {
       if (b.zone !== 'battlefield') return [];
       const f = objFact('enters', b.obj);
+      if (f) f.made = true;
       return f ? [f, ...enteredWith(f, e.seq, around)] : [];
     }
     case 'attack': {
@@ -738,6 +741,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const until = ctx.source !== null && fact.held?.includes(ctx.source) === true;
     if (!until && (!fact.subject || !to || !('obj' in to) || to.obj !== fact.subject.id)) return false;
   }
+  if (when.made && !fact.made) return false;
   if (when.ev === 'step' && when.step !== undefined && when.step !== fact.step) return false;
   if (when.firstPostcombat && readTurnLog(state)?.postcombatMains !== 1) return false;
   // "enchanted player", "the monarch" (CR 303.4m, 726.1): the player the event is about must be that one.

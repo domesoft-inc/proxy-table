@@ -904,6 +904,10 @@ function triggerText(w: TriggerIR): string {
     const other = triggerText(second);
     if (/\banother\b/.test(other)) return other.replace(/\banother\b/, '~ or another');
   }
+  if (w.made && w.filter) {
+    const { controller: _mine, ...made } = w.filter;
+    return 'Whenever you create ' + (w.or?.[0]?.ev === 'sacrificed' ? 'or sacrifice ' : '') + aFilter(made);
+  }
   const words = triggerWords(w, plainTriggerText, { filterText, aFilter, article });
   // "enchanted player", "the monarch" in place of "a player" (TriggerIR.player).
   if (w.player === undefined) return words;

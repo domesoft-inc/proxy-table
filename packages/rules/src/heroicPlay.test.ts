@@ -188,3 +188,16 @@ describe('a bigger search when a condition holds', () => {
     expect(JSON.stringify(read)).not.toContain('"op":"manual"');
   });
 });
+
+describe('tokens of your own making', () => {
+  it('counts a token created and a token sacrificed, not another creature arriving', () => {
+    const bats = written('Cave Colony', 'Creature — Bat', '{B}', 'Whenever you create or sacrifice a token, each opponent loses 1 life.', { pt: '1/1' });
+    const mint = written('Mint', 'Sorcery', '{W}', 'Create a Treasure token.');
+    const cub = written('Cub', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[mint, cub], []], battlefield: [[bats], []] });
+    t.cast(0, 'Cub');
+    expect(t.life(1)).toBe(40);
+    t.cast(0, 'Mint');
+    expect(t.life(1)).toBe(39);
+  });
+});
