@@ -19,9 +19,10 @@ describe('bans and casts from elsewhere', () => {
 
   it('does not count a spell cast from hand', () => {
     const watcher = written('Watcher', 'Creature — Bird', '{W}', 'Whenever another player casts a spell from anywhere other than their hand, draw a card.', { pt: '1/1' });
-    const t = playTable({ hands: [[], [bear]], battlefield: [[watcher], []], libraries: [[written('A', 'Sorcery', '{B}', ''), written('B', 'Sorcery', '{B}', '')], []] });
+    const jolt = written('Jolt', 'Instant', '{U}', 'You gain 1 life.');
+    const t = playTable({ hands: [[], [jolt]], battlefield: [[watcher], []], libraries: [[written('A', 'Sorcery', '{B}', ''), written('B', 'Sorcery', '{B}', '')], []] });
     t.d.pass(0);
-    t.put(1, 'Bear');
+    t.cast(1, 'Jolt');
     t.settle();
     expect(t.sc.state.zones.hand[0]).toHaveLength(0);
   });
