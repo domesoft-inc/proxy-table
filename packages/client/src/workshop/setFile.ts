@@ -65,7 +65,8 @@ export function removeBlock(file: string, index: number): string {
 export function insertBlock(file: string, before: number, block: string): string {
   const blocks = cardBlocks(file);
   const eol = eolOf(file);
-  const indent = blocks[0] ? file.slice(lineStart(file, blocks[0].start), blocks[0].start) : '    ';
+  const before0 = blocks[0] ? file.slice(lineStart(file, blocks[0].start), blocks[0].start) : null;
+  const indent = before0 !== null && before0.trim() === '' ? before0 : '    ';
   let at = blocks[before]?.start;
   if (at === undefined) {
     at = uncommented(file).lastIndexOf('</cards>');

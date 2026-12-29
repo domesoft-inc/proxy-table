@@ -25,3 +25,10 @@ it('takes an adventure\'s colors from its first half', () => {
   const block = card('A', { mana: '2G // 1U' }).replace('<colors>W</colors>', '<colors>G</colors>').replace('<layout>normal</layout>', '<layout>adventure</layout>');
   expect(writeFields(block, { ...readFields(block, 'Test'), manaCost: '2R // 1U' }, 'Test')).toContain('<colors>R</colors>');
 });
+import { insertBlock, setCode } from './setFile.js';
+import { validateXml } from '@proxytable/shared';
+
+it('appends to a set file written on one line', () => {
+  const file = '<cockatrice_carddatabase version="4"><cards><card><name>A</name></card></cards></cockatrice_carddatabase>';
+  expect(validateXml(insertBlock(file, 1, '<card><name>B</name></card>'))).toBeNull();
+});
