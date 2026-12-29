@@ -16,6 +16,7 @@ type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'under' | 'counte
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
   map(lit('tapped and attacking'), () => ({ tapped: true as const, attacking: true as const })),
+  map(lit('tapped and transformed'), () => ({ tapped: true as const, transformed: true as const })),
   map(word('tapped'), () => ({ tapped: true as const })),
   map(word('transformed'), () => ({ transformed: true as const })),
   map(word('attacking'), () => ({ attacking: true as const })),

@@ -273,6 +273,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   aboutSelf,
   thisTurn,
   kickedCondition,
+  map(seq(lit('a player has'), number, lit('or fewer cards in hand')), ([, n]) => ({ c: 'somePlayerHand' as const, atMost: n })),
   map(seq(lit('your opponents control'), number, lit('or more lands')), ([, n]) => ({ c: 'compare' as const, a: { count: { types: ['land' as const], controller: 'opponent' as const, zone: 'battlefield' as const } }, cmp: '>=' as const, b: n })),
   map(seq(lit('an opponent has'), number, lit('or more poison counters')), ([, n]) => ({ c: 'opponentPoisoned' as const, poison: n })),
   lazy(() => escapedCondition),

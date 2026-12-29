@@ -946,6 +946,8 @@ export type ConditionIR =
   | { c: 'newSinceUpkeep' }
   /** "An opponent has three or more poison counters" (corrupted, an ability word, CR 207.2c). */
   | { c: 'opponentPoisoned'; poison: number }
+  /** "A player has one or fewer cards in hand": any player still in the game. */
+  | { c: 'somePlayerHand'; atMost: number }
   /** "during your main phase": either main phase of your turn (CR 505.1). */
   | { c: 'mainPhase'; whose?: 'your' }
   | { c: 'not'; cond: ConditionIR }
