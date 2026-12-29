@@ -232,13 +232,13 @@ export class BotSeat {
     }, pace);
   }
 
-  /** The table waits on somebody else: after a good while it rings for them, now and then and never when it is quiet. */
+  /** The table waits on somebody else: after a good while it rings for them, now and then and never when it is quiet or the room has "Bot chat" off. */
   private wait(view: SeatView): void {
     const to = view.waiting.find((w) => w.seat !== view.viewer)?.seat;
-    if (to === undefined || view.result || this.quiet || this.pest || this.rang !== undefined || !this.o.ring) return;
+    if (to === undefined || view.result || this.silent || this.pest || this.rang !== undefined || !this.o.ring) return;
     this.nudge = this.o.timers.setTimeout(() => {
       this.nudge = undefined;
-      if (this.closed || this.quiet || this.rang !== undefined || !this.o.company()) return;
+      if (this.closed || this.silent || this.rang !== undefined || !this.o.company()) return;
       this.hush();
       this.o.ring?.(to, 'slow');
     }, RING_AFTER_MS + Math.floor(this.flavor() * RING_SPREAD_MS));

@@ -410,6 +410,22 @@ describe('the personality of a computer player', () => {
   });
 });
 
+describe('with "Bot chat" off', () => {
+  it('a computer player rings nobody for being slow', () => {
+    const t = table();
+    t.ann.do(cards('S0'));
+    t.ann.do(rulesDeck('S0'));
+    expect(t.ann.bot({ op: 'add' })).toBeNull();
+    expect(t.ann.bot({ op: 'give', seat: 1, msg: cards('S1') })).toBeNull();
+    expect(t.ann.bot({ op: 'give', seat: 1, msg: rulesDeck('S1') })).toBeNull();
+    expect(t.ann.bot({ op: 'options', chat: false, personalities: false })).toBeNull();
+    t.ann.do({ t: 'start' });
+    drift(t, () => t.ann.view.waiting.length === 1 && t.ann.view.waiting[0]!.seat === 0 && t.ann.view.turn.number > 0);
+    t.clock.advance(400_000);
+    expect(t.ann.of('cue')).toEqual([]);
+  });
+});
+
 it('works over a real connection, for the host only', async () => {
   const server = await boot({ rateLimit: { perSecond: 10_000, burst: 10_000 }, rng: seeded(3) });
   const a = await connect(server);
