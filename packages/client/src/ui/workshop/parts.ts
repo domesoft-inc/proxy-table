@@ -158,7 +158,8 @@ export function manaBox(raw: string, readOnly: boolean, onChange: (cost: string)
   });
   controls.push(pairs);
   const setNumber = (value: string): void => {
-    cost.generic = value.replace(/\D/g, '').slice(0, 3);
+    const digits = value.replace(/\D/g, '');
+    cost.generic = digits === '' ? '' : String(Math.min(999, Number(digits)));
     number.value = cost.generic;
     said();
   };

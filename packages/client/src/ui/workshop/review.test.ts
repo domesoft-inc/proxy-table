@@ -23,3 +23,10 @@ it('draws nested parentheses as written', () => {
   const fields = { name: 'A', manaCost: '', typeLine: '', text: '(A (B) C)', flavorText: '', power: '', toughness: '', loyalty: '', rarity: '', number: '' } as CardFields;
   expect(asFake(livePreview(fields, '')).textContent).toContain('(A (B) C)');
 });
+
+it('does not shrink the cost when adding past 999', () => {
+  const said: string[] = [];
+  const root = asFake(manaBox('999', false, (c) => said.push(c)).element);
+  root.find('more', (e) => e.title === 'One more').dispatch('click');
+  expect(said).toEqual(['999']);
+});
