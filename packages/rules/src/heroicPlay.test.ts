@@ -11,3 +11,15 @@ describe('a trigger on a spell that targets the creature', () => {
     expect(t.sc.find('Pup', { zone: 'battlefield' }).counters['+1/+1']).toBe(1);
   });
 });
+
+describe('a creature that comes back as an enchantment only', () => {
+  it('returns once', () => {
+    const wisp = written('Lasting Wisp', 'Enchantment Creature — Glimmer', '{W}', "When this creature dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment.", { pt: '2/2' });
+    const zap = written('Zap', 'Instant', '{R}', 'Destroy target creature.');
+    const t = playTable({ hands: [[zap], []], battlefield: [[wisp], []] });
+    t.cast(0, 'Zap');
+    const back = t.sc.find('Lasting Wisp', { zone: 'battlefield' });
+    expect(back.zone).toBe('battlefield');
+    expect(() => t.cast(0, 'Lasting Wisp')).toThrow();
+  });
+});

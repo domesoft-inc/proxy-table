@@ -864,6 +864,11 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     // "It can't be regenerated" (CR 701.19c): said of the destruction just before.
     const lastStep = out.steps[out.steps.length - 1];
     if (lastStep?.op === 'playerSacrifices' && lastStep.elseDiscard === undefined && whole(lit("each (player|opponent) who can't discards a card"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, elseDiscard: 1 }]; return; }
+    // "It's an enchantment" of the card just returned (CR 205.1a): it loses its other card types.
+    if (lastStep?.op === 'move' && lastStep.to === 'battlefield' && whole(seq(alt(lit("it's an enchantment"), lit('it is an enchantment')), opt(lit("(it's not a creature.)"))))) {
+      out.steps.push({ op: 'become', what: { t: 'it' }, dur: 'permanent', mods: [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: ['enchantment'], subtypes: null } }] });
+      return;
+    }
     // "If that spell is countered this way, ... instead" (CR 701.6a): said of the countering just before.
     if (lastStep?.op === 'counter' && !lastStep.to) {
       if (whole(seq(lit('if that spell is countered this way'), punct(','), alt(lit("exile it instead of putting it into its owner's graveyard"), lit('exile it instead'))))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, to: 'exile' }]; return; }
