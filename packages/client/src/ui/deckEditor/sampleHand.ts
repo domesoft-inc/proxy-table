@@ -12,7 +12,7 @@ import { MANA_LETTERS, drawProbability, isLand, parseManaCost, type CardRef, typ
 import type { IndexCard } from '../../data/cardIndex.js';
 import { h, setChildren } from '../dom.js';
 import { chances, pip, type ChartHost } from './charts.js';
-import { buildOdds, buildReport, identityOf, reportRows, sizeOf, subtypesOf, type ReportRow } from './deckReport.js';
+import { buildOdds, buildReport, costsOf, identityOf, reportRows, sizeOf, subtypesOf, type ReportRow } from './deckReport.js';
 import { cardBox, plural, select, unknownNote, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 
@@ -73,7 +73,7 @@ export function handSummary(hand: readonly LibraryCard[], identity?: readonly Co
   const asked = new Set<ManaLetter>();
   for (const { card } of hand) {
     if (!card || isLand(card)) continue;
-    for (const symbol of parseManaCost((card.manaCost.split(' // ')[0] ?? '').trim()) ?? []) {
+    for (const symbol of costsOf(card).flatMap((cost) => parseManaCost(cost) ?? [])) {
       if (symbol.kind === 'color') asked.add(symbol.c);
       else if (symbol.kind === 'colorless') asked.add('C');
       // A hybrid asks for a color only when no way of paying it is here. Life pays a Phyrexian one.

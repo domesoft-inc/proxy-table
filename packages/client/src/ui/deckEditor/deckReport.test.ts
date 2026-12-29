@@ -93,3 +93,16 @@ describe('cards the card database does not have', () => {
     expect(buildReport(rows).cards).toBe(40);
   });
 });
+
+describe('the colors a two-part card asks for', () => {
+  it('counts both halves of a split card, which are both cast from the hand', () => {
+    const r = buildReport([row('Twin Paths // Broken Vow', 2)]);
+    expect(r.pips).toEqual({ W: 2, U: 0, B: 0, R: 0, G: 2, C: 0 });
+    expect([sizeOf(r.pipCards.G), sizeOf(r.pipCards.W)]).toEqual([2, 2]);
+  });
+
+  it('counts only the front of a card that turns over', () => {
+    const turning = indexCard('Zz Turns Over', 'Creature — Scout // Creature — Beast', '{1}{G} // {W}', '', { layout: 'transform' });
+    expect(buildReport([{ card: turning, set: '', num: '', count: 1 }]).pips).toEqual({ W: 0, U: 0, B: 0, R: 0, G: 1, C: 0 });
+  });
+});

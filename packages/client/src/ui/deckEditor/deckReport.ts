@@ -77,6 +77,15 @@ export function rolesOf(card: IndexCard, identity?: readonly Color[]): Role[] {
   return roles;
 }
 
+/** Layouts whose every part is a cost of the one card. A card that turns over is cast for its front only. */
+const BOTH_COSTS = new Set(['split', 'adventure', 'aftermath']);
+
+/** The costs a card is paid for: each half of a split card, else the front face's alone. */
+export function costsOf(card: Pick<IndexCard, 'manaCost' | 'layout'>): string[] {
+  const parts = card.manaCost.split(' // ').map((part) => part.trim());
+  return (BOTH_COSTS.has(card.layout) ? parts : parts.slice(0, 1)).filter((part) => part !== '');
+}
+
 /** A keyword counts when the card has it as its own: at the start of a line or in a list of keywords. */
 export function keywordsOf(card: Pick<IndexCard, 'text'>): string[] {
   const starts = card.text.toLowerCase().split(/\n|[,;] ?/).map((part) => part.trim());
@@ -203,7 +212,8 @@ export function buildReport(rows: readonly ReportRow[], identity?: readonly Colo
       else report.costliest.push({ name, cmc, count });
     }
 
-    const pips = pipsOf(card.manaCost);
+    const costs = costsOf(card).map(pipsOf);
+    const pips = Object.fromEntries(MANA_LETTERS.map((letter) => [letter, costs.reduce((sum, cost) => sum + cost[letter], 0)])) as Record<ManaLetter, number>;
     const source = parseManaSource(card, identity);
     const made = source.kind === 'known' ? new Set<ManaLetter>(source.choices.flat()) : new Set<ManaLetter>();
     for (const letter of MANA_LETTERS) {

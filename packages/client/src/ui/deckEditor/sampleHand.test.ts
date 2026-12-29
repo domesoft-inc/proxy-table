@@ -109,3 +109,11 @@ describe('the odds by subtype', () => {
     expect(oddsRows([twoFaced, twoFaced], 'Subtype', 1, 7, false).map((r) => r.category)).toEqual(['Human', 'Werewolf']);
   });
 });
+
+describe('a split card in the hand', () => {
+  it('needs the colors of both halves', () => {
+    const split = { ref: { name: 'Twin Paths // Broken Vow', set: '', num: '' }, card: cardNamed('Twin Paths // Broken Vow') };
+    const forest = { ref: { name: 'Forest', set: '', num: '' }, card: cardNamed('Forest') };
+    expect(handSummary([forest, split]).missing).toEqual(['W']);
+  });
+});
