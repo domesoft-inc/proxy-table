@@ -114,6 +114,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   const keepMine = h('button.ws-btn', { type: 'button' }, 'Keep mine');
   const takeNew = h('button.ws-btn', { type: 'button' }, 'Take the new one');
   const newGroup = h('button.ws-chip', { type: 'button' }, '+ New group');
+  const foldAll = h('button.ws-chip', { type: 'button', hidden: true });
   const newName = h('input.ws-input', { type: 'text', placeholder: 'Name the group, then press Enter', 'aria-label': 'New group name', hidden: true });
   const bulkSaid = h('span.ws-hint');
   const bulkPick = h('select.ws-input', { 'aria-label': 'Move the selected cards' });
@@ -126,7 +127,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     null,
     h('header.ws-head', null, h('div.ws-title', null, h('span.ws-logo', { 'aria-hidden': 'true' }), h('h2', null, 'Card workshop')), tabs, h('span.ws-grow'), saved, upload, close),
     conflict,
-    h('div.ws-body', null, h('aside.ws-side', null, search, chips, h('div.ws-chips', null, newGroup), newName, bulk, list, count), stage, editor),
+    h('div.ws-body', null, h('aside.ws-side', null, search, chips, h('div.ws-chips', null, newGroup, foldAll), newName, bulk, list, count), stage, editor),
     toast,
   );
   document.body.append(layer);
@@ -346,6 +347,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       if (list.children[i] !== node) list.insertBefore(node, list.children[i] ?? null);
     });
     while (list.children.length > nodes.length) list.lastElementChild!.remove();
+
+    const headed = sections().flatMap((s) => (s.name === null ? [] : [s.name]));
+    foldAll.hidden = headed.length === 0;
+    setText(foldAll, headed.every((n) => folded.has(n)) ? 'Expand all' : 'Collapse all');
 
     bulk.hidden = selected.size === 0;
     setText(bulkSaid, `${selected.size} selected`);
@@ -1031,6 +1036,12 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   };
   document.addEventListener('paste', onPaste);
 
+  foldAll.addEventListener('click', () => {
+    const headed = sections().flatMap((s) => (s.name === null ? [] : [s.name]));
+    const open = headed.every((n) => folded.has(n));
+    for (const n of headed) if (open) folded.delete(n); else folded.add(n);
+    drawList();
+  });
   newGroup.addEventListener('click', () => {
     newName.hidden = false;
     newName.focus();
