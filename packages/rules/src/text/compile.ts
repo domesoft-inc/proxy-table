@@ -1498,6 +1498,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/^If you control two or more other lands, (this land|~) enters tapped\./gim, '$1 enters tapped unless you control one or fewer other lands.'],
   [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
   [/\+1\/\+1 counters on (him|her)\./g, '+1/+1 counters on it.'],
+  [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked,/gm, '$1, if ~ was kicked,'],
+  [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
 
 function sameWords(text: string): string {

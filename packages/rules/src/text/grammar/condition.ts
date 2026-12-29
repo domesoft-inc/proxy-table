@@ -272,6 +272,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   aboutSelf,
   thisTurn,
   kickedCondition,
+  map(seq(lit('an opponent has'), number, lit('or more poison counters')), ([, n]) => ({ c: 'opponentPoisoned' as const, poison: n })),
   lazy(() => escapedCondition),
   // "draw a card if it was attacking": of a creature that left, as it last was (CR 608.2h).
   map(lit('it was attacking'), (): ConditionIR => ({ c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { attacking: true } })),

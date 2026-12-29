@@ -941,6 +941,8 @@ export type ConditionIR =
   | { c: 'yourTurn' }
   /** The source came under its controller's control since the beginning of their last upkeep (echo, CR 702.30a). */
   | { c: 'newSinceUpkeep' }
+  /** "An opponent has three or more poison counters" (corrupted, an ability word, CR 207.2c). */
+  | { c: 'opponentPoisoned'; poison: number }
   /** "during your main phase": either main phase of your turn (CR 505.1). */
   | { c: 'mainPhase'; whose?: 'your' }
   | { c: 'not'; cond: ConditionIR }
