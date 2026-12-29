@@ -1045,7 +1045,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           let wholeByHand = false;
           if (ir.ifCond) {
             const def = fact.bindings.defender;
-            const seen: Ctx = { ...ctx, it: fact.subject, ...(def && 'player' in def ? { defender: def.player } : {}) };
+            const whom = fact.bindings.player;
+            const seen: Ctx = { ...ctx, it: fact.subject, ...(def && 'player' in def ? { defender: def.player } : {}), ...(whom && 'player' in whom ? { that: whom.player } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
               if (limited && ir.spentByEvent) limited.usedAbilities.push(index);

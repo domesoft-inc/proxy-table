@@ -1509,6 +1509,8 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // "if that player has ..., they lose 2 life": "they" is that player.
+  [/(\bif that player has [^,.]*), they lose\b/g, '$1, that player loses'],
   // "Choose a color. Add one mana of that color for each charge counter on ~": so much mana of any one color (CR 106.4).
   [/Choose a color\. Add one mana of that color for each (\w+) counter on (this artifact|~)\./g, 'Add X mana of any one color, where X is the number of $1 counters on $2.'],
   // "Exile this Vehicle and four other ...": two things paid.

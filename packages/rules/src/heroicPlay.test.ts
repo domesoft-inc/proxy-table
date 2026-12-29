@@ -737,3 +737,15 @@ describe('when you proliferate', () => {
     expect(t.sc.find('Wing').zone).toBe('hand');
   });
 });
+
+describe('a player with few cards', () => {
+  const rack = () => written('Rack', 'Artifact', '{1}', "At the beginning of each opponent's upkeep, if that player has one or fewer cards in hand, they lose 2 life.");
+  const card = written('Card', 'Sorcery', '{G}', 'Draw a card.');
+  for (const [held, life] of [[0, 38], [3, 40]] as const) {
+    it('with ' + held + ' in hand', () => {
+      const t = playTable({ battlefield: [[rack()], []], hands: [[], Array.from({ length: held }, () => card)], libraries: [[card, card], [card, card]] });
+      for (let i = 0; i < 80 && !(t.sc.state.turn.active === 1 && t.sc.state.turn.step === 'draw'); i++) { t.settle(); if (t.sc.state.turn.priority !== null) t.d.pass(t.sc.state.turn.priority); }
+      expect(t.life(1)).toBe(life);
+    });
+  }
+});
