@@ -281,6 +281,28 @@ describe('music that cannot be made', () => {
   });
 });
 
+describe('changing the scene', () => {
+  it('keeps the old music playing until the new is ready, then crosses over', async () => {
+    const { music, made, playing } = setup();
+    music.play('lobby');
+    await made();
+    music.play('game');
+    // A game's layers take seconds to make: no silence meanwhile.
+    expect(playing()).toEqual([20]);
+    await made();
+    expect(playing()).not.toContain(20);
+    expect(playing()).toContain(441_000);
+  });
+
+  it('still stops at once when no music is wanted', async () => {
+    const { music, made, playing } = setup();
+    music.play('lobby');
+    await made();
+    music.play(null);
+    expect(playing()).toEqual([]);
+  });
+});
+
 describe('the song of a game', () => {
   const songOf = (asked: TrackId[]) => asked.filter((id) => id.startsWith('calm')).at(-1);
 

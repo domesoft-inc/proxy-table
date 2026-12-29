@@ -275,14 +275,16 @@ export function createMusic({ context, build, pick = Math.random }: MusicDeps): 
       if (scene !== 'game') mood = CALM;
       else song = chosen ?? nextSong();
       quietly((ctx) => {
-        stop(ctx);
         // A game's layers are big: not kept once it is left.
         if (scene !== 'game') for (const track of [...made.keys()]) if (track !== 'menu' && track !== 'lobby') made.delete(track);
-        if (scene === null) return;
+        if (scene === null) return stop(ctx);
         const tracks: readonly (Layer | 'menu' | 'lobby')[] = scene === 'game' ? GAME_LAYERS : [scene];
         void Promise.all(tracks.map(async (track) => [track, await bufferOf(ctx, trackOf(track))] as const))
           .then((all) => {
             if (mine !== turn) return;
+            // Only now: what was playing carried on while this was made (seconds, for a game), and
+            // the two fade across each other. If it could not be made, the old still goes.
+            stop(ctx);
             const ready = all.filter((entry): entry is [Layer | 'menu' | 'lobby', AudioBuffer] => entry[1] !== null);
             // It stays the scene asked for: asked again with every update of the table, it would be
             // made again every time. The next change of scene tries afresh.
