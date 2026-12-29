@@ -29,3 +29,19 @@ describe('earthbend', () => {
     expect(chars(t.sc.state, t.sc.lib, back).types).not.toContain('creature');
   });
 });
+
+describe('earthbend, then what measures that land', () => {
+  const shape = written('Stone Shape', 'Instant', '{W}', "Earthbend 3. Then each creature you control with power less than or equal to that land's power gains hexproof and indestructible until end of turn.");
+  const small = written('Small Cub', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+  const big = written('Big Bear', 'Creature — Bear', '{G}', '', { pt: '5/5' });
+
+  it('covers only the creatures no stronger than the land', () => {
+    const t = playTable({ hands: [[shape], []], battlefield: [[small, big, basic('Forest', 'Spare Land')], []] });
+    t.cast(0, 'Stone Shape');
+    t.settle();
+    const keywords = (name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
+    expect(keywords('Small Cub')).toContain('indestructible');
+    expect(keywords('Spare Land')).toContain('hexproof');
+    expect(keywords('Big Bear')).not.toContain('indestructible');
+  });
+});

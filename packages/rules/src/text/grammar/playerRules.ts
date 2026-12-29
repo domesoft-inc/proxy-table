@@ -56,6 +56,7 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(lit('search libraries'), () => ({ what: 'search' as const })),
   map(seq(word('get'), counterKind, word('counters')), ([, kind]) => ({ what: 'getCounters' as const, counterKind: kind })),
   map(seq(lit('cast more than'), number, word('spell', 'spells'), lit('each turn')), ([, n]) => ({ what: 'cast' as const, limitPerTurn: n })),
+  map(lit('cast spells from anywhere other than their hands'), () => ({ what: 'cast' as const, from: ['graveyard' as const, 'exile' as const, 'command' as const, 'library' as const] })),
   map(seq(word('cast'), spells), ([, f]) => withFilter('cast', f)),
   map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? withFilter('activate', withoutZone(f.f)) : null)),
   map(lit('activate abilities'), () => ({ what: 'activate' as const })),
@@ -78,7 +79,7 @@ const cants: P<Cant[]> = many(cantWhen, seq(word('or', 'and'), opt(CANT)), 1);
 const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[] }> => alt<P<{ who: W; cants: Cant[] }>[]>(
   map(seq(who, CANT, cants), ([w, , list]) => ({ who: w, cants: list })),
   // Hexproof and shroud of a player (CR 702.11d, 702.18).
-  map(seq(who, word('have', 'has'), word('hexproof', 'shroud')), ([w, , kw]) => ({ who: w, cants: [{ what: 'beTargeted' as const, by: kw === 'hexproof' ? 'opponents' as const : 'anyone' as const }] })),
+  map(seq(who, word('have', 'has', 'gain', 'gains'), word('hexproof', 'shroud')), ([w, , kw]) => ({ who: w, cants: [{ what: 'beTargeted' as const, by: kw === 'hexproof' ? 'opponents' as const : 'anyone' as const }] })),
 );
 
 const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(

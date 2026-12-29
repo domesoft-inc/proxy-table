@@ -115,6 +115,7 @@ const earthbend: P<Steps> = map(seq(word('earthbend'), amount), ([, n]): Steps =
  */
 const airbend: P<Steps> = map(seq(word('airbend'), alt<P<Ref>[]>(
   map(lit('that creature'), () => ({ t: 'it' as const })),
+  map(lit('all creatures other than up to one target creature'), () => ({ t: 'each' as const, filter: { types: ['creature' as const], notRef: { t: 'target' as const, i: 0, req: { what: 'object' as const, filter: { types: ['creature' as const] }, min: 0, max: 1, text: 'up to one target creature' } } } })),
   map(lit('all other creatures'), () => ({ t: 'each' as const, filter: { types: ['creature' as const], other: true as const } })),
   objectRef,
 )), ([, what]): Steps => [{ op: 'exile', what, castFor: [{ kind: 'generic', n: 2 }] }]);

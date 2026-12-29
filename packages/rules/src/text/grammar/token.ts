@@ -60,6 +60,12 @@ const withAbilities: P<AbilityIR[]> = (t, i, c) => {
     }
     return { v: abilities, i: kws.i };
   }
+  // "with firebending 1": a keyword with its number.
+  const counted = seq(word('with'), keywordRead)(t, i, c);
+  if (counted && counted.v[1].n !== undefined) {
+    const { kw, ...extra } = counted.v[1];
+    return { v: [keywordAbility(kw, extra)], i: counted.i };
+  }
   const quoted = seq(word('with'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, i, c);
   if (quoted) {
     const nested = c.compileQuoted(quoted.v[1]);

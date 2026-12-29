@@ -1284,7 +1284,7 @@ function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean
     case 'getCounters': return "can't get " + (r.counterKind ?? 'any') + ' counters';
     case 'cast':
       if (r.limitPerTurn !== undefined) return "can't cast more than " + r.limitPerTurn + (r.limitPerTurn === 1 ? ' spell' : ' spells') + ' each turn';
-      return "can't cast " + filterText({ ...r.filter, zone: 'stack' }, true);
+      return "can't cast " + filterText({ ...r.filter, zone: 'stack' }, true) + (r.from && !r.from.includes('hand') ? ' from anywhere other than hands' : '');
     case 'activate': return "can't activate abilities" + (r.filter ? ' of ' + filterText(r.filter, true) : '');
     case 'playLand': return r.from ? "can't play lands from graveyards" : "can't play lands";
     case 'loseGame': return "can't lose the game";

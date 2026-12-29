@@ -177,7 +177,7 @@ const hasBase: P<BecomeMod[]> = alt(
     const own: Quantity = { stat: 'manaValue', of: { t: 'self' } };
     return setPT(own, own);
   }),
-  map(seq(word('has', 'have'), lit('base power and toughness'), basePT), ([, , [p, t]]) => setPT(p, t)),
+  map(seq(word('has', 'have'), lit('base power and toughness'), sizePT), ([, , [p, t]]) => setPT(p, t)),
   map(seq(word('has', 'have'), lit('base power'), number), ([, , n]) => setPT(n, null)),
   map(seq(word('has', 'have'), lit('base toughness'), number), ([, , n]) => setPT(null, n)),
 );
