@@ -25,7 +25,7 @@ import { chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
-import { LAYERS, apnapOrder, happened, isPlaying, objectsIn, opponentsOf, readTurnLog } from './state.js';
+import { LAYERS, apnapOrder, happened, isCommander, isPlaying, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
@@ -46,7 +46,7 @@ export function quickController(state: GameState, obj: GameObject): Seat {
   return seat;
 }
 
-interface Printed { obj: GameObject; v: CopiableValues; controller: Seat }
+interface Printed { obj: GameObject; v: CopiableValues; controller: Seat; commander?: boolean }
 
 /** A filter against copiable values (no layers): enough for the conditions and counts of static abilities. */
 function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | null, that?: Seat, all?: readonly Printed[]): boolean {
@@ -67,6 +67,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.other && p.obj.id === source) return false;
   if (f.nameIsSelf && p.obj.id !== source) return false;
   if (f.owner === 'you' && p.obj.owner !== you) return false;
+  if (f.commander !== undefined && (p.commander === true) !== f.commander) return false;
   if (f.token !== undefined && (p.obj.kind === 'token') !== f.token) return false;
   if (f.name !== undefined && v.name.toLowerCase() !== f.name.toLowerCase()) return false;
   if (f.power && (v.power === null || !cmp(v.power.n, f.power[0], f.power[1]))) return false;
@@ -120,7 +121,7 @@ function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat,
   for (const o of objectsIn(state, f.zone as 'graveyard' | 'hand' | 'exile')) {
     const v = printedValues(state, lib, o);
     if (!v) continue;
-    const p = { obj: o, v, controller: o.owner };
+    const p = { obj: o, v, controller: o.owner, commander: isCommander(state, o) };
     if (matchesPrinted(f, p, you, source, that)) out.push(p);
   }
   return out;
@@ -150,7 +151,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     for (const o of objectsIn(state, zone)) {
       if (q.of.controller === 'you' && o.owner !== you) continue;
       const v = printedValues(state, lib, o);
-      if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner }, you, source, that)) continue;
+      if (!v || !matchesPrinted(rest, { obj: o, v, controller: o.owner, commander: isCommander(state, o) }, you, source, that)) continue;
       each.push(q.total === 'manaValue' ? manaValueOf(v.manaCost) : (q.total === 'power' ? v.power?.n : v.toughness?.n) ?? 0);
     }
     return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
@@ -278,7 +279,7 @@ function everyoneOf(state: GameState, lib: CardLibrary): () => Printed[] {
       all = [];
       for (const o of objectsIn(state, 'battlefield')) {
         const v = printedValues(state, lib, o);
-        if (v) all.push({ obj: o, v, controller: quickController(state, o) });
+        if (v) all.push({ obj: o, v, controller: quickController(state, o), commander: isCommander(state, o) });
       }
     }
     return all;
@@ -299,7 +300,7 @@ function abilityEffects(
   if (!a.mods.some((m) => !('rule' in m))) return out;
   // CR 113.6: a card in the command zone is not among the permanents, and "as long as ~ is ..." is still said of it.
   const away = obj.zone === 'battlefield' || !a.cond ? null : printedValues(state, lib, obj);
-  if (a.cond && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you } : undefined, lib) !== true) return out;
+  if (a.cond && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you, commander: isCommander(state, obj) } : undefined, lib) !== true) return out;
   let first = LAYERS.length;
   for (const m of a.mods) if (!('rule' in m)) first = Math.min(first, LAYERS.indexOf(m.layer));
   for (let j = 0; j < a.mods.length; j++) {

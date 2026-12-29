@@ -2610,3 +2610,52 @@ describe('review: follow-ups', () => {
     expect(tokens(t).length).toBe(left ? 0 : 1);
   });
 });
+
+describe('review: second follow-ups', () => {
+  const beast = (n: string, pt = '2/2', text = '') => written(n, 'Creature — Beast', '{1}', text, { pt });
+  const sorcery = (text: string) => written('Test Spell', 'Sorcery', '{0}', text);
+
+  it.each([['play', true], ['cast', false]])('an opponent\'s exiled land under "may %s that card": playable %s', (word, playable) => {
+    const card = sorcery("Exile the top card of target opponent's library. You may " + word + ' that card for as long as it remains exiled, and you may spend mana as though it were mana of any color to cast it.');
+    const t = playTable({ hands: [[card], []], libraries: [[beast('M')], [basic('Forest'), beast('N')]] });
+    t.cast(0, 'Test Spell', aimAt([1]));
+    const land = t.sc.state.zones.exile[0]!;
+    expect(playableActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'playLand' && h.action.obj === land)).toBe(playable);
+  });
+  it('the explanation of a sacrifice keeps "the greatest power"', () => {
+    const card = sorcery('Target opponent sacrifices a creature with the greatest power among creatures they control.');
+    expect(explainAbilities(card.extra)).toMatch(/greatest power/);
+  });
+  it.each([[false, 2], [true, 3]])('a static "your commander" is not just any creature you own (commander: %s)', (commander, power) => {
+    const banner = written('Test Banner', 'Enchantment', '{0}', 'As long as you control your commander, creatures you control get +1/+1.');
+    const lord = beast('Lord');
+    const t = playTable({ battlefield: [[banner, commander ? asCommander(lord) : lord], []] });
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Lord')).power).toBe(power);
+  });
+  it('no counters to put means no "when you do"', () => {
+    const card = sorcery('Put X +1/+1 counters on target creature, where X is the number of Zombies you control. When you do, you gain 5 life.');
+    const t = playTable({ hands: [[card], []], battlefield: [[beast('Ox')], []] });
+    const life = t.life(0);
+    t.cast(0, 'Test Spell', aimAt(['Ox']));
+    expect(t.life(0)).toBe(life);
+  });
+  it.each([['When Test Ghoul dies, exile Test Ghoul from your graveyard.'], ['When Test Ghoul dies, destroy target creature. Exile Test Ghoul from your graveyard.']])('the dead source is the one exiled: %s', (text) => {
+    const ghoul = written('Test Ghoul', 'Creature — Zombie', '{1}', text, { pt: '2/2' });
+    const zap = written('Test Zap', 'Instant', '{0}', 'Destroy target creature.');
+    const t = playTable({ hands: [[zap], []], battlefield: [[ghoul], [beast('Ox')]] });
+    t.cast(0, 'Test Zap', (p, tb) => (p.body.k === 'targets' ? aimAt(tb.sc.find('Test Ghoul').zone === 'battlefield' ? ['Test Ghoul'] : ['Ox'])(p, tb) : undefined));
+    expect(t.sc.find('Test Ghoul').zone).toBe('exile');
+  });
+});
+
+describe('review: a stolen commander is not "your commander"', () => {
+  it('attacking with it does not count', () => {
+    const lord = written('Test Lord', 'Legendary Creature — Beast', '{1}', 'Whenever you attack with Test Lord and/or your commander, you gain 5 life.', { pt: '2/2' });
+    const theirs = written('Theirs', 'Legendary Creature — Beast', '{1}', '', { pt: '2/2' });
+    const t = playTable({ battlefield: [[lord], [asCommander(theirs)]] });
+    t.sc.find('Theirs').controller = 0;
+    const life = t.life(0);
+    fight(t, [['Theirs', 1]]);
+    expect(t.life(0)).toBe(life);
+  });
+});
