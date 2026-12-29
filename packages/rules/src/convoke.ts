@@ -20,19 +20,46 @@ export function convokers(state: GameState, lib: CardLibrary, seat: Seat): { id:
   });
 }
 
+type Convoker = { id: ObjId; colors: readonly Color[] };
+
+/**
+ * Whether a creature of these colours pays this whole symbol with one mana of a colour (CR
+ * 702.51a). A hybrid symbol is paid with any one of its colours (CR 107.4e), a Phyrexian one with
+ * its colour (CR 107.4f); a bare {P} stands for one mana of any colour (shared/manaCost.ts).
+ */
+function paysWithColor(s: CostSymbol, colors: readonly Color[]): boolean {
+  switch (s.kind) {
+    case 'color': return colors.includes(s.c);
+    case 'hybrid': return s.options.some((o) => typeof o === 'string' && o !== 'C' && colors.includes(o));
+    case 'phyrexian':
+      if (s.options) return s.options.some((o) => typeof o === 'string' && o !== 'C' && colors.includes(o));
+      return s.c ? colors.includes(s.c) : colors.length > 0;
+    // CR 702.51a: generic mana is paid one at a time below; {C} and {S} are neither generic nor of a colour.
+    default: return false;
+  }
+}
+
+/** The generic amount a symbol may be paid with instead ({2/W}: 2; CR 107.4e), or 0 when it has none. */
+const genericOption = (s: CostSymbol): number =>
+  ((s.kind === 'hybrid' || s.kind === 'phyrexian') ? (s.options ?? []).reduce<number>((n, o) => (typeof o === 'number' && o > n ? o : n), 0) : 0);
+
 /**
  * The mana left of a cost once these creatures have paid their part, and which of them paid: each a
- * colored symbol of its color if one is left (those of fewer colors first), else {1}.
+ * colored symbol of its color if one is left (those of fewer colors first; a plain colored symbol
+ * before a hybrid one, which mana pays more easily), else {1}, also one of the generic mana a
+ * symbol like {2/W} may be paid with.
  */
-export function convokeReduce(mana: readonly CostSymbol[], creatures: readonly { id: ObjId; colors: readonly Color[] }[]): { mana: CostSymbol[]; paid: ObjId[] } {
+export function convokeReduce(mana: readonly CostSymbol[], creatures: readonly Convoker[]): { mana: CostSymbol[]; paid: ObjId[] } {
   const left = clone(mana) as CostSymbol[];
   const paid: ObjId[] = [];
   const rest: ObjId[] = [];
+  const order = left.map((_, i) => i).sort((a, b) => Number(left[a]?.kind !== 'color') - Number(left[b]?.kind !== 'color') || a - b);
   // Which creature pays for which colored symbol: as many symbols as can be paid at once, moving an
   // earlier creature to another of its colors when that lets a later one pay too.
-  const taken = new Map<number, { id: ObjId; colors: readonly Color[] }>();
-  const place = (c: { id: ObjId; colors: readonly Color[] }, seen: Set<number>): boolean => left.some((s, i) => {
-    if (s.kind !== 'color' || !c.colors.includes(s.c) || seen.has(i)) return false;
+  const taken = new Map<number, Convoker>();
+  const place = (c: Convoker, seen: Set<number>): boolean => order.some((i) => {
+    const s = left[i];
+    if (!s || !paysWithColor(s, c.colors) || seen.has(i)) return false;
     seen.add(i);
     const holder = taken.get(i);
     if (holder && !place(holder, seen)) return false;
@@ -45,7 +72,13 @@ export function convokeReduce(mana: readonly CostSymbol[], creatures: readonly {
   }
   for (const i of [...taken.keys()].sort((a, b) => b - a)) left.splice(i, 1);
   for (const id of rest) {
-    const i = left.findIndex((s) => s.kind === 'generic' && s.n > 0);
+    let i = left.findIndex((s) => s.kind === 'generic' && s.n > 0);
+    if (i < 0) {
+      // CR 107.4e, 601.2f: its caster may pay {2/W} as {2}, and then a creature pays for one of the two.
+      i = left.findIndex((s) => genericOption(s) > 0);
+      const n = i < 0 ? 0 : genericOption(left[i] as CostSymbol);
+      if (n > 0) left[i] = { kind: 'generic', n };
+    }
     const g = left[i];
     if (!g || g.kind !== 'generic') continue;
     if (g.n === 1) left.splice(i, 1);
@@ -85,7 +118,9 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
     }
     return;
   }
-  const max = Math.min(able.length, mana.reduce((n, s) => n + (s.kind === 'generic' ? s.n : 1), 0));
+  // No more than can pay for something, so that a creature chosen is a creature tapped.
+  const max = convokeReduce(mana, able).paid.length;
+  if (max === 0) { st.convoked = []; return; }
   ask(state, makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'choosing creatures to convoke with',
     body: { k: 'chooseObjects', from: able.map((c) => c.id), min: 0, max, text: 'Convoke: tap any of your creatures. Each pays for {1} or one mana of its color.' },
