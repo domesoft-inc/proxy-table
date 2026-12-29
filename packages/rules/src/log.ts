@@ -43,7 +43,7 @@ function count(n: number, one: string, many: string = one + 's'): string {
 const FACE_DOWN = 'a face-down card';
 const HIDDEN = 'a card';
 /** The zones whose objects everyone sees: only these are asked whether a name could mean another seat's card. */
-const OPEN_ZONES: readonly ZoneName[] = ['battlefield', 'stack', 'graveyard', 'exile', 'command'];
+const OPEN_ZONES: readonly ZoneName[] = ['battlefield', 'stack', 'graveyard', 'exile', 'command', 'phased'];
 
 /**
  * An object as the log speaks of it: its name as everyone may know it ("a face-down card", "a
@@ -196,6 +196,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       case 'stack': return 'the stack';
       case 'exile': return 'exile';
       case 'command': return 'the command zone';
+      case 'phased': return 'phased out';
     }
   };
   const e = event.e;
@@ -277,6 +278,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       return who(e.seat) + ' draws ' + count(e.n, 'card') + left + '.';
     }
     case 'proliferated': return who(e.seat) + ' proliferates.';
+    case 'phased': return capital(obj(e.obj)) + (e.out ? ' phases out.' : ' phases back in.');
     case 'tap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes tapped.' : by + ' taps ' + obj(e.obj) + '.'; }
     case 'untap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes untapped.' : by + ' untaps ' + obj(e.obj) + '.'; }
     case 'counters': {

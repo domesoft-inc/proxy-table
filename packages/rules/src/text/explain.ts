@@ -526,6 +526,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one((eq ? src + ' damage ' + eq + ' to ' + to : src + ' ' + amountText(s.n) + ' damage to ' + to + amountTail(s.n)) + fixed);
     }
     case 'regenerate': return one('regenerate ' + refText(s.what));
+    case 'phaseOut': return one(refText(s.what) + (s.what.t === 'target' && s.what.req.max === 1 || s.what.t === 'self' ? ' phases out' : ' phase out'));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': if (s.op === 'exile' && s.castFor) return one('airbend ' + refText(s.what) + ' (exile it; while it stays exiled, its owner may cast it for ' + costText({ mana: s.castFor, parts: [] }) + ' rather than its mana cost)');
       return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)
       + (s.op === 'destroy' && s.andSameName ? ' and all other permanents with the same name' : '') + (s.op === 'destroy' && s.noRegenerate ? ". It can't be regenerated" : '')

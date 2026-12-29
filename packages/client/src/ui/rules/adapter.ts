@@ -121,6 +121,7 @@ export function cardOf(obj: ObjectView, opts: AdaptOptions = {}): CardView {
     const tax = opts.tax?.get(obj.card) ?? 0;
     if (tax > 0) counters.tax = tax;
   }
+  if (obj.zone === 'phased') counters['phased out'] = 1;
   // A token is shown as the card-database entry it is, when the viewer's database has one: that
   // entry's picture, instead of a face drawn from what the engine reads.
   // One that became a copy of something else is not its own entry any more: it is the entry of

@@ -300,6 +300,13 @@ const control: P<Steps> = map(seq(lit('gain control of'), objectRef, opt(duratio
 
 const attach: P<Steps> = map(seq(word('attach'), objectRef, word('to'), objectRef), ([, what, , to]) => one({ op: 'attach', what, to }));
 
+// CR 702.26. "until your next turn" is when a phased-out permanent of yours comes back anyway (CR 502.1),
+// so it is read only of your own.
+const phasesOut: P<Steps> = map(seq(objectRef, word('phases', 'phase'), word('out'), opt(lit('until your next turn'))), ([what, , , until]) => {
+  const yours = what.t === 'self' || (what.t === 'target' && what.req.what === 'object' && what.req.filter?.controller === 'you') || (what.t === 'each' && what.filter.controller === 'you');
+  return until !== undefined && !yours ? null : one({ op: 'phaseOut', what });
+});
+
 const goad: P<Steps> = map(seq(word('goad'), objectRef), ([, what]) => one({ op: 'goad', what }));
 
 const manaStep: P<Steps> = alt(
@@ -544,7 +551,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, playerSacrifices, oneShotRule, transform, choices,
+  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, phasesOut, playerSacrifices, oneShotRule, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,

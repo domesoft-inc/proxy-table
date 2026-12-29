@@ -6,6 +6,7 @@
 // one that takes decisions; the second, once those tasks are done, gives the active player
 // priority (CR 117.3a) or, in the untap step, ends the step (CR 502.4). When all players pass
 // with an empty stack, priority.pass queues 'endStep', which runs nextStep.
+import { phaseIn } from './phasing.js';
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
 import { controlledBy } from './characteristics.js';
 import * as combat from './combat.js';
@@ -55,7 +56,7 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
   switch (step) {
     case 'untap':
       // CR 502.3. Phasing (502.1) and day and night (502.2) are not supported.
-      if (active !== null) untapAll(state, lib, active);
+      if (active !== null) { phaseIn(state, active); untapAll(state, lib, active); }
       return;
     case 'draw':
       // CR 504.1; the player who goes first may skip their first draw (CR 103.8a, settings.skipFirstDraw).

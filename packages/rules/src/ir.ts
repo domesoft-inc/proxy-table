@@ -501,7 +501,8 @@ export type StepIR =
   /** CR 702.88a: a spell with rebound, cast from hand, is exiled as it resolves and may be cast at its controller's next upkeep. */
   | { op: 'rebound' }
   | { op: 'proliferate' }                                                                 // CR 701.34
-  | { op: 'goad'; what: Ref }                                                             // CR 701.15
+  | { op: 'goad'; what: Ref }
+  | { op: 'phaseOut'; what: Ref }                                                        // CR 702.26                                                             // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /**
        * "Search your hand, graveyard, and/or library": the zones searched, the library alone when

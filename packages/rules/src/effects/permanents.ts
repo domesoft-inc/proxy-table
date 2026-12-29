@@ -1,5 +1,6 @@
 // Changing a permanent where it is: tap, untap, pump, grant, gain control, goad, rule changes,
 // transform, attach (CR 613, 701.3, 701.15, 701.27).
+import { phaseOut } from '../phasing.js';
 import { makePrompt } from '../agenda.js';
 import { isSpellOnStack } from '../spellEffects.js';
 import { chars, controllerOf } from '../characteristics.js';
@@ -117,6 +118,13 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
   }
   addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur));
   memo.them = ids;
+  return 'next';
+}
+
+export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
+  const ids = objectsOf(run, step.what);
+  phaseOut(run.state, ids);
+  run.memo.them = ids;
   return 'next';
 }
 

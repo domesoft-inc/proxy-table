@@ -333,7 +333,8 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     },
     players,
     battlefield: objectsIn(state, 'battlefield').map(objectView),
-    exile: objectsIn(state, 'exile').map(objectView),
+    // Phased-out permanents are listed with the exiled cards so that players see them; their zone says which they are.
+    exile: [...objectsIn(state, 'exile'), ...objectsIn(state, 'phased')].map(objectView),
     command: objectsIn(state, 'command').map(objectView),
     graveyards: state.players.map((p) => objectsIn(state, 'graveyard', p.seat).map(objectView)),
     stack: [...objectsIn(state, 'stack')].reverse().map(stackView).filter((x): x is StackItemView => x !== null),

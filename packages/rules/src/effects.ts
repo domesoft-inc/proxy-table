@@ -37,7 +37,7 @@ import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
 import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
-import { tapOrUntap, pump, grant, goad, rule, transform, attachStep } from './effects/permanents.js';
+import { tapOrUntap, pump, grant, goad, rule, transform, attachStep, phaseOutStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { become } from './effects/become.js';
 import { counters, doubleCounters, proliferate } from './effects/counters.js';
@@ -235,7 +235,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   exchangeControl,
   become,
   fight,
-  goad,
+  goad, phaseOut: phaseOutStep,
   search,
   shuffle,
   shuffleInto,
