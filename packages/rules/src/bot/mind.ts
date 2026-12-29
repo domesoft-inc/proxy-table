@@ -42,9 +42,11 @@ export interface BotMemory {
   /** The move it is in the middle of: a cast or an activation, for a refusal or a cancel to shelve. */
   doing: string | null;
   last: Action | null;
+  /** How many creatures he declared as attackers this turn (CR 508.1): the view says so only while the combat lasts. */
+  attacked: number;
 }
 
-export const newMemory = (): BotMemory => ({ turn: -1, shelved: [], used: {}, moves: 0, stopsSet: false, cast: false, resting: false, doing: null, last: null });
+export const newMemory = (): BotMemory => ({ turn: -1, shelved: [], used: {}, moves: 0, stopsSet: false, cast: false, resting: false, doing: null, last: null, attacked: 0 });
 
 const MAX_PER_TURN = 220;
 /** The least an opponent's permanent must matter before a removal spell is spent on it. */
@@ -83,6 +85,7 @@ const key = (a: Action): string => (a.t === 'cast' || a.t === 'playLand' ? a.t +
  */
 export function refused(memory: BotMemory): void {
   const last = memory.last;
+  if (last?.t === 'answer' && last.answer.k === 'attackers') memory.attacked = Math.max(0, (memory.attacked ?? 0) - last.answer.attacks.length);
   if (last?.t === 'answer') {
     const once = 'answer ' + last.prompt;
     memory.shelved.push(memory.shelved.includes(once) ? 'again ' + last.prompt : once);
@@ -94,12 +97,14 @@ export function refused(memory: BotMemory): void {
 export function decide(view: SeatView, memory: BotMemory, options: BotOptions): Action | null {
   if (view.viewer === null || view.stage === 'over') return null;
   const t = tableOf(view, view.viewer, options.own);
-  if (memory.turn !== view.turn.number) Object.assign(memory, { turn: view.turn.number, shelved: [], used: {}, moves: 0, doing: null, cast: false, resting: false });
+  if (memory.turn !== view.turn.number) Object.assign(memory, { turn: view.turn.number, shelved: [], used: {}, moves: 0, doing: null, cast: false, resting: false, attacked: 0 });
   const action = view.myPrompt ? answerTo(t, view.myPrompt, memory, options) : view.turn.priority === t.me && view.waiting.some((w) => w.seat === t.me) ? play(t, memory, options) : null;
   if (action) {
     memory.moves += 1;
     memory.last = action;
     if (action.t === 'cast') memory.cast = true;
+    // His own declaration, as he sends it; one the engine refuses is taken back (refused).
+    if (action.t === 'answer' && action.answer.k === 'attackers') memory.attacked = (memory.attacked ?? 0) + action.answer.attacks.length;
     if (action.t === 'cast' || action.t === 'activate') memory.doing = key(action);
     else if (action.t === 'pass' || action.t === 'cancel') memory.doing = null;
   }
@@ -332,8 +337,9 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
     if (times > 0 || v.turn.active !== t.me) return 0;
     const need = /attacked with (\w+) or more creatures/.exec(effect)?.[1];
     if (need !== undefined) {
-      const mine = v.combat?.attackers.filter((a) => find(t, a.id)?.controller === t.me).length ?? 0;
-      return mine >= (COUNT_WORDS[need] ?? Number(need)) ? 8 : 0;
+      // What he declared, remembered: the combat and its attackers are gone from the view after it, and a
+      // creature put onto the battlefield attacking was not attacked with (CR 508.1, 506.4).
+      return (memory.attacked ?? 0) >= (COUNT_WORDS[need] ?? Number(need)) ? 8 : 0;
     }
     return !main ? 0 : /\bif\b/.test(effect) ? (v.turn.step === 'main2' ? 2 : 0) : 8;
   }

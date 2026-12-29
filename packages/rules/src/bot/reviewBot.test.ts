@@ -171,3 +171,38 @@ describe('choosing a card for an opponent to lose', () => {
     expect(move).toMatchObject({ t: 'answer', answer: { k: 'chooseObjects', objs: [view.hand.find((o) => o.def?.name === 'Small Rite')!.id] } });
   });
 });
+
+// CR 702.75a: the hidden card may be played "if you attacked with three or more creatures this turn", also after combat.
+describe('the card a hideaway land hid', () => {
+  const cave = () => written('Test Cave', 'Land', '', 'Test Cave enters tapped.\nHideaway 4\n{T}: Add {G}.\n{G}, {T}: You may play the exiled card without paying its mana cost if you attacked with three or more creatures this turn.');
+  /** His turn from the first main phase, with this many creatures to attack with; what he does when he has priority in the second main phase. */
+  const afterCombat = (creatures: number) => {
+    const mine = [cave(), ...forests(2), ...Array.from({ length: creatures }, (_, i) => creature('Oak Bear ' + i, '{1}{G}', 2, 2))];
+    const sc = scenario({ players: 2, battlefield: [mine, []], libraries: [forests(5, 'Deep Wood'), forests(5, 'Far Wood')], life: [40, 40] });
+    let state = sc.state;
+    const memory = fresh();
+    for (let i = 0; i < 80; i++) {
+      const seat = waitingOn(state)[0]!.seat;
+      const real = viewFor(state, sc.lib, seat);
+      const land = real.battlefield.find((o) => o.def?.name === 'Test Cave')!;
+      const free = land.rules!.abilities.find((a) => a.text.includes('play the exiled card'))!;
+      const late = real.turn.step === 'main2' && real.stack.length === 0;
+      // The ability is offered to him only after combat here: what is tested is that he then remembers his attack.
+      const hint = { action: { t: 'activate' as const, obj: land.id, ability: free.i }, obj: land.id, label: free.text };
+      const view = { ...real, myActions: [...real.myActions.filter((h) => !(h.action.t === 'activate' && h.action.obj === land.id)), ...(late && seat === 0 ? [hint] : [])] };
+      const action = seat === 0 ? decide(view, memory, { level: 'steady', own: () => undefined, dice: () => 0.99 }) : null;
+      if (seat === 0 && late && real.turn.priority === 0 && !real.myPrompt) return action;
+      const r = apply(state, sc.lib, seat, action ?? defaultAnswer(state, sc.lib, seat)!, state.v);
+      if (!r.ok) throw new Error(r.reason);
+      state = r.state;
+      if (state.turn.active !== 0) break;
+    }
+    throw new Error('the second main phase was not reached');
+  };
+  it('is played in the second main phase after an attack with three creatures', () => {
+    expect(afterCombat(3)).toMatchObject({ t: 'activate', ability: expect.any(Number) as number });
+  });
+  it('is left alone after an attack with two', () => {
+    expect(afterCombat(2)).toStrictEqual({ t: 'pass' });
+  });
+});
