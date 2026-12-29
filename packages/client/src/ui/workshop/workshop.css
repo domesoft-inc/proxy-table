@@ -229,3 +229,7 @@ body.pt-motion-off .ws *, body.pt-motion-off .ws *::before, body.pt-motion-off .
 .ws-bulk .ws-input { flex: 1; }
 .ws-group-field { width: 100%; max-width: 370px; }
 
+
+.ws-name-row { display: flex; gap: 10px; align-items: flex-end; }
+.ws-name-row > :first-child { flex: 1; min-width: 0; }
+.ws-spaces-field { width: 110px; }

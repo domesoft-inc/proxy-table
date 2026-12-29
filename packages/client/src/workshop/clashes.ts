@@ -4,6 +4,7 @@ import { cardBlocks, setCode } from './setFile.js';
 
 export interface Summary {
   name: string;
+  token: boolean;
   number: string;
   manaCost: string;
   typeLine: string;
@@ -23,7 +24,7 @@ export function summarize(file: string): Summary[] {
     if (!summary) {
       const fields = readFields(block.xml, code);
       const colors = /<colors>([^<]*)<\/colors>/.exec(block.xml)?.[1] ?? /<coloridentity>([^<]*)<\/coloridentity>/.exec(block.xml)?.[1] ?? '';
-      summary = { name: block.name, number: fields.number, manaCost: fields.manaCost, typeLine: fields.typeLine, colors: colors.trim().toUpperCase(), stats: fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}` };
+      summary = { name: block.name, token: fields.token, number: fields.number, manaCost: fields.manaCost, typeLine: fields.typeLine, colors: colors.trim().toUpperCase(), stats: fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}` };
       known.set(key, summary);
     }
     return summary;
@@ -37,7 +38,8 @@ export interface Clash {
   name: string[];
 }
 
-const nameKey = (name: string): string => name.trim().toLowerCase();
+/** A token's spaces at the end are part of its name (spaces.ts). */
+const nameKey = (card: Summary): string => (card.token ? card.name.trimStart() : card.name.trim()).toLowerCase();
 /** `007` and `7` are one number. */
 const numberKey = (number: string): string => number.trim().replace(/^0+(?=.)/, '').toLowerCase();
 
@@ -47,12 +49,12 @@ export function clashes(mine: readonly Summary[], others: readonly { set: string
   const names = new Map<string, { set: string; at: number }[]>();
   const numbers = new Map<string, number[]>();
   mine.forEach((card, at) => {
-    push(names, nameKey(card.name), { set, at });
+    push(names, nameKey(card), { set, at });
     if (card.number.trim() !== '') push(numbers, numberKey(card.number), at);
   });
-  for (const other of others) other.cards.forEach((card) => push(names, nameKey(card.name), { set: other.set, at: -1 }));
+  for (const other of others) other.cards.forEach((card) => push(names, nameKey(card), { set: other.set, at: -1 }));
   return mine.map((card, at) => ({
     number: (card.number.trim() === '' ? [] : numbers.get(numberKey(card.number))!).filter((i) => i !== at).map((i) => mine[i]!.name),
-    name: [...new Set(names.get(nameKey(card.name))!.filter((o) => o.set !== set || o.at !== at).map((o) => o.set))],
+    name: [...new Set(names.get(nameKey(card))!.filter((o) => o.set !== set || o.at !== at).map((o) => o.set))],
   }));
 }

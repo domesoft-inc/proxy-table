@@ -4,14 +4,14 @@
 export interface Groups {
   /** In the order the list shows them. */
   names: string[];
-  /** A card's group, by its name in lower case. */
+  /** A card's group, by its name in lower case, spaces at the end kept (spaces.ts). */
   of: Record<string, string>;
 }
 
-const key = (name: string): string => name.trim().toLowerCase();
+const key = (name: string): string => name.trimStart().toLowerCase();
 export const noGroups = (): Groups => ({ names: [], of: {} });
 
-const named = (groups: Groups, name: string): string | undefined => groups.names.find((n) => key(n) === key(name));
+const named = (groups: Groups, name: string): string | undefined => groups.names.find((n) => key(n.trim()) === key(name.trim()));
 
 export const groupOf = (groups: Groups, card: string): string => (Object.hasOwn(groups.of, key(card)) ? groups.of[key(card)]! : '');
 

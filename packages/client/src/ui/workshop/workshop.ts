@@ -10,6 +10,7 @@ import { zipText } from '../../workshop/zip.js';
 import { anvilDialog } from './anvilDialog.js';
 import { groupOf, importGroups, moveCards, noGroups, removeGroup, renameCard, renameGroup, addGroup, type Groups } from '../../workshop/groups.js';
 import { dropTarget, groupHead } from './groupList.js';
+import { spaceCount, withSpaces } from '../../workshop/spaces.js';
 import { applyChange } from '../../workshop/change.js';
 import { clashes, summarize, type Clash, type Summary } from '../../workshop/clashes.js';
 import { cardList, changed, deleteCard, editCard, undoCard, type Entry, type SetDoc } from '../../workshop/doc.js';
@@ -426,7 +427,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   const followRename = (at: number, from: string): void => {
     const to = now[at]?.name;
     if (!doc || to === undefined || to === from) return;
-    saveGroups(renameCard(groups, from, to, now.some((c, i) => i !== at && c.name.trim().toLowerCase() === from.trim().toLowerCase())));
+    saveGroups(renameCard(groups, from, to, now.some((c, i) => i !== at && c.name.toLowerCase() === from.toLowerCase())));
     drawList();
     const mine = cardBlocks(doc.xml)[at]!.xml;
     const renamed = renameOwnText(mine, from, to);
@@ -658,6 +659,29 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       return { row: labelled(label, input, `.ws-${key}${className}`), input };
     };
 
+    /** A token's name with a number beside it: the spaces at its end. */
+    const nameRow = (): HTMLElement => {
+      const name = text('name', 'Name');
+      if (!fields.token) return name.row;
+      const count = h('input.ws-input.ws-spaces', { type: 'number', min: '0', max: '30', readOnly: gone });
+      count.value = String(spaceCount(fields.name));
+      name.input.value = fields.name.trimEnd();
+      // Both boxes write the whole name, so neither loses what the other holds.
+      const write = (): void => {
+        complain(change('name', name.input.value.trim() === '' ? '' : withSpaces(name.input.value, Number(count.value))));
+        const now = readFields(blockOf(entries[chosen]!), code()).name;
+        name.input.value = now.trimEnd();
+        count.value = String(spaceCount(now));
+      };
+      name.input.addEventListener('change', (e) => {
+        e.stopImmediatePropagation();
+        write();
+      }, { capture: true });
+      count.addEventListener('change', write);
+      controls.push(count);
+      return h('div.ws-name-row', null, name.row, labelled('Spaces at end', count, '.ws-spaces-field'));
+    };
+
     const mana = (half?: 0 | 1): HTMLElement => {
       const box = manaBox(valueOf(fields, 'manaCost', half), gone, (cost) => complain(commit('manaCost', cost, half)));
       controls.push(...box.controls);
@@ -773,7 +797,13 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     drawRarity();
 
     const token = h('input', { type: 'checkbox', checked: fields.token, disabled: gone });
-    token.addEventListener('change', () => complain(change('token', token.checked)));
+    token.addEventListener('change', () => {
+      // A card that is no token loses the spaces with the box that sets them.
+      const name = readFields(blockOf(entries[chosen]!), code()).name;
+      if (!token.checked && spaceCount(name) > 0) complain(change('name', name.trimEnd()));
+      complain(change('token', token.checked));
+      drawDetail();
+    });
     if (!gone) controls.push(token);
 
     const apply = h('button.ws-btn.primary', { type: 'button', hidden: gone }, 'Apply');
@@ -823,7 +853,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     let body: HTMLElement[];
     if (two) body = [oneHalf(0), oneHalf(1), section('Flavor', text('flavorText', 'Flavor text', true).row)];
     else {
-      const name = text('name', 'Name').row;
+      const name = nameRow();
       const cost = mana();
       const type = text('typeLine', 'Type').row;
       const rules = text('text', 'Rules text', true);
@@ -927,9 +957,11 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     if (!doc) return;
     const next = addFromAnvil(doc, cards, code(), from.cards);
     // Card Anvil's groups come along, for every card of the export that is now in the set.
-    const inSet = new Set(cardBlocks(next.xml).map((b) => b.name.trim().toLowerCase()));
+    // By the set's own names: a token may go by another there.
+    const held = matchHeld(next, from.cards, code());
+    const blocks = cardBlocks(next.xml);
     const names = new Map(from.groups.map((g) => [g.id, g.name]));
-    saveGroups(importGroups(groups, from.cards.filter((c) => inSet.has(c.fields.name.toLowerCase())).map((c) => ({ name: c.fields.name, group: names.get(c.group) ?? '' }))));
+    saveGroups(importGroups(groups, from.cards.flatMap((c, i) => (held[i]! < 0 ? [] : [{ name: blocks[held[i]!]!.name, group: names.get(c.group) ?? '' }]))));
     selected.clear();
     const added = cardBlocks(next.xml).length - cardBlocks(doc.xml).length;
     filter = next.xml === doc.xml ? 'all' : 'changed';

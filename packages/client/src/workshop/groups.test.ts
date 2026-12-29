@@ -9,7 +9,7 @@ describe('groups of cards', () => {
   it('are made once each, and hold cards by name', () => {
     expect(addGroup(two, ' frogs ')).toBe(two);
     expect(addGroup(two, '  ')).toBe(two);
-    const moved = moveCards(two, ['Alpha Ox ', 'Beta Imp'], 'Frogs');
+    const moved = moveCards(two, ['Alpha Ox', 'Beta Imp'], 'Frogs');
     expect(groupOf(moved, 'alpha ox')).toBe('Frogs');
     expect(groupOf(moveCards(moved, ['Beta Imp'], ''), 'Beta Imp')).toBe('');
   });
