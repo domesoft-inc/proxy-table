@@ -76,10 +76,18 @@ const decksMe = (t: Table, text: string): boolean => drawsIn(text) > (t.view.pla
 
 const key = (a: Action): string => (a.t === 'cast' || a.t === 'playLand' ? a.t + ' ' + a.obj + ' ' + a.face : a.t === 'activate' ? a.t + ' ' + a.obj + ' ' + a.ability : a.t);
 
-/** The engine refused the last action: do not try it again this turn. */
+/**
+ * The engine refused the last action: do not try it again this turn. A refused answer is marked as
+ * that answer, also in the middle of a cast or an activation, so that the next try is the default
+ * and not the same answer again; refused twice, the question is marked as one to back out of.
+ */
 export function refused(memory: BotMemory): void {
-  if (memory.doing) memory.shelved.push(memory.doing);
-  else if (memory.last) memory.shelved.push(memory.last.t === 'answer' ? 'answer ' + memory.last.prompt : key(memory.last));
+  const last = memory.last;
+  if (last?.t === 'answer') {
+    const once = 'answer ' + last.prompt;
+    memory.shelved.push(memory.shelved.includes(once) ? 'again ' + last.prompt : once);
+  } else if (memory.doing) memory.shelved.push(memory.doing);
+  else if (last) memory.shelved.push(key(last));
 }
 
 /** What to do now, or null when nothing is asked of this seat. */
@@ -385,6 +393,8 @@ function answerTo(t: Table, p: Prompt, memory: BotMemory, o: BotOptions): Action
   if (p.body.k === 'confirmReading') return give({ k: 'confirmReading', apply: false });
   // Nor is a spell with nothing to pay X with cast for nothing because the turn has been long (think, 'x').
   if (memory.moves > MAX_PER_TURN && p.body.k === 'x' && !(p.body.max !== null && p.body.max > 0) && canCancel) return back();
+  // The default was refused too: take the spell or ability back, when that can be done.
+  if (memory.shelved.includes('again ' + p.id) && canCancel) return back();
   // Refused once, or too long about it: take the answer that is always legal.
   if (memory.shelved.includes('answer ' + p.id) || memory.moves > MAX_PER_TURN) {
     return p.body.k === 'pay' && p.body.plan === null && canCancel ? back() : give(p.default);

@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { SeatView } from '../contracts.js';
 import { apply, defaultAnswer, waitingOn } from '../engine.js';
 import type { Prompt } from '../prompts.js';
-import { basic, scenario, type CardSpec } from '../testing/scenario.js';
+import { basic, scenario, sorcery, type CardSpec } from '../testing/scenario.js';
 import { written } from '../testing/play.js';
 import { viewFor } from '../view.js';
-import { decide, hearing, newMemory, type BotMemory } from './index.js';
+import { decide, hearing, newMemory, refused, type BotMemory } from './index.js';
 
 const forests = (n: number, tag = 'Wood'): CardSpec[] => Array.from({ length: n }, (_, i) => basic('Forest', tag + ' ' + i));
 const fresh = (more: Partial<BotMemory> = {}): BotMemory => Object.assign(newMemory(), { stopsSet: true }, more);
@@ -90,5 +90,37 @@ describe('what a chat line sounds like', () => {
   });
   it('praise after a greeting is praise, and a greeting alone is a greeting', () => {
     expect([hearing('hey nice play'), hearing('hello there'), hearing('hi, good luck'), hearing('gg'), hearing('what does that do?'), hearing('ok')]).toStrictEqual(['praise', 'greet', 'greet', 'praise', 'question', 'other']);
+  });
+});
+
+describe('an answer the engine refuses while he is casting', () => {
+  /** He is in the middle of a cast and is asked to choose a card from his hand; the default is the first card. */
+  const asked = () => {
+    const sc = scenario({ players: 2, hands: [[basic('Forest'), sorcery('Small Rite', '{G}'), sorcery('Vast Rite', '{6}{G}')], []] });
+    const view = viewFor(sc.state, sc.lib, 0);
+    const from = view.hand.map((o) => o.id);
+    const myPrompt = { id: 'p1', seat: 0, for: null, title: 'choosing a card to hide away', body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose a card to exile face down.' }, default: { k: 'chooseObjects', objs: from.slice(0, 1) } } as unknown as Prompt;
+    const cancel = { action: { t: 'cancel' }, obj: null, label: 'Cancel' };
+    const seen = { ...view, myPrompt, myActions: [cancel], waiting: [{ seat: 0, what: 'choosing' }] } as unknown as SeatView;
+    const own = (name: string) => ({ manaCost: name === 'Vast Rite' ? '{6}{G}' : name === 'Small Rite' ? '{G}' : '', typeLine: '', text: '' });
+    const memory = fresh({ turn: view.turn.number, doing: 'cast oX front' });
+    return { from, memory, next: () => decide(seen, memory, { level: 'steady', own, dice: () => 0.99 }) };
+  };
+  it('is not sent again: the next try is the default answer, and after that he takes the spell back', () => {
+    const { from, memory, next } = asked();
+    const first = next();
+    expect(first).toMatchObject({ t: 'answer', answer: { objs: [from[2]] } });
+    refused(memory);
+    const second = next();
+    expect(second).toStrictEqual({ t: 'answer', prompt: 'p1', answer: { k: 'chooseObjects', objs: [from[0]] } });
+    refused(memory);
+    expect(next()).toStrictEqual({ t: 'cancel' });
+    // The move he was in the middle of is not tried again this turn.
+    expect(memory.shelved).toContain('cast oX front');
+  });
+  it('a refused cast is still shelved as the cast', () => {
+    const memory = fresh({ doing: 'cast oY front', last: { t: 'cast', obj: 'oY', face: 'front' } });
+    refused(memory);
+    expect(memory.shelved).toStrictEqual(['cast oY front']);
   });
 });
