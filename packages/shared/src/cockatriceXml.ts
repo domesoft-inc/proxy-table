@@ -1,4 +1,4 @@
-import { XMLParser } from 'fast-xml-parser';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import type { Card, Printing } from './types.js';
 
 // Elements that may occur once or many times; always read them as arrays.
@@ -130,4 +130,10 @@ export function parseCardDatabase(xml: string): Card[] {
     if (card) cards.push(card);
   }
   return cards;
+}
+
+/** Why a piece of XML is not well formed; null when it is. */
+export function validateXml(xml: string): string | null {
+  const result = XMLValidator.validate(xml);
+  return result === true ? null : `${result.err.msg} (line ${result.err.line})`;
 }
