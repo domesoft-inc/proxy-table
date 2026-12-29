@@ -6,7 +6,8 @@ import { openWorkshop } from '../ui/workshop/workshop.js';
 import { readFields, writeFields, type CardFields } from '../workshop/fields.js';
 import { createWorkshop } from '../workshop/store.js';
 import { card, setFile } from '../workshop/testKit.js';
-import '../ui/lobby.css';
+import '../ui/styles.css';
+
 
 /** An invented card, its cost, colours and table row worked out as the workshop would. */
 function example(name: string, fields: Partial<CardFields>): string {
@@ -14,13 +15,16 @@ function example(name: string, fields: Partial<CardFields>): string {
   return writeFields(blank, { ...readFields(blank, 'Test'), ...fields }, 'Test');
 }
 
+/** The same card naming another, as a card names its token. */
+const linked = (block: string, link: string): string => block.replace('</card>', `  ${link}\r\n    </card>`);
+
 const EXAMPLES: Record<string, string[]> = {
   Test: [
     example('Puddle Knight', { manaCost: '2W', typeLine: 'Creature — Frog Knight', text: 'Vigilance\nWhen Puddle Knight enters, you gain 2 life.', flavorText: '"The pond is under my protection."', power: '2', toughness: '3', number: '1' }),
     example('Sudden Drizzle', { manaCost: '1U', typeLine: 'Instant', text: 'Counter target spell unless its controller pays {2}.', power: '', toughness: '', rarity: 'uncommon', number: '2' }),
     example('Lantern Marsh', { manaCost: '', typeLine: 'Land', text: '{T}: Add {G} or {U}.', power: '', toughness: '', rarity: 'rare', number: '3' }),
-    example('Morro, the Mud Sage', { manaCost: '2GG', typeLine: 'Legendary Planeswalker — Morro', text: '+1: Draw a card.\n−3: Create a 3/3 green Frog creature token.', power: '', toughness: '', loyalty: '4', rarity: 'mythic', number: '4' }),
-    example('Frog', { manaCost: '', typeLine: 'Token Creature — Frog', text: '', power: '3', toughness: '3', number: '5', token: true }),
+    linked(example('Morro, the Mud Sage', { manaCost: '2GG', typeLine: 'Legendary Planeswalker — Morro', text: '+1: Draw a card.\n−3: Create a 3/3 green Frog creature token.', power: '', toughness: '', loyalty: '4', rarity: 'mythic', number: '4' }), '<related>Frog</related>'),
+    linked(example('Frog', { manaCost: '', typeLine: 'Token Creature — Frog', text: '', power: '3', toughness: '3', number: '5', token: true }), '<reverse-related>Morro, the Mud Sage</reverse-related>'),
   ],
   Other: [example('Clockwork Heron', { manaCost: '3', typeLine: 'Artifact Creature — Bird', text: 'Flying', power: '2', toughness: '2', number: '1' })],
 };

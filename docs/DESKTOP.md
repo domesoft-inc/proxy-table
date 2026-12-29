@@ -44,6 +44,11 @@ keeps its own folder, `workshop` in the app's local data folder:
 - `upload\XML's\<set>.xml`: your edited copy of each set you have changed.
 - `base\` and `state\`: what each copy was made from, so a card's changes can be undone.
 
+Renaming a card also renames it on the cards that link to it (its tokens, its other face), in every
+set, unless another card has the old or new name. Two cards with one name, or one number in a set,
+are marked as warnings; nothing is refused. The mana cost is picked as symbols and a number, and is
+written one way (`2WW`, with braces only round two-part symbols).
+
 To give the others your changes, press **Files to upload**. A file window opens: drag the set files
 from it into the `XML's` folder of the shared Google Drive folder, replacing the old ones. When the
 app next brings those files down, the copies are dropped by themselves. Unuploaded cards are not

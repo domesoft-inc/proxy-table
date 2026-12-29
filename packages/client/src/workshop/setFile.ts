@@ -11,7 +11,16 @@ export interface Block {
 
 /** Comments overwritten with spaces: the same length, so positions still fit the file. */
 const uncommented = (file: string): string => file.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length));
-const nameOf = (block: string): string => parseCardDatabase(`<cockatrice_carddatabase version="4"><cards>${block}</cards></cockatrice_carddatabase>`)[0]?.name ?? '';
+/** Reading a name means parsing the block, and every change reads every name again: they are remembered. */
+const names = new Map<string, string>();
+function nameOf(block: string): string {
+  let name = names.get(block);
+  if (name === undefined) {
+    name = parseCardDatabase(`<cockatrice_carddatabase version="4"><cards>${block}</cards></cockatrice_carddatabase>`)[0]?.name ?? '';
+    names.set(block, name);
+  }
+  return name;
+}
 
 export function cardBlocks(file: string): Block[] {
   return [...uncommented(file).matchAll(/<card>[\s\S]*?<\/card>/g)].map((m) => {
