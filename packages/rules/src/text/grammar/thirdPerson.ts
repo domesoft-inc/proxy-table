@@ -18,7 +18,7 @@ const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 
 const ONE_PLAYER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
 
 /** Verbs that go on with the subject of the clause before: "..., searches", "..., then shuffles". */
-const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'sacrifices', 'mills', 'creates', 'scries', 'surveils', 'puts', 'returns']);
+const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'sacrifices', 'mills', 'creates', 'scries', 'surveils', 'puts', 'returns', 'gets']);
 
 /**
  * The words of the player a step was told of, as tokens placed at offset at, when the token after

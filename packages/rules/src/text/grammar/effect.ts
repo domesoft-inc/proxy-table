@@ -151,6 +151,13 @@ const damage: P<Steps> = longest(
     ([from, , , , to, n]) => one(withFrom({ op: 'damage', n, to }, from))),
 );
 
+/** "each opponent gets a poison counter" (CR 122.1f): counters of a player. */
+const poison: P<Steps> = map(seq(opt(who), word('get', 'gets'), count, word('poison'), word('counter', 'counters'), opt(forEach)), ([p, , n, , , each]) => {
+  const q = withForEach(n, each);
+  // Never an order with nobody named: "... and gets a poison counter" goes on with the player before.
+  return q === null || p === undefined ? null : one({ op: 'counters', kind: 'poison', n: q, on: { t: 'player', p } });
+});
+
 const create: P<Steps> = alt(
   // "its controller creates ...", "each opponent creates ...": the token is theirs (CR 111.2).
   // (Tried second: "create Brass Lantern", a token card of the pool by its name alone.)
@@ -490,7 +497,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
   map(seq(lit('for each player'), punct(','), lazy(() => clause), lit('until ~ leaves the battlefield')), ([, , steps]) =>
     (steps.length === 1 && steps[0]?.op === 'exile' && !steps[0].until ? perController([{ ...steps[0], until: 'sourceLeaves' }], 'player') : null)),
-  manaStep, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
+  manaStep, poison, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
   map(seq(lit('it gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
