@@ -594,6 +594,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     if (hiding) return is(o, 'land') ? 0 : 1 + manaValue((o.def && t.own(o.def.name)?.manaCost) ?? '');
     if (o.zone === 'hand' && o.owner === t.me) return keepWorth(t, o);
     if (o.zone === 'battlefield') return worthOf(o) + (o.tapped ? -0.1 : 0);
+    // Another player's card he is shown (a revealed hand): what it would be worth on the table.
+    if (o.owner !== t.me) return o.rules ? worthOf({ ...o, zone: 'battlefield' }) : 1;
     // Searching or looking at cards: land while I need it, else the best card.
     const lands = boardOf(t, t.me).filter((x) => is(x, 'land')).length;
     return is(o, 'land') ? (lands < 5 ? 4 : 1) + (o.def ? colorsFrom(t.own(o.def.name)?.text ?? '', t.own(o.def.name)?.typeLine ?? '').size * 0.2 : 0) : keepWorth(t, o) + 1;
@@ -601,7 +603,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   const about = s + ' ' + plain(p.title);
   // ("The rest go on the bottom" is of the others: the one chosen is kept.)
   const giving = !hiding && (/sacrifice|discard|(?:on|to) the bottom|into (?:your|their) graveyard|return [^.]* you control|tap (?:an|two|any)/.test(about) || (/exile/.test(about) && seen.every((o) => o.owner === t.me && o.zone !== 'library')));
-  const theirs = seen.length > 0 && seen.every((o) => o.zone === 'battlefield' && o.controller !== t.me);
+  // Everything offered is another player's, wherever it is: their permanents, or the cards of a hand they reveal.
+  const theirs = seen.length > 0 && seen.every((o) => (o.zone === 'battlefield' ? o.controller : o.owner) !== t.me);
   const n = giving && !theirs ? b.min : b.max;
   const ranked = [...b.from].sort((x, y) => (giving && !theirs ? worth(x) - worth(y) : worth(y) - worth(x)));
   // "that each have different names" (CR 201.2a): the best card of each name, or the answer is refused.

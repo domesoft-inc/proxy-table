@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { SeatView } from '../contracts.js';
 import { apply, defaultAnswer, waitingOn } from '../engine.js';
 import type { Prompt } from '../prompts.js';
-import { basic, scenario, sorcery, type CardSpec } from '../testing/scenario.js';
+import { basic, creature, scenario, sorcery, type CardSpec } from '../testing/scenario.js';
 import { written } from '../testing/play.js';
 import { viewFor } from '../view.js';
 import { decide, hearing, newMemory, refused, type BotMemory } from './index.js';
@@ -147,5 +147,27 @@ describe('how much he pays or takes when asked for a number', () => {
   it('takes the most life he may gain, and still pays or loses the least', () => {
     expect([number('Choose how much life to gain.', [], 5), number('You gain that much life. Choose a number.', [], 5)]).toStrictEqual([5, 5]);
     expect([number('Pay any amount of life.', [], 5), number('Choose how much life you lose.', [], 5), number('Choose how much damage to you it deals.', [], 5)]).toStrictEqual([0, 0, 0]);
+  });
+});
+
+describe('choosing a card for an opponent to lose', () => {
+  it('takes their best card from a revealed hand, not their worst', () => {
+    const sc = scenario({ players: 2, hands: [[], [sorcery('Small Rite', '{G}'), creature('Vast Beast', '{5}{G}{G}', 7, 7)]] });
+    const view = viewFor(sc.state, sc.lib, 0);
+    // Their hand as it is shown to him while the effect resolves.
+    const revealed = viewFor(sc.state, sc.lib, 1).hand;
+    const from = revealed.map((o) => o.id);
+    const myPrompt = { id: 'p1', seat: 0, for: null, title: 'choosing for an effect', body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose a nonland card. That player discards that card.' }, default: { k: 'chooseObjects', objs: from.slice(0, 1) } } as unknown as Prompt;
+    const move = decide({ ...view, revealed, myPrompt, waiting: [{ seat: 0, what: 'choosing' }] } as SeatView, fresh(), { level: 'steady', own: () => undefined, dice: () => 0.99 });
+    expect(move).toMatchObject({ t: 'answer', answer: { k: 'chooseObjects', objs: [revealed.find((o) => o.def?.name === 'Vast Beast')!.id] } });
+  });
+  it('still gives up his own worst card when the discard is his', () => {
+    const sc = scenario({ players: 2, hands: [[sorcery('Small Rite', '{G}'), creature('Vast Beast', '{5}{G}{G}', 7, 7)], []], battlefield: [forests(7), []] });
+    const view = viewFor(sc.state, sc.lib, 0);
+    const from = view.hand.map((o) => o.id);
+    const myPrompt = { id: 'p1', seat: 0, for: null, title: 'choosing for an effect', body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Discard a card.' }, default: { k: 'chooseObjects', objs: from.slice(0, 1) } } as unknown as Prompt;
+    const own = (name: string) => ({ manaCost: name === 'Vast Beast' ? '{5}{G}{G}' : '{G}', typeLine: '', text: '' });
+    const move = decide({ ...view, myPrompt, waiting: [{ seat: 0, what: 'choosing' }] } as SeatView, fresh(), { level: 'steady', own, dice: () => 0.99 });
+    expect(move).toMatchObject({ t: 'answer', answer: { k: 'chooseObjects', objs: [view.hand.find((o) => o.def?.name === 'Small Rite')!.id] } });
   });
 });
