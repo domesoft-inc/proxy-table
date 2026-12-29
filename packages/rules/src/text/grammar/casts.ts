@@ -91,6 +91,9 @@ const altCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 
+/** "~'s mana cost": the lexer splits the name from its possessive. */
+const itsCost = seq(alt(lit('~'), lit('this spell')), word("'s"), lit('mana cost'));
+
 /** What a card says of its own casting (static.ts spellRule lists them). */
 export const castSpellRules: P<StaticRead>[] = [
   // CR 118.8: an additional cost its caster may leave unpaid. The cost is read whole or not at all.
@@ -100,7 +103,12 @@ export const castSpellRules: P<StaticRead>[] = [
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond, from: 'hand' })] })),
   map(seq(lit('you may cast'), thisSpell, word('for'), manaRun, word('if'), altCondition), ([, , , mana, , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond })] })),
-  map(seq(lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~'s mana cost")), word('if'), altCondition), ([, mana, , , , cond]) =>
+  // CR 118.9: a cost of any kind instead of the mana cost ("pay 4 life", "sacrifice a nontoken black creature"), or none at all.
+  map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may'), cost, lit('rather than pay'), itsCost), ([c, , paid]) =>
+    ({ mods: [rule({ k: 'altCost', cost: paid, ...(c === undefined ? {} : { cond: c[1] }) })] })),
+  map(seq(word('if'), altCondition, punct(','), lit('you may cast'), thisSpell, lit('without paying its mana cost')), ([, cond]) =>
+    ({ mods: [rule({ k: 'altCost', cost: { parts: [] }, cond })] })),
+  map(seq(lit('you may pay'), manaRun, lit('rather than pay'), itsCost, word('if'), altCondition), ([, mana, , , , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond })] })),
 ];
 
