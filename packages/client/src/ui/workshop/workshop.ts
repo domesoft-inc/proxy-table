@@ -10,7 +10,7 @@ import { zipText } from '../../workshop/zip.js';
 import { anvilDialog } from './anvilDialog.js';
 import { groupOf, importGroups, moveCards, noGroups, removeGroup, renameCard, renameGroup, addGroup, type Groups } from '../../workshop/groups.js';
 import { dropTarget, groupHead } from './groupList.js';
-import { spaceCount, withSpaces } from '../../workshop/spaces.js';
+import { bareName, spaceCount, withSpaces } from '../../workshop/spaces.js';
 import { applyChange } from '../../workshop/change.js';
 import { clashes, summarize, type Clash, type Summary } from '../../workshop/clashes.js';
 import { cardList, changed, deleteCard, editCard, undoCard, type Entry, type SetDoc } from '../../workshop/doc.js';
@@ -684,12 +684,12 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       if (!fields.token) return name.row;
       const count = h('input.ws-input.ws-spaces', { type: 'number', min: '0', max: '30', readOnly: gone });
       count.value = String(spaceCount(fields.name));
-      name.input.value = fields.name.trimEnd();
+      name.input.value = bareName(fields.name);
       // Both boxes write the whole name, so neither loses what the other holds.
       const write = (): void => {
         complain(change('name', name.input.value.trim() === '' ? '' : withSpaces(name.input.value, Number(count.value), spaceCount(readFields(blockOf(entries[chosen]!), code()).name))));
         const now = readFields(blockOf(entries[chosen]!), code()).name;
-        name.input.value = now.trimEnd();
+        name.input.value = bareName(now);
         count.value = String(spaceCount(now));
       };
       name.input.addEventListener('change', (e) => {
@@ -819,7 +819,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     token.addEventListener('change', () => {
       // A card that is no token loses the spaces with the box that sets them.
       const name = readFields(blockOf(entries[chosen]!), code()).name;
-      if (!token.checked && spaceCount(name) > 0) complain(change('name', name.trimEnd()));
+      if (!token.checked && spaceCount(name) > 0) complain(change('name', bareName(name)));
       complain(change('token', token.checked));
       drawDetail();
     });

@@ -43,3 +43,11 @@ describe('a count already past the limit', () => {
     expect(withSpaces(long, 40)).toBe(long);
   });
 });
+
+describe('other white space at the end of a name', () => {
+  it('is part of the name', () => {
+    expect(spaceCount('Ox\u00a0 ')).toBe(1);
+    expect(withSpaces('Ox\u00a0', 2)).toBe('Ox\u00a0  ');
+    expect(withSpaces('Ox\t ', 0)).toBe('Ox\t');
+  });
+});
