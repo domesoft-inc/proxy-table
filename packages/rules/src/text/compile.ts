@@ -1500,6 +1500,9 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // Sacrificing none draws none, so "If you do" adds nothing (CR 608.2c).
+  [/\b([Ss]acrifice any number of [^.]+?)\. (?:If you do, )?[Dd]raw that many cards\./g, '$1, then draw that many cards.'],
+  [/\bEach land and Ally you control has\b/g, 'Lands and Allies you control have'],
   // "If C, instead do X." is "If C, do X instead." (CR 608.2c), for a search that ends in its shuffle.
   [/\b(If [^.]+?), instead (search [^.]+?, put them onto the battlefield tapped, then shuffle)\./g, '$1, $2 instead.'],
   [/\b(If [^.]+?), (search [^.]+?) instead, (put them onto the battlefield tapped, then shuffle)\./g, '$1, $2, $3 instead.'],

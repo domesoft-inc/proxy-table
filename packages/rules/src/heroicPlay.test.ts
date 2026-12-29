@@ -241,3 +241,10 @@ describe('milling as a cost', () => {
     expect([t.sc.state.zones.graveyard[0]!.length, t.sc.state.players[0]!.pool.length]).toEqual([1, 16]);
   });
 });
+
+describe('sacrificing any number and drawing as many', () => {
+  it('reads with "If you do"', () => {
+    const read = written('Feast Keeper', 'Creature — Demon', '{B}', 'Whenever this creature attacks, you may sacrifice any number of other creatures. If you do, draw that many cards.').extra;
+    expect(JSON.stringify(read)).not.toContain('"op":"manual"');
+  });
+});
