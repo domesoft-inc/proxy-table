@@ -25,22 +25,22 @@ export function relinkXml(file: string, from: string, to: string, others: readon
  * The same across sets, saved into the workshop's copies; returns the cards that were touched. The
  * rename is written down first and struck off set by set, so one that fails is finished later.
  */
-export async function relinkSets(workshop: Workshop, files: readonly string[], from: string, to: string): Promise<string[]> {
+export async function relinkSets(workshop: Workshop, files: readonly string[], from: string, to: string, onScreen = ''): Promise<string[]> {
   if (files.length > 0) await workshop.saveRenames([...(await workshop.renames()), { from, to, files: [...files] }]);
-  return finishRenames(workshop);
+  return finishRenames(workshop, onScreen);
 }
 
-export async function finishRenames(workshop: Workshop): Promise<string[]> {
+/** `onScreen` is left for later: the screen holds its own copy, which would be saved over the rename. */
+export async function finishRenames(workshop: Workshop, onScreen = ''): Promise<string[]> {
   const touched: string[] = [];
   const pending = await workshop.renames();
   if (pending.length === 0) return touched;
   const sets = (await workshop.sets()).filter((s) => s.editable).map((s) => s.file);
   const names: string[] = [];
   for (const file of sets) names.push(...cardBlocks((await workshop.open(file)).doc.xml).map((b) => b.name));
-  while (pending.length > 0) {
-    const rename = pending[0]!;
-    while (rename.files.length > 0) {
-      const file = rename.files[0]!;
+  for (const rename of pending) {
+    for (const file of [...rename.files]) {
+      if (file === onScreen) continue;
       // A set that is gone has nothing left to rename.
       if (sets.includes(file)) {
         const { doc } = await workshop.open(file);
@@ -50,11 +50,9 @@ export async function finishRenames(workshop: Workshop): Promise<string[]> {
           touched.push(...cards);
         }
       }
-      rename.files.shift();
-      await workshop.saveRenames(pending);
+      rename.files.splice(rename.files.indexOf(file), 1);
+      await workshop.saveRenames(pending.filter((r) => r.files.length > 0));
     }
-    pending.shift();
-    await workshop.saveRenames(pending);
   }
   return touched;
 }

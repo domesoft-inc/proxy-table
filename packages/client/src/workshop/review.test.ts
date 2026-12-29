@@ -172,3 +172,13 @@ it('rereads a card whose linked face changed', () => {
   const read = (text: string): string => JSON.stringify(engineReader(setFile(front, back(text)))(front)?.report);
   expect(read('Flying')).not.toBe(read('Everyone swaps chairs.'));
 });
+
+it('leaves a set that is being edited for later', async () => {
+  const enc = (x: string): Uint8Array => new TextEncoder().encode(x);
+  const workshop = createWorkshop(memoryDisk({ 'customsets/B.xml': enc(setFile(card('X', { extra: '<related>Ox</related>' }))) }), memoryDisk());
+  await relinkSets(workshop, ['B.xml'], 'Ox', 'Elk', 'B.xml');
+  expect((await workshop.renames())[0]?.files).toEqual(['B.xml']);
+  await finishRenames(workshop);
+  expect((await workshop.open('B.xml')).doc.xml).toContain('<related>Elk</related>');
+});
+import { finishRenames } from './links.js';
