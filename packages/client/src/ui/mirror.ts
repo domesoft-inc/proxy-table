@@ -49,19 +49,47 @@ function clipped(el: Element, window: Element | null): boolean {
  * list. The same rule as describeElement, which keeps the whole of a tile that shows at all, so
  * that the copy is laid out like the original: its hidden buttons are numbered too.
  */
-function leftOut(el: Element, panel: Element): boolean {
-  for (let at: Element | null = el; at && at !== panel; at = at.parentElement) {
-    if (at.parentElement && clipped(at, at.parentElement)) return true;
+function leftOut(el: Element, panel: Element, seen: Measured = measured()): boolean {
+  if (el === panel) return false;
+  const known = seen.out.get(el);
+  if (known !== undefined) return known;
+  const parent = el.parentElement;
+  let out = false;
+  if (parent) {
+    let box = seen.box.get(parent);
+    if (box === undefined) {
+      box = scrolls(parent) ? parent.getBoundingClientRect() : null;
+      seen.box.set(parent, box);
+    }
+    if (box) {
+      const own = el.getBoundingClientRect();
+      out = own.bottom <= box.top || own.top >= box.bottom;
+    }
+    out ||= leftOut(parent, panel, seen);
   }
-  return false;
+  seen.out.set(el, out);
+  return out;
 }
+
+/**
+ * What one pass over a window has measured: the box of each list that scrolls (null: it does not),
+ * and what is known to be out of sight. A window's choices sit inside one another and in the same
+ * few lists, so without this every line was measured again for each level and each thing in it.
+ */
+interface Measured {
+  box: Map<Element, DOMRect | null>;
+  out: Map<Element, boolean>;
+}
+const measured = (): Measured => ({ box: new Map(), out: new Map() });
 
 /**
  * A window's choices, in order: the same list on the player's window and on its copy. `own`: on the
  * player's, where what is scrolled out of sight does not count, as the copy does not have it.
  */
-export const choicesIn = (panel: Element, own = true): Element[] =>
-  Array.from(panel.querySelectorAll(CHOICES)).filter((el) => !el.closest('[hidden]') && el.closest(MIRRORED) === panel && !el.parentElement?.closest('.card') && !(own && leftOut(el, panel)));
+export const choicesIn = (panel: Element, own = true): Element[] => {
+  const seen = measured();
+  return Array.from(panel.querySelectorAll(CHOICES)).filter((el) => !el.closest('[hidden]') && el.closest(MIRRORED) === panel && !el.parentElement?.closest('.card') && !(own && leftOut(el, panel, seen)));
+};
 
 /** The windows that are open, in the order they are described. */
 function openPanels(doc: Pick<Document, 'querySelectorAll'>): { el: HTMLElement; box: DOMRect }[] {
