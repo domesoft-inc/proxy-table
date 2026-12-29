@@ -4,7 +4,7 @@
 import type { DeckEntry } from '@proxytable/shared';
 import type { StoredDeck } from '../../data/myDecks.js';
 import { h, setChildren } from '../dom.js';
-import { CURVE_TOP, buildReport, identityOf, reportRows, sizeOf, type Report } from './deckReport.js';
+import { CURVE_TOP, deckNumbers, sizeOf, type Report } from './deckReport.js';
 import type { EditorCtx } from './kit.js';
 import { MAIN, changeCount, entryKey } from './model.js';
 
@@ -109,10 +109,7 @@ export class CompareView {
     const other = this.others.get(this.chosen);
     if (!other) return setChildren(this.body, [h('p.de-empty', null, 'There is nothing to compare with yet. Save a second deck, or change this one.')]);
     const { state } = this.ctx;
-    const report = (entries: readonly DeckEntry[]): Report => {
-      const rows = reportRows(entries, state.cardOf);
-      return buildReport(rows, identityOf(rows));
-    };
+    const report = (entries: readonly DeckEntry[]): Report => deckNumbers(entries, state.cardOf).report;
     const mine = report(state.deck.entries);
     const theirs = report(other.entries);
     const all = compareDecks(state.deck.entries, other.entries);

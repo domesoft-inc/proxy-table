@@ -5,7 +5,7 @@
 import { MANA_LETTERS, type CardRef, type ManaLetter } from '@proxytable/shared';
 import { h, setChildren } from '../dom.js';
 import { bars, chances, donut, empty, heatmap, percent, pip, stacked, type ChartHost, type Slice } from './charts.js';
-import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, buildOdds, buildReport, goalsOf, identityOf, manaShares, reportRows, sizeOf, type ColorKey, type Group, type Odds, type Report, type ReportRow, type TypeKey } from './deckReport.js';
+import { COLOR_KEYS, CURVE_TOP, PT_TOP, ROLES, TURNS, TYPE_KEYS, deckNumbers, goalsOf, manaShares, sizeOf, type ColorKey, type Group, type Odds, type Report, type TypeKey } from './deckReport.js';
 import { MANA_NAME, cardBox, plural, unknownNote, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 import { READ_WORDS, readGroup, type DeckReading, type ReadGroup } from './rulesRead.js';
@@ -34,6 +34,9 @@ export class AnalyticsView {
   private readonly drawer = h('aside.de-drill', { hidden: true, 'aria-label': 'Cards behind the number' });
   private readonly tipBox = h('div.de-tip', { hidden: true, role: 'tooltip' });
   private readonly sections = new Map<SectionId, HTMLElement>();
+  /** Where each section's panels stand, and the report they were drawn from: one section can be drawn again alone. */
+  private readonly grids = new Map<SectionId, HTMLElement>();
+  private report: Report | null = null;
   private readonly offs: (() => void)[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private visible = false;
@@ -142,18 +145,13 @@ export class AnalyticsView {
 
   // ---- what is counted ----
 
-  private rows(): { rows: ReportRow[]; main: ReportRow[] } {
-    const { state } = this.ctx;
-    const main = reportRows(state.deck.entries, state.cardOf);
-    return { rows: state.prefs.includeSideboard ? reportRows(state.deck.entries, state.cardOf, 'withSideboard') : main, main };
-  }
-
   draw(): void {
     const { state } = this.ctx;
-    const { rows, main } = this.rows();
-    const own = identityOf(main);
-    const report = buildReport(rows, own);
-    const odds = buildOdds(main, own);
+    // Worked out once for a deck, here or in whichever view asked first.
+    const numbers = deckNumbers(state.deck.entries, state.cardOf, state.prefs.includeSideboard ? 'withSideboard' : 'played');
+    const report = numbers.report;
+    const odds = numbers.odds();
+    this.report = report;
     this.drawer.hidden = true;
     this.tipBox.hidden = true;
 
@@ -179,6 +177,7 @@ export class AnalyticsView {
       check: [check, coverage],
     };
     this.sections.clear();
+    this.grids.clear();
     setChildren(
       this.body,
       SECTIONS.map(([id, name]) => {
@@ -189,6 +188,7 @@ export class AnalyticsView {
         grid.hidden = folded;
         const section = h('section.de-an-section', { dataset: { section: id } }, h('h2', null, head), grid);
         this.sections.set(id, section);
+        this.grids.set(id, grid);
         return section;
       }),
     );
@@ -264,6 +264,14 @@ export class AnalyticsView {
 
   // ---- the curve ----
 
+  /** The curve alone, from the report in hand: its switch changes nothing else on the page. */
+  private drawCurve(): void {
+    const grid = this.grids.get('curve');
+    if (!grid || !this.report) return this.draw();
+    this.tipBox.hidden = true;
+    setChildren(grid, this.curve(this.report));
+  }
+
   private curve(r: Report): HTMLElement[] {
     const labels = r.curve.map((_, i) => (i === CURVE_TOP ? i + '+' : String(i)));
     const byColor = this.curveBy === 'color';
@@ -278,7 +286,7 @@ export class AnalyticsView {
       'div.de-seg',
       { role: 'group', 'aria-label': 'Split the curve by' },
       ...(['color', 'type'] as const).map((by) => {
-        const button = h('button.de-seg-btn', { type: 'button', onclick: () => ((this.curveBy = by), this.draw()) }, title(by));
+        const button = h('button.de-seg-btn', { type: 'button', onclick: () => ((this.curveBy = by), this.drawCurve()) }, title(by));
         button.setAttribute('aria-pressed', String(this.curveBy === by));
         return button;
       }),

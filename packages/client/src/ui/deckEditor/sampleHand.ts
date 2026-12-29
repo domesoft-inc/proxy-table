@@ -8,11 +8,11 @@
 //   cockatrice/src/interface/widgets/deck_analytics/analyzer_modules/draw_probability/draw_probability_widget.cpp
 // Different on purpose: the commanders are left out of the hand and of the odds (they start in the
 // command zone).
-import { MANA_LETTERS, drawProbability, isLand, parseManaCost, type CardRef, type Color, type ManaLetter } from '@proxytable/shared';
+import { MANA_LETTERS, drawProbability, isLand, parseManaCost, type CardRef, type Color, type DeckEntry, type ManaLetter } from '@proxytable/shared';
 import type { IndexCard } from '../../data/cardIndex.js';
 import { h, setChildren } from '../dom.js';
 import { chances, pip, type ChartHost } from './charts.js';
-import { buildOdds, buildReport, costsOf, identityOf, reportRows, sizeOf, subtypesOf, type ReportRow } from './deckReport.js';
+import { buildReport, costsOf, deckNumbers, sizeOf, subtypesOf, type DeckNumbers, type ReportRow } from './deckReport.js';
 import { cardBox, plural, select, unknownNote, type EditorCtx } from './kit.js';
 import { commandersOf } from './model.js';
 
@@ -183,19 +183,30 @@ export class SampleHand {
     else this.deckChanged();
   }
 
-  /** The main deck, a card per copy, without the commanders. */
-  private library(): LibraryCard[] {
+  /** The library as it was last laid out, and the entries it was laid out from. */
+  private laidOut: { entries: readonly DeckEntry[]; cards: LibraryCard[] } | null = null;
+
+  /** The main deck, a card per copy, without the commanders. Laid out once for a deck; never changed in place. */
+  private library(): readonly LibraryCard[] {
     const { state } = this.ctx;
-    return state.deck.entries
+    if (this.laidOut?.entries === state.deck.entries) return this.laidOut.cards;
+    const cards = state.deck.entries
       .filter((e) => e.zone === 'main')
       .flatMap((e) => {
         const item = { ref: { name: e.name, set: e.set, num: e.num }, card: state.cardOf(e) };
         return Array.from({ length: Math.min(e.count, 250) }, () => item);
       });
+    this.laidOut = { entries: state.deck.entries, cards };
+    return cards;
+  }
+
+  /** The deck's numbers, worked out once for every view that asks. */
+  private numbers(): DeckNumbers {
+    return deckNumbers(this.ctx.state.deck.entries, this.ctx.state.cardOf);
   }
 
   private identity(): Color[] | undefined {
-    return identityOf(reportRows(this.ctx.state.deck.entries, this.ctx.state.cardOf));
+    return this.numbers().identity;
   }
 
   /** A multiplayer game gives the first mulligan free (CR 103.5c). */
@@ -221,7 +232,7 @@ export class SampleHand {
   }
 
   private deal(): void {
-    const library = this.library();
+    const library = [...this.library()];
     // Fisher-Yates.
     for (let i = library.length - 1; i > 0; i--) {
       const j = Math.floor(this.random() * (i + 1));
@@ -284,10 +295,11 @@ export class SampleHand {
   }
 
   private drawAll(): void {
+    const summary = this.held.length === 0 ? null : handSummary(this.held, this.identity());
     this.drawHand();
     this.drawPrompt();
-    this.drawSummary();
-    this.drawOpening();
+    this.drawSummary(summary);
+    this.drawOpening(summary);
     this.drawOdds();
   }
 
@@ -361,9 +373,8 @@ export class SampleHand {
     ]);
   }
 
-  private drawSummary(): void {
-    if (this.held.length === 0) return setChildren(this.summary, []);
-    const s = handSummary(this.held, this.identity());
+  private drawSummary(s: HandSummary | null): void {
+    if (!s) return setChildren(this.summary, []);
     const stat = (value: (Node | string)[], label: string): HTMLElement => h('div.de-hand-stat', null, h('b', null, ...value), h('span', null, label));
     const pips = (letters: readonly ManaLetter[]): (Node | string)[] => (letters.length === 0 ? ['—'] : letters.map(pip));
     const notes = [plural(s.lands, 'land') + ' and ' + plural(s.spells, 'other card') + (this.turn > 0 ? ' after ' + plural(this.turn, 'draw') : '') + '.'];
@@ -387,14 +398,13 @@ export class SampleHand {
   }
 
   /** How every opening hand of this deck comes out, worked out exactly. */
-  private drawOpening(): void {
-    const library = this.library();
-    const cards = toRows(library);
-    if (cards.length === 0) return setChildren(this.opening, []);
-    const unknown = library.filter((c) => !c.card).length;
-    const odds = buildOdds(cards, this.identity());
+  private drawOpening(summary: HandSummary | null): void {
+    if (this.library().length === 0) return setChildren(this.opening, []);
+    const numbers = this.numbers();
+    const unknown = sizeOf(numbers.library().unknown);
+    const odds = numbers.odds();
     const host: ChartHost = { tip: (el, text) => void (el.title = text), drill: () => {} };
-    const lands = this.turn === 0 && this.held.length === OPENING ? handSummary(this.held).lands : -1;
+    const lands = summary && this.turn === 0 && this.held.length === OPENING ? summary.lands : -1;
     const panel = (title: string, note: string, chart: HTMLElement, more: HTMLElement | null = null): HTMLElement => h('section.de-an-panel', null, h('header', null, h('h3', null, title)), h('p.de-dim', null, note), more, chart);
     setChildren(this.opening, [
       panel(

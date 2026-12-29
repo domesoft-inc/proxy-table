@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 import { AnalyticsView } from './analyticsView.js';
-import { MAIN, MAYBE, SIDE, addCard } from './model.js';
+import { DbView } from './dbView.js';
+import { work } from './deckReport.js';
+import { DeckView } from './deckView.js';
+import { MAIN, MAYBE, SIDE, addCard, setName } from './model.js';
 import { cardNamed, makeCtx } from './testKit.js';
 
 useFakeDom();
@@ -48,5 +51,50 @@ describe('Include Sideboard', () => {
     const { tiles } = shown(made);
     expect(tiles().slice(0, 2)).toEqual(['11cards', '10lands91%']);
     expect(tiles()[7]).toBe('1creatures9%');
+  });
+});
+
+describe('the work an edit costs', () => {
+  it('builds the deck’s numbers once for analytics, the strip over the pictures and the database’s "short of"', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    made.state.addAsCommander(cardNamed('Captain Ilsa Vane'));
+    const { view } = shown(made);
+    // The picture view follows the deck by itself; the database is told, as the editor tells it.
+    const pictures = new DeckView(made.ctx);
+    const db = new DbView(made.ctx, { viewportHeight: () => 280 });
+    const before = work.reports;
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    view.draw();
+    db.deckChanged();
+    // One report of the deck and one of its library (the deck without its commander), whoever asks.
+    expect(work.reports - before).toBe(2);
+    expect(rowsOf(asFake(pictures.element), 'de-dv-stat')[0]!.textContent).toBe('12cards');
+  });
+
+  it('builds nothing again for a change that leaves the cards alone', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    const { view, tiles } = shown(made);
+    const before = work.reports;
+    made.state.apply(setName(made.state.deck, 'Another name'));
+    view.draw();
+    expect(work.reports).toBe(before);
+    expect(tiles()[0]).toBe('10cards');
+  });
+
+  it('redraws only the curve when it is split another way', () => {
+    const made = makeCtx();
+    lands(made, 3);
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    const { el } = shown(made);
+    const section = (id: string): FakeElement => el.find(id, (x) => x.classList.contains('de-an-section') && x.dataset.section === id);
+    const mana = section('mana').find('grid', (x) => x.classList.contains('de-an-grid')).childNodes[0];
+    const before = work.reports;
+    section('curve').button('Type').click();
+    expect(work.reports).toBe(before);
+    expect(section('mana').find('grid', (x) => x.classList.contains('de-an-grid')).childNodes[0]).toBe(mana);
+    expect(section('curve').button('Type').getAttribute('aria-pressed')).toBe('true');
+    expect(section('curve').button('Color').getAttribute('aria-pressed')).toBe('false');
   });
 });

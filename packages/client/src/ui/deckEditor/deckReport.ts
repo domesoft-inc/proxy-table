@@ -163,7 +163,11 @@ function put<K>(map: Map<K, Group>, key: K, name: string, count: number): void {
 const perLetter = (): Record<ManaLetter, Group> => ({ W: new Map(), U: new Map(), B: new Map(), R: new Map(), G: new Map(), C: new Map() });
 const addTo = (group: Group, name: string, count: number): void => void group.set(name, (group.get(name) ?? 0) + count);
 
+/** How many reports have been built: for the tests that count what an edit costs. */
+export const work = { reports: 0 };
+
 export function buildReport(rows: readonly ReportRow[], identity?: readonly Color[]): Report {
+  work.reports += 1;
   const report: Report = {
     cards: 0, unknown: new Map(), unique: 0, lands: 0, nonlands: 0, legendary: 0, avgManaValue: 0, avgManaValueNonland: 0, medianManaValue: 0, totalManaValue: 0,
     curve: Array.from({ length: CURVE_TOP + 1 }, emptyColumn),
@@ -296,13 +300,17 @@ export const TURNS = 8;
 
 /** The chances are over the cards that can be drawn: the main deck without its commanders. */
 export function buildOdds(rows: readonly ReportRow[], identity?: readonly Color[]): Odds {
-  const library = buildReport(rows.filter((r) => !r.commander), identity);
+  const all = buildReport(rows, identity);
+  return oddsOf(rows.some((r) => r.commander) ? buildReport(rows.filter((r) => !r.commander), identity) : all, all.pips);
+}
+
+/** The same from reports already made: of the library (the cards that can be drawn), and the symbols the whole deck asks for. */
+export function oddsOf(library: Report, asked: Record<ManaLetter, number>): Odds {
   const size = library.cards;
   const seen = (turn: number): number => 7 + turn - 1;
   const atLeastOne = (copies: number, turn: number): number => drawProbability(size, copies, seen(turn), 1, false);
   const turns = Array.from({ length: TURNS }, (_, i) => i + 1);
   const openingLands = Array.from({ length: 8 }, (_, n) => drawProbability(size, library.lands, 7, n, true));
-  const asked = buildReport(rows, identity).pips;
   return {
     librarySize: size,
     openingLands,
@@ -317,6 +325,52 @@ export function buildOdds(rows: readonly ReportRow[], identity?: readonly Color[
       return { role, copies, chances: turns.map((turn) => atLeastOne(copies, turn)) };
     }),
   };
+}
+
+// ---- one reckoning of a deck, for every view ----------------------------------------------------
+
+export interface DeckNumbers {
+  rows: ReportRow[];
+  /** The commanders' color identity; undefined without a commander. */
+  identity: Color[] | undefined;
+  report: Report;
+  /** The cards that can be drawn: the main deck without its commanders. Made when first asked for. */
+  library(): Report;
+  /** The odds over that library. Made when first asked for. */
+  odds(): Odds;
+}
+
+const reckoned = new WeakMap<object, WeakMap<object, Map<Counted, DeckNumbers>>>();
+
+/**
+ * A deck's numbers, worked out once however many views ask, and again only when its cards change.
+ * They are kept by the list of entries itself: every change to the cards makes a new list (the
+ * operations in model.ts never change one in place), while a new name or comment keeps the list.
+ * They are kept apart for each cardOf, which belongs to one editor and its card database.
+ */
+export function deckNumbers(entries: readonly DeckEntry[], cardOf: (entry: DeckEntry) => IndexCard | undefined, counted: Counted = 'played'): DeckNumbers {
+  const byEntries = reckoned.get(cardOf) ?? new WeakMap<object, Map<Counted, DeckNumbers>>();
+  reckoned.set(cardOf, byEntries);
+  const byCounted = byEntries.get(entries) ?? new Map<Counted, DeckNumbers>();
+  byEntries.set(entries, byCounted);
+  const known = byCounted.get(counted);
+  if (known) return known;
+  const rows = reportRows(entries, cardOf, counted);
+  const identity = identityOf(rows);
+  const report = buildReport(rows, identity);
+  // The library and the odds are of the cards that are played, with or without the sideboard counted.
+  const played = (): DeckNumbers => deckNumbers(entries, cardOf);
+  let library: Report | undefined;
+  let odds: Odds | undefined;
+  const made: DeckNumbers = {
+    rows,
+    identity,
+    report,
+    library: () => (counted !== 'played' ? played().library() : (library ??= rows.some((r) => r.commander) ? buildReport(rows.filter((r) => !r.commander), identity) : report)),
+    odds: () => (counted !== 'played' ? played().odds() : (odds ??= oddsOf(made.library(), report.pips))),
+  };
+  byCounted.set(counted, made);
+  return made;
 }
 
 // ---- the health check ---------------------------------------------------------------------------

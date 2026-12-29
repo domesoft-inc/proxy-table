@@ -13,7 +13,7 @@ import { onProfile, profile } from '../../progress/profile.js';
 import { h, setChildren } from '../dom.js';
 import type { DbCard } from './cardDb.js';
 import { GROUP_BYS, SORT_KEYS, groupDeck, type DeckGroup, type DeckSection, type SortKey } from './deckGroups.js';
-import { buildReport, identityOf, reportRows, sizeOf } from './deckReport.js';
+import { deckNumbers, sizeOf } from './deckReport.js';
 import { MANA_NAME, cardBox, draggable, dropTarget, menu, plural, select, slider, type EditorCtx, type MenuItem } from './kit.js';
 import { MAIN, SIDE, changeCount, entryKey, removeEntry, setCommander, swapEntry } from './model.js';
 
@@ -106,8 +106,7 @@ export class DeckView {
 
   private drawSummary(): void {
     const { state } = this.ctx;
-    const rows = reportRows(state.deck.entries, state.cardOf);
-    const report = buildReport(rows, identityOf(rows));
+    const { report } = deckNumbers(state.deck.entries, state.cardOf);
     const creatures = report.creatures.count;
     const stat = (value: string, label: string): HTMLElement => h('div.de-dv-stat', null, h('b', null, value), h('span', null, label));
     const tallest = Math.max(1, ...report.curve.map((c) => c.total));

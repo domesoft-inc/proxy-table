@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
 import { indexCard, useFakeDom } from '../../testing/tableKit.js';
+import { work } from './deckReport.js';
 import { MAIN, addCard, entryKey, removeEntry, setCount } from './model.js';
 import { SampleHand, handSummary, oddsRows } from './sampleHand.js';
 import { cardNamed, makeCtx } from './testKit.js';
@@ -146,5 +147,19 @@ describe('editing the deck under the hand', () => {
     made.state.apply(setCount(made.state.deck, entryKey(plains), 3));
     expect(rows(el, 'de-hand-card').length).toBe(3);
     expect(text(el, 'de-hand-library')).toContain('0 cards left');
+  });
+});
+
+describe('the work an edit costs the sample hand', () => {
+  it('is two reports, the library’s and the hand’s, and one reading of the library', () => {
+    const { state } = opened();
+    const before = work.reports;
+    let lookups = 0;
+    const cardOf = state.cardOf;
+    (state as { cardOf: typeof cardOf }).cardOf = (entry) => (lookups++, cardOf(entry));
+    state.add(cardNamed('Dawn Recruit'), MAIN);
+    expect(work.reports - before).toBe(2);
+    // Two rows in the deck: each is looked up once for the library and once for the numbers.
+    expect(lookups).toBeLessThanOrEqual(4);
   });
 });
