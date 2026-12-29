@@ -74,6 +74,7 @@ export function anvilDialog({ found, set, has, add }: AnvilDialogDeps): HTMLElem
     return b;
   };
   const cancel = h('button.ws-btn', { type: 'button' }, 'Cancel');
+  const problem = h('p.ws-hint', { role: 'alert' });
   const element = h(
     'div.ws-import',
     { role: 'dialog', 'aria-label': 'Add from Card Anvil' },
@@ -85,13 +86,18 @@ export function anvilDialog({ found, set, has, add }: AnvilDialogDeps): HTMLElem
       groups,
       h('div.ws-chips', null, bulk('Tick all shown', () => shown().forEach((i) => ticked.add(i))), bulk('Untick all', () => ticked.clear())),
       list,
+      problem,
       h('div.ws-actions', null, cancel, confirm),
     ),
   );
   cancel.addEventListener('click', () => element.remove());
   confirm.addEventListener('click', () => {
-    element.remove();
-    add([...ticked].sort((a, b) => a - b).map((i) => found.cards[i]!));
+    try {
+      add([...ticked].sort((a, b) => a - b).map((i) => found.cards[i]!));
+      element.remove();
+    } catch (error) {
+      problem.textContent = error instanceof Error ? error.message : String(error);
+    }
   });
   reset();
   return element;

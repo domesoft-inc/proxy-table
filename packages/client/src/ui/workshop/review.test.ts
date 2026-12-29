@@ -30,3 +30,12 @@ it('does not shrink the cost when adding past 999', () => {
   root.find('more', (e) => e.title === 'One more').dispatch('click');
   expect(said).toEqual(['999']);
 });
+
+it('keeps the import list open when adding fails', () => {
+  const card = { group: '', check: false, painted: '', fields: { name: 'A', typeLine: '', manaCost: '' } as CardFields };
+  const element = anvilDialog({ found: { groups: [], cards: [card] }, set: 'S', has: [false], add: () => { throw new Error('This set file has no list of cards.'); } });
+  const under = asFake(document.createElement('div') as unknown as HTMLElement);
+  (under as unknown as { append(n: unknown): void }).append(element);
+  asFake(element).find('add', (e) => e.tagName === 'button' && e.textContent.startsWith('Add ')).dispatch('click');
+  expect(under.textContent).toContain('no list of cards');
+});
