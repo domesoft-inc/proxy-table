@@ -676,7 +676,8 @@ export type Ref =
   | { t: 'target'; i: number; req: TargetReq } // the i-th target requirement of the ability
   /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
   /** itself: "deals damage to itself": the one dealing the damage, whatever else was spoken of before (CR 608.2h; effects/damage.ts). */
-  | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true }
+  | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true;
+      /** A note of the reader beside noun, taken off with it (text/settleThat.ts): "each of them", said of things that are still there. */ each?: true }
   | { t: 'bound'; name: string }               // a StackData binding by name
   /** The player or planeswalker the source is attacking (CR 508.1b). */
   | { t: 'attackedBySelf' }

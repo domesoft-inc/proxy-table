@@ -173,7 +173,13 @@ const create: P<Steps> = alt(
 );
 
 /** "each of them": what the instruction before was about. */
-const onWhat: P<Ref> = alt<P<Ref>[]>(map(alt(lit('each of them'), lit('each of those creatures')), () => ({ t: 'it' as const })), objectRef);
+// The noun is noted so that settleThat judges it: with nothing named before, or after the things were
+// destroyed or moved away, nobody can say what gets the counter (CR 608.2c).
+const onWhat: P<Ref> = alt<P<Ref>[]>(
+  map(lit('each of them'), (): Ref => ({ t: 'it', noun: 'permanent', each: true })),
+  map(lit('each of those creatures'), (): Ref => ({ t: 'it', noun: 'creature', each: true })),
+  objectRef,
+);
 const counters: P<Steps> = alt(
   map(seq(word('put'), thatMany, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on]) => one({ op: 'counters', kind, n, on })),
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), onWhat, opt(forEach)), ([, n, kind, , , on, each]) => {

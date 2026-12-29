@@ -111,3 +111,27 @@ describe('"for each opponent" and "for any number of opponents" are two readings
     expect(req('For any number of opponents, destroy target creature that player controls.')).toStrictEqual({ min: 0, max: 1, onePer: 'opponent', said: 'Destroy target creature that player controls (for any number of opponents).' });
   });
 });
+
+describe('a reference with nothing to refer to is not read (CR 608.2c)', () => {
+  it.each<[string, boolean]>([
+    ['Put a +1/+1 counter on each of those creatures.', true],
+    ['Draw a card. Put a +1/+1 counter on each of them.', true],
+    ['Draw a card. When that creature dies this turn, draw a card.', true],
+    ['{T}: You gain 1 life. When that creature dies this turn, draw a card.', false],
+    // What was destroyed is not there to get a counter.
+    ['Destroy target creature. Put a +1/+1 counter on each of them.', true],
+    ['Exile up to two target creatures. Put a +1/+1 counter on each of those creatures.', true],
+  ])('%s', (text, isSpell) => {
+    const a = one(text, { isSpell });
+    expect(a.conf).toBe('none');
+    expect(JSON.stringify(a)).not.toContain('"t":"it"');
+  });
+  it.each<[string, boolean]>([
+    ['Tap up to two target creatures and put a stun counter on each of them.', true],
+    ['Whenever one or more Soldiers you control deal combat damage to a player, put a +1/+1 counter on each of those creatures.', false],
+    ['{T}: ~ deals 1 damage to target creature. When that creature dies this turn, draw a card.', false],
+  ])('still read: %s', (text, isSpell) => {
+    const a = understood(text, { isSpell });
+    expect(JSON.stringify(a)).not.toMatch(/"noun"|"each":true/);
+  });
+});

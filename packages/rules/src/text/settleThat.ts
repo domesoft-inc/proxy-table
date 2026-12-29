@@ -13,12 +13,17 @@ type Body = Omit<AbilityIR, 'conf' | 'span' | 'why'>;
 type Rec = Record<string, unknown>;
 
 /** A thing the ability spoke of. ref: how to name it again (null: it cannot be named, like "each creature" or a token just made). */
-interface Ante { ref: Ref | null; kinds: Kinds; self?: true; unknown?: true; lost?: true }
-interface State { cur: Ante | null; seen: Ante[] }
+interface Ante { ref: Ref | null; kinds: Kinds; self?: true; unknown?: true; lost?: true; /** It was destroyed or moved away by the instruction that named it. */ gone?: true }
+/** any: whether anything the words could refer to was spoken of yet (the trigger event, or an instruction that acts on objects). */
+interface State { cur: Ante | null; seen: Ante[]; any: boolean }
 
 const UNKNOWN: Ante = { ref: null, kinds: null, unknown: true };
 /** Instructions that act on no object: "it" stays what it was. */
 const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
+/** Instructions about players only, which leave no object to speak of. */
+const PLAYERS_ONLY: ReadonlySet<string> = new Set(['draw', 'playerRule', 'extraTurn', 'skip', 'becomeMonarch', 'loseGame', 'winGame']);
+/** Instructions after which what they acted on is no longer where it was. */
+const GONE: ReadonlySet<string> = new Set(['destroy', 'sacrifice', 'exile', 'returnToHand', 'counter', 'move', 'shuffleInto']);
 /** Instructions whose branches run or not: after them "it" is only known when no branch changed it. */
 const BRANCHES: ReadonlySet<string> = new Set(['if', 'may', 'pay', 'modal', 'flip']);
 /** What is set up for later has targets of its own (CR 603.7, 603.12): an earlier target cannot be named in it. */
@@ -42,6 +47,7 @@ function become(kinds: Kinds, s: Extract<StepIR, { op: 'become' }>): Kinds {
 /** The object an instruction acts on, as the engine will remember it. */
 function touched(s: StepIR): Ante | 'same' {
   const t = touchedAs(s);
+  if (t !== 'same' && !t.unknown && GONE.has(s.op)) return { ...t, gone: true };
   return s.op !== 'become' || t === 'same' || t.unknown || t.self ? t : became(t, s);
 }
 
@@ -77,8 +83,18 @@ export function settleThat(body: Body): Settled {
   if (!b.effect || !JSON.stringify(b.effect).includes('"noun":')) return { body, unclear: null };
   let unclear: string | null = null;
 
-  const resolve = (noun: ThatNoun, st: State, later: boolean): Ref => {
+  const resolve = (noun: ThatNoun, st: State, later: boolean, each: boolean): Ref => {
     const plain: Ref = { t: 'it' };
+    // Nothing was spoken of yet: no event about an object, no instruction that acts on one.
+    if (!st.any) {
+      unclear ??= 'what "' + (each ? 'each of them' : 'that ' + noun) + '" means: nothing is named before it';
+      return plain;
+    }
+    // "Each of them", "each of those creatures": things that are still there.
+    if (each && st.cur?.gone) {
+      unclear ??= 'what "each of them" means after they were destroyed or moved';
+      return plain;
+    }
     if (st.cur?.lost) {
       unclear ??= 'whether it is still a ' + noun + ' after the types it lost';
       return plain;
@@ -101,7 +117,7 @@ export function settleThat(body: Body): Settled {
     if (typeof x !== 'object' || x === null || isEffect(x) || isAbility(x)) return x;
     if (Array.isArray(x)) return x.map((y) => own(y, st, later));
     const rec = x as Rec;
-    if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later);
+    if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later, rec.each === true);
     // "... to any target. If that creature is ..., instead" (grammar/instead.ts): the target, unless the event was about such a thing too.
     if (rec.t === 'bound' && typeof rec.noun === 'string') {
       const noun = rec.noun as ThatNoun;
@@ -119,9 +135,10 @@ export function settleThat(body: Body): Settled {
       const apart = key !== undefined && LATER.has(key);
       if (!branch && !apart) return runEffect(x, st, later);
       // A branch, or what happens later: it starts from what is known here and leaves "it" unknown when it changed it.
-      const inner: State = { cur: st.cur, seen: [...st.seen] };
+      const inner: State = { cur: st.cur, seen: [...st.seen], any: st.any };
       const out = runEffect(x, inner, later || apart);
       if (!apart) {
+        st.any ||= inner.any;
         for (const a of inner.seen) if (!st.seen.includes(a)) st.seen.push(a);
         if (inner.cur !== st.cur) st.cur = UNKNOWN;
       }
@@ -134,7 +151,7 @@ export function settleThat(body: Body): Settled {
   const runStep = (s: StepIR, st: State, later: boolean): StepIR => {
     const mine = own(s, st, later) as StepIR;
     const apart = s.op === 'delayed';
-    const inner: State = apart ? { cur: st.cur, seen: [...st.seen] } : st;
+    const inner: State = apart ? { cur: st.cur, seen: [...st.seen], any: st.any } : st;
     const out = runNested(mine, inner, later || apart, BRANCHES.has(s.op)) as StepIR;
     const t = touched(out);
     // "It becomes ...": the thing spoken of stays, what it can be called changes.
@@ -144,6 +161,8 @@ export function settleThat(body: Body): Settled {
       if (at >= 0) st.seen[at] = next;
       st.cur = next;
     }
+    // (A branch or a nested effect says so itself as it runs.)
+    if (!PLAYERS_ONLY.has(out.op) && !NO_OBJECT.has(out.op)) st.any = true;
     if (t !== 'same') {
       st.cur = t;
       if (!t.unknown) st.seen.push(t);
@@ -151,7 +170,8 @@ export function settleThat(body: Body): Settled {
     return out;
   };
 
-  const start: State = { cur: null, seen: [] };
+  // An event may be about an object the words can mean ("Whenever you cast a spell, copy that spell"); a step of the turn is about none.
+  const start: State = { cur: null, seen: [], any: b.when !== undefined && b.when.ev !== 'step' };
   // "Whenever ~ blocks a creature": the event's "it" is the creature on the other side (triggers.ts).
   const about = b.when?.opposing ?? b.when?.filter;
   if (b.when && about && about.nameIsSelf !== true) {
