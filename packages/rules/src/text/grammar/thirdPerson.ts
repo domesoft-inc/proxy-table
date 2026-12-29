@@ -60,9 +60,14 @@ export const shuffle: P<Steps> = alt<P<Steps>[]>(
   map(alt(lit('shuffle your library'), lit('shuffle')), (): Steps => [{ op: 'shuffle', who: 'you' }]),
 );
 
+/** As many as any hand holds, several times over. */
+export const WHOLE_HAND = 999;
+
 /** "That player discards their hand": every card in it, counted as the instruction runs (CR 608.2h). */
 export const discardsHand: P<Steps> = map(seq(player, word('discards'), lit('their hand')), ([p]): Steps | null =>
-  (ONE_PLAYER.includes(p) ? [{ op: 'discard', who: p, n: { cards: 'hand', of: p } }] : null));
+  (ONE_PLAYER.includes(p) ? [{ op: 'discard', who: p, n: { cards: 'hand', of: p } }]
+    // Several players each discard their own hand: more cards than any hand holds is all of it.
+    : [{ op: 'discard', who: p, n: WHOLE_HAND }]));
 
 type Sacrifice = Extract<StepIR, { op: 'playerSacrifices' }>;
 type Given = Pick<Sacrifice, 'filter' | 'n' | 'all' | 'greatest'>;

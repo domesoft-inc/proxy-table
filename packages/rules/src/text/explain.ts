@@ -544,6 +544,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.what) return one(who(s.who, 'discard', 'discards') + ' ' + refText(s.what));
       if (s.unlessControls) return one(who(s.who, 'discard', 'discards') + ' ' + cardsText(s.n) + ' unless they control ' + aFilter(s.unlessControls));
       if (typeof s.n === 'object' && 'cards' in s.n && s.n.cards === 'hand') return one(s.who === 'you' ? 'discard your hand' : PLAYER_WORDS[s.who] + ' discards their hand');
+      if (s.n === 999 && !s.filter) return one(who(s.who, 'discard your hand', 'discards their hand').replace(/^discard /, 'discard '));
       if (s.filter) return one(who(s.who, 'discard', 'discards') + ' ' + (s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true)) + (/cards?$/.test(filterText(s.filter)) ? '' : s.n === 1 ? ' card' : ' cards'));
       return one(who(s.who, 'discard', 'discards') + ' ' + cardsText(s.n));
     case 'mill': return one(s.to === 'exile' ? who(s.who, 'exile', 'exiles') + ' the top ' + (s.n === 1 ? 'card' : amountText(s.n) + ' cards') + ' of ' + (s.who === 'you' ? 'your' : 'their') + ' library' : who(s.who, 'mill', 'mills') + ' ' + cardsText(s.n));

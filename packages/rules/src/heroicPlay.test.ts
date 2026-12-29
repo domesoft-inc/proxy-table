@@ -568,3 +568,14 @@ describe('spells cast out of turn', () => {
     expect(t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).subtypes.includes('Elephant')).length).toBe(1);
   });
 });
+
+describe('everybody throwing their hand away', () => {
+  it('discards every hand, then draws seven', () => {
+    const wheel = written('Spin', 'Sorcery', '{R}', 'Each player discards their hand, then draws seven cards.');
+    const card = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
+    const many = (p: string) => Array.from({ length: 10 }, (_, i) => card(p + i));
+    const t = playTable({ hands: [[wheel, card('H1')], [card('H2'), card('H3'), card('H4')]], libraries: [many('a'), many('b')] });
+    t.cast(0, 'Spin');
+    expect([t.hand(0).length, t.hand(1).length, t.sc.state.zones.graveyard[1]!.length]).toStrictEqual([7, 7, 3]);
+  });
+});
