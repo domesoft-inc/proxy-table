@@ -1,10 +1,12 @@
 // The compare tab: what two decks have that the other does not.
 import { describe, expect, it } from 'vitest';
+import { createMemoryStore, type KeyValueStore } from '../../data/kvStore.js';
+import { createMyDecks, emptyDeck } from '../../data/myDecks.js';
 import { asFake } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 import { CompareView, compareDecks } from './compareView.js';
-import { MAIN, SIDE } from './model.js';
-import { cardNamed, makeCtx } from './testKit.js';
+import { MAIN, SIDE, addCard } from './model.js';
+import { cardNamed, flush, makeCtx, testIndex } from './testKit.js';
 
 useFakeDom();
 
@@ -29,5 +31,62 @@ describe('comparing two decks', () => {
     expect(el.textContent).toContain('This deck before');
     // The newest version is the deck before the sideboard card: the same cards are played.
     expect(el.textContent).toContain('2 cards are the same in both.');
+  });
+});
+
+describe('the work an edit costs the compare tab', () => {
+  const withSavedDecks = async (count: number) => {
+    const store = createMemoryStore();
+    const reads: string[] = [];
+    const counting: KeyValueStore = { ...store, get: (key: string) => (reads.push(key), store.get(key)) };
+    const decks = createMyDecks(store, () => 1);
+    for (let i = 0; i < count; i++) await decks.save({ ...emptyDeck('Deck ' + i, i + 1), entries: [entry('Plains', i + 1)] });
+    const made = makeCtx(testIndex(), counting);
+    return { ...made, reads, loads: () => reads.filter((key) => key.startsWith('mydecks:deck:')).length };
+  };
+
+  it('reads the one deck that is compared with, and nothing from storage for an edit', async () => {
+    const { ctx, state, reads, loads } = await withSavedDecks(5);
+    state.add(cardNamed('Plains'), MAIN);
+    const view = new CompareView(ctx);
+    view.setVisible(true);
+    await flush();
+    const el = asFake(view.element);
+    expect(el.elements().filter((x) => x.tagName.toLowerCase() === 'option').length).toBe(6);
+    expect(loads()).toBe(1);
+    const before = reads.length;
+    for (let i = 0; i < 4; i++) state.add(cardNamed('Dawn Recruit'), MAIN);
+    await flush();
+    expect(reads.length).toBe(before);
+    // The newest of the saved decks has five Plains; this deck has one, and now four of another card.
+    expect(el.textContent).toContain('Only in this deck (4)');
+    // Another deck is read when it is chosen, once.
+    const picker = el.find('picker', (x) => x.getAttribute('aria-label') === 'Compare with');
+    for (let i = 0; i < 2; i++) {
+      picker.value = picker.elements()[1]!.value;
+      picker.dispatch('change');
+      await flush();
+    }
+    expect(loads()).toBe(2);
+  });
+
+  it('"Add here" and "Take out" are one step each, to undo with one press', async () => {
+    const { ctx, state } = await withSavedDecks(4);
+    const view = new CompareView(ctx);
+    view.setVisible(true);
+    await flush();
+    const el = asFake(view.element);
+    const plains = (): number => state.deck.entries.find((e) => e.name === 'Plains')?.count ?? 0;
+    // The newest saved deck has four Plains.
+    el.button('Add here').click();
+    expect(plains()).toBe(4);
+    expect(state.history.entries().length).toBe(1);
+    state.undo();
+    expect(plains()).toBe(0);
+    state.apply(addCard(state.deck, state.toAdd(cardNamed('Plains')), MAIN, 7));
+    await flush();
+    el.button('Take out').click();
+    expect(plains()).toBe(4);
+    expect(state.history.entries().filter((e) => e.kind === 'undo').length).toBe(2);
   });
 });
