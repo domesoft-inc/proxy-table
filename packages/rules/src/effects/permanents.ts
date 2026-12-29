@@ -16,7 +16,8 @@ import type { GameState, ObjId } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addEffect, addRule, askFor, durationOf, objectsOf, quantity } from './context.js';
+import { MANUAL, addEffect, addRule, askFor, durationOf, objectsOf, playersOfRef, quantity } from './context.js';
+import { newId } from '../rng.js';
 import { began, noteHere } from './results.js';
 
 export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Answer[] | null): Out {
@@ -99,6 +100,12 @@ export function goad(run: Run, step: StepOf<'goad'>): Out {
 export function rule(run: Run, step: StepOf<'rule'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  if (step.dur === 'nextUntap' && step.what.t === 'each' && step.what.by) {
+    const seats = playersOfRef(run, step.what.by);
+    if (seats.length > 0) state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], theirs: { seats, filter: step.what.filter }, controller: run.you, duration: 'nextUntap', createdTurn: state.turn.number });
+    memo.them = ids;
+    return 'next';
+  }
   addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur));
   memo.them = ids;
   return 'next';

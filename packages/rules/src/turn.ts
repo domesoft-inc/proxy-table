@@ -17,10 +17,11 @@ import { drawCards } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { performSBAs } from './sba.js';
 import type { EffectDuration, GameState, Seat, Step, TaskOf } from './state.js';
-import { findObject, isPlaying, makeCombat, makeMoveRequest, nextSeat, objectsIn, phaseOf, playerOf, STEPS, task, untapOrUnstun, zoneList } from './state.js';
+import { findObject, getObject, isPlaying, makeCombat, makeMoveRequest, nextSeat, objectsIn, phaseOf, playerOf, STEPS, task, untapOrUnstun, zoneList } from './state.js';
 import type { ExtraTurnRider } from './state.js';
 import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
+import { matchesObjectFilter } from './layers.js';
 import { dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
 import { laterEnds } from './later.js';
 import { hasRule, maxHandSize, ruleBoard } from './rules.js';
@@ -110,11 +111,14 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
 function untapAll(state: GameState, lib: CardLibrary, seat: Seat): void {
   const rb = ruleBoard(state, lib);
   const mine = controlledBy(state, lib, seat);
-  for (const obj of mine) {
+  // "Untap ... during each other player's untap step": those are untapped along with them (CR 502.3).
+  const others = state.zones.battlefield.map((id) => getObject(state, id)).filter((o) => { const d = rb.byId.get(o.id); return d !== undefined && d.controller !== seat && hasRule(state, rb, 'untapInOthers', d); });
+  const stopped = state.ruleEffects.filter((e) => e.duration === 'nextUntap' && e.theirs?.seats.includes(seat));
+  for (const obj of [...mine, ...others]) {
     if (!obj.status.tapped) continue;
     // CR 502.3: "doesn't untap during its controller's untap step".
     const d = rb.byId.get(obj.id);
-    if (d && hasRule(state, rb, 'doesntUntap', d)) continue;
+    if (d && d.controller === seat && (hasRule(state, rb, 'doesntUntap', d) || stopped.some((e) => e.rule === 'doesntUntap' && matchesObjectFilter(state, e.theirs!.filter, d, e.controller, null)))) continue;
     // CR 122.1d: a stun counter is removed instead.
     if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: obj.id });
     else emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: 'stun', delta: -1 });
@@ -122,8 +126,8 @@ function untapAll(state: GameState, lib: CardLibrary, seat: Seat): void {
   // "... during its controller's next untap step": this was that step.
   const ids = new Set(mine.map((o) => o.id));
   state.ruleEffects = state.ruleEffects
-    .map((e) => (e.duration === 'nextUntap' ? { ...e, objs: e.objs.filter((id) => !ids.has(id)) } : e))
-    .filter((e) => e.duration !== 'nextUntap' || e.objs.some((id) => findObject(state, id) !== undefined));
+    .map((e) => (e.duration === 'nextUntap' ? { ...e, objs: e.objs.filter((id) => !ids.has(id)), ...(e.theirs ? { theirs: { ...e.theirs, seats: e.theirs.seats.filter((s) => s !== seat) } } : {}) } : e))
+    .filter((e) => e.duration !== 'nextUntap' || (e.theirs ? e.theirs.seats.length > 0 : e.objs.some((id) => findObject(state, id) !== undefined)));
 }
 
 // ---------------------------------------------------------------------------------------------

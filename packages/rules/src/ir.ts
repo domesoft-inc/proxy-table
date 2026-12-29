@@ -696,7 +696,8 @@ export type Ref =
   /** The player or planeswalker the source is attacking (CR 508.1b). */
   | { t: 'attackedBySelf' }
   /** of: only what that player owns ("target player's graveyard"). */
-  | { t: 'each'; filter: ObjectFilter; of?: Ref }  // every object that matches when the instruction runs
+  /** by: only what that player controls ("creatures target player controls"). */
+  | { t: 'each'; filter: ObjectFilter; of?: Ref; by?: Ref }  // every object that matches when the instruction runs
   /** What the source is attached to. noun: the card's word for it when that is not "creature" ("enchanted land"), for the explanation; the engine takes whatever it is attached to. */
   | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
@@ -1136,7 +1137,8 @@ export type StaticIR =
  * objects are. affected is relative to the source.
  */
 export type RuleModIR =
-  | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'; affected: { filter: ObjectFilter } | Ref;
+  /** untapInOthers: "untap ~ during each other player's untap step" (CR 502.3). */
+  | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap' | 'untapInOthers'; affected: { filter: ObjectFilter } | Ref;
       /** cantAttack only: it may attack, but not the controller of the source ("can't attack you"). */
       defender?: 'you';
       /** With defender: "or planeswalkers you control" (CR 508.1c). */

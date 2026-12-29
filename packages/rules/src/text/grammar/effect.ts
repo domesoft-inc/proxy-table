@@ -337,6 +337,7 @@ const nextUntap = alt(
   lit("(doesn't|don't) untap during (its|their) (controller's|controllers') next untap (step|steps)"),
   lit("(does|do) not untap during (its|their) (controller's|controllers') next untap (step|steps)"),
   lit("(doesn't|don't) untap during your next untap step"),
+  lit("(don't|doesn't) untap during their next untap step"),
 );
 
 /** A rule change made by a resolving effect (CR 611.2): "target creature can't block this turn". */

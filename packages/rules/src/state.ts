@@ -873,6 +873,11 @@ export interface RuleEffect {
   id: string;
   rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate';
   objs: ObjId[];
+  /**
+   * "Lands target player controls don't untap during their next untap step": whatever fits and is
+   * theirs when that step comes, not a set fixed now (a rule change, not a characteristic, CR 611.2c).
+   */
+  theirs?: { seats: Seat[]; filter: ObjectFilter };
   /** For 'mustAttack': the creatures are goaded by controller (CR 701.15). */
   goad?: true;
   /** Who made it; for 'mayPlay', who may play the cards. */

@@ -89,6 +89,12 @@ export const itRef: P<Ref> = alt<P<Ref>[]>(
   ), () => ({ t: 'it' as const })),
 );
 
+/** "creatures target player controls", "each creature target opponent controls". */
+const theyControl: P<Ref> = map(
+  seq(opt(word('each', 'all')), filterPhrase, alt(map(lit('target player controls'), () => 'any' as const), map(lit('target opponent controls'), () => 'opponent' as const))),
+  ([, f, players]): Ref | null => (f.f.controller !== undefined || f.f.zone !== undefined ? null
+    : { t: 'each', filter: f.f, by: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } }));
+
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
 export const eachRef: P<Ref> = map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ t: 'each' as const, filter: f.f }));
 
@@ -114,6 +120,7 @@ export const objectRef: P<Ref> = alt<P<Ref>[]>(
   map(seq(lit('each of'), target), ([, r]) => r),
   othersThanTarget,
   oneOfThem,
+  theyControl,
   eachRef,
   itRef,
   // "the exiled card", "the chosen creature" (linked.ts, CR 607.2).
@@ -135,6 +142,7 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('you'), () => ({ t: 'player' as const, p: 'you' as const })),
   map(lit('that player'), () => ({ t: 'bound' as const, name: 'player' })),
   map(lit('~'), () => ({ t: 'self' as const })),
+  theyControl,
   eachRef,
   // "deals 1 damage to itself": the one that deals it, also when a trigger or an earlier instruction spoke of something else (CR 608.2h).
   map(word('itself'), () => ({ t: 'it' as const, itself: true as const })),

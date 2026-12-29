@@ -16,7 +16,7 @@ import { findObject, hasType, objectsIn } from './state.js';
 import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
 
-type ObjectRule = RuleEffect['rule'];
+type ObjectRule = RuleEffect['rule'] | 'untapInOthers';
 type AffectingRule = Extract<RuleModIR, { affected: unknown }>;
 
 /** The rule changes in force, gathered once for a decision. */

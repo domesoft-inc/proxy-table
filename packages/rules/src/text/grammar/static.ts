@@ -108,7 +108,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(lit('(attacks|attack) each combat if able'), () => [rule({ k: 'mustAttack', affected: who })]),
   map(lit('(blocks|block) each combat if able'), () => [rule({ k: 'mustBlock', affected: who })]),
   map(seq(alt(lit("doesn't untap during"), lit("don't untap during"), lit('does not untap during')),
-    alt(lit('your untap step'), lit("its controller's untap step"), lit("it's controller's untap step"), lit("their controller's untap step"))),
+    alt(lit('your untap step'), lit("its controller's untap step"), lit("it's controller's untap step"), lit("their controller's untap step"), lit("their controllers' untap (step|steps)"), lit("their controller's untap steps"))),
   () => [rule({ k: 'doesntUntap', affected: who })]),
   // "lose haste", "loses all abilities", "have base power and toughness 1/1", "is a 4/4 Giant creature" (become.ts).
   lazy(() => becomeChange(who)),
@@ -208,7 +208,16 @@ const everyTypeEverywhere: P<StaticRead> = map(
   seq(lit('creatures you control are every creature type'), punct('.'), lit("the same is true for creature spells you control and creature cards you own that aren't on the battlefield")),
   (): StaticRead => ({ mods: [{ layer: '4', affected: { filter: { types: ['creature'], controller: 'you' } }, modify: { k: 'everyCreatureType', elsewhere: true } }] }));
 
-export const staticAbility: P<StaticRead> = longest(everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+/** "Untap all artifacts you control during each other player's untap step." */
+const untapInOthers: P<StaticRead> = map(
+  seq(word('untap'), alt<P<Affected>[]>(map(lit('~'), (): Affected => ({ t: 'self' })), map(seq(opt(word('all', 'each')), filterPhrase), ([, f]): Affected => ({ filter: f.f }))),
+    lit("during each other player's untap step")),
+  ([, who]): StaticRead => ({ mods: [rule({ k: 'untapInOthers', affected: who })] }));
+const untapInOpponents: P<StaticRead> = map(
+  seq(lit('untap all permanents you control during each'), lit("opponent's untap step")),
+  (): StaticRead => ({ mods: [rule({ k: 'untapInOthers', affected: { filter: { controller: 'you' } } })] }));
+
+export const staticAbility: P<StaticRead> = longest(untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
