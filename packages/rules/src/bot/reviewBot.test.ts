@@ -124,3 +124,28 @@ describe('an answer the engine refuses while he is casting', () => {
     expect(memory.shelved).toStrictEqual(['cast oY front']);
   });
 });
+
+describe('how much he pays or takes when asked for a number', () => {
+  const sc = scenario({ players: 2 });
+  const view = viewFor(sc.state, sc.lib, 0);
+  const item = (id: string, controller: number, targets: unknown[][]) => ({ id, controller, targets, text: '', kind: 'spell', inProgress: false });
+  /** His answer to a number question, with this on the stack; the question is asked by the stack object 'toll'. */
+  const number = (text: string, stack: unknown[], max = 3) => {
+    const myPrompt = { id: 'p1', seat: 0, for: 'toll', title: 'deciding how much to pay', body: { k: 'chooseNumber', min: 0, max, text }, default: { k: 'chooseNumber', n: 0 } } as unknown as Prompt;
+    const move = decide({ ...view, stack, myPrompt, waiting: [{ seat: 0, what: 'choosing' }] } as unknown as SeatView, fresh(), { level: 'steady', own: () => undefined, dice: () => 0.99 });
+    return move?.t === 'answer' && move.answer.k === 'chooseNumber' ? move.answer.n : null;
+  };
+  const shared = 'The players may pay {3} between them; 3 is still to be paid. How much of it do you pay? If it is not paid in full: counter that spell.';
+  it('pays his share of a shared payment when what is at stake is his own', () => {
+    expect(number(shared, [item('toll', 1, [[{ obj: 'mine' }]]), item('mine', 0, [])])).toBe(3);
+    expect(number(shared, [item('toll', 1, [[{ player: 0 }]])])).toBe(3);
+  });
+  it('offers nothing for another player\'s spell, or against what he himself cast', () => {
+    expect(number(shared, [item('toll', 1, [[{ obj: 'theirs' }]]), item('theirs', 1, [])])).toBe(0);
+    expect(number(shared, [item('toll', 0, [[{ obj: 'theirs' }]]), item('theirs', 1, [])])).toBe(0);
+  });
+  it('takes the most life he may gain, and still pays or loses the least', () => {
+    expect([number('Choose how much life to gain.', [], 5), number('You gain that much life. Choose a number.', [], 5)]).toStrictEqual([5, 5]);
+    expect([number('Pay any amount of life.', [], 5), number('Choose how much life you lose.', [], 5), number('Choose how much damage to you it deals.', [], 5)]).toStrictEqual([0, 0, 0]);
+  });
+});

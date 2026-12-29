@@ -479,7 +479,15 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       if (/protection|prevent/.test(plain(b.text)) && foe !== null) for (const c of [...seen.keys()]) seen.set(c, creaturesOf(t, foe).filter((x) => x.rules?.colors.includes(c)).length);
       return { k: 'chooseColor', color: top(b.options, 1, (c) => seen.get(c) ?? 0)[0] ?? b.options[0] ?? 'W' };
     }
-    case 'chooseNumber': return { k: 'chooseNumber', n: /pay|lose|life|damage to you/.test(plain(b.text)) ? b.min : b.max > b.min + 20 ? b.min : b.max };
+    case 'chooseNumber': {
+      const s = plain(b.text);
+      // A payment the players share (effects/counterspells.ts): all he can when what is at stake is his own,
+      // nothing for somebody else's. Nobody pays anything unless it is paid in full.
+      if (/between them/.test(s) && /how much of it do you pay/.test(s)) return { k: 'chooseNumber', n: stakeIsMine(t, p) ? b.max : b.min };
+      // Life to gain is taken, before the bare word "life" is read as a price.
+      if (/\byou gain\b|life to gain/.test(s) && !/\bpay|\blose/.test(s)) return { k: 'chooseNumber', n: b.max };
+      return { k: 'chooseNumber', n: /pay|lose|life|damage to you/.test(s) ? b.min : b.max > b.min + 20 ? b.min : b.max };
+    }
     case 'chooseType': {
       const seen = new Map<string, number>();
       for (const c of [...v.hand, ...boardOf(t, t.me), ...v.command.filter((x) => x.owner === t.me)]) for (const s of is(c, 'creature') ? c.rules?.subtypes ?? [] : []) seen.set(s.toLowerCase(), (seen.get(s.toLowerCase()) ?? 0) + 1);
@@ -495,6 +503,16 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     case 'resolveByHand': return { k: 'resolveByHand', done: true };
     default: return null;
   }
+}
+
+/**
+ * Whether the spell or ability that asks is another player's and points at something of his: his spell
+ * on the stack, his permanent, or himself. All of it is on the table for everyone to see.
+ */
+function stakeIsMine(t: Table, p: Prompt): boolean {
+  const item = p.for === null ? undefined : t.view.stack.find((s) => s.id === p.for);
+  if (!item || item.controller === t.me) return false;
+  return item.targets.flat().some((x) => (isObj(x) ? (t.view.stack.find((s) => s.id === x.obj)?.controller ?? find(t, x.obj)?.controller) === t.me : x.player === t.me));
 }
 
 function bottomWorth(t: Table, id: ObjId, lands: number): number {
