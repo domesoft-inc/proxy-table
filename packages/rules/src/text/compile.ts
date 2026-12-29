@@ -1509,6 +1509,9 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // "It's still a Cave land": the land types are kept either way (CR 205.1b).
+  [/\bit's still a (?:Cave|Gate|Desert) land\b/gi, "It's still a land"],
+  [/\bif it was a permanent card\b/gi, "if it's a permanent card"],
   // Convoke given to spells as they are cast (CR 702.51a) is a keyword the spells on the stack have.
   [/\bspells you cast have convoke\b/g, 'spells you control have convoke'],
   // "Whenever X and whenever Y" triggers on either (CR 603.2).

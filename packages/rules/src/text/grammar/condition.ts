@@ -172,6 +172,7 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit("you haven't played a land this turn"), () => ({ c: 'not' as const, cond: once('landPlayed', 'you') })),
   map(seq(youHave, word('gained'), atLeast, lit('life this turn')), ([, , n]) => ({ ...once('lifeGained', 'you'), n })),
   map(lit('a creature died this turn'), () => once('creatureDied', 'anyone')),
+  map(seq(atLeast, lit('creatures died this turn')), ([n]) => ({ ...once('creatureDied', 'anyone'), n })),
   map(lit('a creature you (control|controlled) died this turn'), () => once('creatureDied', 'you')),
   map(seq(youHave, word('attacked'), opt(lit('with a creature')), lit('this turn')), () => once('attack', 'you')),
   map(seq(youHave, lit('attacked with'), atLeast, lit('creatures this turn')), ([, , n]) => ({ ...once('attack', 'you'), n })),
@@ -276,6 +277,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who: 'aPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'library' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
   // (A stray second "are" before "in" is a slip the group makes.)
   map(seq(lit('there are'), atLeast, word('cards'), opt(word('are')), lit('in your graveyard')), ([, n]) => ({ c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'you' as const }, cmp: n[0], b: n[1] })),
+  // "there are fifteen or more artifact cards in your graveyard": only those the description fits.
+  map(seq(lit('there are'), atLeast, filterPhrase), ([, n, f]) => (f.f.zone === 'graveyard' && f.f.controller === 'you' ? { c: 'compare' as const, a: { count: f.f }, cmp: n[0], b: n[1] } : null)),
   aboutSelf,
   thisTurn,
   kickedCondition,
