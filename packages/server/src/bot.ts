@@ -96,6 +96,9 @@ export class BotSeat {
   /** How it talks, and what it has to show: set by the room when it sits down. */
   persona: PersonaId = 'butler';
   kit: BotKit | null = null;
+  /** The deck it was last given, as it was sent, and whether the room dressed it: for dressing it again when the room's choices change. */
+  given: Record<string, unknown> | null = null;
+  wears = false;
   /** The room's choices: off, it talks like the butler, says nothing, or wears nothing. */
   options = { personalities: true, chat: true, cosmetics: true };
   private heard: readonly string[] | null = null;

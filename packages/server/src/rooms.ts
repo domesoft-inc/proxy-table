@@ -3,7 +3,7 @@
 // sockets here: a Peer is anything that can be sent a ServerMsg.
 import { cleanText } from './validate.js';
 import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS, BOT_LINES_PER_GAME, PERSONAS, MAX_BOT_LEVEL, parseBotLines, type ExtraLines, backFor, finishGame, freshProgress, kitFor, pickLevel, type BotOptions, type Receipt, type ReceiptRow } from '@proxytable/shared';
+import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS, BOT_LINES_PER_GAME, PERSONAS, looksFor, MAX_BOT_LEVEL, parseBotLines, type ExtraLines, backFor, finishGame, freshProgress, kitFor, pickLevel, type BotKit, type BotOptions, type Receipt, type ReceiptRow } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import type { Game } from './game.js';
 import { randomInt, randomUUID } from './ids.js';
@@ -225,12 +225,17 @@ export class Room {
         if (typeof give !== 'object' || give === null || (give.t !== 'rulesCards' && give.t !== 'deck')) return 'Malformed message.';
         // Checked and refused as if its seat had sent it; the refusal is told to whoever really did.
         this.game.takeAllMessages(seat);
-        this.game.applyMessage(seat, give as AnyClientMsg);
+        const wears = give.t === 'deck' && this.wearsLooks(bot, give);
+        this.game.applyMessage(seat, (wears ? this.dressed(bot, give) : give) as AnyClientMsg);
         const kept = this.game.takeAllMessages(seat);
         const error = kept.find((x) => x.t === 'error');
         if (error?.t === 'error') return error.text;
         if (give.t === 'rulesCards') bot.learn((give as Extract<AnyClientMsg, { t: 'rulesCards' }>).cards, give.reset === true);
-        else this.startIfAllReady(0);
+        else {
+          bot.given = give;
+          bot.wears = wears;
+          this.startIfAllReady(0);
+        }
         return null;
       }
       default:
@@ -290,11 +295,29 @@ export class Room {
     return PERSONAS[Math.min(PERSONAS.length - 1, Math.floor(this.flavor() * PERSONAS.length))]!.id;
   }
 
-  /** Puts the room's choices on a computer player: its card back goes on or comes off. */
+  /** Puts the room's choices on a computer player: its card back and what its deck wears go on or come off. */
   private dress(seat: number, bot: BotSeat): void {
     bot.options = this.botOptions;
     const id = this.botOptions.cosmetics && bot.kit ? backFor(bot.kit.items, this.flavor) : null;
     this.backs.receive(seat, bot, { id });
+    if (!bot.given || this.started || this.wearsLooks(bot, bot.given) === bot.wears) return;
+    bot.wears = !bot.wears;
+    this.game.applyMessage(seat, (bot.wears ? this.dressed(bot, bot.given) : bot.given) as AnyClientMsg);
+  }
+
+  /** Whether the room dresses this deck: cosmetics are on, and the host's page sent no looks of its own. */
+  private wearsLooks(bot: BotSeat, deck: Record<string, unknown>): boolean {
+    return this.botOptions.cosmetics && bot.kit !== null && deck.looks === undefined;
+  }
+
+  /**
+   * The deck message with some of its cards wearing what the computer player owns. Done here, so
+   * that nobody has to be sent the list of all it owns. Only names are read; the game checks the rest.
+   */
+  private dressed(bot: BotSeat, deck: Record<string, unknown>): Record<string, unknown> {
+    const names = (list: unknown): string[] => (Array.isArray(list) ? list : []).flatMap((c: unknown) => (typeof c === 'object' && c !== null && typeof (c as { name?: unknown }).name === 'string' ? [(c as { name: string }).name] : []));
+    const looks = looksFor(bot.kit?.items ?? [], names(deck.cards), names(deck.commanders), this.flavor);
+    return Object.keys(looks).length ? { ...deck, looks } : deck;
   }
 
   // ---- ready to start --------------------------------------------------------------------------
@@ -456,11 +479,21 @@ export class Room {
     return this.playmats.place(seat, host, m.mat);
   }
 
-  /** The standing `room` message: what everyone in the room is told about it. */
-  private info(): AnyServerMsg {
-    const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona, ...(this.botOptions.cosmetics && bot.kit ? { kit: bot.kit } : {}) })), botOptions: { ...this.botOptions } } : {};
-    return { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.watchers.size, ready: this.readySeats(), ...bots };
+  /**
+   * The standing `room` message: what everyone in the room is told about it. The same object for as
+   * long as it says the same, so that a broadcast that changes nothing in it costs one comparison
+   * and not one per connection. Of what a computer player has, only the figures: never the list of
+   * what it owns, which runs to thousands of ids.
+   */
+  private info(): { msg: AnyServerMsg; json: string } {
+    const kitOf = ({ level, chests, rolls }: BotKit) => ({ level, chests, rolls });
+    const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona, ...(this.botOptions.cosmetics && bot.kit ? { kit: kitOf(bot.kit) } : {}) })), botOptions: { ...this.botOptions } } : {};
+    const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.watchers.size, ready: this.readySeats(), ...bots };
+    const json = JSON.stringify(msg);
+    if (this.lastInfo?.json !== json) this.lastInfo = { msg, json };
+    return this.lastInfo;
   }
+  private lastInfo: { msg: AnyServerMsg; json: string } | null = null;
 
   /** The seat this connection holds, or -1. Ask each time: seats move when one is freed. */
   seatOf(peer: Peer): number {
@@ -557,16 +590,17 @@ export class Room {
   broadcast(skip?: Peer): void {
     this.grace.sync(this.game.seatStatus(), this.game.started);
     if (this.game.started) this.startedAt ??= this.now();
+    const info = this.info();
     for (const [seat, peer] of this.peers) {
       if (peer === skip) continue;
       for (const msg of this.game.takeAllMessages(seat)) peer.send(msg);
-      this.sendState(seat, peer);
+      this.sendState(seat, peer, info);
     }
     const watched = this.game.takeSpectatorMessages();
     for (const peer of this.spectators) {
       if (peer === skip) continue;
       for (const msg of watched) peer.send(msg);
-      this.sendState(null, peer);
+      this.sendState(null, peer, info);
     }
     this.pov.sync();
     this.syncRulesClock();
@@ -716,13 +750,13 @@ export class Room {
    * view, and in a rules room each of its standing rules messages likewise. So a refused or no-op
    * message costs nobody a full update: the sender gets its error, everyone else nothing.
    */
-  sendState(seat: number | null, peer: Peer): void {
-    this.sendIfChanged(peer, this.info());
+  sendState(seat: number | null, peer: Peer, info = this.info()): void {
+    this.sendIfChanged(peer, info.msg, info.json);
     this.sendIfChanged(peer, { t: 'state', view: seat === null ? this.game.spectatorView() : this.game.viewFor(seat) });
     for (const msg of this.game.standing(seat)) this.sendIfChanged(peer, msg);
   }
 
-  private sendIfChanged(peer: Peer, msg: AnyServerMsg): void {
+  private sendIfChanged(peer: Peer, msg: AnyServerMsg, text?: string): void {
     let sent = this.sent.get(peer);
     if (!sent) {
       sent = new Map();
@@ -731,7 +765,7 @@ export class Room {
     const last = sent.get(msg.t);
     // The rules host hands out the same view object until the table changes: no need to spell it out.
     if (last?.msg === msg) return;
-    const json = JSON.stringify(msg);
+    const json = text ?? JSON.stringify(msg);
     sent.set(msg.t, { msg, json });
     if (last?.json === json) return;
     peer.send(msg);
