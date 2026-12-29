@@ -227,6 +227,9 @@ function quantityText(q: Quantity): string {
   if ('half' in q) return 'half ' + quantityText(q.half) + ', rounded ' + (q.up ? 'up' : 'down');
   if ('minus' in q && !isNum(q.minus[1]) && 'times' in q.minus[1] && q.minus[1].times === -1) return quantityText(q.minus[0]) + ' plus ' + quantityText(q.minus[1].of);
   if ('minus' in q) return quantityText(q.minus[0]) + (isNum(q.minus[1]) && q.minus[1] < 0 ? ' plus ' + (0 - q.minus[1]) : ' minus ' + quantityText(q.minus[1]));
+  if ('playersPoisoned' in q) return 'the number of opponents who have ' + q.playersPoisoned + ' or more poison counters';
+  if ('poisonOf' in q) return 'the number of poison counters that player has';
+  if ('poisonShortOf' in q) return 'as many as that player is short of ' + q.poisonShortOf;
   if ('poisonOnOpponents' in q) return 'the number of poison counters your opponents have';
   if ('distinctNames' in q) return 'the number of different names among ' + filterText(q.distinctNames, true);
   if ('cardTypesIn' in q) return 'the number of card types among cards in ' + (q.cardTypesIn === 'you' ? 'your graveyard' : q.cardTypesIn === 'opponents' ? "your opponents' graveyards" : 'all graveyards');
@@ -254,7 +257,7 @@ function amountText(q: Quantity): string {
   const flips = chanceEach(q);
   if (flips) return flips.n;
   if ('bound' in q) return q.bound === 'castWords' ? '1' : 'that many';
-  if ('count' in q || 'players' in q || 'poisonOnOpponents' in q || 'cardTypesIn' in q || 'distinctNames' in q || 'spent' in q || 'colorsOf' in q || 'stillExiled' in q) return '1';
+  if ('count' in q || 'players' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'cardTypesIn' in q || 'distinctNames' in q || 'spent' in q || 'colorsOf' in q || 'stillExiled' in q) return '1';
   if ('times' in q && perCastWord(q) && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'stillExiled' in q.of && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'count' in q.of && q.times > 0) return String(q.times);
@@ -278,6 +281,7 @@ function amountTail(q: Quantity): string {
   if (isNum(q) || 'x' in q || 'bound' in q) return '';
   if ('count' in q) return ' for each ' + filterText(q.count) + (q.of ? ' target player controls' : '');
   if ('poisonOnOpponents' in q) return ' for each poison counter your opponents have';
+  if ('poisonOf' in q) return ' for each poison counter that player has';
   if ('players' in q) return q.players === 'opponents' ? ' for each opponent you have' : ' for each player being attacked';
   if ('colorsOf' in q) return ' for each of ' + (q.colorsOf.t === 'self' ? "~'s" : 'its') + ' colors';
   if ('stillExiled' in q || ('times' in q && !isNum(q.of) && 'stillExiled' in q.of)) return ' for each of those cards that are still exiled';
@@ -1038,6 +1042,7 @@ export function conditionText(c: ConditionIR): string {
     case 'ownAll': return 'you both own and control ' + c.names.join(', ') + ', and ~';
     case 'designated': return c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
     case 'targeted': return 'a target was chosen';
+    case 'controllerPoisoned': return 'its controller is poisoned';
     case 'castFromZone': return '~ was cast from a ' + c.zone;
     case 'escaped': return '~ escaped';
     case 'youCast': return c.fromHand ? 'you cast it from your hand' : 'you cast it';

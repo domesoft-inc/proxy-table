@@ -24,6 +24,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit("its controller"), () => 'controllerOfIt' as const),
   // The controller of the card itself, who is not "you" in an ability another player may activate (CR 602.2).
   map(seq(self, word("'s"), word('controller')), () => 'sourceController' as const),
+  map(lit("that source's controller"), () => 'controllerOfSource' as const),
   map(lit("that creature's controller"), () => 'controllerOfIt' as const),
   // (Without its "'s": a slip the group makes.)
   map(lit('that creature controller'), () => 'controllerOfIt' as const),
@@ -43,7 +44,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
 export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   you: 'you', eachOpponent: 'each opponent', eachPlayer: 'each player', targetPlayer: 'target player',
   defendingPlayer: 'defending player', controllerOfIt: 'its controller', ownerOfIt: 'its owner',
-  thatPlayer: 'that player', targetOpponent: 'target opponent',
+  thatPlayer: 'that player', targetOpponent: 'target opponent', controllerOfSource: "that source's controller",
   eachOtherOpponent: 'each other opponent', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
   enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent',
 };

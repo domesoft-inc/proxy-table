@@ -162,6 +162,8 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
   }
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, you).length;
+  if ('playersPoisoned' in q) return opponentsOf(state, you).filter((s) => (state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
+  if ('poisonOf' in q || 'poisonShortOf' in q) return null;
   if ('poisonOnOpponents' in q) return opponentsOf(state, you).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[you]?.life ?? null : q.lifeOf === 'thatPlayer' && that !== undefined ? state.players[that]?.life ?? null : null;
   if ('distinctNames' in q) return new Set(all.filter((p) => matchesPrinted(q.distinctNames, p, you, source, that, all)).map((p) => p.v.name)).size;
@@ -273,7 +275,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');
     case 'paidExtra': return (state.objects[source]?.designations ?? []).includes('paidExtra');
-    case 'targeted': return false;
+    case 'targeted': case 'controllerPoisoned': return false;
     case 'castFromZone': return state.objects[source]?.stack?.castFrom === c.zone;
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
     case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).

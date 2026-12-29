@@ -28,6 +28,7 @@ export function destroy(run: Run, step: StepOf<'destroy'>): Out {
     all.push(...state.zones.battlefield.filter((id) => !all.includes(id) && names.has(chars(state, lib, id).name)));
   }
   const ids = all.filter((id) => {
+    if (step.spareThem && memo.them.includes(id)) return false;
     const o = getObject(state, id);
     return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id));
   });

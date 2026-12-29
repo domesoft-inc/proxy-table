@@ -56,7 +56,12 @@ export function pump(run: Run, step: StepOf<'pump'>): Out {
   if (p === null || t === null) return MANUAL('Change the power and toughness (the engine could not work out the amount).');
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   // CR 613.4c, 611.2c.
-  addEffect(run, '7c', ids, { k: 'addPT', power: p, toughness: t }, step.dur);
+  if (step.perPoison) {
+    for (const id of ids) {
+      const n = run.state.players[controllerOf(state, run.lib, getObject(state, id))]?.poison ?? 0;
+      if (n > 0) addEffect(run, '7c', [id], { k: 'addPT', power: p * n, toughness: t * n }, step.dur);
+    }
+  } else addEffect(run, '7c', ids, { k: 'addPT', power: p, toughness: t }, step.dur);
   memo.them = ids;
   return 'next';
 }

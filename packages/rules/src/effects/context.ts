@@ -253,6 +253,11 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
     // CR 303.4m: the player the source is attached to; CR 726.1: the monarch. Nobody when there is none.
     case 'enchantedPlayer': { const seat = enchantedPlayer(state, run.self ?? run.st.source, run.st.sourceLki); return seat === null ? [] : [seat]; }
     case 'monarch': { const seat = monarchOf(state); return seat === null ? [] : [seat]; }
+    case 'controllerOfSource': {
+      // Recorded as the trigger happened: a spell that dealt the damage is gone by now (CR 608.2h).
+      const b = run.st.bindings.sourcePlayer;
+      return b && 'player' in b ? alive([b.player]) : [];
+    }
     case 'controllerOfIt': case 'ownerOfIt': {
       const id = run.memo.them.find((x) => findObject(state, x) !== undefined);
       if (id !== undefined) {
@@ -442,6 +447,9 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(run.state, run.you);
+  if ('playersPoisoned' in q) return opponentsOf(run.state, run.you).filter((s) => (run.state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
+  if ('poisonOf' in q) { const s = players(run, q.poisonOf)[0]; return s === undefined ? null : run.state.players[s]?.poison ?? 0; }
+  if ('poisonShortOf' in q) { const s = run.st.targets.flat().flatMap((t) => ('player' in t ? [t.player] : []))[0]; return s === undefined ? 0 : Math.max(0, q.poisonShortOf - (run.state.players[s]?.poison ?? 0)); }
   if ('poisonOnOpponents' in q) return opponentsOf(run.state, run.you).reduce((n, s) => n + (run.state.players[s]?.poison ?? 0), 0);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;

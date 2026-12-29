@@ -85,6 +85,8 @@ const simplePlayerCards = (verb: string[], op: 'discard' | 'mill'): P<Steps> => 
   // "each player discards a card unless they control a Plains" (CR 608.2c).
   ...(op === 'discard' ? [map(seq(who, word(...verb), count, cards, lit('unless they control'), word('a', 'an'), filterPhrase), ([p, , n, , , , f]) =>
     (p === 'you' || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : one({ op: 'discard' as const, who: p, n, unlessControls: f.f })))] : []),
+  // "discards a card for each poison counter they have".
+  map(seq(opt(who), word(...verb), count, cards, forEach), ([p, , n, , each]) => (n !== 1 ? null : one({ op, who: subjectOr(p), n: each }))),
   map(seq(opt(who), word(...verb), alt(count, thatMany), cards), ([p, , n]) => one({ op, who: subjectOr(p), n })),
   ...(op === 'mill' ? [map(seq(opt(who), word(...verb), word('double'), count, cards), ([p, , , n]) => one({ op: 'mill' as const, who: subjectOr(p), n: { times: 2, of: n } }))] : []),
   // "discard your hand": every card in it.
@@ -322,6 +324,21 @@ const exileTargetOr: P<Steps> = map(seq(lit('exile target equipment'), punct(','
   const what: Ref = { t: 'target', i: 0, req: { what: 'object', filter: { subtypes: ['Equipment'] }, min: 0, max: 1, text: 'target Equipment' } };
   return one({ op: 'if', cond: { c: 'targeted', i: 0 }, then: { steps: [{ op: 'exile', what }] }, otherwise: { steps: rest } });
 });
+
+const poisonLines: P<Steps> = alt<P<Steps>[]>(
+  map(lit("that source's controller gets a poison counter"), () => one({ op: 'counters', kind: 'poison', n: 1, on: { t: 'player', p: 'controllerOfSource' } })),
+  map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => one({ op: 'counters', kind: 'poison', n: { poisonShortOf: n }, on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } } })),
+  map(lit('counter target spell if its controller is poisoned'), () => {
+    const what: Ref = { t: 'target', i: 0, req: { what: 'object', filter: { zone: 'stack' }, min: 1, max: 1, text: 'target spell' } };
+    return one({ op: 'if', cond: { c: 'controllerPoisoned', what }, then: { steps: [{ op: 'counter', what }] } });
+  }),
+  map(seq(lit('each creature your opponents control gets'), tok((tk) => (tk.k === 'pt' ? [Number(tk.p), Number(tk.t)] : null)), lit('until end of turn for each poison counter its controller has')), ([, pt]) => {
+    const [p, t] = pt as number[];
+    return one({ op: 'pump', what: { t: 'each', filter: { types: ['creature'], controller: 'opponent' } }, p: p as number, t: t as number, dur: 'untilEOT', perPoison: true });
+  }),
+  map(seq(lit('if x is'), number, lit('or more'), punct(','), lit('destroy all other creatures')), ([, n]) =>
+    one({ op: 'if', cond: { c: 'compare', a: { x: true }, cmp: '>=', b: n }, then: { steps: [{ op: 'destroy', what: { t: 'each', filter: { types: ['creature'] } }, spareThem: true }] } })),
+);
 
 const goad: P<Steps> = map(seq(word('goad'), objectRef), ([, what]) => one({ op: 'goad', what }));
 
@@ -567,7 +584,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
+  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, poisonLines, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,
@@ -648,7 +665,7 @@ const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that playe
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));
 /** A reflexive "when you do" after an instruction that was no choice (CR 603.12): done without asking. */
-const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
+const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || (l.op === 'exile' && (l.what.t === 'self' || l.what.t === 'it')) ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
 const otherwise = seq(word('otherwise'), opt(punct(',')));
 
 /** "at the beginning of the next end step", "at the beginning of your next upkeep" (CR 603.7). */

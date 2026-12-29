@@ -366,6 +366,8 @@ function numberEffect(effect: EffectIR): EffectIR {
   };
   const drop = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
   const step = (s: StepIR): StepIR => {
+    // "Target player gets a poison counter": the player is a target here too.
+    if (s.op === 'counters' && s.on.t === 'player' && (s.on.p === 'targetPlayer' || s.on.p === 'targetOpponent')) return { ...s, on: who({ who: s.on.p } as { who: PlayerRef; whoRef?: Ref }).whoRef as Ref };
     switch (s.op) {
       case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }
@@ -480,7 +482,9 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         const own = ownWords(s);
         // "Choose an opponent. That player ...": the player chosen as the effect resolves.
         if (s.op === 'choosePlayer') st.named = true;
-        if (!st.named && own.includes('"thatPlayer"')) {
+        // "Target player discards a card for each poison counter they have": "they" is the player of this very instruction.
+        const ofItself = 'who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent');
+        if (!st.named && !ofItself && own.includes('"thatPlayer"')) {
           const plain = 'who' in s && s.who === 'thatPlayer' && !own.includes('"controller":"thatPlayer"');
           if (plain && st.prev?.op === 'returnToHand') out = { ...s, who: 'ownerOfIt' } as StepIR;
           // "Tap target creature an opponent controls. Creatures that player controls ...": the controller of that creature.
@@ -1509,6 +1513,8 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // Each source that damages it is a damage event of its own, so this is "is dealt damage", once per source.
+  [/Whenever a source deals damage to (this creature|~), that source's controller/g, 'Whenever $1 is dealt damage, that source\'s controller'],
   // "if that player has ..., they lose 2 life": "they" is that player.
   [/(\bif that player has [^,.]*), they lose\b/g, '$1, that player loses'],
   // "Choose a color. Add one mana of that color for each charge counter on ~": so much mana of any one color (CR 106.4).

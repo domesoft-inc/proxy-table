@@ -243,6 +243,8 @@ export type StepIR =
   | { op: 'destroy' | 'exile' | 'tap' | 'untap' | 'sacrifice' | 'returnToHand' | 'regenerate'; what: Ref;
       /** On destroy only: "it can't be regenerated" (CR 701.19c). */
       noRegenerate?: true;
+      /** On destroy only: the "other" of "destroy all other creatures" is what an earlier instruction did not make. */
+      spareThem?: true;
       /** On destroy only: "and all other permanents with the same name as that permanent" (CR 201.2). */
       andSameName?: true;
       /** On tap only, "tap or untap target permanent": the controller chooses which as the effect resolves (CR 608.2d, 701.26). */
@@ -431,7 +433,9 @@ export type StepIR =
       eachOpponent?: true;
       /** "For each other opponent": with eachOpponent, not the one the source attacks. */
       otherOpponents?: true }                                                                    // CR 111
-  | { op: 'pump'; what: Ref; p: Quantity; t: Quantity; dur: Duration }
+  | { op: 'pump'; what: Ref; p: Quantity; t: Quantity; dur: Duration;
+      /** "for each poison counter its controller has": p and t are so much for each, creature by creature. */
+      perPoison?: true }
   | { op: 'grant'; what: Ref; abilities: AbilityIR[]; dur: Duration;
       /** "gains your choice of flying, vigilance, or lifelink": one of abilities, chosen by the controller as the instruction runs (CR 608.2d). */
       oneOf?: true }
@@ -751,6 +755,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'enchantedPlayer'
   /** "the monarch" (CR 726.1); nobody while there is none. */
   | 'monarch'
+  /** "that source's controller": of the source the trigger event was about. */
+  | 'controllerOfSource'
   /** "each other opponent": every opponent but the player the event was about ('thatPlayer'). */
   | 'eachOtherOpponent'
   /** "~'s controller": who controls the source as the instruction runs; not "you" in an ability another player may activate (CR 602.2). */
@@ -876,6 +882,12 @@ export type Quantity =
   | { artifactManaSpent: true }
   /** "For each poison counter your opponents have" (CR 122.1, 704.5c). */
   | { poisonOnOpponents: true }
+  /** "The number of opponents who have three or more poison counters". */
+  | { playersPoisoned: number }
+  /** "For each poison counter they have": the player the event or the instruction is about. */
+  | { poisonOf: 'thatPlayer' }
+  /** "A number of poison counters equal to the difference": how many the targeted player is short of n. */
+  | { poisonShortOf: number }
   /** "The number of card types among cards in your graveyard" (CR 205.2a): your own, your opponents', or every graveyard. */
   | { cardTypesIn: 'you' | 'opponents' | 'all' }
   /** "Lands with different names": how many names there are among the permanents that match. */
@@ -975,6 +987,8 @@ export type TurnFactIR =
 export type ConditionIR =
   | { c: 'controls'; filter: ObjectFilter; n?: [Comparison, number] }     // "if you control ..." (at least one when n is absent)
   | { c: 'compare'; a: Quantity; cmp: Comparison; b: Quantity }
+  /** "if its controller is poisoned" (CR 122.1f): of the spell or permanent referred to. */
+  | { c: 'controllerPoisoned'; what: Ref }
   | { c: 'yourTurn' }
   /** The source came under its controller's control since the beginning of their last upkeep (echo, CR 702.30a). */
   | { c: 'newSinceUpkeep' }

@@ -310,7 +310,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     case 'paidExtra': return ctx.source === null ? null : paidExtra(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
-    case 'targeted': return null;
+    case 'targeted': case 'controllerPoisoned': return null;
     case 'castFromZone': return ctx.source === null ? null : findObject(state, ctx.source)?.stack?.castFrom === c.zone;
     case 'escaped': return ctx.source === null ? null : (findObject(state, ctx.source)?.designations ?? []).includes('escaped');
     case 'youCast': {
@@ -408,6 +408,8 @@ interface Around {
   state: GameState;
   /** Where an object that changed zones in this batch came from, by its new id. */
   cameFrom: Map<ObjId, ZoneName>;
+  /** Who controlled each object that changed zones in this batch, by its old id: a spell is gone once it has resolved. */
+  wasControlledBy: Map<ObjId, Seat>;
   /** The counters of a kind put on an object by events of this batch after seq: what it has now less this is what it had then. */
   laterCounters: (id: ObjId, kind: string, seq: number) => number;
 }
@@ -663,13 +665,14 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const src = find(b.src);
       const toPlayer = 'player' in b.to ? b.to.player : null;
       const amount: Binding = { n: b.n };
+      const sourceSeat = src?.controller ?? around.wasControlledBy.get(b.src);
       const victim: Record<string, Binding> = 'player' in b.to ? { player: { player: b.to.player } } : { it: { obj: b.to.obj } };
       const target = 'obj' in b.to ? find(b.to.obj) : null;
       // "that creature" after damage to a player is the one that dealt it; after damage to a creature, the one dealt it.
       const dealer: Record<string, Binding> = toPlayer !== null ? { it: { obj: b.src } } : {};
       if (src) out.push({ ...base, ev: 'dealsDamage', subject: src, player: toPlayer, combat: b.combat, bindings: { ...dealer, ...victim, source: { obj: b.src }, amount }, victim: target });
       if (toPlayer !== null) out.push({ ...base, ev: 'dealtDamage', subject: null, player: toPlayer, combat: b.combat, bindings: { ...victim, source: { obj: b.src }, amount } });
-      else if (target) out.push({ ...base, ev: 'dealtDamage', subject: target, player: target.controller, combat: b.combat, bindings: { ...victim, source: { obj: b.src }, amount } });
+      else if (target) out.push({ ...base, ev: 'dealtDamage', subject: target, player: target.controller, combat: b.combat, bindings: { ...victim, source: { obj: b.src }, amount, ...(sourceSeat !== undefined ? { sourcePlayer: { player: sourceSeat } } : {}) } });
       return out;
     }
     case 'proliferated':
@@ -944,7 +947,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     for (const e of events) if (e.seq > seq && e.e.k === 'counters' && 'obj' in e.e.on && e.e.on.obj === id && e.e.kind === kind) n += e.e.delta;
     return n;
   };
-  const around: Around = { state, cameFrom, laterCounters };
+  const wasControlledBy = new Map<ObjId, Seat>(events.flatMap((x) => (x.e.k === 'zone' ? [[x.e.old, x.e.lki.controller] as [ObjId, Seat]] : [])));
+  const around: Around = { state, cameFrom, wasControlledBy, laterCounters };
   // Counters of several kinds put on one permanent one after the other are one putting of
   // "one or more counters" (proliferate, CR 701.34); the same kind again is another.
   const counterRun = new Map<number, number>();
