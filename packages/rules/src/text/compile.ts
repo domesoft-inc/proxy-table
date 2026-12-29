@@ -59,8 +59,12 @@ import { COMPILED_TEMPLATES } from './templates/table.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 
-/** Bumped whenever the same text may compile differently. */
-export const COMPILER_VERSION = 19;
+/**
+ * Bumped whenever the same text may compile differently. fixtures.node.test.ts pins this number
+ * together with a hash of what the invented fixture cards and example lines compile to, so a
+ * change of reading that forgets the number fails there.
+ */
+export const COMPILER_VERSION = 20;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
