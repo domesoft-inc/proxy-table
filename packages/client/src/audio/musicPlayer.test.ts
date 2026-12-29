@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { Loop, TrackId } from './music.js';
 import { createMusic } from './musicPlayer.js';
 import { setVolume } from './volumes.js';
@@ -79,6 +79,12 @@ function setup(options: { fail?: boolean; rolls?: number[] } = {}) {
   const layers = () => Object.fromEntries(sources.filter((s) => !s.stopped).map((s) => [s.buffer!.length, s.to!.gain.value]));
   return { music, context, sources, asked, made, madeFirst, playing, volume, layers };
 }
+
+// Muted music is not made at all, so no test may inherit another's mute.
+beforeEach(() => {
+  setVolume('master', { level: 100, muted: false });
+  setVolume('music', { level: 50, muted: false });
+});
 
 describe('background music', () => {
   it('loops the track asked for', async () => {
@@ -300,6 +306,30 @@ describe('changing the scene', () => {
     await made();
     music.play(null);
     expect(playing()).toEqual([]);
+  });
+});
+
+describe('with the music muted', () => {
+  it('makes and plays nothing, starts when it is turned up, and stops when it is muted again', async () => {
+    const { music, asked, sources, made, playing } = setup();
+    setVolume('master', { level: 100, muted: false });
+    setVolume('music', { level: 50, muted: true });
+    music.play('game');
+    await made();
+    expect(asked).toEqual([]);
+    expect(sources).toHaveLength(0);
+    setVolume('music', { muted: false });
+    await made();
+    expect(playing()).toContain(441_000);
+    const first = asked.length;
+    setVolume('music', { level: 0 });
+    expect(playing()).toEqual([]);
+    // A game's layers are not kept for silence: they are made again when it is turned up.
+    setVolume('music', { level: 50 });
+    await made();
+    expect(playing()).toContain(441_000);
+    expect(asked.length).toBeGreaterThan(first);
+    music.play(null);
   });
 });
 
