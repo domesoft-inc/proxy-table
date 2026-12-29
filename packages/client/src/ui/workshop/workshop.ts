@@ -964,23 +964,40 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       leaving(() => layer.append(anvilDialog({ found, set: stem(file), has: matchHeld(doc!, found.cards, code()).map((at) => at >= 0), add: (cards) => addCards(cards, found) })));
     }).catch(failed('The export could not be read.'));
   });
-  const paste = h('button.ws-btn', { type: 'button' }, 'Paste a card');
+  const paste = h('button.ws-btn', { type: 'button', title: 'Or press Ctrl+V' }, 'Paste a card');
+  const putText = (text: string): void => {
+    if (text.trim() === '') throw new Error('The clipboard holds no text. Copy a card in Card Anvil first.');
+    const cards = readPasted(text);
+    leaving(() => addCards(cards, { groups: [], cards }, true));
+  };
+  const notPasted = (error: unknown): void => say(`Nothing was pasted. ${(error as Error).message}`);
   // Straight from the clipboard. Only the desktop app and localhost have the workshop, and both may read
   // it; anywhere else this says so.
   const pasteCards = async (): Promise<void> => {
     if (!navigator.clipboard?.readText) throw new Error('The clipboard cannot be read here.');
     const text = await navigator.clipboard.readText().catch(() => {
-      throw new Error('The clipboard could not be read. Allow it, then press the button again.');
+      throw new Error('The clipboard could not be read. Press Ctrl+V instead.');
     });
-    if (text.trim() === '') throw new Error('The clipboard holds no text. Copy a card in Card Anvil first.');
-    const cards = readPasted(text);
-    leaving(() => addCards(cards, { groups: [], cards }, true));
+    putText(text);
   };
   paste.addEventListener('click', () => {
     if (!doc) return say('Choose a set first.');
-    pasteCards().catch((error) => say(`Nothing was pasted. ${(error as Error).message}`));
+    pasteCards().catch(notPasted);
   });
   upload.before(anvil, anvilFile, paste);
+  // Ctrl+V does the same, and no browser asks about it first, as Firefox does for the button.
+  const onPaste = (e: ClipboardEvent): void => {
+    if (!layer.isConnected) return void document.removeEventListener('paste', onPaste);
+    // Pasting into a box is that box's business.
+    if (!doc || layer.querySelector('.ws-import') || (e.target instanceof HTMLElement && e.target.matches('input, textarea, select'))) return;
+    e.preventDefault();
+    try {
+      putText(e.clipboardData?.getData('text/plain') ?? '');
+    } catch (error) {
+      notPasted(error);
+    }
+  };
+  document.addEventListener('paste', onPaste);
 
   newGroup.addEventListener('click', () => {
     newName.hidden = false;
@@ -1046,6 +1063,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       timers.forEach(clearTimeout);
       URL.revokeObjectURL(pictureUrl);
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('paste', onPaste);
       layer.remove();
     }));
   });

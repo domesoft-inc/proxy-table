@@ -59,7 +59,8 @@ cost until you set it yourself, which is how tokens and back faces get one. A ba
 on screen. Cards the set already has are left unticked. Pictures are not brought in yet. Each card
 shows **How the game reads it**, and **Needs your hands** lists those the engine does not do by itself.
 
-For one card, copy its JSON in Card Anvil and press **Paste a card**: it is read straight from the clipboard. A new
+For one card, copy its JSON in Card Anvil and press **Paste a card**: it is read straight from the clipboard. Ctrl+V does
+the same. A new
 card gets the set's next number.
 
 Tokens have no cost to take a color from, so an import takes it from Card Anvil's color identity, and
