@@ -260,7 +260,8 @@ export type StepIR =
   /** The source remembers what what names as "the chosen creature" for its other abilities (CR 607.2d); nothing else happens. */
   | { op: 'link'; what: Ref; as: 'chosen' }
   /** CR 701.6. unless: "unless its controller pays ..." (CR 118.12): that player may pay to stop it. */
-  | { op: 'counter'; what: Ref; unless?: CostIR }
+  /** to: "if that spell is countered this way, exile it instead" or put it on top of its owner's library (CR 701.6a). */
+  | { op: 'counter'; what: Ref; unless?: CostIR; to?: 'exile' | 'library' }
   /**
    * whoRef, on every instruction with a who: the player as a reference when a word of PlayerRef
    * is not enough ("target opponent" is a target with its requirement; who then says 'targetPlayer'

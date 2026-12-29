@@ -864,6 +864,11 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     // "It can't be regenerated" (CR 701.19c): said of the destruction just before.
     const lastStep = out.steps[out.steps.length - 1];
     if (lastStep?.op === 'playerSacrifices' && lastStep.elseDiscard === undefined && whole(lit("each (player|opponent) who can't discards a card"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, elseDiscard: 1 }]; return; }
+    // "If that spell is countered this way, ... instead" (CR 701.6a): said of the countering just before.
+    if (lastStep?.op === 'counter' && !lastStep.to) {
+      if (whole(seq(lit('if that spell is countered this way'), punct(','), alt(lit("exile it instead of putting it into its owner's graveyard"), lit('exile it instead'))))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, to: 'exile' }]; return; }
+      if (whole(seq(lit('if that spell is countered this way'), punct(','), lit("put it on top of its owner's library instead of into that player's graveyard")))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, to: 'library' }]; return; }
+    }
     if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(alt(lit("(it|they) can't be regenerated"), lit("a creature destroyed this way can't be regenerated"), lit("creatures destroyed this way can't be regenerated")))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
     // "Look at ...; or look at ...": one of two things, and nothing here asks which. Both halves stay unread (library.ts).
     const halves = orHalves(all, e, to);

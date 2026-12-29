@@ -107,7 +107,7 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   // CR 701.6a; CR 101.2 for a spell that can't be countered.
   if (target.stack?.kind === 'spell' && cantBeCountered(state, lib, id)) return 'next';
   const lki = clone(chars(state, lib, id));
-  removeFromStack(state, lib, id, 'countered', 'graveyard');
+  removeFromStack(state, lib, id, 'countered', step.to ?? 'graveyard');
   // Only a spell or ability that really left the stack was countered (CR 701.6a, 608.2c).
   if (!findObject(state, id)) noteCountered(run, id, lki, target.card);
   memo.them = [];

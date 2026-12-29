@@ -21,3 +21,14 @@ describe('flash for the rest of the turn', () => {
     expect(t.sc.state.playerRules?.length ?? 0).toBeGreaterThan(0);
   });
 });
+
+describe('where a countered spell goes', () => {
+  it('can be the top of its library', () => {
+    const lapse = written('Slow Memory', 'Instant', '{U}', "Counter target spell. If that spell is countered this way, put it on top of its owner's library instead of into that player's graveyard.");
+    const t = playTable({ hands: [[pup], [lapse]], battlefield: [[], []] });
+    t.put(0, 'Pup');
+    t.d.pass(0);
+    t.cast(1, 'Slow Memory');
+    expect(t.sc.find('Pup').zone).toBe('library');
+  });
+});
