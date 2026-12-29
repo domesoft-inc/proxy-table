@@ -2,7 +2,7 @@
 import { formatCost, parseCost } from './cost.js';
 import { addCard, editCard, type SetDoc } from './doc.js';
 import { readFields, writeFields, type CardFields } from './fields.js';
-import { cardBlocks } from './setFile.js';
+import { cardBlocks, checkBlock } from './setFile.js';
 
 export interface AnvilCard {
   group: string;
@@ -199,6 +199,8 @@ export function addFromAnvil(doc: SetDoc, cards: readonly AnvilCard[], code: str
     let block = writeFields(empty, { ...fields, number: String(highest).padStart(width, '0'), colors: painted(fields), identity: '' }, code);
     const written = readFields(block, code);
     block = writeFields(block, { ...written, identity: union(written.identity, fields.identity) }, code);
+    const problem = checkBlock(block);
+    if (problem !== null) throw new Error(`A card could not be added. ${problem}`);
     next = addCard(next, block);
   });
   return next;

@@ -109,3 +109,8 @@ it('reads printed colors apart from color identity', () => {
   const [read] = readPasted(token('Elk', { colors: ['W'], color_identity: ['W', 'G'], oracle_text: '{T}: Add {G}.' }));
   expect([read!.fields.colors, read!.fields.identity]).toEqual(['W', 'WG']);
 });
+
+it('refuses to add a card whose name would be empty', () => {
+  const doc = freshDoc('a.xml', setFile(card('A')));
+  expect(() => addFromAnvil(doc, readPasted('{"name":"\\u0001"}'), 'Test')).toThrow('name');
+});
