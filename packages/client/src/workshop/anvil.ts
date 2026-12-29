@@ -231,7 +231,16 @@ function nameTokens(cards: AnvilCard[]): void {
   });
   // Still alike: the size goes before the plain name, then a count.
   rename(shared(), (c) => c.fields.name.replace(plain.get(c)!, `${c.fields.power}${c.fields.toughness} ${plain.get(c)!}`));
-  rename(shared(), (c, n) => `${c.fields.name} ${n + 1}`);
+  const taken = new Set(cards.map((c) => key(c.fields.name)));
+  const last = new Map<string, number>();
+  rename(shared(), (c) => {
+    let n = last.get(key(c.fields.name)) ?? 0;
+    do n += 1;
+    while (taken.has(key(`${c.fields.name} ${n}`)));
+    last.set(key(c.fields.name), n);
+    taken.add(key(`${c.fields.name} ${n}`));
+    return `${c.fields.name} ${n}`;
+  });
 }
 
 /** Cards copied out of Card Anvil as JSON: one, a list, or one after another. */

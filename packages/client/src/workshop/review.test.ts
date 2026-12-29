@@ -114,3 +114,9 @@ it('refuses to add a card whose name would be empty', () => {
   const doc = freshDoc('a.xml', setFile(card('A')));
   expect(() => addFromAnvil(doc, readPasted('{"name":"\\u0001"}'), 'Test')).toThrow('name');
 });
+
+it('gives every imported token its own name', () => {
+  const two = token('Ox', { color_identity: ['W'] });
+  const names = readPasted([two, two, token('White 11 Ox 1')].join(',')).map((c) => c.fields.name);
+  expect(new Set(names).size).toBe(3);
+});
