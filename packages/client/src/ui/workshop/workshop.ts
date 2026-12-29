@@ -489,17 +489,15 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   };
 
   // --- the chosen card ---
-  const drawPicture = async (name: string): Promise<boolean> => {
+  const findPicture = async (name: string): Promise<Uint8Array | null> => {
     for (const candidate of customImageCandidates(name, stem(file))) {
       const path = `pics/CUSTOM/${candidate}`;
       const at = path.lastIndexOf('/');
       if (!(await library.list(path.slice(0, at))).some((e) => e.name === path.slice(at + 1))) continue;
       const { bytes } = await library.read(path);
-      URL.revokeObjectURL(pictureUrl);
-      pictureUrl = URL.createObjectURL(new Blob([bytes as BlobPart]));
-      return true;
+      return bytes;
     }
-    return false;
+    return null;
   };
 
   const section = (title: string, ...children: (HTMLElement | null)[]): HTMLElement => h('div.ws-panel', null, h('h3', null, title), ...children);
@@ -900,10 +898,14 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     drawFace();
     drawWarning();
     drawReads();
-    void drawPicture(entry.name).then(
-      (has) => {
+    void findPicture(entry.name).then(
+      (bytes) => {
         if (!face.isConnected) return;
-        hasPicture = has;
+        if (bytes) {
+          URL.revokeObjectURL(pictureUrl);
+          pictureUrl = URL.createObjectURL(new Blob([bytes as BlobPart]));
+        }
+        hasPicture = bytes !== null;
         drawFace();
       },
       () => undefined,
