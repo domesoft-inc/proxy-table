@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
 import { indexCard, useFakeDom } from '../../testing/tableKit.js';
-import { MAIN, addCard } from './model.js';
+import { MAIN, addCard, entryKey, removeEntry, setCount } from './model.js';
 import { SampleHand, handSummary, oddsRows } from './sampleHand.js';
 import { cardNamed, makeCtx } from './testKit.js';
 
@@ -115,5 +115,36 @@ describe('a split card in the hand', () => {
     const split = { ref: { name: 'Twin Paths // Broken Vow', set: '', num: '' }, card: cardNamed('Twin Paths // Broken Vow') };
     const forest = { ref: { name: 'Forest', set: '', num: '' }, card: cardNamed('Forest') };
     expect(handSummary([forest, split]).missing).toEqual(['W']);
+  });
+});
+
+describe('editing the deck under the hand', () => {
+  it('takes a card out of the hand when the deck no longer has it', () => {
+    const made = makeCtx();
+    made.state.apply(addCard(made.state.deck, made.state.toAdd(cardNamed('Plains')), MAIN, 12));
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    const view = new SampleHand(made.ctx, () => 0.5);
+    view.setVisible(true);
+    const el = asFake(view.element);
+    const tiles = () => rows(el, 'de-hand-card');
+    expect(tiles().filter((t) => t.title === 'Plains').length).toBeGreaterThanOrEqual(6);
+    const plains = made.state.deck.entries.find((e) => e.name === 'Plains')!;
+    made.state.apply(removeEntry(made.state.deck, entryKey(plains)));
+    expect(tiles().filter((t) => t.title === 'Plains')).toEqual([]);
+    // The one card the deck has left is in the hand or in the library, once.
+    const left = Number(/(\d+) cards? left in the library/.exec(text(el, 'de-hand-library'))![1]);
+    expect(tiles().length + left).toBe(1);
+  });
+
+  it('keeps as many copies in the hand as the deck still has', () => {
+    const made = makeCtx();
+    made.state.apply(addCard(made.state.deck, made.state.toAdd(cardNamed('Plains')), MAIN, 12));
+    const view = new SampleHand(made.ctx, () => 0.5);
+    view.setVisible(true);
+    const el = asFake(view.element);
+    const plains = made.state.deck.entries.find((e) => e.name === 'Plains')!;
+    made.state.apply(setCount(made.state.deck, entryKey(plains), 3));
+    expect(rows(el, 'de-hand-card').length).toBe(3);
+    expect(text(el, 'de-hand-library')).toContain('0 cards left');
   });
 });

@@ -272,7 +272,10 @@ export class SampleHand {
       const i = pool.findIndex((n) => n.ref.name === name);
       return i < 0 ? undefined : pool.splice(i, 1)[0];
     };
-    for (const c of this.held) take(c.ref.name);
+    // A held card the deck no longer has leaves the hand: hand and library are never more than the deck.
+    this.held = this.held.filter((c) => take(c.ref.name) !== undefined);
+    // Nothing left of the hand: another game, as when the tab is opened with no hand.
+    if (this.held.length === 0) return this.draw();
     const rest = this.library_.flatMap((c) => take(c.ref.name) ?? []);
     for (const added of pool) rest.splice(Math.floor(this.random() * (rest.length + 1)), 0, added);
     this.library_ = rest;
