@@ -157,6 +157,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
   }
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, you).length;
+  if ('poisonOnOpponents' in q) return opponentsOf(state, you).reduce((n, s) => n + (state.players[s]?.poison ?? 0), 0);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[you]?.life ?? null : q.lifeOf === 'thatPlayer' && that !== undefined ? state.players[that]?.life ?? null : null;
   if ('countersOn' in q && q.countersOn.t === 'self') return countersOf(state.objects[source]?.counters ?? {}, q.kind);
   if ('times' in q) {

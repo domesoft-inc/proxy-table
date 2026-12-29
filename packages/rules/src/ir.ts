@@ -850,6 +850,8 @@ export type Quantity =
   | { x: true }                                                  // the announced X (CR 107.3)
   /** "For each mana from an artifact source spent to cast it": asked of the spell as its permanent enters. */
   | { artifactManaSpent: true }
+  /** "For each poison counter your opponents have" (CR 122.1, 704.5c). */
+  | { poisonOnOpponents: true }
   /** "For each time it was kicked": how often a repeatable additional cost of the spell was paid (CR 702.33d). */
   | { timesPaid: true }
   /** of: only those the player of that reference controls ("creatures target player controls"). */
