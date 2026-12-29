@@ -397,6 +397,8 @@ export interface StackData {
   giftTo?: Seat | null;
   /** The creatures tapped to convoke it (CR 702.51); absent before its caster has said. */
   convoked?: ObjId[];
+  /** The artifacts and creatures tapped to waterbend for it (CR 701.67); absent before its caster has said. */
+  waterbent?: ObjId[];
   /**
    * How the spell is cast when it is not simply for its mana cost from where a card is normally
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.

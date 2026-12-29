@@ -176,7 +176,14 @@ export type AbilityOf<K extends AbilityKind> = Extract<AbilityIR, { kind: K }>;
  * A cost. mana uses the shared CostSymbol list ({X} included, CR 107.3); tap and untap are the
  * {T} and {Q} symbols (CR 107.5, 107.6); parts are everything else, paid in any order (CR 601.2h).
  */
-export interface CostIR { mana?: CostSymbol[]; tap?: true; untap?: true; parts: CostPart[] }
+export interface CostIR {
+  mana?: CostSymbol[]; tap?: true; untap?: true; parts: CostPart[];
+  /**
+   * The part of mana that is a waterbend cost (CR 701.67): for each generic mana of it, an untapped
+   * artifact or creature may be tapped instead. Once some have been tapped, what is left of it.
+   */
+  waterbend?: CostSymbol[];
+}
 export type CostPart =
   | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther'; what: Selection; n: Quantity;
       /** On the discard of the card itself: it is cycling (CR 702.29a). */

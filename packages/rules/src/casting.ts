@@ -41,7 +41,7 @@ import { collect, condition } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { convokeReduce, convokers, convokeTask, runConvoke } from './convoke.js';
+import { convokeReduce, convokers, convokeTask, runConvoke, runWaterbend, waterbendReduce, waterbendTask } from './convoke.js';
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
@@ -478,6 +478,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)).mana ?? [] : [];
       return runConvoke(state, lib, t as Task, cost);
     }
+    if (name === 'waterbend') return runWaterbend(state, lib, t as Task);
     return name === 'way' ? runWay(state, lib, t as Task) : name === 'extra' ? runExtra(state, lib, t as Task) : name === 'times' ? runTimes(state, lib, t as Task) : name === 'gift' ? runGift(state, lib, t as Task) : name === 'either' ? runEither(state, lib, t as Task) : runKicker(state, lib, t as Task);
   }
   const obj = findObject(state, t.obj);
@@ -584,6 +585,12 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         return;
       }
       const cost = wholeCost(state, lib, obj, steps);
+      // CR 701.67a: what is tapped to waterbend is asked for first, then this stage runs again.
+      const bend = waterbendTask(state, lib, obj.id, cost);
+      if (bend) {
+        pushTasks(state, [bend, task({ k: 'cast', obj: obj.id, sub: 'totalCost' })]);
+        return;
+      }
       pushTasks(state, [task({ k: 'pay', obj: obj.id, seat, cost }), task({ k: 'cast', obj: obj.id, sub: 'finish' })]);
       return;
     }
@@ -669,7 +676,9 @@ function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, mo
 
 /** The total cost with what the modes and the kickers chosen add (CR 601.2f), as mana of any type pays it when that is allowed (CR 609.4b). */
 function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
-  const cost = costs.totalCost(state, lib, obj.id, (base) => withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, base)));
+  const total = costs.totalCost(state, lib, obj.id, (base) => withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, base)));
+  // CR 701.67a: what was tapped to waterbend is no longer paid with mana.
+  const cost = obj.stack?.waterbent ? waterbendReduce(total, obj.stack.waterbent.length, obj.stack.x ?? 0).cost : total;
   // CR 702.51a: what the creatures tapped for convoke pay for is no longer paid with mana.
   const convoked = obj.stack?.convoked ?? [];
   if (convoked.length > 0 && cost.mana) {
@@ -1176,14 +1185,16 @@ export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameOb
  * may be declined is left out, and so is one the engine does not read or whose amount is not a
  * number yet: those are settled as the spell is paid for (costs.totalCost has all of them).
  */
-function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
+function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[]; waterbend: CostSymbol[] } {
   const mana: CostSymbol[] = [];
   const parts: CostPart[] = [];
+  const waterbend: CostSymbol[] = [];
   for (const a of d.abilities) {
     if (a.ir.kind !== 'static') continue;
     for (const m of a.ir.mods) {
       if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
       mana.push(...clone(m.rule.cost.mana ?? []));
+      waterbend.push(...clone(m.rule.cost.waterbend ?? []));
       for (const part of m.rule.cost.parts) {
         if (part.k === 'unread' || part.k === 'removeCounters' || typeof part.n !== 'number') continue;
         if (part.k !== 'life' && part.what.t === 'self') continue;
@@ -1191,7 +1202,7 @@ function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
       }
     }
   }
-  return { mana, parts };
+  return { mana, parts, waterbend };
 }
 
 /**
@@ -1236,7 +1247,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
     const help = asCast.keywords.includes('convoke') ? convokers(at, lib, seat) : [];
-    return manas.map((mana) => (help.length > 0 ? convokeReduce(mana, help).mana : mana)).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
+    return manas.map((mana) => (help.length > 0 ? convokeReduce(mana, help).mana : mana)).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null));
   });
 }
 

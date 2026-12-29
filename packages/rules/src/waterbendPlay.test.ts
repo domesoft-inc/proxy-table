@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { explainAbility } from './text/explain.js';
+import { playTable, readings, written, type PlayTable } from './testing/play.js';
+import type { Prompt } from './prompts.js';
+import { basic } from './testing/scenario.js';
+
+const eel = written('River Eel', 'Creature — Fish', '{U}', 'Waterbend {3}: Draw a card.', { pt: '1/1' });
+const surge = written('Spare Surge', 'Sorcery', '{U}', 'As an additional cost to cast this spell, waterbend {3}.\nDraw a card.');
+const rock = written('Plain Rock', 'Artifact', '{1}', '');
+
+const tapAll = (p: Prompt, _t: PlayTable) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects' as const, objs: p.body.from.slice(0, p.body.max) } : undefined);
+const floating = (t: PlayTable): number => t.sc.state.players[0]?.pool.length ?? 0;
+
+describe('waterbend', () => {
+  it('is read as a waterbend cost', () => {
+    expect(readings(eel)).toEqual(['understood']);
+    expect(explainAbility(eel.extra[0]!)).toContain('Waterbend {3}');
+    expect(readings(surge)).toEqual(['understood', 'understood']);
+  });
+
+  it('lets artifacts and creatures pay the generic mana of an ability', () => {
+    const t = playTable({ battlefield: [[eel, rock, basic('Forest', 'Spare Land')], []], libraries: [[rock, rock], []] });
+    const before = floating(t);
+    t.activate(0, 'River Eel', 0, tapAll);
+    t.settle(tapAll);
+    expect(t.sc.find('Plain Rock', { zone: 'battlefield' }).status.tapped).toBe(true);
+    expect(t.sc.find('River Eel', { zone: 'battlefield' }).status.tapped).toBe(true);
+    expect(t.sc.find('Spare Land').status.tapped).toBe(false);
+    expect(before - floating(t)).toBe(1);
+  });
+
+  it('lets them pay an additional cost of a spell', () => {
+    const t = playTable({ hands: [[surge], []], battlefield: [[eel, rock], []], libraries: [[eel, eel], []] });
+    const before = floating(t);
+    t.cast(0, 'Spare Surge', tapAll);
+    t.settle(tapAll);
+    expect(t.sc.find('Plain Rock', { zone: 'battlefield' }).status.tapped).toBe(true);
+    expect(before - floating(t)).toBe(2);
+  });
+});

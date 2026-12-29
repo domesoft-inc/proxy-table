@@ -9,6 +9,7 @@ import { ask, makePrompt, openPrompts, takeAnswer, takeAnswers } from './agenda.
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
 import { tax } from './commander.js';
+import { waterbendReduce, waterbenders } from './convoke.js';
 import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contracts.js';
 import { emit } from './events.js';
 import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity } from './ir.js';
@@ -245,7 +246,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
           if (!('rule' in m) || m.rule.k !== 'additionalCost') continue;
           if (m.rule.optional && !(sd.extras ?? []).includes(optional++)) continue;
           const extra = m.rule.or && sd.either === 1 ? m.rule.or : m.rule.cost;
-          base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)] };
+          base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)], ...(extra.waterbend ? { waterbend: [...(base.waterbend ?? []), ...clone(extra.waterbend)] } : {}) };
         }
       }
     }
@@ -295,7 +296,9 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
     if (holds) reduceBy(sum, { kind: 'generic', n: less.n * Math.max(0, Math.floor(times)) });
   }
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
-  return costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
+  const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
+  if (base.waterbend) total.waterbend = clone(base.waterbend);
+  return total;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -535,6 +538,12 @@ function pay(state: GameState, seat: Seat, n: number): number {
 
 /** canPay for a payment made for the stack object forObj, with X announced as x. */
 export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null): boolean {
+  // CR 701.67a: untapped artifacts and creatures may pay the generic mana of a waterbend cost.
+  if (cost.waterbend) {
+    const help = waterbenders(state, lib, seat, cost.tap ? source : null).length;
+    const { waterbend: _w, ...less } = waterbendReduce(cost, help, x ?? 0).cost;
+    cost = less;
+  }
   if (cost.tap || cost.untap) {
     const obj = source === null ? undefined : findObject(state, source);
     if (!obj || obj.zone !== 'battlefield' || controllerOf(state, lib, obj) !== seat) return false;

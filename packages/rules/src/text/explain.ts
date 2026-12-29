@@ -870,7 +870,7 @@ function choose(f: ObjectFilter, n: Quantity): string {
 
 export function costText(c: CostIR): string {
   const parts: string[] = [];
-  if (c.mana && c.mana.length > 0) parts.push(c.mana.map(symbolText).join(''));
+  if (c.mana && c.mana.length > 0) parts.push((c.waterbend ? 'Waterbend ' : '') + c.mana.map(symbolText).join(''));
   else if (c.mana) parts.push('{0}');
   if (c.tap) parts.push('{T}');
   if (c.untap) parts.push('{Q}');

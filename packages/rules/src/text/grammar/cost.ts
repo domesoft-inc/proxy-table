@@ -20,7 +20,7 @@ export const manaSymbol: P<CostSymbol> = tok((tk) => {
 /** A run of mana symbols, "{2}{R}{R}"; {0} reads as an empty cost. */
 export const manaRun: P<CostSymbol[]> = map(many(manaSymbol, undefined, 1), (s) => s.filter((x) => !(x.kind === 'generic' && x.n === 0)));
 
-type Piece = { mana: CostSymbol[] } | { tap: true } | { untap: true } | { part: CostPart };
+type Piece = { mana: CostSymbol[]; waterbend?: true } | { tap: true } | { untap: true } | { part: CostPart };
 
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) ? tk.w : null));
 
@@ -29,6 +29,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(lit('{T}'), () => ({ tap: true as const })),
   map(lit('{Q}'), () => ({ untap: true as const })),
   map(manaRun, (mana) => ({ mana })),
+  // "Waterbend {3}" (CR 701.67): mana that tapped artifacts and creatures may pay.
+  map(seq(word('waterbend'), manaRun), ([, mana]) => ({ mana, waterbend: true as const })),
   // "Remove three quest counters from ~ and sacrifice it": "it" is the card whose cost this is.
   map(lit('sacrifice it'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
   map(lit('sacrifice ~'), () => ({ part: { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 } })),
@@ -60,14 +62,16 @@ export function buildCost(pieces: readonly Piece[]): CostIR {
   let untap = false;
   const parts: CostPart[] = [];
   let sawMana = false;
+  const waterbend: CostSymbol[] = [];
   for (const p of pieces) {
-    if ('mana' in p) { mana.push(...p.mana); sawMana = true; }
+    if ('mana' in p) { mana.push(...p.mana); sawMana = true; if ('waterbend' in p) waterbend.push(...p.mana); }
     else if ('tap' in p) tap = true;
     else if ('untap' in p) untap = true;
     else parts.push(p.part);
   }
   const out: CostIR = { parts };
   const ordered: CostIR = { ...(sawMana ? { mana } : {}), ...(tap ? { tap: true as const } : {}), ...(untap ? { untap: true as const } : {}), parts: out.parts };
+  if (waterbend.length > 0) ordered.waterbend = waterbend;
   return ordered;
 }
 

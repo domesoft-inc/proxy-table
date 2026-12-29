@@ -8,6 +8,7 @@ import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { emit } from './events.js';
+import type { CostIR } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { GameState, ObjId, Seat, Task } from './state.js';
 import { findObject } from './state.js';
@@ -18,6 +19,72 @@ export function convokers(state: GameState, lib: CardLibrary, seat: Seat): { id:
     const d = chars(state, lib, id);
     return d && d.controller === seat && d.types.includes('creature') && !findObject(state, id)?.status.tapped ? [{ id, colors: d.colors }] : [];
   });
+}
+
+/** The untapped artifacts and creatures a player could tap to waterbend (CR 701.67a). */
+export function waterbenders(state: GameState, lib: CardLibrary, seat: Seat, without: ObjId | null = null): ObjId[] {
+  return state.zones.battlefield.filter((id) => {
+    const d = chars(state, lib, id);
+    return id !== without && d.controller === seat && (d.types.includes('creature') || d.types.includes('artifact')) && !findObject(state, id)?.status.tapped;
+  });
+}
+
+/** How much generic mana a waterbend portion stands for, with X announced as x. */
+export const waterbendAmount = (portion: readonly CostSymbol[], x: number): number =>
+  portion.reduce((n, s) => n + (s.kind === 'generic' ? s.n : s.kind === 'x' ? x : 0), 0);
+
+/** A cost once taps have paid up to n generic mana of its waterbend portion; used says how many did. */
+export function waterbendReduce(cost: CostIR, n: number, x: number): { cost: CostIR; used: number } {
+  const portion = waterbendAmount(cost.waterbend ?? [], x);
+  const mana = clone(cost.mana ?? []);
+  const i = mana.findIndex((s) => s.kind === 'generic');
+  const g = mana[i];
+  const used = g && g.kind === 'generic' ? Math.max(0, Math.min(n, portion, g.n)) : 0;
+  if (used > 0 && g && g.kind === 'generic') {
+    if (g.n === used) mana.splice(i, 1);
+    else g.n -= used;
+  }
+  const { waterbend: _w, ...rest } = cost;
+  return { cost: { ...rest, ...(cost.mana ? { mana } : {}), ...(portion > used ? { waterbend: [{ kind: 'generic', n: portion - used }] } : {}) }, used };
+}
+
+/** The task that asks which permanents waterbend, or null when nobody is to be asked. */
+export function waterbendTask(state: GameState, lib: CardLibrary, stacked: ObjId, cost: CostIR): Task | null {
+  const obj = findObject(state, stacked);
+  if (!obj?.stack || obj.stack.waterbent !== undefined || !cost.waterbend) return null;
+  const amount = waterbendAmount(cost.waterbend, obj.stack.x ?? 0);
+  // What pays for itself with {T} can't also help with the same cost.
+  const without = cost.tap ? obj.stack.source : null;
+  if (amount < 1 || waterbenders(state, lib, obj.controller, without).length === 0) return null;
+  return { k: 'custom', module: 'casting', name: 'waterbend', stage: 0, memo: { obj: stacked, amount, without } };
+}
+
+export function runWaterbend(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const obj = findObject(state, id);
+  const st = obj?.stack;
+  if (!obj || !st || state.casting?.obj !== id) {
+    if (state.pending !== null && t.stage > 0) state.pending = null;
+    return;
+  }
+  const able = waterbenders(state, lib, obj.controller, typeof t.memo.without === 'string' ? t.memo.without : null);
+  const max = Math.min(able.length, Number(t.memo.amount));
+  if (t.stage >= 1) {
+    const answer = takeAnswers(state).answers[0];
+    st.waterbent = answer?.k === 'chooseObjects' ? able.filter((c) => answer.objs.includes(c)).slice(0, max) : [];
+    for (const c of st.waterbent) {
+      const permanent = findObject(state, c);
+      if (!permanent) continue;
+      permanent.status.tapped = true;
+      emit(state, 'public', { k: 'tap', obj: c });
+    }
+    return;
+  }
+  ask(state, makePrompt(state, {
+    seat: obj.controller, for: obj.id, title: 'choosing what to tap to waterbend',
+    body: { k: 'chooseObjects', from: able, min: 0, max, text: 'Waterbend: tap any of your artifacts and creatures. Each pays for {1}.' },
+    default: { k: 'chooseObjects', objs: [] },
+  }), { ...t, stage: 1 });
 }
 
 /**
