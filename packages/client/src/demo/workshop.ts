@@ -1,16 +1,53 @@
-// The card workshop on invented cards, for the dev server (?workshop).
+// The card workshop on invented cards, for the dev server (?workshop). Nothing is kept: a reload
+// starts again.
 import { memoryDisk } from '../desktop/disk.js';
 import { uploadMessage } from '../ui/workshop/model.js';
 import { openWorkshop } from '../ui/workshop/workshop.js';
+import { readFields, writeFields, type CardFields } from '../workshop/fields.js';
 import { createWorkshop } from '../workshop/store.js';
 import { card, setFile } from '../workshop/testKit.js';
 import '../ui/lobby.css';
 
-export function startWorkshopDemo(): void {
+/** An invented card, its cost, colours and table row worked out as the workshop would. */
+function example(name: string, fields: Partial<CardFields>): string {
+  const blank = card(name);
+  return writeFields(blank, { ...readFields(blank, 'Test'), ...fields }, 'Test');
+}
+
+const EXAMPLES: Record<string, string[]> = {
+  Test: [
+    example('Puddle Knight', { manaCost: '2W', typeLine: 'Creature — Frog Knight', text: 'Vigilance\nWhen Puddle Knight enters, you gain 2 life.', flavorText: '"The pond is under my protection."', power: '2', toughness: '3', number: '1' }),
+    example('Sudden Drizzle', { manaCost: '1U', typeLine: 'Instant', text: 'Counter target spell unless its controller pays {2}.', power: '', toughness: '', rarity: 'uncommon', number: '2' }),
+    example('Lantern Marsh', { manaCost: '', typeLine: 'Land', text: '{T}: Add {G} or {U}.', power: '', toughness: '', rarity: 'rare', number: '3' }),
+    example('Morro, the Mud Sage', { manaCost: '2GG', typeLine: 'Legendary Planeswalker — Morro', text: '+1: Draw a card.\n−3: Create a 3/3 green Frog creature token.', power: '', toughness: '', loyalty: '4', rarity: 'mythic', number: '4' }),
+    example('Frog', { manaCost: '', typeLine: 'Token Creature — Frog', text: '', power: '3', toughness: '3', number: '5', token: true }),
+  ],
+  Other: [example('Clockwork Heron', { manaCost: '3', typeLine: 'Artifact Creature — Bird', text: 'Flying', power: '2', toughness: '2', number: '1' })],
+};
+
+/** A plain invented picture, drawn here so that the workshop has one to show. */
+async function picture(name: string, colour: string): Promise<Uint8Array> {
+  const canvas = document.createElement('canvas');
+  canvas.width = 488;
+  canvas.height = 680;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = colour;
+  g.fillRect(0, 0, 488, 680);
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 40px sans-serif';
+  g.textAlign = 'center';
+  g.fillText(name, 244, 340);
+  const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+export async function startWorkshopDemo(): Promise<void> {
   const bytes = (s: string): Uint8Array => new TextEncoder().encode(s);
   const library = memoryDisk({
-    'customsets/Test.xml': bytes(setFile(card('Alpha Ox'), card('Beta Imp', { text: '{T}: Add {G}.' }), card('Gamma Elk'))),
-    'customsets/Other.xml': bytes(setFile(card('Delta Yak'))),
+    ...Object.fromEntries(Object.entries(EXAMPLES).map(([set, cards]) => [`customsets/${set}.xml`, bytes(setFile(...cards).replaceAll('<name>Test</name>', `<name>${set}</name>`).replaceAll('>Test</set>', `>${set}</set>`))])),
+    'pics/CUSTOM/Test/Puddle Knight.png': await picture('Puddle Knight', '#8a7f4a'),
+    'pics/CUSTOM/Test/Sudden Drizzle.png': await picture('Sudden Drizzle', '#35607f'),
+    'pics/CUSTOM/Test/Lantern Marsh.png': await picture('Lantern Marsh', '#2f6b56'),
   });
   const work = memoryDisk();
   const workshop = createWorkshop(library, work);
@@ -19,7 +56,7 @@ export function startWorkshopDemo(): void {
     library,
     showUploads: async () => {
       const offer = await workshop.offerUpload();
-      return uploadMessage(offer) || `To upload: ${offer.files.join(', ')}`;
+      return uploadMessage(offer) || `In the real app a folder opens here holding: ${offer.files.join(', ')}`;
     },
   });
 }

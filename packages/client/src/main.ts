@@ -108,7 +108,7 @@ export async function startApp(root: HTMLElement): Promise<void> {
   const fixtures = import.meta.env.DEV && params.has('fixtures');
   if (import.meta.env.DEV && params.has('workshop')) {
     startCosmetics();
-    (await import('./demo/workshop.js')).startWorkshopDemo();
+    await (await import('./demo/workshop.js')).startWorkshopDemo();
     return;
   }
   // The desktop app looks for a newer version while the cards load; a browser gets the server's copy anyway.
