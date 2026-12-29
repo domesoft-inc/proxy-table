@@ -18,7 +18,7 @@ import { began, resultLog } from './results.js';
 import { hasDeathtouch } from '../keywords.js';
 import { countersOn, findObject } from '../state.js';
 import type { Applicable } from '../replace.js';
-import { amountPlan, lifeGainEffects, markUsed, orderPrompt } from '../replace.js';
+import { amountPlan, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt } from '../replace.js';
 
 export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: Answer[] | null = null): Out {
   const { state } = run;
@@ -39,6 +39,7 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
     const p = { picks, used: 0 };
     const applied: Applicable[] = [];
     for (const [i, seat] of seats.entries()) {
+      if (gainTurnedToLoss(state, run.lib, seat)) continue;
       const plan = amountPlan(lifeGainEffects(state, run.lib, seat), n, p);
       if (plan.ask) {
         run.memo.scr = picks;
@@ -54,9 +55,10 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
     const gets = amounts[i] ?? n;
     if (!p || gets <= 0) continue;
     // CR 119.3.
-    p.life += step.op === 'gainLife' ? gets : -gets;
-    emit(state, 'public', { k: 'life', seat, delta: step.op === 'gainLife' ? gets : -gets, cause: step.op === 'gainLife' ? 'gain' : 'loss' });
-    if (step.op === 'gainLife') resultLog(run).lifeGained += gets; else resultLog(run).lifeLost += gets;
+    const up = step.op === 'gainLife' && !gainTurnedToLoss(state, run.lib, seat);
+    p.life += up ? gets : -gets;
+    emit(state, 'public', { k: 'life', seat, delta: up ? gets : -gets, cause: up ? 'gain' : 'loss' });
+    if (up) resultLog(run).lifeGained += gets; else resultLog(run).lifeLost += gets;
   }
   return 'next';
 }

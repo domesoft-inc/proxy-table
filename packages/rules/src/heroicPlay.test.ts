@@ -460,3 +460,13 @@ describe('each player searching in turn', () => {
     expect([t.sc.find('Plains A').zone, t.sc.find('Plains B').zone]).toEqual(['battlefield', 'battlefield']);
   });
 });
+
+describe('an opponent losing life instead of gaining it', () => {
+  it('takes the life away', () => {
+    const rot = written('Sour Gift', 'Enchantment', '{B}', 'If an opponent would gain life, that player loses that much life instead.');
+    const cheer = written('Cheer', 'Instant', '{W}', 'You gain 5 life.');
+    const t = playTable({ hands: [[cheer], []], battlefield: [[], [rot]] });
+    t.cast(0, 'Cheer');
+    expect(t.life(0)).toBe(35);
+  });
+});

@@ -13,7 +13,7 @@ import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { lifeLocked } from './playerRules.js';
 import type { OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, drawEffects, lifeGainEffects, markUsed, orderPrompt, revealsInstead, untapInstead } from './replace.js';
+import { amountPlan, counterEffects, drawEffects, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
 import * as zones from './zones.js';
@@ -51,6 +51,7 @@ export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind:
 /** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. */
 export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: number): void {
   if (n <= 0) return;
+  if (gainTurnedToLoss(state, lib, seat)) { lost(state, seat, n); return; }
   const plan = amountPlan(lifeGainEffects(state, lib, seat), n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
@@ -58,6 +59,13 @@ export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: numb
     return;
   }
   start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n, picks: [] } }, () => undefined);
+}
+
+function lost(state: GameState, seat: Seat, n: number): void {
+  const p = state.players[seat];
+  if (!p) return;
+  p.life -= n;
+  emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'loss' });
 }
 
 function gained(state: GameState, seat: Seat, n: number): void {

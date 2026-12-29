@@ -211,6 +211,14 @@ export function lifeGainEffects(state: GameState, lib: CardLibrary, seat: Seat):
   return effectsOn(state, lib, 'life').filter((c) => c.rep.apply.k === 'change' && c.rep.match.life === 'gain' && seatFits(state, lib, c, seat));
 }
 
+/**
+ * Whether life this player would gain is lost instead. Applied before any doubling: the affected player
+ * picks the order (CR 616.1), and taking this one first is never worse for them.
+ */
+export function gainTurnedToLoss(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return effectsOn(state, lib, 'life').some((c) => c.rep.apply.k === 'loseInstead' && seatFits(state, lib, c, seat));
+}
+
 /** How many cards this player mills when told to mill n (CR 701.13, 614.1a: "they mill twice that many cards instead"). */
 export function millCount(state: GameState, lib: CardLibrary, seat: Seat, n: number): number {
   if (n <= 0) return n;

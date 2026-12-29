@@ -156,6 +156,9 @@ const lifeGained: P<Rep> = map(
   ), word('instead')),
   ([, , , m]): Rep => ({ event: 'life', match: { player: 'you', life: 'gain' }, apply: { k: 'change', by: m.by, ...(m.times !== 1 ? { times: m.times } : {}) } }));
 
+const gainIsLoss: P<Rep> = map(seq(lit('if an opponent would gain life'), comma, lit('that player loses that much life instead')), (): Rep =>
+  ({ event: 'life', match: { player: 'eachOpponent', life: 'gain' }, apply: { k: 'loseInstead' } }));
+
 const cardDrawn: P<Rep> = map(seq(lit('if you would draw a card'), comma, opt(word('you')), word('draw'), number, lit('cards instead')), ([, , , , n]): Rep | null =>
   // Each of those cards is a draw the other such effects still apply to (CR 614.5, 616.1e): n times as many, not n - 1 more.
   (n < 2 ? null : { event: 'draw', match: { player: 'you' }, apply: { k: 'change', by: 0, times: n } }));
@@ -208,7 +211,7 @@ const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a trig
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, fromAnywhere, diesForToken, tokensCreated, countersPut, anyCountersPut, preventAllToYou, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, fromAnywhere, diesForToken, tokensCreated, countersPut, anyCountersPut, preventAllToYou, wouldDeal, doubleAll, preventForCounters, lifeGained, gainIsLoss, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

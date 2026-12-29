@@ -1416,6 +1416,8 @@ export interface EventFilter {
 export type ReplacementOutcome =
   | { k: 'entersTapped' }
   | { k: 'entersWithCounters'; kind: string; n: Quantity }
+  /** "That player loses that much life instead" of gaining it (CR 614.1a). */
+  | { k: 'loseInstead' }
   | { k: 'moveInstead'; to: ZoneName;                  // "exile it instead", commander to the command zone
       /** Another ability of the same card speaks of the cards "exiled with ~" (CR 607.2a): the source remembers what this effect exiled. */
       linked?: true;
