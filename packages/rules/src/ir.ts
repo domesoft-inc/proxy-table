@@ -510,6 +510,10 @@ export type StepIR =
   | { op: 'proliferate' }                                                                 // CR 701.34
   | { op: 'goad'; what: Ref }
   | { op: 'unattach'; from: Ref }                                                       // CR 701.3d: all Equipment
+  /** "Each opponent loses all counters" (CR 122.1). */
+  | { op: 'loseCounters'; who: PlayerRef; whoRef?: Ref }
+  /** "Each player discards all the cards in their hand, then draws that many cards minus one": each their own number. */
+  | { op: 'wheel'; who: PlayerRef; whoRef?: Ref; less: number }
   | { op: 'phaseOut'; what: Ref }                                                        // CR 702.26                                                             // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /**
@@ -758,6 +762,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'enchantedPlayer'
   /** "the monarch" (CR 726.1); nobody while there is none. */
   | 'monarch'
+  /** "each opponent who can't": those with no card to discard just now. */
+  | 'opponentsWhoCouldNot'
   /** "that source's controller": of the source the trigger event was about. */
   | 'controllerOfSource'
   /** "each other opponent": every opponent but the player the event was about ('thatPlayer'). */
@@ -887,6 +893,8 @@ export type Quantity =
   | { poisonOnOpponents: true }
   /** "The number of opponents who have three or more poison counters". */
   | { playersPoisoned: number }
+  /** "For each opponent who can't": the opponents who had no card to discard just now. */
+  | { opponentsWhoCouldNot: true }
   /** "For each poison counter they have": the player the event or the instruction is about. */
   | { poisonOf: 'thatPlayer' }
   /** "A number of poison counters equal to the difference": how many the targeted player is short of n. */

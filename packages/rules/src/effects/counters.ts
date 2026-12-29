@@ -8,7 +8,7 @@ import type { GameState, ObjId, Seat, Target } from '../state.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, objectsOf, playersOfRef, quantity, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, objectsOf, players, playersOfRef, quantity, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { putCounters } from '../replaceTasks.js';
 
@@ -89,6 +89,16 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
   }
   for (const seat of playersOfRef(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -n : n, run.you);
   if (ids.length > 0) memo.them = ids;
+  return 'next';
+}
+
+export function loseCounters(run: Run, step: StepOf<'loseCounters'>): Out {
+  for (const seat of players(run, step.who, step.whoRef)) {
+    const p = run.state.players[seat];
+    if (!p) continue;
+    if (p.poison > 0) changeCounters(run.state, { player: seat }, 'poison', -p.poison, run.you);
+    for (const [kind, n] of Object.entries(p.counters)) if (n > 0) changeCounters(run.state, { player: seat }, kind, -n, run.you);
+  }
   return 'next';
 }
 

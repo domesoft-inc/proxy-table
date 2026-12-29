@@ -32,7 +32,7 @@ import { findObject } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { describe, handedOn } from './effects/context.js';
 import { byHand } from './effects/byHand.js';
-import { draw, mill, shuffle, impulse, discard, scry, search, dig } from './effects/cards.js';
+import { draw, mill, shuffle, impulse, discard, scry, search, dig, wheel } from './effects/cards.js';
 import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
@@ -40,7 +40,7 @@ import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, 
 import { tapOrUntap, pump, grant, goad, rule, transform, attachStep, phaseOutStep, unattachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { become } from './effects/become.js';
-import { counters, doubleCounters, proliferate } from './effects/counters.js';
+import { counters, doubleCounters, proliferate, loseCounters } from './effects/counters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
 import { life, damage, fight, prevent } from './effects/damage.js';
@@ -235,7 +235,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   exchangeControl,
   become,
   fight,
-  goad, phaseOut: phaseOutStep, unattach: unattachStep,
+  goad, phaseOut: phaseOutStep, wheel, loseCounters, unattach: unattachStep,
   search,
   shuffle,
   shuffleInto,

@@ -340,6 +340,13 @@ const poisonLines: P<Steps> = alt<P<Steps>[]>(
     one({ op: 'if', cond: { c: 'compare', a: { x: true }, cmp: '>=', b: n }, then: { steps: [{ op: 'destroy', what: { t: 'each', filter: { types: ['creature'] } }, spareThem: true }] } })),
 );
 
+const handLines: P<Steps> = alt<P<Steps>[]>(
+  map(lit("for each opponent who can't, you draw a card"), () => one({ op: 'draw', who: 'you', n: { opponentsWhoCouldNot: true } })),
+  map(lit('each opponent loses all counters'), () => one({ op: 'loseCounters', who: 'eachOpponent' })),
+  map(seq(lit('each opponent loses'), number, lit('life unless they discard'), count, cards), ([, life, , n]) =>
+    one({ op: 'pay', who: 'eachOpponent', each: true, cost: { parts: [{ k: 'discard', what: { t: 'choose', filter: { zone: 'hand' } }, n }] }, otherwise: { steps: [{ op: 'loseLife', who: 'thatPlayer', n: life }] } })),
+);
+
 const goad: P<Steps> = map(seq(word('goad'), objectRef), ([, what]) => one({ op: 'goad', what }));
 
 const manaStep: P<Steps> = alt(
@@ -491,7 +498,14 @@ const youAndThatDraw: P<Steps> = map(seq(lit('you and that player each draw'), t
 /** "Exile the top card of your library", with no word on playing it (casts.ts reads the ones that have). */
 const exileTop: P<Steps> = map(seq(lit('exile the top card of your library'), end), (): Steps => [{ op: 'mill', who: 'you', n: 1, to: 'exile' }]);
 
-const acrossSentences: P<Steps> = alt(pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
+const wheelHands: P<Steps> = map(seq(lit('each player discards'), alt(lit('all'), lit('each')), lit('the cards in their hand'), punct(','), lit('then draws that many cards'), opt(lit('minus one'))), ([, , , , , less]) =>
+  one({ op: 'wheel', who: 'eachPlayer', less: less === undefined ? 0 : 1 }));
+// "Each opponent loses 3 life unless they discard a card. If you're the monarch, instead ...": one of the two, as it resolves.
+const payOrLose: P<Steps> = map(seq(lit('each opponent loses'), number, lit('life unless they discard'), count, word('card', 'cards')), ([, life, , n]) =>
+  one({ op: 'pay', who: 'eachOpponent', each: true, cost: { parts: [{ k: 'discard', what: { t: 'choose', filter: { zone: 'hand' } }, n }] }, otherwise: { steps: [{ op: 'loseLife', who: 'thatPlayer', n: life }] } }));
+const asMonarch: P<Steps> = map(seq(payOrLose, punct('.'), lit("if you're the monarch"), punct(','), word('instead'), payOrLose), ([plain, , , , , crowned]) =>
+  one({ op: 'if', cond: { c: 'designated', as: 'monarch' }, then: { steps: crowned }, otherwise: { steps: plain } }));
+const acrossSentences: P<Steps> = alt(asMonarch, wheelHands, pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
 /** An invented keyword action the cards explain in reminder text: "loot", "recruit twice". */
 const actionWord: P<Steps> = (toks, i, c) => {
@@ -584,7 +598,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, poisonLines, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
+  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, handLines, poisonLines, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,

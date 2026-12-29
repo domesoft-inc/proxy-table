@@ -1513,6 +1513,7 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
   // Each source that damages it is a damage event of its own, so this is "is dealt damage", once per source.
   [/Whenever a source deals damage to (this creature|~), that source's controller/g, 'Whenever $1 is dealt damage, that source\'s controller'],
   // "if that player has ..., they lose 2 life": "they" is that player.

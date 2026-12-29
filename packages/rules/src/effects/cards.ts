@@ -20,6 +20,15 @@ import { moveNoted } from './results.js';
 import { randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 
+/** Each discards their whole hand, then draws as many as that was, less so many (CR 101.4: all discard before any draws). */
+export function wheel(run: Run, step: StepOf<'wheel'>): Out {
+  const { state, lib, memo } = run;
+  const held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
+  memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
+  for (const [seat, ids] of held) drawCards(state, lib, seat, Math.max(0, ids.length - step.less));
+  return 'next';
+}
+
 export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
   let n = whole(quantity(run, step.n));
@@ -94,6 +103,7 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
   const only = step.op === 'discard' ? step.filter : undefined;
   const handOf = (seat: Seat): ObjId[] => (only === undefined ? [...zoneList(state, 'hand', seat)]
     : allChars(state, run.lib, 'hand').filter((d) => d.owner === seat && matchBody(state, { ...only, controller: 'any' }, d, seat, run.self)).map((d) => d.id));
+  if (step.op === 'discard') memo.missed = seats.filter((seat) => handOf(seat).length === 0);
   // "That player discards that card": the cards chosen before, if they are still in the hand.
   if (step.op === 'discard' && step.what) {
     const held = new Set(seats.flatMap((seat) => zoneList(state, 'hand', seat)));

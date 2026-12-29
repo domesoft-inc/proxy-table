@@ -114,6 +114,7 @@ export const CAST_WORDS = 'castWords';
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each player being attacked" (CR 506.2).
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
+  map(lit("for each opponent who can't"), () => ({ opponentsWhoCouldNot: true as const })),
   map(lit('for each poison counter they have'), () => ({ poisonOf: 'thatPlayer' as const })),
   map(lit('for each poison counter that player has'), () => ({ poisonOf: 'thatPlayer' as const })),
   map(lit('for each poison counter your opponents have'), () => ({ poisonOnOpponents: true as const })),

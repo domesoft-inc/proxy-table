@@ -6,6 +6,7 @@ import { alt, lit, map, self, seq, word } from './kit.js';
 
 /** A player as the subject or object of an instruction. */
 export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
+  map(lit("each opponent who can't"), () => 'opponentsWhoCouldNot' as const),
   map(lit('each opponent'), () => 'eachOpponent' as const),
   // Every opponent but the player the event was about (text/settleMore.ts keeps it to events that name one).
   map(lit('each other opponent'), () => 'eachOtherOpponent' as const),
@@ -44,7 +45,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
 export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   you: 'you', eachOpponent: 'each opponent', eachPlayer: 'each player', targetPlayer: 'target player',
   defendingPlayer: 'defending player', controllerOfIt: 'its controller', ownerOfIt: 'its owner',
-  thatPlayer: 'that player', targetOpponent: 'target opponent', controllerOfSource: "that source's controller",
+  thatPlayer: 'that player', targetOpponent: 'target opponent', controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't",
   eachOtherOpponent: 'each other opponent', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
   enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent',
 };

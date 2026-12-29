@@ -227,6 +227,7 @@ function quantityText(q: Quantity): string {
   if ('half' in q) return 'half ' + quantityText(q.half) + ', rounded ' + (q.up ? 'up' : 'down');
   if ('minus' in q && !isNum(q.minus[1]) && 'times' in q.minus[1] && q.minus[1].times === -1) return quantityText(q.minus[0]) + ' plus ' + quantityText(q.minus[1].of);
   if ('minus' in q) return quantityText(q.minus[0]) + (isNum(q.minus[1]) && q.minus[1] < 0 ? ' plus ' + (0 - q.minus[1]) : ' minus ' + quantityText(q.minus[1]));
+  if ('opponentsWhoCouldNot' in q) return 'the number of opponents who could not';
   if ('playersPoisoned' in q) return 'the number of opponents who have ' + q.playersPoisoned + ' or more poison counters';
   if ('poisonOf' in q) return 'the number of poison counters that player has';
   if ('poisonShortOf' in q) return 'as many as that player is short of ' + q.poisonShortOf;
@@ -257,7 +258,7 @@ function amountText(q: Quantity): string {
   const flips = chanceEach(q);
   if (flips) return flips.n;
   if ('bound' in q) return q.bound === 'castWords' ? '1' : 'that many';
-  if ('count' in q || 'players' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'cardTypesIn' in q || 'distinctNames' in q || 'spent' in q || 'colorsOf' in q || 'stillExiled' in q) return '1';
+  if ('count' in q || 'players' in q || 'poisonOnOpponents' in q || 'poisonOf' in q || 'opponentsWhoCouldNot' in q || 'cardTypesIn' in q || 'distinctNames' in q || 'spent' in q || 'colorsOf' in q || 'stillExiled' in q) return '1';
   if ('times' in q && perCastWord(q) && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'stillExiled' in q.of && q.times > 0) return String(q.times);
   if ('times' in q && !isNum(q.of) && 'count' in q.of && q.times > 0) return String(q.times);
@@ -282,6 +283,7 @@ function amountTail(q: Quantity): string {
   if ('count' in q) return ' for each ' + filterText(q.count) + (q.of ? ' target player controls' : '');
   if ('poisonOnOpponents' in q) return ' for each poison counter your opponents have';
   if ('poisonOf' in q) return ' for each poison counter that player has';
+  if ('opponentsWhoCouldNot' in q) return " for each opponent who can't";
   if ('players' in q) return q.players === 'opponents' ? ' for each opponent you have' : ' for each player being attacked';
   if ('colorsOf' in q) return ' for each of ' + (q.colorsOf.t === 'self' ? "~'s" : 'its') + ' colors';
   if ('stillExiled' in q || ('times' in q && !isNum(q.of) && 'stillExiled' in q.of)) return ' for each of those cards that are still exiled';
@@ -531,6 +533,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one((eq ? src + ' damage ' + eq + ' to ' + to : src + ' ' + amountText(s.n) + ' damage to ' + to + amountTail(s.n)) + fixed);
     }
     case 'regenerate': return one('regenerate ' + refText(s.what));
+    case 'loseCounters': return one(PLAYER_WORDS[s.who] + ' loses all counters');
+    case 'wheel': return one(PLAYER_WORDS[s.who] + ' discards all the cards in their hand, then draws that many cards' + (s.less === 1 ? ' minus one' : ''));
     case 'unattach': return one('unattach all Equipment from ' + refText(s.from));
     case 'phaseOut': return one(refText(s.what) + (s.what.t === 'target' && s.what.req.max === 1 || s.what.t === 'self' ? ' phases out' : ' phase out'));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': if (s.op === 'exile' && s.castFor) return one('airbend ' + refText(s.what) + ' (exile it; while it stays exiled, its owner may cast it for ' + costText({ mana: s.castFor, parts: [] }) + ' rather than its mana cost)');
