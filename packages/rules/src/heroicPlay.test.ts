@@ -405,3 +405,17 @@ describe('counting what is attached, and what attacks you', () => {
     expect(chars(t.sc.state, t.sc.lib, t.sc.find('Cub').id).power).toBe(3);
   });
 });
+
+describe('an Aura that brings its creature back', () => {
+  it('returns it when it is exiled', () => {
+    const tether = written('Tether', 'Enchantment — Aura', '{W}', 'Enchant permanent\nWhen enchanted permanent dies or is put into exile, return that card to the battlefield under your control.');
+    const gone = written('Banish', 'Instant', '{W}', 'Exile target creature.');
+    const cub = written('Cub', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[tether, gone], []], battlefield: [[cub], []] });
+    const at = (p: { body: { k: string } }) => (p.body.k === 'targets' ? { k: 'targets' as const, chosen: [[{ obj: t.sc.id('Cub') }]] } : undefined);
+    t.cast(0, 'Tether', at);
+    t.cast(0, 'Banish', at);
+    t.settle();
+    expect(t.sc.find('Cub', { zone: 'battlefield' })).toBeTruthy();
+  });
+});

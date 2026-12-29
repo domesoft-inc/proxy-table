@@ -27,7 +27,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
   const f = w.filter;
   const who = w.whose === 'opponent' ? 'an opponent' : w.whose === 'each' ? 'a player' : 'you';
   const s = w.whose === 'your' || w.whose === undefined ? '' : 's';
-  const thing = f?.nameIsSelf ? '~' : f ? h.aFilter(f) : 'a permanent';
+  const thing = w.subject === 'attached' ? 'the permanent this is attached to' : f?.nameIsSelf ? '~' : f ? h.aFilter(f) : 'a permanent';
   const card = (many: boolean): string => {
     const { token: _t, zone: _z, ...kind } = f ?? {};
     const noun = many ? 'cards' : 'card';

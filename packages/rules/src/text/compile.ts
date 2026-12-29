@@ -1500,6 +1500,8 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  [/\b(dies or )is put into exile\b/g, '$1is exiled'],
+  [/^Equip legendary creature (\{[^.]*\})$/gm, '$1: Attach this Equipment to target legendary creature you control. Activate only as a sorcery.'],
   // Each creature once, and then each Vehicle that is not one: the same total (CR 208).
   [/\b(it gets \+1\/\+1) for each creature and\/or Vehicle you control\.$/gm, '$1 for each creature you control.\nEnchanted permanent gets +1/+1 for each noncreature Vehicle you control as long as enchanted permanent is a creature.'],
   [/^You may cast artifact spells and colorless spells from the top of your library\.$/gm, 'You may cast artifact spells from the top of your library.\nYou may cast colorless spells from the top of your library.'],
