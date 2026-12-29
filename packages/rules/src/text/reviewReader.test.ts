@@ -61,3 +61,19 @@ describe('"during their main phases" after a list is said of the whole list (CR 
     ]);
   });
 });
+
+describe('paying life to cast "from your graveyard" is not casting from hand (CR 601.2a, 118.9)', () => {
+  const text = 'Once during each of your turns, you may cast a creature spell from your graveyard by paying life equal to its mana value rather than paying its mana cost.';
+  it('the zone is not dropped: the line is by hand', () => {
+    const a = one(text);
+    expect(a.conf).toBe('none');
+    expect(JSON.stringify(a)).not.toContain('"zone":"hand"');
+  });
+  it('without a zone it is still the hand', () => {
+    const a = understood('Once during each of your turns, you may cast a creature spell by paying life equal to its mana value rather than paying its mana cost.');
+    expect(a.kind === 'static' && a.mods).toStrictEqual([{ rule: { k: 'castFrom', zone: 'hand', cards: { types: ['creature'] }, who: 'you', oncePerTurn: true, yourTurn: true, payLife: true } }]);
+  });
+  it('several spells are not one a turn', () => {
+    expect(one('Once during each of your turns, you may cast creature spells by paying life equal to its mana value rather than paying its mana cost.').conf).toBe('none');
+  });
+});
