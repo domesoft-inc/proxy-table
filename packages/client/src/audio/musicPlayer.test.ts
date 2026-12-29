@@ -261,6 +261,26 @@ describe('the music of a game', () => {
   });
 });
 
+describe('music that cannot be made', () => {
+  it('is not tried again at every update of the table, only at the next change of scene', async () => {
+    const { music, asked, made } = setup({ fail: true });
+    music.play('game');
+    await made();
+    expect(asked).toHaveLength(4);
+    // The table says 'game' again with every change it draws.
+    for (let i = 0; i < 5; i++) {
+      music.play('game');
+      await made();
+    }
+    expect(asked).toHaveLength(4);
+    music.play('lobby');
+    await made();
+    music.play('game');
+    await made();
+    expect(asked).toHaveLength(9);
+  });
+});
+
 describe('the song of a game', () => {
   const songOf = (asked: TrackId[]) => asked.filter((id) => id.startsWith('calm')).at(-1);
 

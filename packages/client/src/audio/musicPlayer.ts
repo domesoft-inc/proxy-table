@@ -284,7 +284,9 @@ export function createMusic({ context, build, pick = Math.random }: MusicDeps): 
           .then((all) => {
             if (mine !== turn) return;
             const ready = all.filter((entry): entry is [Layer | 'menu' | 'lobby', AudioBuffer] => entry[1] !== null);
-            if (ready.length < tracks.length) return void (wanted = null);
+            // It stays the scene asked for: asked again with every update of the table, it would be
+            // made again every time. The next change of scene tries afresh.
+            if (ready.length < tracks.length) return;
             start(ctx, ready);
             if (scene !== 'game') return;
             bringIn(ctx, TOP_LAYERS);
