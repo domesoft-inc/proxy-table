@@ -1502,6 +1502,10 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // Only a land is basic, so "nonbasic" said first of the list leaves the same things (CR 205.4a).
+  [/\btarget artifact, enchantment, or nonbasic land\b/g, 'target nonbasic land, artifact, or enchantment'],
+  // "That player" after destroying an opponent's permanent is its controller.
+  [/\b(Destroy target [^.]*? an opponent controls\. )That player may search\b/g, '$1Its controller may search'],
   // Affinity for Auras is this reduction of generic mana (CR 702.41a).
   [/^Enchantment spells you cast have affinity for Auras\.$/gm, 'Enchantment spells you cast cost {1} less to cast for each Aura you control.'],
   [/\b(dies or )is put into exile\b(?! from)/g, '$1is exiled'],

@@ -221,6 +221,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(lit('without a'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counter on (it|them)')), ([, kind]) => ({ not: { counters: { kind } } })),
   map(lit('attacking you'), (): Suffix => ({ attackingYou: true })),
   map(lit("that's attached to a creature"), (): Suffix => ({ onCreature: true })),
+  map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
   map(lit('that targets you'), (): Suffix => ({ targetsYou: true })),
   map(lit('that no mana was spent to cast'), (): Suffix => ({ noManaSpent: true })),
   map(lit("that wasn't cast from its owner's hand"), (): Suffix => ({ notFromHand: true })),
