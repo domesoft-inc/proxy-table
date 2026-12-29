@@ -164,3 +164,11 @@ it('keeps the edit when the second copy cannot be put back', async () => {
   await expect(workshop.discard('T.xml')).rejects.toThrow('Documents');
   expect((await workshop.open('T.xml')).doc.xml).toContain('<name>C</name>');
 });
+import { engineReader } from './reading.js';
+
+it('rereads a card whose linked face changed', () => {
+  const front = card('Day', { extra: '<related attach="transform">Night</related>' });
+  const back = (text: string): string => card('Night', { text }).replace('<side>front</side>', '<side>back</side>');
+  const read = (text: string): string => JSON.stringify(engineReader(setFile(front, back(text)))(front)?.report);
+  expect(read('Flying')).not.toBe(read('Everyone swaps chairs.'));
+});
