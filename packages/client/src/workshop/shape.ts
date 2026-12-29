@@ -1,5 +1,6 @@
 // Rules text set out the way a saga, a class or a leveler prints it. Only for the drawing: the text
 // itself is not changed.
+import { parseCost } from './cost.js';
 
 export type Shaped =
   | { kind: 'line'; text: string }
@@ -9,7 +10,7 @@ export type Shaped =
   | { kind: 'tier'; range: string; pt: string; lines: string[] };
 
 const CHAPTER = /^([IVX]+(?:\s*,\s*[IVX]+)*)\s*[—–-]\s+(.*)$/;
-const LEVEL = /^([0-9WUBRGCX{}/]+)\s*:\s*Level\s+(\d+)$/i;
+const LEVEL = /^([^:\s]+)\s*:\s*Level\s+(\d+)$/i;
 const TIER = /^LEVEL\s+(\d+(?:\s*-\s*\d+|\+)?)$/i;
 
 export function shapeText(text: string, typeLine: string): Shaped[] {
@@ -20,7 +21,8 @@ export function shapeText(text: string, typeLine: string): Shaped[] {
   let open: Extract<Shaped, { kind: 'level' | 'tier' }> | null = null;
   for (const line of text.split('\n').map((l) => l.trim()).filter((l) => l !== '')) {
     const chapter = saga ? CHAPTER.exec(line) : null;
-    const level = classy ? LEVEL.exec(line) : null;
+    const header = classy ? LEVEL.exec(line) : null;
+    const level = header && parseCost(header[1]!) ? header : null;
     const tier = TIER.exec(line);
     if (line === '---') {
       open = null;

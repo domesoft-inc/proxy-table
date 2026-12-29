@@ -47,3 +47,8 @@ import { summarize } from './clashes.js';
 it('ignores commented-out colors', () => {
   expect(summarize(setFile(card('A').replace('<colors>W</colors>', '<!-- <colors>R</colors> --><colors>W</colors>')))[0]!.colors).toBe('W');
 });
+import { shapeText } from './shape.js';
+
+it('reads a class level with any cost the game knows', () => {
+  for (const cost of ['{1}{S}', '{W/P}']) expect(shapeText(`${cost}: Level 2\nDraw a card.`, 'Enchantment — Class')[0]).toMatchObject({ kind: 'level', level: '2' });
+});
