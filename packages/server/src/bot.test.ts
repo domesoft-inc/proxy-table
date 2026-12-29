@@ -445,6 +445,19 @@ it('works over a real connection, for the host only', async () => {
   a.ws.terminate();
 });
 
+it('refuses a deck list sent to a computer player', async () => {
+  const server = await boot({ rateLimit: { perSecond: 10_000, burst: 10_000 }, rng: seeded(3) });
+  const a = await connect(server);
+  await a.create('Ann', { mode: 'rules' });
+  a.send({ t: 'bot', op: 'add' });
+  await a.until(() => a.view.players.length === 2, 'the computer player');
+  const mark = a.msgs.length;
+  a.send({ t: 'shareDeck', to: 1, deck: { name: 'Zz Deck', format: '', comments: '', entries: [{ name: 'Zz Card', set: 'ZZ', num: '7', count: 3, zone: 'main' }] } });
+  await a.sync();
+  expect(a.errorsSince(mark)).toEqual(['A computer player cannot be sent a deck list.']);
+  a.ws.terminate();
+});
+
 describe('a watcher of the computer player', () => {
   it('sees its hand, and its mat', () => {
     const t = started();

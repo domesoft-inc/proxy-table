@@ -396,6 +396,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (refused !== null) reply(conn, refused);
       return room.broadcast();
     }
+    if (type === 'shareDeck') {
+      const refused = room.shareRefusal(msg as Record<string, unknown>);
+      if (refused !== null) return reply(conn, refused);
+    }
     // From here Game validates every field itself; it refuses (and reports) rather than throws.
     // A refusal queues an error for the sender only, and broadcast sends a view only where it changed.
     room.game.applyMessage(room.seatOf(conn), msg as AnyClientMsg);

@@ -704,6 +704,11 @@ export class Room {
     return this.game.roster()[seat]?.name ?? '';
   }
 
+  /** A deck list for a computer player would be queued and thrown away: the words for the sender instead, else null. */
+  shareRefusal(m: Record<string, unknown>): string | null {
+    return this.bots.some((b) => b.seat === m.to) ? 'A computer player cannot be sent a deck list.' : null;
+  }
+
   /** To one seated person, and back to the sender; it never reaches the log or anyone else. */
   whisper(from: number | null, fromName: string, sender: Peer, m: Record<string, unknown>): string | null {
     const to = m.to;
