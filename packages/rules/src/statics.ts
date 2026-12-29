@@ -173,6 +173,12 @@ export function quantityAsEntering(state: GameState, lib: CardLibrary, q: Quanti
   return quantityPrinted(state, q, everyoneOf(state, lib)(), you, self, undefined, lib);
 }
 
+/** The same for many numbers of one moment: the battlefield's copiable values are read once, when first needed. */
+export function quantitiesAsEntering(state: GameState, lib: CardLibrary): (q: Quantity, you: Seat, self: ObjId) => number | null {
+  const everyone = everyoneOf(state, lib);
+  return (q, you, self) => quantityPrinted(state, q, everyone(), you, self, undefined, lib);
+}
+
 /** An "as long as" condition (CR 611.3a) from copiable values; null when it cannot be told. */
 function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, self?: Printed, lib?: CardLibrary): boolean | null {
   /** What the source is attached to, if that is on the battlefield (CR 301.5, 303.4). */

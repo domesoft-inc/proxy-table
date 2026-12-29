@@ -8,7 +8,7 @@
 // abilities, nothing more.) The cost is one pass over the effects per call; use allChars to
 // compute many objects with one pass.
 import type { CharacteristicsModule } from './contracts.js';
-import type { Quantity, StaticIR } from './ir.js';
+import type { AbilityIR, Quantity } from './ir.js';
 import { expandKeywords } from './builtin.js';
 import { cloakAbilities } from './cloak.js';
 import { gainedSuspend } from './suspend.js';
@@ -18,7 +18,7 @@ import type { CardLibrary } from './library.js';
 import { colorsOfCost, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
-import { quantityAsEntering, staticControl } from './statics.js';
+import { quantitiesAsEntering, staticControl } from './statics.js';
 
 /** The values of an object that has none: an emblem, or an ability on the stack (CR 113.7a). */
 const NO_VALUES: CopiableValues = {
@@ -74,31 +74,64 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
   return d;
 }
 
-const saysEveryType = (abilities: readonly { kind: string; mods?: readonly StaticIR[] }[]): boolean =>
-  abilities.some((a) => a.kind === 'static' && (a.mods ?? []).some((m) => 'modify' in m && m.modify.k === 'everyCreatureType' && m.modify.elsewhere === true));
+const saysEveryType = (abilities: readonly AbilityIR[]): boolean =>
+  abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'modify' in m && m.modify.k === 'everyCreatureType' && m.modify.elsewhere === true));
 
-/** "The same is true for creature spells you control and creature cards you own that aren't on the battlefield." */
-function everyTypeElsewhere(state: GameState, lib: CardLibrary, id: ObjId, d: Derived): void {
+/** Remembered per printed abilities list: library data is frozen and shared, so most lookups hit (as statics.ts does). */
+const SAYS = new WeakMap<readonly AbilityIR[], boolean>();
+function printedSaysEveryType(abilities: readonly AbilityIR[]): boolean {
+  let says = SAYS.get(abilities);
+  if (says === undefined) {
+    says = saysEveryType(abilities);
+    if (Object.isFrozen(abilities)) SAYS.set(abilities, says);
+  }
+  return says;
+}
+
+/** The players a permanent of theirs says it for: "the same is true for creature spells you control and creature cards you own that aren't on the battlefield." */
+function everyTypeSeats(state: GameState, lib: CardLibrary): Seat[] {
+  const seats: Seat[] = [];
+  for (const o of objectsIn(state, 'battlefield')) {
+    // Printed first: hardly any game has such a permanent, and then no layers are worked out here.
+    if (!printedSaysEveryType(printedValues(state, lib, o)?.abilities ?? [])) continue;
+    const source = chars(state, lib, o.id);
+    if (!seats.includes(source.controller) && saysEveryType(source.abilities.map((x) => x.ir))) seats.push(source.controller);
+  }
+  return seats;
+}
+
+/** What the cards off the battlefield ask of it, read once for however many cards ask (allChars). */
+interface Elsewhere {
+  /** The players whose creature cards and spells are every creature type. */
+  everyType(): readonly Seat[];
+  /** A number counted on the battlefield for a card's own size (CR 604.3). */
+  size(q: Quantity, you: Seat, self: ObjId): number | null;
+}
+
+function elsewhere(state: GameState, lib: CardLibrary): Elsewhere {
+  let seats: Seat[] | null = null;
+  let size: ReturnType<typeof quantitiesAsEntering> | null = null;
+  return {
+    everyType: () => (seats ??= everyTypeSeats(state, lib)),
+    size: (q, you, self) => (size ??= quantitiesAsEntering(state, lib))(q, you, self),
+  };
+}
+
+function everyTypeElsewhere(state: GameState, id: ObjId, d: Derived, from: Elsewhere): void {
   const obj = getObject(state, id);
   if (obj.zone === 'battlefield' || !d.types.includes('creature')) return;
-  const whose = obj.zone === 'stack' ? obj.controller : obj.owner;
-  const says = objectsIn(state, 'battlefield').some((o) => {
-    if (!saysEveryType((printedValues(state, lib, o)?.abilities ?? []).map((x) => x))) return false;
-    const source = chars(state, lib, o.id);
-    return source.controller === whose && saysEveryType(source.abilities.map((x) => x.ir));
-  });
-  if (says) d.everyCreatureType = true;
+  if (from.everyType().includes(obj.zone === 'stack' ? obj.controller : obj.owner)) d.everyCreatureType = true;
 }
 
 /** A power or toughness the card's own text defines is defined in every zone, not only on the battlefield (CR 604.3). */
-function definedSizeElsewhere(state: GameState, lib: CardLibrary, id: ObjId, d: Derived): void {
+function definedSizeElsewhere(state: GameState, id: ObjId, d: Derived, from: Elsewhere): void {
   const obj = getObject(state, id);
   if (obj.zone === 'battlefield' || !d.types.includes('creature')) return;
   for (const a of d.abilities) {
     if (a.ir.kind !== 'static') continue;
     for (const m of a.ir.mods) {
       if ('rule' in m || m.layer !== '7a' || !('t' in m.affected) || m.affected.t !== 'self' || m.modify.k !== 'setPT') continue;
-      const size = (q: Quantity | null): number | null => (q === null ? null : quantityAsEntering(state, lib, q, obj.zone === 'stack' ? obj.controller : obj.owner, id));
+      const size = (q: Quantity | null): number | null => (q === null ? null : from.size(q, obj.zone === 'stack' ? obj.controller : obj.owner, id));
       const power = size(m.modify.power);
       const toughness = size(m.modify.toughness);
       if (power !== null) d.power = power;
@@ -114,8 +147,9 @@ export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
   // CR 702: the abilities keywords stand for (ward, prowess, equip, ...), after the layers.
   cloakAbilities(state, lib, d);   // CR 701.58
   expandKeywords(d);
-  everyTypeElsewhere(state, lib, id, d);
-  definedSizeElsewhere(state, lib, id, d);
+  const from = elsewhere(state, lib);
+  everyTypeElsewhere(state, id, d, from);
+  definedSizeElsewhere(state, id, d, from);
   gainedSuspend(state, d);   // CR 702.62: an exiled card that was given suspend
   return d;
 };
@@ -143,6 +177,8 @@ export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = '
   const base: Record<ObjId, Derived> = {};
   const out = objects.map((obj) => (base[obj.id] = baseDerived(state, lib, obj)));
   applyLayers(state, lib, base);
-  for (const d of out) { cloakAbilities(state, lib, d); expandKeywords(d); everyTypeElsewhere(state, lib, d.id, d); definedSizeElsewhere(state, lib, d.id, d); gainedSuspend(state, d); }
+  // What the battlefield says of cards elsewhere is read once for all of them, and only when one asks.
+  const from = elsewhere(state, lib);
+  for (const d of out) { cloakAbilities(state, lib, d); expandKeywords(d); everyTypeElsewhere(state, d.id, d, from); definedSizeElsewhere(state, d.id, d, from); gainedSuspend(state, d); }
   return out;
 };

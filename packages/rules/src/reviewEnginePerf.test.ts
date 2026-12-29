@@ -1,5 +1,6 @@
 // Work that must not grow with the size of the card library or faster than the table: counted,
 // never timed, so that a busy machine cannot fail these.
+import { allChars } from './characteristics.js';
 import type { CardLibrary } from './library.js';
 import { manaSources } from './mana.js';
 import type { GameState } from './state.js';
@@ -46,5 +47,31 @@ describe('reading the mana abilities of lands', () => {
     const [plain, added] = [lookups(idle(), ['G']), lookups(wake(), ['G', 'G'])];
     // Before the battlefield was read once for all lands this was nearly twice the work (1784 lookups against 948).
     expect(added).toBeLessThan(plain * 1.25);
+  });
+});
+
+// CR 604.3: what a card's own text says of it in every zone is read for each card off the battlefield.
+describe('the characteristics of cards off the battlefield', () => {
+  const permanents = () => Array.from({ length: 40 }, (_, i) => written('Test Guard ' + i, 'Creature — Soldier', '{1}', '', { pt: '2/2' }));
+  const cards = (typeLine: string, text: string, pt?: string) => Array.from({ length: 60 }, (_, i) => written('Test Card ' + i, typeLine, '{2}', text.replaceAll('~', 'Test Card ' + i), pt ? { pt } : {}));
+  const lookups = (graveyard: ReturnType<typeof written>[]): number => {
+    const t = playTable({ battlefield: [permanents(), []], graveyards: [graveyard, []] });
+    const counted = countingLookups(t.sc.state);
+    expect(allChars(counted.state, t.sc.lib, 'graveyard')).toHaveLength(60);
+    return counted.lookups();
+  };
+  it('creature cards cost about what other cards do: the battlefield is not read again for each', () => {
+    const [artifacts, creatures] = [lookups(cards('Artifact', '')), lookups(cards('Creature — Beast', '', '3/3'))];
+    // Before: 2580 lookups against 180 (each creature card read every permanent). Now 220 against 180.
+    expect(creatures).toBeLessThan(artifacts * 1.5);
+  });
+  it('cards whose text defines their size share one reading of the battlefield', () => {
+    const sized = cards('Creature — Beast', "~'s power and toughness are each equal to the number of creatures you control.", '*/*');
+    expect(sized[0]?.extra.map((a) => a.conf)).toStrictEqual(['understood']);
+    const t = playTable({ battlefield: [permanents(), []], graveyards: [sized, []] });
+    expect(allChars(t.sc.state, t.sc.lib, 'graveyard').map((d) => d.power)).toStrictEqual(Array.from({ length: 60 }, () => 40));
+    const [plain, defined] = [lookups(cards('Creature — Beast', '', '3/3')), lookups(sized)];
+    // Before: 7380 lookups against 2580 (two readings of the battlefield for each card). Now 260 against 220.
+    expect(defined).toBeLessThan(plain * 1.5);
   });
 });
