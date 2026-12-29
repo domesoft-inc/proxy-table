@@ -316,6 +316,8 @@ const CHOOSERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'targetPlayer', 'ta
  * player"), and "target opponent chooses a creature they control" (what follows says "it").
  */
 const choices: P<Steps> = alt(
+  // "Rebound ~": compile.ts writes the keyword this way, after the spell's own instructions.
+  map(lit('~ rebounds'), (): Steps => [{ op: 'rebound' }]),
   // "Put a +1/+1 counter on a creature you control": one of yours, chosen as this happens (CR 608.2d), no target.
   map(seq(lit('put'), count, tok((tk) => (tk.k === 'pt' && tk.p === '+1' && tk.t === '+1' ? '+1/+1' : null)), word('counter', 'counters'), word('on'), word('a', 'an'), filterPhrase), ([, n, kind, , , , f]): Steps | null =>
     (f.f.controller !== 'you' || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || f.plural ? null : [{ op: 'chooses', who: 'you', filter: (({ controller: _c, ...rest }) => rest)(f.f), n: 1 }, { op: 'counters', kind, n, on: { t: 'it' } }])),

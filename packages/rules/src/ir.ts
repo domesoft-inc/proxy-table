@@ -498,6 +498,8 @@ export type StepIR =
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** Any number of permanents and players with counters get one more of each kind they have. */
+  /** CR 702.88a: a spell with rebound, cast from hand, is exiled as it resolves and may be cast at its controller's next upkeep. */
+  | { op: 'rebound' }
   | { op: 'proliferate' }                                                                 // CR 701.34
   | { op: 'goad'; what: Ref }                                                             // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23

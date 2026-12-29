@@ -605,3 +605,18 @@ describe('what follows a distribution', () => {
     expect(['A', 'B', 'C'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).keywords.includes('vigilance'))).toStrictEqual([true, true, true]);
   });
 });
+
+describe('a spell that rebounds', () => {
+  it('is exiled and cast again for free at the next upkeep', () => {
+    const balm = written('Twice Balm', 'Instant', '{W}', 'You gain 2 life.\nRebound');
+    const card = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ hands: [[balm], []], libraries: [['A', 'B', 'C'].map(card), ['D', 'E', 'F'].map(card)] });
+    t.cast(0, 'Twice Balm');
+    expect([t.life(0), t.sc.find('Twice Balm').zone]).toStrictEqual([42, 'exile']);
+    for (let i = 0; i < 80 && t.life(0) === 42; i++) {
+      t.settle((p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+      if (t.sc.state.turn.priority !== null) t.d.pass(t.sc.state.turn.priority);
+    }
+    expect([t.life(0), t.sc.find('Twice Balm').zone]).toStrictEqual([44, 'graveyard']);
+  });
+});

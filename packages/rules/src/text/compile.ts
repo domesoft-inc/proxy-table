@@ -1559,6 +1559,12 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
 ];
 
+/** Rebound (CR 702.88a) is something a spell does as it finishes resolving: said after its instructions. */
+function reboundLast(text: string): string {
+  const m = /^(?:Rebound(?: \([^)]*\))?\n([^\n]+)|([^\n]+)\nRebound(?: \([^)]*\))?)$/.exec(text);
+  return m ? (m[1] ?? m[2]) + ' Then this spell rebounds.' : text;
+}
+
 function sameWords(text: string): string {
   return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), text);
 }
@@ -1581,7 +1587,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     const changed = textChanged(card, file, opts);
     if (changed) return changed;
   }
-  const lines = normalizeText(sameWords(writtenOut(paidModeKeywords(card.text), card)), { name: card.name, subtypes: tl.subtypes, typos: f.typos });
+  const lines = normalizeText(sameWords(writtenOut(reboundLast(paidModeKeywords(card.text)), card)), { name: card.name, subtypes: tl.subtypes, typos: f.typos });
   const ignored = new Set(over?.ignore ?? []);
   // A line that asks for a choice of modes is never left out: without it every mode under it would
   // read as an instruction of its own and all of them would be carried out (CR 700.2).

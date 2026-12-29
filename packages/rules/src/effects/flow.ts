@@ -18,7 +18,8 @@ import { isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
-import { damagedObjects, mostDealtTo, resultItems } from './results.js';
+import { damagedObjects, mostDealtTo, moveNoted, resultItems } from './results.js';
+import { castFromHand } from '../castRecord.js';
 import { resolvedTimes, turnFact } from '../turnFacts.js';
 
 export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): Out {
@@ -75,6 +76,13 @@ export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
   emit(state, 'public', { k: 'trigger', obj: made, controller: run.you });
   pushTask(state, { k: 'custom', module: 'triggers', name: 'targets', stage: 0, memo: { obj: made } });
   return 'next';
+}
+
+/** Rebound: the spell leaves for exile and waits for the next upkeep, both at once since nothing of it runs after. */
+export function rebound(run: Run): Out {
+  if (!castFromHand(run.state, run.self ?? run.obj.id)) return 'next';
+  run.memo.them = moveNoted(run, 'exiled', [run.obj.id], 'exile', 'effect');
+  return delayed(run, { op: 'delayed', when: { ev: 'step', step: 'upkeep', whose: 'your' }, body: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true }] } });
 }
 
 export function delayed(run: Run, step: StepOf<'delayed'>): Out {

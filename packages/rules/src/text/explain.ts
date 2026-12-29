@@ -648,6 +648,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.dur === 'untilEOT') return one(triggerText(s.when).replace(/^When(?:ever)? /, 'when ') + ' this turn, ' + chainText(s.body.steps));
       return one(chainText(s.body.steps) + (s.body.steps.length === 1 && !s.watch ? delayedMoment(s.when) : ''));
     case 'proliferate': return one('proliferate');
+    case 'rebound': return one('~ rebounds');
     case 'flip': return one('flip a coin' + (s.win ? '. If you win the flip, ' + chainText(s.win.steps) : '') + (s.lose ? '. If you lose the flip, ' + chainText(s.lose.steps) : ''));
     case 'prevent': if (s.n !== undefined) {
       // A shield that is used up (CR 615.7).
