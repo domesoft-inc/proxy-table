@@ -145,7 +145,9 @@ export class Room {
     this.grace = new LobbyGrace(
       seatGraceMs,
       (seatKey) => {
-        if (!this.free(game.seatOfKey(seatKey))) return;
+        // Nobody chose this: the people left are asked again, and the game is not started for them.
+        if (!this.free(game.seatOfKey(seatKey), false)) return;
+        this.readied.clear();
         this.broadcast();
         this.onSeatFreed();
       },
@@ -471,7 +473,8 @@ export class Room {
     return this.free(this.seatOf(peer));
   }
 
-  private free(seat: number): boolean {
+  /** onPurpose: the seat was given up by a person (Leave, or the host sending a computer player away), not lost to the countdown. */
+  private free(seat: number, onPurpose = true): boolean {
     if (!this.game.removeSeat(seat)) return false;
     const gone = this.peers.get(seat);
     if (gone instanceof BotSeat) gone.close();
@@ -482,9 +485,9 @@ export class Room {
     this.backs.removeSeat(seat);
     this.pov.removeSeat(seat);
     // A computer player is its host's guest: it is never left to be the host itself.
-    if (this.presence(0) === 'bot') this.free(0);
+    if (this.presence(0) === 'bot') this.free(0, onPurpose);
     // Whoever held the game up may be the one who went.
-    this.startIfAllReady(0);
+    if (onPurpose) this.startIfAllReady(0);
     return true;
   }
 
