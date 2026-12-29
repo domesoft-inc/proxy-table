@@ -620,3 +620,14 @@ describe('a spell that rebounds', () => {
     expect([t.life(0), t.sc.find('Twice Balm').zone]).toStrictEqual([44, 'graveyard']);
   });
 });
+
+describe('cheaper spells aimed at creatures', () => {
+  it('takes two off a spell that targets a creature', () => {
+    const duel = written('Duelist', 'Creature — Human', '{B}', 'Spells you cast that target a creature cost {2} less to cast.', { pt: '2/2' });
+    const slay = written('Slay', 'Instant', '{2}{B}', 'Destroy target creature.');
+    const bear = written('Bear', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ pools: ['B', ''], hands: [[slay], []], battlefield: [[duel], [bear]] });
+    t.cast(0, 'Slay', (p, x) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: x.sc.id('Bear') }]] } : undefined));
+    expect(t.sc.find('Bear').zone).toBe('graveyard');
+  });
+});

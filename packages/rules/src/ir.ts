@@ -1244,6 +1244,8 @@ export type RuleModIR =
       nth?: number;
       /** "Spells your opponents cast that target ~": only spells with the source of the rule among their targets (CR 601.2c). */
       targetsSelf?: true;
+      /** "Spells you cast that target a creature": only spells with such a permanent among their targets. */
+      targetsA?: ObjectFilter;
       /** "cost an additional 3 life to cast": life paid on top of the rest (CR 118.8, 119.4); delta is then empty. */
       life?: number;
       /** "This effect reduces only the amount of colored mana you pay": a colored symbol taken off never takes generic mana off in its place (CR 118.7c). */

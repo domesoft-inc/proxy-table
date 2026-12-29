@@ -186,7 +186,7 @@ const perEach: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 type Change = Omit<Rule<'costChange'>, 'k'>;
-type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf'>;
+type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf' | 'targetsA'>;
 
 const casters: P<Group> = alt<P<Group>[]>(
   map(lit('you cast'), () => 'you' as const),
@@ -213,6 +213,7 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   map(seq(castSpells, alt(lit('that target the chosen player'), lit('that target the chosen opponent'))), ([s]) => ({ ...s, targetsChosenPlayer: true as const })),
   // "Spells your opponents cast that target ~" (CR 601.2c).
   map(seq(castSpells, lit('that target ~')), ([s]) => ({ ...s, targetsSelf: true as const })),
+  map(seq(castSpells, lit('that target a creature')), ([s]) => ({ ...s, targetsA: { types: ['creature' as const] } })),
   // "The first spell you cast each turn", "your first spell (you cast) each turn".
   map(seq(alt(lit('the first'), lit('your first')), filterPhrase, opt(lit('you cast')), lit('each turn')), ([, f]) => {
     if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;

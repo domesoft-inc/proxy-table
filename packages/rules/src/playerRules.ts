@@ -442,6 +442,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     if (rule.targetsChosenPlayer && !targetsChosen(state, d.id, f.source)) continue;
     // "Spells that target ~": the source of the rule is among the spell's targets.
     if (rule.targetsSelf && !(f.source !== null && (findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => 'obj' in t && t.obj === f.source)))) continue;
+    if (rule.targetsA && !(findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => 'obj' in t && findObject(state, t.obj)?.zone === 'battlefield' && fits(state, rule.targetsA, chars(state, lib, t.obj), f)))) continue;
     if (rule.nth !== undefined) {
       const before = castThisTurn(state, caster, rule.spells);
       if (before === null || before !== rule.nth - 1) continue;
