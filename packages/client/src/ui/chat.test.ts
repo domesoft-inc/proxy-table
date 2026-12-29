@@ -1,7 +1,7 @@
 // The chat box: a message stays in the box unless it was really sent.
 import type { ClientMsg } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
-import { noteSend } from '../net/serverBus.js';
+import { emitServerMessage, noteSend } from '../net/serverBus.js';
 import { asFake } from '../testing/fakeDom.js';
 import { byClass, useFakeDom } from '../testing/tableKit.js';
 import { ChatPanel, groupLog, logText } from './chat.js';
@@ -43,6 +43,33 @@ describe('sending chat', () => {
 
   it('sends nothing for an empty box', () => {
     expect(send('   ', true).sent).toEqual([]);
+  });
+});
+
+describe('the Chat tab\'s count of what has been said', () => {
+  const names = ['Ann', 'Bob'];
+  const whisper = (text: string, mine = false) => emitServerMessage({ t: 'whisper', from: mine ? 'Ann' : 'Bob', to: mine ? 'Bob' : 'Ann', text, ...(mine ? { mine: true } : {}) }, () => true);
+
+  it('starts at nothing: what was said before the tab was made is not news', () => {
+    emitServerMessage({ t: 'room', id: 'ZZZA', name: 'A room', mode: 'manual', spectators: 0 }, () => true);
+    whisper('zz earlier');
+    const tab = new ChatTab(() => {});
+    tab.update(['Ann: hi', 'Bob: yo', 'Ann draws a card.'], names, 'Ann');
+    expect(tab.said).toBe(0);
+    tab.update(['Ann: hi', 'Bob: yo', 'Ann draws a card.', 'Bob: again'], names, 'Ann');
+    expect(tab.said).toBe(1);
+    whisper('zz now');
+    expect(tab.said).toBe(2);
+    tab.destroy();
+  });
+
+  it('leaves out what the player said themselves', () => {
+    const tab = new ChatTab(() => {});
+    tab.update([], names, 'Ann');
+    tab.update(['Ann: mine', 'Bob: theirs'], names, 'Ann');
+    whisper('zz to Bob', true);
+    expect(tab.said).toBe(1);
+    tab.destroy();
   });
 });
 

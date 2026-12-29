@@ -278,7 +278,8 @@ class Table {
     this.overlays.render();
     this.sources.render();
     this.chat.render();
-    this.talk.update(view.log, view.players.map((p) => p.name));
+    // Someone watching has no lines of their own; the seat shown is then another player's.
+    this.talk.update(view.log, view.players.map((p) => p.name), ctx.spectating ? undefined : view.players[view.seat]?.name);
     this.rail.noteChat(this.talk.said);
     this.talk.onSaid = () => this.rail.noteChat(this.talk.said);
     this.rail.noteLog(view.log.length);

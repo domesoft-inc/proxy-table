@@ -20,6 +20,9 @@ export class ChatTab {
   private readonly input = h('input.chat-input', { type: 'text', placeholder: 'Say something…', maxLength: LIMITS.maxChat });
   private log: readonly string[] = [];
   private count = 0;
+  /** The log has been read once: what is in it then, and the whispers kept from before, were said before this was made. */
+  private heard = false;
+  private replaying = false;
   private readonly form: HTMLElement;
   /** Told when something arrives between two updates of the log. */
   onSaid?: () => void;
@@ -54,7 +57,10 @@ export class ChatTab {
     });
     this.form = form;
     this.element = h('section.ct', null, this.empty, this.list, this.notices, form);
+    // Those already kept are handed over at once: shown, and not counted.
+    this.replaying = true;
     const stop = followWhispers((w) => this.showWhisper(w));
+    this.replaying = false;
     this.destroy = () => {
       stop();
       picker.dispose();
@@ -72,7 +78,7 @@ export class ChatTab {
   private showWhisper(w: Whisper): void {
     const who = w.mine ? `To ${w.to} (whisper)` : `${w.from} whispers`;
     this.add(h('div.ct-line.ct-whisper', null, h('b.ct-who', null, who), h('span', null, w.text)));
-    if (!w.mine) {
+    if (!w.mine && !this.replaying) {
       this.count += 1;
       this.onSaid?.();
     }
@@ -86,7 +92,7 @@ export class ChatTab {
     if (atBottom) this.list.scrollTop = this.list.scrollHeight;
   }
 
-  /** How many chat lines have been said since this was made. */
+  /** How many chat lines others have said since this was made, for marking the tab unread. */
   get said(): number {
     return this.count;
   }
@@ -98,10 +104,13 @@ export class ChatTab {
     setTimeout(() => line.remove(), 8000);
   }
 
-  update(log: readonly string[], names: readonly string[]): void {
+  /** me: the name of the player at this page, whose own lines are nothing new to them. */
+  update(log: readonly string[], names: readonly string[], me?: string): void {
     this.forWatcher();
     const fresh = added(this.log, log).filter((line) => this.events || isChatLine(line, names));
     this.log = [...log];
+    const news = this.heard;
+    this.heard = true;
     if (fresh.length === 0) return;
     const atBottom = this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 24;
     for (const line of fresh) {
@@ -112,7 +121,7 @@ export class ChatTab {
       const code = matchLine(line);
       const who = names.find((n) => line.startsWith(`${n}: `)) ?? '';
       this.list.append(h('div.ct-line', null, ...(code ? [logContent(code)] : [h('b.ct-who', null, who), h('span', null, line.slice(who.length + 2))])));
-      this.count += 1;
+      if (news && who !== me) this.count += 1;
     }
     while (this.list.childElementCount > KEPT) this.list.firstElementChild?.remove();
     this.empty.hidden = true;
