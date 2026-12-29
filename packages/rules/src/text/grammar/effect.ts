@@ -622,6 +622,7 @@ const delayedWhen: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('at the beginning of your next upkeep'), () => ({ ev: 'step' as const, step: 'upkeep' as const, whose: 'your' as const })),
   map(lit('at the beginning of the next upkeep'), () => ({ ev: 'step' as const, step: 'upkeep' as const, whose: 'each' as const })),
   map(lit('at end of combat'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'each' as const })),
+  map(lit('at the beginning of your next main phase'), () => ({ ev: 'step' as const, step: 'main1' as const, whose: 'your' as const, or: [{ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const }] })),
   laterDelayedWhen,
 );
 

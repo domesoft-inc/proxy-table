@@ -438,6 +438,7 @@ function delayedMoment(w: TriggerIR): string {
   }
   if (w.step === 'end') return w.whose === 'your' ? ' at the beginning of your next end step' : w.whose === 'each' ? ' at the beginning of the next end step' : '';
   if (w.step === 'upkeep') return w.whose === 'your' ? ' at the beginning of your next upkeep' : w.whose === 'each' ? ' at the beginning of the next upkeep' : '';
+  if (w.step === 'main1' && w.whose === 'your') return ' at the beginning of your next main phase';
   return w.step === 'endCombat' && w.whose === 'each' ? ' at end of combat' : '';
 }
 

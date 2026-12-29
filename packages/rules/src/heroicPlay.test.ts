@@ -492,3 +492,18 @@ describe('an extra mana from one kind of land', () => {
     expect(t.sc.state.players[0]!.pool.length - before).toBe(2);
   });
 });
+
+describe('mana later for the spell countered', () => {
+  it('adds its mana value at the next main phase', () => {
+    const big = written('Big Cheer', 'Instant', '{3}{W}', 'You gain 5 life.');
+    const sip = written('Mana Sip', 'Instant', '{U}{U}', "Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell's mana value.");
+    const filler = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ hands: [[big], [sip]], libraries: [['A', 'B', 'C'].map(filler), ['D', 'E', 'F'].map(filler)] });
+    t.put(0, 'Big Cheer');
+    t.d.pass(0);
+    t.cast(1, 'Mana Sip');
+    for (let i = 0; i < 80 && !(t.sc.state.turn.active === 1 && t.sc.state.turn.step === 'main1'); i++) { t.settle(); if (t.sc.state.turn.priority !== null) t.d.pass(t.sc.state.turn.priority); }
+    t.settle();
+    expect(t.sc.state.players[1]!.pool.filter((m) => m.type === 'C').length).toBeGreaterThanOrEqual(4);
+  });
+});
