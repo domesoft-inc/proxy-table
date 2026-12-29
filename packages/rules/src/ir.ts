@@ -796,6 +796,8 @@ export interface ObjectFilter {
   zone?: ZoneName;
   /** Only the source itself. */
   nameIsSelf?: true;
+  /** "Each Aura attached to ~": attached to the source (CR 303.4, 301.5). */
+  onSource?: true;
   /** An exact card name. In a search, '~' is the name of the source itself ("cards named ~": the other cards of that name). */
   name?: string;
   /** "that are equipped", "that's enchanted": an Equipment, or an Aura, is attached to it (CR 301.5, 303.4). */

@@ -108,3 +108,14 @@ describe('power that counts counters on a group', () => {
     expect(d.power).toBe(3);
   });
 });
+
+describe('a creature counting what is attached to it', () => {
+  it('counts only its own Auras', () => {
+    const dancer = written('Rope Dancer', 'Creature — Human', '{W}', 'This creature gets +2/+2 for each Aura attached to it.', { pt: '1/1' });
+    const other = written('Bystander', 'Creature — Human', '{W}', '', { pt: '1/1' });
+    const ribbon = written('Ribbon', 'Enchantment — Aura', '{W}', 'Enchant creature');
+    const t = playTable({ battlefield: [[dancer, other, placed(ribbon, { attachedTo: 'Rope Dancer' })], []] });
+    expect(chars(t.sc.state, t.sc.lib, t.sc.find('Rope Dancer').id).power).toBe(3);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.find('Bystander').id).power).toBe(1);
+  });
+});

@@ -22,7 +22,7 @@ const xChange: P<[string | number, string | number]> = tok((tk) => {
 
 /** The filter fields statics.ts judges from copiable values and the permanents themselves (statics.ts matchesPrinted); power and toughness there are the printed ones, so they are left out. */
 const PRINTED: ReadonlySet<string> = new Set([
-  'types', 'allTypes', 'subtypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'controller', 'tapped', 'other', 'nameIsSelf', 'token', 'name',
+  'types', 'allTypes', 'subtypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'controller', 'tapped', 'other', 'nameIsSelf', 'onSource', 'token', 'name',
   // baseEither: base values are set below the layer this counts for (CR 613.4).
   'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'anyOf', 'baseEither', 'owner',
 ]);

@@ -122,6 +122,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each of'), statOwner, word('colors')), ([, of]) => ({ colorsOf: of })),
   // The group's Shouts: the words in the name of the mode chosen (triggers.ts castBindings; compile.ts keeps it to "whenever you cast").
   map(lit('for each word of power used to cast it'), () => ({ bound: CAST_WORDS })),
+  map(seq(lit('for each'), filterPhrase, lit('attached to ~')), ([, f]) => ({ count: { ...f.f, onSource: true as const } })),
   map(seq(lit('for each'), filterPhrase), ([, f]) => ({ count: f.f })),
 );
 
