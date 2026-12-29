@@ -1,12 +1,13 @@
 // The "Load deck" menu: a picture row for every deck, a search box and a menu of actions.
+import { MAIN } from './model.js';
 import type { DeckList } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
-import { emptyDeck } from '../../data/myDecks.js';
+import { deckReplaced, emptyDeck } from '../../data/myDecks.js';
 import type { FakeElement } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 import { openDeckDialog } from './dialogs.js';
 import { closePopover } from './kit.js';
-import { flush, makeCtx, testIndex, CARDS } from './testKit.js';
+import { cardNamed, flush, makeCtx, testIndex, CARDS } from './testKit.js';
 
 useFakeDom();
 
@@ -67,5 +68,18 @@ describe('the Load deck menu', () => {
     await flush();
     expect(rows(layer).map((el) => el.dataset.name)).toContain('Titans copy');
     closePopover();
+  });
+});
+
+describe('a deck file edited while the deck is open', () => {
+  it('is taken into the open deck, and Undo goes back', () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    const before = made.state.deck;
+    deckReplaced({ ...before, entries: [] });
+    expect(made.state.deck.entries).toEqual([]);
+    made.state.undo();
+    expect(made.state.deck.entries).toHaveLength(1);
+    made.state.dispose();
   });
 });

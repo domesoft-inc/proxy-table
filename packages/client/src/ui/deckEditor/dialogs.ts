@@ -57,7 +57,7 @@ export function dialog(ctx: Pick<EditorCtx, 'layer'>, title: string, body: HTMLE
 }
 
 /** What deleting a deck takes with it. */
-export const DELETED_FROM = isDesktopApp() ? 'from the app, and its file from your Proxy Table Decks folder' : 'from this browser';
+export const DELETED_FROM = isDesktopApp() ? 'from the app, along with the file it wrote for it in your Proxy Table Decks folder (a file you put there yourself stays)' : 'from this browser';
 
 /** Asks before something that cannot be undone. Resolves true when the player agrees. */
 export function confirmDialog(ctx: Pick<EditorCtx, 'layer'>, title: string, text: string, yes: string): Promise<boolean> {

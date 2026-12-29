@@ -3,7 +3,7 @@
 import type { CardRef, DeckEntry, DeckList } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
 import type { KeyValueStore } from '../../data/kvStore.js';
-import { createMyDecks, deckListToStored, emptyDeck, freeName, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
+import { onDeckReplaced, createMyDecks, deckListToStored, emptyDeck, freeName, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
 import { RANDOM_ART, setTokenArt, type TokenArt } from '../../data/tokenArt.js';
 import { CardDb, preferredRef } from './cardDb.js';
 import type { GroupBy, SortKey } from './deckGroups.js';
@@ -104,6 +104,7 @@ export class EditorState {
   private saving: Promise<void> = Promise.resolve();
   /** True once the deck is among My decks (a new, untouched deck is not). */
   private stored = false;
+  private offReplaced: () => void = () => {};
 
   constructor(
     readonly index: CardIndex,
@@ -113,6 +114,10 @@ export class EditorState {
     this.db = new CardDb(index);
     this.decks = createMyDecks(store, timers.now);
     this.deck = emptyDeck('', timers.now());
+    // The open deck's file was edited: take it in (Undo goes back), or the next save would undo the edit.
+    this.offReplaced = onDeckReplaced((deck) => {
+      if (deck.id === this.deck.id) this.apply({ deck, reason: 'Read the changed deck file' });
+    });
   }
 
   // ---- listening ----
@@ -348,6 +353,7 @@ export class EditorState {
   }
 
   dispose(): void {
+    this.offReplaced();
     void this.saveNow();
     this.deckListeners.clear();
     this.shownListeners.clear();

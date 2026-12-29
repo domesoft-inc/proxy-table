@@ -92,7 +92,54 @@ describe('the deck folder in Documents', () => {
     await both.scan();
     off();
     expect([...at.files.keys()]).toEqual(['Hearth.cod']);
-    expect((await decks.list()).map((d) => d.name)).toEqual(['Hearth']);
+    expect((await decks.list()).map((d) => d.name)).toEqual([]);
+  });
+
+  it('never removes or writes over a file the player put there', async () => {
+    const mine = cod('Cool Deck', 'Forest');
+    const at = folder({ 'my list v2.cod': mine });
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const both = deckFolder(at, store);
+    await both.scan();
+    const [info] = await decks.list();
+    const deck = (await decks.load(info!.id))!;
+    await both.save(deck);
+    expect([...at.files.keys()]).toEqual(['my list v2.cod']);
+    await both.save({ ...deck, name: 'Cooler Deck' });
+    expect(at.files.get('my list v2.cod')).toBe(mine);
+    expect(at.files.has('Cooler Deck.cod')).toBe(true);
+    await both.scan();
+    expect(await decks.list()).toHaveLength(1);
+  });
+
+  it('brings a hand edit into the same deck, however often', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const both = deckFolder(at, store);
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await both.save(deck);
+    for (const card of ['Forest', 'Island']) {
+      at.files.set('Harbor.cod', cod('Harbor', card));
+      await both.scan();
+    }
+    expect(await decks.list()).toHaveLength(1);
+    expect((await decks.load(deck.id))!.entries.map((e) => e.name)).toEqual(['Island']);
+  });
+
+  it('gives a file to every deck that has none', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    await decks.save(named('Harbor'));
+    await decks.save(named('Hearth'));
+    const both = deckFolder(at, store);
+    await both.scan();
+    await both.fill();
+    await both.fill();
+    expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Hearth.cod']);
   });
 
   it('is told of every save of My decks, and a failing copy does not fail the save', async () => {
@@ -108,7 +155,7 @@ describe('the deck folder in Documents', () => {
     const decks = createMyDecks(memoryStore());
     const deck = named('Harbor');
     await decks.save(deck);
-    await new Promise((r) => setTimeout(r));
+    await Promise.resolve();
     off();
     expect(seen).toEqual(['Harbor']);
     expect(failed).toHaveLength(1);

@@ -122,6 +122,18 @@ export function onDeckSaved(copy: Saved['copy'], failed: Saved['failed'], gone: 
   return () => listeners.delete(listener);
 }
 
+type Replaced = (deck: StoredDeck) => void;
+const replaced = new Set<Replaced>();
+
+/** Told when a deck was changed from outside the editor (its file was edited), so an open copy follows. */
+export function onDeckReplaced(listener: Replaced): () => void {
+  replaced.add(listener);
+  return () => replaced.delete(listener);
+}
+export function deckReplaced(deck: StoredDeck): void {
+  for (const listener of replaced) listener(deck);
+}
+
 /** One queue for each store, shared by everything that keeps decks in it. */
 const queues = new WeakMap<KeyValueStore, Promise<unknown>>();
 

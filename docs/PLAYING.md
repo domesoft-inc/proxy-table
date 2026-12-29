@@ -163,9 +163,11 @@ has an **Export all** button).
 
 In the desktop app, every deck you save is also written as a `.cod` file into a folder named
 **Proxy Table Decks** in your Documents. It works the other way too: put a `.cod` file in that folder
-and it shows up in My decks when you next come back to the app. A file you have changed or replaced
-there is read as another deck, and is not written over. Deleting a deck in the app deletes its file too, unless you have changed
-that file yourself.
+and it shows up in My decks when you next come back to the app. Edit a file there and its deck takes
+the change (**Undo** takes it back). If you also changed that deck in the app, the file becomes a second
+deck, so that neither is lost. The app never writes over or removes a file you put there yourself: if
+you change that deck in the app, it writes its own copy beside yours. Deleting a deck removes the
+file the app wrote for it, unless you have edited it since.
 
 **The screen** has three parts, with bars between them that you can drag:
 
