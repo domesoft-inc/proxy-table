@@ -145,3 +145,15 @@ describe("losing hexproof and not being able to have it", () => {
     expect(has()).toBe(false);
   });
 });
+
+describe('targeting by size, and milling by power', () => {
+  it('takes only a 1/1 creature', () => {
+    const dale = written('Low Dale', 'Land', '', '{T}: Target 1/1 creature gets +1/+2 until end of turn.');
+    const mote = written('Mote', 'Creature — Insect', '{G}', '', { pt: '1/1' });
+    const ox = written('Ox', 'Creature — Ox', '{G}', '', { pt: '3/3' });
+    const t = playTable({ battlefield: [[dale, mote, ox], []] });
+    t.activate(0, 'Low Dale', 0);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.find('Mote').id).power).toBe(2);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.find('Ox').id).power).toBe(3);
+  });
+});

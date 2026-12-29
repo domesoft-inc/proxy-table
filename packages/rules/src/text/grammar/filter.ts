@@ -261,6 +261,8 @@ function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
 const adjective: P<Adj> = alt<P<Adj>[]>(
   map(lit('attacking or blocking'), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }] } })),
   adjectiveWord,
+  // "a 1/1 creature": that power and that toughness.
+  tok((tk): Adj | null => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? { more: { power: ['=', Number(tk.p)], toughness: ['=', Number(tk.t)] } } : null)),
 );
 
 /** The whole phrase. The value also says whether its noun was plural. */
