@@ -176,11 +176,22 @@ const preventForCounters: P<Rep> = map(
   ([, f]): Rep | null => (f.plural || f.f.zone !== undefined ? null : { event: 'damage', match: { what: f.f }, apply: { k: 'prevent', n: 'all', countersOnIt: '+1/+1' } }));
 
 /** "If a player drawing a card causes a triggered ability of a permanent you control to trigger ..." (CR 603.2d). */
+/** "If an artifact or creature entering causes a triggered ability of a permanent you control to trigger ...", "... a creature dying ..." (CR 603.2d). */
+const causedAgain: P<Rep> = map(
+  seq(word('if'), aThing, alt(map(lit('entering the battlefield'), () => 'enters' as const), map(word('entering'), () => 'enters' as const), map(word('dying'), () => 'dies' as const)), lit('causes a triggered ability of'), aThing, lit('to trigger'), comma, lit('that ability triggers an additional time')),
+  ([, filter, ev, , source]): Rep => ({ event: 'triggerFires', match: { source, cause: { evs: [ev], filter } }, apply: { k: 'change', by: 1 } }));
+
+/** "Creatures entering or dying don't cause abilities to trigger", "... to trigger" of an opponent's permanents. */
+const noTrigger: P<Rep> = map(
+  seq(alt<P<ObjectFilter>[]>(map(word('permanents'), () => ({})), map(filterPhrase, (f) => (f.f.zone !== undefined ? null : f.f))), alt(map(lit('entering or dying'), () => ['enters' as const, 'dies' as const]), map(word('entering'), () => ['enters' as const]), map(word('dying'), () => ['dies' as const])), alt(lit("don't cause abilities"), lit('do not cause abilities')),
+    opt(alt<P<ObjectFilter>[]>(map(lit('of permanents your opponents control'), () => ({ controller: 'opponent' as const })), map(seq(word('of'), filterPhrase), ([, f]) => f.f))), lit('to trigger')),
+  ([filter, evs, , of]): Rep => ({ event: 'triggerFires', match: { cause: { evs, filter }, ...(of ? { source: of } : {}) }, apply: { k: 'change', by: 0, times: 0 } }));
+
 const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a triggered ability of'), aThing, lit('to trigger'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

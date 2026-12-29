@@ -238,13 +238,30 @@ export function scryEffects(state: GameState, lib: CardLibrary, seat: Seat): App
  * "triggers an additional time" whose description fits the source. They add up in any order, so
  * nothing is asked.
  */
-export function extraTriggers(state: GameState, lib: CardLibrary, source: Derived, board?: readonly Derived[], drawn = false): number {
+export function extraTriggers(state: GameState, lib: CardLibrary, source: Derived, board?: readonly Derived[], drawn = false, cause?: TriggerCause): number {
   return effectsOn(state, lib, 'triggerFires', board).filter((c) => {
     if (c.rep.match.drawn && !drawn) return false;
     const s = c.rep.match.source;
-    if (c.rep.apply.k !== 'change' || s === undefined) return false;
+    if (c.rep.apply.k !== 'change' || c.rep.apply.times === 0 || s === undefined || !causedBy(state, c, cause)) return false;
     return s === 'self' ? c.source === source.id : matchBody(state, s, source, c.controller, c.source);
   }).length;
+}
+
+/** What made an ability trigger, as far as an effect about triggering may ask: something entering or dying. */
+export interface TriggerCause { ev: 'enters' | 'dies'; object: Derived }
+
+function causedBy(state: GameState, c: { rep: ReplacementIR; controller: Seat; source: ObjId | null }, cause: TriggerCause | undefined): boolean {
+  const asked = c.rep.match.cause;
+  return asked === undefined || (cause !== undefined && asked.evs.includes(cause.ev) && matchBody(state, asked.filter, cause.object, c.controller, c.source));
+}
+
+/** "Creatures entering don't cause abilities to trigger": the ability of source does not trigger at all (CR 603.2g, 101.2). */
+export function triggerStopped(state: GameState, lib: CardLibrary, source: Derived | null, board: readonly Derived[] | undefined, cause: TriggerCause): boolean {
+  return effectsOn(state, lib, 'triggerFires', board).some((c) => {
+    if (c.rep.apply.k !== 'change' || c.rep.apply.times !== 0 || !causedBy(state, c, cause)) return false;
+    const s = c.rep.match.source;
+    return s === undefined || (source !== null && source.zone === 'battlefield' && s !== 'self' && matchBody(state, s, source, c.controller, c.source));
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

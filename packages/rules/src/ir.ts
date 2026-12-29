@@ -1340,6 +1340,8 @@ export interface EventFilter {
   card?: string;
   /** Trigger doubling: only abilities a player's drawing a card caused to trigger. */
   drawn?: true;
+  /** Trigger doubling and stopping: only abilities an object that fits entering, or dying, caused to trigger (CR 603.2d). */
+  cause?: { evs: ('enters' | 'dies')[]; filter: ObjectFilter };
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */
   source?: ObjectFilter | 'self';
   /** Damage: only damage that would be dealt to a player, or only to a permanent. */

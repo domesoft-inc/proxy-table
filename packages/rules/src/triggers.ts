@@ -12,7 +12,7 @@
 // later in the batch is read from the last known information its zone event carries. Objects
 // that leave the battlefield with the same batch number on their zone events (one
 // zones.moveObjects call) left at the same time and see each other leave.
-import { extraTriggers } from './replace.js';
+import { extraTriggers, triggerStopped, type TriggerCause } from './replace.js';
 import { hasBlessing } from './blessing.js';
 import { castBy } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
@@ -935,11 +935,14 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   const fitted = new Map<string, number>();
   // Only permanents and emblems lend a "triggers an additional time": a card that is listening from the command zone or a graveyard does not (CR 113.6).
   const board = [...live.values()].filter((d) => d.zone === 'battlefield' || d.kind === 'emblem');
+  // What entered or died in the event being looked at, for the effects that speak of that.
+  let cause: TriggerCause | undefined;
   const add = (t: Omit<PendingTrigger, 'id'>): void => {
     // "If a triggered ability of a creature you control triggers, that ability triggers an
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
-    const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, board, t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws') : 0);
+    if (cause && t.delayed === null && triggerStopped(state, lib, src, board, cause)) return;
+    const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, board, t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', cause) : 0);
     for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
     added += times;
   };
@@ -966,7 +969,10 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     // Of those counted already, the ones after this event are not part of its count (CR 603.2h).
     const later = e.seq < counted ? events.slice(at + 1).filter((x) => x.seq < counted) : [];
     const range = nthRange(state, e, later);
-    for (const fact of factsOf(e, find, around)) {
+    const facts = factsOf(e, find, around);
+    const moved = facts.find((f) => (f.ev === 'enters' || f.ev === 'dies') && f.subject !== null);
+    cause = moved?.subject ? { ev: moved.ev as 'enters' | 'dies', object: moved.subject } : undefined;
+    for (const fact of facts) {
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.nth = readTurnLog(state)?.spells[e.e.controller] ?? 1;
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.before = Math.max(0, (readTurnLog(state)?.spells ?? []).reduce((a, b) => a + b, 0) - 1);
       if (fact.target) fact.targetedBy = timesTargeted(state, fact.target, later);

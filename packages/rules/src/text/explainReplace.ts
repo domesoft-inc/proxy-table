@@ -3,6 +3,7 @@
 // control, twice that many of those tokens are created instead".
 import type { Duration, ObjectFilter, Quantity, Ref, ReplacementIR, StepIR, TokenSpec } from '../ir.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** What explain.ts lends: its own words for descriptions, references, durations and tokens. */
 export interface ReplaceWords {
@@ -72,6 +73,12 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     const s = a.effect.steps[0];
     if (!s || s.op !== 'loseLife' || typeof s.n !== 'number') return null;
     return m.attachedController ? "If enchanted creature's controller would scry, that player loses " + s.n + ' life instead' : 'If you would scry, you lose ' + s.n + ' life instead';
+  }
+  if (r.event === 'triggerFires' && m.cause) {
+    const how = m.cause.evs.map((e) => (e === 'enters' ? 'entering' : 'dying')).join(' or ');
+    const what = Object.keys(m.cause.filter).length === 0 ? 'a permanent' : thing(m.cause.filter, w);
+    if (a.k === 'change' && a.times === 0) return cap(what) + ' ' + how + " doesn't cause abilities" + (m.source !== undefined ? ' of ' + thing(m.source, w) : '') + ' to trigger';
+    return m.source === undefined ? null : 'If ' + what + ' ' + how + ' causes a triggered ability of ' + thing(m.source, w) + ' to trigger, that ability triggers an additional time';
   }
   if (r.event === 'triggerFires' && m.drawn && m.source !== undefined) return 'If a player drawing a card causes a triggered ability of ' + thing(m.source, w) + ' to trigger, that ability triggers an additional time';
   if (r.event === 'triggerFires' && m.source !== undefined) return 'If a triggered ability of ' + thing(m.source, w) + ' triggers, that ability triggers an additional time';
