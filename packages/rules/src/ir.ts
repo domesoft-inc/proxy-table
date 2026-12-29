@@ -270,6 +270,8 @@ export type StepIR =
    * or 'targetOpponent' for the reader).
    */
   | { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil'; who: PlayerRef; whoRef?: Ref; n: Quantity;
+      /** On mill only: "exile the top card of your library". Exiled, not milled (CR 701.13 is for the graveyard). */
+      to?: 'exile';
       /** For discard: "unless they control a Plains": a player who controls such a permanent discards nothing (CR 608.2c). */
       unlessControls?: ObjectFilter;
       /** On discard only, "discard a black card": only cards that fit may be discarded (CR 701.9). */

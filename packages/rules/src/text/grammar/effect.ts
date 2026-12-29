@@ -434,6 +434,9 @@ const pactDebt: P<Steps> = map(
 /** "You and that player each draw that many cards." */
 const youAndThatDraw: P<Steps> = map(seq(lit('you and that player each draw'), thatMany, word('cards', 'card')), ([, n]): Steps => [{ op: 'draw', who: 'you', n }, { op: 'draw', who: 'thatPlayer', n }]);
 
+/** "Exile the top card of your library", with no word on playing it (casts.ts reads the ones that have). */
+const exileTop: P<Steps> = map(seq(lit('exile the top card of your library'), end), (): Steps => [{ op: 'mill', who: 'you', n: 1, to: 'exile' }]);
+
 const acrossSentences: P<Steps> = alt(pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
 /** An invented keyword action the cards explain in reminder text: "loot", "recruit twice". */
@@ -511,7 +514,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
   map(seq(lit('for each player'), punct(','), lazy(() => clause), lit('until ~ leaves the battlefield')), ([, , steps]) =>
     (steps.length === 1 && steps[0]?.op === 'exile' && !steps[0].until ? perController([{ ...steps[0], until: 'sourceLeaves' }], 'player') : null)),
-  manaStep, poison, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
+  manaStep, poison, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), exileTop, scry,
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
   map(seq(lit('it gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),

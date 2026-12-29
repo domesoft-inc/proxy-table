@@ -248,3 +248,13 @@ describe('sacrificing any number and drawing as many', () => {
     expect(JSON.stringify(read)).not.toContain('"op":"manual"');
   });
 });
+
+describe('exiling the top card', () => {
+  it('moves it to exile without milling it', () => {
+    const forge = written('Old Forge', 'Artifact', '{3}', '{T}, Pay 1 life: Exile the top card of your library.');
+    const card = written('Spare', 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ battlefield: [[forge], []], libraries: [[card], []] });
+    t.activate(0, 'Old Forge', 0);
+    expect([t.sc.find('Spare').zone, t.life(0)]).toEqual(['exile', 39]);
+  });
+});

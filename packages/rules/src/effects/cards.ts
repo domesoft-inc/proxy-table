@@ -32,6 +32,10 @@ export function mill(run: Run, step: StepOf<'mill'>): Out {
   const { state, memo } = run;
   const n = whole(quantity(run, step.n));
   if (n === null) return MANUAL('Mill the cards (the engine could not work out how many).');
+  if (step.to === 'exile') {
+    memo.them = moveAll(run, players(run, step.who, step.whoRef).flatMap((seat) => topOf(state, seat, n)), 'exile', 'effect');
+    return 'next';
+  }
   // CR 701.13a.
   // One instruction, whoever mills (CR 608.2c): "the cards milled this way" are all of them.
   memo.them = moveNoted(run, 'milled', players(run, step.who, step.whoRef).flatMap((seat) => topOf(state, seat, millCount(state, run.lib, seat, n))), 'graveyard', 'mill');

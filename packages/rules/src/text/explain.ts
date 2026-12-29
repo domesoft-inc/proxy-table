@@ -539,7 +539,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (typeof s.n === 'object' && 'cards' in s.n && s.n.cards === 'hand') return one(s.who === 'you' ? 'discard your hand' : PLAYER_WORDS[s.who] + ' discards their hand');
       if (s.filter) return one(who(s.who, 'discard', 'discards') + ' ' + (s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true)) + (/cards?$/.test(filterText(s.filter)) ? '' : s.n === 1 ? ' card' : ' cards'));
       return one(who(s.who, 'discard', 'discards') + ' ' + cardsText(s.n));
-    case 'mill': return one(who(s.who, 'mill', 'mills') + ' ' + cardsText(s.n));
+    case 'mill': return one(s.to === 'exile' ? who(s.who, 'exile', 'exiles') + ' the top ' + (s.n === 1 ? 'card' : amountText(s.n) + ' cards') + ' of ' + (s.who === 'you' ? 'your' : 'their') + ' library' : who(s.who, 'mill', 'mills') + ' ' + cardsText(s.n));
     case 'scry': return one(who(s.who, 'scry', 'scries') + ' ' + (chanceQuantity(s.n as never) !== null ? amountText(s.n) : manaAmount(s.n)));
     case 'surveil': return one(who(s.who, 'surveil', 'surveils') + ' ' + (chanceQuantity(s.n as never) !== null ? amountText(s.n) : manaAmount(s.n)));
     case 'gainLife': case 'loseLife': {
