@@ -1053,7 +1053,7 @@ export interface TriggerIR {
    * The player the event is about is the player the source is attached to ("whenever enchanted
    * player casts a spell", CR 303.4m) or the monarch ("whenever the monarch draws a card", CR 726.1).
    */
-  player?: 'enchanted' | 'monarch';
+  player?: 'enchanted' | 'monarch' | 'attachedController';
   filter?: ObjectFilter;
   /** For cast: the spell has an object among its targets that fits ("a spell that targets this creature", CR 115.1). */
   targeting?: ObjectFilter;

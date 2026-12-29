@@ -1498,6 +1498,7 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  [/\bthe upkeep of enchanted (creature|permanent|land)'s controller\b/g, "enchanted $1's controller's upkeep"],
   [/^(This creature gets [+-]\d+\/[+-]\d+ for each (?:Aura|Equipment)(?: you control)? attached) to it\b/g, '$1 to this creature'],
   [/\bThe "legend rule"/g, 'The legend rule'],
   [/\bat the beginning of the next turn's upkeep\b/gi, 'at the beginning of the next upkeep'],

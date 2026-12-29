@@ -131,12 +131,14 @@ export function namedPlayerEvent(base: P<TriggerIR>): P<TriggerIR> {
 export function namedPlayerStep(plain: P<TriggerIR>): P<TriggerIR> {
   return (t, i, c) => {
     if (!isWord(t[i], 'at') || !isWord(t[i + 1], 'the') || !isWord(t[i + 2], 'beginning') || !isWord(t[i + 3], 'of')) return null;
-    const who = namedAt(t, i + 4, true);
+    const theirs = isWord(t[i + 4], 'enchanted') && isWord(t[i + 5], "creature's", "permanent's", "land's", "artifact's") && isWord(t[i + 6], "controller's");
+    const who = theirs ? 'attachedController' : namedAt(t, i + 4, true);
     if (who === null) return null;
-    const as = [...t.slice(0, i + 4), wordTok('each', t[i + 4] as Token), wordTok("player's", t[i + 5] as Token), ...t.slice(i + 6)];
+    const as = [...t.slice(0, i + 4), wordTok('each', t[i + 4] as Token), wordTok("player's", t[i + 5] as Token), ...t.slice(i + (theirs ? 7 : 6))];
     const r = plain(as, i, c);
     if (!r || r.v.ev !== 'step' || r.v.whose !== 'each') return null;
-    return { v: { ...r.v, player: who }, i: r.i };
+    // With three words read as two, the place reached is one further on in the card's own words.
+    return { v: { ...r.v, player: who }, i: r.i + (theirs ? 1 : 0) };
   };
 }
 

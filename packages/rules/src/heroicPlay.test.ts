@@ -119,3 +119,14 @@ describe('a creature counting what is attached to it', () => {
     expect(chars(t.sc.state, t.sc.lib, t.sc.find('Bystander').id).power).toBe(1);
   });
 });
+
+describe("the upkeep of an enchanted creature's controller", () => {
+  it('takes the life from that player only', () => {
+    const wound = written('Sore Spot', 'Enchantment — Aura', '{B}', "Enchant creature\nAt the beginning of the upkeep of enchanted creature's controller, that player loses 2 life.");
+    const host = written('Host', 'Creature — Human', '{W}', '', { pt: '1/1' });
+    const filler = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ battlefield: [[placed(wound, { attachedTo: 'Host' })], [host]], libraries: [[filler('A'), filler('B')], [filler('C'), filler('D')]] });
+    for (let i = 0; i < 80 && !(t.sc.state.turn.active === 1 && t.sc.state.turn.step === 'draw'); i++) { t.settle(); if (t.sc.state.turn.priority !== null) t.d.pass(t.sc.state.turn.priority); }
+    expect([t.life(0), t.life(1)]).toEqual([40, 38]);
+  });
+});
