@@ -1175,6 +1175,8 @@ function changeText(m: StaticIR, many: boolean): string {
         return "can't be blocked by " + filterText(r.by, true);
       case 'mustAttack': return r.goad ? (many ? 'are goaded' : 'is goaded') : many ? 'attack each combat if able' : 'attacks each combat if able';
       case 'mustBlock': return many ? 'block each combat if able' : 'blocks each combat if able';
+      case 'cantActivate': return (many ? "can't have their activated abilities activated" : "can't have its activated abilities activated") + (r.exceptMana ? " unless they're mana abilities" : '');
+      case 'crewBonus': return (many ? 'crew as though their power were ' : 'crews as though its power were ') + r.n + ' greater';
       case 'doesntUntap': {
         // Whose untap step: the controller's of the thing itself, which is you only for your own permanent (CR 502.3).
         const own = !('filter' in r.affected) && r.affected.t === 'self';

@@ -1144,6 +1144,10 @@ export type StaticIR =
  * objects are. affected is relative to the source.
  */
 export type RuleModIR =
+  /** "Its activated abilities can't be activated" (CR 602.5). exceptMana: "unless they're mana abilities". */
+  | { k: 'cantActivate'; affected: { filter: ObjectFilter } | Ref; exceptMana?: true }
+  /** "~ crews Vehicles as though its power were N greater" (CR 702.122a): counted when its power is added up. */
+  | { k: 'crewBonus'; affected: { filter: ObjectFilter } | Ref; n: number }
   /** untapInOthers: "untap ~ during each other player's untap step" (CR 502.3). */
   | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap' | 'untapInOthers'; affected: { filter: ObjectFilter } | Ref;
       /** cantAttack only: it may attack, but not the controller of the source ("can't attack you"). */

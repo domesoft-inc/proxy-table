@@ -107,6 +107,8 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(seq(word('is', 'are'), colorWord, lit('in addition to (its|their) other colors')), ([, color]) =>
     [{ layer: '5' as const, affected: who, modify: { k: 'addColors' as const, colors: [color] } }]),
   map(lit("can't be blocked"), () => [rule({ k: 'cantBeBlocked', affected: who })]),
+  map(lit("its activated abilities can't be activated"), () => [rule({ k: 'cantActivate', affected: who })]),
+  map(seq(alt(lit('crews vehicles as though its power were'), lit('saddles mounts and crews vehicles as though its power were')), number, word('greater')), ([, n]) => [rule({ k: 'crewBonus', affected: who, n })]),
   map(lit('(attacks|attack) each combat if able'), () => [rule({ k: 'mustAttack', affected: who })]),
   map(lit('(blocks|block) each combat if able'), () => [rule({ k: 'mustBlock', affected: who })]),
   map(seq(alt(lit("doesn't untap during"), lit("don't untap during"), lit('does not untap during')),
@@ -219,7 +221,12 @@ const untapInOpponents: P<StaticRead> = map(
   seq(lit('untap all permanents you control during each'), lit("opponent's untap step")),
   (): StaticRead => ({ mods: [rule({ k: 'untapInOthers', affected: { filter: { controller: 'you' } } })] }));
 
-export const staticAbility: P<StaticRead> = longest(untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+/** "Activated abilities of artifacts and creatures can't be activated unless they're mana abilities." */
+const noActivating: P<StaticRead> = map(
+  seq(lit('activated abilities of'), filterPhrase, lit("can't be activated"), opt(lit("unless they're mana abilities"))),
+  ([, f, , except]): StaticRead => ({ mods: [rule({ k: 'cantActivate', affected: { filter: f.f }, ...(except !== undefined ? { exceptMana: true as const } : {}) })] }));
+
+export const staticAbility: P<StaticRead> = longest(noActivating, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

@@ -17,6 +17,11 @@ import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
 
 type ObjectRule = RuleEffect['rule'] | 'untapInOthers';
+
+/** How much more than its power an object counts for when it crews (CR 702.122a). */
+export function crewBonus(state: GameState, rb: RuleBoard, d: Derived): number {
+  return rb.mods.reduce((n, m) => (m.rule.k === 'crewBonus' && affects(state, m.rule as AffectingRule, m.src, d, rb.all) ? n + m.rule.n : n), 0);
+}
 type AffectingRule = Extract<RuleModIR, { affected: unknown }>;
 
 /** The rule changes in force, gathered once for a decision. */
@@ -47,7 +52,7 @@ export function ruleBoard(state: GameState, lib: CardLibrary, all: Derived[] = a
   return { all, byId: new Map(all.map((d) => [d.id, d])), mods };
 }
 
-function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
+export function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
   const a = rule.affected;
   // (all: the battlefield, so that "enchanted by an Aura you control" can be judged.)
   if ('filter' in a) return matchesObjectFilter(state, a.filter, d, src.controller, src.id, { all });

@@ -20,7 +20,7 @@ import { emit } from './events.js';
 import type { CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { applyFaceDown, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { ruleBoard } from './rules.js';
+import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
 import { findObject, happened, objectsIn, readTurnLog } from './state.js';
 import { condition, matchesFilter } from './triggers.js';
@@ -134,6 +134,8 @@ export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d:
 /** Why a rule stops the seat from activating an ability of this source, or null. mana: it is a mana ability, which is an activated ability too (CR 602.5, 605.1a). */
 export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived, mana = false): string | null {
   // CR 701.35a: a detained permanent's activated abilities can't be activated (a rule a resolved effect made, state.ruleEffects).
+  const board = ruleBoard(state, lib);
+  if (board.mods.some((m) => m.rule.k === 'cantActivate' && !(mana && m.rule.exceptMana) && affectedBy(state, m.rule, m.src, source, board.all))) return 'Something says the activated abilities of ' + source.name + " can't be activated.";
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
