@@ -193,8 +193,26 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
 type SearchZone = 'library' | 'hand' | 'graveyard';
 
 export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answers: Answer[] | null): Out {
+  const seats = players(run, step.who);
+  if (seats.length <= 1) return searchBy(run, step, seats[0], answers);
+  // "Each player searches their library": one after another in turn order (CR 101.4), what was found by all of them kept as "them".
+  const kept = typeof run.memo.scr === 'object' && run.memo.scr !== null && !Array.isArray(run.memo.scr) ? (run.memo.scr as { at?: number; all?: ObjId[] }) : {};
+  let at = kept.at ?? 0;
+  const all = kept.all ?? [];
+  for (; at < seats.length; at++) {
+    const out = searchBy(run, step, seats[at], answers);
+    Object.assign(run.memo.scr as object, { at, all });
+    if (out !== 'next') return out;
+    all.push(...run.memo.them);
+    run.memo.scr = { at: at + 1, all };
+    answers = null;
+  }
+  run.memo.them = all;
+  return 'next';
+}
+
+function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat | undefined, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
-  const seat = players(run, step.who)[0];
   const n = step.anyNumber ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
   if (seat === undefined) return 'next';
   if (n === null) return MANUAL('Search the library (the engine could not work out for how many cards).');

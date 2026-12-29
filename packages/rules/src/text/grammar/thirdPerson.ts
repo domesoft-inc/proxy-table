@@ -12,8 +12,8 @@ import { amount, count } from './quantity.js';
 
 type Steps = StepIR[];
 
-/** One player the engine can find without a target of its own: who may be told to search a library. */
-const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
+/** Who may be told to search a library: players the engine finds without a target of their own, one or each in turn. */
+const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer', 'eachPlayer', 'eachOpponent'];
 /** One player, never a group: "their hand" is one hand. */
 const ONE_PLAYER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
 

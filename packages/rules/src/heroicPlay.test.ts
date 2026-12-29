@@ -450,3 +450,13 @@ describe('losing life unless a card is discarded', () => {
     expect(t.life(0)).toBe(36);
   });
 });
+
+describe('each player searching in turn', () => {
+  it('puts a basic land onto the battlefield for both', () => {
+    const fair = written('Fair Share', 'Sorcery', '{G}', 'Each player searches their library for a basic land card, puts it onto the battlefield, then shuffles.');
+    const plain = (n: string) => written(n, 'Basic Land — Plains', '', '');
+    const t = playTable({ hands: [[fair], []], libraries: [[plain('Plains A')], [plain('Plains B')]] });
+    t.cast(0, 'Fair Share', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects' as const, objs: p.body.from.slice(0, 1) } : undefined));
+    expect([t.sc.find('Plains A').zone, t.sc.find('Plains B').zone]).toEqual(['battlefield', 'battlefield']);
+  });
+});
