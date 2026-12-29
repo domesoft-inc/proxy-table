@@ -169,3 +169,14 @@ describe('dying without counters', () => {
     }
   });
 });
+
+describe('a caster giving a land back', () => {
+  it('bounces one of the caster’s lands', () => {
+    const breach = written('Toll Gate', 'Enchantment', '{U}', "Whenever a player casts a spell, that player returns a land they control to its owner's hand.");
+    const gain = written('Small Cheer', 'Instant', '{W}', 'You gain 1 life.');
+    const field = written('Plain Field', 'Land', '', '{T}: Add {G}.');
+    const t = playTable({ hands: [[gain], []], battlefield: [[field], [breach]] });
+    t.cast(0, 'Small Cheer');
+    expect(t.sc.find('Plain Field').zone).toBe('hand');
+  });
+});
