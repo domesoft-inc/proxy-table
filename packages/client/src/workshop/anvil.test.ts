@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addFromAnvil, readAnvil, tidyText, tidyType } from './anvil.js';
+import { addFromAnvil, matchHeld, readAnvil, tidyText, tidyType } from './anvil.js';
 import { freshDoc } from './doc.js';
 import { cardBlocks, checkBlock } from './setFile.js';
 import { card, setFile } from './testKit.js';
@@ -53,5 +53,34 @@ describe('tidying what was typed', () => {
   it('keeps the lines that are lines', () => {
     expect(tidyText('Flying\nVigilance\n{T}: Draw.\n• One\n• Two')).toBe('Flying\nVigilance\n{T}: Draw.\n• One\n• Two');
     expect(tidyType('Enchantment Creature — Legendary Divine')).toBe('Legendary Enchantment Creature — Divine');
+  });
+});
+
+describe("tokens that share a name", () => {
+  const token = (pt: string, text: string, identity: string[]): unknown => ({
+    cardName: "Ox", groupId: "g", scryfallCard: { layout: "token", type_line: "Token Creature — Ox", color_identity: [] }, scryfallOverrides: { name: "Ox", mana_cost: "", power: pt[0], toughness: pt[2], oracle_text: text, color_identity: identity },
+  });
+  const { cards } = readAnvil(JSON.stringify({ stores: { "render-storage": { state: { groups: [], cards: { a: token("1/1", "", ["W"]), b: token("4/4", "", ["W"]), c: token("1/1", "Haste", ["R", "W"]), d: token("2/2", "Menace", ["C"]) } } } } }));
+  const mine = (name: string, pt: string, text: string, identity: string): string => card(name, { mana: "", type: "Token Creature — Ox", text })
+    .replace("<tablerow>", "<token>1</token><tablerow>")
+    .replace("<pt>2/2</pt>", `<pt>${pt}</pt>`).replace("<colors>W</colors>", "").replace("<coloridentity>W</coloridentity>", identity && `<coloridentity>${identity}</coloridentity>`);
+
+  it("are told apart by colour, keyword and size, and carry their colour", () => {
+    expect(cards.map((c) => c.fields.name)).toEqual(["White 11 Ox", "White 44 Ox", "Haste Red and White Ox", "Menace Ox"]);
+    expect(cards[2]!.fields).toMatchObject({ colors: "WR", identity: "WR" });
+    expect(cards[3]!.fields).toMatchObject({ colors: "", identity: "" });
+    const out = cardBlocks(addFromAnvil(freshDoc("Test.xml", setFile()), cards, "Test").xml);
+    expect(out[2]!.xml).toContain("<colors>WR</colors>");
+    expect(out[2]!.xml).toContain("<coloridentity>WR</coloridentity>");
+  });
+
+  it("are recognised in a set that calls them something else, and get the colour they lack", () => {
+    const doc = freshDoc("Test.xml", setFile(mine("Big Ox", "4/4", "", "W"), mine("Ox", "2/2", "Menace", ""), mine("Quick Ox", "1/1", "Haste", "")));
+    expect(matchHeld(doc, cards, "Test")).toEqual([-1, 0, 2, 1]);
+    const next = cardBlocks(addFromAnvil(doc, [], "Test", cards).xml);
+    expect(next.map((b) => b.name)).toEqual(["Big Ox", "Ox", "Quick Ox"]);
+    expect(next[2]!.xml).toContain("<colors>WR</colors>");
+    expect(next[2]!.xml).toContain("<coloridentity>WR</coloridentity>");
+    expect(next[1]!.xml).not.toContain("<coloridentity>");
   });
 });

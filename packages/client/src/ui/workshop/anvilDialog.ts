@@ -1,13 +1,13 @@
 // The list of cards in a Card Anvil export, to tick the ones to add to the set on screen.
-import { nthNames, type AnvilCard, type AnvilExport } from '../../workshop/anvil.js';
+import type { AnvilCard, AnvilExport } from '../../workshop/anvil.js';
 import { h } from '../dom.js';
 import { costPips } from './parts.js';
 
 export interface AnvilDialogDeps {
   found: AnvilExport;
   set: string;
-  /** The names of the cards the set already has. */
-  held: readonly string[];
+  /** Whether the set already has each card of the export. */
+  has: readonly boolean[];
   add(cards: AnvilCard[]): void;
 }
 
@@ -17,10 +17,7 @@ const text = (tag: `span.${string}`, words: string): HTMLElement => {
   return el;
 };
 
-export function anvilDialog({ found, set, held, add }: AnvilDialogDeps): HTMLElement {
-  const already = new Set(nthNames(held));
-  const keys = nthNames(found.cards.map((c) => c.fields.name));
-  const has = found.cards.map((_, i) => already.has(keys[i]!));
+export function anvilDialog({ found, set, has, add }: AnvilDialogDeps): HTMLElement {
   const ticked = new Set<number>();
   let group = '';
   const list = h('div.ws-import-list');
@@ -28,10 +25,10 @@ export function anvilDialog({ found, set, held, add }: AnvilDialogDeps): HTMLEle
   const shown = (): number[] => found.cards.map((_, i) => i).filter((i) => group === '' || found.cards[i]!.group === group);
   const count = (): void => {
     const replacing = [...ticked].filter((i) => has[i]).length;
-    // With nothing ticked there may still be groups to bring over for the cards already here.
+    // With nothing ticked there may still be groups and colours to bring over for the cards already here.
     const here = has.filter(Boolean).length;
     confirm.disabled = ticked.size === 0 && here === 0;
-    if (ticked.size === 0) return void (confirm.textContent = here === 0 ? 'Add' : `Only group the ${here} already in ${set}`);
+    if (ticked.size === 0) return void (confirm.textContent = here === 0 ? 'Add' : `Update groups and colors of the ${here} already in ${set}`);
     confirm.textContent = `Add ${ticked.size - replacing} new${replacing ? ` and replace ${replacing}` : ''} in ${set}`;
   };
   const draw = (): void => {

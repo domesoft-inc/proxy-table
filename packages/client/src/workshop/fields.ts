@@ -18,6 +18,8 @@ export interface CardFields {
   token: boolean;
   /** Colour letters, in WUBRG order. */
   colors: string;
+  /** Colour identity letters, in WUBRG order. */
+  identity: string;
   layout: string;
   side: 'front' | 'back';
 }
@@ -73,6 +75,7 @@ export function readFields(block: string, code: string): CardFields {
     number: said('num'),
     token: card?.isToken ?? false,
     colors: WUBRG.filter((c) => (card?.colors as string[] | undefined)?.includes(c)).join(''),
+    identity: WUBRG.filter((c) => (card?.colorIdentity as string[] | undefined)?.includes(c)).join(''),
     layout: card?.layout ?? 'normal',
     side: card?.side ?? 'front',
   };
@@ -191,6 +194,7 @@ export function writeFields(block: string, fields: CardFields, code: string): st
       prop('coloridentity', WUBRG.filter((c) => extra.includes(c) || (after as string[]).includes(c)).join(''));
     }
   }
+  if (differs('identity')) prop('coloridentity', fields.identity);
   if (differs('power', 'toughness')) prop('pt', fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}`);
   if (differs('loyalty')) prop('loyalty', fields.loyalty);
   if (differs('flavorText')) prop('flavortext', fields.flavorText);

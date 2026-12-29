@@ -119,4 +119,10 @@ describe('card fields', () => {
     expect(out).toContain("<cmc>1.5</cmc>");
     expect(out).toContain("<colors>W</colors>");
   });
+
+  it("sets the colour identity on its own", () => {
+    const out = write(card("A"), { identity: "WG" });
+    expect(out).toContain("<coloridentity>WG</coloridentity>");
+    expect(out).toContain("<colors>W</colors>");
+  });
 });

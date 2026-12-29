@@ -9,6 +9,8 @@ export interface AnvilCard {
   fields: CardFields;
   /** Something was tidied or cannot be carried over, so it is worth a look. */
   check: boolean;
+  /** Its colours in the order Card Anvil lists them, for naming. */
+  painted: string;
 }
 
 export interface AnvilExport {
@@ -66,7 +68,10 @@ function toCard(raw: Record<string, unknown>): AnvilCard | null {
   const parsed = parseCost(cost);
   const fights = /\b(creature|vehicle|spacecraft)\b/i.test(typeLine);
   const layout = str(card.layout);
+  const painted = (Array.isArray(card.color_identity) ? card.color_identity : []).filter((c): c is string => typeof c === 'string' && /^[WUBRG]$/.test(c)).join('');
+  const identity = union(painted, '');
   return {
+    painted,
     group: str(raw.groupId),
     check: guessed || !parsed || layout === 'transform',
     fields: {
@@ -81,7 +86,8 @@ function toCard(raw: Record<string, unknown>): AnvilCard | null {
       rarity: str(card.rarity),
       number: '',
       token: layout === 'token' || /\btoken\b/i.test(typeLine),
-      colors: '',
+      colors: cost === '' && !isLand(typeLine) ? identity : '',
+      identity,
       layout: LAYOUTS.includes(layout) ? layout : 'normal',
       side: 'front',
     },
@@ -91,10 +97,9 @@ function toCard(raw: Record<string, unknown>): AnvilCard | null {
 export function readAnvil(manifest: string): AnvilExport {
   const state = (JSON.parse(manifest) as { stores?: Record<string, { state?: { cards?: object; groups?: { id: string; name: string }[] } }> }).stores?.['render-storage']?.state;
   if (!state?.cards) throw new Error('There are no cards in this Card Anvil export.');
-  return {
-    groups: (state.groups ?? []).map(({ id, name }) => ({ id, name })),
-    cards: Object.values(state.cards).flatMap((raw) => toCard(raw as Record<string, unknown>) ?? []),
-  };
+  const cards = Object.values(state.cards).flatMap((raw) => toCard(raw as Record<string, unknown>) ?? []);
+  nameTokens(cards);
+  return { groups: (state.groups ?? []).map(({ id, name }) => ({ id, name })), cards };
 }
 
 const key = (name: string): string => name.trim().toLowerCase();
@@ -109,36 +114,113 @@ export function nthNames(names: readonly string[]): string[] {
   });
 }
 
+const isLand = (typeLine: string): boolean => /\bland\b/i.test(typeLine);
+const union = (a: string, b: string): string => ['W', 'U', 'B', 'R', 'G'].filter((c) => a.includes(c) || b.includes(c)).join('');
+const said = (text: string): string => (text.toLowerCase().match(/[\p{L}\p{N}{}+/]+/gu) ?? []).join(' ');
+const kinds = (typeLine: string): string => said(typeLine).split(' ').filter((w) => w !== 'legendary').sort().join(' ');
+
+/**
+ * Which card of the set each of `cards` already is, or -1. A token may go by another name in the set
+ * ("White Soldier"), so it is known first by what it is: type, size, text and colour.
+ */
+export function matchHeld(doc: SetDoc, cards: readonly AnvilCard[], code: string): number[] {
+  const blocks = cardBlocks(doc.xml);
+  const held = blocks.map((b) => readFields(b.xml, code));
+  const taken = new Set<number>();
+  const found: number[] = cards.map(() => -1);
+  const claim = (i: number, at: number): void => {
+    if (at < 0) return;
+    found[i] = at;
+    taken.add(at);
+  };
+  const free = (i: number, test: (mine: CardFields) => boolean): number => (found[i]! >= 0 ? -1 : held.findIndex((mine, at) => !taken.has(at) && test(mine)));
+  const alike = (card: CardFields) => (mine: CardFields): boolean => mine.token && kinds(mine.typeLine) === kinds(card.typeLine)
+    && mine.power === card.power && mine.toughness === card.toughness && said(mine.text) === said(card.text) && (mine.identity === '' || mine.identity === card.identity);
+  // The same colour before no colour, so that a blank one is not taken by the wrong token.
+  cards.forEach(({ fields }, i) => {
+    if (fields.token) claim(i, free(i, (mine) => mine.identity === fields.identity && alike(fields)(mine)));
+  });
+  cards.forEach(({ fields }, i) => {
+    if (fields.token) claim(i, free(i, alike(fields)));
+  });
+  const names = nthNames(blocks.map((b) => b.name));
+  const wanted = nthNames(cards.map((c) => c.fields.name));
+  cards.forEach((_, i) => {
+    const at = names.indexOf(wanted[i]!);
+    if (found[i]! < 0 && !taken.has(at)) claim(i, at);
+  });
+  return found;
+}
+
 /**
  * Puts the cards in the set: one the set already has is rewritten where it is, keeping its number and
  * whatever the workshop does not show; the rest go at the end, numbered on from the highest.
+ * `all` is the whole export: a card of it the set has without a colour is given its colour.
  */
-export function addFromAnvil(doc: SetDoc, cards: readonly AnvilCard[], code: string): SetDoc {
-  const held = nthNames(cardBlocks(doc.xml).map((b) => b.name));
+export function addFromAnvil(doc: SetDoc, cards: readonly AnvilCard[], code: string, all: readonly AnvilCard[] = cards): SetDoc {
   const numbers = cardBlocks(doc.xml).map((b) => readFields(b.xml, code).number).filter((n) => /^\d+$/.test(n));
   let highest = Math.max(0, ...numbers.map(Number));
   const width = Math.max(0, ...numbers.filter((n) => n.startsWith('0')).map((n) => n.length));
   const eol = doc.xml.includes('\r\n') ? '\r\n' : '\n';
   const legal = /<format-commander>/.test(doc.xml);
-  const wanted = nthNames(cards.map((c) => c.fields.name));
+  const everything = [...new Set([...all, ...cards])];
+  const at = matchHeld(doc, everything, code);
   let next = doc;
-  cards.forEach(({ fields }, i) => {
-    const at = held.indexOf(wanted[i]!);
-    if (at >= 0) {
-      const block = cardBlocks(next.xml)[at]!.xml;
-      const was = readFields(block, code);
-      const block2 = writeFields(block, { ...fields, name: was.name, number: was.number, rarity: fields.rarity || was.rarity, side: was.side, colors: was.colors }, code);
-      if (block2 !== block) next = editCard(next, at, block2);
+  const rewrite = (index: number, change: (was: CardFields) => CardFields): void => {
+    const block = cardBlocks(next.xml)[index]!.xml;
+    const written = writeFields(block, change(readFields(block, code)), code);
+    if (written !== block) next = editCard(next, index, written);
+  };
+  /** The colour a card with no cost to take one from should have. */
+  const painted = (fields: CardFields): string => (fields.manaCost === '' && !isLand(fields.typeLine) ? fields.colors : '');
+  everything.forEach((card, i) => {
+    const { fields } = card;
+    const here = at[i]!;
+    const chosen = cards.includes(card);
+    if (here >= 0) {
+      if (chosen) rewrite(here, (was) => ({ ...fields, name: was.name, number: was.number, rarity: fields.rarity || was.rarity, side: was.side, colors: was.colors || painted(fields), identity: was.identity }));
+      if (fields.identity !== '') rewrite(here, (was) => (was.identity === '' ? { ...was, colors: was.colors || painted(fields), identity: fields.identity } : was));
       return;
     }
+    if (!chosen) return;
     highest += 1;
     const empty = [
       '<card>', '      <name></name>', '      <prop>', '        <layout>normal</layout>', '        <side>front</side>',
       ...(legal ? ['        <format-commander>legal</format-commander>'] : []),
       '      </prop>', `      <set>${code.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</set>`, '    </card>',
     ].join(eol);
-    const blank = readFields(empty, code);
-    next = addCard(next, writeFields(empty, { ...fields, number: String(highest).padStart(width, '0'), colors: blank.colors }, code));
+    let block = writeFields(empty, { ...fields, number: String(highest).padStart(width, '0'), colors: painted(fields), identity: '' }, code);
+    const written = readFields(block, code);
+    block = writeFields(block, { ...written, identity: union(written.identity, fields.identity) }, code);
+    next = addCard(next, block);
   });
   return next;
+}
+
+const COLOR_WORDS: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+const KEYWORDS = /^(?:(?:flying|haste|menace|vigilance|trample|lifelink|deathtouch|reach|defender|first strike|double strike|hexproof|indestructible|prowess)(?:, |$))+/i;
+
+/** The game knows a card by its name, so tokens that share one are told apart in it. */
+function nameTokens(cards: AnvilCard[]): void {
+  const shared = (): AnvilCard[] => {
+    const count = new Map<string, number>();
+    for (const c of cards) count.set(key(c.fields.name), (count.get(key(c.fields.name)) ?? 0) + 1);
+    return cards.filter((c) => c.fields.token && count.get(key(c.fields.name))! > 1);
+  };
+  const rename = (which: AnvilCard[], to: (c: AnvilCard, n: number) => string): void => {
+    for (const [n, c] of which.entries()) {
+      c.fields = { ...c.fields, name: to(c, n) };
+      c.check = true;
+    }
+  };
+  const first = shared();
+  const plain = new Map(first.map((c) => [c, c.fields.name]));
+  rename(first, (c) => {
+    const colors = [...c.painted].map((x) => COLOR_WORDS[x]).join(' and ');
+    const keyword = KEYWORDS.exec(c.fields.text.split('\n')[0]!)?.[0].split(', ')[0] ?? '';
+    return [keyword, colors, c.fields.name].filter(Boolean).join(' ');
+  });
+  // Still alike: the size goes before the plain name, then a count.
+  rename(shared(), (c) => c.fields.name.replace(plain.get(c)!, `${c.fields.power}${c.fields.toughness} ${plain.get(c)!}`));
+  rename(shared(), (c, n) => `${c.fields.name} ${n + 1}`);
 }

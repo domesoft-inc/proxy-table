@@ -9,6 +9,8 @@ export interface Summary {
   typeLine: string;
   /** Colour letters, for the list. */
   colors: string;
+  /** "1/1", or '' for a card that has none. */
+  stats: string;
 }
 
 const known = new Map<string, Summary>();
@@ -21,7 +23,7 @@ export function summarize(file: string): Summary[] {
     if (!summary) {
       const fields = readFields(block.xml, code);
       const colors = /<colors>([^<]*)<\/colors>/.exec(block.xml)?.[1] ?? /<coloridentity>([^<]*)<\/coloridentity>/.exec(block.xml)?.[1] ?? '';
-      summary = { name: block.name, number: fields.number, manaCost: fields.manaCost, typeLine: fields.typeLine, colors: colors.trim().toUpperCase() };
+      summary = { name: block.name, number: fields.number, manaCost: fields.manaCost, typeLine: fields.typeLine, colors: colors.trim().toUpperCase(), stats: fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}` };
       known.set(key, summary);
     }
     return summary;

@@ -4,7 +4,7 @@
 import { customImageCandidates } from '@proxytable/shared';
 import type { Disk } from '../../desktop/disk.js';
 import { READ_WORDS } from '../deckEditor/rulesRead.js';
-import { addFromAnvil, readAnvil, type AnvilCard, type AnvilExport } from '../../workshop/anvil.js';
+import { addFromAnvil, matchHeld, readAnvil, type AnvilCard, type AnvilExport } from '../../workshop/anvil.js';
 import { engineReader, type Reading } from '../../workshop/reading.js';
 import { zipText } from '../../workshop/zip.js';
 import { anvilDialog } from './anvilDialog.js';
@@ -284,13 +284,14 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       const name = h('span.ws-row-name');
       name.append(document.createTextNode(entry.name || 'Unnamed'));
       const type = h('span.ws-row-type');
-      type.append(document.createTextNode(summary.typeLine));
+      // Size and colour are what tell tokens of one kind apart, and they have no cost to show colour.
+      type.append(document.createTextNode([summary.stats, summary.typeLine].filter(Boolean).join(' · ')));
       row.replaceChildren(
         h('span.ws-row-main', null, name, type),
         h(
           'span.ws-row-side',
           null,
-          h('span.ws-row-cost', null, ...costPips(summary.manaCost)),
+          h('span.ws-row-cost', { title: summary.manaCost === '' && summary.colors !== '' ? 'Color' : '' }, ...(summary.manaCost === '' ? [...summary.colors].map(pip) : costPips(summary.manaCost))),
           h(
             'span.ws-row-marks',
             null,
@@ -597,7 +598,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       shownXml = xml.value;
       undo.disabled = entries[chosen]!.state === 'same';
       const latest = readFields(blockOf(entries[chosen]!), code());
-      drawColors(latest.colors);
+      drawColors(latest);
       setText(loyaltyLabel, /\bbattle\b/i.test(latest.typeLine) ? 'Defense' : 'Loyalty');
       drawFace();
       drawWarning();
@@ -683,18 +684,23 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     );
 
     const colorRow = h('div.ws-segments', { role: 'group', 'aria-label': 'Color' });
-    const drawColors = (colors: string): void => {
-      colorRow.replaceChildren(
+    const identityRow = h('div.ws-segments', { role: 'group', 'aria-label': 'Color identity' });
+    const drawColors = (now: { colors: string; identity: string }): void => {
+      pick(colorRow, 'colors', now.colors, 'Color', 'Colorless');
+      pick(identityRow, 'identity', now.identity, 'Color identity', 'None');
+    };
+    const pick = (row: HTMLElement, field: 'colors' | 'identity', colors: string, words: string, none: string): void => {
+      row.replaceChildren(
         ...COLORS.map((c) => {
           const on = colors.includes(c);
-          const b = h(`button.ws-mana-key.ws-color${on ? '.current' : ''}`, { type: 'button', disabled: gone, ariaPressed: String(on), title: `Color ${c}` }, pip(c));
-          b.addEventListener('click', () => complain(change('colors', COLORS.filter((x) => (x === c ? !on : colors.includes(x))).join(''))));
+          const b = h(`button.ws-mana-key.ws-color${on ? '.current' : ''}`, { type: 'button', disabled: gone, ariaPressed: String(on), title: `${words} ${c}`, 'aria-label': `${words} ${c}` }, pip(c));
+          b.addEventListener('click', () => complain(change(field, COLORS.filter((x) => (x === c ? !on : colors.includes(x))).join(''))));
           return b;
         }),
-        h('span.ws-hint', null, colors === '' ? 'Colorless' : ''),
+        h('span.ws-hint', null, colors === '' ? none : ''),
       );
     };
-    drawColors(fields.colors);
+    drawColors(fields);
 
     /** Draws the whole card again, where a change alters which boxes there are. */
     const reshape = (): void => {
@@ -808,7 +814,8 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     const isBattle = /\bbattle\b/i.test(fields.typeLine);
     const loyalty = text('loyalty', isBattle ? 'Defense' : 'Loyalty');
     const loyaltyLabel = loyalty.row.querySelector<HTMLElement>('.ws-label')!;
-    const colorPanel = section('Color', colorRow, h('span.ws-hint', null, 'Follows the mana cost until you change it here. Tokens and back faces have no cost, so set theirs here.'));
+    const colorPanel = section('Color', colorRow, h('span.ws-hint', null, 'Follows the mana cost until you change it here. Tokens and back faces have no cost, so set theirs here.'),
+      h('span.ws-label', null, 'Color identity'), identityRow, h('span.ws-hint', null, 'Which commander decks may hold the card. Follows the color and the rules text.'));
     const oneHalf = (half: 0 | 1): HTMLElement => {
       const rules = text('text', 'Rules text', true, '', half);
       return section(half === 0 ? 'First half' : 'Second half', text('name', 'Name', false, '', half).row, mana(half), text('typeLine', 'Type', false, '', half).row, rules.row, inserts(rules.input, half));
@@ -918,7 +925,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   anvil.addEventListener('click', () => anvilFile.click());
   const addCards = (cards: AnvilCard[], from: AnvilExport): void => {
     if (!doc) return;
-    const next = addFromAnvil(doc, cards, code());
+    const next = addFromAnvil(doc, cards, code(), from.cards);
     // Card Anvil's groups come along, for every card of the export that is now in the set.
     const inSet = new Set(cardBlocks(next.xml).map((b) => b.name.trim().toLowerCase()));
     const names = new Map(from.groups.map((g) => [g.id, g.name]));
@@ -944,7 +951,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     zipText(picked, 'manifest.json').then((manifest) => {
       const found = readAnvil(manifest);
       say('');
-      leaving(() => layer.append(anvilDialog({ found, set: stem(file), held: cardBlocks(doc!.xml).map((b) => b.name), add: (cards) => addCards(cards, found) })));
+      leaving(() => layer.append(anvilDialog({ found, set: stem(file), has: matchHeld(doc!, found.cards, code()).map((at) => at >= 0), add: (cards) => addCards(cards, found) })));
     }).catch(failed('The export could not be read.'));
   });
   upload.before(anvil, anvilFile);

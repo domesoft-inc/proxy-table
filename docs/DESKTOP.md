@@ -59,6 +59,10 @@ cost until you set it yourself, which is how tokens and back faces get one. A ba
 on screen. Cards the set already has are left unticked. Pictures are not brought in yet. Each card
 shows **How the game reads it**, and **Needs your hands** lists those the engine does not do by itself.
 
+Tokens have no cost to take a color from, so an import takes it from Card Anvil's color identity, and
+tokens that share a name are renamed by color, keyword or size ("White 44 Soldier"). The **Color**
+box sets either by hand.
+
 The card list can be split into groups: **+ New group**, then drag cards onto a group, or pick one
 in the **Group** menu under a card. Ctrl-click or Shift-click picks several. Card Anvil's groups come
 with an import. Groups are only yours: they are not written into the set files.
