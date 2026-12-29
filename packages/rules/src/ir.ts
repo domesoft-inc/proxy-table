@@ -1484,7 +1484,9 @@ export type ReplacementOutcome =
       /** Another ability of the same card speaks of the cards "exiled with ~" (CR 607.2a): the source remembers what this effect exiled. */
       linked?: true;
       /** "... exile that card and create a 2/2 black Zombie creature token": what the source's controller gets as well. */
-      token?: TokenSpec }
+      token?: TokenSpec;
+      /** "... instead exile it and you gain 2 life". */
+      life?: number }
   /** countersOnIt: "put a +1/+1 counter on that creature for each 1 damage prevented this way". */
   | { k: 'prevent'; n: Quantity | 'all'; countersOnIt?: string }   // CR 615
   | { k: 'change'; by: Quantity; times?: number }      // "that much plus 1", "twice that many"

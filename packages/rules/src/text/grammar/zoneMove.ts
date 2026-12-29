@@ -25,7 +25,7 @@ const howPart: P<How> = alt<P<How>[]>(
   // After "choose an opponent": the player chosen (CR 110.2a; settle keeps "that player" to effects that name one).
   map(alt(lit('under their control'), lit("under that player's control"), lit("under that opponent's control")), () => ({ under: 'thatPlayer' as const })),
   // "with a +1/+1 counter on it", "with two charge counters on it" (CR 122.6).
-  map(seq(word('with'), count, counterKind, word('counter', 'counters'), lit('on (it|them)')), ([, n, kind]) => (typeof n === 'number' ? { counters: { kind, n } } : null)),
+  map(seq(word('with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on (it|them)')), ([, n, , kind]) => (typeof n === 'number' ? { counters: { kind, n } } : null)),
 );
 
 /** Everything said about the arrival; saying one thing twice is not read. */

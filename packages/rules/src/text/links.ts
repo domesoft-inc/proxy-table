@@ -74,7 +74,7 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
     return { ...a, effect: { ...effect, steps: settleOwn(effect.steps, { exiled: false }) as typeof effect.steps } };
   });
   // A count of linked cards inside an effect is judged from the source as it stands, which may be gone by then: not read.
-  out = out.map((a) => ((a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && /"linkedTo"/.test(JSON.stringify(a.effect))
+  out = out.map((a) => ((a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && /"linkedTo"/.test(JSON.stringify(a.effect, (k, v: unknown) => (k === 'req' ? undefined : v)))
     ? unread(a, 'counts linked cards inside an effect, which the engine cannot do once the source has left') : a));
   if (out.some(usesExiled)) {
     out = out.map((a): AbilityIR => {

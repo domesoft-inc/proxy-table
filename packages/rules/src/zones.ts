@@ -16,7 +16,7 @@ import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
 import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
-import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
+import { askUntapInstead, deferDraw, drawCount, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
 import { copyAfterEntering, runEnterCopy } from './enterCopy.js';
@@ -308,6 +308,7 @@ function moveOne(
   }
   const entering = replaceEntering(state, lib, obj, leaving.req, leaving.returned);
   // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
+  if (leaving.life) gainLife(state, lib, leaving.life.seat, leaving.life.n);
   const instead = leaving.token;
   if (instead) {
     const t = instead.spec;

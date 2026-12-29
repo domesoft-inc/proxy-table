@@ -569,7 +569,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
  * effect about dying no longer applies. returned: it comes back to the battlefield instead, as a
  * new object that never was in a graveyard (CR 400.7, 614.6).
  */
-export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; token?: { spec: TokenSpec; seat: Seat } } | { ask: OrderAsk } {
+export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; token?: { spec: TokenSpec; seat: Seat }; life?: { n: number; seat: Seat } } | { ask: OrderAsk } {
   if (req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
   // "From anywhere, exile it instead": it is exiled, so it never was in the graveyard and nothing else about going there applies.
   if (req.to === 'graveyard' && effectsOn(state, lib, 'zoneChange').some((c) => c.rep.match.anyZone === true)) return { req: { ...req, to: 'exile' }, returned: false };
@@ -590,6 +590,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   let cur = req;
   let returned = false;
   let token: { spec: TokenSpec; seat: Seat } | undefined;
+  let life: { n: number; seat: Seat } | undefined;
   while (!returned) {
     const cands = all.filter((c) => {
       const m = c.rep.match;
@@ -604,6 +605,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     const a = next.one.rep.apply;
     done.push(next.one);
     if (a.k === 'moveInstead' && a.token) token = { spec: a.token, seat: next.one.controller };
+    if (a.k === 'moveInstead' && a.life) life = { n: a.life, seat: next.one.controller };
     if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
       // CR 110.2a: it comes back under its owner's control.
@@ -613,7 +615,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     }
   }
   for (const c of done) markUsed(state, c);
-  return { req: cur, returned, ...(token ? { token } : {}) };
+  return { req: cur, returned, ...(token ? { token } : {}), ...(life ? { life } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------
