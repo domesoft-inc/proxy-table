@@ -1,4 +1,5 @@
-import { pick, playTable, say, written, type PlayTable } from './testing/play.js';
+import { pick, playTable, say, spellOf, written, type PlayTable } from './testing/play.js';
+import { instant } from './testing/scenario.js';
 import { chars } from './characteristics.js';
 import { convokeReduce } from './convoke.js';
 import { describe, expect, it } from 'vitest';
@@ -72,5 +73,28 @@ describe('convoke and hybrid symbols', () => {
     t.cast(0, 'Test Rally');
     const body = convokePrompt(t);
     expect(body?.k === 'chooseObjects' ? body.max : null).toBe(1);
+  });
+});
+
+// CR 615.1: one effect may prevent the damage to a player and to everything that player controls.
+describe('prevent all damage to you and permanents you control', () => {
+  // As data: the reader does not know this sentence yet, and the instruction must be right the day it does.
+  const ward = () => instant('Test Ward', '{W}', { abilities: [spellOf('Prevent all damage that would be dealt to you and permanents you control this turn.', [{ op: 'prevent', player: 'you', andPermanents: true }])] });
+  const blast = () => written('Test Blast', 'Sorcery', '{R}', 'Test Blast deals 3 damage to each creature and each player.');
+  it('shields the player and their permanents, and nobody else', () => {
+    expect(blast().extra.map((a) => a.conf)).toStrictEqual(['understood']);
+    const t = playTable({ hands: [[ward(), blast()], []], battlefield: [[beast('Mine', '2/2')], [beast('Theirs', '2/2')]] });
+    const before = [t.life(0), t.life(1)];
+    t.cast(0, 'Test Ward');
+    t.cast(0, 'Test Blast');
+    expect([t.life(0) - (before[0] ?? 0), t.life(1) - (before[1] ?? 0), t.sc.find('Mine').zone, t.sc.find('Theirs').zone]).toStrictEqual([0, -3, 'battlefield', 'graveyard']);
+  });
+  it('"to you" alone still shields the player only', () => {
+    const mine = instant('Test Ward', '{W}', { abilities: [spellOf('Prevent all damage that would be dealt to you this turn.', [{ op: 'prevent', player: 'you' }])] });
+    const t = playTable({ hands: [[mine, blast()], []], battlefield: [[beast('Mine', '2/2')], []] });
+    const before = t.life(0);
+    t.cast(0, 'Test Ward');
+    t.cast(0, 'Test Blast');
+    expect([t.life(0) - before, t.sc.find('Mine').zone]).toStrictEqual([0, 'graveyard']);
   });
 });
