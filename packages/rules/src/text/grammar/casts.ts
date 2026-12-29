@@ -153,6 +153,7 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   // "You may cast target Zombie creature card from your graveyard this turn" (CR 601.2a, 611.2).
   map(seq(lit('you may'), word('cast', 'play'), target, dur), ([, verb, what, d]): Steps | null =>
     (ownGraveyardCard(what) ? [{ op: 'mayCast', what, dur: d, ...(verb === 'play' ? { play: true as const } : {}) }] : null)),
+  map(seq(lit('for as long as'), thoseCards, lit('remains exiled'), opt(punct(',')), lit('its owner may cast'), thoseCards), (): Steps => [{ op: 'ownerMayCast', what: IT }]),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
   // "You may cast a spell with mana value 3 or less from your hand without paying its mana cost": chosen as this resolves, and cast during it (CR 608.2g).
   map(seq(opt(lit('you may')), word('cast'), word('a', 'an'), filterPhrase, unpaid), ([, , , f]): Steps | null => {
@@ -197,6 +198,8 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
   // "Choose target creature with a counter on it. When that creature dies this turn, return that card to its owner's hand."
   map(seq(word('choose'), target, punct('.'), lit('when that creature dies this turn'), opt(punct(',')), lit("return that card to its owner's hand")), ([, on]): Steps =>
     [{ op: 'delayed', when: { ev: 'dies' }, on, watch: 'object', body: { steps: [{ op: 'move', what: IT, to: 'hand' }] }, dur: 'untilEOT' }]),
+  map(seq(lit("exile the top card of each opponent's library"), breakWord, lit('you may play those cards for as long as they remain exiled'), breakWord, lit('if you cast a spell this way'), opt(punct(',')), lit('you may spend mana as though it were mana of any color to cast it')), (): Steps =>
+    [{ op: 'impulse', who: 'you', n: 1, of: { t: 'player', p: 'eachOpponent' }, dur: 'permanent', anyMana: true }]),
   // "Exile the top card of that player's library. Until end of turn, you may cast that card and you may spend mana as though ..."
   map(seq(lit('exile the top card of'), othersLibrary, word('library'), breakWord, lit('until end of turn'), opt(punct(',')), lit('you may cast that card'), spendAny), ([, of]): Steps =>
     [{ op: 'impulse', who: 'you', n: 1, of, dur: 'untilEOT', castOnly: true, anyMana: true }]),

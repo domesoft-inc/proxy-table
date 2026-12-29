@@ -74,9 +74,10 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   const n = whole(quantity(run, step.n));
   const seat = players(run, step.who)[0];
   if (n === null || seat === undefined) return MANUAL('Exile the cards from the top of the library; they may be played for the time the card says.');
-  const from = step.of ? playersOfRef(run, step.of)[0] : seat;
-  if (from === undefined) return 'next';
-  const moved = moveAll(run, topOf(state, from, n), 'exile', 'effect');
+  // "The top card of each opponent's library": from each of them.
+  const from = step.of ? playersOfRef(run, step.of) : [seat];
+  if (from.length === 0) return 'next';
+  const moved = moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect');
   memo.them = moved;
   if (step.now) return 'next';
   // What the permission says beyond "play them", and whose ability gave it ("a spell cast this way"): castWays.ts.

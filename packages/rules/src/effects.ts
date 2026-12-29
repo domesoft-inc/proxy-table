@@ -54,7 +54,7 @@ import { combatRule, becomeBlocked } from './effects/combat.js';
 import { becomeMonarchStep, designate, emblem } from './effects/designations.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
-import { castNow, mayCast } from './effects/casts.js';
+import { castNow, mayCast, ownerMayCast } from './effects/casts.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
@@ -235,7 +235,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   exchangeControl,
   become,
   fight,
-  goad, phaseOut: phaseOutStep, wheel, loseCounters, unattach: unattachStep,
+  goad, phaseOut: phaseOutStep, ownerMayCast, wheel, loseCounters, unattach: unattachStep,
   search,
   shuffle,
   shuffleInto,

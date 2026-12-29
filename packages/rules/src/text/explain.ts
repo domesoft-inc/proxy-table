@@ -535,6 +535,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'regenerate': return one('regenerate ' + refText(s.what));
     case 'loseCounters': return one(PLAYER_WORDS[s.who] + ' loses all counters');
     case 'wheel': return one(PLAYER_WORDS[s.who] + ' discards all the cards in their hand, then draws that many cards' + (s.less === 1 ? ' minus one' : ''));
+    case 'ownerMayCast': return one('for as long as that card remains exiled, its owner may cast it');
     case 'unattach': return one('unattach all Equipment from ' + refText(s.from));
     case 'phaseOut': return one(refText(s.what) + (s.what.t === 'target' && s.what.req.max === 1 || s.what.t === 'self' ? ' phases out' : ' phase out'));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': if (s.op === 'exile' && s.castFor) return one('airbend ' + refText(s.what) + ' (exile it; while it stays exiled, its owner may cast it for ' + costText({ mana: s.castFor, parts: [] }) + ' rather than its mana cost)');
@@ -769,6 +770,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'impulse':
       if (s.of) {
         const whose = s.of.t === 'target' ? "target opponent's" : "that player's";
+        if (s.of.t === 'player' && s.of.p === 'eachOpponent') return one("exile the top card of each opponent's library. You may play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it");
         const top = 'exile the top ' + (s.n === 1 ? 'card' : 'X cards') + ' of ' + whose + ' library';
         if (s.now) return one(top);
         return one(s.dur === 'permanent' ? top + '. You may ' + (s.castOnly ? 'cast' : 'play') + ' that card for as long as it remains exiled, and you may spend mana as though it were mana of any color to cast it'

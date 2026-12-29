@@ -514,6 +514,8 @@ export type StepIR =
   | { op: 'loseCounters'; who: PlayerRef; whoRef?: Ref }
   /** "Each player discards all the cards in their hand, then draws that many cards minus one": each their own number. */
   | { op: 'wheel'; who: PlayerRef; whoRef?: Ref; less: number }
+  /** "For as long as that card remains exiled, its owner may cast it": each card by its own owner. */
+  | { op: 'ownerMayCast'; what: Ref }
   | { op: 'phaseOut'; what: Ref }                                                        // CR 702.26                                                             // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
       /**
