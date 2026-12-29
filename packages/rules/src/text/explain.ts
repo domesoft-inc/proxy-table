@@ -101,8 +101,8 @@ function adjectives(f: ObjectFilter): string[] {
   for (const c of f.colors ?? []) out.push(COLOR_NAMES[c]);
   if (f.colorless) out.push('colorless');
   out.push(...moreAdjectives(f.anyOf && JSON.stringify(f.anyOf) === HISTORIC ? { ...f, anyOf: undefined } : f));
-  const n = f.not;
-  if (n) {
+  // "Nonartifact, nonblack": exclusions of two kinds are kept as anyOf inside not (filter.ts addNot).
+  for (const n of f.not ? [f.not, ...(f.not.anyOf ?? [])] : []) {
     // ("Permanent card" says both for a card or a permanent, nounOf; a spell keeps them: "noninstant, nonsorcery spells".)
     for (const t of n.types ?? []) if (!(permanentCard(f) && f.zone !== 'stack' && (t === 'instant' || t === 'sorcery'))) out.push('non' + t);
     for (const s of n.supertypes ?? []) out.push('non' + s);
