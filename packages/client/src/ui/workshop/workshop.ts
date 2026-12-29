@@ -6,6 +6,7 @@ import { cardList, deleteCard, editCard, undoCard, type Entry, type SetDoc } fro
 import { readFields, writeFields, type CardFields } from '../../workshop/fields.js';
 import { cardBlocks, checkBlock, setCode } from '../../workshop/setFile.js';
 import type { Incoming, Workshop } from '../../workshop/store.js';
+import { askConfirm, closeConfirm } from '../confirm.js';
 import { h, setText } from '../dom.js';
 import { filterEntries } from './model.js';
 import './workshop.css';
@@ -171,16 +172,19 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     void drawPicture(picture, entry.name).catch(() => setText(picture, 'No picture'));
   };
 
-  /** Asks before throwing away XML that was typed and not applied. */
-  const mayLeave = (): boolean => {
+  /** Goes on with `go`, asking first when XML was typed and not applied. */
+  const leaving = (go: () => void): void => {
     const xml = detail.querySelector<HTMLTextAreaElement>('.ws-xml');
-    return !xml || xml.value === shownXml || window.confirm('Discard the XML you typed and did not apply?');
+    if (!xml || xml.value === shownXml) return go();
+    askConfirm('Discard the XML you typed and did not apply?', 'Discard', go);
   };
   const choose = (at: number): void => {
-    if (at === chosen || !mayLeave()) return;
-    chosen = at;
-    drawList();
-    drawDetail();
+    if (at === chosen) return;
+    leaving(() => {
+      chosen = at;
+      drawList();
+      drawDetail();
+    });
   };
 
   const show = (next: SetDoc, incoming: Incoming): void => {
@@ -209,24 +213,32 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
 
   let file = '';
   picker.addEventListener('change', () => {
-    if (!mayLeave()) return void (picker.value = file);
-    file = picker.value;
-    openSet(file);
+    const wanted = picker.value;
+    // The picker shows the set being edited until the change is agreed to.
+    picker.value = file;
+    leaving(() => {
+      file = wanted;
+      picker.value = wanted;
+      openSet(wanted);
+    });
   });
   search.addEventListener('input', drawList);
   onlyChanged.addEventListener('change', drawList);
   keepMine.addEventListener('click', () => void workshop.keep(doc!).then((next) => show(next, 'none'), failed('Not saved.')));
   takeNew.addEventListener('click', () => {
-    if (!window.confirm('Your changes to this set that are not uploaded will be lost. Take the new one?')) return;
-    workshop.discard(doc!.file).then((next) => show(next, 'none'), failed('The new one could not be taken.'));
+    askConfirm('Your changes to this set that are not uploaded will be lost. Take the new one?', 'Take the new one', () => {
+      workshop.discard(doc!.file).then((next) => show(next, 'none'), failed('The new one could not be taken.'));
+    });
   });
   upload.addEventListener('click', () => void showUploads().then(() => say(''), (error: unknown) => say(describe(error))));
   close.addEventListener('click', () => {
     // A field being typed in saves as it loses the focus.
     (document.activeElement as HTMLElement | null)?.blur();
-    if (!mayLeave()) return;
-    URL.revokeObjectURL(pictureUrl);
-    layer.remove();
+    leaving(() => {
+      closeConfirm();
+      URL.revokeObjectURL(pictureUrl);
+      layer.remove();
+    });
   });
 
   drawDetail();

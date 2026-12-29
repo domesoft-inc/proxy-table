@@ -36,6 +36,19 @@ the app was started) and, if one was ever found broken, `profile.json.damaged`; 
 use "Restore a backup" under XP & Challenges. Before each write the file is read again, so two open
 copies of the app keep each other's changes.
 
+## Card workshop
+
+**Card workshop** on the home screen edits the set files. It never writes to the card folder. It
+keeps its own folder, `workshop` in the app's local data folder:
+
+- `upload\XML's\<set>.xml`: your edited copy of each set you have changed.
+- `base\` and `state\`: what each copy was made from, so a card's changes can be undone.
+
+To give the others your changes, press **Files to upload**. A file window opens: drag the set files
+from it into the `XML's` folder of the shared Google Drive folder, replacing the old ones. When the
+app next brings those files down, the copies are dropped by themselves. Unuploaded cards are not
+used in games yet.
+
 ## The shared card folder
 
 A Google Drive folder, shared as "anyone with the link", owned by whoever makes the group's cards:

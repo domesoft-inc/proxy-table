@@ -74,10 +74,19 @@ export function memoryDisk(files: Record<string, Uint8Array> = {}): Disk & { fil
  * folder (on Windows, in %LOCALAPPDATA%).
  */
 export async function appDisk(): Promise<Disk> {
-  const fs = await import('@tauri-apps/plugin-fs');
   const chosen = chosenLibrary();
-  const base = chosen === null ? { baseDir: fs.BaseDirectory.AppLocalData } : {};
-  const at = (path: string): string => (chosen === null ? join('library', path) : pathIn(chosen, path));
+  return tauriDisk(chosen === null, (path) => (chosen === null ? join('library', path) : pathIn(chosen, path)));
+}
+
+/** The card workshop's own folder: "workshop" under the app's local data, wherever the cards are kept. */
+export async function workshopDisk(): Promise<Disk> {
+  return tauriDisk(true, (path) => join('workshop', path));
+}
+
+/** A disk over the real file system; `at` turns a path of the disk into one for the shell. */
+async function tauriDisk(local: boolean, at: (path: string) => string): Promise<Disk> {
+  const fs = await import('@tauri-apps/plugin-fs');
+  const base = local ? { baseDir: fs.BaseDirectory.AppLocalData } : {};
   return {
     async list(dir) {
       try {
