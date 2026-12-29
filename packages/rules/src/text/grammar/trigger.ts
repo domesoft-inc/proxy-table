@@ -166,6 +166,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('is put into a graveyard from the battlefield')), ([f]) => ({ ev: 'dies' as const, filter: f })),
   // "your graveyard": only a card, or a token, you own (CR 404.2), whoever controlled it. Not "dies": that is any graveyard.
   map(seq(subject, lit('is put into your graveyard from the battlefield')), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f, whose: 'your' as const, from: ['battlefield' as const] })),
+  map(seq(subject, lit("is put into an opponent's graveyard from the battlefield")), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f, whose: 'opponent' as const, from: ['battlefield' as const] })),
   map(seq(subject, lit('leaves the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f })),
   map(seq(subject, word('attacks'), attacked), ([f, , d]) => ({ ev: 'attacks' as const, filter: f, defender: d })),
   map(seq(subject, word('attacks')), ([f]) => ({ ev: 'attacks' as const, filter: f })),
