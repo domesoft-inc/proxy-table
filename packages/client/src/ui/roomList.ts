@@ -45,6 +45,8 @@ export interface RoomListOptions {
   onVersus?: ((name: string) => void) | undefined;
   /** Opens the deck editor. The button is shown only when this is given. */
   onDeckEditor?: (() => void) | undefined;
+  /** The desktop app's card workshop; no button without it. */
+  onWorkshop?: (() => Promise<void>) | undefined;
   /** Reads the card folder again. The button is shown only when this is given. */
   onRescan?: (() => void) | undefined;
   /** Present when the app can open the store. */
@@ -222,6 +224,14 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
     error.hidden = text === '';
   }
 
+  const workshop = options.onWorkshop ? h('button.ptl-btn.ptl-workshop', { type: 'button', title: 'Change the cards of the group\'s sets' }, 'Card workshop') : null;
+  workshop?.addEventListener('click', () => {
+    workshop.disabled = true;
+    void options.onWorkshop!()
+      .catch((error: unknown) => showError(`The card workshop could not be opened. ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => (workshop.disabled = false));
+  });
+
   name.addEventListener('input', () => {
     options.onName?.(typed());
     render();
@@ -243,6 +253,7 @@ export function createRoomList(options: RoomListOptions): RoomListScreen {
       options.onDeckEditor
         ? h('button.ptl-btn.ptl-deck-editor', { type: 'button', title: 'Build and change your decks', onclick: () => options.onDeckEditor?.() }, 'Deck editor')
         : null,
+      workshop,
       options.onStore
         ? h('button.ptl-btn.ptl-store', { type: 'button', disabled: options.storeLocked === true, title: options.storeLocked ? 'Finish your first game to earn the Store Key' : 'Borders, emojis, themes and card backs', onclick: () => options.onStore?.() }, options.storeLocked ? '🔒 Store' : 'Store')
         : null,

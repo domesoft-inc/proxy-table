@@ -151,7 +151,7 @@ export async function startApp(root: HTMLElement): Promise<void> {
     const hosting = await import('./desktop/hostCard.js');
     // While this computer hosts, its own server comes first; otherwise the group's hosts in their order.
     const editor = deckEditorOpener(library.cards);
-    const lobby = enterLobby({ root, index, ...(library.rescan ? { rescan: library.rescan } : {}), overrides, onDeckEditor: editor, onStore: shop, progression: progression(shop, editor), hosts: () => [...hosting.ownServer(), ...desktop.savedHosts()], homeExtra: desktop.libraryRow });
+    const lobby = enterLobby({ root, index, ...(library.rescan ? { rescan: library.rescan } : {}), overrides, onDeckEditor: editor, onStore: shop, onWorkshop: async () => (await import('./desktop/workshop.js')).openDesktopWorkshop(), progression: progression(shop, editor), hosts: () => [...hosting.ownServer(), ...desktop.savedHosts()], homeExtra: desktop.libraryRow });
     let hostingNow = false;
     const host = hosting.theHosting(desktop.savedHosts);
     host.onChange(() => {

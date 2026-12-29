@@ -270,15 +270,5 @@ export function libraryRow(): HTMLElement {
       () => undefined,
     );
   });
-  const workshop = h('button.ptl-btn', { type: 'button' }, 'Card workshop');
-  const trouble = h('span.ptl-hint');
-  workshop.addEventListener('click', () => {
-    workshop.disabled = true;
-    setText(trouble, '');
-    void import('./workshop.js')
-      .then((m) => m.openDesktopWorkshop())
-      .catch((error: unknown) => setText(trouble, `The card workshop could not be opened. ${describe(error)}`))
-      .finally(() => (workshop.disabled = false));
-  });
-  return h('div.ptl-server-more', null, hostCard(savedHosts), h('p', null, workshop, ' ', trouble), h('p.ptl-head-note', null, version, 'Cards are kept in ', where, ' ', change));
+  return h('div.ptl-server-more', null, hostCard(savedHosts), h('p.ptl-head-note', null, version, 'Cards are kept in ', where, ' ', change));
 }

@@ -38,7 +38,7 @@ copies of the app keep each other's changes.
 
 ## Card workshop
 
-**Card workshop** on the home screen edits the set files. It never writes to the card folder. It
+**Card workshop**, at the top of the home screen, edits the set files. It never writes to the card folder. It
 keeps its own folder, `workshop` in the app's local data folder:
 
 - `upload\XML's\<set>.xml`: your edited copy of each set you have changed.
