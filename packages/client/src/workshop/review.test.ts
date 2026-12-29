@@ -87,3 +87,9 @@ it('does not rename the start of a longer name', () => {
   const block = card('A', { text: 'Search for a card named Ox Warrior or a card named Ox.' });
   expect(textOf(renameReferences(block, 'Ox', 'Bull', ['Ox Warrior']))).toBe('Search for a card named Ox Warrior or a card named Bull.');
 });
+import { relinkXml } from './links.js';
+
+it('follows a link spelled with a numeric reference', () => {
+  const file = setFile(card('A', { extra: '<related>Frog&#39;s Friend</related>' }));
+  expect(relinkXml(file, "Frog's Friend", 'Pip').xml).toContain('<related>Pip</related>');
+});

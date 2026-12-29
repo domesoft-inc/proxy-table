@@ -3,10 +3,8 @@
 import { renameReferences } from './mentions.js';
 import { cardBlocks, replaceBlock } from './setFile.js';
 import type { Workshop } from './store.js';
+import { escapeXml as escape, unescapeXml as unescape } from './xmlText.js';
 
-const escape = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const unescape = (text: string): string =>
-  text.replace(/&(lt|gt|quot|apos|amp);/g, (_, name: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[name]!);
 
 /** The file with every link to `from` naming `to`, and the cards that were touched. */
 export function relinkXml(file: string, from: string, to: string, others: readonly string[] = []): { xml: string; cards: string[] } {
