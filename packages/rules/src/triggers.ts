@@ -310,6 +310,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     case 'paidExtra': return ctx.source === null ? null : paidExtra(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
+    case 'castFromZone': return ctx.source === null ? null : findObject(state, ctx.source)?.stack?.castFrom === c.zone;
     case 'escaped': return ctx.source === null ? null : (findObject(state, ctx.source)?.designations ?? []).includes('escaped');
     case 'youCast': {
       if (ctx.source === null) return null;

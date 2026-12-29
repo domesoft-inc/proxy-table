@@ -1020,6 +1020,8 @@ export type ConditionIR =
       fromHand?: true }
   /** "unless it escaped" (CR 702.138c): said of the permanent itself; it was cast from a graveyard for its escape cost. */
   | { c: 'escaped' }
+  /** "If this spell was cast from a graveyard": where the spell on the stack was cast from (CR 601.2a). */
+  | { c: 'castFromZone'; zone: 'graveyard' }
   /** "If you spent mana from a Treasure to activate this ability": mana that such a permanent produced paid for it (CR 106.4, 601.2h). of as in Quantity spent. */
   | { c: 'spentFrom'; filter: ObjectFilter; of: 'this' | 'source' }
   /**

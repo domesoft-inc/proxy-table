@@ -699,3 +699,20 @@ describe('Dragonforce', () => {
     });
   }
 });
+
+describe('cast again from the graveyard', () => {
+  const text = 'Target player mills X cards. If this spell was cast from a graveyard, that player mills twice that many cards instead.\nFlashback {X}{U}';
+  const card = written('Delve Deeper', 'Sorcery', '{X}{U}', text);
+  const filler = written('Card', 'Sorcery', '{G}', 'Draw a card.');
+  const choose = (p: { body: { k: string } }) => (p.body.k === 'x' ? { k: 'x' as const, x: 2 } : p.body.k === 'targets' ? { k: 'targets' as const, chosen: [[{ player: 1 }]] } : undefined);
+  it('mills twice as many', () => {
+    const t = playTable({ graveyards: [[card], []], libraries: [[], Array.from({ length: 10 }, () => filler)] });
+    t.cast(0, 'Delve Deeper', choose);
+    expect(t.sc.state.zones.graveyard[1]).toHaveLength(4);
+  });
+  it('mills X from the hand', () => {
+    const t = playTable({ hands: [[card], []], libraries: [[], Array.from({ length: 10 }, () => filler)] });
+    t.cast(0, 'Delve Deeper', choose);
+    expect(t.sc.state.zones.graveyard[1]).toHaveLength(2);
+  });
+});

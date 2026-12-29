@@ -1030,6 +1030,7 @@ export function conditionText(c: ConditionIR): string {
     case 'halfLife': return "a player's life total is less than or equal to half their starting life total";
     case 'ownAll': return 'you both own and control ' + c.names.join(', ') + ', and ~';
     case 'designated': return c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
+    case 'castFromZone': return '~ was cast from a ' + c.zone;
     case 'escaped': return '~ escaped';
     case 'youCast': return c.fromHand ? 'you cast it from your hand' : 'you cast it';
     case 'couldNot': return "you can't";

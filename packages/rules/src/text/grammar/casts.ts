@@ -230,6 +230,7 @@ export const castClauses: P<Steps>[] = [
 /** "~ escaped", "it escaped" (CR 702.138c), of the permanent itself. */
 export const escapedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit('~'), word('it'), lit('this creature'), lit('this permanent')), word('escaped')), () => ({ c: 'escaped' as const })),
+  map(seq(alt(lit('~'), lit('this spell')), lit('was cast from a graveyard')), () => ({ c: 'castFromZone' as const, zone: 'graveyard' as const })),
 );
 
 /**

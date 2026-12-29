@@ -273,6 +273,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');
     case 'paidExtra': return (state.objects[source]?.designations ?? []).includes('paidExtra');
+    case 'castFromZone': return state.objects[source]?.stack?.castFrom === c.zone;
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
     case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
     case 'designated': return c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c

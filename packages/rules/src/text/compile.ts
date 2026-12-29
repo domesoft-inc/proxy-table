@@ -1509,6 +1509,8 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // "mills X cards. If ~ ..., that player mills twice that many cards instead": one mill or the other (CR 614.1a).
+  [/(Target player) mills X cards\. If (this spell|~) (was cast from a graveyard), that player mills twice that many cards instead\./g, 'If $2 $3, $1 mills double X cards. Otherwise, $1 mills X cards.'],
   // "It's still a Cave land": the land types are kept either way (CR 205.1b).
   [/\bit's still a (?:Cave|Gate|Desert) land\b/gi, "It's still a land"],
   [/\bif it was a permanent card\b/gi, "if it's a permanent card"],
