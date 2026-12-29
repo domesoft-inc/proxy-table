@@ -195,7 +195,11 @@ export const predefinedList: P<TokenSpec[]> = map(
   ([, names]) => names.map((name) => ({ colors: [], supertypes: [], types: ['artifact' as const], subtypes: [name], abilities: [], predefined: name })),
 );
 
-export const tokenPhrase: P<TokenRead> = alt(numbered, map(
+/** "create Marit Lage, a legendary 20/20 black Avatar creature token with flying": the name said first (CR 111.4). */
+const titled: P<TokenRead> = map(seq(nameWord, many(nameMore, undefined), punct(','), word('a', 'an'), described), ([first, rest, , , spec]) =>
+  (spec.name !== undefined ? null : { spec: { ...spec, name: [first, ...rest.flat()].join(' ') }, n: 1 }));
+
+export const tokenPhrase: P<TokenRead> = alt(titled, numbered, map(
   seq(alt(count, thatMany), opt(word('tapped')), alt(role, named, described, plain, byName), opt(alt(tappedAndAttacking, onlyAttacking)), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);

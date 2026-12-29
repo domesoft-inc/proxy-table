@@ -716,3 +716,14 @@ describe('cast again from the graveyard', () => {
     expect(t.sc.state.zones.graveyard[1]).toHaveLength(2);
   });
 });
+
+describe('a named token made when the counters run out', () => {
+  it('sacrifices the land and makes it', () => {
+    const depths = written('Deep Well', 'Land', '', 'When this land has no ice counters on it, sacrifice it. If you do, create Grim Sleeper, a legendary 20/20 black Avatar creature token with flying and indestructible.');
+    const t = playTable({ battlefield: [[depths], []] });
+    t.d.pass(0);
+    t.settle();
+    const names = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id).name);
+    expect(names).toEqual(['Grim Sleeper']);
+  });
+});
