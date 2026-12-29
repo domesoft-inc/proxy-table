@@ -60,7 +60,7 @@ on screen. Cards the set already has are left unticked. Pictures are not brought
 shows **How the game reads it**, and **Needs your hands** lists those the engine does not do by itself.
 
 Tokens have a **Spaces at end** box beside the name. Card files tell tokens of one name apart this
-way ("Athlete", "Athlete "), and the game picks the one that fits. Give each its own number, and name
+way ("Soldier", "Soldier "), and the game picks the one that fits. Give each its own number, and name
 its picture file the same way.
 
 For one card, copy its JSON in Card Anvil and press **Paste a card**: it is read straight from the clipboard. Ctrl+V does
