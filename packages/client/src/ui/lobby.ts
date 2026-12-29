@@ -4,13 +4,14 @@ import { LIMITS, ROOM_GONE, type RoomSummary } from '@proxytable/shared';
 import { knowsPrinting, withPrinting } from '../data/imageResolver.js';
 import { flipRef } from './viewModel.js';
 import type { CardIndex } from '../data/cardIndex.js';
+import { myDeckId } from '../data/myDecks.js';
 import type { Rescan, RescanResult } from '../data/rescan.js';
 import { connect } from '../net/connection.js';
 import { firstAnswering } from '../net/findHost.js';
 import { isDesktopApp, serverChoice, socketUrl } from '../net/serverAddress.js';
 import { createRoomClient, type RoomClient } from '../net/roomClient.js';
 import type { Connection } from '../net/connection.js';
-import { profileOf } from '@proxytable/shared';
+import { profileOf, type DeckProfile } from '@proxytable/shared';
 import { playMusic } from '../audio/musicPlayer.js';
 import type { GameResultMsg } from '../progress/profile.js';
 import { openRoomFeed, type RoomFeed } from '../net/roomFeed.js';
@@ -87,15 +88,21 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
    * return to the room) changes nothing. Not from every deck tried on in the waiting room: that
    * dealt away part-done challenges.
    */
+  // This player's own reading of the deck, with its name, is better than the server's. One of their
+  // own decks is told by its id too, so that its record survives a rename and a namesake.
+  const playedDeck = (): DeckProfile | null => {
+    if (!deck) return null;
+    const id = myDeckId(deck.file);
+    return { ...profileOf(deck.summary.name, deck.summary.cards, index), ...(id ? { id } : {}) };
+  };
   const progression: LobbyServices['progression'] = rewards && {
     ...rewards,
     paid(result, done, cards) {
-      // This player's own reading of the deck, with its name, is better than the server's.
-      const played = deck ? profileOf(deck.summary.name, deck.summary.cards, index) : result.deck;
+      const played = playedDeck() ?? result.deck;
       rewards.paid(played ? { ...result, deck: played } : result, done, cards);
     },
     noted(result, cards) {
-      const played = deck ? profileOf(deck.summary.name, deck.summary.cards, index) : result.deck;
+      const played = playedDeck() ?? result.deck;
       rewards.noted?.(played ? { ...result, deck: played } : result, cards);
     },
   };

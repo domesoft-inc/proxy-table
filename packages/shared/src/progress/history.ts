@@ -16,6 +16,12 @@ export interface MatchRecord {
   place: number;
   /** The name of the player's own deck; '' when unknown. */
   deck: string;
+  /**
+   * The id of that deck among the player's own decks, which tells it from another of the same name
+   * and outlives a rename. Absent for a deck played from the card folder, and in games saved before
+   * ids were kept: those are matched by name.
+   */
+  deckId?: string;
   /** Everyone at the table as the game ended. */
   table: ResultPlayer[];
   /** From the receipt: match score, XP and Pizza Rolls earned. */
@@ -62,6 +68,7 @@ function matchOf(v: unknown): MatchRecord[] {
     players,
     place: count(m.place) || (outcome === 'win' ? 1 : players),
     deck: text(m.deck),
+    ...(text(m.deckId) ? { deckId: text(m.deckId) } : {}),
     table: Array.isArray(m.table) ? m.table.flatMap(playerOf) : [],
     score: count(m.score),
     xp: count(m.xp),
