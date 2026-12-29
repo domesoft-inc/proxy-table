@@ -591,7 +591,7 @@ describe('lands counted by their different names', () => {
     t.settle();
     expect(t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).subtypes.includes('Zombie')).length).toBe(1);
     const before = t.sc.state.players[0]!.pool.length;
-    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Other Door'), ability: 0, choice: null });
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Other Door'), ability: 0, choice: 0 });
     expect(t.sc.state.players[0]!.pool.slice(before).map((m) => m.type)).toStrictEqual(['R']);
   });
 });
