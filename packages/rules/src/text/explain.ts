@@ -974,6 +974,7 @@ function plainTriggerText(w: TriggerIR): string {
       if (w.nth !== undefined) return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast your ' : 'casts their ') + (['first', 'second', 'third', 'fourth'][w.nth - 1] ?? 'first') + ' spell each turn';
       return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast' : 'casts') + ' ' + (f ? article(filterText({ ...f, zone: 'stack' })) : 'a spell') + (w.targeting ? ' that targets ' + (w.targeting.nameIsSelf ? '~' : article(filterText(w.targeting))) : '');
     case 'mills': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'mill' : 'mills') + (w.oneOrMore ? ' one or more ' + filterText({ ...(f ?? {}), zone: 'library' }, true) : ' ' + article(filterText({ ...(f ?? {}), zone: 'library' })));
+    case 'proliferates': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'proliferate' : 'proliferates');
     case 'draws': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'draw' : 'draws') + ' a card';
     case 'gainsLife': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'gain' : 'gains') + ' life';
     case 'step': {

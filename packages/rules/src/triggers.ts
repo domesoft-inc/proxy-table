@@ -667,6 +667,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       else if (target) out.push({ ...base, ev: 'dealtDamage', subject: target, player: target.controller, combat: b.combat, bindings: { ...victim, source: { obj: b.src }, amount } });
       return out;
     }
+    case 'proliferated':
+      return [{ ...base, ev: 'proliferates', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'draw':
       return b.n > 0 ? [{ ...base, ev: 'draws', subject: null, player: b.seat, times: b.n, bindings: { player: { player: b.seat } } }] : [];
     case 'life':

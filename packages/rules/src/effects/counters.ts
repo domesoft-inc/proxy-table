@@ -152,6 +152,7 @@ export function proliferate(run: Run, answers: readonly Answer[] | null): Out {
       }));
     }
     if (prompts.length > 0) return askFor(run, prompts);
+    emit(state, 'public', { k: 'proliferated', seat: run.you });
     return 'next';
   }
   const asked = memo.scr as { from: ObjId[]; seats: Seat[] };
@@ -160,6 +161,7 @@ export function proliferate(run: Run, answers: readonly Answer[] | null): Out {
   const force = rulesInForce(state, run.lib);
   const may = (on: Target, kind: string): boolean => !countersForbidden(state, run.lib, on, kind, force);
   for (const id of chosen) for (const kind of kinds(getObject(state, id).counters)) if (may({ obj: id }, kind)) putCounters(state, run.lib, id, kind, 1, run.you);
+  emit(state, 'public', { k: 'proliferated', seat: run.you });
   asked.seats.forEach((seat, k) => {
     const a = answers[offset + k];
     if (a?.k !== 'yesNo' || !a.yes) return;

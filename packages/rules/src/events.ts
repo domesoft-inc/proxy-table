@@ -114,6 +114,8 @@ export type EventBody =
   | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix' }
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
   | { k: 'draw'; seat: Seat; n: number }
+  /** A player proliferated (CR 701.34), with or without choosing anything. */
+  | { k: 'proliferated'; seat: Seat }
   | { k: 'tap' | 'untap'; obj: ObjId }
   | { k: 'counters'; on: Target; kind: string; delta: number;
       /** The player who put them on or took them off, when a player did (CR 122.1, 122.6); absent for state-based actions, damage and fixes. */

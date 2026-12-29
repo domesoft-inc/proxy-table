@@ -727,3 +727,13 @@ describe('a named token made when the counters run out', () => {
     expect(names).toEqual(['Grim Sleeper']);
   });
 });
+
+describe('when you proliferate', () => {
+  it('brings the card back from the graveyard', () => {
+    const wing = written('Wing', 'Creature — Bird', '{B}', 'Whenever you proliferate, return this card from your graveyard to your hand.', { pt: '2/1' });
+    const spread = written('Spread', 'Instant', '{U}', 'Proliferate.');
+    const t = playTable({ hands: [[spread], []], graveyards: [[wing], []] });
+    t.cast(0, 'Spread');
+    expect(t.sc.find('Wing').zone).toBe('hand');
+  });
+});
