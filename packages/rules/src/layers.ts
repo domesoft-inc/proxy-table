@@ -454,10 +454,21 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
 
 const FIRST_PT_LAYER = LAYERS.indexOf('7a');
 
+/** Whether any card of the game has a static ability about objects on the stack. */
+const granting = new WeakMap<CardLibrary, boolean>();
+function someCardGrantsToSpells(lib: CardLibrary): boolean {
+  let has = granting.get(lib);
+  if (has === undefined) {
+    has = Object.values(lib.defs).some((d) => JSON.stringify(d).includes('"zone":"stack"'));
+    granting.set(lib, has);
+  }
+  return has;
+}
+
 /** "Creature spells you control have trample": abilities that static abilities give to spells on the stack (CR 611.3a, 613.1f). */
 function grantToSpells(state: GameState, lib: CardLibrary, base: Record<ObjId, Derived>): void {
   const spells = Object.values(base).filter((d) => d.zone === 'stack' && state.zones.stack.includes(d.id));
-  if (spells.length === 0) return;
+  if (spells.length === 0 || !someCardGrantsToSpells(lib)) return;
   for (const e of staticEffects(state, lib)) {
     const affected = e.affected;
     if (e.modify.k !== 'addAbilities' || 'locked' in affected || affected.filter.zone !== 'stack') continue;
