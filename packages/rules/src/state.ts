@@ -524,8 +524,6 @@ export interface PlayerState {
   yields: string[];
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c). Absent when there is none. */
   designations?: string[];
-  /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
-  paidTimes?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
