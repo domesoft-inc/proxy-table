@@ -224,3 +224,24 @@ function nameTokens(cards: AnvilCard[]): void {
   rename(shared(), (c) => c.fields.name.replace(plain.get(c)!, `${c.fields.power}${c.fields.toughness} ${plain.get(c)!}`));
   rename(shared(), (c, n) => `${c.fields.name} ${n + 1}`);
 }
+
+/** Cards copied out of Card Anvil as JSON: one, a list, or one after another. */
+export function readPasted(pasted: string): AnvilCard[] {
+  const trimmed = pasted.trim().replace(/,$/, '');
+  const parse = (text: string): unknown => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+  };
+  // An object that ends straight before the next one's first key: never so inside a string.
+  const found = parse(trimmed) ?? parse(`[${trimmed.replace(/\}\s*,?\s*\{\s*"/g, '},{"')}]`);
+  const list = (Array.isArray(found) ? found : [found]) as unknown[];
+  if (list.length === 0 || !list.every((c) => typeof c === 'object' && c !== null)) throw new Error('This is not card JSON.');
+  const cards = list.map((c) => toCard({ scryfallOverrides: c }));
+  if (cards.some((c) => c === null)) throw new Error('A card here has no name.');
+  const read = cards as AnvilCard[];
+  nameTokens(read);
+  return read;
+}

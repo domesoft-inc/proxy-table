@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addFromAnvil, matchHeld, readAnvil, tidyText, tidyType } from './anvil.js';
+import { addFromAnvil, matchHeld, readAnvil, readPasted, tidyText, tidyType } from './anvil.js';
 import { freshDoc } from './doc.js';
 import { cardBlocks, checkBlock } from './setFile.js';
 import { card, setFile } from './testKit.js';
@@ -82,5 +82,26 @@ describe("tokens that share a name", () => {
     expect(next[2]!.xml).toContain("<colors>WR</colors>");
     expect(next[2]!.xml).toContain("<coloridentity>WR</coloridentity>");
     expect(next[1]!.xml).not.toContain("<coloridentity>");
+  });
+});
+
+describe("a card pasted as JSON", () => {
+  const one = JSON.stringify({ name: "Test Elder", mana_cost: "{2} {U} {W}", type_line: "Creature - Legendary Clerk ", oracle_text: "Flying\n\nDraw {G}{U}.", power: "3", toughness: "4", color_identity: [], rarity: "mythic", set: "ZZ" });
+
+  it("is read like an exported one", () => {
+    expect(readPasted(one)).toHaveLength(1);
+    expect(readPasted(one)[0]!.fields).toMatchObject({ name: "Test Elder", manaCost: "2UW", typeLine: "Legendary Creature — Clerk", text: "Flying\nDraw {G}{U}.", power: "3", toughness: "4", rarity: "mythic" });
+  });
+
+  it("may be one of several, in a list or one after another", () => {
+    const other = one.replace("Test Elder", "Test Younger");
+    for (const pasted of [`[${one},${other}]`, `${one}\n${other}`, ` ${one},\n${other},`]) {
+      expect(readPasted(pasted).map((c) => c.fields.name)).toEqual(["Test Elder", "Test Younger"]);
+    }
+  });
+
+  it("is refused in words when it is not a card", () => {
+    expect(() => readPasted("Test Elder")).toThrow("not card JSON");
+    expect(() => readPasted('{"mana_cost":"{1}"}')).toThrow("no name");
   });
 });

@@ -8,6 +8,7 @@ import { addFromAnvil, matchHeld, readAnvil, type AnvilCard, type AnvilExport } 
 import { engineReader, type Reading } from '../../workshop/reading.js';
 import { zipText } from '../../workshop/zip.js';
 import { anvilDialog } from './anvilDialog.js';
+import { pasteDialog } from './pasteDialog.js';
 import { groupOf, importGroups, moveCards, noGroups, removeGroup, renameCard, renameGroup, addGroup, type Groups } from '../../workshop/groups.js';
 import { dropTarget, groupHead } from './groupList.js';
 import { applyChange } from '../../workshop/change.js';
@@ -923,7 +924,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   const anvilFile = h('input', { type: 'file', accept: '.zip', hidden: true });
   const anvil = h('button.ws-btn', { type: 'button' }, 'Import from Card Anvil');
   anvil.addEventListener('click', () => anvilFile.click());
-  const addCards = (cards: AnvilCard[], from: AnvilExport): void => {
+  const addCards = (cards: AnvilCard[], from: AnvilExport, pasted = false): void => {
     if (!doc) return;
     const next = addFromAnvil(doc, cards, code(), from.cards);
     // Card Anvil's groups come along, for every card of the export that is now in the set.
@@ -936,11 +937,14 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     search.value = '';
     if (next !== doc) save(next);
     else redrawAll();
-    const first = shownEntries()[0];
-    chosen = first ? entries.indexOf(first) : -1;
+    // A pasted card is the one to look at; after a whole export, the first in the list.
+    const first = (pasted ? matchHeld(next, cards, code())[0] : undefined) ?? -1;
+    const top = shownEntries()[0];
+    chosen = first >= 0 ? entries.findIndex((e) => e.index === first) : top ? entries.indexOf(top) : -1;
     drawList();
     drawDetail();
-    say(`${added} cards added to ${stem(file)}, in their Card Anvil groups. Pictures are not brought in yet.`);
+    if (!pasted) say(`${added} cards added to ${stem(file)}, in their Card Anvil groups. Pictures are not brought in yet.`);
+    else say(next === doc ? '' : added === 0 ? `Replaced in ${stem(file)}.` : `${added} added to ${stem(file)}. Pictures are not brought in yet.`);
   };
   anvilFile.addEventListener('change', () => {
     const picked = anvilFile.files?.[0];
@@ -954,7 +958,20 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       leaving(() => layer.append(anvilDialog({ found, set: stem(file), has: matchHeld(doc!, found.cards, code()).map((at) => at >= 0), add: (cards) => addCards(cards, found) })));
     }).catch(failed('The export could not be read.'));
   });
-  upload.before(anvil, anvilFile);
+  const paste = h('button.ws-btn', { type: 'button' }, 'Paste a card');
+  paste.addEventListener('click', () => {
+    if (!doc) return say('Choose a set first.');
+    leaving(() => {
+      const box = pasteDialog({
+        set: stem(file),
+        has: (cards) => matchHeld(doc!, cards, code()).map((at) => at >= 0),
+        add: (cards) => addCards(cards, { groups: [], cards }, true),
+      });
+      layer.append(box.element);
+      box.focus();
+    });
+  });
+  upload.before(anvil, anvilFile, paste);
 
   newGroup.addEventListener('click', () => {
     newName.hidden = false;

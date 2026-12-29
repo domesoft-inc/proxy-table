@@ -228,3 +228,5 @@ body.pt-motion-off .ws *, body.pt-motion-off .ws *::before, body.pt-motion-off .
 .ws-bulk { display: flex; align-items: center; gap: 8px; }
 .ws-bulk .ws-input { flex: 1; }
 .ws-group-field { width: 100%; max-width: 370px; }
+
+.ws-paste { flex: 1; min-height: 0; resize: none; font: 12px/1.5 ui-monospace, Consolas, monospace; }

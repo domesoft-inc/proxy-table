@@ -59,6 +59,8 @@ cost until you set it yourself, which is how tokens and back faces get one. A ba
 on screen. Cards the set already has are left unticked. Pictures are not brought in yet. Each card
 shows **How the game reads it**, and **Needs your hands** lists those the engine does not do by itself.
 
+For one card, **Paste a card** takes the JSON copied out of Card Anvil. It gets the set's next number.
+
 Tokens have no cost to take a color from, so an import takes it from Card Anvil's color identity, and
 tokens that share a name are renamed by color, keyword or size ("White 44 Soldier"). The **Color**
 box sets either by hand.
