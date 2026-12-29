@@ -106,6 +106,11 @@ export async function startApp(root: HTMLElement): Promise<void> {
   const params = new URLSearchParams(location.search);
   const demo = import.meta.env.DEV && params.has('demo');
   const fixtures = import.meta.env.DEV && params.has('fixtures');
+  if (import.meta.env.DEV && params.has('workshop')) {
+    startCosmetics();
+    (await import('./demo/workshop.js')).startWorkshopDemo();
+    return;
+  }
   // The desktop app looks for a newer version while the cards load; a browser gets the server's copy anyway.
   // First of all, so that a fix can reach a player whose copy fails at anything below.
   if (isDesktopApp()) void import('./desktop/update.js').then(async (m) => m.offerUpdate(await m.shellUpdateDeps(), m.updateBar(document.body))).catch(() => {});

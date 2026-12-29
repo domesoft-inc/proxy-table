@@ -1,0 +1,28 @@
+/* The card workshop: a layer over the whole window. Buttons come from lobby.css. */
+.ptl.ws { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 12px 16px; overflow: hidden; background: var(--pt-bg, #12161f); color: var(--pt-text, #e8ecf4); }
+.ws-head { display: flex; align-items: center; gap: 10px; }
+.ws-status:empty { display: none; }
+.ws-conflict { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--pt-gold, #e9a23b); border-radius: 8px; }
+.ws-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: 14px; }
+.ws-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.ws-list { flex: 1; min-height: 0; overflow-y: auto; }
+.ws-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px; text-align: left; color: inherit; font: inherit; background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.ws-row:hover, .ws-row.chosen { background: var(--pt-surface-2, #232a37); }
+.ws-row.deleted > :first-child { text-decoration: line-through; opacity: 0.6; }
+.ws-mark { flex: none; color: var(--pt-gold, #e9a23b); font-size: 12px; }
+.ws-detail { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.ws-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.ws-card { display: flex; align-items: flex-start; gap: 14px; }
+.ws-picture { flex: none; width: 220px; min-height: 60px; color: var(--pt-text-dim, #9ba5b7); }
+.ws-picture img { width: 100%; border-radius: 10px; }
+.ws-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ws-field { display: flex; flex-direction: column; gap: 3px; }
+.ws-field.ws-name, .ws-field.ws-typeLine, .ws-field.ws-text, .ws-field.ws-flavorText { grid-column: 1 / -1; }
+.ws-input { padding: 6px 8px; font: inherit; color: inherit; background: var(--pt-surface, #1a202b); border: 1px solid var(--pt-border, #333c4e); border-radius: 6px; }
+textarea.ws-input { resize: vertical; }
+.ws-xml { flex: none; min-height: 260px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; white-space: pre; }
+.ws-problem { color: #ff8a80; }
+.ws-detail > .ptl-btn { align-self: flex-start; }
+.ws-only { display: flex; align-items: center; gap: 4px; }
+.ws-head h2 { white-space: nowrap; }
+.ws-head select.ws-input { width: auto; min-width: 220px; }
