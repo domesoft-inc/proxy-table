@@ -9,11 +9,12 @@ const unescape = (text: string): string =>
   text.replace(/&(lt|gt|quot|apos|amp);/g, (_, name: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[name]!);
 
 /** The file with every link to `from` naming `to`, and the cards that were touched. */
-export function relinkXml(file: string, from: string, to: string): { xml: string; cards: string[] } {
+export function relinkXml(file: string, from: string, to: string, others: readonly string[] = []): { xml: string; cards: string[] } {
+  const known = [...others, ...cardBlocks(file).map((b) => b.name)];
   let xml = file;
   const cards: string[] = [];
   cardBlocks(file).forEach((block, i) => {
-    const next = renameReferences(block.xml, from, to).replace(/(<(related|reverse-related)(?:\s[^>]*)?>)([^<]*)(<\/\2>)/g, (whole, open: string, _tag, name: string, close: string) =>
+    const next = renameReferences(block.xml, from, to, known).replace(/(<(related|reverse-related)(?:\s[^>]*)?>)([^<]*)(<\/\2>)/g, (whole, open: string, _tag, name: string, close: string) =>
       unescape(name).trim() === from.trim() ? `${open}${escape(to)}${close}` : whole);
     if (next === block.xml) return;
     xml = replaceBlock(xml, i, next);

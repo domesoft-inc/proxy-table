@@ -16,12 +16,14 @@ const inText = (block: string, edit: (text: string) => string): string =>
  * `before` says what must precede the name. The new name is matched too, and left alone, so that
  * text which already says it does not get it twice.
  */
-function swap(text: string, pairs: readonly (readonly [string, string])[], before = ''): string {
+function swap(text: string, pairs: readonly (readonly [string, string])[], before = '', known: readonly string[] = []): string {
   const wanted = pairs.filter(([from, to]) => from !== to && from !== '');
   if (wanted.length === 0) return text;
   // All at once, so that one new name is not then taken for another old one.
   const becomes = new Map(wanted.map(([, to]) => [to, to]));
   for (const [from, to] of wanted) becomes.set(from, to);
+  // A longer card name that starts with an old one is another card: it stays.
+  for (const name of known) if (!becomes.has(name) && wanted.some(([from]) => name.startsWith(from))) becomes.set(name, name);
   const any = [...becomes.keys()].sort((a, b) => b.length - a.length).map(literal).join('|');
   const whole = new RegExp(`(?<![\\p{L}\\p{N}])(${before})(${any})(?![\\p{L}\\p{N}])`, 'gu');
   return text.replace(whole, (_, lead: string, name: string) => `${lead}${becomes.get(name)!}`);
@@ -42,6 +44,6 @@ export function renameOwnText(block: string, from: string, to: string): string {
   return inText(block, (text) => swap(text, pairs));
 }
 
-export function renameReferences(block: string, from: string, to: string): string {
-  return inText(block, (text) => swap(text, [[from.trim(), to.trim()]], '[Nn]amed |[Pp]artner with '));
+export function renameReferences(block: string, from: string, to: string, known: readonly string[] = []): string {
+  return inText(block, (text) => swap(text, [[from.trim(), to.trim()]], '[Nn]amed |[Pp]artner with ', known));
 }

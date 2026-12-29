@@ -82,3 +82,8 @@ it('renames both halves in one pass', () => {
   const block = card('A', { text: 'Ember hits. Frost taps.', type: 'Instant' });
   expect(textOf(renameOwnText(block, 'Ember // Frost', 'Frost // Ice'))).toBe('Frost hits. Ice taps.');
 });
+
+it('does not rename the start of a longer name', () => {
+  const block = card('A', { text: 'Search for a card named Ox Warrior or a card named Ox.' });
+  expect(textOf(renameReferences(block, 'Ox', 'Bull', ['Ox Warrior']))).toBe('Search for a card named Ox Warrior or a card named Bull.');
+});
