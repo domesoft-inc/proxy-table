@@ -9,3 +9,8 @@ it('reads and replaces single-quoted set attributes', () => {
   expect([was.rarity, was.number]).toEqual(['common', '1']);
   expect(writeFields(block, { ...was, number: '2' }, 'Test')).toContain('<set rarity="common" num="2">Test</set>');
 });
+
+it('adds the set element a printing field needs', () => {
+  const bare = '<card><name>A</name></card>';
+  expect(writeFields(bare, { ...readFields(bare, 'Test'), number: '2' }, 'Test')).toContain('<set num="2">Test</set>');
+});

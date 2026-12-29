@@ -204,6 +204,7 @@ export function writeFields(block: string, fields: CardFields, code: string): st
   if (differs('token')) card('token', fields.token ? '1' : '');
 
   if (differs('rarity', 'number')) {
+    if (!ownSet(out, code) && code !== '' && (fields.rarity !== '' || fields.number !== '')) out = put(out, 'set', code);
     const set = ownSet(out, code);
     if (set) {
       const extra = (/^<set([^>]*?)\/?>/.exec(set.source)?.[1] ?? '').replace(/\s+(rarity|num)\s*=\s*(?:"[^"]*"|'[^']*')/g, '');
