@@ -12,3 +12,12 @@ describe('a cost other than mana', () => {
     expect(t.life(0)).toBe(36);
   });
 });
+
+describe('flash for the rest of the turn', () => {
+  it('is a rule of the player until the turn ends', () => {
+    const gust = written('Open Gate', 'Instant', '{U}', 'You may cast spells this turn as though they had flash.');
+    const t = playTable({ hands: [[gust, pup], []], battlefield: [[], []] });
+    t.cast(0, 'Open Gate');
+    expect(t.sc.state.playerRules?.length ?? 0).toBeGreaterThan(0);
+  });
+});

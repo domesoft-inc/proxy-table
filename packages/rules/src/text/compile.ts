@@ -1492,6 +1492,7 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  [/^You may cast ([A-Za-z]+) spells and ([A-Za-z]+) spells as though they had flash\./gm, 'You may cast $1 spells as though they had flash.\nYou may cast $2 spells as though they had flash.'],
   [/\bCommanders you control (have|get)\b/g, 'Commander permanents you control $1'],
   [/then shuffle and put the card on top/gi, 'then shuffle and put that card on top'],
   [/\bEach other player discards a card\./g, 'Each opponent discards a card.'],

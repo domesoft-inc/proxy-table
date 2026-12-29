@@ -292,6 +292,8 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
  * now, so it is read before the "you may ..." of an optional instruction.
  */
 export const landPermission: P<StepIR[]> = alt<P<StepIR[]>[]>(
+  // CR 601.3b, for the rest of the turn.
+  map(lit('you may cast spells this turn as though they had flash'), () => [ruleStep('you', { k: 'flashFor', spells: {}, who: 'you' }, 'untilEOT')]),
   map(lit('you may play an additional land this turn'), () => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n: 1 }, 'untilEOT')]),
   map(seq(lit('you may play'), number, lit('additional lands this turn')), ([, n]) => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n }, 'untilEOT')]),
 );

@@ -322,6 +322,8 @@ export function mayPlayLandFrom(state: GameState, lib: CardLibrary, seat: Seat, 
 
 /** CR 601.3b: a static ability lets seat cast this spell as though it had flash. */
 export function flashPermitted(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): boolean {
+  // A resolved effect's leave for the rest of the turn ("you may cast spells this turn as though they had flash").
+  if ((state.playerRules ?? []).some((e) => e.rule.k === 'flashFor' && e.seats.includes(seat))) return true;
   if (nowhere(state)) return false;
   return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'flashFor' && playerMatches(m.rule.who, m.src.controller, seat) && fits(state, m.rule.spells, d, seat, m.src.id));
 }
