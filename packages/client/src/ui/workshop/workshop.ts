@@ -17,7 +17,7 @@ import { cardList, changed, deleteCard, editCard, undoCard, type Entry, type Set
 import { linkFaces, otherFaces, unlinkFaces } from '../../workshop/faces.js';
 import { readFields, type CardFields } from '../../workshop/fields.js';
 import { joinHalves, splitHalves, type Half } from '../../workshop/halves.js';
-import { relinkSets, relinkXml } from '../../workshop/links.js';
+import { finishRenames, relinkSets, relinkXml } from '../../workshop/links.js';
 import { renameOwnText } from '../../workshop/mentions.js';
 import { cardBlocks, checkBlock, replaceBlock, setCode } from '../../workshop/setFile.js';
 import type { Incoming, Workshop } from '../../workshop/store.js';
@@ -451,7 +451,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     if (!alone) return;
     const files = sets.filter((s) => s.editable && s.file !== file).map((s) => s.file);
     linking = linking.then(async () => {
-      const there = await relinkSets(workshop, files, from, to);
+      const there = await relinkSets(workshop, files, from, to, file);
       if (there.length === 0) return;
       announce([...here.cards, ...there]);
       sets = await workshop.sets();
@@ -940,6 +940,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     folded.clear();
     heads.clear();
     groups = noGroups();
+    linking = linking.then(() => finishRenames(workshop)).catch(failed('Other sets could not be updated.'));
     linking.then(() => Promise.all([workshop.open(wanted), workshop.groups(wanted).catch(noGroups)])).then(
       ([{ doc: next, incoming }, kept]) => {
         if (file !== wanted) return;
