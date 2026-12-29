@@ -35,3 +35,18 @@ describe('a deck with cards the card database does not have', () => {
     expect(rowsOf(shown(made).el, 'de-unknown')).toEqual([]);
   });
 });
+
+describe('Include Sideboard', () => {
+  it('adds the sideboard, and never the token list or the maybeboard', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    made.state.add(cardNamed('Spirit'), MAIN);
+    made.state.add(cardNamed('Dawn Recruit'), MAYBE);
+    made.state.add(cardNamed('Stormcrown Titan'), SIDE);
+    expect(made.state.deck.entries.map((e) => e.zone)).toEqual(['main', 'tokens', 'maybe', 'side']);
+    made.state.setPref('includeSideboard', true);
+    const { tiles } = shown(made);
+    expect(tiles().slice(0, 2)).toEqual(['11cards', '10lands91%']);
+    expect(tiles()[7]).toBe('1creatures9%');
+  });
+});

@@ -56,7 +56,7 @@ export class AnalyticsView {
     this.element = h(
       'section.de-analytics',
       { 'aria-label': 'Deck Analytics' },
-      h('div.de-an-bar', null, nav, h('label.de-inline', { title: 'Count every zone of the deck, not only the main deck' }, include, 'Include Sideboard'), wide),
+      h('div.de-an-bar', null, nav, h('label.de-inline', { title: 'Count the sideboard too, not only the main deck and commanders. Tokens and the maybeboard are never counted.' }, include, 'Include Sideboard'), wide),
       this.body,
       this.drawer,
       this.tipBox,
@@ -145,7 +145,7 @@ export class AnalyticsView {
   private rows(): { rows: ReportRow[]; main: ReportRow[] } {
     const { state } = this.ctx;
     const main = reportRows(state.deck.entries, state.cardOf);
-    return { rows: state.prefs.includeSideboard ? reportRows(state.deck.entries, state.cardOf, 'every') : main, main };
+    return { rows: state.prefs.includeSideboard ? reportRows(state.deck.entries, state.cardOf, 'withSideboard') : main, main };
   }
 
   draw(): void {

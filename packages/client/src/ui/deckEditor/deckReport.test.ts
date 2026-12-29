@@ -17,7 +17,9 @@ describe('what every view counts', () => {
     expect(rows.map((r) => [r.card?.name, r.count, r.commander])).toEqual([['Plains', 3, false], ['Captain Ilsa Vane', 1, true]]);
     expect(identityOf(rows)).toEqual(['W', 'U']);
     expect(identityOf(reportRows([entry('Plains', 3)], cardOf))).toBeUndefined();
-    expect(reportRows(entries, cardOf, 'every').length).toBe(3);
+    expect(reportRows(entries, cardOf, 'withSideboard').length).toBe(3);
+    // Tokens are not cards of the deck, and the maybeboard is not in it yet.
+    expect(reportRows([entry('Plains', 1), { ...entry('Spirit', 1), zone: 'tokens' as const }, { ...entry('Dawn Recruit', 1), zone: 'maybe' as const }], cardOf, 'withSideboard').length).toBe(1);
   });
 
   it('shares the symbols and the sources out over the colors the deck is in, once for every view', () => {

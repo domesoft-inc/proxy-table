@@ -444,7 +444,6 @@ describe('the analytics', () => {
     expect(reading.counts.auto + reading.counts.part + reading.counts.hand).toBe(5);
     expect(reading.missing).toEqual([]);
     expect(rowsOf(el, 'de-an-section').map((p) => p.dataset.section)).toEqual(['overview', 'curve', 'mana', 'types', 'creatures', 'roles', 'odds', 'check']);
-    // Include Sideboard counts every zone.
     const before = el.find('curve', (x) => x.classList.contains('de-curve')).getAttribute('aria-label');
     expect(before).toBe('Mana curve: 0 at 0, 2 at 1, 0 at 2, 2 at 3, 0 at 4, 0 at 5, 0 at 6, 0 at 7+');
     // A block of the curve lists its cards.

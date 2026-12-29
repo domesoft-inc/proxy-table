@@ -16,8 +16,11 @@ export interface ReportRow {
   commander?: boolean;
 }
 
-/** Which zones are counted: the cards that are played (main deck and commanders), or every zone. */
-export type Counted = 'played' | 'every';
+/**
+ * Which zones are counted: the cards that are played (main deck and commanders), or those and the
+ * sideboard. The token list is never counted (tokens are not cards of the deck), nor the maybeboard.
+ */
+export type Counted = 'played' | 'withSideboard';
 
 /**
  * The rows of a deck that the numbers are worked out from. Every view asks here, so that they agree.
@@ -25,7 +28,7 @@ export type Counted = 'played' | 'every';
  */
 export function reportRows(entries: readonly DeckEntry[], cardOf: (entry: DeckEntry) => IndexCard | undefined, counted: Counted = 'played'): ReportRow[] {
   return entries.flatMap((e) => {
-    if (counted !== 'every' && e.zone !== 'main' && e.zone !== 'commander') return [];
+    if (e.zone !== 'main' && e.zone !== 'commander' && !(counted === 'withSideboard' && e.zone === 'side')) return [];
     return [{ card: cardOf(e), name: e.name, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }];
   });
 }
