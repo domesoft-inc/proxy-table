@@ -74,6 +74,12 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "return it to the battlefield transformed under its owner's control" (CR 712.14a).
   map(seq(word('return'), objectRef, lit('to the battlefield'), how), ([, what, , h]): Steps => [arrive(what, h)]),
   map(seq(word('put'), objectRef, lit('onto the battlefield'), how), ([, what, , h]): Steps => [arrive(what, h)]),
+  // "put any number of creature cards from your hand onto the battlefield": as many as there are (99).
+  map(seq(word('put'), lit('any number of'), filterPhrase, lit('onto the battlefield'), how), ([, , f, , h]): Steps | null => {
+    if (f.f.zone !== 'hand' || f.f.controller !== 'you') return null;
+    const { controller: _c, ...filter } = f.f;
+    return [{ op: 'chooses', who: 'you', filter, n: 99, upTo: true }, arrive({ t: 'it' }, h)];
+  }),
   // "put a land card from your hand onto the battlefield": chosen as the effect resolves, not a
   // target (CR 608.2d, 115.1). Only from the zones of the player the effect speaks to.
   map(seq(word('put'), count, filterPhrase, lit('onto the battlefield'), how), ([, n, f, , h]): Steps | null => {
