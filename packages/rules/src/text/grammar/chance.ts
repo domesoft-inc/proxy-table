@@ -214,6 +214,13 @@ const severalKinds: P<Steps> = map(
   },
 );
 
+/** "Put a +1/+1 counter on each creature you control and a loyalty counter on each planeswalker you control": two instructions under one verb. */
+const twoPuts: P<Steps> = map(
+  seq(word('put'), word('a', 'an'), counterKind, word('counter'), word('on'), objectRef, word('and'), word('a', 'an'), counterKind, word('counter'), word('on'), objectRef),
+  ([, , k1, , , on1, , , k2, , , on2]): Steps | null =>
+    (on1.t !== 'each' || on2.t !== 'each' ? null : [{ op: 'counters', kind: k1, n: 1, on: on1 }, { op: 'counters', kind: k2, n: 1, on: on2 }]),
+);
+
 // ---------------------------------------------------------------------------------------------
 // Divided amounts (CR 601.2d)
 // ---------------------------------------------------------------------------------------------
@@ -264,4 +271,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, counterChoice, severalKinds, dividedDamage, dividedCounters, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, counterChoice, severalKinds, twoPuts, dividedDamage, dividedCounters, getsCommaGains];
