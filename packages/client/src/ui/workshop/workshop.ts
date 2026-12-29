@@ -4,11 +4,10 @@
 import { customImageCandidates } from '@proxytable/shared';
 import type { Disk } from '../../desktop/disk.js';
 import { READ_WORDS } from '../deckEditor/rulesRead.js';
-import { addFromAnvil, matchHeld, readAnvil, type AnvilCard, type AnvilExport } from '../../workshop/anvil.js';
+import { addFromAnvil, matchHeld, readAnvil, readPasted, type AnvilCard, type AnvilExport } from '../../workshop/anvil.js';
 import { engineReader, type Reading } from '../../workshop/reading.js';
 import { zipText } from '../../workshop/zip.js';
 import { anvilDialog } from './anvilDialog.js';
-import { pasteDialog } from './pasteDialog.js';
 import { groupOf, importGroups, moveCards, noGroups, removeGroup, renameCard, renameGroup, addGroup, type Groups } from '../../workshop/groups.js';
 import { dropTarget, groupHead } from './groupList.js';
 import { applyChange } from '../../workshop/change.js';
@@ -935,7 +934,9 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     const added = cardBlocks(next.xml).length - cardBlocks(doc.xml).length;
     filter = next.xml === doc.xml ? 'all' : 'changed';
     search.value = '';
-    if (next !== doc) save(next);
+    // Asked before saving, which makes `next` the open one.
+    const unchanged = next === doc;
+    if (!unchanged) save(next);
     else redrawAll();
     // A pasted card is the one to look at; after a whole export, the first in the list.
     const first = (pasted ? matchHeld(next, cards, code())[0] : undefined) ?? -1;
@@ -944,7 +945,12 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     drawList();
     drawDetail();
     if (!pasted) say(`${added} cards added to ${stem(file)}, in their Card Anvil groups. Pictures are not brought in yet.`);
-    else say(next === doc ? '' : added === 0 ? `Replaced in ${stem(file)}.` : `${added} added to ${stem(file)}. Pictures are not brought in yet.`);
+    else {
+      // No window came up to say what would happen, so this says what did.
+      const names = cards.map((c) => c.fields.name).join(', ');
+      const done = unchanged ? `already in ${stem(file)}, unchanged` : added === 0 ? `replaced in ${stem(file)}` : `added to ${stem(file)}`;
+      say(`${names}: ${done}.${cards.some((c) => c.check) ? ' Check the text.' : ''}`);
+    }
   };
   anvilFile.addEventListener('change', () => {
     const picked = anvilFile.files?.[0];
@@ -959,17 +965,20 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     }).catch(failed('The export could not be read.'));
   });
   const paste = h('button.ws-btn', { type: 'button' }, 'Paste a card');
+  // Straight from the clipboard. Only the desktop app and localhost have the workshop, and both may read
+  // it; anywhere else this says so.
+  const pasteCards = async (): Promise<void> => {
+    if (!navigator.clipboard?.readText) throw new Error('The clipboard cannot be read here.');
+    const text = await navigator.clipboard.readText().catch(() => {
+      throw new Error('The clipboard could not be read. Allow it, then press the button again.');
+    });
+    if (text.trim() === '') throw new Error('The clipboard holds no text. Copy a card in Card Anvil first.');
+    const cards = readPasted(text);
+    leaving(() => addCards(cards, { groups: [], cards }, true));
+  };
   paste.addEventListener('click', () => {
     if (!doc) return say('Choose a set first.');
-    leaving(() => {
-      const box = pasteDialog({
-        set: stem(file),
-        has: (cards) => matchHeld(doc!, cards, code()).map((at) => at >= 0),
-        add: (cards) => addCards(cards, { groups: [], cards }, true),
-      });
-      layer.append(box.element);
-      box.focus();
-    });
+    pasteCards().catch((error) => say(`Nothing was pasted. ${(error as Error).message}`));
   });
   upload.before(anvil, anvilFile, paste);
 
