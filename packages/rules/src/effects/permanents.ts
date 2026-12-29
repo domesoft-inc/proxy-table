@@ -106,6 +106,15 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
     memo.them = ids;
     return 'next';
   }
+  // "Creatures can't attack this turn" changes no characteristic: it holds for whatever fits when asked,
+  // those that arrive later too (CR 611.2c).
+  const what = step.what;
+  if ((step.rule === 'cantAttack' || step.rule === 'cantBlock') && step.dur !== 'nextUntap' && what.t === 'each' && !what.of && !what.by
+    && (what.filter.controller === undefined || what.filter.controller === 'you' || what.filter.controller === 'opponent')) {
+    state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule: step.rule, objs: [], theirs: { seats: state.players.map((_, s) => s), filter: what.filter }, controller: run.you, duration: durationOf(run, step.dur), createdTurn: state.turn.number });
+    memo.them = ids;
+    return 'next';
+  }
   addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur));
   memo.them = ids;
   return 'next';

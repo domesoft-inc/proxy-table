@@ -631,3 +631,15 @@ describe('cheaper spells aimed at creatures', () => {
     expect(t.sc.find('Bear').zone).toBe('graveyard');
   });
 });
+
+describe('nobody may attack this turn', () => {
+  it('holds for a creature that arrives afterwards', () => {
+    const hush = written('Hush', 'Instant', '{W}', "Creatures can't attack this turn.");
+    const late = written('Rush', 'Creature — Bear', '{G}', 'Flash\nHaste', { pt: '2/2' });
+    const t = playTable({ hands: [[late, hush], []] });
+    t.cast(0, 'Hush');
+    t.cast(0, 'Rush');
+    for (let i = 0; i < 10 && t.sc.state.turn.step !== 'declareAttackers' && t.sc.state.turn.step !== 'main2' && t.sc.state.turn.priority !== null; i++) t.d.pass(t.sc.state.turn.priority);
+    expect(t.sc.state.pending?.prompts[0]?.body.k).not.toBe('attackers');
+  });
+});
