@@ -521,6 +521,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(who(s.who, 'draw', 'draws') + ' ' + (eq ? 'cards ' + eq : cardsText(s.n)));
     }
     case 'discard':
+      if (s.what) return one(who(s.who, 'discard', 'discards') + ' ' + refText(s.what));
       if (s.unlessControls) return one(who(s.who, 'discard', 'discards') + ' ' + cardsText(s.n) + ' unless they control ' + aFilter(s.unlessControls));
       if (typeof s.n === 'object' && 'cards' in s.n && s.n.cards === 'hand') return one(s.who === 'you' ? 'discard your hand' : PLAYER_WORDS[s.who] + ' discards their hand');
       if (s.filter) return one(who(s.who, 'discard', 'discards') + ' ' + (s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true)) + (/cards?$/.test(filterText(s.filter)) ? '' : s.n === 1 ? ' card' : ' cards'));

@@ -13,7 +13,7 @@
 import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { amount, count } from './quantity.js';
@@ -300,16 +300,22 @@ export { chosen as chosenAmong, howMany as chosenHowMany };
  * "Target opponent reveals their hand. You may exile a nonland card from it.", "... You choose a
  * nonland card from it. Exile that card.": chosen as the effect resolves among the cards shown (CR 608.2d).
  */
+/** "That player discards that card", "they discard it": what was just chosen (CR 701.9). */
+const discardsIt = seq(alt(lit('that player discards'), lit('they discard'), lit('the player discards')), alt(lit('that card'), word('it')));
+
 const fromShownHand: P<Steps> = map(
   seq(looks, stop, opt(word('you')), opt(word('may')), alt(
     map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it')), ([, , f]) => f),
     map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => f),
-  )),
-  ([shown, , , may, f]): Steps | null => {
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), ahead(seq(stop, discardsIt))), ([, , f]) => f),
+  ), opt(seq(stop, discardsIt))),
+  ([shown, , , may, f, then]): Steps | null => {
     const hand = shown[0];
     const filter = cardOnly(f.f);
     if (shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || f.plural || filter === null) return null;
-    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may !== undefined ? { upTo: true as const } : {}), among: true }, { op: 'exile', what: { t: 'it' } }];
+    const who = hand.who;
+    const does: StepIR = then === undefined ? { op: 'exile', what: { t: 'it' } } : { op: 'discard', who, n: 1, what: { t: 'it' } };
+    return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may !== undefined ? { upTo: true as const } : {}), among: true }, does];
   },
 );
 

@@ -256,7 +256,9 @@ export type StepIR =
       /** On discard only, "discard a black card": only cards that fit may be discarded (CR 701.9). */
       filter?: ObjectFilter;
       /** On discard only, "discards a card at random" (CR 701.9b): the game's generator picks, nobody chooses. */
-      random?: true }
+      random?: true;
+      /** On discard only, "that player discards that card": these cards, chosen before (n is not used). */
+      what?: Ref }
   | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity;
       /** "equal to the number of creatures attacking them": n for each creature attacking that player. */
       perAttacker?: true }            // CR 119

@@ -14,7 +14,7 @@ import { drawCards, searchForbidden } from '../playerRules.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
+import { MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole, objectsOf } from './context.js';
 import { moveNoted } from './results.js';
 import { randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
@@ -77,6 +77,12 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
   const only = step.op === 'discard' ? step.filter : undefined;
   const handOf = (seat: Seat): ObjId[] => (only === undefined ? [...zoneList(state, 'hand', seat)]
     : allChars(state, run.lib, 'hand').filter((d) => d.owner === seat && matchBody(state, { ...only, controller: 'any' }, d, seat, run.self)).map((d) => d.id));
+  // "That player discards that card": the cards chosen before, if they are still in the hand.
+  if (step.op === 'discard' && step.what) {
+    const held = new Set(seats.flatMap((seat) => zoneList(state, 'hand', seat)));
+    memo.them = moveNoted(run, 'discarded', objectsOf(run, step.what).filter((id) => held.has(id)), 'graveyard', 'discard');
+    return 'next';
+  }
   if (step.op === 'discard' && step.random) {
     // CR 701.9b: at random. The generator picks among the cards that could be discarded; the
     // cards are seen only as they reach the graveyard, like any discard.
