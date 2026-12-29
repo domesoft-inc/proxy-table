@@ -1067,6 +1067,7 @@ export function conditionText(c: ConditionIR): string {
       if (typeof c.a === 'object' && 'result' in c.a && c.cmp === '>=' && c.b === 1) return c.a.result === 'excess' ? 'excess damage was dealt this way' : quantityText(c.a) + ' is 1 or more';
       if (typeof c.a === 'object' && 'bound' in c.a && c.a.bound === 'amount' && typeof c.b === 'number') return 'you gained ' + c.b + (c.cmp === '<=' ? ' or less life' : ' or more life');
       if (typeof c.a === 'object' && 'lifeOf' in c.a && typeof c.b === 'number') return 'you have ' + c.b + (c.cmp === '<=' ? ' or less life' : ' or more life');
+      if (typeof c.a === 'object' && 'countersOn' in c.a && c.cmp === '=' && c.b === 0) return (c.a.countersOn.t === 'self' ? '~' : 'it') + ' has no ' + c.a.kind + ' counters on it';
       if (typeof c.a === 'object' && 'countersOn' in c.a && typeof c.b === 'number') return (c.a.countersOn.t === 'self' ? '~' : 'it') + ' has ' + (c.cmp === '<' ? 'fewer than ' + c.b + ' ' : c.b + (c.cmp === '<=' ? ' or fewer ' : ' or more ')) + c.a.kind + ' counters on it';
       if (typeof c.a === 'object' && 'cards' in c.a && typeof c.b === 'number') {
         const n = c.b + (c.cmp === '<=' ? ' or fewer' : ' or more');

@@ -117,6 +117,9 @@ const itWords: P<Ref> = alt<P<Ref>[]>(
 const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "If that creature had a counter on it": counters of any kind (conditionMore.ts).
   anyCounterOnIt,
+  // "if it had no time counters on it": as it last was on the battlefield (CR 603.10a).
+  map(seq(word('it'), word('has', 'had'), word('no'), counterKind, word('counters'), lit('on it')),
+    ([, , , kind]): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind }, cmp: '=', b: 0 })),
   // "If you spent mana from a Treasure to activate this ability" (spent.ts).
   spentCondition,
   // "If the result equals the chosen number", "if the result is 10 or greater": after a roll (chanceWords.ts).

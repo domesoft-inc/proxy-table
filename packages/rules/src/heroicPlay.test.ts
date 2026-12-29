@@ -157,3 +157,15 @@ describe('targeting by size, and milling by power', () => {
     expect(chars(t.sc.state, t.sc.lib, t.sc.find('Ox').id).power).toBe(3);
   });
 });
+
+describe('dying without counters', () => {
+  const husk = written('Husk', 'Creature — Elemental', '{G}', 'When this creature dies, if it had no time counters on it, you gain 3 life.', { pt: '1/1' });
+  const zap = written('Zap', 'Sorcery', '{R}', 'Destroy target creature.');
+  it('pays out only when there were none', () => {
+    for (const [counters, life] of [[{}, 43], [{ time: 1 }, 40]] as const) {
+      const t = playTable({ hands: [[zap], []], battlefield: [[placed(husk, { counters })], []] });
+      t.cast(0, 'Zap');
+      expect(t.life(0)).toBe(life);
+    }
+  });
+});
