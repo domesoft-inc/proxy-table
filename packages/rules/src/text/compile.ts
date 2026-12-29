@@ -1503,6 +1503,8 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // What may become a creature stays a land (CR 205.1b): said after the offer, it adds nothing.
+  [/(you may have it become a [^.]*? until end of turn\.) It's still a land\./gi, '$1'],
   [/\bRemove an (\w+) counter from (~|this land) and return it to its owner's hand:/g, "Remove an $1 counter from $2, Return $2 to its owner's hand:"],
   [/\b(Whenever an opponent casts a spell), if it's not their turn,( you)? /g, "$1 during a turn that isn't theirs, "],
   [/\band you create\b/g, 'and create'],
