@@ -33,7 +33,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
-  return f.notFromHand === true || f.onSource === true || f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
+  return f.noManaSpent === true || f.notFromHand === true || f.onSource === true || f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.controllerDamagedBy !== undefined
     || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
@@ -103,6 +103,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.colorCount && !compare(d.colors.length, f.colorCount[0], f.colorCount[1])) return false;
   if (f.attached && !hasAttached(state, d.id, f.attached, env, f.attachedBy ? you : undefined)) return false;
   if (f.attachedBy && you === undefined) return false;
+  if (f.noManaSpent) {
+    const spell = state.objects[d.id]?.stack;
+    if (!spell || spell.paid.mana.length > 0) return false;
+  }
   if (f.notFromHand) {
     const spell = state.objects[d.id]?.stack;
     if (!spell || spell.castFrom === 'hand') return false;

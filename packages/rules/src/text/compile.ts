@@ -1500,6 +1500,8 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // What was spent on a spell never changes, so this "if" says which spells trigger it (CR 603.4).
+  [/\b(Whenever an opponent casts a spell), if no mana was spent to cast it, counter that spell\b/g, '$1 that no mana was spent to cast, counter that spell'],
   // One ability with an "instead" is two, each usable only when the other is not (CR 602.5).
   [/^\{T\}: Add (\{[WUBRGC]\})\. If you played a land this turn, add (\{[WUBRGC]\}) instead\.$/gm, "{T}: Add $1. Activate only if you haven't played a land this turn.\n{T}: Add $2. Activate only if you played a land this turn."],
   [/\b(Choose a creature type\. Draw a card for each (?:creature|permanent) you control) of that type\b/g, '$1 of the chosen type'],

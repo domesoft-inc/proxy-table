@@ -357,3 +357,16 @@ describe('mana that changes once a land has been played', () => {
     expect(t.d.refuse(0, { t: 'manaAbility', obj: t.sc.id('Salt Well'), ability: 1, choice: null })).toBeTruthy();
   });
 });
+
+describe('countering what was cast for free', () => {
+  it('counters a spell no mana was spent on, and leaves a paid one', () => {
+    const toll = written('Toll Keeper', 'Creature — Bear', '{W}', 'Whenever an opponent casts a spell, if no mana was spent to cast it, counter that spell.', { pt: '2/2' });
+    const gift = written('Free Cheer', 'Instant', '{0}', 'You gain 5 life.');
+    const paid = written('Paid Cheer', 'Instant', '{W}', 'You gain 3 life.');
+    const t = playTable({ hands: [[gift, paid], []], battlefield: [[], [toll]] });
+    t.cast(0, 'Free Cheer');
+    expect(t.life(0)).toBe(40);
+    t.cast(0, 'Paid Cheer');
+    expect(t.life(0)).toBe(43);
+  });
+});
