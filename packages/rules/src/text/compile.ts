@@ -1500,6 +1500,8 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  // Affinity for Auras is this reduction of generic mana (CR 702.41a).
+  [/^Enchantment spells you cast have affinity for Auras\.$/gm, 'Enchantment spells you cast cost {1} less to cast for each Aura you control.'],
   [/\b(dies or )is put into exile\b/g, '$1is exiled'],
   [/^Equip legendary creature (\{[^.]*\})$/gm, '$1: Attach this Equipment to target legendary creature you control. Activate only as a sorcery.'],
   // Each creature once, and then each Vehicle that is not one: the same total (CR 208).

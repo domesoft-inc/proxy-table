@@ -43,6 +43,7 @@ const restOfLine: P<string> = (t, i) => {
 
 export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
+  map(seq(word('crew'), number), ([, n]) => ({ kw: 'crew' as const, n })),
   map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
   map(seq(word('crew'), number), ([, n]) => ({ kw: 'crew' as const, n })),
   map(seq(word('toxic'), number), ([, n]) => ({ kw: 'toxic' as const, n })),
@@ -70,6 +71,7 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
 /** Keywords a static ability or an effect can grant: plain ones, ward and protection. */
 const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
+  map(seq(word('crew'), number), ([, n]) => ({ kw: 'crew' as const, n })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   ...moreGrantable,
   map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) ? { kw } : null)),

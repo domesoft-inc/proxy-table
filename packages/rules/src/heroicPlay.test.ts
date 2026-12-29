@@ -419,3 +419,13 @@ describe('an Aura that brings its creature back', () => {
     expect(t.sc.find('Cub', { zone: 'battlefield' })).toBeTruthy();
   });
 });
+
+describe('a granted crew number', () => {
+  it('lets a small creature crew a big Vehicle', () => {
+    const mate = written('Deck Boss', 'Creature — Pilot', '{W}', 'Vehicles you control have crew 1.', { pt: '1/1' });
+    const ship = written('Big Barge', 'Artifact — Vehicle', '{3}', 'Crew 6', { pt: '5/5' });
+    const t = playTable({ battlefield: [[mate, ship], []] });
+    t.activate(0, 'Big Barge', 3, (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects' as const, objs: [t.sc.id('Deck Boss')] } : undefined));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.find('Big Barge').id).types).toContain('creature');
+  });
+});
