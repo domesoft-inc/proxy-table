@@ -555,6 +555,7 @@ describe('spells cast out of turn', () => {
     const herd = () => t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).subtypes.includes('Elephant')).length;
     t.cast(0, 'Quip');
     expect(herd()).toBe(0);
+    t.d.pass(0);
     t.cast(1, 'Later Quip');
     expect(herd()).toBe(0);
   });
