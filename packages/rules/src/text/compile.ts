@@ -1044,6 +1044,8 @@ function temptingOffer(text: string, c: ParseCtx): StepIR[] | null {
 function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
   const aura = /^Whenever enchanted land is tapped for mana, its controller adds an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (aura) return { k: 'tapBonus', on: 'enchanted', add: [...(aura[1] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
+  const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
+  if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
   return /^Whenever you tap a land for mana, add one mana of any type that land produced\.?$/i.test(text) ? { k: 'tapBonus', on: 'yours', add: 'produced' } : null;
 }
 

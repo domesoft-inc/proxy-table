@@ -1287,7 +1287,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
       return r.exceptCombatDamage ? "Your life total can't be reduced by sources other than combat damage" : "Your life total can't change";
     case 'revealTop': return 'Play with the top card of your library revealed';
     case 'tapBonus': return r.add === 'produced' ? 'Whenever you tap a land for mana, add one mana of any type that land produced'
-      : 'Whenever enchanted land is tapped for mana, its controller adds an additional ' + r.add.map((t) => '{' + t + '}').join('');
+      : (r.of ? 'Whenever you tap ' + article(r.of) + ' for mana, add an additional ' : 'Whenever enchanted land is tapped for mana, its controller adds an additional ') + r.add.map((t) => '{' + t + '}').join('');
     case 'castFrom':
       if (r.payLife) return 'Once during each of your turns, you may cast ' + article(filterText({ ...r.cards, zone: 'stack' })) + ' by paying life equal to its mana value rather than paying its mana cost';
       if (r.cards.nameIsSelf) return 'You may cast ~ from your ' + r.zone;

@@ -481,3 +481,14 @@ describe('lands entering untapped whatever they say', () => {
     expect(t.sc.find('Old Door').status.tapped).toBe(false);
   });
 });
+
+describe('an extra mana from one kind of land', () => {
+  it('gives a Swamp two black', () => {
+    const ghast = written('Bog Elder', 'Creature — Spirit', '{B}', 'Whenever you tap a Swamp for mana, add an additional {B}.', { pt: '2/2' });
+    const bog = written('Bog', 'Basic Land — Swamp', '', '');
+    const t = playTable({ battlefield: [[ghast, bog], []] });
+    const before = t.sc.state.players[0]!.pool.length;
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Bog'), ability: 0, choice: null });
+    expect(t.sc.state.players[0]!.pool.length - before).toBe(2);
+  });
+});

@@ -197,6 +197,7 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
         const rule = m.rule;
         const host = findObject(state, src.id)?.attachedTo;
         if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : src.controller !== d.controller) continue;
+        if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
         const next = new Map<string, ManaType[]>();
         for (const o of info.options) {
           if (o.length === 0) continue;

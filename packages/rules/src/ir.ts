@@ -1303,7 +1303,9 @@ export type RuleModIR =
    * land for mana, add one mana of any type that land produced": triggered mana abilities (CR 605.1b), added
    * with the land's own mana (mana.ts). on: the enchanted land, or each land of the source's controller.
    */
-  | { k: 'tapBonus'; on: 'enchanted' | 'yours'; add: (Color | 'C')[] | 'produced' }
+  | { k: 'tapBonus'; on: 'enchanted' | 'yours'; add: (Color | 'C')[] | 'produced';
+      /** "Whenever you tap a Swamp for mana": only lands of this type. */
+      of?: string }
   /** "You may cast creature spells as though they had flash" (CR 601.3b). */
   | { k: 'flashFor'; spells: ObjectFilter; who: PlayerRef }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
