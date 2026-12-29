@@ -468,17 +468,31 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
 // The sub-steps (CR 601.2b-i, 602.2b)
 // ---------------------------------------------------------------------------------------------
 
+/** The questions asked as a spell is cast that are custom tasks of this module, by the name they are queued with. */
+const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrary, t: Task) => void>> = {
+  way: runWay,         // castWays.ts: which way it is cast
+  extra: runExtra,     // castWays.ts: whether an optional additional cost is paid
+  kicker: runKicker,   // kicker.ts
+  times: runTimes,
+  gift: runGift,
+  either: runEither,
+  convoke: (state, lib, t) => {
+    const spell = findObject(state, String(t.memo.obj));
+    const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)).mana ?? [] : [];
+    runConvoke(state, lib, t, cost);
+  },
+};
+
 export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
   // The custom task is the question whether the spell is kicked (kicker.ts).
   // Or which way it is cast, or whether an optional additional cost is paid (castWays.ts).
-  if ((t as Task).k === 'custom') {
-    const name = (t as unknown as { name: string }).name;
-    if (name === 'convoke') {
-      const spell = findObject(state, String((t as Task).memo.obj));
-      const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)).mana ?? [] : [];
-      return runConvoke(state, lib, t as Task, cost);
-    }
-    return name === 'way' ? runWay(state, lib, t as Task) : name === 'extra' ? runExtra(state, lib, t as Task) : name === 'times' ? runTimes(state, lib, t as Task) : name === 'gift' ? runGift(state, lib, t as Task) : name === 'either' ? runEither(state, lib, t as Task) : runKicker(state, lib, t as Task);
+  const asked = t as Task;
+  if (asked.k === 'custom') {
+    const run = Object.hasOwn(CAST_QUESTIONS, asked.name) ? CAST_QUESTIONS[asked.name] : undefined;
+    // A name no question has is a mistake in the code that queued it: said at once (apply refuses the
+    // action and leaves the game as it was), not answered as if it were the kicker question.
+    if (!run) throw new Error('casting: no question named ' + asked.name);
+    return run(state, lib, asked);
   }
   const obj = findObject(state, t.obj);
   const st = obj?.stack;

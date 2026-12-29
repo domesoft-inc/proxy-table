@@ -1,7 +1,9 @@
 import { pick, playTable, say, spellOf, written, type PlayTable } from './testing/play.js';
 import { instant } from './testing/scenario.js';
 import { chars } from './characteristics.js';
+import { continueCast } from './casting.js';
 import { convokeReduce } from './convoke.js';
+import type { Task } from './state.js';
 import { describe, expect, it } from 'vitest';
 
 // Fixes that came out of a review of the engine: one section for each.
@@ -96,5 +98,13 @@ describe('prevent all damage to you and permanents you control', () => {
     t.cast(0, 'Test Ward');
     t.cast(0, 'Test Blast');
     expect([t.life(0) - before, t.sc.find('Mine').zone]).toStrictEqual([0, 'graveyard']);
+  });
+});
+
+describe('the questions asked as a spell is cast', () => {
+  it('one with a name nobody knows is an error, not the kicker question', () => {
+    const t = playTable();
+    const task = { k: 'custom', module: 'casting', name: 'kikcer', stage: 0, memo: { obj: 'nothing' } } as Task;
+    expect(() => continueCast(t.sc.state, t.sc.lib, task as never)).toThrow(/no question named kikcer/);
   });
 });
