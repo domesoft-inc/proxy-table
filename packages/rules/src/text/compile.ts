@@ -1492,6 +1492,7 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  [/\bCommanders you control (have|get)\b/g, 'Commander permanents you control $1'],
   [/then shuffle and put the card on top/gi, 'then shuffle and put that card on top'],
   [/\bEach other player discards a card\./g, 'Each opponent discards a card.'],
   [/destroy all creatures you don't control and all planeswalkers you don't control/gi, "destroy all creatures and planeswalkers you don't control"],

@@ -36,6 +36,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
   const color = COLOR_WORDS[w];
   if (color) return { color };
   if (w === 'colorless') return { colorless: true };
+  if (w === 'commander') return { more: { commander: true } };
   const non = /^non-?([a-z]+)$/.exec(w);
   if (non) {
     const rest = non[1] as string;

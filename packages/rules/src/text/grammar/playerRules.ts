@@ -119,6 +119,7 @@ const objectRule: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
   map(seq(lit('~'), CANT, lit('become unattached unless equipped creature leaves the battlefield')), () => [rule({ k: 'objectCant', affected: { t: 'self' }, what: 'becomeUnattached' })]),
   map(seq(lazy(() => affected), CANT, lit('be sacrificed')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'beSacrificed' })]),
   map(seq(lazy(() => affected), CANT, word('get'), counterKind, word('counters')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
+  map(seq(lazy(() => affected), CANT, word('have'), counterKind, lit('counters put on (it|them)')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
   map(seq(lazy(() => affected), CANT, lit('have counters put on (it|them)')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters' })]),
   map(seq(lazy(() => affected), CANT, lit('be the (target|targets) of'), targetedBy), ([a, , , by]) => [rule({ k: 'objectCant', affected: a, what: 'beTargeted', by })]),
   // "Spells can't be countered", "creature spells you control can't be countered" (CR 101.2).

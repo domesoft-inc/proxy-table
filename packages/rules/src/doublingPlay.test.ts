@@ -20,3 +20,14 @@ describe('doubling effects', () => {
     expect(t.sc.state.zones.battlefield.length).toBe(3);
   });
 });
+
+describe('protection from each color', () => {
+  it('keeps a spell of any color from targeting', () => {
+    const veil = written('Prism Veil', 'Instant', '{W}', 'Creatures you control gain protection from each color until end of turn.');
+    const zap = written('Zap', 'Instant', '{R}', 'Destroy target creature.');
+    const t = playTable({ hands: [[veil], [zap]], battlefield: [[pup], []] });
+    t.cast(0, 'Prism Veil');
+    t.d.pass(0);
+    expect(() => t.cast(1, 'Zap')).toThrow();
+  });
+});

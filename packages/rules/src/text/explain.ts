@@ -94,6 +94,7 @@ function adjectives(f: ObjectFilter): string[] {
   if (f.attacking) out.push('attacking');
   if (f.blocking) out.push('blocking');
   if (f.token === false) out.push('nontoken');
+  if (f.commander) out.push('commander');
   for (const s of f.supertypes ?? []) out.push(s);
   for (const c of f.colors ?? []) out.push(COLOR_NAMES[c]);
   if (f.colorless) out.push('colorless');
@@ -1389,7 +1390,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
     return typed + (onlyMana ? ' ' : '—') + costText(a.cost);
   }
   if (a.filter) {
-    if (a.kw === 'protection') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? COLOR_NAMES[a.filter.colors[0] as Color] : filterText(a.filter, true));
+    if (a.kw === 'protection') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? a.filter.colors.map((c) => COLOR_NAMES[c]).join(' and from ') : filterText(a.filter, true));
     return name + ' ' + filterText(a.filter, false);
   }
   return name;
