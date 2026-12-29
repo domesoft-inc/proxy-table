@@ -72,6 +72,7 @@ export const KEYWORDS: readonly Keyword[] = [
   kw('Disguise', 'Cast it face down as a 2/2 with ward 2; turn it face up for its disguise cost.'),
   kw('Disturb', 'Cast it transformed from your graveyard.'),
   kw('Double strike', 'Deals combat damage twice: once with first strikers and once with everyone else.'),
+  kw('Dragonforce', 'Choose one mode and pay its additional cost. If you control a Dragon or a Dragonborn, you don’t pay that cost.'),
   kw('Dredge', 'Instead of drawing, you may mill that many cards and return this from your graveyard to your hand.'),
   kw('Echo', 'At your next upkeep pay its echo cost or sacrifice it.'),
   kw('Embalm', 'Pay the cost and exile it from your graveyard to make a white Zombie token copy.'),

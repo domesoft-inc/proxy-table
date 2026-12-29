@@ -1467,6 +1467,12 @@ function textChanged(card: Card, file: OverrideFile | null | undefined, opts: Co
  * pay the additional cost", with a cost in front of each mode.
  */
 function paidModeKeywords(text: string): string {
+  // Dragonforce, the group's own keyword: one mode and its additional cost, which a Dragon or a Dragonborn waives.
+  const force = /^dragonforce(?:[ \t]*\([^)]*\))?[ \t]*$/im.exec(text);
+  if (force) {
+    return text.replace(force[0], 'Choose one and pay the additional cost. If you control a Dragon or a Dragonborn, cast this spell without paying the additional cost.')
+      .replace(/^\+[ \t]*(?=\{)/gm, '• ');
+  }
   const head = /^(spree|tiered)(?:[ \t]*\([^)]*\))?[ \t]*$/im.exec(text);
   if (!head) return text;
   const how = (head[1] as string).toLowerCase() === 'spree' ? 'one or more' : 'one';

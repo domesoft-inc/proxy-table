@@ -682,3 +682,20 @@ describe('a counter, then when you do', () => {
     expect(chars(t.sc.state, t.sc.lib, t.sc.id('Bear')).keywords).toContain('trample');
   });
 });
+
+describe('Dragonforce', () => {
+  const text = 'Dragonforce (Choose one and pay its cost.)\n+ {2} — Draw a card.\n+ {3} — You gain 5 life.';
+  const spell = () => written('Surge', 'Instant', '{U}', text);
+  const second = (p: { body: { k: string } }) => (p.body.k === 'modes' ? { k: 'modes' as const, modes: [1] } : undefined);
+  it('charges the cost of the mode chosen', () => {
+    const t = playTable({ hands: [[spell()], []], pools: ['UCC', ''] });
+    expect(() => t.cast(0, 'Surge', second)).toThrow();
+  });
+  for (const [name, type] of [['Wyrm', 'Creature — Dragon'], ['Scalekin', 'Creature — Dragonborn Warrior']] as const) {
+    it('waives it with a ' + name, () => {
+      const t = playTable({ hands: [[spell()], []], battlefield: [[written(name, type, '{R}', '', { pt: '2/2' })], []], pools: ['U', ''] });
+      t.cast(0, 'Surge', second);
+      expect(t.life(0)).toBe(45);
+    });
+  }
+});
