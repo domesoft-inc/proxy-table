@@ -107,6 +107,8 @@ export function winsOnEmptyDraw(state: GameState, lib: CardLibrary, seat: Seat):
 }
 
 export function maxHandSize(state: GameState, lib: CardLibrary, seat: Seat): number | null {
+  // One a resolving spell made for a while ("until your next turn").
+  if ((state.playerRules ?? []).some((e) => e.rule.k === 'maxHandSize' && e.rule.n === null && e.seats.includes(seat))) return null;
   let size = state.players[seat]?.maxHandSize ?? null;
   for (const m of ruleBoard(state, lib).mods) {
     if (m.rule.k !== 'maxHandSize' || !playerMatches(m.rule.who, m.src.controller, seat)) continue;
