@@ -43,7 +43,7 @@ import { ownedTogether } from './meld.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { wasKicked } from './kicker.js';
+import { wasGifted, wasKicked } from './kicker.js';
 import { factPlayers, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -299,7 +299,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
-    case 'gifted': return ctx.source === null ? null : findObject(state, ctx.source)?.stack?.giftTo !== undefined;
+    // CR 702.174: likewise the promised gift; one that was declined is not promised.
+    case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
     case 'escaped': return ctx.source === null ? null : (findObject(state, ctx.source)?.designations ?? []).includes('escaped');

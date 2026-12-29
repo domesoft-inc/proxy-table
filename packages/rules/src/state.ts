@@ -304,7 +304,8 @@ export interface GameObject {
   /**
    * Markers of a permanent that last until it leaves the battlefield (a new object has none, CR
    * 400.7): 'renowned' (CR 702.112b), and 'kicked' for a permanent whose spell was kicked (CR
-   * 702.33d-e). Absent when it has none.
+   * 702.33d-e), and 'gifted' for one whose spell had its gift promised (CR 702.174). Absent when it
+   * has none.
    */
   designations?: string[];
   /** How often the squad cost of the spell that became it was paid (CR 702.157a). */

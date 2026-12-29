@@ -250,7 +250,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     // Said of a resolving effect only (effects/flow.ts).
     case 'couldNot': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
-    case 'gifted': return false;
+    case 'gifted': return (state.objects[source]?.designations ?? []).includes('gifted');   // CR 702.174
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
