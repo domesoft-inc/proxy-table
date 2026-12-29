@@ -1418,7 +1418,11 @@ export interface TargetReq {
    * filter.other.
    */
   apart?: true;
-  /** "For each opponent, ... up to one target ... that player controls": at most one of each such player's (CR 601.2c). */
+  /**
+   * "For each opponent, ... target ... that player controls": at most one of each such player's
+   * (CR 601.2c). min 1 is one of each such player's who has a legal target; min 0 ("up to one
+   * target", "for any number of opponents") may leave any of them out.
+   */
   onePer?: 'opponent' | 'player';
   /** With onePer, filled in as the targets are asked for: what each such player controls (division.ts). */
   groups?: string[][];

@@ -51,3 +51,35 @@ describe('a count of what "target player controls" beside another target (CR 115
     expect(new Set(targets).size).toBe(targets.length);
   });
 });
+
+describe('"for each opponent, destroy target creature that player controls" (CR 601.2c)', () => {
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  const table = (text: string, third: ReturnType<typeof written>[] = [man('B1')]) => {
+    const card = written('Test Purge', 'Sorcery', '{1}', text);
+    expect(readings(card)).toStrictEqual(['understood']);
+    return playTable({ players: 3, hands: [[card], [], []], battlefield: [[man('Mine')], [man('A1'), man('A2')], third] });
+  };
+  const where = (t: ReturnType<typeof playTable>, names: string[]) => names.map((n) => t.sc.find(n).zone);
+
+  it('a target is needed for each opponent who has one', () => {
+    const t = table('For each opponent, destroy target creature that player controls.');
+    expect(() => t.cast(0, 'Test Purge', aimAt(['A1']))).toThrow();
+  });
+  it('one of each is destroyed', () => {
+    const t = table('For each opponent, destroy target creature that player controls.');
+    t.cast(0, 'Test Purge', aimAt(['A1', 'B1']));
+    expect(where(t, ['Mine', 'A1', 'A2', 'B1'])).toStrictEqual(['battlefield', 'graveyard', 'battlefield', 'graveyard']);
+  });
+  it('an opponent with no creature is passed over', () => {
+    const t = table('For each opponent, destroy target creature that player controls.', []);
+    t.cast(0, 'Test Purge', aimAt(['A2']));
+    expect(where(t, ['Mine', 'A1', 'A2'])).toStrictEqual(['battlefield', 'battlefield', 'graveyard']);
+  });
+  it('"for any number of opponents" and "up to one target" may leave some out', () => {
+    for (const text of ['For any number of opponents, destroy target creature that player controls.', 'For each opponent, destroy up to one target creature that player controls.']) {
+      const t = table(text);
+      t.cast(0, 'Test Purge', aimAt(['B1']));
+      expect(where(t, ['Mine', 'A1', 'A2', 'B1']), text).toStrictEqual(['battlefield', 'battlefield', 'battlefield', 'graveyard']);
+    }
+  });
+});

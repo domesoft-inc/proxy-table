@@ -463,7 +463,7 @@ const preventAll: P<Steps> = alt(
 );
 
 /** The targets "that player controls" of a clause said once for each of several players; null when it has none. */
-function perController(steps: Steps, onePer: 'opponent' | 'player'): Steps | null {
+function perController(steps: Steps, onePer: 'opponent' | 'player', anyNumber = false): Steps | null {
   let found = 0;
   let many = false;
   const walk = (v: unknown): unknown => {
@@ -474,7 +474,10 @@ function perController(steps: Steps, onePer: 'opponent' | 'player'): Steps | nul
       // Only one each: other bounds per player are not kept (division.ts).
       if (req.max > 1) { many = true; return req; }
       found++;
-      return { ...req, min: 0, onePer, filter: { ...req.filter, controller: onePer === 'opponent' ? 'opponent' : 'any' }, text: req.text + ' (one for each ' + onePer + ')' };
+      // The printed least stays: "target" is one of each such player's who has a legal one, "up to
+      // one target" may be none (CR 601.2c; division.ts counts the players). "For any number of
+      // opponents" leaves each of them out or in.
+      return { ...req, min: anyNumber ? 0 : req.min, onePer, filter: { ...req.filter, controller: onePer === 'opponent' ? 'opponent' : 'any' }, text: req.text + (anyNumber ? ' (for any number of opponents)' : ' (for each ' + onePer + ')') };
     }
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
   };
@@ -485,8 +488,8 @@ function perController(steps: Steps, onePer: 'opponent' | 'player'): Steps | nul
 /** One clause; the longest reading wins. */
 export const clause: P<Steps> = longest<P<Steps>[]>(
   actionWord, preventAll, movesThisWay, lifeOfTargets,
-  map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'opponent' as const), map(lit('for each player'), () => 'player' as const)), punct(','), lazy(() => clause)),
-    ([onePer, , steps]) => perController(steps, onePer)),
+  map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'some' as const), map(lit('for each player'), () => 'player' as const)), punct(','), lazy(() => clause)),
+    ([onePer, , steps]) => (onePer === 'some' ? perController(steps, 'opponent', true) : perController(steps, onePer))),
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
   map(seq(lit('for each player'), punct(','), lazy(() => clause), lit('until ~ leaves the battlefield')), ([, , steps]) =>
     (steps.length === 1 && steps[0]?.op === 'exile' && !steps[0].until ? perController([{ ...steps[0], until: 'sourceLeaves' }], 'player') : null)),

@@ -96,3 +96,18 @@ describe('"This ability costs {1} less to activate" belongs to the ability it st
     expect(understood(quoted)).toMatchObject({ kind: 'activated', less });
   });
 });
+
+describe('"for each opponent" and "for any number of opponents" are two readings (CR 601.2c)', () => {
+  const req = (text: string) => {
+    const a = understood(text, { isSpell: true });
+    const s = a.kind === 'spell' ? a.effect.steps[0] : undefined;
+    return s?.op === 'destroy' && s.what.t === 'target' ? { min: s.what.req.min, max: s.what.req.max, onePer: s.what.req.onePer, said: explainAbility(a) } : null;
+  };
+  it('the printed "target" stays required for each opponent', () => {
+    expect(req('For each opponent, destroy target creature that player controls.')).toStrictEqual({ min: 1, max: 1, onePer: 'opponent', said: 'Destroy target creature that player controls (for each opponent).' });
+  });
+  it('"up to one target" and "any number of opponents" stay optional, and say so', () => {
+    expect(req('For each opponent, destroy up to one target creature that player controls.')).toStrictEqual({ min: 0, max: 1, onePer: 'opponent', said: 'Destroy up to one target creature that player controls (for each opponent).' });
+    expect(req('For any number of opponents, destroy target creature that player controls.')).toStrictEqual({ min: 0, max: 1, onePer: 'opponent', said: 'Destroy target creature that player controls (for any number of opponents).' });
+  });
+});
