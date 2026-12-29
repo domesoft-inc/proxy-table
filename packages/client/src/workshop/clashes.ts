@@ -23,7 +23,8 @@ export function summarize(file: string): Summary[] {
     let summary = known.get(key);
     if (!summary) {
       const fields = readFields(block.xml, code);
-      const colors = /<colors>([^<]*)<\/colors>/.exec(block.xml)?.[1] ?? /<coloridentity>([^<]*)<\/coloridentity>/.exec(block.xml)?.[1] ?? '';
+      const live = block.xml.replace(/<!--[\s\S]*?-->/g, '');
+      const colors = /<colors>([^<]*)<\/colors>/.exec(live)?.[1] ?? /<coloridentity>([^<]*)<\/coloridentity>/.exec(live)?.[1] ?? '';
       summary = { name: block.name, token: fields.token, number: fields.number, manaCost: fields.manaCost, typeLine: fields.typeLine, colors: colors.trim().toUpperCase(), stats: fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}` };
       known.set(key, summary);
     }

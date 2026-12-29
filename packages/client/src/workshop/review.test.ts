@@ -42,3 +42,8 @@ it('decodes the name in a face link', () => {
   const file = setFile(card('A', { extra: '<related attach="transform">Night &quot;Owl&quot;</related>' }), card('Night "Owl"'));
   expect(otherFaces(file, 0)).toEqual(['Night "Owl"']);
 });
+import { summarize } from './clashes.js';
+
+it('ignores commented-out colors', () => {
+  expect(summarize(setFile(card('A').replace('<colors>W</colors>', '<!-- <colors>R</colors> --><colors>W</colors>')))[0]!.colors).toBe('W');
+});
