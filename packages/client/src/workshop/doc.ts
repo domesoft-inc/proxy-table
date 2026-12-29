@@ -86,7 +86,7 @@ function keys(blocks: Block[]): string[] {
 
 /**
  * Keeps the edited file and measures it against a newer original. A card is matched by being the
- * very same, else by its name now, else by the name it had; never two to one.
+ * very same, else by the card it came from, else by its name now; never two to one.
  */
 export function rebase(doc: SetDoc, newBase: string): SetDoc {
   const oldBase = cardBlocks(doc.base);
@@ -108,18 +108,31 @@ export function rebase(doc: SetDoc, newBase: string): SetDoc {
   const freshKeys = keys(fresh);
   const oldKeys = keys(oldBase);
   const nowKeys = keys(current);
+  // Which card of the newer original each card of the old one is: the very same, else by name.
+  const moved = new Map<number, number>();
+  const claimed = new Set<number>();
+  for (const same of [(o: number, f: number) => oldBase[o]!.xml === fresh[f]!.xml, (o: number, f: number) => oldKeys[o] === freshKeys[f]]) {
+    oldBase.forEach((_, o) => {
+      const found = moved.has(o) ? -1 : fresh.findIndex((__, f) => !claimed.has(f) && same(o, f));
+      if (found < 0) return;
+      moved.set(o, found);
+      claimed.add(found);
+    });
+  }
   match((i) => current[i]!.xml, fresh.map((b) => b.xml));
+  current.forEach((_, i) => {
+    const found = origins[i] === null ? moved.get(doc.origins[i] ?? -1) : undefined;
+    if (found === undefined || taken.has(found)) return;
+    origins[i] = found;
+    taken.add(found);
+  });
   match((i) => nowKeys[i], freshKeys);
-  match((i) => {
-    const origin = doc.origins[i];
-    return origin === null || origin === undefined ? undefined : oldKeys[origin];
-  }, freshKeys);
 
   const next: SetDoc = { file: doc.file, xml: doc.xml, base: newBase, origins };
   const deleted: Record<number, string> = {};
   for (const [origin, block] of Object.entries(doc.deleted ?? {})) {
-    const found = freshKeys.indexOf(oldKeys[Number(origin)]!);
-    if (found >= 0 && !taken.has(found)) deleted[found] = block;
+    const found = moved.get(Number(origin));
+    if (found !== undefined && !taken.has(found)) deleted[found] = block;
   }
   if (Object.keys(deleted).length > 0) next.deleted = deleted;
   return next;

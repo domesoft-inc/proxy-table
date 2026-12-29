@@ -52,3 +52,14 @@ import { shapeText } from './shape.js';
 it('reads a class level with any cost the game knows', () => {
   for (const cost of ['{1}{S}', '{W/P}']) expect(shapeText(`${cost}: Level 2\nDraw a card.`, 'Enchantment — Class')[0]).toMatchObject({ kind: 'level', level: '2' });
 });
+import { deleteCard, editCard, freshDoc, rebase, undoCard, cardList } from './doc.js';
+import { cardBlocks } from './setFile.js';
+
+it('undoes the right one of two same-named cards after a rebase', () => {
+  const file = setFile(card('Ox', { text: 'first' }), card('Ox', { text: 'second' }));
+  let doc = freshDoc('a.xml', file);
+  doc = editCard(doc, 1, cardBlocks(doc.xml)[1]!.xml.replace('second', 'changed'));
+  doc = rebase(deleteCard(doc, 0), file.replace('<name>Test</name>', '<name>Test</name><!-- synced -->'));
+  const left = cardList(doc).find((e) => e.index !== null)!;
+  expect(cardBlocks(undoCard(doc, left).xml)[0]!.xml).toContain('second');
+});
