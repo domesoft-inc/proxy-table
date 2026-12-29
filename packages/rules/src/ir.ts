@@ -190,7 +190,7 @@ export interface CostIR {
   waterbend?: CostSymbol[];
 }
 export type CostPart =
-  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther'; what: Selection; n: Quantity;
+  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'untapOther'; what: Selection; n: Quantity;
       /** "Exile this card from your graveyard": the zone the object paying is in, when not the usual one. */
       from?: 'graveyard';
       /** On the discard of the card itself: it is cycling (CR 702.29a). */

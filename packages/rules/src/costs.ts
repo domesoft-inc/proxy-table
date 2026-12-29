@@ -305,12 +305,12 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
 // Non-mana parts
 // ---------------------------------------------------------------------------------------------
 
-type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' }>;
+type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'untapOther' }>;
 
 const quantity = (q: Quantity, x: number | null): number | null =>
   typeof q === 'number' ? (Number.isInteger(q) && q >= 0 ? q : null) : typeof q === 'object' && 'x' in q ? x : null;
 
-const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap' };
+const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap', untapOther: 'untap' };
 
 /** The zone the objects of a part come from. */
 function zoneOfPart(part: ObjectPart): ZoneName {
@@ -325,6 +325,7 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   if (!obj || obj.zone !== zoneOfPart(part)) return false;
   if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat : obj.owner !== seat) return false;
   if (part.k === 'tapOther' && obj.status.tapped) return false;
+  if (part.k === 'untapOther' && !obj.status.tapped) return false;
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
   if (filter === null) return true;
   return matchesFilter(filter, chars(state, lib, id), { controller: seat, source });
@@ -523,6 +524,10 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
       for (const id of objs) { getObject(state, id).status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); paid.tapped.push(id); }
       continue;
     }
+    if (part.k === 'untapOther') {
+      for (const id of objs) { getObject(state, id).status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }
+      continue;
+    }
     const to: ZoneName = part.k === 'returnToHand' ? 'hand' : part.k === 'exile' ? 'exile' : 'graveyard';
     const cause = part.k === 'sacrifice' ? 'sacrifice' : part.k === 'discard' ? (part.cycling ? 'cycle' : 'discard') : 'cost';
     for (const id of objs) moves.push(makeMoveRequest(id, to, cause));
@@ -653,12 +658,12 @@ function planFor(state: GameState, lib: CardLibrary, ctx: PayContext): PaymentPl
 
 const SAY: Record<ObjectPart['k'], string> = {
   sacrifice: 'Choose what to sacrifice', discard: 'Choose what to discard', exile: 'Choose what to exile',
-  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap',
+  returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', untapOther: 'Choose what to untap',
 };
 /** Prompt titles: what the player is doing, as the table reads it after their name (prompts.ts). */
 const DOING: Record<ObjectPart['k'], string> = {
   sacrifice: 'choosing what to sacrifice', discard: 'choosing what to discard', exile: 'choosing what to exile',
-  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap',
+  returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', untapOther: 'choosing what to untap',
 };
 
 const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 && !cost.tap && !cost.untap && cost.parts.length === 0;

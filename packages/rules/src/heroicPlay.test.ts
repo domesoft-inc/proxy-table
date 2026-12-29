@@ -643,3 +643,14 @@ describe('nobody may attack this turn', () => {
     expect(t.sc.state.pending?.prompts[0]?.body.k).not.toBe('attackers');
   });
 });
+
+describe('untapping your own creature as a cost', () => {
+  it('asks for a tapped one and untaps it', () => {
+    const well = written('Well', 'Artifact', '{2}', '{T}, Untap a tapped creature you control: Draw a card.');
+    const bear = written('Bear', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ battlefield: [[well, bear], []], libraries: [[written('Card', 'Sorcery', '{G}', 'Draw a card.'), written('Card', 'Sorcery', '{G}', 'Draw a card.')], []] });
+    t.sc.find('Bear').status.tapped = true;
+    t.activate(0, 'Well', 0);
+    expect(t.sc.find('Bear').status.tapped).toBe(false);
+  });
+});

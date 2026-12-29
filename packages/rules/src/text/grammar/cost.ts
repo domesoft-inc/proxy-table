@@ -53,6 +53,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(lit("return ~ to its owner's hand"), () => ({ part: { k: 'returnToHand' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(word('return'), count, filterPhrase, lit("to its owner's hand")),
     ([, n, f]) => ({ part: { k: 'returnToHand' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
+  map(seq(word('untap'), count, filterPhrase), ([, n, f]) =>
+    ({ part: { k: 'untapOther' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('tap'), count, filterPhrase), ([, n, f]) =>
     ({ part: { k: 'tapOther' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, tapped: false }) }, n } })),
 );
