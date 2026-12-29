@@ -23,6 +23,9 @@ function setup(options: { fail?: boolean; rolls?: number[] } = {}) {
   const gains: { gain: { value: number } }[] = [];
   const asked: TrackId[] = [];
   const waiting: (() => void)[] = [];
+  /** As the worker is stopped: everything still being made comes back as nothing. */
+  const unmade: (() => void)[] = [];
+  let drops = 0;
   const context = {
     currentTime: 0 as number,
     destination: {},
@@ -57,7 +60,15 @@ function setup(options: { fail?: boolean; rolls?: number[] } = {}) {
     build: (track) => {
       asked.push(track);
       const length = LENGTHS[track] ?? 441_000;
-      return new Promise<Loop | null>((done) => waiting.push(() => done(options.fail ? null : [new Float32Array(length), new Float32Array(length)])));
+      return new Promise<Loop | null>((done) => {
+        waiting.push(() => done(options.fail ? null : [new Float32Array(length), new Float32Array(length)]));
+        unmade.push(() => done(null));
+      });
+    },
+    drop: () => {
+      drops += 1;
+      waiting.length = 0;
+      for (const gone of unmade.splice(0)) gone();
     },
   });
   /** The tracks asked for have been made, and any asked for because of that. */
@@ -77,7 +88,7 @@ function setup(options: { fail?: boolean; rolls?: number[] } = {}) {
   const volume = () => gains[0]!.gain.value;
   /** The loudness of each layer running, by the length it was made with. */
   const layers = () => Object.fromEntries(sources.filter((s) => !s.stopped).map((s) => [s.buffer!.length, s.to!.gain.value]));
-  return { music, context, sources, asked, made, madeFirst, playing, volume, layers };
+  return { music, context, sources, asked, made, madeFirst, playing, volume, layers, drops: () => drops };
 }
 
 // Muted music is not made at all, so no test may inherit another's mute.
@@ -330,6 +341,41 @@ describe('with the music muted', () => {
     expect(playing()).toContain(441_000);
     expect(asked.length).toBeGreaterThan(first);
     music.play(null);
+  });
+});
+
+describe('music still being made when the scene changes', () => {
+  it('is given up, so that the next scene does not wait behind it', async () => {
+    const { music, asked, made, playing, drops } = setup();
+    music.play('game');
+    expect(asked).toHaveLength(4);
+    music.play('lobby');
+    expect(drops()).toBe(1);
+    await made();
+    expect(playing()).toEqual([20]);
+    // What was given up is made afresh when it is wanted again.
+    music.play('game');
+    await made();
+    expect(asked.filter((track) => track === 'heart')).toHaveLength(2);
+    expect(playing()).toContain(30);
+  });
+
+  it('also the layers a game makes after it has started', async () => {
+    const { music, madeFirst, drops } = setup();
+    music.play('game');
+    await madeFirst();
+    music.play(null);
+    expect(drops()).toBe(1);
+  });
+
+  it('gives up nothing when all that was asked for is there', async () => {
+    const { music, made, drops } = setup();
+    music.play('menu');
+    await made();
+    music.play('lobby');
+    await made();
+    music.play(null);
+    expect(drops()).toBe(0);
   });
 });
 
