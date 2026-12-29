@@ -658,7 +658,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const unlimited = s.upTo && (s.n === 99 || (typeof s.n === 'object' && 'count' in s.n));
       if (unlimited && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice any number of ' + filterText(s.filter, true), used: 2 };
       if (unlimited && s.who === 'you') {
-        if (s.filter.zone === 'hand' && next?.op === 'move' && next.to === 'battlefield') return { text: 'you may put any number of ' + filterText({ ...s.filter, zone: undefined }, true) + ' cards from your hand onto the battlefield', used: 2 };
+        if (s.filter.zone === 'hand' && next?.op === 'move' && next.to === 'battlefield') return { text: 'put any number of ' + filterText({ ...s.filter, zone: undefined }, false) + ' cards from your hand onto the battlefield', used: 2 };
         if (next && (next.op === 'tap' || next.op === 'untap') && next.what.t === 'it') return { text: 'you may ' + next.op + ' any number of ' + filterText(s.filter, true) + ' you control', used: 2 };
         return one('choose any number of ' + filterText(s.filter, true));
       }
