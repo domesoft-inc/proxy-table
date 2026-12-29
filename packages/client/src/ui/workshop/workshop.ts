@@ -1039,7 +1039,13 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   const putText = (text: string): void => {
     if (text.trim() === '') throw new Error('The clipboard holds no text. Copy a card in Card Anvil first.');
     const cards = readPasted(text);
-    leaving(() => addCards(cards, { groups: [], cards }, true));
+    leaving(() => {
+      try {
+        addCards(cards, { groups: [], cards }, true);
+      } catch (error) {
+        notPasted(error);
+      }
+    });
   };
   const notPasted = (error: unknown): void => say(`Nothing was pasted. ${(error as Error).message}`);
   // Straight from the clipboard. Only the desktop app and localhost have the workshop, and both may read
