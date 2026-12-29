@@ -48,6 +48,8 @@ interface State {
   /** Checksums of the copy and base these origins belong to. */
   copy?: string;
   from?: string;
+  /** The save before this one, for a copy this one never reached; `base` where it has changed since. */
+  previous?: Pick<State, 'origins' | 'deleted' | 'copy' | 'from'> & { base?: string };
 }
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -90,8 +92,14 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     // Something already offered for upload may still arrive, so undoing it has to be remembered.
     if (!changed(doc) && offered.length === 0) return drop(doc.file);
     const state: State = { origins: doc.origins, deleted: doc.deleted, offered, copy: md5(encode(doc.xml)), from: md5(encode(doc.base)) };
-    await work.write(`base/${doc.file}`, encode(doc.base));
+    const held = await read(work, `${UPLOAD}/${doc.file}`);
+    const heldBase = await read(work, `base/${doc.file}`);
+    const before = await readState(doc.file);
+    // What is on disk now, in case the copy below is never written.
+    const last = held === null ? undefined : before.copy === md5(encode(held)) ? before : before.previous;
+    if (last) state.previous = { origins: last.origins, deleted: last.deleted, copy: last.copy, from: last.from, ...(heldBase !== null && heldBase !== doc.base ? { base: heldBase } : {}) };
     await work.write(`state/${doc.file}.json`, encode(JSON.stringify(state)));
+    await work.write(`base/${doc.file}`, encode(doc.base));
     await work.write(`${UPLOAD}/${doc.file}`, encode(doc.xml));
   };
 
@@ -106,14 +114,19 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     if (copy === null) return { doc: freshDoc(file, await synced(file)), incoming: 'none' };
     const theirs = await read(library, `customsets/${file}`);
     const state = await readState(file);
-    const base = (await read(work, `base/${file}`)) ?? theirs ?? copy;
+    let base = (await read(work, `base/${file}`)) ?? theirs ?? copy;
+    const sum = md5(encode(copy));
+    // The last save did not get as far as the copy: the one before it is what the copy belongs to.
+    const before = state.copy !== sum || state.from !== md5(encode(base)) ? state.previous : undefined;
+    const kept = before?.copy === sum ? before : state;
+    if (before?.copy === sum) base = before.base ?? base;
     // Unless it is an upload that was undone and has not come back yet.
     if (copy === theirs && !(base === theirs && state.offered.length > 0)) {
       await drop(file);
       return { doc: freshDoc(file, copy), incoming: 'arrived' };
     }
-    let doc: SetDoc = { file, xml: copy, base, origins: state.origins, ...(state.deleted ? { deleted: state.deleted } : {}) };
-    if (state.copy !== md5(encode(copy)) || state.from !== md5(encode(base))) doc = rebase({ file, xml: copy, base, origins: [] }, base);
+    let doc: SetDoc = { file, xml: copy, base, origins: kept.origins, ...(kept.deleted ? { deleted: kept.deleted } : {}) };
+    if (kept.copy !== sum || kept.from !== md5(encode(base))) doc = rebase({ file, xml: copy, base, origins: [] }, base);
     if (theirs === null || theirs === doc.base) return { doc, incoming: 'none' };
     if (state.offered.includes(md5(encode(theirs)))) {
       const next = rebase(doc, theirs);

@@ -135,3 +135,20 @@ it('finishes a rename that failed part way, before the next one', async () => {
   await relinkSets(createWorkshop(library, work), ['B.xml'], 'Elk', 'Yak');
   expect((await createWorkshop(library, work).open('B.xml')).doc.xml).toContain('<related>Yak</related>');
 });
+
+const enc = (x: string): Uint8Array => new TextEncoder().encode(x);
+const shared = (): ReturnType<typeof memoryDisk> => memoryDisk({ 'customsets/T.xml': enc(setFile(card('A'), card('B'))) });
+
+it('keeps a deleted card\'s edits when a later save fails', async () => {
+  const library = shared();
+  const work = memoryDisk();
+  let broken = false;
+  const workshop = createWorkshop(library, { ...work, write: (path, bytes) => (broken && path.startsWith('upload') ? Promise.reject(new Error('full')) : work.write(path, bytes)) });
+  let doc = (await workshop.open('T.xml')).doc;
+  doc = deleteCard(editCard(doc, 0, card('A', { text: 'Edited' })), 0);
+  await workshop.save(doc);
+  broken = true;
+  await expect(workshop.save(editCard(doc, 0, card('C')))).rejects.toThrow('full');
+  const again = (await createWorkshop(library, work).open('T.xml')).doc;
+  expect(undoCard(again, cardList(again).find((e) => e.state === 'deleted')!).xml).toContain('Edited');
+});
