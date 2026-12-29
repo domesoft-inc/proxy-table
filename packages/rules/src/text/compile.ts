@@ -1129,6 +1129,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // "Attacks you and/or one or more planeswalkers you control" is one attack on either (CR 508.1).
   piece = { ...piece, text: piece.text.replace(/\battacks you and\/or one or more planeswalkers you control\b/i, 'attacks you or a planeswalker you control') };
   // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
+  // "..., then discard a card unless her additional cost was paid" is the same instruction said with its condition first.
+  piece = { ...piece, text: piece.text.replace(/, then ([^.,]+?) unless (?:~'s|~|her|his|its|this spell's) additional cost was paid\./i, ". If ~'s additional cost wasn't paid, $1.") };
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
   // "Has mobilize X, where X is its power" (CR 702.181a), written out: the keyword takes only a number.
   piece = { ...piece, text: piece.text.replace(/\b(Equipped creature has menace) and mobilize X, where X is its power\./i, '$1 and "Whenever this creature attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is this creature\'s power. Sacrifice them at the beginning of the next end step."') };

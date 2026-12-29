@@ -6,6 +6,8 @@ import * as costs from '../costs.js';
 import type { CostIR, StepIR } from '../ir.js';
 import type { CardLibrary } from '../library.js';
 import { planPayment } from '../payment.js';
+import { waterbendReduce, waterbenders } from '../convoke.js';
+import { emit } from '../events.js';
 import { ruledUncounterable } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
@@ -34,6 +36,23 @@ function canPayNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): bo
  */
 function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boolean {
   const { state, lib } = run;
+  if (cost.waterbend) {
+    // CR 701.67a: mana first, and only as many taps as the mana falls short of; artifacts that are no creature before creatures.
+    const able = waterbenders(state, lib, seat);
+    able.sort((a, b) => Number(chars(state, lib, a).types.includes('creature')) - Number(chars(state, lib, b).types.includes('creature')));
+    for (let k = 0; k <= able.length; k++) {
+      const { waterbend: _w, ...less } = waterbendReduce(cost, k, 0).cost;
+      if ((less.mana ?? []).length > 0 && planPayment(state, lib, seat, less, { x: null, forObj: null }) === null) continue;
+      for (const id of able.slice(0, k)) {
+        const o = findObject(state, id);
+        if (!o) continue;
+        o.status.tapped = true;
+        emit(state, 'public', { k: 'tap', obj: id });
+      }
+      return payNow(run, seat, less, source);
+    }
+    return false;
+  }
   const plan = planPayment(state, lib, seat, cost, { x: null, forObj: null });
   if (plan === null && (cost.mana ?? []).length > 0) return false;
   const chosen: ObjId[][] = cost.parts.map((part) => {
@@ -55,6 +74,7 @@ function costText(cost: CostIR): string {
       default: return '{?}';
     }
   }).join('');
+  if (cost.waterbend) return 'Waterbend ' + mana;
   const parts = cost.parts.map((p) => (p.k === 'life' ? 'pay ' + (typeof p.n === 'number' ? p.n : 'some') + ' life' : p.k === 'unread' ? p.text : p.k));
   return [mana, ...parts].filter((x) => x !== '').join(', ') || 'nothing';
 }

@@ -719,7 +719,7 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged';
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
-export type Designation = 'renowned' | 'level2' | 'level3';
+export type Designation = 'renowned' | 'level2' | 'level3' | 'paidExtra';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
@@ -979,6 +979,8 @@ export type ConditionIR =
    * known as it is cast, so only the part that applies is there to choose targets for (CR 702.33g).
    */
   | { c: 'kicked' }
+  /** "If this spell's additional cost was paid": the optional cost its caster chose (CR 601.2b), settled like 'kicked'. */
+  | { c: 'paidExtra' }
   /** "If the gift was promised" (CR 702.174), settled as the spell is cast like 'kicked'. */
   | { c: 'gifted' }
   /** "A player's life total is less than or equal to half their starting life total". */

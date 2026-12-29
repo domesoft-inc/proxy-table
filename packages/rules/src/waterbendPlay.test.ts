@@ -50,3 +50,23 @@ describe('exhaust', () => {
     expect(t.sc.find('Small Sub').counters['+1/+1']).toBe(1);
   });
 });
+
+describe('paying a waterbend cost as a spell resolves', () => {
+  const sift = written('Slow Sift', 'Sorcery', '{U}', 'Draw two cards. Then discard a card unless you waterbend {2}.');
+  const scout = written('Tide Scout', 'Creature — Human', '{U}', 'As an additional cost to cast this spell, you may waterbend {2}.\nWhen Tide Scout enters, draw a card, then discard a card unless her additional cost was paid.', { pt: '1/1' });
+  const yes = (p: Prompt) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes: true } : undefined);
+
+  it('keeps the cards when it is paid', () => {
+    const t = playTable({ hands: [[sift], []], libraries: [[rock, rock, rock], []] });
+    t.cast(0, 'Slow Sift', yes);
+    t.settle(yes);
+    expect(t.hand(0)).toHaveLength(2);
+  });
+
+  it('remembers on the permanent that the additional cost was paid', () => {
+    const t = playTable({ hands: [[scout], []], libraries: [[rock, rock], []] });
+    t.cast(0, 'Tide Scout', yes);
+    t.settle(yes);
+    expect(t.hand(0)).toHaveLength(1);
+  });
+});

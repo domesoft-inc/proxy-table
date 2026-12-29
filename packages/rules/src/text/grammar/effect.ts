@@ -97,6 +97,10 @@ const simplePlayerCards = (verb: string[], op: 'discard' | 'mill'): P<Steps> => 
   ] : []),
 );
 
+/** "discard a card unless you waterbend {2}" (CR 701.67, 118.12a). */
+const discardUnlessBend: P<Steps> = map(seq(word('discard'), count, word('card', 'cards'), lit('unless you'), cost), ([, n, , , c]) =>
+  (c.waterbend ? one({ op: 'pay', who: 'you', cost: c, otherwise: { steps: [{ op: 'discard', who: 'you', n }] } }) : null));
+
 const scry: P<Steps> = map(seq(opt(who), word('scry', 'scries', 'surveil', 'surveils'), amount), ([p, w, n]) =>
   one({ op: w.startsWith('scr') ? 'scry' : 'surveil', who: subjectOr(p), n }));
 
@@ -497,7 +501,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
   map(seq(lit('for each player'), punct(','), lazy(() => clause), lit('until ~ leaves the battlefield')), ([, , steps]) =>
     (steps.length === 1 && steps[0]?.op === 'exile' && !steps[0].until ? perController([{ ...steps[0], until: 'sourceLeaves' }], 'player') : null)),
-  manaStep, poison, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
+  manaStep, poison, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
   map(seq(lit('it gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),

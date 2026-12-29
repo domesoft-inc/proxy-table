@@ -129,6 +129,8 @@ export const keywordActions: P<Steps>[] = [connive, detain, earthbend, airbend];
 export const kickedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit('~'), lit('this spell')), alt(lit("wasn't kicked"), lit('was not kicked'))), () => ({ c: 'not' as const, cond: { c: 'kicked' as const } })),
   map(seq(alt(lit('~'), lit('this spell')), lit('was kicked')), () => ({ c: 'kicked' as const })),
+  map(seq(alt(lit("~ 's"), lit("this spell's"), lit('~')), lit('additional cost was paid')), () => ({ c: 'paidExtra' as const })),
+  map(seq(alt(lit("~ 's"), lit("this spell's"), lit('~')), alt(lit("additional cost wasn't paid"), lit('additional cost was not paid'))), () => ({ c: 'not' as const, cond: { c: 'paidExtra' as const } })),
   map(lit('the gift was promised'), () => ({ c: 'gifted' as const })),
   map(alt(lit("the gift wasn't promised"), lit('the gift was not promised')), () => ({ c: 'not' as const, cond: { c: 'gifted' as const } })),
 );

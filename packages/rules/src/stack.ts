@@ -19,7 +19,7 @@ import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, TaskOf } from './state.js';
 import { findObject, getObject, makeMoveRequest, stackTop } from './state.js';
 import * as zones from './zones.js';
-import { markKicked, wasKicked } from './kicker.js';
+import { markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
 import { DASH_TAG, dashedEnters } from './dash.js';
@@ -214,6 +214,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const target = d.subtypes.includes('Aura') ? obj.stack?.targets[0]?.[0] ?? null : null;
     const face = obj.face;
     const kicked = wasKicked(obj);
+    const paid = paidExtra(obj);
     const times = obj.stack?.times ?? 0;
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
@@ -227,6 +228,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     if (now && face === 'back') now.face = face;
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
     if (now && kicked) markKicked(now);
+    if (now && paid) markPaidExtra(now);
     // CR 702.157a: the permanent's squad ability asks how often its cost was paid.
     if (now && times > 0) now.paidTimes = times;
     // CR 702.138c: a permanent "escaped" if the spell it was had been cast for its escape cost.

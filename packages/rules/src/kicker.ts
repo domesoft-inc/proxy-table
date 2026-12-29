@@ -190,6 +190,15 @@ export function wasKicked(obj: GameObject | undefined): boolean {
   return obj !== undefined && ((obj.stack?.kicked?.length ?? 0) > 0 || (obj.designations ?? []).includes('kicked'));
 }
 
+/** CR 601.2b: an optional additional cost of the spell was paid. */
+export function paidExtra(obj: GameObject | undefined): boolean {
+  return obj !== undefined && ((obj.stack?.extras?.length ?? 0) > 0 || (obj.designations ?? []).includes('paidExtra'));
+}
+
+export function markPaidExtra(perm: GameObject): void {
+  if (!(perm.designations ?? []).includes('paidExtra')) perm.designations = [...(perm.designations ?? []), 'paidExtra'];
+}
+
 /** Marks the permanent a kicked spell became, so that its own abilities can ask (CR 702.33e, 607.2). */
 export function markKicked(perm: GameObject): void {
   if (!(perm.designations ?? []).includes('kicked')) perm.designations = [...(perm.designations ?? []), 'kicked'];
@@ -248,9 +257,9 @@ export function kickerNotes(state: GameState, lib: CardLibrary, obj: GameObject 
 }
 
 /** What a condition asks about a decision made as the spell was cast, or null when it asks nothing of the kind. */
-const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted'; so: boolean } | null => {
+const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted' | 'paidExtra'; so: boolean } | null => {
   const inner = c.c === 'not' ? c.cond : c;
-  return inner.c === 'kicked' || inner.c === 'gifted' ? { what: inner.c, so: c.c !== 'not' } : null;
+  return inner.c === 'kicked' || inner.c === 'gifted' || inner.c === 'paidExtra' ? { what: inner.c, so: c.c !== 'not' } : null;
 };
 
 /**
@@ -269,7 +278,7 @@ export function settleKicked(obj: GameObject, steps: StepIR[]): StepIR[] {
     if (s.op !== 'if') return [s];
     const asks = isKicked(s.cond);
     if (asks === null) return [{ ...s, then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) }];
-    return fix((asks.so === (asks.what === 'kicked' ? kicked : promised) ? s.then : s.otherwise)?.steps ?? []);
+    return fix((asks.so === (asks.what === 'kicked' ? kicked : asks.what === 'paidExtra' ? paidExtra(obj) : promised) ? s.then : s.otherwise)?.steps ?? []);
   });
   return [...gift, ...fix(steps)];
 }
