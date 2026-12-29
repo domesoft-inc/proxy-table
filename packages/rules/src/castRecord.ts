@@ -26,3 +26,15 @@ export function castBy(state: GameState, id: ObjId): Seat | false | null {
   }
   return null;
 }
+
+/** Whether the spell that became this permanent was put on the stack from a hand (CR 601.2a); ask only where castBy names a player. */
+export function castFromHand(state: GameState, id: ObjId): boolean {
+  let spell: ObjId | null = null;
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const b = state.events[i]?.e;
+    if (b?.k !== 'zone') continue;
+    if (spell === null) { if (b.new === id && b.to === 'battlefield') spell = b.old; }
+    else if (b.new === spell) return b.from === 'hand';
+  }
+  return false;
+}

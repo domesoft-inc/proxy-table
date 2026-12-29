@@ -429,3 +429,13 @@ describe('a granted crew number', () => {
     expect(chars(t.sc.state, t.sc.lib, t.sc.find('Big Barge').id).types).toContain('creature');
   });
 });
+
+describe('only when cast from hand', () => {
+  it('draws for a creature cast from hand', () => {
+    const owl = written('Hand Owl', 'Creature — Bird', '{U}', 'When this creature enters, if you cast it from your hand, draw a card.', { pt: '1/1' });
+    const filler = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ hands: [[owl], []], libraries: [['A', 'B'].map(filler), []] });
+    t.cast(0, 'Hand Owl');
+    expect(t.hand(0).length).toBe(1);
+  });
+});

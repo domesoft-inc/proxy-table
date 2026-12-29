@@ -1011,7 +1011,9 @@ export type ConditionIR =
   /** "If an opponent is dealt 6 or more damage this way": one such player was, by the damage instruction before (CR 120.3). */
   | { c: 'dealtThisWay'; who: 'anOpponent' | 'aPlayer' | 'you'; n: [Comparison, number] }
   /** "When ~ enters, if you cast it" (CR 603.4): said of the permanent itself; its controller cast the spell it was (castRecord.ts). */
-  | { c: 'youCast' }
+  | { c: 'youCast';
+      /** "If you cast it from your hand". */
+      fromHand?: true }
   /** "unless it escaped" (CR 702.138c): said of the permanent itself; it was cast from a graveyard for its escape cost. */
   | { c: 'escaped' }
   /** "If you spent mana from a Treasure to activate this ability": mana that such a permanent produced paid for it (CR 106.4, 601.2h). of as in Quantity spent. */

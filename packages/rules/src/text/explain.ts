@@ -1021,7 +1021,7 @@ export function conditionText(c: ConditionIR): string {
     case 'ownAll': return 'you both own and control ' + c.names.join(', ') + ', and ~';
     case 'designated': return c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
     case 'escaped': return '~ escaped';
-    case 'youCast': return 'you cast it';
+    case 'youCast': return c.fromHand ? 'you cast it from your hand' : 'you cast it';
     case 'couldNot': return "you can't";
     case 'unpaid': return "they don't";
     case 'forPlayer': {

@@ -286,6 +286,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('it was a creature'), (): ConditionIR => ({ c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { types: ['creature'] } })),
   map(lit('it was attacking'), (): ConditionIR => ({ c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { attacking: true } })),
   // "When ~ enters, if you cast it" (settleCast.ts keeps it to that).
+  map(lit('you cast it from your hand'), () => ({ c: 'youCast' as const, fromHand: true as const })),
   map(lit('you cast it'), () => ({ c: 'youCast' as const })),
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),

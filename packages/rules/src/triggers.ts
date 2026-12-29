@@ -14,7 +14,7 @@
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers, triggerStopped, type TriggerCause } from './replace.js';
 import { hasBlessing } from './blessing.js';
-import { castBy } from './castRecord.js';
+import { castBy, castFromHand } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
 import { monarchOf, monarchTriggers } from './monarch.js';
@@ -314,7 +314,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'youCast': {
       if (ctx.source === null) return null;
       const by = castBy(state, ctx.source);
-      return by === null ? null : by === ctx.controller;
+      return by === null ? null : by === ctx.controller && (!c.fromHand || castFromHand(state, ctx.source));
     }
     // CR 726.1, 702.131c: designations of the controller.
     case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
