@@ -92,7 +92,7 @@ describe('piles', () => {
 
   it('stacks tokens of one name whatever their art', () => {
     const token = (num: string) => cardView('Goblin', { token: true, ref: { name: 'Goblin', set: 'TST', num } });
-    expect(pileKey(token('1'))).toBe(pileKey(token('2')));
+    expect(pileKey(token('1'), '', false, index)).toBe(pileKey(token('2'), '', false, index));
   });
 
   it('keeps apart cards the game says different things about', () => {

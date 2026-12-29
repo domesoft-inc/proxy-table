@@ -13,7 +13,7 @@ import { numberField, openMenu, type MenuEntry } from './menus.js';
 import { rulesBadges, rulesClasses } from './rules/cardRules.js';
 import type { Slot, Ui } from './uiTypes.js';
 import {
-  arrangeBattlefield, commanderDamage, identicalCopies, initialOf, LANES, playerCounters, playerName, unitSpan, viewerOf, type BattlefieldFacts, type BattlefieldUnit, type Lane,
+  arrangeBattlefield, commanderDamage, initialOf, LANES, playerCounters, playerName, unitSpan, stackableCopies, viewerOf, type BattlefieldFacts, type BattlefieldUnit, type Lane,
 } from './viewModel.js';
 
 /** What a rules game knows about battlefield cards: their real types, what is attached to what, their state. */
@@ -103,7 +103,8 @@ export class Battlefield {
     const slot: Slot = this.mine ? 'main' : 'opp';
     const facts = factsOf(ui);
     const lanes = arrangeBattlefield(cards, ui.index, facts, this.fanned, groupsCards(), this.stacked);
-    this.copies = (card) => identicalCopies(card, cards, facts);
+    let copies: Map<string, string[]> | undefined;
+    this.copies = (card) => (copies ??= stackableCopies(cards, facts, ui.index)).get(card.iid) ?? [];
     const live = new Set<string>();
     for (const lane of LANES) {
       const units = lanes[lane];

@@ -69,23 +69,40 @@ export function laneOf(card: CardView, index: CardLookup): Lane {
  * alone: hidden or face-down cards, commanders, and anything with a counter on it. A card the
  * player stacked `byHand` may have counters; its pile is then of cards with the very same ones.
  */
-export function pileKey(card: CardView, signature = '', byHand = false): string | null {
+export function pileKey(card: CardView, signature = '', byHand = false, index?: CardLookup): string | null {
   if (card.ref === null || card.faceDown || card.commander) return null;
   const counters = Object.entries(card.counters).filter(([, n]) => n !== 0).sort(([a], [b]) => a.localeCompare(b));
   if (counters.length > 0 && !byHand) return null;
-  // Tokens of one name are one token however they are drawn: their art does not keep them apart.
-  return [card.token ? card.ref.name : refKey(card.ref), card.owner, card.tapped ? 'tapped' : 'untapped', card.token ? 'token' : 'card', card.transformed ? 'flipped' : '', signature, ...counters.map(([k, n]) => k + '=' + n)].join('\x02');
+  // A token's art does not keep it apart, but two tokens that only share a name stay apart: the key is
+  // what the printing says the token is. With no card data for it, the printing itself.
+  const data = card.token && index ? lookup(index, card) : undefined;
+  const what = data ? [card.ref.name, data.typeLine, data.pt, data.text].join('\x01') : refKey(card.ref);
+  return [what, card.owner, card.tapped ? 'tapped' : 'untapped', card.token ? 'token' : 'card', card.transformed ? 'flipped' : '', signature, ...counters.map(([k, n]) => k + '=' + n)].join('\x02');
 }
 
 /**
- * The iids of the cards a player could stack with this one by hand, itself among them: the same
- * card with the same counters, tapped alike, with nothing attached either way.
+ * For every card a player could stack by hand, the iids of those it would stack with, itself among
+ * them: the same card with the same counters, tapped alike, with nothing attached either way. One
+ * pass over the battlefield, however many cards are asked about.
  */
-export function identicalCopies(card: CardView, cards: readonly CardView[], facts: BattlefieldFacts = {}): string[] {
+export function stackableCopies(cards: readonly CardView[], facts: BattlefieldFacts = {}, index?: CardLookup): Map<string, string[]> {
   const hosts = new Set(cards.map((c) => facts.host?.(c)).filter(Boolean));
-  const key = (c: CardView): string | null => (hosts.has(c.iid) || facts.host?.(c) ? null : pileKey(c, facts.signature?.(c) ?? '', true));
-  const own = key(card);
-  return own === null ? [] : cards.filter((c) => key(c) === own).map((c) => c.iid);
+  const byKey = new Map<string, string[]>();
+  const byIid = new Map<string, string[]>();
+  for (const c of cards) {
+    const key = hosts.has(c.iid) || facts.host?.(c) ? null : pileKey(c, facts.signature?.(c) ?? '', true, index);
+    if (key === null) continue;
+    let group = byKey.get(key);
+    if (!group) byKey.set(key, (group = []));
+    group.push(c.iid);
+    byIid.set(c.iid, group);
+  }
+  return byIid;
+}
+
+/** The iids of the cards a player could stack with this one by hand, itself among them. */
+export function identicalCopies(card: CardView, cards: readonly CardView[], facts: BattlefieldFacts = {}, index?: CardLookup): string[] {
+  return stackableCopies(cards, facts, index).get(card.iid) ?? [];
 }
 
 /**
@@ -130,7 +147,7 @@ export function arrangeBattlefield(
     const lane = facts.lane?.(card) ?? laneOf(card, index);
     const attachments = attached.get(card.iid) ?? [];
     const byHand = stacked.has(card.iid);
-    const key = attachments.length > 0 || (!grouped && !byHand) ? null : pileKey(card, facts.signature?.(card) ?? '', byHand);
+    const key = attachments.length > 0 || (!grouped && !byHand) ? null : pileKey(card, facts.signature?.(card) ?? '', byHand, index);
     const pile = key === null ? undefined : piles.get(key);
     if (pile) {
       pile.cards.push(card);

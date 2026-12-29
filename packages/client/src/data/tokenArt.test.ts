@@ -1,6 +1,6 @@
 // Random token art: a new printing for each token, and every printing sent along with the deck.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { tokenRefFor } from '../ui/viewModel.js';
+import { identicalCopies, pileKey, tokenRefFor } from '../ui/viewModel.js';
 import { indexCard } from '../testing/tableKit.js';
 import { RANDOM_ART, setTokenArt, tokenArtRefs } from './tokenArt.js';
 
@@ -25,5 +25,18 @@ describe('random token art', () => {
   it('sends every printing to a rules game, so that the server can deal them out', () => {
     setTokenArt({ Gremlin: { ...RANDOM_ART, any: printings }, Elf: { set: 'AAA', num: '9' } });
     expect(tokenArtRefs()).toEqual([...printings.map((p) => ({ name: 'Gremlin', ...p })), { name: 'Elf', set: 'AAA', num: '9' }]);
+  });
+});
+
+describe('piles of tokens with one name', () => {
+  const view = (set: string, iid: string) => ({ iid, ref: { name: 'Gremlin', set, num: '1' }, owner: 0, tapped: false, faceDown: false, counters: {}, token: true, commander: false });
+  const data = (pt: string) => ({ ...card, pt });
+  const index = (second: string) => ({ findCard: (ref: { set: string }) => data(ref.set === 'AAA' ? '1/1' : second), byName: new Map() }) as never;
+
+  it('holds two arts of one token, and not two tokens that only share a name', () => {
+    const [a, b] = [view('AAA', 'a'), view('BBB', 'b')];
+    expect(pileKey(a, '', false, index('1/1'))).toBe(pileKey(b, '', false, index('1/1')));
+    expect(pileKey(a, '', false, index('2/2'))).not.toBe(pileKey(b, '', false, index('2/2')));
+    expect(identicalCopies(a, [a, b], {}, index('2/2'))).toEqual(['a']);
   });
 });
