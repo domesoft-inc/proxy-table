@@ -23,6 +23,7 @@ const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 const protectionQuality: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   tok((tk) => (tk.k === 'word' && COLOR_WORDS[tk.w] ? { colors: [COLOR_WORDS[tk.w]] } as ObjectFilter : null)),
   map(alt(lit('each color'), lit('all colors')), (): ObjectFilter => ({ colors: ['W', 'U', 'B', 'R', 'G'] })),
+  map(seq(lit('mana value'), number, alt(map(lit('or less'), () => '<=' as const), map(lit('or greater'), () => '>=' as const))), ([, n, cmp]): ObjectFilter => ({ manaValue: [cmp, n] })),
   // rules.ts judges the quality with nothing to compare with and no library: counters, damage and colours only.
   map(filterPhrase, (f) => (f.f.attached || f.f.inCombatWith || f.f.powerVs || f.f.notRef ? null : f.f)),
 );

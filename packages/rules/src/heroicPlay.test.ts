@@ -532,3 +532,15 @@ describe('an aura that turns a creature into a bug', () => {
     expect([d.power, d.toughness, d.subtypes, d.types.includes('artifact'), d.abilities.length]).toStrictEqual([0, 1, ['Insect'], true, 1]);
   });
 });
+
+describe('protection from cheap things', () => {
+  it('cannot be targeted by a cheap spell, can by a dear one', () => {
+    const big = written('Tall Engine', 'Artifact Creature — Golem', '{7}', 'Void Shields — Protection from mana value 3 or less', { pt: '10/10' });
+    const zap = written('Zap', 'Instant', '{R}', 'Destroy target creature.');
+    const boom = written('Boom', 'Instant', '{3}{R}', 'Destroy target creature.');
+    const t = playTable({ hands: [[zap, boom], []], battlefield: [[], [big]] });
+    expect(t.d.refuse(0, { t: 'cast', obj: t.sc.id('Zap'), face: 'front' })).toContain('no legal target');
+    t.cast(0, 'Boom', (p, x) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: x.sc.id('Tall Engine') }]] } : undefined));
+    expect(t.sc.find('Tall Engine').zone).toBe('graveyard');
+  });
+});
