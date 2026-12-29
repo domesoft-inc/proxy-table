@@ -199,6 +199,27 @@ describe('the Card reports list', () => {
   });
 });
 
+describe('a stored report of another shape', () => {
+  it('is still listed, and can be deleted and cleared', async () => {
+    const kept = createMemoryStore();
+    // As another version might have left it: a card and nothing about the game.
+    await kept.update<unknown>('cardReports', () => [{ id: 'x', card: { name: 'Zz Bear' } }]);
+    const store = createCardReports(kept);
+    useCardReports(store);
+    openReportsList();
+    await settle();
+    const list = body().find('the list', (el) => el.classList.contains('r-reports'));
+    expect(list.textContent).toContain('1 report');
+    expect(list.textContent).toContain('Zz Bear');
+    expect(list.textContent).not.toContain('Invalid Date');
+    expect(named(list, 'Clear all').disabled).toBe(false);
+    expect(named(list, 'Save all to a file').disabled).toBe(false);
+    list.find('delete Zz Bear', (el) => el.title === 'Delete the report on Zz Bear').click();
+    await settle();
+    expect(await store.list()).toEqual([]);
+  });
+});
+
 describe('clearing while another report arrives', () => {
   it('keeps the report saved while the question was open', async () => {
     const store = reports();
