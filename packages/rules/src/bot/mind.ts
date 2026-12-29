@@ -12,7 +12,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { aimOf, counters, damageIn, endsGame, gainIn, isTrick, ramps, sparesMe, sweeps } from './words.js';
+import { aimOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
 export type BotLevel = 'gentle' | 'steady';
@@ -67,6 +67,12 @@ export const STYLES: Record<BotLevel, Style> = {
 const STOPS: Omit<StopPrefs, 'passUntil'> = {
   own: ['main1', 'declareBlockers', 'main2'], opponents: ['end'], onOpponentStack: true, whenAttacked: true, skipWhenNothingToDo: false, autoCommanderToCommand: true,
 };
+
+/**
+ * Whether these words would have him draw more cards than his library holds, which loses the game
+ * (CR 704.5b). The count is his own seat's, as his view gives it.
+ */
+const decksMe = (t: Table, text: string): boolean => drawsIn(text) > (t.view.players.find((p) => p.seat === t.me)?.libraryCount ?? 0);
 
 const key = (a: Action): string => (a.t === 'cast' || a.t === 'playLand' ? a.t + ' ' + a.obj + ' ' + a.face : a.t === 'activate' ? a.t + ' ' + a.obj + ' ' + a.ability : a.t);
 
@@ -220,6 +226,9 @@ function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boo
   // The engine could not read it: a spell like that would ask the table to do everything by hand.
   if (!lasting && card.rules?.conf === 'none') return 0;
 
+  // Not a spell that draws him out of the game, nor a permanent that does so as it enters.
+  if (decksMe(t, lasting ? plain(text).split(/[.\n]/).filter((s) => /^\s*when [^,]*\benters\b/.test(s) && !/you may/.test(s)).join('. ') : text)) return 0;
+
   const aim = aimOf(text);
   let score = 0;
   if (sweeps(text) && !lasting) {
@@ -321,6 +330,7 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
     return !main ? 0 : /\bif\b/.test(effect) ? (v.turn.step === 'main2' ? 2 : 0) : 8;
   }
 
+  if (decksMe(t, effect)) return 0;
   const loyal = /^\s*\[?([+-]?\d+|0)\]?$/.exec(cost);
   let score = Math.max(0, gainIn(effect));
   const aim = aimOf(effect);
@@ -422,7 +432,7 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     case 'targets': return aimAt(t, p, b);
     case 'modes': {
-      const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).sort((x, y) => y.score - x.score);
+      const scores = b.texts.map((text, i) => ({ i, score: (decksMe(t, text) ? -100 : 0) + gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).sort((x, y) => y.score - x.score);
       const n = Math.max(b.min, Math.min(b.max, scores.filter((s) => s.score > 0.3).length));
       return { k: 'modes', modes: scores.slice(0, n).map((s) => s.i).sort((x, y) => x - y) };
     }
@@ -437,6 +447,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     case 'yesNo': {
       if (endsGame(b.text)) return null;
       const s = plain(b.text);
+      // "You may draw a card" with nothing to draw is a way to lose the game.
+      if (decksMe(t, s)) return { k: 'yesNo', yes: false };
       const life = /pay (\d+) life|lose (\d+) life/.exec(s);
       if (life && lifeOf(t, t.me) - Number(life[1] ?? life[2]) < 8) return { k: 'yesNo', yes: false };
       if (/sacrifice/.test(s)) return { k: 'yesNo', yes: gainIn(s) > 3 };

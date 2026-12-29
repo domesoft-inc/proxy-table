@@ -45,6 +45,16 @@ export function damageIn(text: string): number | null {
   return hit === undefined ? null : amount(hit);
 }
 
+/**
+ * How many cards these words have whoever says them draw: "draw two cards", "each player draws a card",
+ * a bare "draw" (as a question is sometimes put). What an opponent or a named player draws is not counted.
+ */
+export function drawsIn(text: string): number {
+  let n = 0;
+  for (const m of plain(text).matchAll(/(?<!opponent )(?<!opponents )(?<!target player )(?<!that player )(?<!other player )(?<!they )\bdraws?\b(?! step)(?: (x|\d+|an?|one|two|three|four|five|six|seven) (?:more |additional )?cards?)?/g)) n += amount(m[1]);
+  return n;
+}
+
 export const sweeps = (text: string): boolean => /(?:destroy|exile) (?:all|each)|all creatures get -|damage to each creature|return all [^.]*owners?' hands?/.test(plain(text));
 /** One-sided sweeps spare me: "you don't control", "your opponents control". */
 export const sparesMe = (text: string): boolean => /you don't control|your opponents control|each opponent/.test(plain(text));

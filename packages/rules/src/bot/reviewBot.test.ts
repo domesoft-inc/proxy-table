@@ -1,0 +1,76 @@
+// The computer player, after a review: one section for each thing put right. Invented cards only.
+import { describe, expect, it } from 'vitest';
+import type { SeatView } from '../contracts.js';
+import { apply, defaultAnswer, waitingOn } from '../engine.js';
+import type { Prompt } from '../prompts.js';
+import { basic, scenario, type CardSpec } from '../testing/scenario.js';
+import { written } from '../testing/play.js';
+import { viewFor } from '../view.js';
+import { decide, newMemory, type BotMemory } from './index.js';
+
+const forests = (n: number, tag = 'Wood'): CardSpec[] => Array.from({ length: n }, (_, i) => basic('Forest', tag + ' ' + i));
+const fresh = (more: Partial<BotMemory> = {}): BotMemory => Object.assign(newMemory(), { stopsSet: true }, more);
+/** What he knows of his own deck: the printed words of the cards given. */
+const ownOf = (...cards: CardSpec[]) => (name: string) => {
+  const c = cards.find((x) => x.card.name === name)?.card;
+  return c ? { manaCost: c.manaCost ?? '', typeLine: c.typeLine ?? '', text: c.text ?? '' } : undefined;
+};
+
+/** Seat 0 casts the card and the computer player answers everything seat 0 is asked; the other seat takes defaults. */
+function castAs(card: CardSpec, library: CardSpec[]) {
+  const sc = scenario({ players: 2, hands: [[card], []], pools: ['GGGG', ''], libraries: [library, forests(3, 'Far Wood')] });
+  let state = sc.state;
+  const asked: string[] = [];
+  const step = (seat: number, action: Parameters<typeof apply>[3]): void => {
+    const r = apply(state, sc.lib, seat, action, state.v);
+    if (!r.ok) throw new Error(r.reason);
+    state = r.state;
+  };
+  step(0, { t: 'cast', obj: sc.id(card.card.name), face: 'front' });
+  const memory = fresh({ turn: state.turn.number });
+  for (let i = 0; i < 40 && state.stage === 'playing' && (state.zones.stack.length > 0 || state.pending); i++) {
+    const seat = waitingOn(state)[0]!.seat;
+    const view = viewFor(state, sc.lib, seat);
+    if (seat === 0 && view.myPrompt?.body.k === 'yesNo') asked.push(view.myPrompt.body.text);
+    const mine = seat === 0 && view.myPrompt ? decide(view, memory, { level: 'steady', own: ownOf(card), dice: () => 0.99 }) : null;
+    step(seat, mine ?? defaultAnswer(state, sc.lib, seat)!);
+  }
+  return { state, asked, hand: state.zones.hand[0]!.length };
+}
+
+// CR 704.5b: a player who would draw from an empty library loses; "you may" is his to decline.
+describe('drawing from a library that has too few cards', () => {
+  const scout = () => written('Test Scout', 'Creature — Scout', '{G}', 'When Test Scout enters, you may draw a card.', { pt: '1/1' });
+  it('says no to "you may draw a card" with no library, and stays in the game', () => {
+    const { state, asked } = castAs(scout(), []);
+    expect(asked.length).toBe(1);
+    expect([state.stage, state.players[0]?.status]).toStrictEqual(['playing', 'playing']);
+  });
+  it('still says yes with a card to draw', () => {
+    const { state, hand } = castAs(scout(), forests(2));
+    expect([state.stage, hand]).toStrictEqual(['playing', 1]);
+  });
+  /** His move with priority in his main phase, with this card in hand and this many cards in the library. */
+  const withPriority = (card: CardSpec, library: number) => {
+    const sc = scenario({ players: 2, hands: [[card], []], pools: ['GGGG', ''], libraries: [forests(library), forests(3, 'Far Wood')] });
+    return decide(viewFor(sc.state, sc.lib, 0), fresh(), { level: 'steady', own: ownOf(card), dice: () => 0.99 });
+  };
+  it('does not cast a spell that draws more than the library holds', () => {
+    const study = () => written('Test Study', 'Sorcery', '{1}{G}', 'Draw three cards.');
+    expect(withPriority(study(), 5)).toMatchObject({ t: 'cast' });
+    expect(withPriority(study(), 3)).toMatchObject({ t: 'cast' });
+    expect(withPriority(study(), 2)).toStrictEqual({ t: 'pass' });
+  });
+  it('does not choose the mode that draws them', () => {
+    const sc = scenario({ players: 2, libraries: [[], forests(3, 'Far Wood')] });
+    const view = viewFor(sc.state, sc.lib, 0);
+    const texts = ['You gain 1 life.', 'Draw two cards.'];
+    const ask = (libraryCount: number) => {
+      const myPrompt = { id: 'p1', seat: 0, for: null, title: 'choosing a mode', body: { k: 'modes', min: 1, max: 1, texts }, default: { k: 'modes', modes: [0] } } as unknown as Prompt;
+      const players = view.players.map((p) => (p.seat === 0 ? { ...p, libraryCount } : p));
+      return decide({ ...view, players, myPrompt, waiting: [{ seat: 0, what: 'choosing' }] } as SeatView, fresh(), { level: 'steady', own: () => undefined, dice: () => 0.99 });
+    };
+    expect(ask(10)).toMatchObject({ answer: { k: 'modes', modes: [1] } });
+    expect(ask(1)).toMatchObject({ answer: { k: 'modes', modes: [0] } });
+  });
+});
