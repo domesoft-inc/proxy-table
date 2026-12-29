@@ -52,7 +52,10 @@ export const STAGE4_KEYWORDS = [
  * keywordEnters.ts (riot's choice, vanishing's counters) and kicker.ts. rampage, renown and
  * vanishing take n (vanishing may have none, CR 702.63b); kicker takes a cost.
  */
-export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing', 'kicker',
+export const MORE_KEYWORDS = [
+  // A planeswalker that enters with less loyalty when its Phyrexian mana was paid with life (CR 702.150, zones.ts).
+  'compleated',
+  'riot', 'melee', 'rampage', 'renown', 'vanishing', 'kicker',
   // Alternative costs with a condition (castWays.ts): both take a cost.
   'spectacle', 'escape',
   // An alternative cost that gives haste and returns the permanent at the next end step (dash.ts, CR 702.109): takes a cost.

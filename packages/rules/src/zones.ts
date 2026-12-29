@@ -6,6 +6,7 @@
 // every move, so nobody can link a card entering a hidden zone with what it was (rng.newObjId).
 // Each move emits one 'zone' event carrying the old object's last known information (CR 603.10)
 // and a visibility that only names seats who could see the object at one end of the move.
+import { hasKeyword } from './state.js';
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
@@ -329,6 +330,8 @@ function moveOne(
   const kind = before ? startingCounter(before.types) : null;
   if (kind && req.counters[kind] === undefined) {
     loyalty = enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, obj.stack?.x ?? null);
+    // CR 702.150a: compleated, and life was paid for the Phyrexian symbol: two fewer.
+    if (typeof loyalty === 'number' && obj.zone === 'stack' && (obj.stack?.paid.life ?? 0) >= 2 && hasKeyword(before!, 'compleated')) loyalty = Math.max(0, loyalty - 2);
     if (typeof loyalty === 'number' && loyalty > 0) req = { ...req, counters: { ...req.counters, [kind]: loyalty } };
   }
   const battleTypes = before?.types.includes('battle') ? [...before.subtypes] : null;

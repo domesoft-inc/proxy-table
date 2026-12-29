@@ -38,6 +38,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   undying: info('undying', 'Undying', '702.93', 4),
   persist: info('persist', 'Persist', '702.79', 4),
   crew: info('crew', 'Crew', '702.122', 4, 'number'),
+  compleated: info('compleated', 'Compleated', '702.150', 4),
   cascade: info('cascade', 'Cascade', '702.85', 4),
   fear: info('fear', 'Fear', '702.36', 4),
   intimidate: info('intimidate', 'Intimidate', '702.13', 4),

@@ -52,6 +52,7 @@ export const KEYWORDS: readonly Keyword[] = [
   kw('Conjure', 'Create a new card (not a token) in the named zone.'),
   kw('Connive', 'Draw a card, then discard one. If you discarded a nonland card, the creature gets a +1/+1 counter.'),
   kw('Constellation', 'Does something whenever an enchantment enters under your control.'),
+  kw('Compleated', 'If you paid life for its Phyrexian mana, this planeswalker enters with two fewer loyalty counters.'),
   kw('Convoke', 'Tap your creatures to help pay: each pays 1 or one mana of its color.'),
   kw('Craft', 'Exile this and the listed materials to return it transformed.'),
   kw('Crew', 'Tap your creatures with total power at least the number: the Vehicle becomes a creature until end of turn.'),
