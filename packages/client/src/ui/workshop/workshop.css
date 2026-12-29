@@ -205,7 +205,8 @@ body.pt-motion-off .ws *, body.pt-motion-off .ws *::before, body.pt-motion-off .
 .ws-tag.hand { color: var(--bad); border: 1px solid rgb(255 125 138 / 45%); }
 
 /* cards from Card Anvil */
-.ws-import { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 20px; background: rgb(5 7 12 / 75%); backdrop-filter: blur(6px); }
+/* Flex, not grid: a grid row grows to the whole card list and centres the box far below the window. */
+.ws-import { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgb(5 7 12 / 75%); backdrop-filter: blur(6px); }
 .ws-import-box { display: flex; flex-direction: column; gap: 10px; width: min(680px, 100%); height: min(760px, 100%); padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .ws-import-box h3 { margin: 0; font-size: 17px; }
 .ws-import-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
