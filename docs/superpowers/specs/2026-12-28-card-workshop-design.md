@@ -61,7 +61,8 @@ yes).
 - A card whose type or text was changed by these rules, or that is two-faced, is marked "check this".
 - `format-commander` is added where the set file's cards carry it.
 
-Writing a card edits only that card's block and keeps any element the workshop does not show.
+Writing a card edits only that card's block and keeps any element the workshop does not show. Two
+cards of one name in a set file stay two cards: editing one leaves the other alone.
 
 ## Pictures
 
