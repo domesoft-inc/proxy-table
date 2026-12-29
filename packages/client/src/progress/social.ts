@@ -12,6 +12,8 @@ let rows: { gameId: string; rows: ReceiptRow[] } | null = null;
 /** This player's own receipt, kept until the room can be told (and told again after a reconnect). */
 let own: { gameId: string; receipt: Receipt } | null = null;
 let watching = false;
+/** The room the rows are of: they are kept through a reconnect to it. */
+let roomId: string | undefined;
 const listeners = new Set<() => void>();
 const spectatorScreens = new Set<(gameId: string) => void>();
 
@@ -40,7 +42,10 @@ onServerMessage((message: ServerMsg, sender) => {
     supported = false;
     told = null;
     watching = t === 'spectator';
-    rows = null;
+    // The same room again is a reconnect: its rows are sent again, and are nothing new.
+    const room = (message as { room?: string }).room;
+    if (room === undefined || room !== roomId) rows = null;
+    roomId = room;
   } else if (message.t === 'room') {
     send = sender;
     if (message.ready === undefined || supported) return;
