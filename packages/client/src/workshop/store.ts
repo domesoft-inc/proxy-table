@@ -17,8 +17,11 @@ export interface Workshop {
   discard(file: string): Promise<SetDoc>;
   /** A conflict answered "keep mine". */
   keep(doc: SetDoc): Promise<SetDoc>;
-  /** Remembers what is in upload/ now, so its arrival is known for your own; returns the file names. */
-  offerUpload(): Promise<string[]>;
+  /**
+   * Remembers what is to be uploaded, so its arrival is known for your own. `held` are sets whose
+   * shared copy changed: uploading those would undo the change.
+   */
+  offerUpload(): Promise<{ files: string[]; held: string[] }>;
 }
 
 export const UPLOAD = "upload/XML's";
@@ -26,7 +29,11 @@ const OFFERED_KEPT = 20;
 
 interface State {
   origins: (number | null)[];
+  deleted?: Record<number, string>;
   offered: string[];
+  /** Checksums of the copy and base these origins belong to. */
+  copy?: string;
+  from?: string;
 }
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -62,10 +69,12 @@ export function createWorkshop(library: Disk, work: Disk): Workshop {
   };
 
   const write = async (doc: SetDoc): Promise<void> => {
-    if (!changed(doc)) return drop(doc.file);
     const { offered } = await readState(doc.file);
+    // Something already offered for upload may still arrive, so undoing it has to be remembered.
+    if (!changed(doc) && offered.length === 0) return drop(doc.file);
+    const state: State = { origins: doc.origins, deleted: doc.deleted, offered, copy: md5(encode(doc.xml)), from: md5(encode(doc.base)) };
     await work.write(`base/${doc.file}`, encode(doc.base));
-    await work.write(`state/${doc.file}.json`, encode(JSON.stringify({ origins: doc.origins, offered })));
+    await work.write(`state/${doc.file}.json`, encode(JSON.stringify(state)));
     await work.write(`${UPLOAD}/${doc.file}`, encode(doc.xml));
   };
 
@@ -79,12 +88,15 @@ export function createWorkshop(library: Disk, work: Disk): Workshop {
     const copy = await read(work, `${UPLOAD}/${file}`);
     if (copy === null) return { doc: freshDoc(file, await synced(file)), incoming: 'none' };
     const theirs = await read(library, `customsets/${file}`);
-    if (copy === theirs) {
+    const state = await readState(file);
+    const base = (await read(work, `base/${file}`)) ?? theirs ?? copy;
+    // Unless it is an upload that was undone and has not come back yet.
+    if (copy === theirs && !(base === theirs && state.offered.length > 0)) {
       await drop(file);
       return { doc: freshDoc(file, copy), incoming: 'arrived' };
     }
-    const state = await readState(file);
-    const doc: SetDoc = { file, xml: copy, base: (await read(work, `base/${file}`)) ?? theirs ?? copy, origins: state.origins };
+    let doc: SetDoc = { file, xml: copy, base, origins: state.origins, ...(state.deleted ? { deleted: state.deleted } : {}) };
+    if (state.copy !== md5(encode(copy)) || state.from !== md5(encode(base))) doc = rebase({ file, xml: copy, base, origins: [] }, base);
     if (theirs === null || theirs === doc.base) return { doc, incoming: 'none' };
     if (state.offered.includes(md5(encode(theirs)))) {
       const next = rebase(doc, theirs);
@@ -100,7 +112,11 @@ export function createWorkshop(library: Disk, work: Disk): Workshop {
       const names = [...new Set([...(await files(library, 'customsets')), ...mine])].sort((a, b) => a.localeCompare(b));
       return Promise.all(names.map(async (file) => {
         const editable = await read(library, `customsets/${file}`).then(() => true, () => false);
-        return { file, changed: mine.has(file), editable };
+        // Opening it drops a copy whose upload has arrived.
+        if (mine.has(file)) await inTurn(() => open(file)).catch(() => {});
+        const copy = await read(work, `${UPLOAD}/${file}`).catch(() => '');
+        const changedHere = copy !== null && copy !== (await read(library, `customsets/${file}`).catch(() => null));
+        return { file, changed: changedHere, editable };
       }));
     },
     open: (file) => inTurn(() => open(file)),
@@ -116,14 +132,20 @@ export function createWorkshop(library: Disk, work: Disk): Workshop {
       return next;
     }),
     offerUpload: () => inTurn(async () => {
-      const names = await files(work, UPLOAD);
-      for (const file of names) {
+      const offer: { files: string[]; held: string[] } = { files: [], held: [] };
+      for (const file of (await files(work, UPLOAD)).sort((a, b) => a.localeCompare(b))) {
+        if ((await open(file)).incoming === 'conflict') {
+          offer.held.push(file);
+          continue;
+        }
+        if ((await read(work, `${UPLOAD}/${file}`)) === null) continue;
         const state = await readState(file);
         const sum = md5((await work.read(`${UPLOAD}/${file}`)).bytes);
         state.offered = [...state.offered.filter((s) => s !== sum), sum].slice(-OFFERED_KEPT);
         await work.write(`state/${file}.json`, encode(JSON.stringify(state)));
+        offer.files.push(file);
       }
-      return names.sort((a, b) => a.localeCompare(b));
+      return offer;
     }),
   };
 }

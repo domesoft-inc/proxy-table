@@ -26,3 +26,4 @@ textarea.ws-input { resize: vertical; }
 .ws-only { display: flex; align-items: center; gap: 4px; }
 .ws-head h2 { white-space: nowrap; }
 .ws-head select.ws-input { width: auto; min-width: 220px; }
+.ws-pending { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

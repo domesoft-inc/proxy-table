@@ -8,6 +8,8 @@ export interface SetDoc {
   base: string;
   /** origins[i]: where card i of `xml` is in `base`; null for a new card. */
   origins: (number | null)[];
+  /** The edited block of a deleted card, by its place in `base`, so that undoing brings the edits back. */
+  deleted?: Record<number, string>;
 }
 
 export interface Entry {
@@ -37,9 +39,21 @@ export function cardList(doc: SetDoc): Entry[] {
   return list;
 }
 
-export const editCard = (doc: SetDoc, index: number, block: string): SetDoc => ({ ...doc, xml: replaceBlock(doc.xml, index, block) });
+export function editCard(doc: SetDoc, index: number, block: string): SetDoc {
+  const xml = replaceBlock(doc.xml, index, block);
+  const cards = cardBlocks(xml);
+  // A block that is not one whole card would shift every card after it.
+  if (cards.length !== doc.origins.length || cards[index]?.xml !== block) throw new Error('That is not one whole card.');
+  return { ...doc, xml };
+}
 
-export const deleteCard = (doc: SetDoc, index: number): SetDoc => ({ ...doc, xml: removeBlock(doc.xml, index), origins: doc.origins.filter((_, i) => i !== index) });
+export function deleteCard(doc: SetDoc, index: number): SetDoc {
+  const origin = doc.origins[index];
+  const block = cardBlocks(doc.xml)[index]?.xml;
+  const next: SetDoc = { ...doc, xml: removeBlock(doc.xml, index), origins: doc.origins.filter((_, i) => i !== index) };
+  if (origin !== null && origin !== undefined && block !== undefined && block !== cardBlocks(doc.base)[origin]?.xml) next.deleted = { ...doc.deleted, [origin]: block };
+  return next;
+}
 
 export function addCard(doc: SetDoc, block: string): SetDoc {
   return { ...doc, xml: insertBlock(doc.xml, doc.origins.length, block), origins: [...doc.origins, null] };
@@ -53,7 +67,11 @@ export function undoCard(doc: SetDoc, entry: Entry): SetDoc {
   const origin = entry.origin;
   let at = doc.origins.findIndex((o) => o === null || o > origin);
   if (at < 0) at = doc.origins.length;
-  return { ...doc, xml: insertBlock(doc.xml, at, original.xml), origins: [...doc.origins.slice(0, at), origin, ...doc.origins.slice(at)] };
+  const { [origin]: edited, ...others } = doc.deleted ?? {};
+  const next: SetDoc = { ...doc, xml: insertBlock(doc.xml, at, edited ?? original.xml), origins: [...doc.origins.slice(0, at), origin, ...doc.origins.slice(at)] };
+  if (Object.keys(others).length > 0) next.deleted = others;
+  else delete next.deleted;
+  return next;
 }
 
 /** `name` and which of that name it is, for matching cards between two versions of a file. */
@@ -66,15 +84,43 @@ function keys(blocks: Block[]): string[] {
   });
 }
 
-/** Keeps the edited file and measures it against a newer original. */
+/**
+ * Keeps the edited file and measures it against a newer original. A card is matched by being the
+ * very same, else by its name now, else by the name it had; never two to one.
+ */
 export function rebase(doc: SetDoc, newBase: string): SetDoc {
-  const old = keys(cardBlocks(doc.base));
-  const next = new Map(keys(cardBlocks(newBase)).map((k, i) => [k, i]));
-  const current = keys(cardBlocks(doc.xml));
-  const origins = current.map((key, i) => {
-    const origin = doc.origins[i] ?? null;
-    // A card added here that the newer file now has too is the same card.
-    return next.get(origin === null ? key : old[origin]!) ?? null;
-  });
-  return { ...doc, base: newBase, origins };
+  const oldBase = cardBlocks(doc.base);
+  const fresh = cardBlocks(newBase);
+  const current = cardBlocks(doc.xml);
+  const origins: (number | null)[] = current.map(() => null);
+  const taken = new Set<number>();
+  const match = (wanted: (i: number) => string | undefined, offered: string[]): void => {
+    current.forEach((_, i) => {
+      if (origins[i] !== null) return;
+      const key = wanted(i);
+      if (key === undefined) return;
+      const found = offered.findIndex((k, at) => k === key && !taken.has(at));
+      if (found < 0) return;
+      origins[i] = found;
+      taken.add(found);
+    });
+  };
+  const freshKeys = keys(fresh);
+  const oldKeys = keys(oldBase);
+  const nowKeys = keys(current);
+  match((i) => current[i]!.xml, fresh.map((b) => b.xml));
+  match((i) => nowKeys[i], freshKeys);
+  match((i) => {
+    const origin = doc.origins[i];
+    return origin === null || origin === undefined ? undefined : oldKeys[origin];
+  }, freshKeys);
+
+  const next: SetDoc = { file: doc.file, xml: doc.xml, base: newBase, origins };
+  const deleted: Record<number, string> = {};
+  for (const [origin, block] of Object.entries(doc.deleted ?? {})) {
+    const found = freshKeys.indexOf(oldKeys[Number(origin)]!);
+    if (found >= 0 && !taken.has(found)) deleted[found] = block;
+  }
+  if (Object.keys(deleted).length > 0) next.deleted = deleted;
+  return next;
 }

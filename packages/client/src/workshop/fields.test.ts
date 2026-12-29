@@ -53,6 +53,24 @@ describe('card fields', () => {
     expect(write(none, { power: '2', toughness: '2', number: '1' })).toBe(card('A'));
   });
 
+  it('gives a card without <prop> one, rather than writing into the <card> tag', () => {
+    for (const bare of ['<card>\n<name>Bare</name>\n</card>', '<card>\n<name>Bare</name>\n<prop/>\n</card>']) {
+      const out = write(bare, { typeLine: 'Creature' });
+      expect(checkBlock(out), out).toBeNull();
+      expect(readFields(out, 'Test')).toMatchObject({ name: 'Bare', typeLine: 'Creature' });
+    }
+  });
+
+  it('keeps the main type of a battle', () => {
+    expect(write(card('A'), { typeLine: 'Battle — Siege' })).toContain('<maintype>Battle</maintype>');
+  });
+
+  it('leaves identity colours it cannot work out when the text changes', () => {
+    const land = card('A', { type: 'Land', mana: '', text: '{T}: Add {G}.' }).replace('<coloridentity>W</coloridentity>', '<coloridentity>WG</coloridentity>');
+    expect(write(land, { text: '{T}: Add {G}!' })).toContain('<coloridentity>WG</coloridentity>');
+    expect(write(land, { text: '{T}: Add {R}.' })).toContain('<coloridentity>WR</coloridentity>');
+  });
+
   it('typed markup is escaped', () => {
     const out = write(card('A'), { name: 'A & <B>', text: '"x" > y $& $1', rarity: 'rare', number: '"7"' });
     expect(checkBlock(out)).toBeNull();

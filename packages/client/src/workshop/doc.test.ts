@@ -37,6 +37,25 @@ describe('one set being edited', () => {
     expect(undoCard(one, cardList(one)[0]!).xml).toBe(BASE);
   });
 
+  it('brings a deleted card back with the edits it had, and the next undo drops them', () => {
+    const edited = editCard(doc, 1, card('Beta Imp', { text: 'LONG WORK' }));
+    const deleted = deleteCard(edited, 1);
+    const back = undoCard(deleted, cardList(deleted)[1]!);
+    expect(back.xml).toBe(edited.xml);
+    expect(undoCard(back, cardList(back)[1]!).xml).toBe(BASE);
+  });
+
+  it('follows a renamed card into the uploaded file', () => {
+    const renamed = editCard(doc, 0, card('Renamed'));
+    const later = editCard(renamed, 1, card('Beta Imp', { text: 'Menace' }));
+    expect(states(rebase(later, renamed.xml))).toEqual(['Renamed:same', 'Beta Imp:changed', 'Alpha Ox:same']);
+  });
+
+  it('refuses a change that would not leave the same number of cards', () => {
+    expect(() => editCard(doc, 0, '<card\n<name>Broken</name></card>')).toThrow();
+    expect(() => editCard(doc, 0, card('A') + card('B'))).toThrow();
+  });
+
   it('rebases onto a newer file', () => {
     const edited = editCard(doc, 1, card('Beta Imp', { text: 'Menace' }));
     const newer = setFile(card('Zed Elk'), card('Alpha Ox'), card('Beta Imp'), card('Alpha Ox', { text: 'Flying' }));

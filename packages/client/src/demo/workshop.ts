@@ -1,5 +1,6 @@
 // The card workshop on invented cards, for the dev server (?workshop).
 import { memoryDisk } from '../desktop/disk.js';
+import { uploadMessage } from '../ui/workshop/model.js';
 import { openWorkshop } from '../ui/workshop/workshop.js';
 import { createWorkshop } from '../workshop/store.js';
 import { card, setFile } from '../workshop/testKit.js';
@@ -17,8 +18,8 @@ export function startWorkshopDemo(): void {
     workshop,
     library,
     showUploads: async () => {
-      const files = await workshop.offerUpload();
-      throw new Error(files.length ? `To upload: ${files.join(', ')}` : 'Nothing to upload yet.');
+      const offer = await workshop.offerUpload();
+      return uploadMessage(offer) || `To upload: ${offer.files.join(', ')}`;
     },
   });
 }

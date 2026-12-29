@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memoryDisk } from '../desktop/disk.js';
-import { editCard } from './doc.js';
+import { cardList, changed, deleteCard, editCard, undoCard } from './doc.js';
 import { createWorkshop } from './store.js';
 import { card, setFile } from './testKit.js';
 
@@ -53,7 +53,7 @@ describe('the workshop copy', () => {
   it('knows an earlier upload of its own, edited since', async () => {
     const { library, workshop } = disks();
     const first = await edit(workshop, 'Gamma Elk');
-    expect(await workshop.offerUpload()).toEqual(['Test.xml']);
+    expect(await workshop.offerUpload()).toEqual({ files: ['Test.xml'], held: [] });
     const second = await edit(workshop, 'Delta Yak');
     await library.write('customsets/Test.xml', bytes(first.xml));
     const { doc, incoming } = await workshop.open('Test.xml');
@@ -96,6 +96,47 @@ describe('the workshop copy', () => {
     const last = editCard(doc, 0, card('Second'));
     await Promise.all([workshop.save(editCard(doc, 0, card('First'))), workshop.save(last)]);
     expect(text(work.files.get(COPY))).toBe(last.xml);
+  });
+
+  it('does not offer an upload that has already arrived, or one that would undo another change', async () => {
+    const { library, work, workshop } = disks();
+    const saved = await edit(workshop, 'Gamma Elk');
+    await library.write('customsets/Test.xml', bytes(saved.xml));
+    expect(await workshop.offerUpload()).toEqual({ files: [], held: [] });
+    expect(work.files.size).toBe(0);
+    await edit(workshop, 'Delta Yak');
+    await library.write('customsets/Test.xml', bytes(setFile(card('Zed Elk'))));
+    expect(await workshop.offerUpload()).toEqual({ files: [], held: ['Test.xml'] });
+  });
+
+  it('remembers an upload that was undone before it came back', async () => {
+    const { library, workshop } = disks();
+    const first = await edit(workshop, 'Gamma Elk');
+    await workshop.offerUpload();
+    await workshop.save(undoCard(first, cardList(first)[0]!));
+    expect((await workshop.open('Test.xml')).incoming).toBe('none');
+    await library.write('customsets/Test.xml', bytes(first.xml));
+    const { doc, incoming } = await workshop.open('Test.xml');
+    expect(incoming).toBe('none');
+    expect(doc.xml).toBe(SYNCED);
+    expect(changed(doc)).toBe(true);
+  });
+
+  it('works out which card is which again after a save that was cut short', async () => {
+    const { work, workshop } = disks();
+    await edit(workshop, 'Gamma Elk');
+    const { doc } = await workshop.open('Test.xml');
+    // The copy was written, the record beside it was not.
+    await work.write(COPY, bytes(deleteCard(doc, 0).xml));
+    expect((await workshop.open('Test.xml')).doc.origins).toEqual([1]);
+  });
+
+  it('keeps the edits of a deleted card across a restart', async () => {
+    const { library, work, workshop } = disks();
+    const saved = await edit(workshop, 'Gamma Elk');
+    await workshop.save(deleteCard(saved, 0));
+    const { doc } = await createWorkshop(library, work).open('Test.xml');
+    expect(undoCard(doc, cardList(doc)[0]!).xml).toBe(saved.xml);
   });
 
   it('will not edit a file that is not UTF-8', async () => {

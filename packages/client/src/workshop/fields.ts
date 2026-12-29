@@ -72,8 +72,21 @@ export function readFields(block: string, code: string): CardFields {
 const PROP = ['layout', 'side', 'type', 'maintype', 'manacost', 'cmc', 'colors', 'coloridentity', 'pt', 'loyalty', 'flavortext'];
 const CARD = ['name', 'text', 'prop', 'set', 'related', 'reverse-related', 'token', 'tablerow'];
 
+function withProp(block: string): string {
+  const eol = block.includes('\r\n') ? '\r\n' : '\n';
+  const empty = `<prop>${eol}      </prop>`;
+  if (/<prop\s*\/>/.test(block)) return block.replace(/<prop\s*\/>/, () => empty);
+  const before = find(block, 'text') ?? find(block, 'name');
+  const at = before ? before.end : block.indexOf('<card>') + '<card>'.length;
+  return `${block.slice(0, at)}${eol}      ${empty}${block.slice(at)}`;
+}
+
 /** Replaces, adds (on its own line, in order) or removes (with its line) one element. */
 function put(block: string, tag: string, value: string | null, inside: 'prop' | '' = ''): string {
+  if (inside === 'prop' && !/<prop>/.test(block)) {
+    if (value === null) return block;
+    block = withProp(block);
+  }
   const held = find(block, tag, undefined, inside);
   const eol = block.includes('\r\n') ? '\r\n' : '\n';
   const element = value === null ? null : `<${tag}>${escape(value).replace(/\r?\n/g, eol)}</${tag}>`;
@@ -94,7 +107,7 @@ function put(block: string, tag: string, value: string | null, inside: 'prop' | 
 }
 
 function mainType(typeLine: string): string {
-  return ['Creature', 'Planeswalker', 'Land', 'Instant', 'Sorcery', 'Artifact', 'Enchantment'].find((t) => new RegExp(`\\b${t}\\b`, 'i').test(typeLine)) ?? '';
+  return ['Creature', 'Planeswalker', 'Battle', 'Land', 'Instant', 'Sorcery', 'Artifact', 'Enchantment'].find((t) => new RegExp(`\\b${t}\\b`, 'i').test(typeLine)) ?? '';
 }
 const TABLEROW: Record<string, number> = { Land: 0, Creature: 2, Instant: 3, Sorcery: 3 };
 const isLand = (typeLine: string): boolean => /\bland\b/i.test(typeLine);
@@ -106,6 +119,12 @@ const colorsOf = (cost: string): string => ['W', 'U', 'B', 'R', 'G'].filter((c) 
 function cmcOf(cost: string): number {
   const parsed = parseManaCost(cost) === null ? [] : symbols(cost);
   return parsed.reduce((total, s) => total + (/^\d+$/.test(s) ? Number(s) : /^[XYZ]$/.test(s) ? 0 : s.startsWith('2/') ? 2 : 1), 0);
+}
+
+/** The identity colours that follow from a card's cost, colours, text and land types. */
+function identityOf(fields: CardFields, colors: string): string[] {
+  const basics = Object.entries(BASIC).filter(([type]) => new RegExp(`\\b${type}\\b`, 'i').test(fields.typeLine)).map(([, c]) => c);
+  return colorIdentityOf({ colors: [...colors], colorIdentity: basics, manaCost: colorsOf(fields.manaCost), text: fields.text } as Parameters<typeof colorIdentityOf>[0]);
 }
 
 export function writeFields(block: string, fields: CardFields, code: string): string {
@@ -129,15 +148,17 @@ export function writeFields(block: string, fields: CardFields, code: string): st
     prop('colors', landNow ? '' : colorsOf(fields.manaCost));
   }
   if (differs('manaCost', 'text', 'typeLine')) {
-    const colors = find(out, 'colors', undefined, 'prop');
-    const basics = Object.entries(BASIC).filter(([type]) => new RegExp(`\\b${type}\\b`, 'i').test(fields.typeLine)).map(([, c]) => c);
-    const identity = colorIdentityOf({
-      colors: [...(colors ? content(colors.source) : '')],
-      colorIdentity: basics,
-      manaCost: colorsOf(fields.manaCost),
-      text: fields.text,
-    } as Parameters<typeof colorIdentityOf>[0]);
-    prop('coloridentity', identity.join(''));
+    const said = (xml: string, tag: string): string => {
+      const element = find(xml, tag, undefined, 'prop');
+      return element ? content(element.source).trim() : '';
+    };
+    const before = identityOf(was, said(block, 'colors'));
+    const after = identityOf(fields, said(out, 'colors'));
+    // Colours the card states that do not follow from anything on it are the maker's own: they stay.
+    if (before.join('') !== after.join('')) {
+      const extra = [...said(block, 'coloridentity')].filter((c) => !(before as string[]).includes(c));
+      prop('coloridentity', ['W', 'U', 'B', 'R', 'G'].filter((c) => extra.includes(c) || (after as string[]).includes(c)).join(''));
+    }
   }
   if (differs('power', 'toughness')) prop('pt', fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}`);
   if (differs('loyalty')) prop('loyalty', fields.loyalty);

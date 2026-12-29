@@ -2,20 +2,24 @@
 // change goes into the workshop's own copy (workshop/store.ts); the synced cards are only read.
 import { customImageCandidates } from '@proxytable/shared';
 import type { Disk } from '../../desktop/disk.js';
+import { applyChange } from '../../workshop/change.js';
 import { cardList, deleteCard, editCard, undoCard, type Entry, type SetDoc } from '../../workshop/doc.js';
-import { readFields, writeFields, type CardFields } from '../../workshop/fields.js';
+import { readFields, type CardFields } from '../../workshop/fields.js';
 import { cardBlocks, checkBlock, setCode } from '../../workshop/setFile.js';
 import type { Incoming, Workshop } from '../../workshop/store.js';
 import { askConfirm, closeConfirm } from '../confirm.js';
 import { h, setText } from '../dom.js';
 import { filterEntries } from './model.js';
+
+/** How long after the last key a field is saved without waiting to be left. */
+const TYPING_PAUSE = 500;
 import './workshop.css';
 
 export interface WorkshopDeps {
   workshop: Workshop;
   library: Disk;
-  /** Shows the player the files to upload; rejects with the words to show when it cannot. */
-  showUploads(): Promise<void>;
+  /** Shows the player the files to upload; resolves with words to show beside that, or ''. */
+  showUploads(): Promise<string>;
 }
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -34,6 +38,9 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   let pictureUrl = '';
   /** The XML box as it was last filled, to know whether the player typed in it. */
   let shownXml = '';
+  /** Fields typed in and not yet saved. */
+  let timers: number[] = [];
+  let unsaved = false;
 
   const status = h('p.ws-status', { role: 'status' });
   const say = (text: string): void => setText(status, text);
@@ -86,7 +93,31 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     doc = next;
     entries = cardList(next);
     drawList();
-    workshop.save(next).then(() => say(''), failed('Not saved.'));
+    workshop.save(next).then(
+      () => {
+        unsaved = false;
+        say('');
+      },
+      (error: unknown) => {
+        unsaved = true;
+        failed('Not saved.')(error);
+      },
+    );
+  };
+
+  /** Goes on once the last change is on disk, or the player says to go on without it. */
+  const settled = (go: () => void): void => {
+    if (!unsaved || !doc) return go();
+    workshop.save(doc).then(
+      () => {
+        unsaved = false;
+        go();
+      },
+      () => askConfirm('Your last change could not be saved. Go on and lose it?', 'Go on', () => {
+        unsaved = false;
+        go();
+      }),
+    );
   };
 
   const drawPicture = async (box: HTMLElement, name: string): Promise<void> => {
@@ -105,6 +136,8 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   };
 
   const drawDetail = (): void => {
+    timers.forEach(clearTimeout);
+    timers = [];
     const entry = entries[chosen];
     if (!doc || !entry) return detail.replaceChildren(h('p.ptl-hint', null, 'Choose a card.'));
     const block = blockOf(entry);
@@ -114,50 +147,94 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     xml.value = block.replaceAll('\r\n', '\n');
     shownXml = xml.value;
     const problem = h('p.ws-problem', { hidden: true });
+    const complain = (reason: string | null): void => {
+      problem.hidden = reason === null;
+      setText(problem, reason ?? '');
+    };
+    const redraw = (): void => {
+      if (chosen >= entries.length) chosen = entries.length - 1;
+      drawList();
+      drawDetail();
+    };
+    // Both buttons keep their places, so that a second click never lands on the other one.
     const undo = h('button.ptl-btn', { type: 'button', disabled: entry.state === 'same' }, 'Undo my changes to this card');
     undo.addEventListener('click', () => {
-      save(undoCard(doc!, entries[chosen]!));
-      if (chosen >= entries.length) chosen = entries.length - 1;
-      drawList();
-      drawDetail();
+      const now = entries[chosen]!;
+      const run = (): void => {
+        save(undoCard(doc!, now));
+        redraw();
+      };
+      if (now.state === 'deleted') run();
+      else askConfirm(`Undo your changes to ${now.name}?`, 'Undo', run);
     });
-    const remove = h('button.ptl-btn', { type: 'button', hidden: gone }, 'Delete card');
+    const remove = h('button.ptl-btn', { type: 'button', disabled: gone }, 'Delete card');
     remove.addEventListener('click', () => {
       save(deleteCard(doc!, entries[chosen]!.index!));
-      if (chosen >= entries.length) chosen = entries.length - 1;
-      drawList();
-      drawDetail();
+      redraw();
     });
 
     const fields = readFields(block, code());
     /** Writes one change into the block; the other inputs are left alone, so tabbing between them works. */
-    const change = <K extends keyof CardFields>(key: K, value: CardFields[K]): void => {
+    const change = <K extends keyof CardFields>(key: K, value: CardFields[K]): string | null => {
       const now = entries[chosen]!;
-      const before = blockOf(now);
-      const next = writeFields(before, { ...readFields(before, code()), [key]: value }, code());
-      if (next === before) return;
-      save(editCard(doc!, now.index!, next));
-      xml.value = next.replaceAll('\r\n', '\n');
+      const result = applyChange(doc!, now.index!, key, value, code());
+      if (result.problem !== null || result.doc === doc) return result.problem;
+      save(result.doc);
+      xml.value = blockOf(entries[chosen]!).replaceAll('\r\n', '\n');
       shownXml = xml.value;
       undo.disabled = entries[chosen]!.state === 'same';
+      return null;
     };
+    const controls: (HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement)[] = [remove];
     const inputs = FIELDS.map(([key, label, kind]) => {
       const input = kind === 'area' ? h('textarea.ws-input', { rows: 4, readOnly: gone }) : h('input.ws-input', { type: 'text', readOnly: gone });
       input.value = fields[key];
-      input.addEventListener('change', () => change(key, input.value));
+      let timer = 0;
+      input.addEventListener('input', () => {
+        clearTimeout(timer);
+        // Saved while still typing too, in case the app is closed; a half-typed name is not complained about.
+        timer = window.setTimeout(() => change(key, input.value), TYPING_PAUSE);
+        timers.push(timer);
+      });
+      input.addEventListener('change', () => {
+        clearTimeout(timer);
+        const reason = change(key, input.value);
+        complain(reason);
+        if (reason !== null) input.value = readFields(blockOf(entries[chosen]!), code())[key];
+      });
+      controls.push(input);
       return h(`label.ws-field.ws-${key}`, null, h('span.ptl-label', null, label), input);
     });
     const token = h('input', { type: 'checkbox', checked: fields.token, disabled: gone });
-    token.addEventListener('change', () => change('token', token.checked));
+    token.addEventListener('change', () => complain(change('token', token.checked)));
+    if (!gone) controls.push(token);
 
     const apply = h('button.ptl-btn', { type: 'button', hidden: gone }, 'Apply');
+    const discard = h('button.ptl-btn', { type: 'button' }, 'Discard what I typed');
+    const pending = h('div.ws-pending', { hidden: true }, h('span.ptl-hint', null, 'Apply or discard the XML you typed before changing anything else.'), discard);
+    /** While XML is typed and not applied, nothing else may rewrite the box. */
+    const lock = (): void => {
+      const locked = xml.value !== shownXml;
+      pending.hidden = !locked;
+      controls.forEach((c) => (c.disabled = locked || (c === remove && gone)));
+      undo.disabled = locked || entries[chosen]!.state === 'same';
+    };
+    xml.addEventListener('input', lock);
+    discard.addEventListener('click', () => {
+      xml.value = shownXml;
+      complain(null);
+      lock();
+    });
     apply.addEventListener('click', () => {
       const reason = checkBlock(xml.value);
-      problem.hidden = reason === null;
-      setText(problem, reason ?? '');
+      complain(reason);
       if (reason !== null) return;
       const eol = doc!.xml.includes('\r\n') ? '\r\n' : '\n';
-      save(editCard(doc!, entries[chosen]!.index!, xml.value.trim().replace(/\r?\n/g, eol)));
+      try {
+        save(editCard(doc!, entries[chosen]!.index!, xml.value.trim().replace(/\r?\n/g, eol)));
+      } catch (error) {
+        return complain(describe(error));
+      }
       drawDetail();
     });
 
@@ -167,6 +244,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       h('h4', null, 'Card XML'),
       xml,
       problem,
+      pending,
       apply,
     );
     void drawPicture(picture, entry.name).catch(() => setText(picture, 'No picture'));
@@ -216,29 +294,31 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     const wanted = picker.value;
     // The picker shows the set being edited until the change is agreed to.
     picker.value = file;
-    leaving(() => {
+    leaving(() => settled(() => {
       file = wanted;
       picker.value = wanted;
       openSet(wanted);
-    });
+    }));
   });
   search.addEventListener('input', drawList);
   onlyChanged.addEventListener('change', drawList);
-  keepMine.addEventListener('click', () => void workshop.keep(doc!).then((next) => show(next, 'none'), failed('Not saved.')));
+  keepMine.addEventListener('click', () => leaving(() => void workshop.keep(doc!).then((next) => show(next, 'none'), failed('Not saved.'))));
   takeNew.addEventListener('click', () => {
+    // This question covers typed XML too.
     askConfirm('Your changes to this set that are not uploaded will be lost. Take the new one?', 'Take the new one', () => {
       workshop.discard(doc!.file).then((next) => show(next, 'none'), failed('The new one could not be taken.'));
     });
   });
-  upload.addEventListener('click', () => void showUploads().then(() => say(''), (error: unknown) => say(describe(error))));
+  upload.addEventListener('click', () => void showUploads().then(say, (error: unknown) => say(describe(error))));
   close.addEventListener('click', () => {
     // A field being typed in saves as it loses the focus.
     (document.activeElement as HTMLElement | null)?.blur();
-    leaving(() => {
+    leaving(() => settled(() => {
       closeConfirm();
+      timers.forEach(clearTimeout);
       URL.revokeObjectURL(pictureUrl);
       layer.remove();
-    });
+    }));
   });
 
   drawDetail();

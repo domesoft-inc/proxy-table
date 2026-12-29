@@ -80,18 +80,23 @@ export async function appDisk(): Promise<Disk> {
 
 /** The card workshop's own folder: "workshop" under the app's local data, wherever the cards are kept. */
 export async function workshopDisk(): Promise<Disk> {
-  return tauriDisk(true, (path) => join('workshop', path));
+  return tauriDisk(true, (path) => join('workshop', path), true);
 }
 
-/** A disk over the real file system; `at` turns a path of the disk into one for the shell. */
-async function tauriDisk(local: boolean, at: (path: string) => string): Promise<Disk> {
+/**
+ * A disk over the real file system; `at` turns a path of the disk into one for the shell. A `careful`
+ * one holds the only copy of something: it says when a folder could not be listed, instead of
+ * calling it empty, and writes beside a file before putting the new one in its place.
+ */
+async function tauriDisk(local: boolean, at: (path: string) => string, careful = false): Promise<Disk> {
   const fs = await import('@tauri-apps/plugin-fs');
   const base = local ? { baseDir: fs.BaseDirectory.AppLocalData } : {};
   return {
     async list(dir) {
       try {
         return (await fs.readDir(at(dir), base)).map((entry) => ({ name: entry.name, dir: entry.isDirectory }));
-      } catch {
+      } catch (error) {
+        if (careful && (await fs.exists(at(dir), base))) throw error;
         return [];
       }
     },
@@ -102,7 +107,9 @@ async function tauriDisk(local: boolean, at: (path: string) => string): Promise<
     async write(path, bytes) {
       const parent = at(path).replace(/[\\/][^\\/]*$/, '');
       await fs.mkdir(parent, { ...base, recursive: true });
-      await fs.writeFile(at(path), bytes, base);
+      if (!careful) return fs.writeFile(at(path), bytes, base);
+      await fs.writeFile(at(`${path}.tmp`), bytes, base);
+      await fs.rename(at(`${path}.tmp`), at(path), local ? { oldPathBaseDir: fs.BaseDirectory.AppLocalData, newPathBaseDir: fs.BaseDirectory.AppLocalData } : {});
     },
     async remove(path) {
       try {
