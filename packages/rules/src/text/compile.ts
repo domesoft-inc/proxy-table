@@ -1492,6 +1492,9 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  [/^You, planeswalkers you control, and other creatures you control have hexproof\./gim, 'You have hexproof.\nPlaneswalkers you control and other creatures you control have hexproof.'],
+  [/\bhas hexproof unless it's attacking\./g, 'has hexproof as long as ~ isn\'t attacking.'],
+  [/^Choose target artifact or enchantment\. Its owner shuffles it into their library\./gm, 'The owner of target artifact or enchantment shuffles it into their library.'],
   [/\bProliferate twice\./g, 'Proliferate, then proliferate.'],
   [/^You may cast ([A-Za-z]+) spells and ([A-Za-z]+) spells as though they had flash\./gm, 'You may cast $1 spells as though they had flash.\nYou may cast $2 spells as though they had flash.'],
   [/\bCommanders you control (have|get)\b/g, 'Commander permanents you control $1'],

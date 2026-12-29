@@ -90,6 +90,7 @@ export const aboutAttached: P<ConditionIR> = alt<P<ConditionIR>[]>(
 /** "~ is tapped", "~ has flying", "~ has three or more charge counters on it". */
 const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('you control ~'), () => ({ c: 'controls' as const, filter: { nameIsSelf: true as const } })),
+  map(seq(lit('~'), alt(lit("isn't"), lit('is not')), word('attacking')), () => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { attacking: true as const } } })),
   map(seq(lit('~'), doesntHave, word('a', 'an', 'any'), counterKind, onIt), ([, , , kind]) => noCounter(SELF, kind)),
   map(seq(lit('~ has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
   map(seq(lit('~'), word('is'), isA), ([, , filter]) => ({ c: 'is' as const, what: SELF, filter })),
