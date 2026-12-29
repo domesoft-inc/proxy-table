@@ -278,6 +278,7 @@ const costStep = (s: Omit<Subject, 'who'> & { who: PlayerRef }, ch: Pick<Change,
 export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(player, word('lose', 'loses'), lit('the game')), ([who]) => [{ op: 'loseGame' as const, who }]),
   map(seq(player, word('win', 'wins'), lit('the game')), ([who]) => [{ op: 'winGame' as const, who }]),
+  map(seq(lit('you have no maximum hand size'), duration), ([, dur]) => (dur === 'permanent' ? null : [ruleStep('you', { k: 'maxHandSize', who: 'you', n: null }, dur)])),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),
   // "Until end of turn, creatures your opponents control can't enter from ..."

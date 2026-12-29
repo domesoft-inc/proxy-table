@@ -670,6 +670,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'extraTurn': case 'extraPhase': case 'endTurn': case 'endCombat': case 'skip': case 'removeFromCombat':
       return one(turnStepText(s, { ref: refText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
     case 'chooses': {
+      if (s.who === 'you' && s.filter.zone === 'hand' && Object.keys(s.filter).length === 1 && next?.op === 'move' && next.to === 'library' && (next.pos === 'top' || next.pos === 'bottom') && next.what.t === 'it') {
+        return { text: 'put ' + (s.n === 1 ? 'a card' : amountText(s.n) + ' cards') + ' from your hand on ' + (next.pos === 'top' ? 'top of' : 'the bottom of') + ' your library' + (s.n === 1 ? '' : ' in any order'), used: 2 };
+      }
       // As many as there are is any number of them.
       const unlimited = s.upTo && (s.n === 99 || (typeof s.n === 'object' && 'count' in s.n));
       if (unlimited && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice any number of ' + filterText(s.filter, true), used: 2 };
@@ -783,6 +786,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (r.k === 'extraLandDrops') return one(r.n === 1 ? 'you may play an additional land this turn' : 'you may play ' + r.n + ' additional lands this turn');
       if (r.k === 'costChange') return one(costChangeText(r, true).replace(/^[A-Z]/, (ch) => ch.toLowerCase()));
       const when = s.dur === 'untilEOT' ? ' this turn' : durText(s.dur);
+      if (r.k === 'maxHandSize') return one('you have no maximum hand size' + when);
       if (r.k === 'playerCant') {
         const group = GROUP_WORDS[s.who];
         return one((s.who === 'you' ? 'you' : s.who === 'eachOpponent' ? 'your opponents' : group !== undefined ? 'players' : PLAYER_WORDS[s.who]) + ' ' + playerCantText(r, group === undefined) + when);

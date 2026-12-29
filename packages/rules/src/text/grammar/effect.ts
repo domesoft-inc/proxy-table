@@ -316,6 +316,9 @@ const CHOOSERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'targetPlayer', 'ta
  * player"), and "target opponent chooses a creature they control" (what follows says "it").
  */
 const choices: P<Steps> = alt(
+  // "Put two cards from your hand on top of your library in any order": the last one chosen ends on top.
+  map(seq(lit('put'), count, word('card', 'cards'), lit('from your hand on'), alt(map(lit('top of'), () => 'top' as const), map(lit('the bottom of'), () => 'bottom' as const)), lit('your library'), opt(lit('in any order'))), ([, n, , , pos]): Steps =>
+    [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n }, { op: 'move', what: { t: 'it' }, to: 'library', pos }]),
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('another player'))), () => one({ op: 'choosePlayer', from: 'opponent' })),
   map(seq(opt(word('you')), word('choose'), lit('a player')), () => one({ op: 'choosePlayer', from: 'any' })),
   map(seq(who, word('chooses', 'choose'), count, filterPhrase, opt(lit('they control'))), ([p, , n, f]) => {

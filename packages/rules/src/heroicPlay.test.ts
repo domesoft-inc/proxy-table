@@ -507,3 +507,17 @@ describe('mana later for the spell countered', () => {
     expect(t.sc.state.players[1]!.pool.filter((m) => m.type === 'C').length).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe('drawing the library and putting one back', () => {
+  it('puts the chosen card on top and keeps a big hand', () => {
+    const spell = written('All At Once', 'Sorcery', '{U}{U}', 'Draw cards equal to the number of cards in your library, then put a card from your hand on top of your library. You have no maximum hand size until your next turn.');
+    const card = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
+    const t = playTable({ hands: [[spell], []], libraries: [['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map(card), []] });
+    t.cast(0, 'All At Once', (p, x) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [x.sc.id('C')] } : undefined));
+    expect(t.sc.find('C').zone).toBe('library');
+    expect(t.hand(0).length).toBe(9);
+    for (let i = 0; i < 40 && t.sc.state.turn.active === 0 && t.sc.state.turn.priority !== null; i++) t.d.pass(t.sc.state.turn.priority);
+    expect(t.sc.state.turn.active).toBe(1);
+    expect(t.hand(0).length).toBe(9);
+  });
+});

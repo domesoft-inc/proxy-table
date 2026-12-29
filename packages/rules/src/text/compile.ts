@@ -1502,6 +1502,7 @@ function writtenOut(text: string, card: Card): string {
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string][] = [
+  [/\band you create\b/g, 'and create'],
   // "An enchanted creature" is any creature with an Aura on it, not the one the source enchants.
   [/\b([Aa]n) enchanted (creature|permanent)( you control)?\b/g, "a $2$3 that's enchanted"],
   [/\band you draw an additional card\b/g, 'and draw a card'],
