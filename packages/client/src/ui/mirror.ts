@@ -26,6 +26,13 @@ const sideOf = (node: MirrorNode): Side | undefined => SIDE.find((c) => node.c?.
 
 const scrolls = (el: Element): boolean => el.scrollHeight > el.clientHeight + 1 && globalThis.getComputedStyle?.(el).overflowY !== 'visible';
 
+/**
+ * Boxes for what a player says or notes in their own words: chat (where a whisper is typed too, as
+ * "/whisper ..."), the whisper window and the note of a card report. What is typed in them is
+ * never part of the copy, sent or not. Searches and the answers to the game's questions are.
+ */
+const OWN_WORDS = ['chat-input', 'wsp-text', 'r-bug-note'] as const;
+
 /** Scrolled out of sight inside its window: the player cannot see it, so it is not described. */
 function clipped(el: Element, window: Element | null): boolean {
   for (let at = el.parentElement; at && at !== window?.parentElement; at = at.parentElement) {
@@ -135,7 +142,7 @@ function describeElement(el: HTMLElement, depth: number, left: { nodes: number }
     if (input.type === 'checkbox' || input.type === 'radio') {
       if (input.checked) out.on = true;
     } else {
-      out.v = String(input.value ?? '').slice(0, MIRROR_LIMITS.text);
+      if (!OWN_WORDS.some((c) => input.classList?.contains(c))) out.v = String(input.value ?? '').slice(0, MIRROR_LIMITS.text);
       if (input.placeholder) out.x = input.placeholder.slice(0, MIRROR_LIMITS.text);
     }
     return out;

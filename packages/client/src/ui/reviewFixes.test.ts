@@ -28,6 +28,41 @@ describe('the copy of a player’s windows', () => {
   });
 });
 
+describe('what a player types to say', () => {
+  const input = (className: string, value: string, placeholder = ''): object => ({
+    tagName: 'INPUT', type: 'text', className, value, placeholder, hidden: false, dataset: {}, childNodes: [], children: [],
+    classList: { contains: (c: string) => className.split(' ').includes(c) },
+    scrollTop: 0, scrollHeight: 0, clientHeight: 0,
+    getBoundingClientRect: () => ({ top: 0, bottom: 20, left: 0, width: 100, height: 20 }),
+    closest: () => null, contains: () => true, querySelectorAll: () => [], querySelector: () => null,
+  });
+  const copyOf = (...fields: object[]): string => {
+    const panel = {
+      tagName: 'DIV', className: 'rail-body', textContent: '', hidden: false, dataset: {}, childNodes: fields, children: fields,
+      classList: { contains: (c: string) => c === 'rail-body' },
+      scrollTop: 0, scrollHeight: 0, clientHeight: 0,
+      getBoundingClientRect: () => ({ top: 0, bottom: 100, left: 0, width: 100, height: 100 }),
+      closest: () => null, contains: () => true, querySelectorAll: () => [], querySelector: () => null,
+    };
+    vi.stubGlobal('getComputedStyle', () => ({ overflowY: 'visible', paddingTop: '0px' }));
+    const sent = JSON.stringify(capture({ querySelectorAll: () => [panel] } as unknown as Document, { width: 800, height: 600 }));
+    vi.unstubAllGlobals();
+    return sent;
+  };
+
+  it('is never in the copy of their windows: a whisper is typed in the same box as chat', () => {
+    const sent = copyOf(input('chat-input', '/w Bob zz secret plan', 'Say something…'), input('wsp-text', 'zz for one person'), input('r-bug-note', 'zz my note'));
+    expect(sent).not.toContain('zz');
+    // The box itself is still drawn for the watcher, empty.
+    expect(sent).toContain('chat-input');
+    expect(sent).toContain('Say something');
+  });
+
+  it('while what they search or choose in a window still is', () => {
+    expect(copyOf(input('search', 'zz bear'))).toContain('zz bear');
+  });
+});
+
 describe('My decks', () => {
   it('keeps both entries when two parts of the app save at once', async () => {
     const store = createMemoryStore();
