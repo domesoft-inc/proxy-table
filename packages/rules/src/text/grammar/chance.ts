@@ -177,6 +177,9 @@ export const chanceSentences: P<Steps> = chooseToken;
 const plainKeyword: P<AbilityIR> = map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) ? kwAbility({ kw }) : null));
 /** "target creature you control gains your choice of flying, vigilance, or lifelink until end of turn". */
 const gainsChoice: P<Steps> = alt<P<Steps>[]>(
+  // "Protection from the color of your choice": one of the five, chosen as the instruction runs (CR 702.16a, 608.2d).
+  map(seq(objectRef, word('gain', 'gains'), lit('protection from the color of your choice'), duration), ([what, , , dur]): Steps =>
+    [{ op: 'grant', what, dur, oneOf: true, abilities: (['W', 'U', 'B', 'R', 'G'] as const).map((c) => kwAbility({ kw: 'protection', filter: { colors: [c] } })) }]),
   map(seq(objectRef, opt(word('each')), word('gain', 'gains'), lit('your choice of'), many(plainKeyword, listSep, 2), duration), ([what, , , , abilities, dur]): Steps =>
     [{ op: 'grant', what, abilities, dur, oneOf: true }]),
   map(seq(duration, punct(','), objectRef, opt(word('each')), word('gain', 'gains'), lit('your choice of'), many(plainKeyword, listSep, 2)), ([dur, , what, , , , abilities]): Steps =>

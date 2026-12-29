@@ -581,7 +581,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       return one(refText(s.what) + ' ' + verb + ' ' + ptText(s.p) + '/' + ptText(s.t) + durText(s.dur));
     }
-    case 'grant': return one(refText(s.what) + ' ' + (false ? 'gain' : 'gains') + ' ' + grantedText(s.abilities) + durText(s.dur));
+    case 'grant':
+      return one(refText(s.what) + ' gains ' + grantedText(s.abilities) + durText(s.dur));
     case 'control': if (s.toOwner) return one('each player gains control of all creatures they own'); return one((s.who === undefined || s.who === 'you' ? 'gain control of ' : PLAYER_WORDS[s.who] + ' gains control of ') + refText(s.what) + (s.dur === 'permanent' ? '' : durText(s.dur)));
     case 'exchangeControl': return one('exchange control of ' + refText(s.a) + (s.b === undefined ? '' : ' and ' + refText(s.b)));
     case 'become': {

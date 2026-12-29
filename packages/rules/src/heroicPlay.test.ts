@@ -268,3 +268,14 @@ describe('casting from hand without paying', () => {
     expect(t.life(0)).toBe(45);
   });
 });
+
+describe('protection from a colour of your choice', () => {
+  it('gives the one chosen', () => {
+    const ward = written('Quick Ward', 'Instant', '{W}', 'Target creature you control gains protection from the color of your choice until end of turn.');
+    const cub = written('Cub', 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[ward], []], battlefield: [[cub], []] });
+    t.cast(0, 'Quick Ward');
+    const d = chars(t.sc.state, t.sc.lib, t.sc.find('Cub').id);
+    expect(d.abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'protection').length).toBe(1);
+  });
+});
