@@ -119,6 +119,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.controller === 'you' && f.zone !== 'graveyard' && f.zone !== 'hand') out.push(f.zone === 'exile' && !f.linkedTo ? 'you own in exile' : 'you control');
   if (f.not?.attached === 'enchanted') out.push("that aren't enchanted");
   if (f.onSource) out.push('attached to ~');
+  if (f.targetsYou) out.push('that targets you');
   if (f.noManaSpent) out.push('that no mana was spent to cast');
   if (f.notFromHand) out.push("that wasn't cast from its owner's hand");
   if (f.controller === 'opponent') out.push(many ? 'your opponents control' : 'an opponent controls');

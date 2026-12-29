@@ -370,3 +370,15 @@ describe('countering what was cast for free', () => {
     expect(t.life(0)).toBe(43);
   });
 });
+
+describe('countering a spell that targets you', () => {
+  it('can counter a spell aimed at its caster’s opponent only', () => {
+    const jab = written('Jab', 'Instant', '{R}', 'Jab deals 3 damage to target player.');
+    const ward = written('Ward Off', 'Instant', '{W}', 'Counter target spell that targets you.');
+    const t = playTable({ hands: [[jab], [ward]] });
+    t.put(0, 'Jab', (p) => (p.body.k === 'targets' ? { k: 'targets' as const, chosen: [[{ player: 1 as const }]] } : undefined));
+    t.d.pass(0);
+    t.cast(1, 'Ward Off');
+    expect(t.life(1)).toBe(40);
+  });
+});
