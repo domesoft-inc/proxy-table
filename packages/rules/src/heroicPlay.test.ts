@@ -595,3 +595,13 @@ describe('lands counted by their different names', () => {
     expect(t.sc.state.players[0]!.pool.slice(before).map((m) => m.type)).toStrictEqual(['R']);
   });
 });
+
+describe('what follows a distribution', () => {
+  it('gives every creature that got counters the keyword', () => {
+    const spell = written('Spread Cheer', 'Sorcery', '{G}', 'Distribute three +1/+1 counters among up to three target creatures. Those creatures gain vigilance until end of turn.');
+    const bear = (n: string) => written(n, 'Creature — Bear', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[spell], []], battlefield: [[bear('A'), bear('B'), bear('C')], []] });
+    t.cast(0, 'Spread Cheer', (p, x) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: x.sc.id('A') }, { obj: x.sc.id('B') }, { obj: x.sc.id('C') }]] } : undefined));
+    expect(['A', 'B', 'C'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).keywords.includes('vigilance'))).toStrictEqual([true, true, true]);
+  });
+});
