@@ -5,6 +5,8 @@ import { firstOfEachName } from './effects/choices.js';
 import type { CardLibrary } from './library.js';
 import { manaSources } from './mana.js';
 import type { GameState } from './state.js';
+import { bindingsRead } from './triggers.js';
+import type { EffectIR } from './ir.js';
 import { playTable, written } from './testing/play.js';
 import { describe, expect, it } from 'vitest';
 
@@ -83,5 +85,20 @@ describe('choosing cards with different names', () => {
     let asked = 0;
     const kept = firstOfEachName(ids, (id) => { asked++; return 'Test Name ' + (Number(id.slice(1)) % 7); });
     expect([kept, asked]).toStrictEqual([['o0', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6'], 30]);
+  });
+});
+
+describe('the bindings a trigger takes from its event', () => {
+  it('are found by reading the effect once for the card, not once for each binding and each trigger', () => {
+    let read = 0;
+    const effect: EffectIR = Object.freeze({ get steps() { read++; return [{ op: 'gainLife' as const, who: 'you' as const, n: { bound: 'castNth' } }, { op: 'draw' as const, who: 'you' as const, n: { times: 2, of: { bound: 'timesPaid' } } }]; } });
+    for (let i = 0; i < 5; i++) expect([...bindingsRead(effect)].sort()).toStrictEqual(['castNth', 'timesPaid']);
+    expect(read).toBe(1);
+  });
+  it('an effect held in the state of a game is read each time: nothing of a game is remembered', () => {
+    const effect: EffectIR = { steps: [{ op: 'gainLife', who: 'you', n: { bound: 'castNth' } }] };
+    expect([...bindingsRead(effect)]).toStrictEqual(['castNth']);
+    effect.steps = [{ op: 'gainLife', who: 'you', n: { bound: 'castBefore' } }];
+    expect([...bindingsRead(effect)]).toStrictEqual(['castBefore']);
   });
 });

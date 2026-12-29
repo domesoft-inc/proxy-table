@@ -29,7 +29,7 @@ import { randomModes } from './random.js';
 import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
-import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, ObjectFilter, Quantity, TriggerIR } from './ir.js';
+import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TriggerIR } from './ir.js';
 import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
@@ -140,14 +140,37 @@ function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): Filt
  */
 function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; paid?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
+  if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
+  const reads = bindingsRead(ir.effect);
   // Storm (CR 702.40a): the spells cast before it this turn, fixed as it triggers; copies are not cast and never counted.
-  if (fact.ev === 'cast' && fact.before !== undefined && JSON.stringify(ir.effect).includes('"bound":"castBefore"')) out.castBefore = { n: fact.before };
-  if (fact.ev === 'cast' && fact.nth !== undefined && JSON.stringify(ir.effect).includes('"bound":"castNth"')) out.castNth = { n: fact.nth };
+  if (fact.ev === 'cast' && fact.before !== undefined && reads.has('castBefore')) out.castBefore = { n: fact.before };
+  if (fact.ev === 'cast' && fact.nth !== undefined && reads.has('castNth')) out.castNth = { n: fact.nth };
   // The words of power a Shout was cast with, fixed as it triggers.
-  if (fact.ev === 'cast' && JSON.stringify(ir.effect).includes('"bound":"castWords"')) out.castWords = { n: fact.words ?? 0 };
+  if (fact.ev === 'cast' && reads.has('castWords')) out.castWords = { n: fact.words ?? 0 };
   // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
-  if ((fact.ev === 'cast' || fact.ev === 'enters') && JSON.stringify(ir.effect).includes('"bound":"timesPaid"')) out.timesPaid = { n: fact.paid ?? 0 };
+  if (reads.has('timesPaid')) out.timesPaid = { n: fact.paid ?? 0 };
   return out;
+}
+
+/** Remembered per effect of the library, which is frozen and shared: a constant of the card, never game state. */
+const READS = new WeakMap<object, ReadonlySet<string>>();
+
+/** The names of the bindings an effect reads anywhere in it ({ bound: 'castNth' } and the like). */
+export function bindingsRead(effect: EffectIR): ReadonlySet<string> {
+  const known = READS.get(effect);
+  if (known) return known;
+  const names = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (typeof v !== 'object' || v === null) return;
+    if (Array.isArray(v)) { for (const x of v) walk(x); return; }
+    for (const [k, x] of Object.entries(v)) {
+      if (k === 'bound' && typeof x === 'string') names.add(x);
+      else walk(x);
+    }
+  };
+  walk(effect);
+  if (Object.isFrozen(effect)) READS.set(effect, names);
+  return names;
 }
 
 /** "your", "opponent" or "each" (the default), for the player an event concerns. */
