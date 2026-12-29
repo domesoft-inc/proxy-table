@@ -334,7 +334,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
-    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'onSource', 'notFromHand'];
   const out: Record<string, unknown> = {};
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];
   return out as ObjectFilter;
