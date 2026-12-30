@@ -64,6 +64,8 @@ export class CompareView {
   private listed = '';
   private deckId = '';
   private visible = false;
+  /** Which reading of the list, and which drawing, is the latest: an older one that ends late is dropped. */
+  private listing = 0;
   private drawing = 0;
   /** A number for each snapshot of this deck, so that a choice stays on the same one as more are made. */
   private readonly snapshots = new WeakMap<object, number>();
@@ -88,10 +90,10 @@ export class CompareView {
   /** Reads the list of My decks (not the decks themselves), then draws. Called when the tab is shown. */
   async refresh(): Promise<void> {
     const { state } = this.ctx;
-    const turn = ++this.drawing;
+    const turn = ++this.listing;
     const saved = await state.decks.list();
     // A later call overtook this one while the list was being read.
-    if (turn !== this.drawing) return;
+    if (turn !== this.listing) return;
     this.saved = saved;
     this.read.clear();
     this.deckId = state.deck.id;
@@ -130,10 +132,18 @@ export class CompareView {
   private async show(): Promise<void> {
     const key = this.chosen;
     const other = this.others.get(key);
+    const turn = ++this.drawing;
     if (other && !other.entries) {
       const id = key.slice('deck:'.length);
-      const turn = ++this.drawing;
-      const deck: StoredDeck | undefined = (await this.ctx.state.decks.load(id)) ?? undefined;
+      // The last comparison goes at once: its buttons are about another deck than the picker now names.
+      setChildren(this.body, [h('p.de-empty', null, 'Reading that deck…')]);
+      let deck: StoredDeck | undefined;
+      try {
+        deck = await this.ctx.state.decks.load(id);
+      } catch {
+        if (turn === this.drawing) setChildren(this.body, [h('p.de-empty', null, 'That deck could not be read. Choose another, or open this tab again.')]);
+        return;
+      }
       if (turn !== this.drawing) return;
       if (!deck) {
         // Deleted since the list was read.

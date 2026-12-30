@@ -70,6 +70,64 @@ describe('the work an edit costs the compare tab', () => {
     expect(loads()).toBe(2);
   });
 
+  /** Two saved decks, "Deck 0" (one Plains) and "Deck 1" (two), with the reading of some keys held up until it is let go or fails. */
+  const withSlowStorage = async () => {
+    const store = createMemoryStore();
+    let slow = '';
+    const waiting: { go: () => void; fail: () => void }[] = [];
+    const held: KeyValueStore = {
+      ...store,
+      get: <T>(key: string) =>
+        slow !== '' && key.startsWith(slow)
+          ? new Promise<T | undefined>((resolve, reject) => waiting.push({ go: () => resolve(store.get<T>(key)), fail: () => reject(new Error('unreadable')) }))
+          : store.get<T>(key),
+    };
+    const decks = createMyDecks(store, () => 1);
+    for (let i = 0; i < 2; i++) await decks.save({ ...emptyDeck('Deck ' + i, i + 1), entries: [entry('Plains', i + 1)] });
+    const { ctx } = makeCtx(testIndex(), held);
+    const view = new CompareView(ctx);
+    view.setVisible(true);
+    await flush();
+    const el = asFake(view.element);
+    const picker = el.find('picker', (x) => x.getAttribute('aria-label') === 'Compare with');
+    const names = () => el.elements().filter((x) => x.tagName.toLowerCase() === 'option').map((x) => x.textContent);
+    const choose = (name: string): void => {
+      picker.value = picker.elements().find((x) => x.textContent === name)!.value;
+      picker.dispatch('change');
+    };
+    const buttons = () => el.elements().filter((x) => x.textContent === 'Add here' && x.tagName.toLowerCase() === 'button').length;
+    return { view, el, decks, names, choose, buttons, waiting, slowDown: (prefix: string) => void (slow = prefix) };
+  };
+
+  it('choosing a deck while the list is being read does not lose the new list', async () => {
+    const { view, decks, names, choose, waiting, slowDown } = await withSlowStorage();
+    await decks.save({ ...emptyDeck('Deck 2', 3), entries: [entry('Plains', 3)] });
+    slowDown('mydecks:index');
+    const listing = view.refresh();
+    await flush();
+    choose('Deck 0');
+    await flush();
+    for (const w of waiting) w.go();
+    await listing;
+    expect(names()).toEqual(['Deck 2', 'Deck 1', 'Deck 0']);
+  });
+
+  it('takes the buttons of the last comparison away while another deck is read, and when it cannot be', async () => {
+    const { el, choose, buttons, waiting, slowDown } = await withSlowStorage();
+    expect(buttons()).toBe(1);
+    slowDown('mydecks:deck:');
+    choose('Deck 0');
+    await flush();
+    expect(buttons()).toBe(0);
+    waiting[0]!.fail();
+    await flush();
+    expect(buttons()).toBe(0);
+    expect(el.textContent).toContain('could not be read');
+    // A deck that was read before is there at once, whatever became of the other.
+    choose('Deck 1');
+    expect(buttons()).toBe(1);
+  });
+
   it('"Add here" and "Take out" are one step each, to undo with one press', async () => {
     const { ctx, state } = await withSavedDecks(4);
     const view = new CompareView(ctx);
