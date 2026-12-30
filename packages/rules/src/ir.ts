@@ -1841,7 +1841,9 @@ export type SpendRestrictionIR =
   | { k: 'abilities'; filter?: ObjectFilter }
   | { k: 'spellsOrAbilities'; filter: ObjectFilter;
       /** "to cast artifact spells or activate abilities": the abilities may be of any source; only the spells must fit filter. */
-      anyAbility?: true }
+      anyAbility?: true;
+      /** With anyAbility, "can't be spent to cast a nonartifact spell": also any cost that is neither. */
+      anyCost?: true }
   | { k: 'manual'; text: string };
 
 // ---------------------------------------------------------------------------------------------

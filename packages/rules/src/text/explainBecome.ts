@@ -64,7 +64,7 @@ export function becomeText(mods: readonly BecomeMod[], say?: (q: Quantity) => st
       i += (color ? 1 : 0) + (pt ? 1 : 0) + (has ? 1 : 0);
       continue;
     }
-    out.push(becomeModText(m, 'becomes', false, say) ?? 'changes');
+    out.push(becomeModText(m, 'becomes', false, say) ?? (m.k === 'addAbilities' ? 'has ' + and(m.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : '"' + a.span.text + '"'))) : 'changes'));
   }
   return out.join(' and ');
 }

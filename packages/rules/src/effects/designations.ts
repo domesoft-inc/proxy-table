@@ -5,7 +5,7 @@ import { chars } from '../characteristics.js';
 import { copiableValuesOf } from '../copyValues.js';
 import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, objectsOf, players, sourceDerived } from './context.js';
+import { MANUAL, objectsOf, players, sourceDerived, speakOf } from './context.js';
 import { createEmblem } from '../emblems.js';
 import { becomeMonarch } from '../monarch.js';
 
@@ -30,7 +30,7 @@ export function emblem(run: Run, step: StepOf<'emblem'>): Out {
 }
 
 export function designate(run: Run, step: StepOf<'designate'>): Out {
-  const { state, memo } = run;
+  const { state } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   for (const id of ids) {
     const o = getObject(state, id);
@@ -49,6 +49,6 @@ export function designate(run: Run, step: StepOf<'designate'>): Out {
     if (step.as === 'monstrous') emit(state, 'public', { k: 'monstrous', obj: id });
     else emit(state, 'public', { k: 'note', text: (step.as === 'prepared' && !o.status.faceDown ? chars(state, run.lib, id).name : ids.length === 1 && id === run.self ? sourceDerived(run)?.name ?? 'It' : 'A permanent') + ' is now ' + step.as.replace('level', 'level ') + '.' });
   }
-  if (ids.length > 0) memo.them = ids;
+  speakOf(run, step.what, ids);
   return 'next';
 }

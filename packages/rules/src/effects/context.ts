@@ -229,6 +229,16 @@ export function spokenOf(run: Run, f: ObjectFilter): { filter: ObjectFilter; sea
   return { filter: rest, seat };
 }
 
+/**
+ * What an instruction acted on is "it" and "they" for the next one (CR 608.2c). One that named objects
+ * and found none ("up to one target creature" with none chosen, "each Elf you control" with no Elf)
+ * leaves "it" nothing to be, never what was spoken of before; one about players leaves it alone.
+ */
+export function speakOf(run: Run, ref: Ref, ids: readonly ObjId[]): void {
+  const none = ref.t === 'each' || (ref.t === 'target' && ref.req.what !== 'player' && !(run.st.targets[ref.i] ?? []).some((t) => 'player' in t));
+  if (ids.length > 0 || none) run.memo.them = [...ids];
+}
+
 /** The players a reference names: a player target, a bound player, a PlayerRef. */
 /** What the source of this ability is attacking; null when it attacks nothing. */
 const attackedBy = (run: Run): Target | null => run.state.turn.combat?.attackers.find((x) => x.id === run.self)?.target ?? null;

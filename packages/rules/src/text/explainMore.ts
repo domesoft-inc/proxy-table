@@ -10,7 +10,7 @@ export function eitherWord(f: ObjectFilter): string | null {
   if (!f.anyOf) return null;
   const said = JSON.stringify(f.anyOf);
   if (said.includes('"Saga"') && said.includes('"legendary"') && f.anyOf.length === 3) return 'historic';
-  if (said.includes('"itsController"')) return 'modified';
+  if (said.includes('"itsController"') && f.anyOf.every((g) => !g.types && !g.subtypes)) return 'modified';
   const half = (g: ObjectFilter): string | null => (g.not?.types?.length === 1 && Object.keys(g).length === 1 ? 'non' + g.not.types[0] : g.subtypes?.length === 1 && Object.keys(g).length === 1 ? g.subtypes[0] ?? null : null);
   const halves = f.anyOf.map(half);
   return halves.every((h) => h !== null) && halves.some((h) => h?.startsWith('non')) ? halves.join(' or ') : null;

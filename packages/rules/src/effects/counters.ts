@@ -10,7 +10,7 @@ import { matchesObjectFilter } from '../layers.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersOfRef, quantity, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersOfRef, quantity, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { proliferations } from '../replace.js';
 import { putCounters } from '../replaceTasks.js';
@@ -143,7 +143,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       if ('obj' in share.to) { putCounters(state, run.lib, share.to.obj, step.kind, share.n, run.you); ids.push(share.to.obj); }
       else changeCounters(state, share.to, step.kind, share.n, run.you);
     }
-    if (ids.length > 0) memo.them = ids;
+    speakOf(run, step.on, ids);
     return 'next';
   }
   if (step.remove && step.all) {
@@ -168,7 +168,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
         changeCounters(state, { player: seat }, kind, -n, run.you);
       }
     }
-    if (ids.length > 0) memo.them = ids;
+    speakOf(run, step.on, ids);
     return 'next';
   }
   const all = whole(quantity(run, step.n));
@@ -196,7 +196,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
     }
   }
   for (const seat of playersOfRef(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : all, run.you);
-  if (ids.length > 0) memo.them = ids;
+  speakOf(run, step.on, ids);
   return 'next';
 }
 

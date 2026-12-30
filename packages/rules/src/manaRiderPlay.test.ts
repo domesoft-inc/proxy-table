@@ -30,7 +30,9 @@ describe('which abilities are mana abilities (CR 605.1a)', () => {
     "{T}: Add {R} or {G}. This artifact doesn't untap during your next untap step.",
     '{T}: Add {G}. If you control a Bird, you gain 1 life.',
     '{T}: Add {G}. When you next cast a creature spell this turn, it enters with an additional +1/+1 counter on it.',
-    '{1}, {T}, Sacrifice this artifact: Add one mana of any color. Draw a card.',
+    '{1}, {T}, Sacrifice this artifact: Add one mana of any color. You gain 1 life.',
+    // A trigger that draws later is another ability's doing.
+    '{T}: Add {G}. When that mana is spent to cast a creature spell, draw a card.',
     '{T}: Put a charge counter on this artifact. Add X mana of any one color, where X is the number of charge counters on this artifact.',
     '{T}: Add one mana of any color. Scry 1.',
   ])('%s', (text) => { expect(isMana(text)).toBe(true); });
@@ -39,6 +41,10 @@ describe('which abilities are mana abilities (CR 605.1a)', () => {
     '{T}: Exile target land card from a graveyard. Add one mana of any color.',
     '{T}: Add {B}{B}. Target opponent gains control of this artifact.',
     '{T}: You gain 1 life.',
+    // Its cost or effect moves a card to or from a library.
+    '{1}, {T}, Sacrifice this artifact: Add one mana of any color. Draw a card.',
+    '{T}: Add {G}. Mill a card.',
+    '{T}, Mill a card: Add {G}.',
     "{2}: When you next cast an instant spell this turn, add {R}.",
   ])('not: %s', (text) => { expect(isMana(text)).toBe(false); });
 
@@ -78,10 +84,10 @@ describe('with priority', () => {
   });
 
   it('with mana in its cost: paid for as any ability is, resolved at once', () => {
-    const t = table([thing('Test Egg', '{1}, {T}, Sacrifice this artifact: Add {W}{U}. Draw a card.'), basic('Forest')]);
+    const t = table([thing('Test Egg', '{1}, {T}, Sacrifice this artifact: Add {W}{U}. You gain 1 life.'), basic('Forest')]);
     t.d.act(0, { t: 'activate', obj: t.sc.id('Test Egg'), ability: 0 });
     while (t.sc.state.casting) { const p = t.sc.state.pending!.prompts[0]!; t.d.act(0, { t: 'answer', prompt: p.id, answer: p.default! }); }
-    expect([pool(t), t.hand(0).length, t.sc.state.zones.stack.length, t.sc.state.turn.priority]).toStrictEqual(['WU', 1, 0, 0]);
+    expect([pool(t), t.life(0), t.sc.state.zones.stack.length, t.sc.state.turn.priority]).toStrictEqual(['WU', 41, 0, 0]);
   });
 
   it('with creatures to sacrifice for it: the same (and nobody can answer it)', () => {

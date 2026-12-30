@@ -629,8 +629,8 @@ const digAmong: P<Steps> = map(
 );
 
 /** "... on the bottom of your library in a random order": nobody knows which of them is where (CR 401.4). */
-const digAmongRead: P<Steps> = (t, i, c) => {
-  const r = digAmong(t, i, c);
+const inRandomOrder = (p: P<Steps>): P<Steps> => (t, i, c) => {
+  const r = p(t, i, c);
   const s = r?.v[0];
   if (!r || s?.op !== 'dig' || s.rest !== 'bottom') return r;
   const at = lit('random order')(t, r.i - 2, c);
@@ -678,7 +678,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1711,6 +1711,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (who && continues((l) => { const told = l.op === 'may' ? l.ifYouDo?.steps[l.ifYouDo.steps.length - 1] : undefined; return l.op === 'may' && l.ifYouDo && told?.op === 'eachDoes' && told.did === undefined ? { ...l, ifYouDo: { ...l.ifYouDo, steps: [...l.ifYouDo.steps, who] } } : null; })) return;
     out.steps.push(...(plain.some((x) => x.op === 'manual') ? durationFirst(clause, toks, s, e, c) ?? plain : plain));
   };
+  /** Every ", where X is ..." of the text, for the X of its other sentences. */
+  const definitions: Quantity[] = [];
   for (const [s0, e0] of sentences(all)) {
     if (e0 <= skipTo) continue;
     const s = Math.max(s0, from);
@@ -1724,6 +1726,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const r = whereX(toks.slice(0, e0), u, c);
       if (r && r.i === e0) { e = u; x = r.v; break; }
     }
+    if (x !== null) definitions.push(x);
     const before = out.steps.length;
     prevFrom = thisFrom;
     thisFrom = before;
@@ -1736,6 +1739,17 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const had = JSON.stringify(defined) !== JSON.stringify(out.steps.slice(start));
       // An X nobody used is not understood: keep the words.
       out.steps = had ? [...out.steps.slice(0, start), ...defined] : [...out.steps, { op: 'manual', text: sliceText(text, toks, e, e0) }];
+    }
+  }
+  // "Draw X cards, where X is ... . You gain twice X life": one X in the whole text (CR 107.3c, 107.3i).
+  const [theX] = definitions;
+  // ("If X is 5 or more" asks about an X that was announced; of a defined one the line is refused: compile.ts.)
+  if (theX !== undefined && definitions.length === 1 && !JSON.stringify(out.steps).includes('"a":{"x":true}')) {
+    const whole = defineX(out.steps, theX);
+    if (JSON.stringify(whole) !== JSON.stringify(out.steps)) {
+      // "Where X is its power": in another sentence "it" may be something else by then.
+      if (JSON.stringify(theX).includes('"t":"it"')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };
+      out.steps = whole;
     }
   }
   out.steps = foldCopies(joinTokenFollowers(drawnForDiscarded(out.steps)), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)

@@ -166,12 +166,16 @@ function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: numbe
   if (fact.ev === 'cast' && reads.has('castWords')) out.castWords = { n: fact.words ?? 0 };
   // "The amount of mana spent to cast that spell" (CR 601.2h), fixed as it triggers.
   if (fact.ev === 'cast' && reads.has(CAST_MANA)) out[CAST_MANA] = { n: fact.mana ?? 0 };
-  // CR 107.3k, 107.3m: X in "when you cast this spell" and "when ~ enters" is the X announced for that spell.
-  if (fact.x !== undefined && ir.when.filter?.nameIsSelf && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x };
+  // CR 107.3k, 107.3m: X in "when you cast this spell" and "when ~ enters" is the X announced for that spell;
+  // so it is in "whenever you cast a spell with {X} in its mana cost" (CR 107.3e).
+  if (fact.x !== undefined && (ir.when.filter?.nameIsSelf || ofXSpell(fact, ir.when)) && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x };
   // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
   if (reads.has('timesPaid')) out.timesPaid = { n: fact.paid ?? 0 };
   return out;
 }
+
+/** Whether the event is the cast of a spell the ability describes as one with {X} in its mana cost: its X is then that spell's (CR 107.3e). */
+const ofXSpell = (fact: { ev: TriggerIR['ev'] }, when: TriggerIR): boolean => fact.ev === 'cast' && when.filter?.xCost === true;
 
 /** Who "that player" is for an ability on the stack: the player its event was about, else who controls (or last controlled) "it". */
 export function playerOfEvent(bindings: Readonly<Record<string, Binding>>, it: Derived | undefined): Seat | undefined {
@@ -1187,6 +1191,16 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     return n;
   };
 
+  /** How much the ones a "one or more ... deal damage to a player" trigger speaks of dealt this player in this event (CR 603.2c). */
+  const dealtTogether = (when: TriggerIR, fact: Fact, ctx: Ctx): number => {
+    let n = 0;
+    for (const x of events) {
+      if (x.e.k !== 'damage' || !('player' in x.e.to) || x.e.to.player !== fact.player) continue;
+      for (const f of factsOf(x, find, around)) if (f.ev === 'dealsDamage' && triggerMatches(state, when, f, ctx, lib)) n += x.e.n;
+    }
+    return n;
+  };
+
   /** What entered, attacked or died to make this ability trigger: the fact's own subject, and for "one or more ..." every one of the same event (CR 603.2c, 603.2d). */
   const causedBy = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx) => (ev: 'enters' | 'attacks' | 'dies' | 'cast'): readonly Derived[] => {
     const same = (f: Fact, of: GameEvent): boolean => f.subject !== null && (f.ev === ev || (ev === 'cast' && f.ev === 'copies') || (ev === 'dies' && f.ev === 'leaves' && of.e.k === 'zone' && of.e.to === 'graveyard'));
@@ -1245,7 +1259,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const blockOnce = (fact.ev === 'becomesBlocked' || fact.ev === 'blocks') && !when.opposing && !when.oneOrMore;
           if (when.oneOrMore || blockOnce) {
             // Counters: once for each permanent they are put on. "Attacks a player other than you": once for each such player.
-            const what = e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' ? 'a' + String(fact.attacked ?? 'w' + String(fact.attackedOf)) : e.e.k;
+            const what = e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' ? 'a' + String(fact.attacked ?? 'w' + String(fact.attackedOf)) 
+              // Damage to a player: once for each player dealt damage, however many of them dealt it.
+              : e.e.k === 'damage' && when.ev === 'dealsDamage' && when.whose !== undefined ? 'damage' + String(fact.player) : e.e.k;
             const key = c.d.id + '/' + index + '/' + (which > 0 ? 'or' + which + '/' : '') + (blockOnce ? fact.ev + (fact.subject?.id ?? '') : e.e.k === 'zone' ? 'z' + e.e.batch : e.e.k === 'target' ? 't' + e.e.obj : what);
             if (once.has(key)) return;
             once.add(key);
@@ -1297,7 +1313,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           const together: Record<string, Binding> = {};
           if (when.oneOrMore && e.e.k === 'damage' && e.e.combat && when.filter) {
             const filter = when.filter;
-            const dealt = [...new Set(events.flatMap((x) => (x.e.k === 'damage' && x.e.combat && 'player' in x.e.to ? [x.e.src] : [])))]
+            const dealt = [...new Set(events.flatMap((x) => (x.e.k === 'damage' && x.e.combat && 'player' in x.e.to && (when.whose === undefined || x.e.to.player === fact.player) ? [x.e.src] : [])))]
               .filter((id) => id !== fact.subject?.id && (() => { const d = find(id); return d !== null && matchesFilter(state, filter, d, ctx); })());
             dealt.forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
@@ -1327,6 +1343,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
                 ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),
                 ...castBindings(when.opposing && fact.opposing ? { ...fact, bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : fact, ir),
+                // "That much", "the damage dealt" by one or more: what they dealt that player together.
+                ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
                 // The player the intervening "if" spoke of, not the one whose step it is.
                 ...thatPlayer,
                 ...struck,
@@ -1350,7 +1368,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         const src = dt.source === null ? null : find(dt.source);
         add({
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
-          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...clone(fact.bindings) },
+          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...clone(fact.bindings), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
           confidence: dt.confidence, text: dt.text,
         });
         if (dt.once) state.delayed = state.delayed.filter((x) => x.id !== dt.id);

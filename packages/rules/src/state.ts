@@ -1036,6 +1036,8 @@ export interface RuleEffect {
    */
   duration: EffectDuration | 'nextUntap' | 'untilEndOfYourNextTurn';
   createdTurn: number;
+  /** With nextUntap: that player's next untap step, whoever controls the permanent then (exert, CR 701.43a); its controller's when not said. */
+  untapOf?: Seat;
   /**
    * For 'mayPlay', what the permission says beyond "you may play them" (castWays.ts): free, "without
    * paying its mana cost" (CR 118.9); less, a cost reduction for spells cast by it; source, the
@@ -1114,6 +1116,14 @@ export interface PreventionShield {
   combat: boolean;
   /** null: everything. */
   objs: ObjId[] | null;
+  /**
+   * Instead of objs: whatever fits as the damage would be dealt, for this player, of matchSeat's only, but for except
+   * (CR 611.2c, an effect that changes no characteristic).
+   */
+  match?: import('./ir.js').ObjectFilter;
+  you?: Seat;
+  matchSeat?: Seat;
+  except?: ObjId[];
   /** Damage dealt to the objects, by them, or either. */
   side: 'to' | 'by' | 'both';
   /** A shield that is used up (CR 615.7): how much damage it still prevents. Absent: all of it. */

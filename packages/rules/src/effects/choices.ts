@@ -110,6 +110,9 @@ function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
 /** What the player is asked. */
 export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' + offered(run, step, step.body) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '');
 
+/** Instructions that bring something new to speak of: a card chosen, found or revealed, a token made. */
+const NAMES_NEW: ReadonlySet<string> = new Set(['chooses', 'search', 'token', 'revealUntil', 'dig', 'look', 'castNow']);
+
 export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Out {
   const { state } = run;
   const seat = players(run, step.who, step.whoRef)[0];
@@ -141,9 +144,13 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
     }));
   }
   const a = answers[0];
-  // What was to be chosen for it was not: "it" in what follows speaks of nothing, not of what the event was about.
-  if ((!a || a.k !== 'yesNo' || !a.yes) && step.body.steps.some((x) => x.op === 'chooses') && step.body.steps.at(-1)?.op === 'move') run.memo.them = [];
-  if (!a || a.k !== 'yesNo' || !a.yes) return step.ifYouDont ? [...step.ifYouDont.steps] : 'next';
+  if (!a || a.k !== 'yesNo' || !a.yes) {
+    // "You may put a creature card from your hand onto the battlefield. It gains haste": declined, there is no "it" (CR 608.2c),
+    // and never the permanent or the event's creature that was "it" before the offer. ("If you don't, ..." still speaks of that one.)
+    if (step.ifYouDont) return [...step.ifYouDont.steps];
+    if (step.body.steps.some((s) => NAMES_NEW.has(s.op))) run.memo.them = [];
+    return 'next';
+  }
   if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
   // "You may discard a card. If you do, ...": what follows happens only when a card really was
   // discarded, a permanent really was sacrificed (CR 118.12, 608.2c): saying yes with nothing to

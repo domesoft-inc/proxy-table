@@ -184,8 +184,7 @@
 // cast; compleated, damage as though with wither and damage that can't be prevented; a library each player searches,
 // all at once; bestow on a card an effect lets be cast for its mana cost; "can't have hexproof"; a modified creature as a
 // cost; "shares a card type with" the sacrificed permanent; who may activate an ability together with when. Still by
-// hand: keywords handed on by "the same is true for", choosing an opponent by whom a creature attacked before, mana that
-// can't pay generic costs, companion.
+// hand: mana that can't pay generic costs, companion.
 
 export interface IrGap {
   id: string;

@@ -5,7 +5,7 @@ import { clone } from '../clone.js';
 import type { Hit } from '../damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from '../damage.js';
 import type { Answer } from '../prompts.js';
-import type { Quantity } from '../ir.js';
+import type { Quantity, Ref } from '../ir.js';
 import { newId } from '../rng.js';
 import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
@@ -14,8 +14,9 @@ import type { Derived, ObjId, Seat } from '../state.js';
 import { hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { makePrompt } from '../agenda.js';
-import { MANUAL, askFor, chosenOf, derivedOf, objectsOf, players, playersOfRef, quantity, sourceDerived, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, objectsOf, players, playersOfRef, quantity, sourceDerived, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
+import { openGroup } from './permanents.js';
 import { hasDeathtouch, hasTrample } from '../keywords.js';
 import { countersOn, findObject } from '../state.js';
 import type { Applicable } from '../replace.js';
@@ -203,7 +204,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   });
   // (Not between the two halves of one sentence whose source is "it": the second half speaks of the same source.)
   if (step.keepIt && step.from?.t === 'target') memo.them = [src.id];
-  else if (objs.length > 0 && !(step.keepIt && step.from?.t === 'it')) memo.them = objs;
+  else if (!(step.keepIt && step.from?.t === 'it')) speakOf(run, step.to, objs);
   return 'next';
 }
 
@@ -274,17 +275,23 @@ export function prevent(run: Run, step: StepOf<'prevent'>): Out {
   const { state, memo } = run;
   if (step.n !== undefined) return shield(run, step, step.n);
   // CR 615.1: lasts for this turn; shields of earlier turns are dropped as a new one is made.
-  const objs = step.what ? objectsOf(run, step.what) : null;
-  if (objs !== null && objs.length === 0) return 'next';
+  const now = step.what ? objectsOf(run, step.what) : null;
+  // "By creatures", "to creatures you control": it changes no characteristic, so one that comes later is under it too (CR 611.2c).
+  const open = step.what?.t === 'each' ? openGroup(run, step.what, true) : null;
+  if (now !== null && now.length === 0 && !open) {
+    speakOf(run, step.what as Ref, now);
+    return 'next';
+  }
+  const objs = open ? [] : now;
   state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
     turn: state.turn.number, combat: step.combat === true, objs, side: step.side ?? 'both',
     ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.player && step.andPermanents ? { withPermanents: true as const } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
-    ...(step.thisCombat ? { thisCombat: true as const } : {}),
+    ...(step.thisCombat ? { thisCombat: true as const } : {}), ...(open ? { ...open, you: run.you } : {}),
   }];
   // After "creatures other than target creature", "it" is that creature.
   const left = step.what?.t === 'each' ? step.what.filter.notRef : undefined;
   if (left) memo.them = objectsOf(run, left);
-  else if (objs) memo.them = objs;
+  else if (now) memo.them = now;
   return 'next';
 }
 

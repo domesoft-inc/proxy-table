@@ -10,7 +10,7 @@ import { noteExerted } from './turnFacts.js';
 /** CR 701.43a-b: also when it is untapped or was exerted already; each one ends with the same untap step. */
 export function exert(state: GameState, seat: Seat, id: ObjId): void {
   if (findObject(state, id)?.zone !== 'battlefield') return;   // CR 701.43c
-  state.ruleEffects.push({ id: newId(state, 'r', (r) => state.ruleEffects.some((e) => e.id === r)), rule: 'doesntUntap', objs: [id], controller: seat, duration: 'nextUntap', createdTurn: state.turn.number });
+  state.ruleEffects.push({ id: newId(state, 'r', (r) => state.ruleEffects.some((e) => e.id === r)), rule: 'doesntUntap', objs: [id], controller: seat, duration: 'nextUntap', untapOf: seat, createdTurn: state.turn.number });
   noteExerted(state, id);
   emit(state, 'public', { k: 'acted', obj: id, act: 'exerted' });
 }
