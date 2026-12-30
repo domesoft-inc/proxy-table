@@ -964,7 +964,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'revealUntil': return one(revealUntilText(s, { filterText, amountText: timesText, article }));
     // Suspend (CR 702.62; effects/suspend.ts).
     case 'suspend': return one('exile ' + refText(s.what) + ' with ' + (s.n === 1 ? 'a time counter' : amountText(s.n) + ' time counters') + ' on it' + (s.gain ? ". If it doesn't have suspend, it gains suspend" : ''));
-    case 'castSuspended': return one('cast it without paying its mana cost');
+    case 'castSuspended': return one('you may cast it without paying its mana cost');
     case 'extraTurn': case 'extraPhase': case 'endTurn': case 'endCombat': case 'skip': case 'removeFromCombat':
       return one(turnStepText(s, { ref: refText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
     case 'chooses': {

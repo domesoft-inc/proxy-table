@@ -8,8 +8,8 @@
 //    cost is paid the card is exiled (finishSpecial), nobody can respond, and nothing was cast or
 //    activated as far as triggers go.
 //  - The other two trigger from exile (triggers.ts looks at exiled cards with such abilities): at
-//    the owner's upkeep a time counter comes off; when the last one does, the owner casts the card
-//    without paying its mana cost if able (the 'castSuspended' step, effects/suspend.ts, through
+//    the owner's upkeep a time counter comes off; when the last one does, the owner may cast the
+//    card without paying its mana cost if able; else it stays exiled (the 'castSuspended' step, effects/suspend.ts, through
 //    casting.castDuringResolution), and a creature cast that way has haste (hasteFromSuspend).
 //
 // A suspended card is exiled face up (CR 702.62 says no different; CR 406.3): it is public, and

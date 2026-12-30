@@ -2,7 +2,8 @@
 // invented cards: the fourth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, pick, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { advance, mainOf } from './testing/advance.js';
+import { aimAt, both, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
@@ -107,4 +108,27 @@ describe('a creature that has left before it connives or explores still does (CR
     const dead = t.sc.state.objects[t.sc.id('Test Spy')];
     expect([dead?.zone, dead?.counters]).toStrictEqual(['graveyard', {}]);
   });
+});
+
+describe('a suspended card may be cast when its last time counter comes off, and need not be (CR 702.62a)', () => {
+  const drake = (): CardSpec => readCard('Test Drake', 'Creature — Drake', '{4}{U}', 'Flying\nSuspend 1—{U}', '3/3');
+  const table = (choose?: Chooser): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[drake()], []], battlefield: [[basic('Island')], []] });
+    t.activate(0, 'Test Drake', chars(t.sc.state, t.sc.lib, t.sc.id('Test Drake')).abilities.findIndex((a) => a.ir.kind === 'activated' && a.ir.special?.k === 'suspend'));
+    advance(t, mainOf(0, t.sc.state.turn.number), choose);
+    return t;
+  };
+  const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.seat + ': ' + p.body.text] : []));
+  it('its owner is asked; yes casts it, and it has haste', () => {
+    const t = table(say(true));
+    expect(questions(t)).toStrictEqual(['0: Cast Test Drake without paying its mana cost?']);
+    expect([board(t).includes('Test Drake'), chars(t.sc.state, t.sc.lib, t.sc.id('Test Drake')).keywords.includes('haste')]).toStrictEqual([true, true]);
+  });
+  it('no leaves it in exile for good, and nobody is asked again', () => {
+    const t = table(say(false));
+    expect([exiled(t), board(t)]).toStrictEqual([['Test Drake'], ['Island']]);
+    advance(t, mainOf(0, t.sc.state.turn.number));
+    expect([exiled(t), questions(t).length]).toStrictEqual([['Test Drake'], 1]);
+  });
+  it('of an owner who does not answer it is cast', () => expect(board(table()).includes('Test Drake')).toBe(true));
 });
