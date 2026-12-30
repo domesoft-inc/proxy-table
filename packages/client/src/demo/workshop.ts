@@ -71,12 +71,14 @@ function picker(label: string, folder: boolean, take: (files: File[]) => void): 
 
 const bytesOf = async (file: File): Promise<Uint8Array> => new Uint8Array(await file.arrayBuffer());
 
+let closeLast: (() => Promise<void>) | undefined;
+
 /** Opens the workshop on these files, with the import buttons in its header. */
-function open(files: Files, imported: boolean, work = memoryDisk()): void {
+async function open(files: Files, imported: boolean, work = memoryDisk()): Promise<void> {
+  await closeLast?.();
   const library = memoryDisk(files);
   const workshop = createWorkshop(library, work);
-  document.querySelector('.ws')?.remove();
-  openWorkshop({
+  closeLast = openWorkshop({
     workshop,
     library,
     showUploads: async () => {
@@ -90,14 +92,14 @@ function open(files: Files, imported: boolean, work = memoryDisk()): void {
     void Promise.all(chosen.map(async (f) => [`customsets/${f.name}`, await bytesOf(f)] as const)).then((read) => {
       if (read.length === 0) return;
       const pictures = imported ? Object.entries(files).filter(([path]) => path.startsWith('pics/')) : [];
-      open(Object.fromEntries([...pictures, ...read]), true);
+      void open(Object.fromEntries([...pictures, ...read]), true);
     });
   });
   const pictures = picker('Import pictures', true, (chosen) => {
     const images = chosen.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
     // A set's pictures are in a folder named after it, however deep the chosen folder is.
     void Promise.all(images.map(async (f) => [`pics/CUSTOM/${f.webkitRelativePath.split('/').slice(-2).join('/')}`, await bytesOf(f)] as const)).then((read) => {
-      if (read.length > 0) open({ ...files, ...Object.fromEntries(read) }, imported, work);
+      if (read.length > 0) void open({ ...files, ...Object.fromEntries(read) }, imported, work);
     });
   });
   document.querySelector('.ws-head .ws-saved')!.before(sets, pictures);
@@ -105,7 +107,7 @@ function open(files: Files, imported: boolean, work = memoryDisk()): void {
 
 export async function startWorkshopDemo(): Promise<void> {
   const bytes = (s: string): Uint8Array => new TextEncoder().encode(s);
-  open(
+  await open(
     {
       ...Object.fromEntries(Object.entries(EXAMPLES).map(([set, cards]) => [`customsets/${set}.xml`, bytes(setFile(...cards).replaceAll('<name>Test</name>', `<name>${set}</name>`).replaceAll('>Test</set>', `>${set}</set>`))])),
       'pics/CUSTOM/Test/Puddle Knight.png': await picture('Puddle Knight', '#8a7f4a'),

@@ -54,7 +54,8 @@ const describe = (error: unknown): string => (error instanceof Error ? error.mes
 const stem = (file: string): string => file.replace(/\.xml$/i, '');
 const NO_CLASH: Clash = { number: [], name: [] };
 
-export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): void {
+/** Returns a way to close it without questions, its last change saved first. */
+export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): () => Promise<void> {
   let doc: SetDoc | null = null;
   let entries: Entry[] = [];
   /** The cards of the file now and as it was, for the list. */
@@ -1145,15 +1146,16 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   close.addEventListener('click', () => {
     // A field being typed in saves as it loses the focus.
     (document.activeElement as HTMLElement | null)?.blur();
-    leaving(() => settled(() => {
-      closeConfirm();
-      timers.forEach(clearTimeout);
-      URL.revokeObjectURL(pictureUrl);
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('paste', onPaste);
-      layer.remove();
-    }));
+    leaving(() => settled(shut));
   });
+  const shut = (): void => {
+    closeConfirm();
+    timers.forEach(clearTimeout);
+    URL.revokeObjectURL(pictureUrl);
+    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('paste', onPaste);
+    layer.remove();
+  };
 
   drawDetail();
   workshop.sets().then(
@@ -1168,4 +1170,11 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     },
     failed('The sets could not be listed.'),
   );
+
+  return async () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    timers.forEach(clearTimeout);
+    await lastSave.catch(() => {});
+    shut();
+  };
 }
