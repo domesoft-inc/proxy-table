@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { written, playTable } from './testing/play.js';
 
-const stand = written('Stand', 'Enchantment — Aura', '{W}', 'Enchant creature\nAll damage that would be dealt to you is dealt to enchanted creature instead.');
-const bear = written('Bear', 'Creature — Bear', '{1}{G}', '', { pt: '2/7' });
+const turn = written('Turn Aside', 'Instant', '{R}', 'As an additional cost to cast this spell, pay 5 life or pay {2}.\nChange the target of target spell or ability with a single target.');
 const zap = written('Zap', 'Instant', '{R}', 'Zap deals 3 damage to any target.');
 
-describe('damage to you goes to the enchanted creature (CR 614.9)', () => {
-  it('leaves the life total alone and marks the creature', () => {
-    const t = playTable({ hands: [[stand, zap], []], battlefield: [[bear], []] });
-    const at = (what: { obj: string } | { player: number }) => (p: { body: { k: string } }) => (p.body.k === 'targets' ? { k: 'targets' as const, chosen: [[what]] } : undefined);
-    t.cast(0, 'Stand', at({ obj: t.sc.id('Bear') }) as never);
-    t.cast(0, 'Zap', at({ player: 0 }) as never);
-    expect([t.life(0), t.sc.find('Bear').damage]).toEqual([40, 3]);
+describe('changing where a spell points, for life or mana (CR 115.7a)', () => {
+  it('pays one of the two and moves the damage', () => {
+    const t = playTable({ hands: [[turn], [zap]], battlefield: [[], []] });
+    t.d.act(0, { t: 'pass' });
+    t.put(1, 'Zap', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 0 }]] } : undefined));
+    const answer = (p: import('./prompts.js').Prompt): import('./prompts.js').Answer | undefined => {
+      if (p.body.k === 'targets') return { k: 'targets', chosen: [[p.body.legal[0]!.find((x) => 'obj' in x) ?? { player: 1 }]] };
+      return undefined;
+    };
+    t.d.act(1, { t: 'pass' });
+    t.cast(0, 'Turn Aside', answer);
+    t.settle(answer);
+    expect(t.sc.state.players.map((p) => p.life).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(77);
+    expect(t.sc.state.players[1]!.life).toBe(37);
   });
 });

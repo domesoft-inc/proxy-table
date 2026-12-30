@@ -1708,6 +1708,8 @@ export interface TargetReq {
   groups?: string[][];
   /** "target creature or spell", "target spell or permanent": also any spell on the stack; filter describes the permanents (CR 115.1). */
   orSpell?: true;
+  /** "target spell or ability": abilities on the stack too (CR 115.1, 113.1). */
+  orAbility?: true;
   /** The phrase as written, for the prompt. */
   text: string;
 }

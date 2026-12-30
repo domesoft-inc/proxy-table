@@ -1198,6 +1198,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   if (req === null) return true;
   if (req.what === 'player') return false;
   // A spell is a spell whatever it is made of; an ability on the stack is none (CR 112.1).
+  if (req.orAbility && it.zone === 'stack' && it.kind === 'ability') return (!req.singleTargetSpell || it.stack?.targets.flat().length === 1) && !targetForbidden(state, lib, target, obj);
   if (req.orSpell && it.zone === 'stack') return it.kind !== 'ability' && !targetForbidden(state, lib, target, obj);
   const filter = req.filter ?? {};
   // Targets are chosen among public objects only (CR 115.1).
