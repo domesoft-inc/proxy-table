@@ -106,6 +106,8 @@ export interface MyDecks {
   load(id: string): Promise<StoredDeck | undefined>;
   /** Saves the deck as it is (updatedAt is the caller's). */
   save(deck: StoredDeck): Promise<void>;
+  /** Saves only if the stored deck still passes `unchanged`, looked at in the same step. */
+  replace(deck: StoredDeck, unchanged: (stored: StoredDeck) => boolean): Promise<boolean>;
   remove(id: string): Promise<void>;
   rename(id: string, name: string): Promise<StoredDeck | undefined>;
   /** A copy under a free name; resolves the copy. */
@@ -161,6 +163,11 @@ export function createMyDecks(store: KeyValueStore, now: () => number = () => Da
     queues.set(store, job.catch(() => undefined));
     return job;
   };
+  /** Lists a deck just stored and tells those who keep copies. */
+  const kept = async (deck: StoredDeck): Promise<void> => {
+    await changeIndex((list) => [...list.filter((d) => d.id !== deck.id), infoOf(deck)]);
+    for (const l of listeners) void l.copy(deck).catch(l.failed);
+  };
   const decks: MyDecks = {
     async list() {
       return (await readIndex()).sort((a, b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name, 'en'));
@@ -171,8 +178,16 @@ export function createMyDecks(store: KeyValueStore, now: () => number = () => Da
     },
     async save(deck) {
       await store.set(deckKey(deck.id), deck);
-      await changeIndex((list) => [...list.filter((d) => d.id !== deck.id), infoOf(deck)]);
-      for (const l of listeners) void l.copy(deck).catch(l.failed);
+      await kept(deck);
+    },
+    async replace(deck, unchanged) {
+      let done = false;
+      await store.update<StoredDeck | undefined>(deckKey(deck.id), (stored) => {
+        done = stored !== undefined && unchanged(stored);
+        return done ? deck : stored;
+      });
+      if (done) await kept(deck);
+      return done;
     },
     async remove(id) {
       await store.del(deckKey(id));

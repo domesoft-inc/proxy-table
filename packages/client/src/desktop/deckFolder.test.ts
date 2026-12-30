@@ -211,6 +211,30 @@ describe('the deck folder in Documents', () => {
     expect([...at.files.keys()][0]).toContain('(10000).cod');
   });
 
+  it('keeps a save made while the stored deck was being read', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const both = deckFolder(at, store);
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await both.save(deck);
+    at.files.set('Harbor.cod', cod('Harbor', 'Forest'));
+    const get = store.get.bind(store);
+    let once = true;
+    store.get = async <T,>(key: string) => {
+      const value = await get<T>(key);
+      if (once && key === 'mydecks:deck:' + deck.id) {
+        once = false;
+        await decks.save({ ...deck, comments: 'just saved' });
+      }
+      return value;
+    };
+    await both.scan();
+    expect((await decks.load(deck.id))!.comments).toBe('just saved');
+    expect(await decks.list()).toHaveLength(2);
+  });
+
   it('is told of every save of My decks, and a failing copy does not fail the save', async () => {
     const seen: string[] = [];
     const failed: unknown[] = [];

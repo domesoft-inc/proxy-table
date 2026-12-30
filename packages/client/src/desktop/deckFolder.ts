@@ -99,14 +99,18 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
         // An edit still waiting to be saved counts as a change made here.
         await flushDecks();
         const all = await decks.list();
-        // Loaded last, with nothing awaited between this and the save that replaces it.
         const linked = about?.id ? await decks.load(about.id) : undefined;
         // The deck takes the change unless it was changed here too: then the file is a deck of its own.
-        const same = linked && textOf(linked) === about!.made ? linked : undefined;
+        let same = linked && textOf(linked) === about!.made ? linked : undefined;
         const names = all.filter((d) => d.id !== same?.id).map((d) => d.name);
         const read = deckListToStored(list, { name: freeName(list.name || same?.name || file.replace(/\.cod$/i, ''), names) });
-        const deck = same ? { ...read, id: same.id, createdAt: same.createdAt } : read;
-        await decks.save(deck);
+        let deck = same ? { ...read, id: same.id, createdAt: same.createdAt } : read;
+        // Saved here meanwhile: the file is a deck of its own after all.
+        if (same && !(await decks.replace(deck, (stored) => textOf(stored) === about!.made))) {
+          same = undefined;
+          deck = { ...read, name: freeName(read.name, all.map((d) => d.name)) };
+        }
+        if (!same) await decks.save(deck);
         // Recorded only once the deck is kept. The save's own request for a file is queued behind this look.
         files[file] = { id: deck.id, disk: text, made: textOf(deck), theirs: same ? about!.theirs === true : true };
         await store.set(FILES_KEY, files);
