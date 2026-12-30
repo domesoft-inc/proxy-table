@@ -1207,7 +1207,8 @@ Rules knowingly simplified in this batch:
   offered with the refusal.
 - The modes prompt carries each mode in words (`modal.texts`, the bullet lines as written;
   modes given as data are explained from their instructions): at casting, for a modal trigger as
-  it is put on the stack, and for a modal instruction met while resolving.
+  it is put on the stack, and for a modal instruction met while resolving. A mode whose targets are
+  not there ends in "(nothing to target)", as long as enough others are left, and is refused (CR 700.2a, 700.2b).
 - A quoted ability belongs to what gets it (CR 113.3): `casting.targetReqs` no longer walks
   the abilities of a token or of "gains ...", nor a reflexive or delayed trigger an effect sets
   up (CR 603.12, 603.7), whose targets are numbered from 0 on their own and chosen when that
