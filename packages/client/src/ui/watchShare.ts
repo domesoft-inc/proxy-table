@@ -195,22 +195,22 @@ if (inPage) {
     share.point(aim && dragged !== null ? { ...aim, drag: dragged } : aim);
   };
   const mouse = stillMouse(document, say);
-  // Where the mouse is costs nothing to keep; what it is on is worked out once a frame, while somebody watches.
-  const moved = oncePerFrame<{ target: Element | null; x: number; y: number; drag: string | null }>(share.watched, (m) => {
-    dragged = m.drag;
-    say(m.target, m.x, m.y);
-  });
-  const scrolled = oncePerFrame<null>(share.watched, () => mouse.again());
+  // Where the mouse is and what it drags cost nothing to keep, watched or not. What it is on is worked
+  // out once a frame, while somebody watches: moving, scrolling and redrawing share the one turn.
+  const next = oncePerFrame<() => void>(share.watched, (work) => work());
+  const again = (): void => next.push(mouse.again);
   const at = (e: MouseEvent, drag: string | null): void => {
-    mouse.at(e.clientX, e.clientY);
-    moved.push({ target: e.target as Element | null, x: e.clientX, y: e.clientY, drag });
+    dragged = drag;
+    const { target, clientX: x, clientY: y } = e;
+    mouse.at(x, y);
+    next.push(() => say(target as Element | null, x, y));
   };
-  document.addEventListener('scroll', () => scrolled.push(null), true);
+  document.addEventListener('scroll', again, true);
   // The first watcher to arrive has been told nothing: nothing was worked out while nobody watched.
   let watchedBefore = false;
   onServerMessage(() => {
     const now = share.watched();
-    if (now && !watchedBefore) scrolled.push(null);
+    if (now && !watchedBefore) again();
     watchedBefore = now;
   });
   document.addEventListener('mousedown', (e) => void (held = idOf(e.target)), true);
@@ -237,11 +237,10 @@ if (inPage) {
   document.addEventListener('mouseout', (e) => {
     if (e.relatedTarget !== null) return;
     mouse.left();
-    moved.cancel();
-    scrolled.cancel();
+    next.cancel();
     share.point(null);
   });
-  watchWindows(mouse.again);
+  watchWindows(again);
 }
 
 /** Tells watchers what is open, a moment after anything on the page changes. */

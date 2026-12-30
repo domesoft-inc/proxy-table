@@ -1,6 +1,7 @@
 // Telling watchers where the mouse is reads the layout of the page. It is done once a frame at
 // most, never while nobody watches, and each element of a window is measured once.
-import { describe, expect, it, vi } from 'vitest';
+import type { ClientMsg, ServerMsg } from '@proxytable/shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { aimInWindow } from './mirror.js';
 import { oncePerFrame } from './watchShare.js';
 
@@ -42,6 +43,89 @@ describe('the mouse, said to watchers', () => {
     mouse.cancel();
     frames.shift()!();
     expect(said).toEqual([]);
+  });
+});
+
+describe('the page of a player, followed by the mouse', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  /** The module as the page loads it, over a page that holds one card. */
+  async function page() {
+    const handlers = new Map<string, ((e: object) => void)[]>();
+    const frames: (() => void)[] = [];
+    let looks = 0;
+    let ghost = false;
+    const card = {
+      dataset: { iid: 'c1', aim: 'battlefield', me: '0' }, parentNode: null, childNodes: [], classList: { contains: () => false },
+      // Measured each time it is worked out where on the card the mouse is.
+      getBoundingClientRect: () => ((looks += 1), { left: 0, top: 0, width: 100, height: 100 }),
+      closest: (sel: string) => (sel === '[data-iid]' ? card : null),
+    };
+    vi.stubGlobal('document', {
+      addEventListener: (type: string, fn: (e: object) => void) => void handlers.set(type, [...(handlers.get(type) ?? []), fn]),
+      querySelector: (sel: string) => (sel === '.drag-ghost' && ghost ? {} : null),
+      querySelectorAll: () => [],
+      elementFromPoint: () => card,
+      createElement: () => ({ dataset: {}, style: {}, classList: { add() {} }, append() {}, remove() {}, setAttribute() {} }),
+    });
+    vi.stubGlobal('Node', class {});
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
+    vi.resetModules();
+    await import('./watchShare.js');
+    const { emitServerMessage } = await import('../net/serverBus.js');
+    const sent: ClientMsg[] = [];
+    const say = (m: object): void => emitServerMessage(m as ServerMsg, (out) => (sent.push(out), true));
+    return {
+      fire: (type: string, e: object = {}) => (handlers.get(type) ?? []).forEach((fn) => fn({ target: card, clientX: 10, clientY: 10, ...e })),
+      watchers: (spectators: number) => say({ t: 'room', spectators }),
+      sit: () => say({ t: 'seat', seat: 0 }),
+      drag: (on: boolean) => void (ghost = on),
+      frame: () => {
+        frames.splice(0).forEach((run) => run());
+        if (vi.isFakeTimers()) vi.advanceTimersByTime(200);
+      },
+      frames,
+      looks: () => looks,
+      pointed: () => sent.flatMap((m) => (m.t === 'point' ? [m.aim] : [])),
+    };
+  }
+
+  it('is worked out once in a frame that saw it move and the page scroll', async () => {
+    const p = await page();
+    p.sit();
+    p.watchers(1);
+    p.frame();
+    const before = p.looks();
+    p.fire('mousemove');
+    p.fire('scroll');
+    expect(p.frames).toHaveLength(1);
+    p.frame();
+    expect(p.looks() - before).toBe(1);
+  });
+
+  it('is not still dragging, for a new watcher, a card that was let go while nobody watched', async () => {
+    // The clock moves with each frame: a place is sent only a while after the last.
+    vi.useFakeTimers();
+    const p = await page();
+    p.sit();
+    p.watchers(1);
+    p.frame();
+    p.fire('mousedown');
+    p.drag(true);
+    p.fire('mousemove');
+    p.frame();
+    expect(p.pointed().at(-1)).toMatchObject({ iid: 'c1', drag: 'c1' });
+    p.watchers(0);
+    p.fire('mouseup');
+    p.drag(false);
+    p.watchers(1);
+    p.frame();
+    expect(p.pointed().at(-1)).toMatchObject({ iid: 'c1' });
+    expect(p.pointed().at(-1)).not.toHaveProperty('drag');
   });
 });
 
