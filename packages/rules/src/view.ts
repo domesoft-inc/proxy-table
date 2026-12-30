@@ -52,7 +52,7 @@ export function canSee(state: GameState, obj: GameObject, seat: Seat | null): bo
   // face down is its owner's to look at (its controller off the battlefield, CR 406.3).
   // What a permanent hid away is for the player who controls that permanent (CR 702.75a).
   if (stillHidden(state, obj)) return seat !== null && seat === state.casting?.seat;
-  if (obj.status.faceDown) return seat !== null && (seat === obj.controller || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
+  if (obj.status.faceDown) return seat !== null && ((seat === obj.controller && !obj.unseen) || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
   return true;
 }
 

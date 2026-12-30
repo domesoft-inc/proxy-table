@@ -793,6 +793,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'impulse':
       if (s.of) {
         const whose = s.of.t === 'target' ? "target opponent's" : "that player's";
+        if (s.faceDown) {
+          if (s.poisoned !== undefined) return one('each opponent who has ' + s.poisoned + ' or more poison counters exiles the top card of their library face down. You may play those cards for as long as they remain exiled, and mana of any type can be spent to cast them');
+          const by = s.who === 'controllerOfIt';
+          return one((by ? 'its controller exiles' : 'exile') + ' the top card of ' + whose + ' library face down. ' + (by ? 'They' : 'You') + ' may play that card for as long as it remains exiled, and mana of any type can be spent to cast it');
+        }
         if (s.of.t === 'player' && s.of.p === 'eachOpponent') return one("exile the top card of each opponent's library. You may play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it");
         const top = 'exile the top ' + (s.n === 1 ? 'card' : 'X cards') + ' of ' + whose + ' library';
         if (s.now) return one(top);

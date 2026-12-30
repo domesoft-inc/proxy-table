@@ -343,6 +343,10 @@ export type StepIR =
       anyMana?: true; castOnly?: true;
       /** "During any turn you attacked with a commander, you may play those cards". */
       commanderTurns?: true;
+      /** Exiled face down; whoever may play them may look at them (CR 406.3). */
+      faceDown?: true;
+      /** "Each opponent who has three or more poison counters": only their libraries. */
+      poisoned?: number;
       /** No permission for a while: the cards are played as this effect resolves (a castNow follows, CR 608.2g). */
       now?: true;
       /** "You may play that card without paying its mana cost" (CR 118.9). */

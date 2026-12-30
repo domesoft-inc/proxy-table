@@ -13,7 +13,7 @@ import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
 import { nextInt } from '../rng.js';
 import { drawCards, searchForbidden } from '../playerRules.js';
-import { findObject, getObject, zoneList } from '../state.js';
+import { findObject, getObject, playerOf, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, filterEnv, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole, objectsOf } from './context.js';
@@ -84,9 +84,11 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   const seat = players(run, step.who)[0];
   if (n === null || seat === undefined) return MANUAL('Exile the cards from the top of the library; they may be played for the time the card says.');
   // "The top card of each opponent's library": from each of them.
-  const from = step.of ? playersOfRef(run, step.of) : [seat];
+  const poisoned = step.poisoned;
+  const from = (step.of ? playersOfRef(run, step.of) : [seat]).filter((s) => poisoned === undefined || playerOf(state, s).poison >= poisoned);
   if (from.length === 0) return 'next';
-  const moved = moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect');
+  const moved = moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect', step.faceDown ? { faceDown: true, unseen: true } : {});
+  if (step.faceDown) showTo(state, moved, [seat]);
   memo.them = moved;
   if (step.now) return 'next';
   // What the permission says beyond "play them", and whose ability gave it ("a spell cast this way"): castWays.ts.
