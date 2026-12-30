@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, countersOf, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
@@ -141,5 +141,11 @@ describe('questions say how much they are about (CR 608.2d)', () => {
     const t = playTable({ libraries: lands(2), battlefield: [[pilot, thing('Test Rock')], []] });
     advance(t, (s) => s.turn.step === 'declareAttackers' || s.turn.step === 'main2', both(aimAt(['Test Rock']), (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'charge' } : undefined)));
     expect([texts(t, 'chooseType'), countersOf(t, 'Test Rock', 'charge'), countersOf(t, 'Test Rock')]).toStrictEqual([['Choose the kind of counter: a +1/+1 counter or two charge counters.'], 2, 0]);
+  });
+  it('"up to two artifact cards from among them": as the card says it', () => {
+    const hub = thing('Test Depot', 'When this artifact enters, mill five cards. You may put up to two artifact cards from among them into your hand.');
+    const t = playTable({ libraries: [[thing('Rock A'), thing('Rock B'), thing('Rock C'), ox('Ox A'), ox('Ox B')], []], hands: [[hub], []] });
+    t.cast(0, 'Test Depot', both(say(true), pick('Rock A', 'Rock C')));
+    expect([texts(t, 'yesNo'), t.names(t.hand(0))]).toStrictEqual([['You may: put up to two artifact cards milled this way into your hand'], ['Rock A', 'Rock C']]);
   });
 });
