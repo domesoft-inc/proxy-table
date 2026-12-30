@@ -604,8 +604,8 @@ const digAmong: P<Steps> = map(
 );
 
 /** "... on the bottom of your library in a random order": nobody knows which of them is where (CR 401.4). */
-const digAmongRead: P<Steps> = (t, i, c) => {
-  const r = digAmong(t, i, c);
+const inRandomOrder = (p: P<Steps>): P<Steps> => (t, i, c) => {
+  const r = p(t, i, c);
   const s = r?.v[0];
   if (!r || s?.op !== 'dig' || s.rest !== 'bottom') return r;
   const at = lit('random order')(t, r.i - 2, c);
@@ -648,7 +648,7 @@ const dealsOut: P<Steps> = map(
     return [{ op: 'dealOut', n, to }, ...(play ? [{ op: 'mayCast' as const, what: { t: 'it' as const }, dur: 'untilEOT' as const, play: true as const }] : [])];
   });
 
-const acrossSentences: P<Steps> = alt(gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own

@@ -144,3 +144,22 @@ describe('"prevent all damage ... by" a described group for the turn (CR 611.2c,
     expect(t.life(1)).toBe(37);
   });
 });
+
+describe('"put the rest on the bottom of your library in a random order" (CR 401.4)', () => {
+  const orders = (words: string): Set<string> => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const cards = ['A', 'B', 'C', 'D', 'E'].map((n) => ox('Ox ' + n));
+      const t = playTable({ seed, libraries: [[...cards, basic('Forest', 'Under')], []], hands: [[readCard('Test Scout', 'Sorcery', '{1}', words)], []] });
+      t.cast(0, 'Test Scout', both(say(true), (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined)));
+      expect([t.hand(0).length, t.names(t.sc.state.zones.library[0]!).at(-1)]).toStrictEqual([1, 'Under']);
+      seen.add(t.names(t.sc.state.zones.library[0]!).join());
+    }
+    return seen;
+  };
+  it.each([
+    'Look at the top five cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.',
+    'Look at the top five cards of your library. Put one of them into your hand and the rest on the bottom of your library in a random order.',
+    'Look at the top five cards of your library. You may put a creature card from among them into your hand. Put the rest on the bottom of your library in a random order.',
+  ])('nobody knows it: %s', (words) => expect(orders(words).size).toBeGreaterThan(3));
+});
