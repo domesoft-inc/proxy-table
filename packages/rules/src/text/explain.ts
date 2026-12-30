@@ -508,11 +508,13 @@ function manaGroup(c: ManaChoice): string {
 
 function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   let body: string;
+  // How many: said outright, all of the one type chosen (CR 106.7).
+  const oneOf = (): string => (s.n === 1 ? 'one mana of any ' : (isNum(s.n) ? countText(s.n) : manaAmount(s.n)) + ' mana of any one ');
   if (typeof s.choices === 'object' && 'eachColorAmong' in s.choices) return 'for each color among ' + filterText(s.choices.eachColorAmong, true) + ', add one mana of that color';
   if (s.choices === 'chosenColor') body = (s.or ? list(s.or.map(manaGroup), 'or') + ' or ' : '') + (s.n === 1 ? 'one' : amountText(s.n)) + ' mana of the chosen color';
-  else if (s.choices === 'commanderIdentity') body = "one mana of any color in your commander's color identity";
-  else if (!Array.isArray(s.choices) && typeof s.choices === 'object' && 'colorsOf' in s.choices) body = 'one mana of any color among ' + filterText(s.choices.colorsOf, true);
-  else if (!Array.isArray(s.choices) && typeof s.choices === 'object') body = 'one mana of any ' + s.choices.of + ' that a land ' + (s.choices.lands === 'you' ? 'you control' : 'an opponent controls') + ' could produce';
+  else if (s.choices === 'commanderIdentity') body = oneOf() + "color in your commander's color identity";
+  else if (!Array.isArray(s.choices) && typeof s.choices === 'object' && 'colorsOf' in s.choices) body = oneOf() + 'color among ' + filterText(s.choices.colorsOf, true);
+  else if (!Array.isArray(s.choices) && typeof s.choices === 'object') body = oneOf() + s.choices.of + ' that a land ' + (s.choices.lands === 'you' ? 'you control' : 'an opponent controls') + ' could produce';
   // Several choices counted "for each" are said as the card says it, and read back as a combination.
   else if (s.combination && !(Array.isArray(s.choices) && amountTail(s.n).startsWith(' for each'))) body = manaAmount(s.n) + ' mana in any combination of ' + (s.choices === 'anyColor' ? 'colors' : s.choices.map(manaGroup).join(' and/or '));
   else if (s.choices === 'anyColor') body = s.n === 1 ? 'one mana of any color' : manaAmount(s.n) + ' mana of any one color';
@@ -634,6 +636,8 @@ function insteadText(s: Extract<StepIR, { op: 'if' }>): string | null {
 
 /** What a move moves: with a choice among them, "up to three creatures sacrificed this way". */
 function movedText(s: Extract<StepIR, { op: 'move' }>): string {
+  // "A card exiled with it at random": one of them, not all.
+  if (s.pick && s.what.t === 'linked' && s.what.key === 'exiled') return (s.pick.n === 1 && !s.pick.upTo ? 'a card' : (s.pick.upTo ? 'up to ' : '') + countText(s.pick.n) + ' cards') + ' exiled with ~' + (s.pick.random ? ' at random' : '');
   if (!s.pick || s.what.t !== 'result') return refText(s.what);
   const one = s.pick.n === 1 && !s.pick.upTo;
   const noun = resultNoun(s.what.of, s.what.only, !one) + ' this way' + (s.what.yours ? ' from your graveyard' : '');
@@ -662,6 +666,28 @@ function bothFromHand(s: StepIR, next?: StepIR, after?: StepIR): { text: string;
   return { text: 'put ' + cardsOf(s.filter, 1, false) + ' and/or ' + cardsOf(next.filter, 1, false) + ' from your hand onto the battlefield' + stepWords(after).text.slice('return it to the battlefield'.length), used: 3 };
 }
 
+/** "If you do, ~ and that creature ...": the target of the offer spoken of again among several, not another one to choose (CR 115.1). */
+function sameTarget(s: Extract<StepIR, { op: 'may' }>): Extract<StepIR, { op: 'may' }> {
+  if (!s.ifYouDo) return s;
+  const offered = JSON.stringify(s.body);
+  const again = (r: Ref): Ref => (r.t !== 'target' || r.req.what !== 'object' || !offered.includes(JSON.stringify(r)) ? r
+    : { t: 'it', noun: r.req.filter?.types?.length === 1 && r.req.filter.types[0] === 'creature' ? 'creature' : 'permanent' });
+  const steps = s.ifYouDo.steps.map((d) => ('what' in d && typeof d.what === 'object' && 't' in d.what && d.what.t === 'several' ? { ...d, what: { ...d.what, of: d.what.of.map(again) } } as StepIR : d));
+  return { ...s, ifYouDo: { steps } };
+}
+
+/** Whether "it" after this instruction is several things: "each creature you control", "up to two target creatures". asBefore: what it was before, for an instruction that itself says "it". */
+function actsOnMany(s: StepIR, asBefore: boolean): boolean {
+  const on = 'what' in s ? s.what : 'on' in s ? s.on : undefined;
+  if (typeof on !== 'object' || on === null || !('t' in on)) return false;
+  const r = on as Ref;
+  return r.t === 'it' ? asBefore : r.t === 'each' || r.t === 'several' || (r.t === 'target' && (r.req.max > 1 || r.req.onePer !== undefined));
+}
+
+/** The same instruction said of several: "they gain vigilance", "goad them". */
+const saidOfMany = (text: string): string => text.replace(/^it gets\b/, 'they get').replace(/^it gains\b/, 'they gain').replace(/^goad it$/, 'goad them')
+  .replace(/^it doesn't untap during its controller's/, "they don't untap during their controllers'").replace(/^(they (?:get|gain)\b[^"]*?) and gains\b/, '$1 and gain').replace(/^they get\b([^"]*), then it attacks if able/, 'they get$1, then they attack if able');
+
 /** An instruction that starts with what the player does ("draw ..."), not with who else does it ("that player discards ..."). */
 const IMPERATIVE = /^(?:behold|cloak|manifest|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|move|end|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
 
@@ -685,7 +711,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one((eq ? src + ' damage ' + eq + ' to ' + to : src + ' ' + amountText(s.n) + ' damage to ' + to + amountTail(s.n)) + fixed);
     }
     case 'regenerate': return one('regenerate ' + refText(s.what));
-    case 'shareKeywords': return one(filterText(s.filter, true) + ' gain ' + durText(s.dur) + ' each of these abilities that one of them has: ' + s.kws.map((k) => KEYWORDS[k].name.toLowerCase()).join(', '));
+    case 'shareKeywords': return one(filterText(s.filter, true) + ' gain' + durText(s.dur) + ' each of these abilities that one of them has: ' + s.kws.map((k) => KEYWORDS[k].name.toLowerCase()).join(', '));
     case 'phaseOut': return one(refText(s.what) + (/^(?:~|it|target|another target|enchanted|equipped)\b/.test(refText(s.what)) && !(s.what.t === 'target' && s.what.req.max > 1) ? ' phases out' : ' phase out'));
     case 'aim': return one('choose ' + refText(s.what));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)
@@ -742,7 +768,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.own) return one('put a number of ' + s.kind + ' counters on ' + refText(s.on) + ' equal to its own ' + s.own);
       // "Put two +1/+1 counters on ~ for each ...": the number before "for each" is said too.
       const single = s.n === 1 || (amountTail(s.n) !== '' && eachTimes(s.n) === 1);
-      return one('put ' + (single ? 'a' : countText(amountTail(s.n) !== '' ? eachTimes(s.n) : s.n)) + ' ' + s.kind + ' ' + (single ? 'counter' : 'counters') + ' on ' + refText(s.on) + amountTail(s.n));
+      return one('put ' + (single ? article(s.kind) : countText(amountTail(s.n) !== '' ? eachTimes(s.n) : s.n) + ' ' + s.kind) + ' ' + (single ? 'counter' : 'counters') + ' on ' + refText(s.on) + amountTail(s.n));
     }
     case 'token': return one(createText(s));
     case 'pump': {
@@ -799,7 +825,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const card = /cards?( not named ~)?( that each have different names)?$/.test(what) ? '' : ' card';
       const me = s.who === 'you';
       const alike = s.shareLandType ? ' that share a land type' : '';
-      return one((me ? 'search your' : PLAYER_WORDS[s.who] + ' searches their') + ' library for ' + what + card + alike + (s.reveal ? (me ? ', reveal ' : ', reveals ') + (many ? 'them' : 'it') : '') + (me ? ', put ' : ', puts ') + (many ? 'them' : 'it') + (s.mayEnter ? ' into your hand, or' + (s.mayEnter.cond ? ' if ' + conditionText(s.mayEnter.cond) : '') + ' onto the battlefield' + (s.mayEnter.tapped ? ' tapped' : '') + ' if you want' : s.to === 'battlefield' ? ' onto the battlefield' + (s.tapped ? ' tapped' : '') : s.to === 'graveyard' ? (me ? ' into your graveyard' : ' into their graveyard') : me ? ' into your hand' : ' into their hand'));
+      return one((me ? 'search your' : PLAYER_WORDS[s.who] + ' searches their') + ' library for ' + what + card + alike + (s.reveal ? (me ? ', reveal ' : ', reveals ') + (many ? 'them' : 'it') : '') + (me ? ', put ' : ', puts ') + (many ? 'them' : 'it') + (s.mayEnter ? ' into your hand, or' + (s.mayEnter.cond ? ' if ' + conditionText(s.mayEnter.cond) : '') + ' onto the battlefield' + (s.mayEnter.tapped ? ' tapped' : '') + ' if you want, then shuffle' : s.to === 'battlefield' ? ' onto the battlefield' + (s.tapped ? ' tapped' : '') : s.to === 'graveyard' ? (me ? ' into your graveyard' : ' into their graveyard') : me ? ' into your hand' : ' into their hand'));
     }
     case 'shuffle': return one(s.who === 'you' ? 'shuffle your library' : PLAYER_WORDS[s.who] + ' shuffles their library');
     case 'encore': return one("for each opponent, create a token that's a copy of ~ that attacks that opponent this turn if able, with haste, and sacrifice them at the beginning of the next end step");
@@ -828,6 +854,10 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one('for ' + whom + (s.cond ? ' of whom this is true: ' + conditionText({ c: 'forPlayer', who: 'thatPlayer', cond: s.cond }) : '') + ', ' + chainText(s.body.steps));
     }
     case 'may':
+      {
+        const named = sameTarget(s);
+        if (JSON.stringify(named) !== JSON.stringify(s)) return stepWords(named, next);
+      }
       if (s.must && s.body.steps.length === 0 && s.whenYouDo) return one('at once, as an ability of its own, ' + chainText(s.whenYouDo.steps));
       if (s.must) return one(chainText(s.body.steps) + (s.whenYouDo ? '. When you do, ' + chainText(s.whenYouDo.steps) : ''));
       // "Its controller may search their library ...": orders to that player, in the card's own form (grammar/otherMay.ts).
@@ -1124,23 +1154,27 @@ function conniving(steps: readonly StepIR[]): readonly StepIR[] {
 export function chainText(all: readonly StepIR[]): string {
   const steps = conniving(all);
   const parts: string[] = [];
+  let many = false;
   for (let i = 0; i < steps.length;) {
     const r = stepText(steps[i] as StepIR, steps[i + 1], steps[i + 2]);
-    if (r.text !== '') parts.push(r.text);
+    if (r.text !== '') parts.push(many ? saidOfMany(r.text) : r.text);
+    many = actsOnMany(steps[i] as StepIR, many);
     i += r.used;
   }
   return parts.join(', then ');
 }
 
 /** An effect: one sentence per step, "If you do" after a may. */
-export function effectText(e: EffectIR): string {
+export function effectText(e: EffectIR, ofMany = false): string {
   const sentences: string[] = [];
+  let many = ofMany;
   const steps = conniving(e.steps);
   for (let i = 0; i < steps.length;) {
     const s = steps[i] as StepIR;
     const r = stepText(s, steps[i + 1], steps[i + 2]);
     // Unread words are kept exactly as written, capitals included.
-    let text = s.op === 'manual' ? r.text : cap(r.text);
+    let text = s.op === 'manual' ? r.text : cap(many ? saidOfMany(r.text) : r.text);
+    many = actsOnMany(s, many);
     if (text !== '') sentences.push(text);
     i += r.used;
   }
@@ -1380,6 +1414,7 @@ export function conditionText(c: ConditionIR): string {
       return subject + (has !== null ? ' has ' + has : ' is ' + is);
     }
     case 'not':
+      if (c.cond.c === 'playerChosen') return 'no player was chosen this way';
       if (c.cond.c === 'happened' && c.cond.what === 'attack' && c.cond.who === 'anyone') return 'no creatures attacked this turn';
       if (c.cond.c === 'happened' && (c.cond.what === 'spell' || c.cond.what === 'noncreatureSpell') && c.cond.who === 'you' && !c.cond.n) return "you haven't cast " + article(c.cond.what === 'spell' ? 'spell' : 'noncreature spell') + ' this turn';
       if (c.cond.c === 'attacked') return (c.cond.what.t === 'self' ? '~' : refText(c.cond.what)) + " didn't attack this turn";
@@ -1402,6 +1437,7 @@ export function conditionText(c: ConditionIR): string {
       { const chance = chanceCondition(c); if (chance !== null) return chance; }
       if (typeof c.a === 'object' && 'bound' in c.a && c.a.bound === 'castNth' && c.cmp === '=' && typeof c.b === 'number') return "it's the " + (['first', 'second', 'third', 'fourth'][c.b - 1] ?? c.b + 'th') + " spell you've cast this turn";
       if (typeof c.a === 'object' && 'spent' in c.a && c.cmp === '>=' && c.b === 1) return (c.a.spent === 'any' ? 'mana' : '{' + c.a.spent + '}') + ' was' + spentOn(c.a.of);
+      if (typeof c.a === 'object' && 'result' in c.a && c.a.result === 'drew' && c.a.filter?.controller === 'you' && ((c.cmp === '=' && c.b === 0) || (c.cmp === '>=' && c.b === 1))) return c.b === 0 ? "you didn't draw a card this way" : 'you drew a card this way';
       if (typeof c.a === 'object' && 'result' in c.a && c.cmp === '>=' && c.b === 1) return c.a.result === 'excess' ? 'excess damage was dealt this way' : quantityText(c.a) + ' is 1 or more';
       if (typeof c.a === 'object' && 'bound' in c.a && c.a.bound === 'amount' && typeof c.b === 'number') return 'you gained ' + c.b + (c.cmp === '<=' ? ' or less life' : ' or more life');
       if (typeof c.a === 'object' && 'lifeOf' in c.a && typeof c.b === 'number') return 'you have ' + c.b + (c.cmp === '<=' ? ' or less life' : ' or more life');
@@ -1564,6 +1600,7 @@ function changeText(m: StaticIR, many: boolean): string {
     if (typeof power === 'object' && 'count' in power && JSON.stringify(power) === JSON.stringify(toughness)) return (many ? 'get' : 'gets') + ' +1/+1 for each ' + filterText(power.count);
     return (many ? 'get ' : 'gets ') + ptText(power) + '/' + ptText(toughness);
   }
+  if (m.modify.k === 'addLinkedActivated') return (many ? 'have' : 'has') + ' all activated abilities of all ' + (m.modify.cards ?? 'creature') + ' cards exiled with ~';
   if (m.modify.k === 'addAbilities') return (many ? 'have ' : 'has ') + grantedText(m.modify.abilities);
   // CR 205.1b: "is a Wizard in addition to its other types".
   if (m.modify.k === 'addTypes' && m.modify.chosen) return (many ? 'are' : 'is') + ' the chosen type in addition to ' + (many ? 'their' : 'its') + ' other types';
@@ -1844,6 +1881,8 @@ export function explainAbility(a: AbilityIR): string {
         return explainAbility({ ...a, when }).replace('postcombat main phase', 'second main phase');
       }
       if (a.when.ev === 'chapter') return triggerText(a.when) + ' — ' + effectText(a.effect);
+      // "If three or more cards have been exiled with ~, ... return those cards": all of them, which "the exiled card" would not say.
+      const all = a.ifCond !== undefined && JSON.stringify(a.ifCond).includes('"linkedTo":"exiled"');
       const head = triggerText(a.when) + (a.when.while ? ' while ' + conditionText(a.when.while) : '') + ', ' + (a.zone === 'command' && a.alsoIn?.includes('battlefield') ? 'if ~ is in the command zone or on the battlefield, ' : '') + (a.ifCond ? 'if ' + conditionText(a.ifCond) + ', ' : '');
       // A condition that opens the effect is written after its instruction, since "When ..., if ..." at
       // the front is an intervening "if" (CR 603.4), which is also checked when the event happens.
@@ -1854,9 +1893,11 @@ export function explainAbility(a: AbilityIR): string {
         return head + chainText(first.then.steps) + ' if ' + conditionText(first.cond) + '.' + (rest.length > 0 ? ' ' + effectText({ steps: rest }) : '') + limitSentence(a.limit);
       }
       // After "blocks a creature" the first "it" is the creature on the other side: said outright.
-      const said = a.when.opposing ? effectText(a.effect).replace(/\b[Ii]t\b(?!')/, (m) => (m === 'It' ? 'That creature' : 'that creature')) : effectText(a.effect);
+      // Whenever you attack with several, "those creatures" are all of them.
+      const said = a.when.oneOrMore && !a.when.opposing ? effectText(a.effect, true) : a.when.opposing ? effectText(a.effect).replace(/\b[Ii]t\b(?!')/, (m) => (m === 'It' ? 'That creature' : 'that creature')) : effectText(a.effect);
       // After a spell was cast, "its colors" are that spell's, said outright beside "~".
       const body = a.when.ev === 'cast' ? said.replace(/\bfor each of its colors\b/g, "for each of that spell's colors") : said;
+      if (all && body.includes('the exiled card')) return head + body.charAt(0).toLowerCase() + body.slice(1).replace(/\bthe exiled card\b/g, 'each card exiled with ~') + limitSentence(a.limit);
       return head + (a.effect.steps[0]?.op === 'manual' ? body : body.charAt(0).toLowerCase() + body.slice(1)) + limitSentence(a.limit);
     }
     case 'static': {
