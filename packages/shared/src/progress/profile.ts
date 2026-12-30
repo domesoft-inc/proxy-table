@@ -433,6 +433,8 @@ function tableEnd(p: Profile, { round, outcome }: Extract<ProfileAction, { k: 'b
 
 function duelStake(p: Profile, { round, bet }: Extract<ProfileAction, { k: 'duelStake' }>): ActionResult {
   if (p.duelStake?.round === round) return no('That wager is down already.');
+  // Writing over an open one would lose it for good.
+  if (p.duelStake && !p.duelStake.over) return no('Another wager is still open.');
   if (!Number.isSafeInteger(bet) || bet < 1) return no('That is not a bet.');
   if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
   p.rolls -= bet;

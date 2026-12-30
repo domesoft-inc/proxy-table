@@ -49,7 +49,7 @@ export class MarbleHall<T> {
       const name = typeof m.name === 'string' ? m.name.trim().slice(0, 24) : '';
       const { playerId } = m;
       const key = typeof m.key === 'string' ? m.key.slice(0, 64) : undefined;
-      if (!name || !isPlayerId(playerId)) return false;
+      if (!name || !isPlayerId(playerId) || !key) return false;
       if (this.at.has(conn)) return refuse('You are already at a table.');
       let table: Table<T> | undefined;
       let seat = 0;

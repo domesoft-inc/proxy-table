@@ -114,3 +114,11 @@ describe('slot statistics', () => {
     expect(p.casinoStats?.slots).toEqual({ plays: 6, spent: 600, gained: 6 * 600 });
   });
 });
+
+it('does not put a duel wager down over one still open', () => {
+  const p = { ...freshProfile(), rolls: 100 };
+  applyAction(p, { k: 'duelStake', round: 'b1-x:1', bet: 25 }, 0, Math.random);
+  expect(applyAction(p, { k: 'duelStake', round: 'a2-y:1', bet: 25 }, 0, Math.random).ok).toBe(false);
+  expect(p).toMatchObject({ rolls: 75, duelStake: { round: 'b1-x:1' } });
+});
+
