@@ -14,6 +14,7 @@ import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
 import { VILLAINOUS_TITLE } from '../effects/choices.js';
+import { ENLIST_TITLE } from '../enlist.js';
 import { PILE_TITLE, SEPARATE_TITLE } from '../effects/piles.js';
 import { RESELECT_TITLE } from '../effects/reselect.js';
 import { halvesOf } from '../halves.js';
@@ -700,6 +701,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   }
   const s = plain(askedOf(b.text));
   const seen = b.from.flatMap((id) => find(t, id) ?? []);
+  // Enlist: the strongest of those that stayed home, when it adds anything.
+  if (p.title === ENLIST_TITLE) return { k: 'chooseObjects', objs: top(seen.filter((c) => power(c) > 0), 1, power).map((c) => c.id) };
   if (b.totalPower !== undefined) {
     // Crew with whoever would do the least in this fight (CR 702.122a).
     const crew: ObjId[] = [];

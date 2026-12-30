@@ -655,6 +655,8 @@ export interface CombatState {
    * 506.4) and a permanent a fix put there, creature or not, is left alone. Absent when there is none.
    */
   animated?: ObjId[];
+  /** Attackers that enlisted a creature as they were declared (CR 702.154). Absent when none did. */
+  enlisted?: ObjId[];
 }
 
 export interface TurnState {

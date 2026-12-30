@@ -30,6 +30,8 @@ import { cost as wholeCost, costPart, buildCost } from './grammar/cost.js';
 import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditions.js';
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
 import { effectBody } from './grammar/effect.js';
+import { clone } from '../clone.js';
+import { ENLIST, enlistLine } from './grammar/enlist.js';
 import { exertLine, NOT_EXERTED } from './grammar/exert.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
 import { settleBecome } from './grammar/become.js';
@@ -742,6 +744,11 @@ function otherThanAttached(body: AbilityBody, text: string): AbilityBody {
   return { ...body, effect: visit(body.effect) as EffectIR };
 }
 
+const enlistAbilities = (span: Span): AbilityIR[] => [
+  { kind: 'static', mods: [clone(ENLIST.may)], conf: 'understood', span },
+  { kind: 'triggered', when: clone(ENLIST.when), optional: false, effect: clone(ENLIST.effect), conf: 'understood', span },
+];
+
 function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
   const unsettled = otherThanAttached(asRead, span.text);
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
@@ -1106,6 +1113,10 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
     if (r && b && b.kind === 'triggered' && b.limit === undefined) return { ...r, bodies: [{ ...b, when: { ...b.when, firstPostcombat: true } }] };
   }
+  // "That creature" after "enlists a creature" is the one tapped, which only enlist's own trigger speaks of.
+  if (/^when(?:ever)? [^,]* enlists a creature,.*\b(?:that|enlisted) creature\b/i.test(text)) return null;
+  // "Whenever a creature you control attacks, ... the creature that attacked ...": that creature.
+  if (/^whenever an? [^,]*\battacks,.*\bthe creature that attacked\b/i.test(text)) return readAbility(text.replace(/\bthe creature that attacked\b/gi, 'that creature'), modes, f, c);
   // "You may exert ~ as it attacks. When you do, ..." (CR 701.43d; grammar/exert.ts).
   const exerting = f.isSpell ? null : exertLine(text);
   if (exerting) {
@@ -1411,6 +1422,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // Suspend written without its number, and one ability about time counters read whole (grammar/suspend.ts).
   const suspend = readSuspend(piece.text, piece.reminders, c);
   if (suspend) return ['keyword' in suspend ? { kind: 'keyword', ...suspend.keyword, conf: 'understood', span } : finish(suspend.triggered, span)];
+  if (enlistLine(piece.text)) return enlistAbilities(span);
   // A keyword line, or a list of them (CR 702.1).
   const inBook = (item: string): boolean => { const k = inventedKeywordName(item); return k !== null && Object.hasOwn(f.book, k.name); };
   const listed = piece.reminders.length === 0 || splitKeywordList(piece.text, (item) => readKnownKeyword(item, c) !== null) !== null;
@@ -1421,6 +1433,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
       const known = readKnownKeyword(item, c);
       if (known) { out.push({ kind: 'keyword', ...known, conf: 'understood', span }, ...(known.kw === 'impending' ? [notYetACreature(span)] : [])); continue; }
       const other = otherKeyword(item);
+      if (enlistLine(item)) { out.push(...enlistAbilities(span)); continue; }
       if (other && !inBook(item)) { out.push(unread(strip(item), span, 'the keyword ' + other + ' is not in the engine yet')); continue; }
       const fuzzy = fuzzyKeyword(item);
       if (fuzzy) {

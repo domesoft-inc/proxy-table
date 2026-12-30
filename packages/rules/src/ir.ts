@@ -503,7 +503,7 @@ export type StepIR =
   /** "It explores" (CR 701.44a): the permanent's controller reveals the top card of their library (effects/explore.ts). */
   | { op: 'explore'; what: Ref }
   /** The keyword action before it is done, for "whenever a creature you control connives" (CR 701.50): nothing happens to the permanent. */
-  | { op: 'acted'; what: Ref; act: KeywordAct }
+  | { op: 'acted'; what: Ref; act: Exclude<KeywordAct, 'enlists'> }
   /** A rule change made by a resolving effect for a while (CR 611.2): "can't block this turn". */
   | { op: 'rule'; what: Ref; rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap'
       /** Its activated abilities can't be activated, mana abilities included (detain, CR 701.35a, 605.1a). */
@@ -971,7 +971,7 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
-export type KeywordAct = 'explores' | 'connives' | 'exerted' | 'turnedFaceUp';
+export type KeywordAct = 'explores' | 'connives' | 'exerted' | 'enlists' | 'turnedFaceUp';
 export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'level2' | 'level3';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
@@ -1250,6 +1250,8 @@ export type TurnFactIR =
   | { k: 'damagedIt'; by: Ref; what: Ref }
   /** "~ has been exerted this turn" (CR 701.43). */
   | { k: 'exerted'; what: Ref }
+  /** "It enlisted a creature this combat" (CR 702.154). */
+  | { k: 'enlisted'; what: Ref }
   | { k: 'resolved'; nth: number }
   /**
    * "a creature or planeswalker an opponent controlled was dealt excess damage this turn" (CR 120.10):
@@ -1361,6 +1363,8 @@ export interface TriggerIR {
     | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'becomesMonstrous' | 'explores' | 'connives' | 'turnedFaceUp'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
     | 'exerted' | 'chapterResolved'
+    /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */
+    | 'enlists'
     /** "Attacks and isn't blocked" (CR 509.3g): no creature was declared as a blocker for it. defender as for attacks. */
     | 'unblocked'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 715.2b). */
@@ -1567,6 +1571,8 @@ export type RuleModIR =
   | { k: 'untapsWithOthers'; affected: { filter: ObjectFilter } }
   /** "You may exert ~ as it attacks" (CR 701.43d, 508.1g): asked as attackers are declared (combat.ts, exert.ts). */
   | { k: 'mayExert'; affected: Ref }
+  /** Enlist's cost, asked the same way (CR 702.154a; enlist.ts). */
+  | { k: 'mayEnlist'; affected: Ref }
   /** "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j). */
   | { k: 'noLegendRule'; affected: { filter: ObjectFilter } }
   /**

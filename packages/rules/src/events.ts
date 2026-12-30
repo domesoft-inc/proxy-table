@@ -175,6 +175,8 @@ export type EventBody =
   | { k: 'transform'; obj: ObjId }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
   | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exerted' | 'turnedFaceUp' }
+  /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */
+  | { k: 'acted'; obj: ObjId; act: 'enlists'; tapped: ObjId }
   /** What an attacking creature attacks was chosen again (CR 508.7); it did not attack a second time. */
   | { k: 'reselected'; obj: ObjId; target: Target }
   /** The Ring tempted a player, whose Ring-bearer is now that creature; null: they had none to choose (CR 701.54). */

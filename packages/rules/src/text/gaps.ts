@@ -178,8 +178,8 @@
 // chosen color; a creature or a card of your graveyard chosen at random; "with the greatest mana value among"; a copy of
 // each chosen creature, tokens that fight one creature each; a phase after the second main phase; what each player puts
 // from their own hand, asked of all before anything moves (CR 101.4a); modes that must target different players; chapters
-// with modes; "you may choose two —"; bestow. Still by hand: enlist (an optional cost as attackers are declared), "until your next turn, whenever any of those creatures", and two replacement
-// effects of the same kind that would hand one event back and forth (CR 614.5).
+// with modes; "you may choose two —"; bestow; enlist, offered once for each attacker. Still by hand: "until your next turn, whenever any of
+// those creatures", and two replacement effects of the same kind that would hand one event back and forth (CR 614.5).
 
 export interface IrGap {
   id: string;

@@ -382,6 +382,10 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const id = env.idOf(fact.what);
       return id === undefined ? null : id !== null && countOf(state, id, 'exerted') > 0;
     }
+    case 'enlisted': {
+      const id = env.idOf(fact.what);
+      return id === undefined ? null : id !== null && (state.turn.combat?.enlisted ?? []).includes(id);
+    }
     case 'damagedIt': {
       const [by, what] = [env.idOf(fact.by), env.idOf(fact.what)];
       if (by === undefined || what === undefined) return null;

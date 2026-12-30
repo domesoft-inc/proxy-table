@@ -3,6 +3,7 @@
 // instruction speaks of: objects, players, numbers, conditions.
 import { ask } from '../agenda.js';
 import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../casting.js';
+import { ENLISTED } from '../enlist.js';
 import type { Modal } from '../modes.js';
 import { modeLists } from '../modes.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
@@ -333,6 +334,12 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
     if (!was) run.blind = 'what was tapped';
     return was;
   }
+  if (ref.t === 'bound' && ref.name === ENLISTED) {
+    const was = run.st.bindings[ENLISTED];
+    const id = was && 'obj' in was ? was.obj : null;
+    if (id === null) return null;
+    return findObject(run.state, id)?.zone === 'battlefield' ? chars(run.state, run.lib, id) : leftAs(run.state, id);
+  }
   const id = objectsOf(run, ref)[0];
   const here = id === undefined ? undefined : findObject(run.state, id);
   // What an instruction just took off the battlefield is spoken of as it last was there (CR 608.2h).
@@ -361,7 +368,6 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
 export const SACRIFICED = 'sacrificed';
 /** The permanent tapped as a cost of the ability, besides its source. */
 export const TAPPED_FOR_COST = 'tappedForCost';
-
 /** The bindings of what "it" or "them" means beyond the first object: also1, also2, ... */
 const ALSO = /^also\d+$/;
 
