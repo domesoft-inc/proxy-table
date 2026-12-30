@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance, mainOf } from './testing/advance.js';
 import { aimAt, both, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
-import { artifact, basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { artifact, basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
@@ -227,5 +227,23 @@ describe('a mana ability paid with a counter can be used more than once for one 
     const t = playTable({ libraries: lands(2), pools: ['', ''], hands: [[thing('Test Draught', 'Sorcery', 'You gain X life.', '{X}')], []], battlefield: [[placed(lens, { counters: { charge: 3 } })], []] });
     t.cast(0, 'Test Draught', (p) => (p.body.k === 'x' ? { k: 'x', x: p.body.max ?? 0 } : undefined));
     expect(t.life(0)).toBe(43);
+  });
+});
+
+describe('triggers with the same words, to be ordered (CR 603.3b)', () => {
+  it('say what each is about', () => {
+    const guard = being('Test Guard', 'Artificer', '2/3', 'Whenever you put one or more counters on a creature, you gain 1 life.');
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Balm', 'Put a +1/+1 counter on each creature you control.')], []], battlefield: [[guard, ox('Test Elk'), token('Test Calf', 1, 1)], []] });
+    t.cast(0, 'Test Balm');
+    const said = t.asked.flatMap((p) => (p.body.k === 'orderTriggers' ? p.body.items.map((x) => x.text.replace(/^.*\(/, '(')) : []));
+    expect(said.sort()).toStrictEqual(['(Test Calf)', '(Test Elk)', '(Test Guard)']);
+  });
+  it('triggers with different words are as they were', () => {
+    const one = thing('Test One', 'Enchantment', 'Whenever a creature you control enters, you gain 1 life.');
+    const two = thing('Test Two', 'Enchantment', 'Whenever a creature you control enters, you gain 2 life.');
+    const t = playTable({ libraries: lands(2), hands: [[ox('Test Elk')], []], battlefield: [[one, two], []] });
+    t.cast(0, 'Test Elk');
+    const said = t.asked.flatMap((p) => (p.body.k === 'orderTriggers' ? p.body.items.map((x) => x.text) : []));
+    expect(said.sort()).toStrictEqual(['Whenever a creature you control enters, you gain 1 life.', 'Whenever a creature you control enters, you gain 2 life.']);
   });
 });
