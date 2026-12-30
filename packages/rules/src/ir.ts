@@ -250,6 +250,8 @@ export type StepIR =
       spareThem?: true;
       /** On destroy only: "and all other permanents with the same name as that permanent" (CR 201.2). */
       andSameName?: true;
+      /** On exile only: "that player exiles that card, then draws a card": the draw of the player, only if a card went (CR 608.2c). */
+      thenDraw?: PlayerRef;
       /** On tap only, "tap or untap target permanent": the controller chooses which as the effect resolves (CR 608.2d, 701.26). */
       orUntap?: true;
       /**

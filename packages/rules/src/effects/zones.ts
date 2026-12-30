@@ -56,6 +56,7 @@ export function exile(run: Run, step: StepOf<'exile'>): Out {
   // "until ~ leaves the battlefield", "exiled with ~", "face down" (effects/linked.ts).
   if (step.until || step.linked || step.faceDown) return exileLinked(run, step);
   memo.them = moveNoted(run, 'exiled', objectsOf(run, step.what), 'exile', 'effect');
+  if (step.thenDraw && memo.them.length > 0) return [{ op: 'draw', who: step.thenDraw, n: 1 }];
   if (step.castFor) {
     // Each card for its own owner; what is not a card (a token, a spell's copy) ceases to exist and is offered nothing.
     for (const id of memo.them) {

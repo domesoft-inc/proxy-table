@@ -541,6 +541,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'unattach': return one('unattach all Equipment from ' + refText(s.from));
     case 'phaseOut': return one(refText(s.what) + (s.what.t === 'target' && s.what.req.max === 1 || s.what.t === 'self' ? ' phases out' : ' phase out'));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': if (s.op === 'exile' && s.castFor) return one('airbend ' + refText(s.what) + ' (exile it; while it stays exiled, its owner may cast it for ' + costText({ mana: s.castFor, parts: [] }) + ' rather than its mana cost)');
+      if (s.op === 'exile' && s.thenDraw) return one(PLAYER_WORDS[s.thenDraw].toLowerCase() + ' exiles that card, then draws a card');
       return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)
       + (s.op === 'destroy' && s.andSameName ? ' and all other permanents with the same name' : '') + (s.op === 'destroy' && s.noRegenerate ? ". It can't be regenerated" : '')
       + (s.op === 'counter' && s.to ? (s.to === 'exile' ? ' and exile it instead' : " and put it on top of its owner's library instead") : '')
@@ -700,7 +701,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       if (s.among) {
         const what = aFilter({ ...s.filter, zone: 'hand' }) + ' from it';
-        const exiled = next?.op === 'exile' && next.what.t === 'it';
+        const exiled = next?.op === 'exile' && next.what.t === 'it' && !next.thenDraw;
         return { text: (s.upTo ? 'you may ' : '') + (exiled ? 'exile ' : 'choose ') + what, used: exiled ? 2 : 1 };
       }
       if (s.any && (s.filter.zone === 'graveyard' || s.filter.zone === 'exile') && next?.op === 'move' && next.to === 'battlefield' && next.what.t === 'it' && !next.from && !next.pick) {

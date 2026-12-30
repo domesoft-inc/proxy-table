@@ -303,18 +303,23 @@ export { chosen as chosenAmong, howMany as chosenHowMany };
 /** "That player discards that card", "they discard it": what was just chosen (CR 701.9). */
 const discardsIt = seq(alt(lit('that player discards'), lit('they discard'), lit('the player discards')), alt(lit('that card'), word('it')));
 
+const ifDone = seq(lit('if you do'), punct(','));
+/** "That player exiles that card, then draws a card", in the words it is explained with too. */
+const exilesIt = seq(alt(lit('that player exiles'), lit('target opponent exiles'), lit('target player exiles'), lit('they exile')), alt(lit('that card'), word('it')), punct(','), lit('then draws a card'));
+
 const fromShownHand: P<Steps> = map(
   seq(looks, stop, opt(word('you')), opt(word('may')), alt(
     map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it')), ([, , f]) => f),
     map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => f),
-    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), ahead(seq(stop, discardsIt))), ([, , f]) => f),
-  ), opt(seq(stop, discardsIt))),
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), ahead(seq(stop, opt(ifDone), alt(discardsIt, exilesIt)))), ([, , f]) => f),
+  ), opt(seq(stop, opt(ifDone), alt(map(discardsIt, () => false), map(exilesIt, () => true))))),
   ([shown, , , may, f, then]): Steps | null => {
     const hand = shown[0];
     const filter = cardOnly(f.f);
     if (shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || f.plural || filter === null) return null;
     const who = hand.who;
-    const does: StepIR = then === undefined ? { op: 'exile', what: { t: 'it' } } : { op: 'discard', who, n: 1, what: { t: 'it' } };
+    const does: StepIR = then === undefined ? { op: 'exile', what: { t: 'it' } }
+      : then[2] ? { op: 'exile', what: { t: 'it' }, thenDraw: who } : { op: 'discard', who, n: 1, what: { t: 'it' } };
     return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may !== undefined ? { upTo: true as const } : {}), among: true }, does];
   },
 );
