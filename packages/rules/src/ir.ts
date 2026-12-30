@@ -560,7 +560,9 @@ export type StepIR =
   /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
   | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | number; tapped?: true; transformed?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
-      under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number };
+      under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number;
+        /** "If it enters as a creature, it enters with ... ": only on what is a creature there. */
+        ifCreature?: true };
       /** "Return ~ from your graveyard ...": only what is in that zone as the instruction runs is moved (CR 608.2c, 400.7). */
       from?: ZoneName;
       /** "onto the battlefield tapped and attacking": during its controller's combat it enters attacking (CR 508.4). */

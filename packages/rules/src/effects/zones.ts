@@ -2,6 +2,7 @@
 // 701.21, 400).
 import { makePrompt } from '../agenda.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
+import { putCounters } from '../replaceTasks.js';
 import type { StepIR } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
@@ -190,11 +191,14 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
       if (that === undefined) return MANUAL('Put it onto the battlefield under the control of the player the card speaks of.');
       over.controller = that;
     }
-    if (step.counters) over.counters = { [step.counters.kind]: step.counters.n };
+    if (step.counters && !step.counters.ifCreature) over.counters = { [step.counters.kind]: step.counters.n };
   }
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
   const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : moveAll(run, ids, step.to, 'effect', over);
   if (step.to === 'battlefield' && step.attacking) enterAttacking(run, moved);
+  // Judged as it is there, and put on before anything else happens.
+  const late = step.counters;
+  if (step.to === 'battlefield' && late?.ifCreature) for (const id of moved) if (chars(run.state, run.lib, id).types.includes('creature')) putCounters(run.state, run.lib, id, late.kind, late.n);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = moved;
   return 'next';
