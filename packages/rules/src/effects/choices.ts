@@ -20,7 +20,7 @@ import { nextInt } from '../rng.js';
 import { doesNothing } from './idle.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, sourceDerived, spokenOf, whole } from './context.js';
+import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole } from './context.js';
 import { chainText } from '../text/explain.js';
 import { bareVerb } from '../text/explainBecome.js';
 
@@ -146,6 +146,11 @@ export function comesOfIt(run: Run, e: EffectIR, seat: Seat, who: PlayerRef): st
   const theirs = s?.op === 'may' && s.who === 'you' && !s.whoRef && !s.ifYouDo && !s.whenYouDo && !s.ifYouDont ? s.body.steps : null;
   if (e.steps.length === 1 && theirs && theirs.length > 0 && theirs.every((x) => plainly(x, 'you'))) return foe + ' may ' + inWords(run, { steps: theirs }).replace(/\byour\b/g, 'their');
   if (e.steps.length > 0 && e.steps.every((x) => plainly(x, 'you'))) return chainText(e.steps.map((x) => ({ ...x, who: 'thatPlayer' }) as StepIR)).replace(/\byour\b/g, 'their').replace(/\bthat player\b/g, foe);
+  // "You mill three cards, then ~ deals damage to that player": that player is the one asked.
+  const atThem = (x: StepIR): boolean => x.op === 'damage' && x.from === undefined && ((x.to.t === 'bound' && x.to.name === 'player') || (x.to.t === 'player' && x.to.p === 'thatPlayer')) && playersOfRef(run, x.to).includes(seat);
+  if (e.steps.length > 0 && e.steps.every((x) => plainly(x, 'you') || atThem(x))) {
+    return e.steps.map((x) => (atThem(x) ? inWords(run, { steps: [x] }).replace(/\bthat player\b/g, 'you') : chainText([{ ...x, who: 'thatPlayer' } as StepIR]).replace(/\byour\b/g, 'their').replace(/\bthat player\b/g, foe))).join(', then ');
+  }
   return describe(e);
 }
 

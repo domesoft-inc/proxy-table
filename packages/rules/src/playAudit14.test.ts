@@ -78,3 +78,24 @@ describe('"chooses up to two creatures they control, then sacrifices the rest" (
     expect(t.sc.find('Test Ox').status.tapped).toBe(false);
   });
 });
+
+describe('"target opponent may have you draw three cards. If the player doesn\'t, ...": the question says what comes of each answer, and names no payment (CR 608.2d)', () => {
+  const hulk = being('Test Hulk', 'Construct', '6/6', "When this creature enters, target opponent may have you draw three cards. If the player doesn't, you mill three cards, then this creature deals damage to that player equal to the total mana value of those cards.");
+  const run = (yes: boolean): PlayTable => {
+    const t = playTable({ libraries: [[ox('L1'), ox('L2'), basic('Island'), ox('L4')], []], hands: [[hulk], []] });
+    t.cast(0, 'Test Hulk', say(yes));
+    return t;
+  };
+  it('to the player asked', () => {
+    const t = run(true);
+    expect(questions(t)).toStrictEqual(['Have this happen: Seat 1 draws three cards? If you do not: Seat 1 mills three cards, then Test Hulk deals damage equal to the total mana value of those cards to you.']);
+    expect([hand(t).length, yard(t), lives(t)]).toStrictEqual([3, [], [40, 40]]);
+    const no = run(false);
+    expect([hand(no).length, yard(no), lives(no)]).toStrictEqual([0, ['L1', 'L2', 'Island'], [40, 38]]);
+  });
+  it('a cost that is {0} is still a payment (CR 118.5)', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[being('Test Idol', 'Golem', '1/1', 'At the beginning of your end step, sacrifice Test Idol unless you pay {0}.')], []] });
+    advance(t, (s) => s.turn.active === 1, say(true));
+    expect(questions(t)[0]).toContain('Pay {0}?');
+  });
+});
