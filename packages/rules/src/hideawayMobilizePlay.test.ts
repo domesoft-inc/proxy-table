@@ -4,15 +4,10 @@ import { eventsFor, viewFor } from './view.js';
 import { chars } from './characteristics.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { fight, playTable, readings, say, written, type PlayTable } from './testing/play.js';
+import { fight, playTable, say, written, type PlayTable, readCard } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
-const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const c = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(readings(c), text).toStrictEqual(readings(c).map(() => 'understood'));
-  return c;
-};
-const bear = card('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
+const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const filler = Array.from({ length: 10 }, (_, i): CardSpec => ({ ...bear, card: { ...bear.card, name: 'Filler ' + i } }));
 const on = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
 const warriors = (t: PlayTable) => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.subtypes.includes('Warrior'));
@@ -20,7 +15,7 @@ const warriors = (t: PlayTable) => t.sc.state.zones.battlefield.map((id) => char
 const turnOver = (t: PlayTable): void => { const n = t.sc.state.turn.number; t.d.run((s) => s.turn.number > n, 400); };
 
 describe('mobilize (CR 702.181)', () => {
-  const chief = card('Test Chief', 'Creature — Orc', '{2}{R}', 'Mobilize 2', '3/3');
+  const chief = readCard('Test Chief', 'Creature — Orc', '{2}{R}', 'Mobilize 2', '3/3');
 
   it('makes that many red 1/1 Warriors, tapped and attacking, that deal damage and are sacrificed at the end step', () => {
     const t = playTable({ battlefield: [[chief], []], libraries: [filler, filler] });
@@ -34,14 +29,14 @@ describe('mobilize (CR 702.181)', () => {
   });
 
   it('an effect can grant it, and two instances each make their own', () => {
-    const horn = card('Test Horn', 'Enchantment', '{R}', 'Creatures you control have mobilize 1.');
+    const horn = readCard('Test Horn', 'Enchantment', '{R}', 'Creatures you control have mobilize 1.');
     const t = playTable({ battlefield: [[chief, bear, horn], []], libraries: [filler, filler] });
     fight(t, [['Test Chief', 1], ['Test Bear', 1]]);
     expect(warriors(t)).toHaveLength(4);
   });
 
   it('"mobilize X, where X is its power": counted as the trigger resolves', () => {
-    const lord = card('Test Warlord', 'Creature — Orc', '{2}{R}', "Mobilize X, where X is Test Warlord's power.", '3/3');
+    const lord = readCard('Test Warlord', 'Creature — Orc', '{2}{R}', "Mobilize X, where X is Test Warlord's power.", '3/3');
     const t = playTable({ battlefield: [[lord], []], libraries: [filler, filler] });
     fight(t, [['Test Warlord', 1]]);
     expect(warriors(t)).toHaveLength(3);
@@ -51,7 +46,7 @@ describe('mobilize (CR 702.181)', () => {
 });
 
 it('mobilize X with no power makes nothing, and the attacker is not sacrificed for it', () => {
-  const meek = card('Test Meek', 'Creature — Orc', '{R}', "Mobilize X, where X is Test Meek's power.", '0/3');
+  const meek = readCard('Test Meek', 'Creature — Orc', '{R}', "Mobilize X, where X is Test Meek's power.", '0/3');
   const t = playTable({ battlefield: [[meek], []], libraries: [filler, filler] });
   fight(t, [['Test Meek', 1]]);
   turnOver(t);
@@ -59,8 +54,8 @@ it('mobilize X with no power makes nothing, and the attacker is not sacrificed f
 });
 
 describe('hideaway (CR 702.75)', () => {
-  const ogre = card('Test Ogre', 'Creature — Ogre', '{6}{R}', '', '5/5');
-  const cave = card('Test Cave', 'Artifact', '{1}', 'Hideaway 4\n{T}: You may play the exiled card without paying its mana cost.');
+  const ogre = readCard('Test Ogre', 'Creature — Ogre', '{6}{R}', '', '5/5');
+  const cave = readCard('Test Cave', 'Artifact', '{1}', 'Hideaway 4\n{T}: You may play the exiled card without paying its mana cost.');
   /** Puts the card on top of the library, whichever end that is, then plays the hideaway permanent and hides that card. */
   const hidden = (what: CardSpec, by: CardSpec = cave): PlayTable => {
     const t = playTable({ hands: [[by], []], libraries: [[what, ...filler], filler] });
@@ -113,7 +108,7 @@ describe('hideaway (CR 702.75)', () => {
   });
 
   it('"cast the exiled card" never plays a land', () => {
-    const t = hidden(basic('Forest'), card('Test Vault', 'Artifact', '{1}', 'Hideaway 4\n{T}: You may cast the exiled card without paying its mana cost.'));
+    const t = hidden(basic('Forest'), readCard('Test Vault', 'Artifact', '{1}', 'Hideaway 4\n{T}: You may cast the exiled card without paying its mana cost.'));
     t.activate(0, 'Test Vault', 1, say(true));
     expect(on(t)).toStrictEqual(['Test Vault']);
   });
@@ -130,7 +125,7 @@ describe('hideaway (CR 702.75)', () => {
   });
 
   it('"when it leaves the battlefield, put the exiled card into its owner\'s hand": looks back to what it hid', () => {
-    const watcher = card('Test Watcher', 'Artifact', '{1}', "Hideaway 4\nWhen Test Watcher leaves the battlefield, put the exiled card into its owner's hand.\n{T}, Sacrifice Test Watcher: You gain 1 life.");
+    const watcher = readCard('Test Watcher', 'Artifact', '{1}', "Hideaway 4\nWhen Test Watcher leaves the battlefield, put the exiled card into its owner's hand.\n{T}, Sacrifice Test Watcher: You gain 1 life.");
     const t = hidden(ogre, watcher);
     t.activate(0, 'Test Watcher', 2);
     expect(t.names(t.hand(0))).toStrictEqual(['Test Ogre']);
@@ -142,10 +137,10 @@ describe('hideaway (CR 702.75)', () => {
       return { ...c, card: { ...c.card, layout: 'modal_dfc' }, back: { ...(c.back as CardSpec), card: { ...(c.back as CardSpec).card, layout: 'modal_dfc' } } };
     };
     const names = (t: PlayTable): string[] => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id).name).sort();
-    const noTarget = hidden(dfc(card('Test Slay', 'Sorcery', '{B}', 'Destroy target creature.')));
+    const noTarget = hidden(dfc(readCard('Test Slay', 'Sorcery', '{B}', 'Destroy target creature.')));
     noTarget.activate(0, 'Test Cave', 1, say(true));
     expect(names(noTarget)).toStrictEqual(['Test Cave', 'Test Grove']);
-    const gain = dfc(card('Test Gain', 'Sorcery', '{W}', 'You gain 3 life.'));
+    const gain = dfc(readCard('Test Gain', 'Sorcery', '{W}', 'You gain 3 life.'));
     for (const asLand of [true, false]) {
       const t = hidden(gain);
       const before = t.life(0);
@@ -169,7 +164,7 @@ describe('hideaway (CR 702.75)', () => {
   });
 
   it('while the hidden card is being cast, and after that is taken back, the others do not learn it', () => {
-    const t = hidden(card('Test Choice', 'Sorcery', '{B}', 'Target player loses 2 life.'));
+    const t = hidden(readCard('Test Choice', 'Sorcery', '{B}', 'Target player loses 2 life.'));
     const knows = (seat: number | null): boolean => JSON.stringify(viewFor(t.sc.state, t.sc.lib, seat)).includes('Test Choice');
     const toTargets = (): void => {
       t.d.run((s) => s.pending?.prompts[0]?.body.k === 'yesNo', 40);
@@ -197,7 +192,7 @@ describe('hideaway (CR 702.75)', () => {
   });
 
   it('written out, and with the condition checked as the ability resolves', () => {
-    const den = card('Test Den', 'Artifact', '{1}', 'When Test Den enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.\n{T}: You may play the exiled card without paying its mana cost if creatures you control have total power 4 or greater.');
+    const den = readCard('Test Den', 'Artifact', '{1}', 'When Test Den enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.\n{T}: You may play the exiled card without paying its mana cost if creatures you control have total power 4 or greater.');
     const t = hidden(ogre, den);
     t.activate(0, 'Test Den', 1, say(true));
     expect(on(t)).toStrictEqual(['Test Den']);

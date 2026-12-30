@@ -7,14 +7,16 @@ import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
 import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
-import type { ResultOf, StepIR } from '../ir.js';
+import type { EffectIR, ResultOf, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, spokenOf, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, sourceDerived, spokenOf, whole } from './context.js';
+import { chainText } from '../text/explain.js';
+import { bareVerb } from '../text/explainBecome.js';
 
 /**
  * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
@@ -63,6 +65,20 @@ export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.ste
 /** What an optional instruction must really have done for "if you do" to hold (effects/results.ts). */
 const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed' };
 
+/**
+ * What a "you may" offers, in the words the card is explained with. In a few words only when another
+ * player is asked: those sentences speak to the controller ("you", "your").
+ */
+function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
+  if (step.who !== 'you' || step.whoRef || e.steps.length === 0) return describe(e);
+  // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
+  let quotes = 0;
+  return bareVerb(chainText(e.steps)).replace(/^you /, '').replace(/ ?"|~/g, (m) => {
+    if (m !== '~') { quotes += m === '"' ? -1 : 1; return m; }
+    return quotes > 0 ? 'this permanent' : sourceDerived(run)?.name ?? 'this card';
+  });
+}
+
 export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Out {
   const { state } = run;
   const seat = players(run, step.who, step.whoRef)[0];
@@ -82,7 +98,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to do something optional',
-      body: { k: 'yesNo', text: 'You may: ' + describe(step.body) + (step.ifYouDont ? '. If you do not: ' + describe(step.ifYouDont) + '.' : '') }, default: { k: 'yesNo', yes: false },
+      body: { k: 'yesNo', text: 'You may: ' + offered(run, step, step.body) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '') }, default: { k: 'yesNo', yes: false },
     }));
   }
   const a = answers[0];

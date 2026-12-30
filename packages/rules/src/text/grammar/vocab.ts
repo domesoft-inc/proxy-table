@@ -6,13 +6,14 @@ import { KEYWORDS } from '../../keywords.js';
 import type { CardType, Supertype } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { tok } from './kit.js';
+import { alt, lit, tok } from './kit.js';
 
 /** CR 205.2a, the types a Commander game meets. */
 export const CARD_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
 /** CR 205.4a. */
 export const SUPERTYPES: readonly Supertype[] = ['basic', 'legendary', 'snow', 'world'];
-export const COLOR_WORDS: Readonly<Record<string, Color>> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+/** Made without a prototype: "constructor" is a word on cards and no color. */
+export const COLOR_WORDS: Readonly<Record<string, Color>> = Object.assign(Object.create(null) as Record<string, Color>, { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const);
 export const COLOR_NAMES: Readonly<Record<Color, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
 /**
@@ -123,3 +124,9 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
   'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
 ]);
+
+/** "white", "blue", "black", "red" or "green" (CR 105.1). */
+export const colorWord: P<Color> = tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk.w] ?? null : null));
+
+/** "in addition to its other types": what is said is had as well (CR 205.1b). */
+export const besidesTypes = alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types'));

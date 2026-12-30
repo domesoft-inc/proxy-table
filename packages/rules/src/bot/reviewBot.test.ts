@@ -7,7 +7,7 @@ import { basic, creature, scenario, sorcery, type CardSpec } from '../testing/sc
 import { written } from '../testing/play.js';
 import { viewFor } from '../view.js';
 import { decide, hearing, newMemory, refused, type BotMemory } from './index.js';
-import { drawsIn, modesIn } from './words.js';
+import { askedOf, drawsIn, modesIn } from './words.js';
 
 const forests = (n: number, tag = 'Wood'): CardSpec[] => Array.from({ length: n }, (_, i) => basic('Forest', tag + ' ' + i));
 const fresh = (more: Partial<BotMemory> = {}): BotMemory => Object.assign(newMemory(), { stopsSet: true }, more);
@@ -18,8 +18,8 @@ const ownOf = (...cards: CardSpec[]) => (name: string) => {
 };
 
 /** Seat 0 casts the card and the computer player answers everything seat 0 is asked; the other seat takes defaults. */
-function castAs(card: CardSpec, library: CardSpec[], theirs: CardSpec[] = []) {
-  const sc = scenario({ players: 2, hands: [[card], []], pools: ['GGGG', ''], battlefield: [[], theirs], libraries: [library, forests(3, 'Far Wood')] });
+function castAs(card: CardSpec, library: CardSpec[], theirs: CardSpec[] = [], my: { hand?: CardSpec[]; board?: CardSpec[]; life?: number } = {}) {
+  const sc = scenario({ players: 2, hands: [[card, ...(my.hand ?? [])], []], pools: ['GGGG', ''], life: [my.life ?? 40, 40], battlefield: [my.board ?? [], theirs], libraries: [library, forests(3, 'Far Wood')] });
   let state = sc.state;
   const asked: string[] = [];
   const step = (seat: number, action: Parameters<typeof apply>[3]): void => {
@@ -218,6 +218,61 @@ describe('an answer the engine refuses while he is casting', () => {
   });
 });
 
+// The question gives a token's ability in quotation marks: what that ability costs is no price of saying yes (CR 201.5, 602.1).
+describe('"you may" offers that quote an ability', () => {
+  const beast = () => creature('Vast Beast', '{5}{G}{G}', 7, 7);
+  const offer = (text: string, my: Parameters<typeof castAs>[3] = {}, library = 5) => {
+    const card = written('Test Offer', 'Sorcery', '{G}', text);
+    expect(card.extra.map((a) => a.conf), text).toStrictEqual(['understood']);
+    const r = castAs(card, forests(library), [], my);
+    expect(r.asked.length, text).toBe(1);
+    return { ...r, tokens: Object.values(r.state.objects).filter((o) => o.kind === 'token' && o.zone === 'battlefield').length };
+  };
+  it.each<[string, string, Parameters<typeof castAs>[3]?, number?]>([
+    ['sacrifice', 'Sacrifice this creature: Add {R}.'],
+    ['discard', 'Discard a card: You gain 1 life.'],
+    ['discard, holding a good card', 'Discard a card: You gain 1 life.', { hand: [creature('Vast Beast', '{5}{G}{G}', 7, 7)] }],
+    ['pay life, with little left', 'Pay 2 life: Draw a card.', { life: 6 }],
+    ['exile', 'Exile a card from your graveyard: You gain 1 life.'],
+    ['a draw, with no library', '{T}: Draw a card.', {}, 0],
+  ])('takes a free token whose ability costs: %s', (_what, ability, my, library) => {
+    const { asked, tokens } = offer('You may create a 1/1 red Goblin creature token with "' + ability + '"', my, library);
+    expect(asked[0]).toContain('"');
+    expect(tokens).toBe(1);
+  });
+  it('still declines a creature, a good card or his last life as the price', () => {
+    const bear = creature('Oak Bear', '{1}{G}', 2, 2);
+    expect(offer('You may sacrifice a creature. If you do, draw a card.', { board: [bear] }).state.zones.battlefield.length).toBe(1);
+    expect(offer('You may discard a card. If you do, draw a card.', { hand: [beast()] }).state.zones.graveyard[0]!.length).toBe(1);
+    expect(offer('You may pay 2 life. If you do, draw a card.', { life: 6 }).state.players[0]!.life).toBe(6);
+    // The price stands outside the quotation marks, the token's own ability inside them.
+    expect(offer('You may sacrifice a creature. If you do, create a 1/1 red Goblin creature token with "{T}: Add {R}."', { board: [bear] }).tokens).toBe(0);
+  });
+  it('still says yes to life he can spare', () => {
+    expect(offer('You may pay 2 life. If you do, draw a card.').state.players[0]!.life).toBe(38);
+  });
+  /** His answer to a question in these words. */
+  const yes = (text: string, life = 40) => {
+    const sc = scenario({ players: 2, hands: [[beast()], []], libraries: [forests(5), []], life: [life, 40] });
+    const myPrompt = { id: 'p1', seat: 0, for: null, title: '', body: { k: 'yesNo', text }, default: { k: 'yesNo', yes: false } } as unknown as Prompt;
+    const move = decide({ ...viewFor(sc.state, sc.lib, 0), myPrompt, waiting: [{ seat: 0, what: 'choosing' }] } as SeatView, fresh(), { level: 'steady', own: () => undefined, dice: () => 0.99 });
+    return move?.t === 'answer' && move.answer.k === 'yesNo' ? move.answer.yes : null;
+  };
+  it('reads a price beside a quoted ability, before it and after it', () => {
+    const token = 'create a 1/1 red Goblin creature token with "Sacrifice this permanent: Add {R}."';
+    expect([yes('You may: ' + token), yes('You may: sacrifice a creature, then ' + token), yes('You may: ' + token + ', then discard a card'), yes('You may: ' + token + ', then lose 3 life', 9)]).toStrictEqual([true, false, false, false]);
+    expect(yes('You may: ' + token + ', then ' + token + ', then discard a card')).toBe(false);
+  });
+  it('what was sacrificed or discarded before is no price either', () => {
+    expect([yes("You may: draw cards equal to the sacrificed creature's power"), yes('You may: gain life equal to the mana value of the discarded card')]).toStrictEqual([true, true]);
+    expect([yes('You may: sacrifice ~'), yes('You may: discard a card')]).toStrictEqual([false, false]);
+  });
+  it('a quoted ability that quotes another goes whole', () => {
+    expect(askedOf('create a token with "When ~ dies, create a token with "Sacrifice ~: Draw a card." and discard a card.", then scry 1')).toBe('create a token with , then scry 1');
+    expect(askedOf('sacrifice a creature')).toBe('sacrifice a creature');
+  });
+});
+
 describe('how much he pays or takes when asked for a number', () => {
   const sc = scenario({ players: 2 });
   const view = viewFor(sc.state, sc.lib, 0);
@@ -233,6 +288,9 @@ describe('how much he pays or takes when asked for a number', () => {
     expect(number(shared, [item('toll', 1, [[{ obj: 'mine' }]]), item('mine', 0, [])])).toBe(3);
     expect(number(shared, [item('toll', 1, [[{ player: 0 }]])])).toBe(3);
   });
+  it('a price inside quotation marks is not one he pays', () => {
+    expect([number('Create that many Goblins with "Pay 1 life: Add {R}." How many?', [], 5), number('Pay any amount of life for Goblins with "{T}: Add {R}."', [], 5)]).toStrictEqual([5, 0]);
+  });
   it('offers nothing for another player\'s spell, or against what he himself cast', () => {
     expect(number(shared, [item('toll', 1, [[{ obj: 'theirs' }]]), item('theirs', 1, [])])).toBe(0);
     expect(number(shared, [item('toll', 0, [[{ obj: 'theirs' }]]), item('theirs', 1, [])])).toBe(0);
@@ -240,6 +298,22 @@ describe('how much he pays or takes when asked for a number', () => {
   it('takes the most life he may gain, and still pays or loses the least', () => {
     expect([number('Choose how much life to gain.', [], 5), number('You gain that much life. Choose a number.', [], 5)]).toStrictEqual([5, 5]);
     expect([number('Pay any amount of life.', [], 5), number('Choose how much life you lose.', [], 5), number('Choose how much damage to you it deals.', [], 5)]).toStrictEqual([0, 0, 0]);
+  });
+});
+
+describe('choosing a card with an ability quoted in the question', () => {
+  it('gives his worst card when he discards, and takes the best when only the quoted ability discards', () => {
+    const sc = scenario({ players: 2, hands: [[sorcery('Small Rite', '{G}'), creature('Vast Beast', '{5}{G}{G}', 7, 7)], []], battlefield: [forests(7), []] });
+    const view = viewFor(sc.state, sc.lib, 0);
+    const from = view.hand.map((o) => o.id);
+    const own = (name: string) => ({ manaCost: name === 'Vast Beast' ? '{5}{G}{G}' : '{G}', typeLine: '', text: '' });
+    const chosen = (text: string) => {
+      const myPrompt = { id: 'p1', seat: 0, for: null, title: 'choosing for an effect', body: { k: 'chooseObjects', from, min: 1, max: 1, text }, default: { k: 'chooseObjects', objs: from.slice(0, 1) } } as unknown as Prompt;
+      const move = decide({ ...view, myPrompt, waiting: [{ seat: 0, what: 'choosing' }] } as SeatView, fresh(), { level: 'steady', own, dice: () => 0.99 });
+      return move?.t === 'answer' && move.answer.k === 'chooseObjects' ? move.answer.objs.map((id) => view.hand.find((o) => o.id === id)?.def?.name) : null;
+    };
+    expect(chosen('Choose one of these. It gains "Discard a card: Draw a card."')).toStrictEqual(['Vast Beast']);
+    expect(chosen('Discard one of these. Another gains "{T}: Draw a card."')).toStrictEqual(['Small Rite']);
   });
 });
 

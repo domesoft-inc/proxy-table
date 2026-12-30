@@ -91,6 +91,20 @@ export const isTrick = (text: string): boolean => {
 /** Words that would end the game for whoever says yes to them. */
 export const endsGame = (text: string): boolean => /(?:wins?|loses?) the game/.test(plain(text));
 
+/**
+ * A question without what it quotes: the ability a token or a permanent is given is nothing he pays
+ * now ('create a Goblin creature token with "Sacrifice this creature: Add {R}."'). A quoted ability
+ * that quotes another goes from the inside out.
+ */
+export function askedOf(question: string): string {
+  let s = question;
+  for (let was = ''; was !== s;) {
+    was = s;
+    s = s.replace(/(^|\s)"[^"]*[^"\s]"/, '$1');
+  }
+  return s;
+}
+
 /** What happens, apart from targets, in rough points: a card is worth about three. */
 export function gainIn(text: string): number {
   const s = plain(text);

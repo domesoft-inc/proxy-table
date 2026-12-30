@@ -5,24 +5,17 @@
 import type { CostSymbol } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, pick, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, pick, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const vanilla = (name: string, cost = '{1}{G}', pt = '2/2'): CardSpec => written(name, 'Creature — Beast', cost, '', { pt });
-const jab = (name = 'Test Jab'): CardSpec => read(name, 'Instant', '{R}', '~ deals 1 damage to any target.'.replace('~', name));
+const jab = (name = 'Test Jab'): CardSpec => readCard(name, 'Instant', '{R}', '~ deals 1 damage to any target.'.replace('~', name));
 const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const words = (mana: readonly CostSymbol[] | undefined): string =>
   (mana ?? []).map((s) => (s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : '{?}')).sort().join('');
@@ -60,7 +53,7 @@ const told = (t: PlayTable, seat: Seat | null, name: string, events: readonly Ga
   JSON.stringify(viewFor(t.sc.state, t.sc.lib, seat)).includes(name) || JSON.stringify(eventsFor(t.sc.state, t.sc.lib, seat, events)).includes(name);
 
 describe('"Exile the top card of your library. Until end of turn, you may play that card without paying its mana cost." (CR 118.9)', () => {
-  const windfall = read('Test Windfall', 'Sorcery', '{R}', 'Exile the top card of your library. Until end of turn, you may play that card without paying its mana cost.');
+  const windfall = readCard('Test Windfall', 'Sorcery', '{R}', 'Exile the top card of your library. Until end of turn, you may play that card without paying its mana cost.');
   const giant = vanilla('Test Giant', '{5}{G}{G}', '7/7');
 
   it('the card is cast from exile for nothing, and the pay prompt says why; only its owner is offered it', () => {
@@ -98,7 +91,7 @@ describe('"Exile the top card of your library. Until end of turn, you may play t
   });
 
   it('X is 0 for a spell cast without paying its mana cost, and nobody is asked (CR 107.3b)', () => {
-    const blast = read('Test Blast', 'Sorcery', '{X}{R}', 'Test Blast deals X damage to any target.');
+    const blast = readCard('Test Blast', 'Sorcery', '{X}{R}', 'Test Blast deals X damage to any target.');
     const t = playTable({ hands: [[windfall], []], libraries: [[blast, ...deck()], deck(12, 'b')] });
     t.cast(0, 'Test Windfall');
     const life = t.life(1);
@@ -125,7 +118,7 @@ describe('"Exile the top card of your library. Until end of turn, you may play t
 });
 
 describe('"You may play them this turn, and spells you cast this way cost {2} less to cast."', () => {
-  const engine = read('Test Trajectory Engine', 'Artifact', '{3}', '{2}{R}{W}: Exile the top three cards of your library. You may play them this turn, and spells you cast this way cost {2} less to cast. Activate only twice each turn.');
+  const engine = readCard('Test Trajectory Engine', 'Artifact', '{3}', '{2}{R}{W}: Exile the top three cards of your library. You may play them this turn, and spells you cast this way cost {2} less to cast. Activate only twice each turn.');
   const ogre = vanilla('Test Ogre', '{3}{R}', '4/4');
   const table = () => playTable({ hands: [[vanilla('Test Hand Ogre', '{3}{R}', '4/4')], []], battlefield: [[engine], []], libraries: [[ogre, basic('Island', 'Test Island'), vanilla('Test Cub', '{G}', '1/1'), ...deck()], deck(12, 'b')] });
 
@@ -154,8 +147,8 @@ describe('"You may play them this turn, and spells you cast this way cost {2} le
 });
 
 describe('"Whenever you cast a spell from exile this way, ~ deals 3 damage to any target."', () => {
-  const heaver = read('Test Heaver', 'Artifact', '{3}', '{2}{U}{R}, {T}: Exile the top three cards of your library. You may play them until the end of your next turn. Whenever you cast a spell from exile this way, Test Heaver deals 3 damage to any target.');
-  const windfall = read('Test Windfall', 'Sorcery', '{R}', 'Exile the top card of your library. Until end of turn, you may play that card without paying its mana cost.');
+  const heaver = readCard('Test Heaver', 'Artifact', '{3}', '{2}{U}{R}, {T}: Exile the top three cards of your library. You may play them until the end of your next turn. Whenever you cast a spell from exile this way, Test Heaver deals 3 damage to any target.');
+  const windfall = readCard('Test Windfall', 'Sorcery', '{R}', 'Exile the top card of your library. Until end of turn, you may play that card without paying its mana cost.');
 
   it('a spell cast by its permission triggers it; a spell cast from exile by another permission does not', () => {
     const t = playTable({
@@ -188,7 +181,7 @@ describe('"Whenever you cast a spell from exile this way, ~ deals 3 damage to an
 });
 
 describe('"Choose target artifact card in your graveyard. You may cast that card this turn." (CR 601.2a)', () => {
-  const salvage = read('Test Salvage', 'Sorcery', '{U}', 'Choose target artifact card in your graveyard. You may cast that card this turn.');
+  const salvage = readCard('Test Salvage', 'Sorcery', '{U}', 'Choose target artifact card in your graveyard. You may cast that card this turn.');
   const relic = written('Test Relic', 'Artifact', '{2}', '');
   const table = () => playTable({ hands: [[salvage], []], graveyards: [[relic, written('Test Other Relic', 'Artifact', '{2}', '')], []], libraries: [deck(), deck(12, 'b')] });
 
@@ -214,7 +207,7 @@ describe('"Choose target artifact card in your graveyard. You may cast that card
 });
 
 describe('"You may cast it without paying its mana cost": cast while the effect resolves (CR 608.2g)', () => {
-  const echo = read('Test Echo', 'Sorcery', '{1}{U}', 'Exile target instant card from your graveyard. You may cast it without paying its mana cost.');
+  const echo = readCard('Test Echo', 'Sorcery', '{1}{U}', 'Exile target instant card from your graveyard. You may cast it without paying its mana cost.');
   const table = () => playTable({ hands: [[echo], []], graveyards: [[jab()], []], libraries: [deck(), deck(12, 'b')] });
   const castQuestion = (p: Prompt): boolean => p.title === 'deciding whether to cast a card';
 
@@ -260,7 +253,7 @@ describe('"You may cast it without paying its mana cost": cast while the effect 
   });
 
   it('what happened earlier in the same resolution still triggers when the cast is taken back (CR 603.2)', () => {
-    const watcher = read('Test Grave Watcher', 'Enchantment', '{1}{B}', 'Whenever a card leaves your graveyard, you gain 1 life.');
+    const watcher = readCard('Test Grave Watcher', 'Enchantment', '{1}{B}', 'Whenever a card leaves your graveyard, you gain 1 life.');
     const run = (cancel: boolean): number => {
       const t = playTable({ hands: [[echo], []], battlefield: [[watcher], []], graveyards: [[jab()], []], libraries: [deck(), deck(12, 'b')] });
       const life = t.life(0);
@@ -281,7 +274,7 @@ describe('"You may cast it without paying its mana cost": cast while the effect 
   });
 
   it('"reveal the top card of your library. You may cast that card without paying its mana cost": a land is never offered', () => {
-    const seer = read('Test Seer', 'Enchantment', '{2}{U}', 'At the beginning of your end step, reveal the top card of your library. You may cast that card without paying its mana cost.');
+    const seer = readCard('Test Seer', 'Enchantment', '{2}{U}', 'At the beginning of your end step, reveal the top card of your library. You may cast that card without paying its mana cost.');
     const t = playTable({ battlefield: [[seer], []], libraries: [[vanilla('Test Giant', '{5}{G}{G}', '7/7'), ...deck()], deck(12, 'b')] });
     const turn = t.sc.state.turn.number;
     until(t, (s) => s.pending !== null && s.pending.prompts.some(castQuestion));
@@ -296,12 +289,12 @@ describe('"You may cast it without paying its mana cost": cast while the effect 
 });
 
 describe('the top of the library (CR 401.5, 601.2a, 305.1)', () => {
-  const oracle = read('Test Oracle', 'Enchantment', '{1}{G}', 'You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.');
-  const caster = read('Test Blind Caster', 'Enchantment', '{1}{G}', 'You may cast creature spells from the top of your library.');
+  const oracle = readCard('Test Oracle', 'Enchantment', '{1}{G}', 'You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.');
+  const caster = readCard('Test Blind Caster', 'Enchantment', '{1}{G}', 'You may cast creature spells from the top of your library.');
   const crow = vanilla('Test Crow', '{1}{G}');
 
   it('a creature card on top is cast from there; the next card is on top then; a sorcery on top is not', () => {
-    const t = playTable({ battlefield: [[oracle], []], libraries: [[crow, read('Test Lesson', 'Sorcery', '{U}', 'Draw a card.'), ...deck()], deck(12, 'b')] });
+    const t = playTable({ battlefield: [[oracle], []], libraries: [[crow, readCard('Test Lesson', 'Sorcery', '{U}', 'Draw a card.'), ...deck()], deck(12, 'b')] });
     expect(offered(t, 0, 'cast', 'Test Crow')).toBe(true);
     expect(offered(t, 1, 'cast', 'Test Crow')).toBe(false);
     t.cast(0, 'Test Crow');
@@ -312,11 +305,11 @@ describe('the top of the library (CR 401.5, 601.2a, 305.1)', () => {
   });
 
   it('only the top card, and not once the permanent has gone', () => {
-    const t = playTable({ hands: [[read('Test Purge', 'Instant', '{W}', 'Destroy target enchantment.')], []], battlefield: [[oracle], []], libraries: [[basic('Forest', 'Top Forest'), crow, ...deck()], deck(12, 'b')] });
+    const t = playTable({ hands: [[readCard('Test Purge', 'Instant', '{W}', 'Destroy target enchantment.')], []], battlefield: [[oracle], []], libraries: [[basic('Forest', 'Top Forest'), crow, ...deck()], deck(12, 'b')] });
     expect(t.d.refuse(0, { t: 'cast', obj: t.sc.id('Test Crow'), face: 'front' })).toMatch(NOT_FROM_THERE);
     // "Cast" is not "play": the land on top stays there (CR 305.1).
     expect(t.d.refuse(0, { t: 'playLand', obj: t.sc.id('Top Forest'), face: 'front' })).toMatch(/only from your hand/);
-    const one = playTable({ hands: [[read('Test Purge', 'Instant', '{W}', 'Destroy target enchantment.')], []], battlefield: [[oracle], []], libraries: [[crow, ...deck()], deck(12, 'b')] });
+    const one = playTable({ hands: [[readCard('Test Purge', 'Instant', '{W}', 'Destroy target enchantment.')], []], battlefield: [[oracle], []], libraries: [[crow, ...deck()], deck(12, 'b')] });
     expect(offered(one, 0, 'cast', 'Test Crow')).toBe(true);
     one.cast(0, 'Test Purge', aimAt(['Test Oracle']));
     expect(offered(one, 0, 'cast', 'Test Crow')).toBe(false);
@@ -324,8 +317,8 @@ describe('the top of the library (CR 401.5, 601.2a, 305.1)', () => {
   });
 
   it('"You may play cards from the top of your library": lands too', () => {
-    const atlas = read('Test Atlas', 'Enchantment', '{1}{G}', 'You may look at the top card of your library any time.\nYou may play cards from the top of your library.');
-    const t = playTable({ battlefield: [[atlas], []], libraries: [[basic('Forest', 'Top Forest'), read('Test Lesson', 'Sorcery', '{U}', 'Draw a card.'), ...deck()], deck(12, 'b')] });
+    const atlas = readCard('Test Atlas', 'Enchantment', '{1}{G}', 'You may look at the top card of your library any time.\nYou may play cards from the top of your library.');
+    const t = playTable({ battlefield: [[atlas], []], libraries: [[basic('Forest', 'Top Forest'), readCard('Test Lesson', 'Sorcery', '{U}', 'Draw a card.'), ...deck()], deck(12, 'b')] });
     expect(offered(t, 0, 'playLand', 'Top Forest')).toBe(true);
     t.d.act(0, { t: 'playLand', obj: t.sc.id('Top Forest'), face: 'front' });
     expect(t.sc.find('Top Forest').zone).toBe('battlefield');
@@ -367,7 +360,7 @@ describe('the top of the library (CR 401.5, 601.2a, 305.1)', () => {
 });
 
 describe('"You may play lands from your graveyard." (CR 305.1)', () => {
-  const loam = read('Test Loam Keeper', 'Enchantment', '{1}{G}', 'You may play lands from your graveyard.');
+  const loam = readCard('Test Loam Keeper', 'Enchantment', '{1}{G}', 'You may play lands from your graveyard.');
 
   it('a land is played from the graveyard as the land for the turn; a creature card there is not cast', () => {
     const t = playTable({ battlefield: [[loam], []], graveyards: [[basic('Forest', 'Buried Forest'), basic('Forest', 'Second Buried Forest'), vanilla('Test Crow')], []] });
@@ -387,8 +380,8 @@ describe('"You may play lands from your graveyard." (CR 305.1)', () => {
 });
 
 describe('"You may cast creature spells as though they had flash." (CR 601.3b)', () => {
-  const lantern = read('Test Lantern', 'Enchantment', '{1}{U}', 'You may cast creature spells as though they had flash.');
-  const hands = (): CardSpec[][] => [[], [vanilla('Test Crow'), read('Test Lesson', 'Sorcery', '{U}', 'Draw a card.')]];
+  const lantern = readCard('Test Lantern', 'Enchantment', '{1}{U}', 'You may cast creature spells as though they had flash.');
+  const hands = (): CardSpec[][] => [[], [vanilla('Test Crow'), readCard('Test Lesson', 'Sorcery', '{U}', 'Draw a card.')]];
 
   it('on another player\'s turn a creature spell is cast; a sorcery is not; nor the creature without the permanent', () => {
     const t = playTable({ turn: { active: 0, priority: 1 }, hands: hands(), battlefield: [[], [lantern]] });
@@ -408,7 +401,7 @@ describe('"You may cast creature spells as though they had flash." (CR 601.3b)',
 });
 
 describe('an alternative cost on a condition: "You may cast ~ from your hand for {W}{U} if an opponent controls more creatures than you or has more cards in hand than you." (CR 118.9)', () => {
-  const steal = read('Test Late Pick', 'Creature — Human', '{4}{W}{U}', 'You may cast Test Late Pick from your hand for {W}{U} if an opponent controls more creatures than you or has more cards in hand than you.', '3/3');
+  const steal = readCard('Test Late Pick', 'Creature — Human', '{4}{W}{U}', 'You may cast Test Late Pick from your hand for {W}{U} if an opponent controls more creatures than you or has more cards in hand than you.', '3/3');
 
   it('with the condition the caster is asked which cost, as the spell is cast, and the pay prompt names it', () => {
     const t = playTable({ hands: [[steal], []], battlefield: [[], [vanilla('Their Bear')]] });
@@ -453,7 +446,7 @@ describe('an alternative cost on a condition: "You may cast ~ from your hand for
 });
 
 describe('spectacle (CR 702.137)', () => {
-  const dance = read('Test Dance', 'Sorcery', '{3}{B}', 'Spectacle {B}\nDraw two cards.');
+  const dance = readCard('Test Dance', 'Sorcery', '{3}{B}', 'Spectacle {B}\nDraw two cards.');
 
   it('after an opponent lost life this turn the spectacle cost may be paid', () => {
     const t = playTable({ hands: [[dance, jab()], []], libraries: [deck(), deck(12, 'b')] });
@@ -473,7 +466,7 @@ describe('spectacle (CR 702.137)', () => {
   });
 
   it('the commander tax is added to the spectacle cost (CR 903.8, 118.9d)', () => {
-    const lord = read('Test Showman', 'Legendary Creature — Human', '{3}{B}', 'Spectacle {B}', '3/3');
+    const lord = readCard('Test Showman', 'Legendary Creature — Human', '{3}{B}', 'Spectacle {B}', '3/3');
     const t = playTable({ hands: [[jab()], []], command: [[asCommander(lord)], []] });
     t.sc.card('Test Showman', 0).castsFromCommand = 1;
     t.cast(0, 'Test Jab', aimAt([1]));
@@ -483,7 +476,7 @@ describe('spectacle (CR 702.137)', () => {
   });
 
   it('only one alternative cost: a card with flashback cast from the graveyard has no spectacle (CR 118.9a)', () => {
-    const encore = read('Test Encore', 'Sorcery', '{3}{B}', 'Spectacle {B}\nFlashback {4}{B}\nDraw a card.');
+    const encore = readCard('Test Encore', 'Sorcery', '{3}{B}', 'Spectacle {B}\nFlashback {4}{B}\nDraw a card.');
     const t = playTable({ hands: [[jab()], []], graveyards: [[encore], []], libraries: [deck(), deck(12, 'b')] });
     t.cast(0, 'Test Jab', aimAt([1]));
     t.cast(0, 'Test Encore');
@@ -495,7 +488,7 @@ describe('spectacle (CR 702.137)', () => {
 });
 
 describe('escape (CR 702.138)', () => {
-  const titan = read('Test Titan', 'Creature — Giant', '{2}{G}{G}', 'When Test Titan enters, sacrifice it unless it escaped.\nEscape—{1}{G}, Exile two other cards from your graveyard.', '6/6');
+  const titan = readCard('Test Titan', 'Creature — Giant', '{2}{G}{G}', 'When Test Titan enters, sacrifice it unless it escaped.\nEscape—{1}{G}, Exile two other cards from your graveyard.', '6/6');
   const yard = (n: number): CardSpec[] => Array.from({ length: n }, (_x, i) => vanilla('Buried Card ' + i));
 
   it('cast from the graveyard for its escape cost, exiling the other cards: it escaped, and stays', () => {
@@ -528,7 +521,7 @@ describe('escape (CR 702.138)', () => {
 });
 
 describe('"As an additional cost to cast this spell, you may sacrifice a creature." (CR 118.8, 601.2b)', () => {
-  const farewell = read('Test Farewell', 'Sorcery', '{1}{B}', 'As an additional cost to cast this spell, you may sacrifice a creature.\nDraw a card.');
+  const farewell = readCard('Test Farewell', 'Sorcery', '{1}{B}', 'As an additional cost to cast this spell, you may sacrifice a creature.\nDraw a card.');
   const extraQuestion = (p: Prompt): boolean => p.title === 'deciding whether to pay an additional cost';
 
   it('yes: the creature is sacrificed as the spell is paid for, and the pay prompt says so', () => {
@@ -561,7 +554,7 @@ describe('"As an additional cost to cast this spell, you may sacrifice a creatur
 
 describe('cards in exile a player may play: what the others are sent', () => {
   it('the card is face up in exile for all to see, and only the player with the permission is offered it; the check can fail', () => {
-    const windfall = read('Test Windfall', 'Sorcery', '{R}', 'Exile the top card of your library. Until end of turn, you may play that card without paying its mana cost.');
+    const windfall = readCard('Test Windfall', 'Sorcery', '{R}', 'Exile the top card of your library. Until end of turn, you may play that card without paying its mana cost.');
     const t = playTable({ hands: [[windfall], []], libraries: [[vanilla('Test Giant', '{5}{G}{G}', '7/7'), vanilla('Test Next Card'), ...deck()], deck(12, 'b')] });
     expect(told(t, 1, 'Test Giant')).toBe(false);
     const events = t.cast(0, 'Test Windfall');
@@ -579,8 +572,8 @@ describe('cards in exile a player may play: what the others are sent', () => {
 });
 
 describe('two permissions for one card: the caster says which (CR 601.2b, 118.9a)', () => {
-  const recall = read('Test Recall', 'Sorcery', '{U}', 'Choose target sorcery card in your graveyard. You may cast that card this turn.');
-  const hymn = read('Test Hymn', 'Sorcery', '{1}{W}', 'You gain 2 life.\nFlashback {3}{W}');
+  const recall = readCard('Test Recall', 'Sorcery', '{U}', 'Choose target sorcery card in your graveyard. You may cast that card this turn.');
+  const hymn = readCard('Test Hymn', 'Sorcery', '{1}{W}', 'You gain 2 life.\nFlashback {3}{W}');
   const table = () => playTable({ hands: [[recall], []], graveyards: [[hymn], []] });
 
   it('for its mana cost by the effect: it goes to the graveyard afterwards, flashback or not', () => {
@@ -601,7 +594,7 @@ describe('two permissions for one card: the caster says which (CR 601.2b, 118.9a
   });
 
   it('a blind attempt at a library card says the same whatever the card is (CR 401.2)', () => {
-    const caster = read('Test Blind Caster', 'Enchantment', '{1}{G}', 'You may play cards from the top of your library.');
+    const caster = readCard('Test Blind Caster', 'Enchantment', '{1}{G}', 'You may play cards from the top of your library.');
     const t = playTable({ battlefield: [[caster], []], libraries: [[basic('Forest', 'Top Forest'), vanilla('Test Crow')], []] });
     const said = [
       t.d.refuse(0, { t: 'cast', obj: t.sc.id('Top Forest'), face: 'front' }), t.d.refuse(0, { t: 'cast', obj: t.sc.id('Test Crow'), face: 'front' }),
@@ -616,7 +609,7 @@ describe('two permissions for one card: the caster says which (CR 601.2b, 118.9a
 
 describe('"You may play that card this turn" of a card an instruction just moved', () => {
   it('"Mill a card. You may play that card this turn.": the milled card, land or spell, from the graveyard; not next turn', () => {
-    const ark = read('Test Hungry Ark', 'Artifact', '{2}', '{T}: Mill a card. You may play that card this turn.');
+    const ark = readCard('Test Hungry Ark', 'Artifact', '{2}', '{T}: Mill a card. You may play that card this turn.');
     const table = (top: CardSpec) => playTable({ battlefield: [[ark], []], graveyards: [[vanilla('Old Bones')], []], libraries: [[top, ...deck()], deck(12, 'b')] });
     const t = table(vanilla('Test Crow'));
     t.activate(0, 'Test Hungry Ark', 0);
@@ -636,7 +629,7 @@ describe('"You may play that card this turn" of a card an instruction just moved
   });
 
   it('"Exile target card from your graveyard. You may cast it this turn.": cast, not played: a land stays', () => {
-    const dig = read('Test Unearthing', 'Sorcery', '{B}', 'Exile target card from your graveyard. You may cast it this turn.');
+    const dig = readCard('Test Unearthing', 'Sorcery', '{B}', 'Exile target card from your graveyard. You may cast it this turn.');
     const t = playTable({ hands: [[dig], []], graveyards: [[vanilla('Test Crow')], []] });
     t.cast(0, 'Test Unearthing', aimAt(['Test Crow']));
     expect(t.sc.find('Test Crow').zone).toBe('exile');
@@ -649,7 +642,7 @@ describe('"You may play that card this turn" of a card an instruction just moved
   });
 
   it('escape given to cards in a graveyard by an effect works there, for the turn', () => {
-    const locker = read('Test Locker', 'Artifact', '{3}', '{T}: Until end of turn, each creature card in your graveyard gains "Escape—{3}{B}, Exile two other cards from your graveyard."');
+    const locker = readCard('Test Locker', 'Artifact', '{3}', '{T}: Until end of turn, each creature card in your graveyard gains "Escape—{3}{B}, Exile two other cards from your graveyard."');
     const table = () => playTable({ battlefield: [[locker], []], graveyards: [[vanilla('Buried A'), vanilla('Buried B'), vanilla('Test Crow')], []], libraries: [deck(), deck(12, 'b')] });
     const t = table();
     expect(offered(t, 0, 'cast', 'Test Crow')).toBe(false);
@@ -666,8 +659,8 @@ describe('"You may play that card this turn" of a card an instruction just moved
   });
 
   it('flashback given to a card in a graveyard: cast for that cost and exiled afterwards', () => {
-    const tutor = read('Test Second Lesson', 'Instant', '{U}', 'Until end of turn, each sorcery card in your graveyard gains "Flashback {2}{U}".'.replace('".', '."'));
-    const t = playTable({ hands: [[tutor], []], graveyards: [[read('Test Lesson', 'Sorcery', '{U}', 'Draw a card.')], []], libraries: [deck(), deck(12, 'b')] });
+    const tutor = readCard('Test Second Lesson', 'Instant', '{U}', 'Until end of turn, each sorcery card in your graveyard gains "Flashback {2}{U}".'.replace('".', '."'));
+    const t = playTable({ hands: [[tutor], []], graveyards: [[readCard('Test Lesson', 'Sorcery', '{U}', 'Draw a card.')], []], libraries: [deck(), deck(12, 'b')] });
     expect(t.d.refuse(0, { t: 'cast', obj: t.sc.id('Test Lesson'), face: 'front' })).toMatch(NOT_FROM_THERE);
     t.cast(0, 'Test Second Lesson');
     t.cast(0, 'Test Lesson');
@@ -678,7 +671,7 @@ describe('"You may play that card this turn" of a card an instruction just moved
 
 describe('what a card in a graveyard with a permission of its own does', () => {
   it('"You may cast ~ from your graveyard": for its mana cost, and it is not exiled afterwards', () => {
-    const revenant = read('Test Revenant', 'Creature — Spirit', '{1}{B}', 'You may cast Test Revenant from your graveyard.', '2/1');
+    const revenant = readCard('Test Revenant', 'Creature — Spirit', '{1}{B}', 'You may cast Test Revenant from your graveyard.', '2/1');
     const t = playTable({ graveyards: [[revenant], []] });
     expect(offered(t, 0, 'cast', 'Test Revenant')).toBe(true);
     t.cast(0, 'Test Revenant');

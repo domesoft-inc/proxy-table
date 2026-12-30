@@ -2,21 +2,14 @@
 // given to spells by a permanent, and given for a turn: invented cards written as rules text,
 // compiled, and played through engine.apply.
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
 import type { GameEvent } from './events.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { basic, expectInvariants, type CardSpec } from './testing/scenario.js';
 
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const vanilla = (name: string, cost: string, pt = '2/2', type = 'Creature — Beast'): CardSpec => written(name, type, cost, '', { pt });
 const forest = (name: string): CardSpec => basic('Forest', name);
-const sip = (name = 'Test Sip'): CardSpec => read(name, 'Instant', '{U}', 'Draw a card.');
+const sip = (name = 'Test Sip'): CardSpec => readCard(name, 'Instant', '{U}', 'Draw a card.');
 const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const CASCADE = 'deciding whether to cast the card cascade found';
 const names = (t: PlayTable, zone: 'library' | 'exile' | 'graveyard' | 'hand', seat: Seat = 0): string[] => {
@@ -26,7 +19,7 @@ const names = (t: PlayTable, zone: 'library' | 'exile' | 'graveyard' | 'hand', s
 };
 /** The library from the bottom up. */
 const fromBottom = (t: PlayTable, n: number): string[] => names(t, 'library').slice(0, n);
-const tumbler = read('Test Tumbler', 'Creature — Ogre', '{3}{R}', 'Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom of your library in a random order.)', '3/3');
+const tumbler = readCard('Test Tumbler', 'Creature — Ogre', '{3}{R}', 'Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom of your library in a random order.)', '3/3');
 
 describe('Cascade (CR 702.85)', () => {
   const library = (): CardSpec[] => [forest('Top Forest'), vanilla('Test Giant', '{5}{G}{G}', '7/7'), vanilla('Test Peer', '{2}{G}{G}', '4/4'), sip(), forest('Low Forest A'), forest('Low Forest B')];
@@ -95,7 +88,7 @@ describe('Cascade (CR 702.85)', () => {
   });
 
   it('a spell that needs a target asks for it as it is cast; with none it is not offered (CR 601.2c)', () => {
-    const dart = read('Test Dart', 'Instant', '{R}', 'Test Dart deals 1 damage to target creature.');
+    const dart = readCard('Test Dart', 'Instant', '{R}', 'Test Dart deals 1 damage to target creature.');
     const t = playTable({ hands: [[tumbler], []], battlefield: [[], [vanilla('Test Mite', '{G}', '1/1')]], libraries: [[dart, forest('Low Forest')], [forest('Their Forest')]] });
     t.cast(0, 'Test Tumbler', both(say(true), aimAt(['Test Mite'])));
     expect(t.sc.find('Test Mite').zone).toBe('graveyard');
@@ -106,7 +99,7 @@ describe('Cascade (CR 702.85)', () => {
   });
 
   it('the X of the spell counts while it is on the stack (CR 202.3e); the X of the card found is 0 (CR 107.3b)', () => {
-    const surge = read('Test Surge', 'Sorcery', '{X}{R}', 'Cascade\nYou gain X life.');
+    const surge = readCard('Test Surge', 'Sorcery', '{X}{R}', 'Cascade\nYou gain X life.');
     const lib = (): CardSpec[] => [vanilla('Test Peer', '{2}{G}{G}', '4/4'), vanilla('Test Cub', '{1}{G}'), forest('Low Forest')];
     const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
     // X = 4: the mana value is 5, and the first card (4) is less.
@@ -119,14 +112,14 @@ describe('Cascade (CR 702.85)', () => {
     u.cast(0, 'Test Surge', both(x(2), say(true)));
     expect([u.sc.find('Test Peer').zone, u.sc.find('Test Cub').zone]).toStrictEqual(['library', 'battlefield']);
     // A card with X found by cascade is cast with X = 0.
-    const v = playTable({ hands: [[tumbler], []], libraries: [[read('Test Spark', 'Sorcery', '{X}{R}', 'You gain X life. Draw a card.'), forest('Low Forest')], [forest('Their Forest')]] });
+    const v = playTable({ hands: [[tumbler], []], libraries: [[readCard('Test Spark', 'Sorcery', '{X}{R}', 'You gain X life. Draw a card.'), forest('Low Forest')], [forest('Their Forest')]] });
     v.cast(0, 'Test Tumbler', say(true));
     expect(v.asked.some((p) => p.body.k === 'x')).toBe(false);
     expect([v.life(0), names(v, 'hand')]).toStrictEqual([40, ['Low Forest']]);
   });
 
   it('a card with cascade found by cascade cascades again: it was cast (CR 702.85a)', () => {
-    const small = read('Test Skipper', 'Creature — Imp', '{1}{R}', 'Cascade', '1/1');
+    const small = readCard('Test Skipper', 'Creature — Imp', '{1}{R}', 'Cascade', '1/1');
     const t = playTable({ hands: [[tumbler], []], libraries: [[small, forest('Mid Forest'), vanilla('Test Gnat', '{G}', '1/1'), forest('Low Forest')], [forest('Their Forest')]] });
     t.cast(0, 'Test Tumbler', say(true));
     expect(['Test Tumbler', 'Test Skipper', 'Test Gnat'].map((n) => t.sc.find(n).zone)).toStrictEqual(['battlefield', 'battlefield', 'battlefield']);
@@ -134,7 +127,7 @@ describe('Cascade (CR 702.85)', () => {
   });
 
   it('a spell countered in response still cascades: the ability is on the stack by itself (CR 702.85a)', () => {
-    const no = read('Test No', 'Instant', '{U}{U}', 'Counter target spell.');
+    const no = readCard('Test No', 'Instant', '{U}{U}', 'Counter target spell.');
     const t = playTable({ hands: [[tumbler], [no]], libraries: [library(), [forest('Their Forest')]] });
     t.put(0, 'Test Tumbler');
     // The trigger is on the stack above the spell; seat 1 counters the spell under it.
@@ -149,7 +142,7 @@ describe('Cascade (CR 702.85)', () => {
 });
 
 describe('"Legendary spells you cast have cascade." (CR 702.85a)', () => {
-  const banner = read('Test Banner', 'Enchantment', '{2}{R}', 'Legendary spells you cast have cascade.');
+  const banner = readCard('Test Banner', 'Enchantment', '{2}{R}', 'Legendary spells you cast have cascade.');
   const hero = vanilla('Test Hero', '{2}{W}{W}', '3/3', 'Legendary Creature — Human Knight');
   const lib = (): CardSpec[] => [forest('Top Forest'), vanilla('Test Cub', '{1}{G}'), forest('Low Forest')];
 
@@ -165,7 +158,7 @@ describe('"Legendary spells you cast have cascade." (CR 702.85a)', () => {
   });
 
   it("an opponent's legendary spell does not", () => {
-    const saga = read('Test Saying', 'Legendary Instant', '{1}{W}', 'You gain 3 life.');
+    const saga = readCard('Test Saying', 'Legendary Instant', '{1}{W}', 'You gain 3 life.');
     const t = playTable({ hands: [[], [saga]], battlefield: [[banner], []], libraries: [lib(), [vanilla('Their Cub', '{1}{G}'), forest('Their Forest')]] });
     t.d.pass(0);
     t.cast(1, 'Test Saying', say(true));
@@ -176,7 +169,7 @@ describe('"Legendary spells you cast have cascade." (CR 702.85a)', () => {
 });
 
 describe('"As you cast spells from your hand this turn, they gain cascade." (CR 702.85a, 603.7b)', () => {
-  const frenzy = read('Test Frenzy', 'Sorcery', '{R}', 'As you cast spells from your hand this turn, they gain cascade.');
+  const frenzy = readCard('Test Frenzy', 'Sorcery', '{R}', 'As you cast spells from your hand this turn, they gain cascade.');
   const lib = (): CardSpec[] => [vanilla('Test Gnat', '{G}', '1/1'), forest('Mid Forest'), vanilla('Test Flea', '{G}', '1/1'), forest('Low Forest')];
 
   it('each spell cast from hand afterwards this turn cascades; the card cascade casts (from exile) does not', () => {

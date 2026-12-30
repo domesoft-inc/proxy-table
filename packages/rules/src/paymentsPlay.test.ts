@@ -5,18 +5,12 @@ import { describe, expect, it } from 'vitest';
 import type { GameEvent } from './events.js';
 import type { Seat } from './state.js';
 import { compileCard } from './text/compile.js';
-import { aimAt, both, pick, playTable, readings, say, written, type Chooser } from './testing/play.js';
+import { aimAt, both, pick, playTable, readings, say, written, type Chooser, readCard } from './testing/play.js';
 import { basic, defInput, type CardSpec } from './testing/scenario.js';
 import { chars } from './characteristics.js';
 import { extendLibrary, makeDef } from './library.js';
 
 const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(readings(card), name + ': ' + text).toStrictEqual(readings(card).map(() => 'understood'));
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  return card;
-};
 /** The same, read knowing the other card names of the pool. */
 const readWith = (names: readonly string[], name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
   const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
@@ -36,7 +30,7 @@ const know = (t: ReturnType<typeof playTable>, card: CardSpec): void => { t.sc.l
 const cards = (n: number, tag: string) => Array.from({ length: n }, (_, i) => basic('Forest', tag + ' ' + (i + 1)));
 
 describe('each of several players decides about a payment (CR 118.12, 101.4)', () => {
-  const toll = () => read('Test Tollkeeper', 'Sorcery', '{1}', "Each opponent may pay {2}. For each opponent who doesn't, you draw a card.");
+  const toll = () => readCard('Test Tollkeeper', 'Sorcery', '{1}', "Each opponent may pay {2}. For each opponent who doesn't, you draw a card.");
 
   it('everybody answers in turn order before anybody pays, and each answer has its own outcome', () => {
     const t = playTable({ players: 3, hands: [[toll()], [], []], libraries: [cards(5, 'Top'), [], []] });
@@ -72,7 +66,7 @@ describe('each of several players decides about a payment (CR 118.12, 101.4)', (
   });
 
   it('"may have you draw a card. For each opponent who doesn\'t, ...": a choice with nothing to pay, "that player" the one who refused', () => {
-    const judge = read('Test Arbiter', 'Sorcery', '{1}', "Each opponent may have you draw a card. For each opponent who doesn't, Test Arbiter deals 3 damage to that player and you create a tapped Treasure token.");
+    const judge = readCard('Test Arbiter', 'Sorcery', '{1}', "Each opponent may have you draw a card. For each opponent who doesn't, Test Arbiter deals 3 damage to that player and you create a tapped Treasure token.");
     const t = playTable({ players: 3, hands: [[judge], [], []], libraries: [cards(5, 'Top'), [], []] });
     t.cast(0, 'Test Arbiter', bySeat({ 1: false, 2: true }));
     expect([t.life(1), t.life(2)]).toStrictEqual([37, 40]);
@@ -82,11 +76,11 @@ describe('each of several players decides about a payment (CR 118.12, 101.4)', (
   });
 
   it('the slip of a quote mark for the full stop reads the same', () => {
-    read('Test Arbiter Two', 'Creature — Advisor', '{1}', "Whenever Test Arbiter Two deals combat damage to a player, each opponent may have you draw a card' For each opponent who doesn't, Test Arbiter Two deals 3 damage to that player and you create a tapped Treasure token.", '2/2');
+    readCard('Test Arbiter Two', 'Creature — Advisor', '{1}', "Whenever Test Arbiter Two deals combat damage to a player, each opponent may have you draw a card' For each opponent who doesn't, Test Arbiter Two deals 3 damage to that player and you create a tapped Treasure token.", '2/2');
   });
 
   it('"If no one does" stays one payment that decides it for all', () => {
-    const gate = read('Test Gate', 'Sorcery', '{1}', 'Each opponent may pay {2}. If no one does, draw two cards.');
+    const gate = readCard('Test Gate', 'Sorcery', '{1}', 'Each opponent may pay {2}. If no one does, draw two cards.');
     const t = playTable({ players: 3, hands: [[gate], [], []], libraries: [cards(5, 'Top'), [], []] });
     t.cast(0, 'Test Gate', both(bySeat({ 1: false, 2: true }), payPlan));
     expect(handSize(t, 0)).toBe(0);
@@ -94,7 +88,7 @@ describe('each of several players decides about a payment (CR 118.12, 101.4)', (
 });
 
 describe('one cost shared between all players (CR 118.12a, 118.3)', () => {
-  const levy = () => read('Test Levy', 'Sorcery', '{1}', 'Create a 4/4 Beast creature token unless all players pay a combined cost of {5}.');
+  const levy = () => readCard('Test Levy', 'Sorcery', '{1}', 'Create a 4/4 Beast creature token unless all players pay a combined cost of {5}.');
   const offer = (amounts: Partial<Record<Seat, number>>): Chooser => (prompt) => (prompt.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: amounts[prompt.seat] ?? 0 } : undefined);
 
   it('paid in full between them: everybody pays their part and nothing is made', () => {
@@ -123,7 +117,7 @@ describe('one cost shared between all players (CR 118.12a, 118.3)', () => {
   });
 
   it('written with its moment last, it is the upkeep trigger', () => {
-    const card = read('Test Warlord', 'Creature — Giant', '{4}', 'Create a 5/5 Dragon token at the beginning of your upkeep unless all players pay a combined cost of {5}', '5/5');
+    const card = readCard('Test Warlord', 'Creature — Giant', '{4}', 'Create a 5/5 Dragon token at the beginning of your upkeep unless all players pay a combined cost of {5}', '5/5');
     const a = card.extra[0];
     expect(a?.kind === 'triggered' && a.when).toMatchObject({ ev: 'step', step: 'upkeep', whose: 'your' });
   });
@@ -131,7 +125,7 @@ describe('one cost shared between all players (CR 118.12a, 118.3)', () => {
 
 describe('"pay {X}, where X is ..." (CR 107.3c)', () => {
   it('the same X is paid and used by what follows', () => {
-    const drummer = read('Test Drummer', 'Sorcery', '{1}', 'You may pay {X}, where X is the number of creatures you control. If you do, create X 1/1 white Soldier creature tokens.');
+    const drummer = readCard('Test Drummer', 'Sorcery', '{1}', 'You may pay {X}, where X is the number of creatures you control. If you do, create X 1/1 white Soldier creature tokens.');
     const t = playTable({ hands: [[drummer], []], battlefield: [[plain('Guard One', '1/1'), plain('Guard Two', '1/1')], []] });
     const before = pool(t, 0);
     t.cast(0, 'Test Drummer', both(say(true), payPlan));
@@ -142,7 +136,7 @@ describe('"pay {X}, where X is ..." (CR 107.3c)', () => {
 
 describe('each player does something with a permanent of their own choice (CR 101.4)', () => {
   it('"each player returns a creature they control to its owner\'s hand, then draws a card"', () => {
-    const tide = read('Test Tide', 'Sorcery', '{1}', "Each player returns a creature they control to its owner's hand, then draws a card.");
+    const tide = readCard('Test Tide', 'Sorcery', '{1}', "Each player returns a creature they control to its owner's hand, then draws a card.");
     const t = playTable({
       players: 3, hands: [[tide], [], []], libraries: [cards(2, 'A'), cards(2, 'B'), cards(2, 'C')],
       battlefield: [[plain('Mine One', '1/1'), plain('Mine Two', '2/2')], [plain('Theirs One', '1/1'), plain('Theirs Two', '2/2')], [plain('Lone One', '1/1')]],
@@ -158,7 +152,7 @@ describe('each player does something with a permanent of their own choice (CR 10
   });
 
   it('"puts two +1/+1 counters on up to one creature they control": none may be chosen', () => {
-    const feast = read('Test Feast', 'Sorcery', '{1}', 'Each player sacrifices a Food or artifact token, then puts two +1/+1 counters on up to one creature they control.');
+    const feast = readCard('Test Feast', 'Sorcery', '{1}', 'Each player sacrifices a Food or artifact token, then puts two +1/+1 counters on up to one creature they control.');
     const t = playTable({ hands: [[feast], []], battlefield: [[plain('Mine One', '1/1'), plain('Mine Two', '2/2')], [plain('Theirs One', '1/1')]] });
     t.cast(0, 'Test Feast', (prompt, tt) => {
       if (prompt.body.k !== 'chooseObjects') return undefined;
@@ -171,9 +165,9 @@ describe('each player does something with a permanent of their own choice (CR 10
   });
 
   it('"a Food or artifact token": a token of either kind, never a card', () => {
-    const feast = read('Test Feast', 'Sorcery', '{1}', 'Each player sacrifices a Food or artifact token.');
+    const feast = readCard('Test Feast', 'Sorcery', '{1}', 'Each player sacrifices a Food or artifact token.');
     const relic = written('Real Relic', 'Artifact', '{1}', '');
-    const maker = read('Test Baker', 'Sorcery', '{1}', 'Create a Food token.');
+    const maker = readCard('Test Baker', 'Sorcery', '{1}', 'Create a Food token.');
     const t = playTable({ hands: [[maker, feast], []], battlefield: [[relic], []] });
     t.cast(0, 'Test Baker');
     expect(t.sc.all('Food').length).toBe(1);
@@ -185,15 +179,15 @@ describe('each player does something with a permanent of their own choice (CR 10
 
 describe('mana spent on a spell or ability (CR 106.3, 601.2h)', () => {
   it('"where X is the amount of mana spent to cast it": counted when the permanent\'s ability resolves', () => {
-    const scholar = read('Test Scholar', 'Creature — Wizard', '{2}{U}', 'When Test Scholar enters, draw X cards, where X is the amount of mana spent to cast it.', '1/1');
+    const scholar = readCard('Test Scholar', 'Creature — Wizard', '{2}{U}', 'When Test Scholar enters, draw X cards, where X is the amount of mana spent to cast it.', '1/1');
     const t = playTable({ hands: [[scholar], []], libraries: [cards(6, 'Top'), []] });
     t.cast(0, 'Test Scholar', payPlan);
     expect(handSize(t, 0)).toBe(3);
   });
 
   it('put onto the battlefield without being cast, no mana was spent', () => {
-    const scholar = read('Test Scholar', 'Creature — Wizard', '{2}{U}', 'When Test Scholar enters, draw X cards, where X is the amount of mana spent to cast it.', '1/1');
-    const lift = read('Test Lift', 'Sorcery', '{1}', 'Return target creature card from your graveyard to the battlefield.');
+    const scholar = readCard('Test Scholar', 'Creature — Wizard', '{2}{U}', 'When Test Scholar enters, draw X cards, where X is the amount of mana spent to cast it.', '1/1');
+    const lift = readCard('Test Lift', 'Sorcery', '{1}', 'Return target creature card from your graveyard to the battlefield.');
     const t = playTable({ hands: [[lift], []], graveyards: [[scholar], []], libraries: [cards(6, 'Top'), []] });
     t.cast(0, 'Test Lift', aimAt(['Test Scholar']));
     expect(t.sc.find('Test Scholar').zone).toBe('battlefield');
@@ -201,7 +195,7 @@ describe('mana spent on a spell or ability (CR 106.3, 601.2h)', () => {
   });
 
   it('"for each {B} spent to cast it": only mana of that colour counts', () => {
-    const cutter = read('Test Cutter', 'Creature — Rogue', '{3}', 'When Test Cutter enters, target creature gets -1/-1 until end of turn for each {B} spent to cast it.', '1/1');
+    const cutter = readCard('Test Cutter', 'Creature — Rogue', '{3}', 'When Test Cutter enters, target creature gets -1/-1 until end of turn for each {B} spent to cast it.', '1/1');
     const t = playTable({ pools: ['BBG', ''], hands: [[cutter], []], battlefield: [[], [plain('Big Guard', '4/4')]] });
     t.cast(0, 'Test Cutter', both(payPlan, aimAt(['Big Guard'])));
     expect(now(t, 'Big Guard')).toMatchObject({ power: 2, toughness: 2 });
@@ -209,8 +203,8 @@ describe('mana spent on a spell or ability (CR 106.3, 601.2h)', () => {
 
   it('"if you spent mana from a Treasure to activate this ability": the source of the mana is remembered', () => {
     const text = '{2}: Test Brute gets +1/+0 until end of turn. If you spent mana from a Treasure to activate this ability, Test Brute also gains trample until end of turn.';
-    const coin = read('Test Mint', 'Sorcery', '{1}', 'Create two Treasure tokens.');
-    const withTreasure = playTable({ pools: ['G', ''], hands: [[coin], []], battlefield: [[read('Test Brute', 'Creature — Ogre', '{2}', text, '2/2')], []] });
+    const coin = readCard('Test Mint', 'Sorcery', '{1}', 'Create two Treasure tokens.');
+    const withTreasure = playTable({ pools: ['G', ''], hands: [[coin], []], battlefield: [[readCard('Test Brute', 'Creature — Ogre', '{2}', text, '2/2')], []] });
     withTreasure.cast(0, 'Test Mint', payPlan);
     expect(pool(withTreasure, 0)).toBe(0);
     // Nothing floats: the two Treasures pay.
@@ -218,7 +212,7 @@ describe('mana spent on a spell or ability (CR 106.3, 601.2h)', () => {
     expect(withTreasure.sc.all('Treasure', { zone: 'battlefield' }).length).toBe(0);
     expect(now(withTreasure, 'Test Brute').keywords).toContain('trample');
 
-    const without = playTable({ battlefield: [[read('Test Brute', 'Creature — Ogre', '{2}', text, '2/2')], []] });
+    const without = playTable({ battlefield: [[readCard('Test Brute', 'Creature — Ogre', '{2}', text, '2/2')], []] });
     without.activate(0, 'Test Brute', 0, payPlan);
     expect(now(without, 'Test Brute').power).toBe(3);
     expect(now(without, 'Test Brute').keywords).not.toContain('trample');
@@ -273,15 +267,14 @@ describe('tokens made by name, and what is done with them (CR 111.4)', () => {
   });
 
   it('"tapped and attacking defending player": the player, also when the source attacks elsewhere', () => {
-    const captain = read('Test Captain', 'Creature — Soldier', '{2}', 'Whenever Test Captain attacks, create two 1/1 white Soldier creature tokens that are tapped and attacking defending player.', '2/2');
+    const captain = readCard('Test Captain', 'Creature — Soldier', '{2}', 'Whenever Test Captain attacks, create two 1/1 white Soldier creature tokens that are tapped and attacking defending player.', '2/2');
     expect(JSON.stringify(captain.extra[0])).toContain('"attackingPlayer":true');
   });
 });
 
-
 describe('"they" after an instruction about several objects (CR 608.2c)', () => {
   it('"Untap all creatures you control. They gain vigilance until end of turn.": every one of them', () => {
-    const rally = read('Test Rally', 'Instant', '{1}', 'Untap all creatures you control. They gain vigilance until end of turn.');
+    const rally = readCard('Test Rally', 'Instant', '{1}', 'Untap all creatures you control. They gain vigilance until end of turn.');
     const t = playTable({ hands: [[rally], []], battlefield: [[plain('Mine One', '1/1'), plain('Mine Two', '2/2')], [plain('Theirs One', '1/1')]] });
     t.cast(0, 'Test Rally', payPlan);
     expect(now(t, 'Mine One').keywords).toContain('vigilance');
@@ -297,11 +290,11 @@ describe('"they" after an instruction about several objects (CR 608.2c)', () => 
 
 describe('readings left alone where "it" or "they" may be something else', () => {
   it('"if {G} was spent to cast it" in the permanent\'s own enters ability is played', () => {
-    const hooligan = read('Test Hooligan', 'Creature — Goblin', '{2}', 'When Test Hooligan enters, if {G} was spent to cast it, destroy target artifact.', '2/1');
+    const hooligan = readCard('Test Hooligan', 'Creature — Goblin', '{2}', 'When Test Hooligan enters, if {G} was spent to cast it, destroy target artifact.', '2/1');
     const green = playTable({ pools: ['GR', ''], hands: [[hooligan], []], battlefield: [[], [written('Their Relic', 'Artifact', '{1}', '')]] });
     green.cast(0, 'Test Hooligan', both(payPlan, aimAt(['Their Relic'])));
     expect(green.sc.find('Their Relic').zone).toBe('graveyard');
-    const red = playTable({ pools: ['RR', ''], hands: [[read('Test Hooligan', 'Creature — Goblin', '{2}', 'When Test Hooligan enters, if {G} was spent to cast it, destroy target artifact.', '2/1')], []], battlefield: [[], [written('Their Relic', 'Artifact', '{1}', '')]] });
+    const red = playTable({ pools: ['RR', ''], hands: [[readCard('Test Hooligan', 'Creature — Goblin', '{2}', 'When Test Hooligan enters, if {G} was spent to cast it, destroy target artifact.', '2/1')], []], battlefield: [[], [written('Their Relic', 'Artifact', '{1}', '')]] });
     red.cast(0, 'Test Hooligan', both(payPlan, aimAt(['Their Relic'])));
     expect(red.sc.find('Their Relic').zone).toBe('battlefield');
   });
@@ -318,7 +311,7 @@ describe('readings left alone where "it" or "they" may be something else', () =>
 });
 
 it('"from an opponent\'s graveyard": cards in your own graveyard are no targets', () => {
-  const digger = read('Test Digger', 'Sorcery', '{1}', "Exile target creature card from an opponent's graveyard.");
+  const digger = readCard('Test Digger', 'Sorcery', '{1}', "Exile target creature card from an opponent's graveyard.");
   const t = playTable({ players: 3, hands: [[digger], [], []], graveyards: [[plain('Own Dead', '1/1')], [plain('Their Dead', '1/1')], [plain('Other Dead', '1/1')]] });
   let legal: (string | undefined)[] = [];
   t.cast(0, 'Test Digger', both((prompt, tt) => {
@@ -331,7 +324,7 @@ it('"from an opponent\'s graveyard": cards in your own graveyard are no targets'
 
 it('"Tap target creature you control. If you do, ...": only when it really became tapped (CR 608.2c)', () => {
   const text = 'Tap target creature you control. If you do, you gain 3 life.';
-  const t = playTable({ hands: [[read('Test Nap', 'Instant', '{1}', text), read('Test Nap Two', 'Instant', '{1}', text.replace('3', '5'))], []], battlefield: [[plain('Mine One', '1/1')], []] });
+  const t = playTable({ hands: [[readCard('Test Nap', 'Instant', '{1}', text), readCard('Test Nap Two', 'Instant', '{1}', text.replace('3', '5'))], []], battlefield: [[plain('Mine One', '1/1')], []] });
   t.cast(0, 'Test Nap', both(payPlan, aimAt(['Mine One'])));
   expect(t.life(0)).toBe(43);
   // Already tapped: nothing was tapped this way.
@@ -341,7 +334,7 @@ it('"Tap target creature you control. If you do, ...": only when it really becam
 
 it('one player\'s "up to one creature they control" is that player\'s own choice, and may be none', () => {
   const text = 'Target player puts two +1/+1 counters on up to one creature they control.';
-  const t = playTable({ hands: [[read('Test Blessing', 'Sorcery', '{1}', text), read('Test Blessing Two', 'Sorcery', '{1}', text)], []], battlefield: [[plain('Mine One', '1/1')], [plain('Theirs One', '1/1'), plain('Theirs Two', '2/2')]] });
+  const t = playTable({ hands: [[readCard('Test Blessing', 'Sorcery', '{1}', text), readCard('Test Blessing Two', 'Sorcery', '{1}', text)], []], battlefield: [[plain('Mine One', '1/1')], [plain('Theirs One', '1/1'), plain('Theirs Two', '2/2')]] });
   t.cast(0, 'Test Blessing', both(payPlan, aimAt([1]), pick('Theirs Two')));
   const asked = t.asked.filter((p) => p.body.k === 'chooseObjects');
   expect(asked.map((p) => [p.seat, p.body.k === 'chooseObjects' ? p.body.min : -1])).toStrictEqual([[1, 0]]);

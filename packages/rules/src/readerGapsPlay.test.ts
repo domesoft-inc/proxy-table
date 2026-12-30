@@ -206,6 +206,33 @@ describe('"create a Food token or a Treasure token"', () => {
     expect(asked).toStrictEqual(['You may: create a Food token. If you do not: create a Treasure token.']);
     expect(t.sc.state.zones.battlefield.map((id) => nameOf(t, id))).toContain('Treasure');
   });
+  it('a "you may" says what it offers: how much, to whom, and the card by its name', () => {
+    const asked = (text: string): string[] => {
+      const t = playTable({ hands: [[written('Test Offer', 'Sorcery', '{1}', text)], []] });
+      t.cast(0, 'Test Offer', say(false));
+      return t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+    };
+    expect(asked('You may draw two cards.')).toStrictEqual(['You may: draw two cards']);
+    expect(asked('You may have ~ deal 3 damage to each opponent.')).toStrictEqual(['You may: Test Offer deals 3 damage to each opponent']);
+    // Another player is asked in a few words: the full ones would call the controller "you".
+    const doom = written('Test Doom', 'Sorcery', '{1}', 'Destroy target creature. Its controller may draw two cards.');
+    const t = playTable({ hands: [[doom], []], battlefield: [[], [written('Test Bear', 'Creature — Bear', '{1}', '', { pt: '2/2' })]] });
+    t.cast(0, 'Test Doom', say(false));
+    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text]] : []))).toStrictEqual([[1, 'You may: draw']]);
+  });
+  it('a "you may" keeps the card\'s name out of the ability it gives (CR 201.5)', () => {
+    const asked = (text: string): string[] => {
+      const t = playTable({ hands: [[written('Test Offer', 'Sorcery', '{1}', text)], []] });
+      t.cast(0, 'Test Offer', say(false));
+      return t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+    };
+    expect(asked('You may create a 1/1 red Goblin creature token with "Sacrifice this creature: Draw a card."')).toStrictEqual(['You may: create a 1/1 red Goblin creature token with "Sacrifice this permanent: Draw a card."']);
+    // Before the quoted ability and after it, "~" is the card itself.
+    const [both] = asked('You may have ~ deal 1 damage to each opponent, then create a 1/1 red Goblin creature token with "Sacrifice this creature: Draw a card.", then ~ deals 2 damage to each opponent.');
+    expect(both).toContain('Test Offer deals 1 damage');
+    expect(both).toContain('"Sacrifice this permanent: Draw a card."');
+    expect(both).toContain('Test Offer deals 2 damage');
+  });
   it('is not said that short when a token is tapped or the choice has a limit', () => {
     const said = (text: string) => { const [a] = written('Test Card', 'Sorcery', '{1}', text).extra; expect(a?.conf, text).toBe('understood'); return explainAbility(a!); };
     expect(said("You may create a Food token. If you don't, create a Treasure token.")).toBe('Create a Food token or a Treasure token.');
@@ -218,7 +245,7 @@ describe('"create a Food token or a Treasure token"', () => {
     const nap = written('Test Nap', 'Sorcery', '{1}', 'You may gain 1 life.');
     const t = playTable({ hands: [[nap], []] });
     t.cast(0, 'Test Nap', say(true));
-    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []))[0]).not.toContain('If you do not');
+    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []))[0]).toBe('You may: gain 1 life');
     expect(explainAbility(written('Test Card', 'Sorcery', '{1}', "You may create a Food token. If you don't, you gain 1 life.").extra[0]!)).toBe("You may create a Food token. If you don't, you gain 1 life.");
   });
 });

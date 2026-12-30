@@ -4,24 +4,17 @@
 // 'undoVerdict' fix by anyone, also after the game is over. "Can't lose" and "can't win" (CR 101.2,
 // 104.3f) stop both the effect and the state-based losses, and never a concession (CR 104.3a).
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
 import type { GameEvent } from './events.js';
-import { aimAt, both, fight, playTable, say, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, playTable, say, written, type PlayTable, readCard } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const deck = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const notes = (events: readonly GameEvent[]): string[] => events.flatMap((e) => (e.e.k === 'note' ? [e.e.text] : []));
 const statuses = (t: PlayTable): string[] => t.sc.state.players.map((p) => p.status);
 const verdictPrompt = (t: PlayTable) => t.sc.state.pending?.prompts.find((p) => p.body.k === 'yesNo');
 
-const bell = read('Test Doom Bell', 'Artifact', '{3}', '{T}: Target player loses the game.');
+const bell = readCard('Test Doom Bell', 'Artifact', '{3}', '{T}: Target player loses the game.');
 const three = () => playTable({ players: 3, battlefield: [[bell], [], []] });
 
 describe('"target player loses the game" always asks first (CR 104.3e)', () => {
@@ -87,7 +80,7 @@ describe('"target player loses the game" always asks first (CR 104.3e)', () => {
   });
 
   it('"you lose the game" said yes to by its own controller: they are out, the others play on with a sound table', () => {
-    const pact = read('Test Last Pact', 'Sorcery', '{B}', 'Each opponent loses 2 life. You lose the game.');
+    const pact = readCard('Test Last Pact', 'Sorcery', '{B}', 'Each opponent loses 2 life. You lose the game.');
     const t = playTable({ players: 3, hands: [[pact], [], []], libraries: [deck('A'), deck('B'), deck('C')] });
     t.cast(0, 'Test Last Pact', say(true));
     expect(statuses(t)).toStrictEqual(['lost', 'playing', 'playing']);
@@ -99,7 +92,7 @@ describe('"target player loses the game" always asks first (CR 104.3e)', () => {
   });
 
   it('inside "you may ... if you do": asked only when the first part was done', () => {
-    const altar = read('Test Altar', 'Artifact', '{2}', '{T}: You may sacrifice Test Altar. If you do, target player loses the game.');
+    const altar = readCard('Test Altar', 'Artifact', '{2}', '{T}: You may sacrifice Test Altar. If you do, target player loses the game.');
     const no = playTable({ players: 3, battlefield: [[altar], [], []] });
     no.activate(0, 'Test Altar', 0, aimAt([1]));
     expect(statuses(no)).toStrictEqual(['playing', 'playing', 'playing']);
@@ -121,7 +114,7 @@ describe('"target player loses the game" always asks first (CR 104.3e)', () => {
   });
 
   it('"whenever ~ deals combat damage to a player, that player loses the game": asked when it hits, and only then', () => {
-    const reaper = read('Test Reaper', 'Creature — Horror', '{4}{B}', 'Whenever Test Reaper deals combat damage to a player, that player loses the game.', '2/2');
+    const reaper = readCard('Test Reaper', 'Creature — Horror', '{4}{B}', 'Whenever Test Reaper deals combat damage to a player, that player loses the game.', '2/2');
     const hit = playTable({ players: 3, battlefield: [[reaper], [], []] });
     fight(hit, [['Test Reaper', 2]], [], say(true));
     expect(statuses(hit)).toStrictEqual(['playing', 'playing', 'lost']);
@@ -137,7 +130,7 @@ describe('"target player loses the game" always asks first (CR 104.3e)', () => {
 });
 
 describe('"you win the game" always asks first (CR 104.2b)', () => {
-  const crown = read('Test Crown', 'Enchantment', '{4}{W}', 'At the beginning of your end step, if you control Test Crown, you win the game.');
+  const crown = readCard('Test Crown', 'Enchantment', '{4}{W}', 'At the beginning of your end step, if you control Test Crown, you win the game.');
   const toEndStep = (t: PlayTable) => t.d.run((s) => s.pending?.prompts.some((p) => p.body.k === 'yesNo') === true || s.turn.active !== 0);
 
   it('declined, the game goes on to the next turn; accepted, the game is over and that player has won', () => {
@@ -168,9 +161,9 @@ describe('"you win the game" always asks first (CR 104.2b)', () => {
 });
 
 describe('"you can\'t lose the game, and your opponents can\'t win the game" (CR 101.2, 104.3f)', () => {
-  const angel = read('Test Guardian', 'Creature — Angel', '{5}{W}{W}', "You can't lose the game, and your opponents can't win the game.", '4/4');
-  const ring = read('Test Signet Ring', 'Artifact', '{4}', "You can't lose the game while you control Test Signet Ring.");
-  const triumph = read('Test Triumph', 'Sorcery', '{W}', 'You win the game.');
+  const angel = readCard('Test Guardian', 'Creature — Angel', '{5}{W}{W}', "You can't lose the game, and your opponents can't win the game.", '4/4');
+  const ring = readCard('Test Signet Ring', 'Artifact', '{4}', "You can't lose the game while you control Test Signet Ring.");
+  const triumph = readCard('Test Triumph', 'Sorcery', '{W}', 'You win the game.');
 
   it('no effect makes them lose or their opponents win: nothing is asked, and the game says why', () => {
     const t = playTable({ hands: [[triumph], []], battlefield: [[bell], [angel]] });
@@ -204,8 +197,8 @@ describe('"you can\'t lose the game, and your opponents can\'t win the game" (CR
   });
 
   it('a player kept in the game below 0 life plays on: lands, mana abilities and spells, but no life to pay (CR 119.4)', () => {
-    const bolt = read('Test Spark', 'Instant', '{G}', 'Test Spark deals 1 damage to any target.');
-    const toll = read('Test Toll', 'Artifact', '{0}', 'Pay 1 life: Draw a card.');
+    const bolt = readCard('Test Spark', 'Instant', '{G}', 'Test Spark deals 1 damage to any target.');
+    const toll = readCard('Test Toll', 'Artifact', '{0}', 'Pay 1 life: Draw a card.');
     const t = playTable({ life: [-3, 40], hands: [[bolt, basic('Forest', 'Test Grove')], []], battlefield: [[ring, toll, basic('Forest', 'Test Wood')], []], pools: ['', ''], libraries: [deck('A'), deck('B')] });
     const can = (): string[] => viewFor(t.sc.state, t.sc.lib, 0).myActions.map((h) => h.action.t + ' ' + ('obj' in h.action ? t.names([h.action.obj]).join() : ''));
     expect(can()).toEqual(expect.arrayContaining(['playLand Test Grove', 'manaAbility Test Wood', 'cast Test Spark']));
@@ -218,8 +211,8 @@ describe('"you can\'t lose the game, and your opponents can\'t win the game" (CR
   });
 
   it('"you don\'t lose the game for having 0 or less life" stops only that loss, and damage may come as poison then', () => {
-    const veil = read('Test Unveil', 'Enchantment', '{2}{W}', "You don't lose the game for having 0 or less life.\nAs long as you have 0 or less life, all damage is dealt to you as though its source had infect.");
-    const bolt = read('Test Spark', 'Instant', '{R}', 'Test Spark deals 5 damage to any target.');
+    const veil = readCard('Test Unveil', 'Enchantment', '{2}{W}', "You don't lose the game for having 0 or less life.\nAs long as you have 0 or less life, all damage is dealt to you as though its source had infect.");
+    const bolt = readCard('Test Spark', 'Instant', '{R}', 'Test Spark deals 5 damage to any target.');
     const t = playTable({ life: [40, 4], hands: [[bolt, { ...bolt, card: { ...bolt.card, name: 'Test Spark Two' } }, { ...bolt, card: { ...bolt.card, name: 'Test Spark Three' } }], []], battlefield: [[], [veil]], libraries: [deck('A'), deck('B')] });
     t.cast(0, 'Test Spark', aimAt([1]));
     expect([t.life(1), t.sc.state.players[1]?.poison, statuses(t)[1]]).toStrictEqual([-1, 0, 'playing']);

@@ -5,12 +5,12 @@ import type { AbilityIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TokenSpe
 import { keywordAbility } from '../../ir.js';
 import type { CardType, Supertype } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
 import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantity.js';
-import { COLOR_WORDS, RULES_WORDS, singular, subtypeWord, titleCase } from './vocab.js';
+import { RULES_WORDS, colorWord, singular, subtypeWord, titleCase } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
 export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen'];
@@ -27,7 +27,7 @@ const predefined: P<string> = tok((tk) => {
 
 const colorList: P<Color[]> = alt<P<Color[]>[]>(
   map(word('colorless'), () => []),
-  map(many(tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk.w] ?? null : null)), alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (cs) => cs),
+  map(many(colorWord, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (cs) => cs),
 );
 
 const tokenType: P<CardType> = tok((tk) => {
@@ -44,8 +44,11 @@ const pt: P<[Quantity, Quantity]> = tok((tk) => {
   return p === null || t === null ? null : [p, t];
 });
 
+/** A capitalised word of a token's name. */
+const nameWord: P<string> = tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w) ? tk.raw : null));
+
 /** "named Ember Wisp": capitalised words up to "with" or the end. */
-const tokenName: P<string> = map(seq(word('named'), many(tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w) ? tk.raw : null)), undefined, 1)), ([, ws]) => ws.join(' '));
+const tokenName: P<string> = map(seq(word('named'), many(nameWord, undefined, 1)), ([, ws]) => ws.join(' '));
 
 /** "with flying and haste", "with \"...\"", "with flying and \"...\"". */
 const withAbilities: P<AbilityIR[]> = (t, i, c) => {
@@ -179,7 +182,16 @@ export const predefinedList: P<TokenSpec[]> = map(
   ([, names]) => names.map((name) => ({ colors: [], supertypes: [], types: ['artifact' as const], subtypes: [name], abilities: [], predefined: name })),
 );
 
-export const tokenPhrase: P<TokenRead> = alt(numbered, map(
+/** "Create Ember, a legendary 8/8 ... token with flying": the token's name said first (CR 111.4). */
+const nameFirst: P<TokenRead> = (t, i, c) => {
+  // One token in the description; "for each ..." after it may still make more of them.
+  const said = seq(many(nameWord, undefined, 1), punct(','), ahead(lit('a legendary')))(t, i, c);
+  const r = said ? tokenPhrase(t, said.i, c) : null;
+  if (!said || !r || r.v.spec.name !== undefined) return null;
+  return { v: { ...r.v, spec: { name: said.v[0].join(' '), ...r.v.spec } }, i: r.i };
+};
+
+export const tokenPhrase: P<TokenRead> = alt(numbered, nameFirst, map(
   seq(alt(count, thatMany), opt(word('tapped')), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);

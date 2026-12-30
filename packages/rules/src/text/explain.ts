@@ -341,6 +341,23 @@ function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true
   return out + ta + tail;
 }
 
+/** The instruction that creates it: "create two 1/1 white Soldier tokens", "target opponent creates a Treasure token". */
+function createText(s: Extract<StepIR, { op: 'token' }>): string {
+  const made = tokenText(s.spec, s.n, s.tapped, s.attacking);
+  if (s.eachOpponent) {
+    const whom = ' that player' + (s.attackingPlayer ? '' : ' or a planeswalker they control');
+    const lead = 'for each ' + (s.otherOpponents ? 'other ' : '') + 'opponent, create ';
+    if (!s.spec.copyOf) return lead + made + whom;
+    // What a copy attacks is said before what it is except for.
+    const attacking = s.attacking ? " that's tapped and attacking" + whom : '';
+    return lead + tokenText(s.spec, s.n).replace(/(, except .*)?$/, (rest) => attacking + rest);
+  }
+  // "For each of them, create a token that's a copy of it": one for each thing chosen before.
+  if (s.every && s.spec.copyOf?.t === 'it') return 'create ' + made.replace('a copy of it', 'a copy of each of them');
+  const maker = s.under === 'targetPlayer' ? 'target player' : s.under === 'targetOpponent' ? 'target opponent' : s.under ? PLAYER_WORDS[s.under] : null;
+  return (maker === null || s.under === 'you' ? 'create ' : maker + ' creates ') + made + (s.attackingPlayer ? ' defending player' : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : '');
+}
+
 function manaGroup(c: ManaChoice): string {
   return c.map((m) => '{' + m + '}').join('');
 }
@@ -548,14 +565,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const single = s.n === 1 || (amountTail(s.n) !== '' && eachTimes(s.n) === 1);
       return one('put ' + (single ? 'a' : countText(amountTail(s.n) !== '' ? eachTimes(s.n) : s.n)) + ' ' + s.kind + ' ' + (single ? 'counter' : 'counters') + ' on ' + refText(s.on) + amountTail(s.n));
     }
-    case 'token': if (s.eachOpponent) return one('for each ' + (s.otherOpponents ? 'other ' : '') + 'opponent, create ' + (s.spec.copyOf
-      ? tokenText(s.spec, s.n).replace(/(, except .*)?$/, (rest) => (s.attacking ? " that's tapped and attacking that player" + (s.attackingPlayer ? '' : ' or a planeswalker they control') : '') + rest)
-      : tokenText(s.spec, s.n, s.tapped, s.attacking) + (s.attackingPlayer ? ' that player' : ' that player or a planeswalker they control')));
-      // "For each of them, create a token that's a copy of it": one for each thing chosen before.
-      if (s.every && s.spec.copyOf?.t === 'it') return one('create ' + tokenText(s.spec, s.n, s.tapped, s.attacking).replace('a copy of it', 'a copy of each of them'));
-      return one((s.under && s.under !== 'you' ? (s.under === 'targetPlayer' ? 'target player' : s.under === 'targetOpponent' ? 'target opponent' : PLAYER_WORDS[s.under]) + ' creates ' : 'create ') + tokenText(s.spec, s.n, s.tapped, s.attacking) + (s.attackingPlayer ? ' defending player' : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : ''));
+    case 'token': return one(createText(s));
     case 'pump': {
-      const verb = false ? 'get' : 'gets';
+      const verb = 'gets';
       // "gets -0/-2 until end of turn for each +1/+1 counter on it".
       const perCounter = (q: Quantity): { n: number; kind: string; on: Ref } | null => (isNum(q) ? null : 'countersOn' in q ? { n: 1, kind: q.kind, on: q.countersOn }
         : 'times' in q && !isNum(q.of) && 'countersOn' in q.of ? { n: q.times, kind: q.of.kind, on: q.of.countersOn } : null);
@@ -831,8 +843,8 @@ function whileText(a: Extract<AbilityIR, { kind: 'static' }>): string {
   return ' as long as ' + conditionText(a.cond);
 }
 
-/** Steps in one sentence, joined by ", then". */
-function chainText(steps: readonly StepIR[]): string {
+/** Steps in one sentence, joined by ", then", without a capital or a full stop. */
+export function chainText(steps: readonly StepIR[]): string {
   const parts: string[] = [];
   for (let i = 0; i < steps.length;) {
     const r = stepText(steps[i] as StepIR, steps[i + 1]);

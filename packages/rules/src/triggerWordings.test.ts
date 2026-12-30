@@ -4,17 +4,11 @@ import type { Card } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import type { GameEvent } from './events.js';
-import { aimAt, fight, playTable, written } from './testing/play.js';
+import { aimAt, fight, playTable, written, readCard } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { compileCard } from './text/compile.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 /** The same, read knowing the names of the cards of its pool (CompileOptions.names). */
 const readWith = (names: readonly string[], name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
   const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
@@ -27,9 +21,9 @@ const triggersOf = (events: readonly GameEvent[]) => events.filter((e) => e.e.k 
 const stun = (t: ReturnType<typeof playTable>, name: string) => t.sc.find(name).counters.stun ?? 0;
 
 describe('"a spell or ability an opponent controls targets a permanent you control" (CR 115.1, 603.2c)', () => {
-  const warden = read('Test Warden', 'Creature — Spirit', '{1}{W}', 'Whenever a spell or an ability an opponent controls targets a permanent you control, you gain 1 life.', '1/4');
-  const zap = read('Test Zap', 'Instant', '{R}', 'Test Zap deals 1 damage to any target.');
-  const snare = read('Test Snare', 'Instant', '{U}', 'Tap two target creatures.');
+  const warden = readCard('Test Warden', 'Creature — Spirit', '{1}{W}', 'Whenever a spell or an ability an opponent controls targets a permanent you control, you gain 1 life.', '1/4');
+  const zap = readCard('Test Zap', 'Instant', '{R}', 'Test Zap deals 1 damage to any target.');
+  const snare = readCard('Test Snare', 'Instant', '{U}', 'Tap two target creatures.');
   const table = () => playTable({
     hands: [[zap], [{ ...zap, card: { ...zap.card, name: 'Their Zap' } }, snare]],
     battlefield: [[warden, vanilla('Test Bear', '2/2')], [vanilla('Their Ogre', '3/3')]],
@@ -63,7 +57,7 @@ describe('"a spell or ability an opponent controls targets a permanent you contr
   });
 
   it('"that player" is the opponent whose spell it is', () => {
-    const thorn = read('Test Thornback', 'Creature — Beast', '{2}{G}', 'Whenever a creature you control becomes the target of a spell or ability an opponent controls, Test Thornback deals 2 damage to that player.', '2/4');
+    const thorn = readCard('Test Thornback', 'Creature — Beast', '{2}{G}', 'Whenever a creature you control becomes the target of a spell or ability an opponent controls, Test Thornback deals 2 damage to that player.', '2/4');
     const t = playTable({ players: 3, hands: [[], [], [{ ...zap, card: { ...zap.card, name: 'Their Zap' } }]], battlefield: [[thorn, vanilla('Test Bear', '2/2')], [], []] });
     t.d.pass(0);
     t.d.pass(1);
@@ -72,7 +66,7 @@ describe('"a spell or ability an opponent controls targets a permanent you contr
   });
 
   it('"becomes the target of a spell or ability an opponent controls": theirs, not yours', () => {
-    const idol = read('Test Idol', 'Creature — Golem', '{2}', 'Whenever Test Idol becomes the target of a spell or ability an opponent controls, you gain 1 life.', '0/5');
+    const idol = readCard('Test Idol', 'Creature — Golem', '{2}', 'Whenever Test Idol becomes the target of a spell or ability an opponent controls, you gain 1 life.', '0/5');
     const t = playTable({ hands: [[zap], [{ ...zap, card: { ...zap.card, name: 'Their Zap' } }]], battlefield: [[idol, vanilla('Test Bear', '2/2')], []] });
     expect(triggersOf(t.cast(0, 'Test Zap', aimAt(['Test Idol'])))).toBe(0);
     t.d.pass(0);
@@ -85,7 +79,7 @@ describe('"a spell or ability an opponent controls targets a permanent you contr
 });
 
 describe('"blocks or becomes blocked by a creature" keeps "that creature" (CR 509.3b, 509.3d)', () => {
-  const jailer = read('Test Jailer', 'Creature — Soldier', '{2}{W}', 'Whenever Test Jailer blocks or becomes blocked by a creature, tap that creature and put a stun counter on it.', '1/6');
+  const jailer = readCard('Test Jailer', 'Creature — Soldier', '{2}{W}', 'Whenever Test Jailer blocks or becomes blocked by a creature, tap that creature and put a stun counter on it.', '1/6');
 
   it('blocked by two creatures: once for each, on the blockers and not on itself', () => {
     const t = playTable({ battlefield: [[jailer], [vanilla('Their Ogre', '3/3'), vanilla('Their Imp', '1/1', 'Creature — Imp')]] });
@@ -111,7 +105,7 @@ describe('"blocks or becomes blocked by a creature" keeps "that creature" (CR 50
   });
 
   it('"blocks a creature with flying" looks at the creature blocked (CR 509.3f)', () => {
-    const net = read('Test Netcaster', 'Creature — Spider', '{2}{G}', 'Reach\nWhenever Test Netcaster blocks a creature with flying, you gain 2 life.', '1/6');
+    const net = readCard('Test Netcaster', 'Creature — Spider', '{2}{G}', 'Reach\nWhenever Test Netcaster blocks a creature with flying, you gain 2 life.', '1/6');
     const bird = written('Their Bird', 'Creature — Bird', '{1}{U}', 'Flying', { pt: '1/1' });
     const t = playTable({ turn: { active: 1, priority: 1 }, battlefield: [[net], [bird, vanilla('Their Ogre', '3/3')]] });
     fight(t, [['Their Bird', 0]], [['Test Netcaster', 'Their Bird']]);
@@ -123,7 +117,7 @@ describe('"blocks or becomes blocked by a creature" keeps "that creature" (CR 50
 });
 
 describe('"attacks or blocks alone" (CR 506.5)', () => {
-  const gauntlet = read('Test Gauntlet', 'Artifact — Equipment', '{1}', 'Whenever equipped creature attacks or blocks alone, put a +1/+1 counter on it.\nEquip {1}');
+  const gauntlet = readCard('Test Gauntlet', 'Artifact — Equipment', '{1}', 'Whenever equipped creature attacks or blocks alone, put a +1/+1 counter on it.\nEquip {1}');
   const worn = placed(gauntlet, { attachedTo: 'Test Bear' });
   const plus = (t: ReturnType<typeof playTable>, name: string) => t.sc.find(name).counters['+1/+1'] ?? 0;
 
@@ -151,8 +145,8 @@ describe('"attacks or blocks alone" (CR 506.5)', () => {
 });
 
 describe('"another creature untaps" (CR 701.26b)', () => {
-  const watcher = read('Test Watcher', 'Creature — Vampire', '{2}{B}', "Whenever another creature untaps, that creature's controller mills a card.", '2/2');
-  const rouse = read('Test Rouse', 'Instant', '{G}', 'Untap target permanent.');
+  const watcher = readCard('Test Watcher', 'Creature — Vampire', '{2}{B}', "Whenever another creature untaps, that creature's controller mills a card.", '2/2');
+  const rouse = readCard('Test Rouse', 'Instant', '{G}', 'Untap target permanent.');
   const deck = (n: number) => Array.from({ length: n }, () => basic('Swamp'));
   const yard = (t: ReturnType<typeof playTable>, seat: number) => t.sc.state.zones.graveyard[seat]?.length ?? 0;
 
@@ -179,10 +173,10 @@ describe('"another creature untaps" (CR 701.26b)', () => {
 });
 
 describe('"you mill a creature card with power 4 or greater" (CR 701.17a)', () => {
-  const caller = read('Test Gravecaller', 'Creature — Witch', '{2}{B}', 'Whenever you mill a creature card with power 4 or greater, draw a card.', '1/3');
+  const caller = readCard('Test Gravecaller', 'Creature — Witch', '{2}{B}', 'Whenever you mill a creature card with power 4 or greater, draw a card.', '1/3');
   const big = (name: string) => vanilla(name, '5/5', 'Creature — Giant');
-  const dredge = read('Test Dredge', 'Sorcery', '{B}', 'Mill three cards.');
-  const erode = read('Test Erode', 'Sorcery', '{U}', 'Each opponent mills two cards.');
+  const dredge = readCard('Test Dredge', 'Sorcery', '{B}', 'Mill three cards.');
+  const erode = readCard('Test Erode', 'Sorcery', '{U}', 'Each opponent mills two cards.');
 
   it('once for each such card among those milled; a small creature and a land are not one', () => {
     const t = playTable({
@@ -211,9 +205,9 @@ describe('"you mill a creature card with power 4 or greater" (CR 701.17a)', () =
 });
 
 describe('"a creature dealt combat damage by equipped creature this turn dies" (CR 510.2, 700.4)', () => {
-  const blade = read('Test Reaper Blade', 'Artifact — Equipment', '{2}', 'Whenever a creature dealt combat damage by equipped creature this turn dies, you gain 2 life.\nEquip {2}');
+  const blade = readCard('Test Reaper Blade', 'Artifact — Equipment', '{2}', 'Whenever a creature dealt combat damage by equipped creature this turn dies, you gain 2 life.\nEquip {2}');
   const worn = placed(blade, { attachedTo: 'Test Ogre' });
-  const brawl = read('Test Brawl', 'Sorcery', '{R}', "Target creature you control fights target creature you don't control.");
+  const brawl = readCard('Test Brawl', 'Sorcery', '{R}', "Target creature you control fights target creature you don't control.");
 
   it('a creature it killed in combat: yes', () => {
     const t = playTable({ battlefield: [[vanilla('Test Ogre', '3/3'), worn], [vanilla('Their Bear', '2/2')]] });
@@ -237,7 +231,7 @@ describe('"a creature dealt combat damage by equipped creature this turn dies" (
   });
 
   it('without the word "combat", any damage by it counts', () => {
-    const any = read('Test Reaper Hook', 'Artifact — Equipment', '{2}', 'Whenever a creature dealt damage by equipped creature this turn dies, you gain 2 life.\nEquip {2}');
+    const any = readCard('Test Reaper Hook', 'Artifact — Equipment', '{2}', 'Whenever a creature dealt damage by equipped creature this turn dies, you gain 2 life.\nEquip {2}');
     const t = playTable({ hands: [[brawl], []], battlefield: [[vanilla('Test Ogre', '3/3'), placed(any, { attachedTo: 'Test Ogre' })], [vanilla('Their Bear', '2/2')]] });
     t.cast(0, 'Test Brawl', aimAt(['Test Ogre'], ['Their Bear']));
     expect(t.life(0)).toBe(42);
@@ -246,8 +240,8 @@ describe('"a creature dealt combat damage by equipped creature this turn dies" (
 
 describe('a blocker that blocks two attackers blocks once (CR 509.3a), and each one it blocks once (CR 509.3b)', () => {
   it('"whenever ~ blocks" once; "whenever ~ blocks a creature" twice', () => {
-    const once = read('Test Wall', 'Creature — Wall', '{1}{W}', 'Whenever Test Wall blocks, you gain 1 life.', '0/8');
-    const each = read('Test Bulwark', 'Creature — Wall', '{1}{W}', 'Whenever Test Bulwark blocks a creature, you gain 1 life.', '0/8');
+    const once = readCard('Test Wall', 'Creature — Wall', '{1}{W}', 'Whenever Test Wall blocks, you gain 1 life.', '0/8');
+    const each = readCard('Test Bulwark', 'Creature — Wall', '{1}{W}', 'Whenever Test Bulwark blocks a creature, you gain 1 life.', '0/8');
     for (const [wall, gained] of [[once, 1], [each, 2]] as const) {
       const t = playTable({ turn: { active: 1, priority: 1 }, battlefield: [[wall], [vanilla('Their Ogre', '3/3'), vanilla('Their Imp', '1/1', 'Creature — Imp')]] });
       // Attackers are declared, then a fix has the wall block both (the players' correction, as two blocks at once).

@@ -8,16 +8,10 @@ import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import { isSummoningSick } from './state.js';
-import { aimAt, both, fight, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { asCommander, basic, placed, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const vanilla = (name: string, pt = '2/2', type = 'Creature — Bear'): CardSpec => written(name, type, '{1}{G}', '', { pt });
 const deck = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const table = (opts: ScenarioOptions): PlayTable => playTable({ players: 3, libraries: [deck('A'), deck('B'), deck('C')], ...opts });
@@ -34,14 +28,14 @@ const choosePlayer = (seat: number): Chooser => (prompt) => (prompt.body.k === '
 /** Everybody takes their default until done. */
 const runTo = (t: PlayTable, done: (t: PlayTable) => boolean): GameEvent[] => t.d.run(() => done(t), 3000);
 
-const sway = read('Test Sway', 'Sorcery', '{2}{U}', 'Gain control of target creature.');
-const quickSway = read('Test Quick Sway', 'Instant', '{2}{U}', 'Gain control of target creature.');
-const borrow = read('Test Borrow', 'Instant', '{2}{R}', 'Gain control of target creature until end of turn.');
-const smite = read('Test Smite', 'Instant', '{1}{B}', 'Destroy target permanent.');
-const fan = read('Test Loyal Fan', 'Creature — Citizen', '{W}', "Opponents can't gain control of permanents you own.", '1/1');
+const sway = readCard('Test Sway', 'Sorcery', '{2}{U}', 'Gain control of target creature.');
+const quickSway = readCard('Test Quick Sway', 'Instant', '{2}{U}', 'Gain control of target creature.');
+const borrow = readCard('Test Borrow', 'Instant', '{2}{R}', 'Gain control of target creature until end of turn.');
+const smite = readCard('Test Smite', 'Instant', '{1}{B}', 'Destroy target permanent.');
+const fan = readCard('Test Loyal Fan', 'Creature — Citizen', '{W}', "Opponents can't gain control of permanents you own.", '1/1');
 
 describe('"gain control of target permanent until ~ leaves the battlefield" (CR 611.2b, 613.1b)', () => {
-  const warden = read('Test Warden', 'Creature — Wizard', '{2}{U}', 'When Test Warden enters, gain control of target permanent until Test Warden leaves the battlefield.', '2/2');
+  const warden = readCard('Test Warden', 'Creature — Wizard', '{2}{U}', 'When Test Warden enters, gain control of target permanent until Test Warden leaves the battlefield.', '2/2');
   const setup = (): PlayTable => table({ hands: [[warden], [smite], [quickSway, named(smite, 'Their Smite')]], battlefield: [[], [vanilla('Test Bear')], []] });
 
   it('the permanent changes hands, is summoning sick, and comes back when the source leaves', () => {
@@ -92,7 +86,7 @@ describe('"gain control of target permanent until ~ leaves the battlefield" (CR 
 function named(card: CardSpec, name: string): CardSpec { return { ...card, card: { ...card.card, name } }; }
 
 describe('"gain control of target creature for as long as you control ~" (CR 611.2b)', () => {
-  const keeper = read('Test Keeper', 'Creature — Wizard', '{2}{U}', '{T}: Gain control of target creature for as long as you control Test Keeper.', '1/3');
+  const keeper = readCard('Test Keeper', 'Creature — Wizard', '{2}{U}', '{T}: Gain control of target creature for as long as you control Test Keeper.', '1/3');
   const setup = (): PlayTable => table({ hands: [[], [], [quickSway, smite]], battlefield: [[keeper], [vanilla('Test Bear')], [basic('Swamp', 'Test Bog 1'), basic('Swamp', 'Test Bog 2')]] });
 
   it('it ends when another player gains control of the source', () => {
@@ -117,10 +111,10 @@ describe('"gain control of target creature for as long as you control ~" (CR 611
 });
 
 describe('"exchange control of" two permanents (CR 701.12)', () => {
-  const trade = read('Test Trade', 'Sorcery', '{1}{U}', 'Exchange control of target creature you control and target creature an opponent controls.');
-  const swap = read('Test Swap', 'Sorcery', '{3}{U}', 'Exchange control of two target creatures.');
+  const trade = readCard('Test Trade', 'Sorcery', '{1}{U}', 'Exchange control of target creature you control and target creature an opponent controls.');
+  const swap = readCard('Test Swap', 'Sorcery', '{3}{U}', 'Exchange control of two target creatures.');
   const walker = written('Test Broker', 'Legendary Planeswalker — Broker', '{2}{U}{U}', '−2: Exchange control of target artifact or creature you control and target creature an opponent controls with power 3 or less.', { loyalty: '4' });
-  const season = read('Test Season', 'Enchantment', '{3}{U}', 'At the beginning of your upkeep, you may exchange control of target noncreature permanent you control with target noncreature permanent an opponent controls.');
+  const season = readCard('Test Season', 'Enchantment', '{3}{U}', 'At the beginning of your upkeep, you may exchange control of target noncreature permanent you control with target noncreature permanent an opponent controls.');
   const setup = (more: Partial<ScenarioOptions> = {}): PlayTable => table({
     hands: [[trade, swap], [smite], []],
     battlefield: [[vanilla('Test Ox', '1/4')], [vanilla('Test Bear')], [vanilla('Test Cat', '3/1')]], ...more,
@@ -184,8 +178,8 @@ describe('"exchange control of" two permanents (CR 701.12)', () => {
 });
 
 describe('"target opponent gains control of" (CR 613.1b, 101.2)', () => {
-  const gift = read('Test Gift', 'Sorcery', '{U}', 'Target opponent gains control of target creature you control.');
-  const hot = read('Test Hot Potato', 'Creature — Imp', '{R}', 'When Test Hot Potato enters, target opponent gains control of it.', '3/3');
+  const gift = readCard('Test Gift', 'Sorcery', '{U}', 'Target opponent gains control of target creature you control.');
+  const hot = readCard('Test Hot Potato', 'Creature — Imp', '{R}', 'When Test Hot Potato enters, target opponent gains control of it.', '3/3');
 
   it('the chosen opponent controls it from then on; the giver could not be stopped by their own rule', () => {
     const t = table({ hands: [[gift, hot], [], []], battlefield: [[vanilla('Test Ox', '1/4'), fan], [], []] });
@@ -204,7 +198,7 @@ describe('"target opponent gains control of" (CR 613.1b, 101.2)', () => {
 });
 
 describe('an Aura that says "You control enchanted creature" (CR 613.1b, 303.4e, 301.5d)', () => {
-  const leash = read('Test Leash', 'Enchantment — Aura', '{3}{U}', 'Enchant creature\nYou control enchanted creature.');
+  const leash = readCard('Test Leash', 'Enchantment — Aura', '{3}{U}', 'Enchant creature\nYou control enchanted creature.');
   const blade = written('Test Blade', 'Artifact — Equipment', '{1}', 'Equipped creature gets +1/+1.\nEquip {1}');
   const setup = (): PlayTable => table({
     hands: [[leash], [], [smite]],
@@ -286,7 +280,7 @@ describe('timestamps of control effects (CR 613.7b)', () => {
 });
 
 describe('a player leaves the game (CR 800.4a)', () => {
-  const trade = read('Test Trade', 'Sorcery', '{1}{U}', 'Exchange control of target creature you control and target creature an opponent controls.');
+  const trade = readCard('Test Trade', 'Sorcery', '{1}{U}', 'Exchange control of target creature you control and target creature an opponent controls.');
   const setup = (): PlayTable => {
     const t = table({ hands: [[trade], [], []], battlefield: [[vanilla('Test Ox', '1/4')], [vanilla('Test Bear')], [vanilla('Test Cat', '3/1')]] });
     t.cast(0, 'Test Trade', aimAt(['Test Ox'], ['Test Bear']));
@@ -327,7 +321,7 @@ describe("a commander under another player's control is still its owner's comman
 });
 
 describe('"choose an opponent, then return it to the battlefield tapped under their control" (CR 110.2a, 608.2d)', () => {
-  const rover = read('Test Rover', 'Creature — Hound', '{2}{R}', 'When Test Rover dies, choose an opponent, then return it to the battlefield tapped under their control.', '2/1');
+  const rover = readCard('Test Rover', 'Creature — Hound', '{2}{R}', 'When Test Rover dies, choose an opponent, then return it to the battlefield tapped under their control.', '2/1');
   const play = (seat: number): PlayTable => {
     const t = table({ hands: [[smite], [], []], battlefield: [[rover], [], []] });
     t.cast(0, 'Test Smite', both(aimAt(['Test Rover']), choosePlayer(seat)));
@@ -344,8 +338,8 @@ describe('"choose an opponent, then return it to the battlefield tapped under th
   });
 });
 describe('"As ~ enters, choose an opponent. ~ enters under their control" (CR 110.2, 614.12)', () => {
-  const turncoat = read('Test Turncoat', 'Creature — Dragon', '{2}{B}{B}', 'Flying\nAs Test Turncoat enters the battlefield, choose an opponent, Test Turncoat enters the battlefield under their control.', '5/5');
-  const greeter = read('Test Greeter', 'Enchantment', '{1}{W}', 'Whenever a creature enters under your control, you gain 1 life.');
+  const turncoat = readCard('Test Turncoat', 'Creature — Dragon', '{2}{B}{B}', 'Flying\nAs Test Turncoat enters the battlefield, choose an opponent, Test Turncoat enters the battlefield under their control.', '5/5');
+  const greeter = readCard('Test Greeter', 'Enchantment', '{1}{W}', 'Whenever a creature enters under your control, you gain 1 life.');
 
   it.each([1, 2])('with two opponents the caster chooses seat %i: it is that player\'s from the start, and "enters under your control" sees them', (seat) => {
     const t = table({ hands: [[turncoat], [], []], battlefield: [[greeter], [named(greeter, 'Their Greeter')], [named(greeter, 'Far Greeter')]] });

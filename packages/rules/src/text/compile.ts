@@ -56,6 +56,7 @@ import { KEYWORD_IDS } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { AbilityBody } from './templates/table.js';
 import { COMPILED_TEMPLATES } from './templates/table.js';
+import { betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 
@@ -64,7 +65,7 @@ import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 22;
+export const COMPILER_VERSION = 23;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -862,7 +863,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     let start = 0;
     for (let i = 0; i <= before.length; i++) {
       const tk = before[i];
-      if (i === before.length || (tk && tk.k === 'punct' && tk.p === ',')) {
+      if (i === before.length || (tk && tk.k === 'punct' && tk.p === ',' && !betweenNon(before, i, c))) {
         if (i > start) parts.push([start, i]);
         start = i + 1;
       }
@@ -1158,8 +1159,6 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     const only = base[0];
     if (base.length === 1 && only && only.kind === 'triggered' && only.conf === 'understood' && !steps.some((s) => s.op === 'manual')) return [{ ...only, optional: false, effect: { steps }, span }];
   }
-  // "Attacks you and/or one or more planeswalkers you control" is one attack on either (CR 508.1).
-  piece = { ...piece, text: piece.text.replace(/\battacks you and\/or one or more planeswalkers you control\b/i, 'attacks you or a planeswalker you control') };
   // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
   // "Has mobilize X, where X is its power" (CR 702.181a), written out: the keyword takes only a number.
@@ -1177,18 +1176,12 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   // "For each opponent, choose up to one target creature that player controls. ~ deals X damage to each of those creatures."
   piece = { ...piece, text: piece.text.replace(/\bFor each opponent, choose up to one target creature that player controls\. (.+?) deals X damage to each of those creatures\. You create\b/i, 'For each opponent, $1 deals X damage to up to one target creature that player controls. Create') };
-  // "Non-Saga, nonland permanent": two exclusions, read without the comma between them.
-  piece = { ...piece, text: piece.text.replace(/\b(non-?[A-Za-z]+), (?=non-?[A-Za-z]+ (?:permanent|creature|card|spell)s?\b)/gi, '$1 ') };
   // "Where X is that Saga's mana value": the Saga the event is about.
   if (/final chapter ability of a Saga/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bthat Saga's mana value\b/i, 'its mana value') };
-  // "During your turn, ..." is what "as long as it's your turn" says.
-  piece = { ...piece, text: piece.text.replace(/^During your turn, ([^.]+? (?:are|have|has|gets?) )/, "As long as it's your turn, $1") };
   // "Sacrifice this artifact: It deals 20 damage": with nothing else spoken of, "it" is what was sacrificed.
   piece = { ...piece, text: piece.text.replace(/(\bsacrifice ~[^:"]*: )it deals\b/i, '$1~ deals') };
   // "Except her name is ~ and she has this ability. Then put a +1/+1 counter on her": the card, called him or her.
   if (/\bexcept ~ name is\b/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bexcept ~ name\b/i, 'except its name').replace(/\band ~ has this ability\b/i, 'and it has this ability').replace(/\bcounters? on ~/gi, (m) => m.replace(/~$/, 'it')) };
-  // "Create Avacyn, a legendary ... creature token": the token's name said first (CR 111.4).
-  piece = { ...piece, text: piece.text.replace(/\bCreate ([A-Z][A-Za-z'-]+), (a legendary [^.]*? creature token)\b/, 'Create $2 named $1') };
   // "Its controller may pay 1 life. If they do, they draw a card": "they" is that controller.
   piece = { ...piece, text: piece.text.replace(/(its controller may pay [^.]*\. If they do, )they draw\b/i, '$1its controller draws') };
   // A quoted ability of a creature token that calls itself "this token" says "this creature" (CR 201.4).

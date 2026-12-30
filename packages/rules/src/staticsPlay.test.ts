@@ -5,16 +5,10 @@ import { chars, controllerOf } from './characteristics.js';
 import type { GameEvent } from './events.js';
 import { keywordAbility } from './ir.js';
 import { getObject } from './state.js';
-import { aimAt, blockChoices, fight, playTable, readings, spellOf, written } from './testing/play.js';
-import { basic, creature, enchantment, placed, sorcery, type CardSpec } from './testing/scenario.js';
+import { aimAt, blockChoices, fight, playTable, readings, spellOf, written, readCard } from './testing/play.js';
+import { basic, creature, enchantment, placed, sorcery } from './testing/scenario.js';
 
 const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(readings(card), name + ': ' + text).toStrictEqual(readings(card).map(() => 'understood'));
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  return card;
-};
 const soldier = (name: string, pt = '1/1') => written(name, 'Creature — Soldier', '{W}', '', { pt });
 const bear = written('Test Bear', 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
 const bolt = written('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
@@ -24,7 +18,7 @@ const pt = (t: ReturnType<typeof playTable>, name: string): [number | null, numb
 };
 
 describe('static abilities of permanents (CR 604, 611.3, 613)', () => {
-  const captain = read('Test Captain', 'Creature — Soldier', '{1}{W}{W}', 'Other Soldiers you control get +1/+1 and have flying.', '2/2');
+  const captain = readCard('Test Captain', 'Creature — Soldier', '{1}{W}{W}', 'Other Soldiers you control get +1/+1 and have flying.', '2/2');
 
   it('an anthem with a filter: the others, while it is there, and no longer', () => {
     const t = playTable({ pools: ['WWWWWW', 'RRR'], hands: [[captain, soldier('Late Recruit')], [bolt]], battlefield: [[soldier('Test Recruit'), bear], [soldier('Their Recruit')]] });
@@ -57,7 +51,7 @@ describe('static abilities of permanents (CR 604, 611.3, 613)', () => {
   });
 
   it('"creatures you control have haste" lets a new creature attack', () => {
-    const banner = read('Test Banner', 'Enchantment', '{R}', 'Creatures you control have haste.');
+    const banner = readCard('Test Banner', 'Enchantment', '{R}', 'Creatures you control have haste.');
     const t = playTable({ hands: [[bear], []], battlefield: [[banner], []] });
     t.cast(0, 'Test Bear');
     fight(t, [['Test Bear', 1]]);
@@ -114,14 +108,14 @@ describe('static abilities of permanents (CR 604, 611.3, 613)', () => {
 
 describe('rule changes (CR 305.2, 402.2, 601.2f)', () => {
   it('"creature spells you cast cost {1} less"', () => {
-    const helper = read('Test Herald', 'Creature — Elf', '{G}', 'Creature spells you cast cost {1} less to cast.', '1/1');
+    const helper = readCard('Test Herald', 'Creature — Elf', '{G}', 'Creature spells you cast cost {1} less to cast.', '1/1');
     const t = playTable({ pools: ['G', ''], hands: [[bear], []], battlefield: [[helper], []] });
     t.cast(0, 'Test Bear');
     expect(t.sc.find('Test Bear').zone).toBe('battlefield');
   });
 
   it('"you may play an additional land on each of your turns"', () => {
-    const map = read('Test Atlas', 'Artifact', '{2}', 'You may play an additional land on each of your turns.');
+    const map = readCard('Test Atlas', 'Artifact', '{2}', 'You may play an additional land on each of your turns.');
     const t = playTable({ hands: [[basic('Forest'), basic('Island'), basic('Swamp')], []], battlefield: [[map], []] });
     t.d.act(0, { t: 'playLand', obj: t.sc.id('Forest'), face: 'front' });
     t.d.act(0, { t: 'playLand', obj: t.sc.id('Island'), face: 'front' });
@@ -129,7 +123,7 @@ describe('rule changes (CR 305.2, 402.2, 601.2f)', () => {
   });
 
   it('"you have no maximum hand size": nothing is discarded at cleanup', () => {
-    const tome = read('Test Tome', 'Artifact', '{2}', 'You have no maximum hand size.');
+    const tome = readCard('Test Tome', 'Artifact', '{2}', 'You have no maximum hand size.');
     const nine = Array.from({ length: 9 }, (_, i) => soldier('Recruit ' + i));
     const t = playTable({ hands: [nine, []], battlefield: [[tome], []], libraries: [[bear], [bear, bear]] });
     t.d.run((s) => s.turn.active === 1);
@@ -142,8 +136,8 @@ describe('rule changes (CR 305.2, 402.2, 601.2f)', () => {
 
 describe('replacement effects on entering and dying (CR 614.1c-d, 614.12, 614.6)', () => {
   it('"enters tapped" and "enters with two +1/+1 counters on it"', () => {
-    const slow = read('Test Bog', 'Land', '', 'Test Bog enters tapped.');
-    const hydra = read('Test Sprout', 'Creature — Plant', '{1}{G}', 'Test Sprout enters with two +1/+1 counters on it.', '0/0');
+    const slow = readCard('Test Bog', 'Land', '', 'Test Bog enters tapped.');
+    const hydra = readCard('Test Sprout', 'Creature — Plant', '{1}{G}', 'Test Sprout enters with two +1/+1 counters on it.', '0/0');
     const t = playTable({ hands: [[slow, hydra], []] });
     t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Bog'), face: 'front' });
     expect(t.sc.find('Test Bog').status.tapped).toBe(true);
@@ -181,7 +175,7 @@ describe('replacement effects on entering and dying (CR 614.1c-d, 614.12, 614.6)
 });
 
 describe('Equipment (CR 301.5, 702.6)', () => {
-  const sword = read('Test Blade', 'Artifact — Equipment', '{2}', 'Equipped creature gets +2/+2 and has trample.\nEquip {1}');
+  const sword = readCard('Test Blade', 'Artifact — Equipment', '{2}', 'Equipped creature gets +2/+2 and has trample.\nEquip {1}');
   const equip = (t: ReturnType<typeof playTable>): number => chars(t.sc.state, t.sc.lib, t.sc.id('Test Blade')).abilities.findIndex((a) => a.ir.kind === 'activated');
 
   it('equip attaches to a creature you control, moves, and the bonus follows', () => {
@@ -221,8 +215,8 @@ describe('Equipment (CR 301.5, 702.6)', () => {
 });
 
 describe('Auras (CR 303.4, 702.5, 704.5m)', () => {
-  const weight = read('Test Weight', 'Enchantment — Aura', '{1}{B}', 'Enchant creature\nEnchanted creature gets -2/-2.');
-  const bonds = read('Test Bonds', 'Enchantment — Aura', '{1}{W}', "Enchant creature\nEnchanted creature can't attack or block.");
+  const weight = readCard('Test Weight', 'Enchantment — Aura', '{1}{B}', 'Enchant creature\nEnchanted creature gets -2/-2.');
+  const bonds = readCard('Test Bonds', 'Enchantment — Aura', '{1}{W}', "Enchant creature\nEnchanted creature can't attack or block.");
   const ogre = written('Test Ogre', 'Creature — Ogre', '{3}{R}', '', { pt: '4/4' });
 
   it('an Aura spell targets, enters attached, and its static ability applies', () => {

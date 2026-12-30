@@ -49,6 +49,13 @@ export function read(card: CardSpec): CardSpec {
   return card;
 }
 
+/** The same of a card written here; one with rules text must have an ability to show for it. */
+export function readCard(name: string, typeLine: string, manaCost: string, text: string, pt?: string): CardSpec {
+  const card = read(written(name, typeLine, manaCost, text, pt === undefined ? {} : { pt }));
+  if (text !== '' && card.extra.length === 0) throw new Error(name + ': nothing was read of: ' + text);
+  return card;
+}
+
 /** The body of an instant or sorcery, as data. */
 export const spellOf = (text: string, steps: StepIR[], conf: Confidence = 'understood'): AbilityIR =>
   ({ kind: 'spell', conf, span: dataSpan(text), effect: { steps } });
@@ -199,6 +206,12 @@ export function blockChoices(t: PlayTable, attacks: [string, Seat][]): Record<st
   }
   return {};
 }
+
+/** How many counters of a kind the object of that name has. */
+export const countersOf = (t: PlayTable, name: string, kind = '+1/+1'): number => t.sc.find(name).counters[kind] ?? 0;
+
+/** How many permanents of that name are on the battlefield. */
+export const countNamed = (t: PlayTable, name: string): number => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name).length;
 
 /** Chooses these targets (by card name or player seat) for the targets prompt, in order of the requirements. */
 export function aimAt(...groups: (string | Seat)[][]): Chooser {

@@ -4,26 +4,18 @@
 import type { CostSymbol } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, fight, pick, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, say, written, type Chooser, type PlayTable, readCard, countersOf } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const vanilla = (name: string, pt: string): CardSpec => written(name, 'Creature — Beast', '{1}{G}', '', { pt });
 const named = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
 const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 const keywords = (t: PlayTable, name: string): string[] => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
-const counters = (t: PlayTable, name: string, kind: string): number => t.sc.find(name).counters[kind] ?? 0;
 const words = (mana: readonly CostSymbol[] | undefined): string =>
   (mana ?? []).map((s) => (s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : '{?}')).sort().join('');
 /** Enough cards that nobody draws from an empty library while turns go by. */
@@ -39,13 +31,13 @@ const mainOf = (seat: Seat, after: number) => (s: GameState): boolean =>
 const riotQuestion = (p: { body: { k: string; text?: string } }): boolean => p.body.k === 'yesNo' && /^Riot:/.test(p.body.text ?? '');
 
 describe('riot (CR 702.136)', () => {
-  const rioter = read('Test Rioter', 'Creature — Warrior', '{1}{R}', 'Riot', '2/2');
+  const rioter = readCard('Test Rioter', 'Creature — Warrior', '{1}{R}', 'Riot', '2/2');
 
   it('its controller chooses as it enters: the +1/+1 counter', () => {
     const t = playTable({ hands: [[rioter], []] });
     const events = t.cast(0, 'Test Rioter', say(true));
     expect(t.asked.filter(riotQuestion).map((p) => p.seat)).toStrictEqual([0]);
-    expect(counters(t, 'Test Rioter', '+1/+1')).toBe(1);
+    expect(countersOf(t, 'Test Rioter', '+1/+1')).toBe(1);
     expect(power(t, 'Test Rioter')).toBe(3);
     expect(keywords(t, 'Test Rioter')).not.toContain('haste');
     // CR 122.6: the counter it enters with was put on it.
@@ -55,7 +47,7 @@ describe('riot (CR 702.136)', () => {
   it('or haste, which lets it attack the turn it came, and lasts', () => {
     const t = playTable({ hands: [[rioter], []], libraries: [deck(), deck()] });
     t.cast(0, 'Test Rioter', say(false));
-    expect(counters(t, 'Test Rioter', '+1/+1')).toBe(0);
+    expect(countersOf(t, 'Test Rioter', '+1/+1')).toBe(0);
     expect(keywords(t, 'Test Rioter')).toContain('haste');
     const before = t.life(1);
     fight(t, [['Test Rioter', 1]]);
@@ -65,7 +57,7 @@ describe('riot (CR 702.136)', () => {
   });
 
   it('"Creatures you control have riot": asked for your creatures as they enter, not for an opponent\'s; two instances ask twice', () => {
-    const agitator = read('Test Agitator', 'Creature — Warrior', '{2}{R}', 'Creatures you control have riot.', '2/2');
+    const agitator = readCard('Test Agitator', 'Creature — Warrior', '{2}{R}', 'Creatures you control have riot.', '2/2');
     const t = playTable({ hands: [[vanilla('Test Bear', '2/2'), rioter], [vanilla('Their Bear', '2/2')]], battlefield: [[agitator], []] });
     t.cast(0, 'Test Bear', say(true));
     expect(t.asked.filter(riotQuestion)).toHaveLength(1);
@@ -74,7 +66,7 @@ describe('riot (CR 702.136)', () => {
     let n = 0;
     t.cast(0, 'Test Rioter', (p) => (riotQuestion(p) ? { k: 'yesNo', yes: n++ === 0 } : undefined));
     expect(t.asked.filter(riotQuestion)).toHaveLength(3);
-    expect(counters(t, 'Test Rioter', '+1/+1')).toBe(1);
+    expect(countersOf(t, 'Test Rioter', '+1/+1')).toBe(1);
     expect(keywords(t, 'Test Rioter')).toContain('haste');
     t.d.pass(0);
     const from = t.asked.length;
@@ -88,7 +80,7 @@ describe('riot (CR 702.136)', () => {
 });
 
 describe('melee (CR 702.121)', () => {
-  const brawler = read('Test Brawler', 'Creature — Warrior', '{2}{R}', 'Melee', '2/2');
+  const brawler = readCard('Test Brawler', 'Creature — Warrior', '{2}{R}', 'Melee', '2/2');
 
   it('+1/+1 for each opponent attacked: two opponents, then one', () => {
     const t = playTable({ players: 3, battlefield: [[brawler, vanilla('Test Bear', '2/2')], [], []] });
@@ -104,7 +96,7 @@ describe('melee (CR 702.121)', () => {
   });
 
   it('"Creatures you control have melee": each attacker has it, and the bonus ends with the turn', () => {
-    const captain = read('Test Captain', 'Creature — Warrior', '{3}{R}', 'Creatures you control have melee.', '1/1');
+    const captain = readCard('Test Captain', 'Creature — Warrior', '{3}{R}', 'Creatures you control have melee.', '1/1');
     const t = playTable({ players: 3, battlefield: [[captain, vanilla('Test Bear', '2/2')], [], []], libraries: [deck(), deck(), deck()] });
     const events = fight(t, [['Test Bear', 1]]);
     expect(kinds(events, 'trigger')).toHaveLength(1);
@@ -115,7 +107,7 @@ describe('melee (CR 702.121)', () => {
 });
 
 describe('rampage (CR 702.23)', () => {
-  const juggernaut = read('Test Juggernaut', 'Creature — Beast', '{3}{G}', 'Rampage 2', '3/9');
+  const juggernaut = readCard('Test Juggernaut', 'Creature — Beast', '{3}{G}', 'Rampage 2', '3/9');
   const wall = (name: string) => vanilla(name, '0/3');
 
   it('+N/+N for each blocker beyond the first; nothing for a single blocker', () => {
@@ -133,7 +125,7 @@ describe('rampage (CR 702.23)', () => {
   });
 
   it('"Target creature gains rampage 2 until end of turn"', () => {
-    const fury = read('Test Fury', 'Instant', '{G}', 'Target creature gains rampage 2 until end of turn.');
+    const fury = readCard('Test Fury', 'Instant', '{G}', 'Target creature gains rampage 2 until end of turn.');
     const t = playTable({ hands: [[fury], []], battlefield: [[vanilla('Test Ox', '1/8')], [wall('Wall A'), wall('Wall B')]] });
     t.cast(0, 'Test Fury', aimAt(['Test Ox']));
     fight(t, [['Test Ox', 1]], [['Wall A', 'Test Ox'], ['Wall B', 'Test Ox']]);
@@ -142,7 +134,7 @@ describe('rampage (CR 702.23)', () => {
 });
 
 describe('renown (CR 702.112)', () => {
-  const champion = read('Test Champion', 'Creature — Knight', '{1}{W}', 'Renown 2\nAs long as Test Champion is renowned, it has double strike and reach.', '2/2');
+  const champion = readCard('Test Champion', 'Creature — Knight', '{1}{W}', 'Renown 2\nAs long as Test Champion is renowned, it has double strike and reach.', '2/2');
 
   it('the counters once, on the first combat damage to a player; renowned from then on, and never again', () => {
     const t = playTable({ battlefield: [[champion], []], libraries: [deck(), deck()] });
@@ -151,7 +143,7 @@ describe('renown (CR 702.112)', () => {
     const first = fight(t, [['Test Champion', 1]]);
     expect(kinds(first, 'trigger')).toHaveLength(1);
     expect(t.life(1)).toBe(life - 2);
-    expect(counters(t, 'Test Champion', '+1/+1')).toBe(2);
+    expect(countersOf(t, 'Test Champion', '+1/+1')).toBe(2);
     expect(t.sc.find('Test Champion').designations).toStrictEqual(['renowned']);
     // "As long as it is renowned": the static ability of the same card sees the designation.
     expect(keywords(t, 'Test Champion')).toEqual(expect.arrayContaining(['doubleStrike', 'reach']));
@@ -160,15 +152,15 @@ describe('renown (CR 702.112)', () => {
     const second = fight(t, [['Test Champion', 1]]);
     expect(t.life(1)).toBe(life - 2 - 8);
     expect(kinds(second, 'trigger')).toHaveLength(0);
-    expect(counters(t, 'Test Champion', '+1/+1')).toBe(2);
+    expect(countersOf(t, 'Test Champion', '+1/+1')).toBe(2);
   });
 
   it('a blocked creature deals no damage to a player and is not renowned; one that left and came back starts again', () => {
     const t = playTable({ battlefield: [[champion], [vanilla('Wall A', '0/5')]] });
     fight(t, [['Test Champion', 1]], [['Wall A', 'Test Champion']]);
     expect(t.sc.find('Test Champion').designations).toBeUndefined();
-    expect(counters(t, 'Test Champion', '+1/+1')).toBe(0);
-    const bounce = read('Test Recall', 'Instant', '{U}', "Return target creature to its owner's hand.");
+    expect(countersOf(t, 'Test Champion', '+1/+1')).toBe(0);
+    const bounce = readCard('Test Recall', 'Instant', '{U}', "Return target creature to its owner's hand.");
     const again = playTable({ hands: [[bounce], []], battlefield: [[champion, basic('Island', 'Test Island'), basic('Plains', 'Test Plains'), basic('Plains', 'Other Plains')], []] });
     fight(again, [['Test Champion', 1]]);
     expect(again.sc.find('Test Champion').designations).toStrictEqual(['renowned']);
@@ -182,7 +174,7 @@ describe('renown (CR 702.112)', () => {
 });
 
 describe('vanishing (CR 702.63)', () => {
-  const mirage = read('Test Mirage', 'Creature — Illusion', '{2}{U}', 'Vanishing 2', '4/4');
+  const mirage = readCard('Test Mirage', 'Creature — Illusion', '{2}{U}', 'Vanishing 2', '4/4');
   const upkeepDone = (seat: Seat, after: number) => (s: GameState): boolean => s.turn.active === seat && s.turn.number > after && s.turn.step === 'draw';
 
   it('enters with its time counters, loses one each upkeep of its controller, and is sacrificed with the last', () => {
@@ -191,7 +183,7 @@ describe('vanishing (CR 702.63)', () => {
     expect(t.sc.find('Test Mirage').counters).toStrictEqual({ time: 2 });
     // The opponent's upkeep takes nothing.
     until(t, upkeepDone(1, t.sc.state.turn.number));
-    expect(counters(t, 'Test Mirage', 'time')).toBe(2);
+    expect(countersOf(t, 'Test Mirage', 'time')).toBe(2);
     const one = until(t, upkeepDone(0, t.sc.state.turn.number));
     expect(t.sc.find('Test Mirage')).toMatchObject({ zone: 'battlefield', counters: { time: 1 } });
     expect(kinds(one, 'sacrifice')).toHaveLength(0);
@@ -202,7 +194,7 @@ describe('vanishing (CR 702.63)', () => {
   });
 
   it('the last counter removed some other way sacrifices it too; a counter that is not the last does not', () => {
-    const drain = read('Test Erosion', 'Instant', '{U}', 'Remove a time counter from target permanent.');
+    const drain = readCard('Test Erosion', 'Instant', '{U}', 'Remove a time counter from target permanent.');
     const t = playTable({ hands: [[mirage, drain, named(drain, 'Second Erosion')], []] });
     t.cast(0, 'Test Mirage');
     t.cast(0, 'Test Erosion', aimAt(['Test Mirage']));
@@ -213,7 +205,7 @@ describe('vanishing (CR 702.63)', () => {
 });
 
 describe('connive (CR 701.50)', () => {
-  const schemer = read('Test Schemer', 'Creature — Rogue', '{1}{U}', 'When Test Schemer enters, it connives.'.replace('it connives', 'Test Schemer connives'), '1/1');
+  const schemer = readCard('Test Schemer', 'Creature — Rogue', '{1}{U}', 'When Test Schemer enters, it connives.'.replace('it connives', 'Test Schemer connives'), '1/1');
   const table = () => playTable({ hands: [[schemer, basic('Island', 'Test Island')], []], libraries: [[vanilla('Test Bear', '2/2')], []] });
 
   it('draw, then discard: a nonland card discarded puts a +1/+1 counter on it', () => {
@@ -221,7 +213,7 @@ describe('connive (CR 701.50)', () => {
     t.cast(0, 'Test Schemer', pick('Test Bear'));
     expect(t.sc.find('Test Bear').zone).toBe('graveyard');
     expect(t.names(t.hand(0))).toStrictEqual(['Test Island']);
-    expect(counters(t, 'Test Schemer', '+1/+1')).toBe(1);
+    expect(countersOf(t, 'Test Schemer', '+1/+1')).toBe(1);
   });
 
   it('a land discarded puts none', () => {
@@ -229,14 +221,14 @@ describe('connive (CR 701.50)', () => {
     t.cast(0, 'Test Schemer', pick('Test Island'));
     expect(t.sc.find('Test Island').zone).toBe('graveyard');
     expect(t.names(t.hand(0))).toStrictEqual(['Test Bear']);
-    expect(counters(t, 'Test Schemer', '+1/+1')).toBe(0);
+    expect(countersOf(t, 'Test Schemer', '+1/+1')).toBe(0);
   });
 
   it('"target creature you control connives. That creature can\'t be blocked this turn": the same creature, whatever was discarded', () => {
-    const plot = read('Test Plot', 'Sorcery', '{U}', "Target creature you control connives. That creature can't be blocked this turn.");
+    const plot = readCard('Test Plot', 'Sorcery', '{U}', "Target creature you control connives. That creature can't be blocked this turn.");
     const t = playTable({ hands: [[plot, basic('Island', 'Test Island')], []], libraries: [[basic('Forest', 'Test Forest')], []], battlefield: [[vanilla('Test Bear', '2/2')], [vanilla('Their Bear', '2/2')]] });
     t.cast(0, 'Test Plot', pick('Test Island'));
-    expect(counters(t, 'Test Bear', '+1/+1')).toBe(0);
+    expect(countersOf(t, 'Test Bear', '+1/+1')).toBe(0);
     expect(t.sc.state.ruleEffects).toMatchObject([{ rule: 'cantBeBlocked', objs: [t.sc.id('Test Bear')] }]);
   });
 
@@ -253,8 +245,8 @@ describe('connive (CR 701.50)', () => {
 });
 
 describe('detain (CR 701.35)', () => {
-  const jailer = read('Test Jailer', 'Creature — Soldier', '{2}{W}', 'When Test Jailer enters, detain target creature an opponent controls.', '2/2');
-  const tapper = read('Test Tapper', 'Creature — Wizard', '{1}{U}', '{T}: Draw a card.', '1/1');
+  const jailer = readCard('Test Jailer', 'Creature — Soldier', '{2}{W}', 'When Test Jailer enters, detain target creature an opponent controls.', '2/2');
+  const tapper = readCard('Test Tapper', 'Creature — Wizard', '{1}{U}', '{T}: Draw a card.', '1/1');
 
   it("until its controller's next turn it can't attack or block and its abilities can't be activated; then it can again", () => {
     const t = playTable({ hands: [[jailer], []], battlefield: [[vanilla('Test Bear', '2/2')], [tapper]], libraries: [deck(), deck()] });
@@ -290,7 +282,7 @@ describe('detain (CR 701.35)', () => {
   });
 
   it('"detain up to two target creatures": each of the two is detained', () => {
-    const net = read('Test Net', 'Sorcery', '{2}{W}', 'Detain up to two target creatures your opponents control.');
+    const net = readCard('Test Net', 'Sorcery', '{2}{W}', 'Detain up to two target creatures your opponents control.');
     const t = playTable({ hands: [[net], []], battlefield: [[], [tapper, vanilla('Test Ogre', '3/5')]] });
     t.cast(0, 'Test Net', aimAt(['Test Tapper', 'Test Ogre']));
     const both2 = [t.sc.id('Test Tapper'), t.sc.id('Test Ogre')].sort();
@@ -298,7 +290,7 @@ describe('detain (CR 701.35)', () => {
   });
 
   it('"detain up to one target creature": with none chosen nothing is detained', () => {
-    const guard = read('Test Guard', 'Creature — Soldier', '{3}{W}', 'When Test Guard enters, detain up to one target creature.', '3/3');
+    const guard = readCard('Test Guard', 'Creature — Soldier', '{3}{W}', 'When Test Guard enters, detain up to one target creature.', '3/3');
     const t = playTable({ hands: [[guard], []], battlefield: [[], [tapper]] });
     t.cast(0, 'Test Guard', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[]] } : undefined));
     expect(t.sc.state.ruleEffects).toStrictEqual([]);
@@ -306,7 +298,7 @@ describe('detain (CR 701.35)', () => {
 });
 
 describe('kicker (CR 702.33)', () => {
-  const backlash = read('Test Backlash', 'Sorcery', '{2}{B}', 'Kicker {1}{R}\nTarget creature deals damage to itself equal to its power. If this spell was kicked, that creature also deals damage equal to its power to any target.');
+  const backlash = readCard('Test Backlash', 'Sorcery', '{2}{B}', 'Kicker {1}{R}\nTarget creature deals damage to itself equal to its power. If this spell was kicked, that creature also deals damage equal to its power to any target.');
   const kickerQuestion = (p: { body: { k: string; text?: string } }): boolean => p.body.k === 'yesNo' && /^Kicker:/.test(p.body.text ?? '');
   const kick = (yes: boolean): Chooser => (p) => (kickerQuestion(p) ? { k: 'yesNo', yes } : undefined);
   const table = () => playTable({ hands: [[backlash], []], battlefield: [[], [vanilla('Test Ogre', '3/5')]] });
@@ -368,7 +360,7 @@ describe('kicker (CR 702.33)', () => {
   });
 
   it('"instead" with another target: the kicked spell asks for the kicked target only, the plain spell for its own', () => {
-    const purge = read('Test Purge', 'Instant', '{1}{W}', 'Kicker {2}\nExile target artifact or enchantment. If this spell was kicked, exile target nonland permanent instead.');
+    const purge = readCard('Test Purge', 'Instant', '{1}{W}', 'Kicker {2}\nExile target artifact or enchantment. If this spell was kicked, exile target nonland permanent instead.');
     const field = () => playTable({ hands: [[purge], []], battlefield: [[], [written('Test Relic', 'Artifact', '{1}', ''), vanilla('Test Ogre', '3/5')]] });
     const plain = field();
     plain.cast(0, 'Test Purge', both(kick(false), aimAt(['Test Relic'])));
@@ -383,14 +375,14 @@ describe('kicker (CR 702.33)', () => {
   });
 
   it('"If this spell was kicked, it deals ...": the spell deals it, to the player or permanent the words name', () => {
-    const rack = read('Test Rack', 'Sorcery', '{1}{B}', 'Kicker {2}\nTarget player discards two cards. If this spell was kicked, it deals 3 damage to that player.');
+    const rack = readCard('Test Rack', 'Sorcery', '{1}{B}', 'Kicker {2}\nTarget player discards two cards. If this spell was kicked, it deals 3 damage to that player.');
     const t = playTable({ hands: [[rack], [vanilla('Card A', '1/1'), vanilla('Card B', '1/1')]] });
     const life = t.life(1);
     const events = t.cast(0, 'Test Rack', both(kick(true), aimAt([1])));
     expect(t.hand(1)).toHaveLength(0);
     expect(t.life(1)).toBe(life - 3);
     expect(kinds(events, 'damage')).toHaveLength(1);
-    const crush = read('Test Crush', 'Instant', '{1}{R}', "Kicker {2}\nDestroy target artifact or enchantment. If this spell was kicked, it deals damage equal to that permanent's mana value to target creature.");
+    const crush = readCard('Test Crush', 'Instant', '{1}{R}', "Kicker {2}\nDestroy target artifact or enchantment. If this spell was kicked, it deals damage equal to that permanent's mana value to target creature.");
     const c = playTable({ hands: [[crush], []], battlefield: [[], [written('Test Relic', 'Artifact', '{4}', ''), vanilla('Test Ogre', '3/5')]] });
     c.cast(0, 'Test Crush', both(kick(true), aimAt(['Test Relic'], ['Test Ogre'])));
     expect(c.sc.find('Test Relic').zone).toBe('graveyard');
@@ -398,7 +390,7 @@ describe('kicker (CR 702.33)', () => {
   });
 
   it('a kicked permanent knows it was kicked; "instead" on a spell reads the kick too', () => {
-    const recruit = read('Test Recruit', 'Creature — Soldier', '{1}{W}', 'Kicker {2}\nWhen Test Recruit enters, if Test Recruit was kicked, draw two cards.', '2/2');
+    const recruit = readCard('Test Recruit', 'Creature — Soldier', '{1}{W}', 'Kicker {2}\nWhen Test Recruit enters, if Test Recruit was kicked, draw two cards.', '2/2');
     const kicked = playTable({ hands: [[recruit], []], libraries: [deck(), deck()] });
     kicked.cast(0, 'Test Recruit', kick(true));
     expect(kicked.hand(0)).toHaveLength(2);
@@ -407,7 +399,7 @@ describe('kicker (CR 702.33)', () => {
     const events = plain.cast(0, 'Test Recruit', kick(false));
     expect(plain.hand(0)).toHaveLength(0);
     expect(kinds(events, 'trigger')).toHaveLength(0);
-    const insight = read('Test Insight', 'Sorcery', '{U}', 'Kicker—Sacrifice a creature.\nDraw a card. If Test Insight was kicked, draw three cards instead.');
+    const insight = readCard('Test Insight', 'Sorcery', '{U}', 'Kicker—Sacrifice a creature.\nDraw a card. If Test Insight was kicked, draw three cards instead.');
     const three = playTable({ hands: [[insight], []], libraries: [deck(), deck()], battlefield: [[vanilla('Test Bear', '2/2')], []] });
     three.cast(0, 'Test Insight', kick(true));
     expect(three.hand(0)).toHaveLength(3);

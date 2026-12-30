@@ -4,25 +4,17 @@
 import { describe, expect, it } from 'vitest';
 import { defaultAnswer, waitingOn } from './engine.js';
 import { readTurnLog } from './state.js';
-import { aimAt, fight, playTable, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, fight, playTable, readings, written, type Chooser, type PlayTable, readCard, countNamed, countersOf } from './testing/play.js';
+import { placed, type CardSpec } from './testing/scenario.js';
 
-const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const c = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(readings(c), name + ': ' + text).toStrictEqual(readings(c).map(() => 'understood'));
-  if (text !== '') expect(c.extra.length, name).toBeGreaterThan(0);
-  return c;
-};
 const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
-const bear = card('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
-const cub = card('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
-const ox = card('Test Ox', 'Creature — Ox', '{3}{G}', '', '5/5');
-const knight = card('Test Knight', 'Creature — Human Warrior', '{1}{W}', '', '2/2');
-const bolt = card('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
-const insight = card('Test Insight', 'Instant', '{U}', 'Draw a card.');
+const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
+const cub = readCard('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
+const ox = readCard('Test Ox', 'Creature — Ox', '{3}{G}', '', '5/5');
+const knight = readCard('Test Knight', 'Creature — Human Warrior', '{1}{W}', '', '2/2');
+const bolt = readCard('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
+const insight = readCard('Test Insight', 'Instant', '{U}', 'Draw a card.');
 const filler = Array.from({ length: 12 }, (_, i) => again(cub, 'Filler ' + i));
-const tokens = (t: PlayTable, name: string): number => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name).length;
-const counters = (t: PlayTable, name: string): number => t.sc.find(name).counters['+1/+1'] ?? 0;
 
 /** Takes defaults and passes until done says so. */
 const until = (t: PlayTable, done: () => boolean, choose: Chooser = () => undefined): void => {
@@ -58,9 +50,9 @@ const lib = (prefix: string): CardSpec[] => filler.map((c, i) => again(c, prefix
 const kinds = (t: PlayTable): string[] => t.asked.map((p) => p.body.k);
 
 describe('"This ability triggers only twice each turn" (CR 603.2h)', () => {
-  const mourner = card('Test Mourner', 'Enchantment', '{1}{B}', 'Whenever a creature dies, you gain 1 life. This ability triggers only twice each turn.');
-  const plain = card('Test Griever', 'Enchantment', '{1}{B}', 'Whenever a creature dies, you gain 1 life.');
-  const sweep = card('Test Sweep', 'Sorcery', '{2}{B}', 'Destroy all creatures.');
+  const mourner = readCard('Test Mourner', 'Enchantment', '{1}{B}', 'Whenever a creature dies, you gain 1 life. This ability triggers only twice each turn.');
+  const plain = readCard('Test Griever', 'Enchantment', '{1}{B}', 'Whenever a creature dies, you gain 1 life.');
+  const sweep = readCard('Test Sweep', 'Sorcery', '{2}{B}', 'Destroy all creatures.');
 
   it('reads the limit and nothing else of the sentence', () => {
     expect(mourner.extra[0]).toMatchObject({ kind: 'triggered', limit: { perTurn: 2 } });
@@ -77,7 +69,7 @@ describe('"This ability triggers only twice each turn" (CR 603.2h)', () => {
   });
 
   it('a source that dies with the others is still limited (it saw them leave, CR 603.10a)', () => {
-    const ghoul = card('Test Ghoul', 'Creature — Zombie', '{2}{B}', 'Whenever a creature dies, you gain 1 life. This ability triggers only twice each turn.', '2/2');
+    const ghoul = readCard('Test Ghoul', 'Creature — Zombie', '{2}{B}', 'Whenever a creature dies, you gain 1 life. This ability triggers only twice each turn.', '2/2');
     const t = playTable({ hands: [[sweep], []], battlefield: [[ghoul, bear, cub], [knight]] });
     t.cast(0, 'Test Sweep');
     expect(t.life(0)).toBe(42);
@@ -98,7 +90,7 @@ describe('"This ability triggers only twice each turn" (CR 603.2h)', () => {
 });
 
 describe('"For each opponent, this ability triggers only once each turn" (CR 603.2h)', () => {
-  const toll = card('Test Tollkeeper', 'Enchantment', '{1}{W}', 'Whenever an opponent casts a spell, you gain 1 life. For each opponent, this ability triggers only once each turn.');
+  const toll = readCard('Test Tollkeeper', 'Enchantment', '{1}{W}', 'Whenever an opponent casts a spell, you gain 1 life. For each opponent, this ability triggers only once each turn.');
 
   it('once for each opponent, however many spells each casts; again next turn', () => {
     expect(toll.extra[0]).toMatchObject({ limit: { perTurn: 1, perOpponent: true } });
@@ -121,8 +113,8 @@ describe('"For each opponent, this ability triggers only once each turn" (CR 603
 });
 
 describe('"if its mana value is less than the toughness of the equipped creature" (CR 603.4, 202.3)', () => {
-  const breaker = card('Test Breaker', 'Artifact — Equipment', '{2}', 'Whenever an opponent casts a spell, if its mana value is less than the toughness of the equipped creature, counter that spell. For each opponent, this ability triggers only once each turn.');
-  const blast = card('Test Blast', 'Instant', '{3}{R}{R}', 'Test Blast deals 5 damage to target player.');
+  const breaker = readCard('Test Breaker', 'Artifact — Equipment', '{2}', 'Whenever an opponent casts a spell, if its mana value is less than the toughness of the equipped creature, counter that spell. For each opponent, this ability triggers only once each turn.');
+  const blast = readCard('Test Blast', 'Instant', '{3}{R}{R}', 'Test Blast deals 5 damage to target player.');
   const table = (): PlayTable => playTable({ battlefield: [[bear, placed(breaker, { attachedTo: 'Test Bear' })], []], hands: [[], [bolt, again(bolt, 'Bolt B'), blast]], turn: { active: 1, priority: 1 } });
 
   it('a spell of lesser mana value is countered, and only the first of that opponent each turn', () => {
@@ -150,8 +142,8 @@ describe('"if its mana value is less than the toughness of the equipped creature
 });
 
 describe('"When you draw your first card each turn" (CR 603.2h, 121.1)', () => {
-  const scholar = card('Test Scholar', 'Enchantment', '{1}{U}', 'When you draw your first card each turn, draw an additional card.');
-  const study = card('Test Study', 'Sorcery', '{2}{U}', 'Draw two cards.');
+  const scholar = readCard('Test Scholar', 'Enchantment', '{1}{U}', 'When you draw your first card each turn, draw an additional card.');
+  const study = readCard('Test Study', 'Sorcery', '{2}{U}', 'Draw two cards.');
 
   it('the first card of the turn brings another; the second and third do not', () => {
     expect(scholar.extra[0]).toMatchObject({ kind: 'triggered', when: { ev: 'draws', whose: 'your', nth: 1 } });
@@ -185,7 +177,7 @@ describe('"When you draw your first card each turn" (CR 603.2h, 121.1)', () => {
 });
 
 describe('"loses life for the first time during each of their turns" (CR 603.2h, 119.3)', () => {
-  const leech = card('Test Leech', 'Enchantment', '{1}{B}', 'Whenever an opponent loses life for the first time during each of their turns, you gain 2 life.');
+  const leech = readCard('Test Leech', 'Enchantment', '{1}{B}', 'Whenever an opponent loses life for the first time during each of their turns, you gain 2 life.');
 
   it('only in that opponent\'s own turn, and only the first time', () => {
     expect(leech.extra[0]).toMatchObject({ when: { ev: 'losesLife', whose: 'opponent', nth: 1, turn: 'theirs' } });
@@ -203,24 +195,24 @@ describe('"loses life for the first time during each of their turns" (CR 603.2h,
 });
 
 describe('"if this is the second time this ability has resolved this turn" (CR 608.2h)', () => {
-  const herald = card('Test Herald', 'Enchantment', '{2}{G}', 'Whenever another creature you control enters, put a +1/+1 counter on target creature you control. If this is the second time this ability has resolved this turn, put a +1/+1 counter on each creature you control and draw a card instead.');
+  const herald = readCard('Test Herald', 'Enchantment', '{2}{G}', 'Whenever another creature you control enters, put a +1/+1 counter on target creature you control. If this is the second time this ability has resolved this turn, put a +1/+1 counter on each creature you control and draw a card instead.');
 
   it('the first and third resolutions do the small thing, the second the large one; next turn starts again', () => {
     const t = playTable({ battlefield: [[herald, ox], []], libraries: [lib('Mine'), lib('Theirs')],
       hands: [[bear, cub, knight, again(bear, 'Late Bear')], []] });
     t.cast(0, 'Test Bear', aimAt(['Test Ox']));
-    expect([counters(t, 'Test Ox'), counters(t, 'Test Bear'), t.hand(0).length]).toStrictEqual([1, 0, 3]);
+    expect([countersOf(t, 'Test Ox'), countersOf(t, 'Test Bear'), t.hand(0).length]).toStrictEqual([1, 0, 3]);
     refill(t, 0);
     t.cast(0, 'Test Cub', aimAt(['Test Ox']));
     // Each creature, and a card.
-    expect([counters(t, 'Test Ox'), counters(t, 'Test Bear'), counters(t, 'Test Cub'), t.hand(0).length]).toStrictEqual([2, 1, 1, 3]);
+    expect([countersOf(t, 'Test Ox'), countersOf(t, 'Test Bear'), countersOf(t, 'Test Cub'), t.hand(0).length]).toStrictEqual([2, 1, 1, 3]);
     refill(t, 0);
     t.cast(0, 'Test Knight', aimAt(['Test Ox']));
-    expect([counters(t, 'Test Ox'), counters(t, 'Test Bear'), t.hand(0).length]).toStrictEqual([3, 1, 2]);
+    expect([countersOf(t, 'Test Ox'), countersOf(t, 'Test Bear'), t.hand(0).length]).toStrictEqual([3, 1, 2]);
     mainOf(t, 0);
     refill(t, 0);
     t.cast(0, 'Late Bear', aimAt(['Test Ox']));
-    expect([counters(t, 'Test Ox'), counters(t, 'Test Bear')]).toStrictEqual([4, 1]);
+    expect([countersOf(t, 'Test Ox'), countersOf(t, 'Test Bear')]).toStrictEqual([4, 1]);
   });
 
   it('without "this turn" the words are not read: over which time is not said', () => {
@@ -230,9 +222,9 @@ describe('"if this is the second time this ability has resolved this turn" (CR 6
 });
 
 describe('"if you sacrificed two or more artifacts this turn, ... Otherwise, ..." (CR 608.2c, 701.21)', () => {
-  const reveler = card('Test Reveler', 'Creature — Human', '{2}{B}', "At the beginning of your end step, if you sacrificed two or more artifacts this turn, draw a card and each opponent loses 2 life. Otherwise, tap each creature you control, they don't untap during your next untap step.", '2/2');
-  const trinket = card('Test Trinket', 'Artifact', '{1}', 'Sacrifice Test Trinket: You gain 1 life.');
-  const snack = card('Test Snack', 'Enchantment', '{1}', 'Sacrifice Test Snack: You gain 1 life.');
+  const reveler = readCard('Test Reveler', 'Creature — Human', '{2}{B}', "At the beginning of your end step, if you sacrificed two or more artifacts this turn, draw a card and each opponent loses 2 life. Otherwise, tap each creature you control, they don't untap during your next untap step.", '2/2');
+  const trinket = readCard('Test Trinket', 'Artifact', '{1}', 'Sacrifice Test Trinket: You gain 1 life.');
+  const snack = readCard('Test Snack', 'Enchantment', '{1}', 'Sacrifice Test Snack: You gain 1 life.');
   const table = (things: CardSpec[]): PlayTable => playTable({ battlefield: [[reveler, bear, ...things], []], libraries: [lib('Mine'), lib('Theirs')] });
 
   it('is one ability that does one thing or the other, not an intervening "if"', () => {
@@ -262,35 +254,35 @@ describe('"if you sacrificed two or more artifacts this turn, ... Otherwise, ...
 });
 
 describe('"if ~ dealt combat damage to a player this turn" (CR 510.2)', () => {
-  const striker = card('Test Striker', 'Creature — Human', '{1}{R}', 'At the beginning of your end step, if Test Striker dealt combat damage to a player this turn, put a +1/+1 counter on Test Striker. Otherwise, remove all +1/+1 counters from Test Striker.', '2/2');
+  const striker = readCard('Test Striker', 'Creature — Human', '{1}{R}', 'At the beginning of your end step, if Test Striker dealt combat damage to a player this turn, put a +1/+1 counter on Test Striker. Otherwise, remove all +1/+1 counters from Test Striker.', '2/2');
 
   it('it connected: a counter; it stayed home, or was blocked: the counters go', () => {
     const hit = playTable({ battlefield: [[placed(striker, { counters: { '+1/+1': 2 } })], []], libraries: [lib('Mine'), lib('Theirs')] });
     fight(hit, [['Test Striker', 1]]);
     endTurn(hit);
-    expect(counters(hit, 'Test Striker')).toBe(3);
+    expect(countersOf(hit, 'Test Striker')).toBe(3);
     const home = playTable({ battlefield: [[placed(striker, { counters: { '+1/+1': 2 } })], []], libraries: [lib('Mine'), lib('Theirs')] });
     endTurn(home);
-    expect(counters(home, 'Test Striker')).toBe(0);
+    expect(countersOf(home, 'Test Striker')).toBe(0);
     const blocked = playTable({ battlefield: [[placed(striker, { counters: { '+1/+1': 2 } })], [ox]], libraries: [lib('Mine'), lib('Theirs')] });
     fight(blocked, [['Test Striker', 1]], [['Test Ox', 'Test Striker']]);
     endTurn(blocked);
-    expect(counters(blocked, 'Test Striker')).toBe(0);
+    expect(countersOf(blocked, 'Test Striker')).toBe(0);
   });
 
   it('the turn after, the damage of the turn before does not count', () => {
     const t = playTable({ battlefield: [[striker], []], libraries: [lib('Mine'), lib('Theirs')] });
     fight(t, [['Test Striker', 1]]);
     endTurn(t);
-    expect(counters(t, 'Test Striker')).toBe(1);
+    expect(countersOf(t, 'Test Striker')).toBe(1);
     mainOf(t, 0);
     endTurn(t);
-    expect(counters(t, 'Test Striker')).toBe(0);
+    expect(countersOf(t, 'Test Striker')).toBe(0);
   });
 });
 
 describe('"if a Warrior you control dealt combat damage to a player this turn, ... that player ..." (CR 603.4, 510.2)', () => {
-  const agent = card('Test Agent', 'Enchantment', '{2}{R}', 'At the beginning of your end step, if a Warrior creature you control dealt combat damage to a player this turn, goad target creature that player controls and draw a card.');
+  const agent = readCard('Test Agent', 'Enchantment', '{2}{R}', 'At the beginning of your end step, if a Warrior creature you control dealt combat damage to a player this turn, goad target creature that player controls and draw a card.');
   const squire = again(knight, 'Test Squire');
   const table = (): PlayTable => playTable({ players: 3, battlefield: [[agent, knight, squire, bear], [cub], [ox]], libraries: [lib('A'), lib('B'), lib('C')] });
 
@@ -323,7 +315,7 @@ describe('"if a Warrior you control dealt combat damage to a player this turn, .
 });
 
 describe('"Activate only if equipped creature dealt combat damage this turn" (CR 602.5b)', () => {
-  const guard = card('Test Mouthpiece', 'Artifact — Equipment', '{1}', '{1}, Sacrifice Test Mouthpiece: Test Mouthpiece deals 2 damage to each opponent. Activate only if equipped creature dealt combat damage this turn.');
+  const guard = readCard('Test Mouthpiece', 'Artifact — Equipment', '{1}', '{1}, Sacrifice Test Mouthpiece: Test Mouthpiece deals 2 damage to each opponent. Activate only if equipped creature dealt combat damage this turn.');
 
   it('refused before the creature connects, allowed after', () => {
     const t = playTable({ battlefield: [[bear, placed(guard, { attachedTo: 'Test Bear' })], []] });
@@ -342,7 +334,7 @@ describe('"Activate only if equipped creature dealt combat damage this turn" (CR
 });
 
 describe('"if ~ was blocking or blocked this turn, destroy all creatures blocking or blocked by ~" (CR 509.1, 608.2h)', () => {
-  const martyr = card('Test Martyr', 'Creature — Human', '{W}', 'When Test Martyr dies, if Test Martyr was blocking or blocked this turn, destroy all creatures blocking or blocked by Test Martyr.', '1/1');
+  const martyr = readCard('Test Martyr', 'Creature — Human', '{W}', 'When Test Martyr dies, if Test Martyr was blocking or blocked this turn, destroy all creatures blocking or blocked by Test Martyr.', '1/1');
 
   it('it attacked, was blocked and died: its blocker is destroyed', () => {
     const t = playTable({ battlefield: [[martyr], [ox, bear]] });
@@ -352,7 +344,7 @@ describe('"if ~ was blocking or blocked this turn, destroy all creatures blockin
   });
 
   it('"it" for the card itself is the same creature', () => {
-    const pyre = card('Test Pyre', 'Creature — Human', '{W}', 'When Test Pyre dies, destroy all creatures blocking or blocked by it.', '1/1');
+    const pyre = readCard('Test Pyre', 'Creature — Human', '{W}', 'When Test Pyre dies, destroy all creatures blocking or blocked by it.', '1/1');
     const t = playTable({ battlefield: [[pyre], [ox, bear]] });
     fight(t, [['Test Pyre', 1]], [['Test Ox', 'Test Pyre']]);
     expect([t.sc.find('Test Ox').zone, t.sc.find('Test Bear').zone]).toStrictEqual(['graveyard', 'battlefield']);
@@ -373,7 +365,7 @@ describe('"if ~ was blocking or blocked this turn, destroy all creatures blockin
 });
 
 describe('"If it entered the battlefield this turn, ... instead" (CR 400.7, 608.2c)', () => {
-  const eject = card('Test Eject', 'Instant', '{1}{U}', "Return target nonland permanent to its owner's hand. If it entered the battlefield this turn, put it on top of its owner's library instead.");
+  const eject = readCard('Test Eject', 'Instant', '{1}{U}', "Return target nonland permanent to its owner's hand. If it entered the battlefield this turn, put it on top of its owner's library instead.");
 
   it('a permanent that was there before goes to hand; one that entered this turn goes on top of the library', () => {
     const old = playTable({ battlefield: [[], [bear]], hands: [[eject], []] });
@@ -398,7 +390,7 @@ describe('"If it entered the battlefield this turn, ... instead" (CR 400.7, 608.
 });
 
 describe('"Choose one that hasn\'t been chosen this turn" (CR 700.2)', () => {
-  const wing = card('Test Wing', 'Artifact', '{2}', "{1}: Choose one that hasn't been chosen this turn —\n• You gain 2 life.\n• Each opponent loses 1 life.");
+  const wing = readCard('Test Wing', 'Artifact', '{2}', "{1}: Choose one that hasn't been chosen this turn —\n• You gain 2 life.\n• Each opponent loses 1 life.");
   const mode = (m: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [m] } : undefined);
 
   it('each mode once a turn, then the ability cannot be activated; next turn both are open again', () => {
@@ -428,8 +420,8 @@ describe('"Choose one that hasn\'t been chosen this turn" (CR 700.2)', () => {
 });
 
 describe('what the resolving effect itself did counts (CR 608.2h)', () => {
-  const cram = card('Test Cram', 'Sorcery', '{1}{U}', "Draw a card. If you've drawn three or more cards this turn, you gain 5 life.");
-  const study = card('Test Study', 'Sorcery', '{2}{U}', 'Draw two cards.');
+  const cram = readCard('Test Cram', 'Sorcery', '{1}{U}', "Draw a card. If you've drawn three or more cards this turn, you gain 5 life.");
+  const study = readCard('Test Study', 'Sorcery', '{2}{U}', 'Draw two cards.');
 
   it('the card it draws is the third: the life is gained; with one card before it, it is not', () => {
     const third = playTable({ hands: [[study, cram], []], libraries: [lib('Mine'), lib('Theirs')] });
@@ -446,7 +438,7 @@ describe('what the resolving effect itself did counts (CR 608.2h)', () => {
   });
 
   it('"the number of cards you drew this turn" is an amount', () => {
-    const tally = card('Test Tally', 'Sorcery', '{1}{W}', 'You gain life equal to the number of cards you drew this turn.');
+    const tally = readCard('Test Tally', 'Sorcery', '{1}{W}', 'You gain life equal to the number of cards you drew this turn.');
     const t = playTable({ hands: [[study, tally], []], libraries: [lib('Mine'), lib('Theirs')] });
     t.cast(0, 'Test Study');
     refill(t, 0);
@@ -456,7 +448,7 @@ describe('what the resolving effect itself did counts (CR 608.2h)', () => {
 });
 
 describe('"if you\'ve cast two or more spells this turn or dealt 5 or more damage to opponents this turn" (CR 603.4, 120.3)', () => {
-  const clock = card('Test Clockwork', 'Enchantment', '{2}{R}', "At the beginning of your end step, if you've cast two or more spells this turn or dealt 5 or more damage to opponents this turn, create a Treasure token.");
+  const clock = readCard('Test Clockwork', 'Enchantment', '{2}{R}', "At the beginning of your end step, if you've cast two or more spells this turn or dealt 5 or more damage to opponents this turn, create a Treasure token.");
   const table = (hand: CardSpec[], field: CardSpec[] = []): PlayTable => playTable({ battlefield: [[clock, ...field], []], hands: [hand, []], libraries: [lib('Mine'), lib('Theirs')] });
 
   it('two spells are enough, whatever damage they deal', () => {
@@ -465,42 +457,42 @@ describe('"if you\'ve cast two or more spells this turn or dealt 5 or more damag
     refill(t, 0);
     t.cast(0, 'Insight B');
     endTurn(t);
-    expect(tokens(t, 'Treasure')).toBe(1);
+    expect(countNamed(t, 'Treasure')).toBe(1);
   });
 
   it('5 damage to an opponent from a creature is enough, with no spell cast', () => {
     const t = table([], [ox]);
     fight(t, [['Test Ox', 1]]);
     endTurn(t);
-    expect(tokens(t, 'Treasure')).toBe(1);
+    expect(countNamed(t, 'Treasure')).toBe(1);
   });
 
   it('one spell and 3 damage are not; nor is 5 damage to yourself', () => {
     const t = table([bolt]);
     t.cast(0, 'Test Bolt', aimAt([1]));
     endTurn(t);
-    expect(tokens(t, 'Treasure')).toBe(0);
-    const scald = card('Test Scald', 'Sorcery', '{R}', 'Test Scald deals 5 damage to target player.');
+    expect(countNamed(t, 'Treasure')).toBe(0);
+    const scald = readCard('Test Scald', 'Sorcery', '{R}', 'Test Scald deals 5 damage to target player.');
     const own = table([scald]);
     own.cast(0, 'Test Scald', aimAt([0]));
     expect(own.life(0)).toBe(35);
     endTurn(own);
-    expect(tokens(own, 'Treasure')).toBe(0);
+    expect(countNamed(own, 'Treasure')).toBe(0);
   });
 
   it('a spell that has left the stack is still the dealer of its damage', () => {
-    const blast = card('Test Blast', 'Sorcery', '{3}{R}{R}', 'Test Blast deals 5 damage to target opponent.');
+    const blast = readCard('Test Blast', 'Sorcery', '{3}{R}{R}', 'Test Blast deals 5 damage to target opponent.');
     const t = table([blast]);
     t.sc.state.players[0]!.pool.push(...[...'RRRRR'].map((ch) => ({ type: ch as 'R', snow: false, source: null, restriction: null })));
     t.cast(0, 'Test Blast', aimAt([1]));
     expect(readTurnLog(t.sc.state)?.damageToPlayers).toStrictEqual([[0, 5], [0, 0]]);
     endTurn(t);
-    expect(tokens(t, 'Treasure')).toBe(1);
+    expect(countNamed(t, 'Treasure')).toBe(1);
   });
 });
 
 describe('"if an opponent was dealt 3 or more damage this turn" (CR 120.3)', () => {
-  const vulture = card('Test Vulture', 'Enchantment', '{1}{B}', 'At the beginning of your end step, if an opponent was dealt 3 or more damage this turn, draw a card.');
+  const vulture = readCard('Test Vulture', 'Enchantment', '{1}{B}', 'At the beginning of your end step, if an opponent was dealt 3 or more damage this turn, draw a card.');
 
   it('3 damage to one opponent: a card; 2 to each of two: none', () => {
     const three = playTable({ players: 3, battlefield: [[vulture], [], []], hands: [[bolt], [], []], libraries: [lib('A'), lib('B'), lib('C')] });

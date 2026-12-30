@@ -3,22 +3,15 @@
 // 506.4, 614.10, 725, 800.4). The fix that moves the game by hand is tried out of an extra turn and
 // out of an extra phase.
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
 import { defaultAnswer, waitingOn } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import type { GameState, Seat, Step } from './state.js';
 import { viewFor } from './view.js';
-import { aimAt, both, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
-/** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
+/** The same card under another name. */
 const named = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
 const vanilla = (name: string, pt = '2/2') => written(name, 'Creature \u{2014} Bear', '{1}{G}', '', { pt });
 const deck = (tag: string): CardSpec[] => Array.from({ length: 24 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
@@ -83,11 +76,11 @@ const viewTurn = (t: PlayTable, seat: Seat) => viewFor(t.sc.state, t.sc.lib, sea
 const tapped = (t: PlayTable, name: string): boolean => t.sc.find(name).status.tapped;
 const status = (t: PlayTable, seat: Seat): string => t.sc.state.players[seat]?.status ?? '';
 
-const secondWind = read('Test Second Wind', 'Sorcery', '{1}{U}', 'Take an extra turn after this one.');
-const stolenHour = read('Test Stolen Hour', 'Instant', '{1}{U}', 'Take an extra turn after this one.');
-const gift = read('Test Gift of Hours', 'Sorcery', '{1}{U}', 'Target player takes an extra turn after this one.');
-const borrowed = read('Test Borrowed Time', 'Instant', '{1}{R}', "Take an extra turn after this one. At the beginning of that turn's end step, you lose the game.");
-const curfew = read('Test Curfew', 'Instant', '{1}{U}', 'End the turn.');
+const secondWind = readCard('Test Second Wind', 'Sorcery', '{1}{U}', 'Take an extra turn after this one.');
+const stolenHour = readCard('Test Stolen Hour', 'Instant', '{1}{U}', 'Take an extra turn after this one.');
+const gift = readCard('Test Gift of Hours', 'Sorcery', '{1}{U}', 'Target player takes an extra turn after this one.');
+const borrowed = readCard('Test Borrowed Time', 'Instant', '{1}{R}', "Take an extra turn after this one. At the beginning of that turn's end step, you lose the game.");
+const curfew = readCard('Test Curfew', 'Instant', '{1}{U}', 'End the turn.');
 
 describe('"Take an extra turn after this one" (CR 500.7)', () => {
   it('the extra turn comes next, and the turn order then goes on as if it had not been', () => {
@@ -130,7 +123,7 @@ describe('"Take an extra turn after this one" (CR 500.7)', () => {
   });
 
   it('"target player takes an extra turn", and two turns from one card', () => {
-    const twice = read('Test Long Summer', 'Sorcery', '{3}{U}{U}', 'Take two extra turns after this one.');
+    const twice = readCard('Test Long Summer', 'Sorcery', '{3}{U}{U}', 'Take two extra turns after this one.');
     const t = playTable({ players: 3, hands: [[gift, twice], [], []], libraries: libs() });
     t.cast(0, 'Test Gift of Hours', aimAt([2]));
     expect(t.sc.state.turn.extraTurns).toStrictEqual([2]);
@@ -207,10 +200,10 @@ describe('turn order with players who have left (CR 800.4)', () => {
 });
 
 describe('"After this phase, there is an additional combat phase" (CR 500.8, 505.1a, 506.1)', () => {
-  const drums = read('Test War Drums', 'Sorcery', '{2}{R}', 'Untap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase.');
-  const charger = read('Test Charger', 'Creature \u{2014} Horse', '{2}{R}', 'Whenever Test Charger attacks, untap all creatures you control. After this phase, there is an additional combat phase. This ability triggers only once each turn.', '3/3');
-  const spinner = read('Test Spinner', 'Creature \u{2014} Monk', '{1}{R}', 'Whenever Test Spinner attacks, you may pay {1}{R}. If you do, untap it, remove it from combat, and after this phase, there is an additional combat phase.', '2/2');
-  const giant = read('Test Giant', 'Creature \u{2014} Giant', '{4}{R}', 'Whenever Test Giant attacks, if it has power 5 or greater, untap it after this phase and there is an additional combat phase after this one. This ability triggers only once each turn.', '5/5');
+  const drums = readCard('Test War Drums', 'Sorcery', '{2}{R}', 'Untap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase.');
+  const charger = readCard('Test Charger', 'Creature \u{2014} Horse', '{2}{R}', 'Whenever Test Charger attacks, untap all creatures you control. After this phase, there is an additional combat phase. This ability triggers only once each turn.', '3/3');
+  const spinner = readCard('Test Spinner', 'Creature \u{2014} Monk', '{1}{R}', 'Whenever Test Spinner attacks, you may pay {1}{R}. If you do, untap it, remove it from combat, and after this phase, there is an additional combat phase.', '2/2');
+  const giant = readCard('Test Giant', 'Creature \u{2014} Giant', '{4}{R}', 'Whenever Test Giant attacks, if it has power 5 or greater, untap it after this phase and there is an additional combat phase after this one. This ability triggers only once each turn.', '5/5');
 
   it('a sorcery in the second main phase: the creatures that attacked untap, then a combat phase and a main phase more', () => {
     expect(drums.extra[0]).toMatchObject({ effect: { steps: [{ op: 'untap', what: { t: 'each', filter: { attackedThisTurn: true } } }, { op: 'extraPhase', phases: ['combat', 'main'] }] } });
@@ -301,13 +294,13 @@ describe('"After this phase, there is an additional combat phase" (CR 500.8, 505
 });
 
 describe('skipping (CR 500.11, 614.10)', () => {
-  const lullaby = read('Test Lullaby', 'Sorcery', '{1}{U}', 'Target player skips their next turn.');
-  const longNap = read('Test Long Nap', 'Sorcery', '{2}{U}', 'Each player skips their next turn.');
-  const emptyWell = read('Test Empty Well', 'Instant', '{U}', 'Target player skips their next draw step.');
-  const truce = read('Test Truce', 'Instant', '{W}', 'Target player skips their next combat phase this turn.');
-  const drought = read('Test Drought', 'Enchantment', '{1}{B}', 'Skip your draw step.');
-  const stillness = read('Test Stillness', 'Enchantment', '{2}{U}', 'Your opponents skip their untap steps.');
-  const vigil = read('Test Vigil', 'Enchantment', '{1}{W}', 'At the beginning of your upkeep, put a charge counter on Test Vigil.\nAs long as Test Vigil has fewer than two charge counters on it, skip your combat phase.');
+  const lullaby = readCard('Test Lullaby', 'Sorcery', '{1}{U}', 'Target player skips their next turn.');
+  const longNap = readCard('Test Long Nap', 'Sorcery', '{2}{U}', 'Each player skips their next turn.');
+  const emptyWell = readCard('Test Empty Well', 'Instant', '{U}', 'Target player skips their next draw step.');
+  const truce = readCard('Test Truce', 'Instant', '{W}', 'Target player skips their next combat phase this turn.');
+  const drought = readCard('Test Drought', 'Enchantment', '{1}{B}', 'Skip your draw step.');
+  const stillness = readCard('Test Stillness', 'Enchantment', '{2}{U}', 'Your opponents skip their untap steps.');
+  const vigil = readCard('Test Vigil', 'Enchantment', '{1}{W}', 'At the beginning of your upkeep, put a charge counter on Test Vigil.\nAs long as Test Vigil has fewer than two charge counters on it, skip your combat phase.');
 
   it('"target player skips their next turn": the order passes them by once', () => {
     const t = playTable({ players: 3, hands: [[lullaby], [], []], libraries: libs() });
@@ -405,11 +398,11 @@ describe('skipping (CR 500.11, 614.10)', () => {
 });
 
 describe('"End the turn" and "end the combat phase" (CR 725)', () => {
-  const rewind = read('Test Rewind', 'Instant', '{2}{U}', 'End the turn. Take an extra turn after this one.');
-  const whistle = read('Test Whistle', 'Instant', '{1}{W}', 'End the combat phase.');
-  const lamp = read('Test Lamp', 'Enchantment', '{1}{W}', 'At the beginning of your end step, you gain 1 life.');
-  const insight = read('Test Insight', 'Sorcery', '{1}{U}', 'Draw two cards.');
-  const sidestep = read('Test Sidestep', 'Instant', '{W}', 'Remove target attacking creature from combat.');
+  const rewind = readCard('Test Rewind', 'Instant', '{2}{U}', 'End the turn. Take an extra turn after this one.');
+  const whistle = readCard('Test Whistle', 'Instant', '{1}{W}', 'End the combat phase.');
+  const lamp = readCard('Test Lamp', 'Enchantment', '{1}{W}', 'At the beginning of your end step, you gain 1 life.');
+  const insight = readCard('Test Insight', 'Sorcery', '{1}{U}', 'Draw two cards.');
+  const sidestep = readCard('Test Sidestep', 'Instant', '{W}', 'Remove target attacking creature from combat.');
 
   it('the stack is exiled with the spell itself, the end step is not played, and the next turn begins', () => {
     const t = playTable({ players: 3, hands: [[insight], [curfew], []], battlefield: [[lamp], [], []], libraries: libs() });
@@ -445,7 +438,7 @@ describe('"End the turn" and "end the combat phase" (CR 725)', () => {
   });
 
   it('"End the turn. Take an extra turn after this one. Exile ~.": the spell is exiled with the stack and the turn does end', () => {
-    const pause = read('Test Long Pause', 'Instant', '{2}{U}', 'End the turn. Take an extra turn after this one. Exile Test Long Pause.');
+    const pause = readCard('Test Long Pause', 'Instant', '{2}{U}', 'End the turn. Take an extra turn after this one. Exile Test Long Pause.');
     const t = playTable({ players: 3, hands: [[], [], [pause]], libraries: libs() });
     const turn = t.sc.state.turn.number;
     t.d.pass(0);
@@ -456,7 +449,7 @@ describe('"End the turn" and "end the combat phase" (CR 725)', () => {
   });
 
   it('as one mode of a modal spell, the same', () => {
-    const modes = read('Test Slow Word', 'Instant', '{U}', 'Choose one \u{2014}\n\u{2022} Draw a card.\n\u{2022} End the turn. Take an extra turn after this one. Exile Test Slow Word.');
+    const modes = readCard('Test Slow Word', 'Instant', '{U}', 'Choose one \u{2014}\n\u{2022} Draw a card.\n\u{2022} End the turn. Take an extra turn after this one. Exile Test Slow Word.');
     const t = playTable({ players: 3, hands: [[], [modes], []], libraries: libs() });
     const turn = t.sc.state.turn.number;
     t.d.pass(0);
@@ -465,8 +458,8 @@ describe('"End the turn" and "end the combat phase" (CR 725)', () => {
   });
 
   it('from an activated ability: the ability is gone with the stack, its source stays', () => {
-    const glass = read('Test Hourglass', 'Artifact', '{3}', '{2}, {T}: End the turn.');
-    const lampB = read('Test Beacon', 'Enchantment', '{1}{W}', 'At the beginning of each end step, you gain 1 life.');
+    const glass = readCard('Test Hourglass', 'Artifact', '{3}', '{2}, {T}: End the turn.');
+    const lampB = readCard('Test Beacon', 'Enchantment', '{1}{W}', 'At the beginning of each end step, you gain 1 life.');
     const t = playTable({ players: 3, battlefield: [[lampB], [glass], []], libraries: libs() });
     t.d.pass(0);
     mana(t, 1, 'UU');
@@ -505,7 +498,7 @@ describe('"End the turn" and "end the combat phase" (CR 725)', () => {
 });
 
 describe('moving the game by hand out of an extra turn or phase (the "Go to a step" fix)', () => {
-  const drums = read('Test War Drums', 'Sorcery', '{2}{R}', 'After this main phase, there is an additional combat phase followed by an additional main phase.');
+  const drums = readCard('Test War Drums', 'Sorcery', '{2}{R}', 'After this main phase, there is an additional combat phase followed by an additional main phase.');
 
   it('out of an extra phase: the phases still waiting are dropped and said, and the turn goes on as a normal one', () => {
     const t = playTable({ players: 3, hands: [[drums], [], []], libraries: libs(), turn: { step: 'main2' } });
