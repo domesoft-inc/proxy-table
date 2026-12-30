@@ -786,6 +786,8 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true
   map(seq(word('unless'), who, word('pay', 'pays'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c } : null)),
   // "unless you return a land you control to its owner's hand": a cost that is not mana (CR 118.12).
   map(seq(word('unless'), word('you'), ahead(word('return', 'sacrifice', 'discard')), cost), ([, , , c]) => ({ who: 'you' as const, cost: c })),
+  // "That player discards two cards unless they discard a land card": the other cost is not mana (CR 118.12a).
+  map(seq(word('unless'), payer, ahead(word('discard')), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
   map(seq(word('unless'), payer, word('pay'), cost), ([, p, , c]) => (PAYERS.includes(p) ? { who: p, cost: c, they: true as const } : null)),
 );
 const lifeCost: P<CostIR> = map(seq(number, word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
@@ -1202,6 +1204,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const paidBody = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => (l.x !== undefined ? { steps: defineX(body(i).steps, l.x) } : body(i));
     const did = at(t, s, ifTheyDo, c);
     if (did !== null && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, did) } : null))) return;
+    // "If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand": whether it was no land or was not wanted there.
+    const notPut = at(t, s, seq(lit("if you don't put (the|that) card onto the battlefield"), opt(punct(','))), c);
+    if (notPut !== null && continues((l) => {
+      const may = l.op === 'if' && !l.otherwise && l.cond.c === 'is' && l.cond.what.t === 'it' && l.then.steps.length === 1 ? l.then.steps[0] : undefined;
+      const put = may?.op === 'may' && !may.ifYouDo && !may.whenYouDo && !may.ifYouDont && may.body.steps.length === 1 ? may.body.steps[0] : undefined;
+      return l.op === 'if' && may?.op === 'may' && put?.op === 'move' && put.to === 'battlefield' ? { ...l, then: { steps: [{ ...may, ifYouDont: later(notPut) }] }, otherwise: body(notPut) } : null;
+    })) return;
     const didNot = at(t, s, ifTheyDont, c);
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);

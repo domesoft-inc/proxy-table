@@ -8,7 +8,7 @@ import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
-import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
+import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
 import type { ManaType } from '../state.js';
 import { minConfidence, SAME_PLAYERS } from '../ir.js';
 import { defKey } from '../library.js';
@@ -60,7 +60,7 @@ import { KEYWORD_IDS } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { AbilityBody } from './templates/table.js';
 import { COMPILED_TEMPLATES } from './templates/table.js';
-import { betweenNon } from './grammar/filter.js';
+import { sortFilter, betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 import { halvesOf } from '../halves.js';
@@ -704,7 +704,29 @@ export function readWholeOrByHand(a: AbilityIR): boolean {
   }
 }
 
-function finish(unsettled: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
+/**
+ * "Whenever equipped creature attacks, each other attacking creature gets +1/+1": other than the creature
+ * that attacks, not than the Equipment, which is none of them anyway (CR 608.2c). Of groups; not in an ability handed on.
+ */
+function otherThanAttached(body: AbilityBody, text: string): AbilityBody {
+  if (body.kind !== 'triggered' || body.when.subject !== 'attached' || body.when.or) return body;
+  const holder: Ref = { t: /\bequipped\b/i.test(text) ? 'equipped' : 'enchanted' };
+  const visit = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(visit);
+    if (typeof v !== 'object' || v === null) return v;
+    const r = v as Record<string, unknown>;
+    const f = r.filter as ObjectFilter | undefined;
+    if (r.t === 'each' && f && f.other && !f.notRef && (f.types ?? []).includes('creature')) {
+      const { other: _other, ...rest } = f;
+      return { ...r, filter: sortFilter({ ...rest, notRef: holder }) };
+    }
+    return Object.fromEntries(Object.entries(r).map(([k, x]) => [k, k === 'abilities' ? x : visit(x)]));
+  };
+  return { ...body, effect: visit(body.effect) as EffectIR };
+}
+
+function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
+  const unsettled = otherThanAttached(asRead, span.text);
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const aimed0 = settleTargeter(unsettled);
   const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(aimed0));

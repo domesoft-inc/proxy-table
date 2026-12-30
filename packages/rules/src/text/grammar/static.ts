@@ -15,7 +15,7 @@ import { asLongAs, condition, unless, whileFirst } from './condition.js';
 import { cost } from './cost.js';
 import { granted } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { count, equalTo, forEach } from './quantity.js';
+import { count, equalTo, forEach, whereX } from './quantity.js';
 import { staticAmount, xPump } from './staticMore.js';
 import { controlStatic, entersUnder } from './control.js';
 import { castOnly } from './activateOnly.js';
@@ -191,6 +191,9 @@ const spellsYouCast: P<{ spells: ObjectFilter; who: 'you' | 'eachOpponent' }> = 
  * control without flying or reach can't block creatures with power 2 or less" (CR 509.1b): the blockers named first.
  */
 const cantBlockThem: P<StaticRead> = (t, i, c) => {
+  // "~ can block only creatures with flying": it is kept from every other creature.
+  const only = seq(lit('~ can block only creatures with'), keywordName)(t, i, c);
+  if (only) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: { types: ['creature'], not: { keyword: only.v[1] as KeywordId } } }, by: { nameIsSelf: true } })] }, i: only.i };
   const weak = seq(lit("creatures with power less than ~ 's power can't block"), alt<P<Affected>[]>(map(word('it'), () => ({ t: 'self' as const })), map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null))))(t, i, c);
   if (weak) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: weak.v[1], by: {}, byPower: '<', ...('filter' in weak.v[1] ? { ofSource: true as const } : {}) })] }, i: weak.i };
   // "without flying or reach": the description takes "without flying" with it.
@@ -277,7 +280,7 @@ const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : 
 
 const onItself = alt(lit('counter on it'), lit('counter on ~'));
 /** What replace.ts can count for a permanent that is entering: also the mana its spell was cast with (CR 601.2h). */
-const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
+const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'total' in q && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
 
 /** "~ enters tapped", "~ enters with N <kind> counters on it" (CR 614.1c). */
 export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
@@ -300,6 +303,9 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(lit('~ enters with a'), counterKind, onItself, forEach), ([, kind, , n]) =>
     (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   map(seq(lit('~ enters with a number of'), counterKind, lit('counters on it'), equalTo), ([, kind, , n]) =>
+    (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
+  // "~ enters with X +1/+1 counters on it, where X is the total toughness of other creatures you control": counted as the battlefield is then (CR 614.12).
+  map(seq(lit('~ enters with x'), opt(word('additional')), counterKind, lit('counters on it'), punct(','), whereX), ([, , kind, , , n]) =>
     (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   map(seq(lit('~ enters with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on it')), ([, n, , kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n } }]),

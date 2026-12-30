@@ -958,6 +958,8 @@ export interface ObjectFilter {
   attackedThisTurn?: true;
   /** "creatures attacking you": the player, not a planeswalker they control (CR 506.2, 508.1b). */
   attackingYou?: true;
+  /** "Attacking one of your opponents": a player who is not you, no planeswalker (CR 506.2). */
+  attackingFoe?: true;
 }
 
 /** A number an instruction uses, fixed when the instruction runs (CR 608.2h) unless it sits in a static ability. */

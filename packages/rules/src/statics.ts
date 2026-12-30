@@ -96,7 +96,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     const host = p.obj.attachedTo !== null && 'obj' in p.obj.attachedTo ? p.obj.attachedTo.obj : null;
     if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
   }
-  if (f.inCombatWith || f.powerVs || f.notRef || f.goaded) return false;
+  if (f.inCombatWith || f.powerVs || f.notRef || f.goaded || f.attackingYou || f.attackingFoe) return false;
   if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
   return true;
@@ -139,6 +139,12 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? cardsIn(state, lib, q.count, you, source, that).length : null;
+  // "If a creature is attacking you" (CR 508.1b): who attacks whom is no value the layers change.
+  if ('count' in q && q.count.attackingYou) {
+    const { attackingYou: _a, ...rest } = q.count;
+    const mine = new Set((state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === you).map((a) => a.id));
+    return all.filter((p) => mine.has(p.obj.id) && matchesPrinted(rest, p, you, source, that, all)).length;
+  }
   if ('count' in q) {
     const found = all.filter((p) => matchesPrinted(q.count, p, you, source, that, all));
     return q.distinct ? new Set(found.map((p) => p.v.name)).size : q.sameName ? mostOfAName(found.map((p) => p.v.name)) : found.length;

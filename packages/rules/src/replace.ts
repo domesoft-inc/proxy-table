@@ -39,6 +39,12 @@ function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject
   if ('bound' in q && q.bound === TIMES_PAID) return obj?.stack?.times ?? 0;
   // CR 107.3m: X is the value chosen as the spell was cast.
   if ('x' in q) return obj?.stack?.x ?? 0;
+  // "The total toughness of other creatures you control": as big as they really are now, counters and all (CR 614.12, 208.3).
+  if ('total' in q && q.total !== 'counters' && (q.of.zone ?? 'battlefield') === 'battlefield') {
+    const total = q.total;
+    const each = allChars(state, lib, 'battlefield').filter((d) => d.id !== self && matchBody(state, q.of, d, you, self)).map((d) => d[total] ?? 0);
+    return Math.max(0, q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0));
+  }
   // Counted as the permanent is about to enter, so without it (CR 614.12).
   return Math.max(0, quantityAsEntering(state, lib, q, you, self) ?? 0);
 }
