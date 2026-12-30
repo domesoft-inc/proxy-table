@@ -306,7 +306,13 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const its = players(run, who === 'eachButControllerOfIt' ? 'controllerOfIt' : who === 'eachButOwnerOfIt' ? 'ownerOfIt' : 'thatPlayer');
       return its.length === 0 ? [] : apnapOrder(state).filter((s) => !its.includes(s));
     }
-    case 'attackingOpponent': { const seat = state.turn.active; return seat === run.you || !state.turn.combat ? [] : alive([seat]); }
+    case 'attackingOpponent': {
+      // "Each opponent attacking that player": who controls a creature that attacks them as this resolves (CR 508.6, 608.2h).
+      // The reader keeps it to the attack on the player an Aura enchants (settleMore.ts), and that is who "that player" is.
+      const that = players(run, 'enchantedPlayer');
+      const theirs = (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && that.includes(a.target.player)).flatMap((a) => { const o = findObject(state, a.id); return o ? [controllerOf(state, run.lib, o)] : []; });
+      return opponentsOf(state, run.you).filter((s) => theirs.includes(s));
+    }
     case 'ownersOfExiled': {
       const owners = objectsOf(run, { t: 'linked', key: 'exiled' }).map((id) => getObject(state, id).owner);
       return alive(apnapOrder(state).filter((seat) => owners.includes(seat)));

@@ -72,3 +72,22 @@ describe('"copy that spell if it targets a permanent or player", of a spell that
     expect(countered(readCard('Test Balm', 'Instant', '{W}', 'You gain 3 life.'))).toStrictEqual([1, [41, 40], []]);
   });
 });
+
+describe('"each opponent attacking that player does the same" (CR 508.6, 608.2h)', () => {
+  const curse = readCard('Test Curse', 'Enchantment — Aura Curse', '{1}', 'Enchant player\nWhenever enchanted player is attacked, create a Gold token. Each opponent attacking that player does the same. (A Gold token is an artifact with "Sacrifice this token: Add one mana of any color.")');
+  const trap = being('Test Trap', 'Wall', '0/4', 'Whenever a creature attacks you, destroy that creature.');
+  /** Seat 2 attacks the cursed seat 1, whose creature may destroy what attacks it before the Curse's ability resolves. Who got a Gold token. */
+  const golds = (theirs: CardSpec[], attacks: [string, 0 | 1][]): number[] => {
+    const t = playTable({ players: 3, libraries: lands(3), turn: { active: 2 }, battlefield: [[curse], theirs, attacks.map(([name]) => creature(name, '{1}', 2, 2))] });
+    (t.sc.find('Test Curse') as { attachedTo: unknown }).attachedTo = { player: 1 };
+    fight(t, attacks);
+    return t.sc.state.players.map((_p, seat) => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Gold' && t.sc.state.objects[id]?.controller === seat).length);
+  };
+  it('the opponent who attacks them gets one too', () => {
+    expect(golds([], [['Test Ox', 1]])).toStrictEqual([1, 0, 1]);
+  });
+  it('not one whose creatures attack them no more as it resolves, nor for a creature that attacks somebody else', () => {
+    expect(golds([trap], [['Test Ox', 1]])).toStrictEqual([1, 0, 0]);
+    expect(golds([trap], [['Test Ox', 1], ['Test Yak', 0]])).toStrictEqual([1, 0, 0]);
+  });
+});
