@@ -1,5 +1,5 @@
 import { noStats, type ClientMsg, type Receipt } from '@proxytable/shared';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { emitServerMessage } from './net/serverBus.js';
 import { fakeGlobals, FakeElement } from './testing/fakeDom.js';
 
@@ -20,24 +20,33 @@ vi.mock('./desktop/profileFile.js', () => ({ profileFile: async () => ({ read: a
 vi.mock('./desktop/startScreen.js', () => ({ prepareLibrary: () => (did.push('start screen'), new Promise(() => {})), savedHosts: () => [], libraryRow: () => null }));
 vi.mock('./data/kvStore.js', async (original) => ({ ...(await original<object>()), defaultStore: () => ({ get: async () => undefined, set: async () => {}, delete: async () => {}, keys: async () => [], entries: async () => [] }) }));
 
-afterEach(() => {
+/** What starting it said was wrong. */
+let problems: unknown[][] = [];
+
+// Importing main.ts starts the app, once for the file: every test here needs that, whichever of them run.
+beforeAll(async () => {
+  const globals = fakeGlobals();
+  Object.assign(globals.document, { getElementById: () => new FakeElement('div') });
+  for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
+  vi.stubGlobal('location', { search: '', protocol: 'http:', host: 'tauri.localhost' });
+  vi.stubGlobal('__TAURI_INTERNALS__', {});
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  await import('./main.js');
+  await vi.waitFor(() => expect(did).toContain('start screen'));
+  problems = [...errors.mock.calls];
+});
+
+afterAll(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe('starting the desktop app', () => {
-  it('looks for an update before anything a broken theme could stop, and still gets to the start screen', async () => {
-    const globals = fakeGlobals();
-    Object.assign(globals.document, { getElementById: () => new FakeElement('div') });
-    for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
-    vi.stubGlobal('location', { search: '', protocol: 'http:', host: 'tauri.localhost' });
-    vi.stubGlobal('__TAURI_INTERNALS__', {});
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await import('./main.js');
-    await vi.waitFor(() => expect(did).toContain('start screen'));
+  it('looks for an update before anything a broken theme could stop, and still gets to the start screen', () => {
+    expect(did).toContain('start screen');
     expect(did).toContain('update check');
     expect(did.indexOf('update check')).toBeLessThan(did.indexOf('cosmetics'));
-    expect(errors).toHaveBeenCalledTimes(1);
+    expect(problems).toHaveLength(1);
   });
 });
 
@@ -45,9 +54,6 @@ describe('the receipt of a finished game', () => {
   const result = (gameId: string) => ({ t: 'gameResult' as const, gameId, stats: { ...noStats(), damage: 40 }, won: true, draw: false, players: 2, place: 1, deck: null, table: [], seconds: 60 });
 
   it('is the same one on the player\'s screen and on everyone else\'s, against the computer too', async () => {
-    for (const [name, value] of Object.entries(fakeGlobals())) vi.stubGlobal(name, value);
-    vi.stubGlobal('location', { search: '', protocol: 'http:', host: 'zz.localhost' });
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     const { progression } = await import('./main.js');
     const told: Receipt[] = [];
     const send = (m: ClientMsg): boolean => (m.t === 'matchReceipt' && told.push(m.receipt), true);
