@@ -565,7 +565,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     case 'blockers': return chooseBlocks(t, b, nerve);
     case 'yesNo': {
-      const s = plain(askedOf(b.text));
+      // What comes of a no ("Pay {2}? If you do not: sacrifice it.") is a reason to say yes, not part of the price.
+      const s = plain(askedOf(b.text)).replace(/ if you do not: .*$/s, '');
       if (endsGame(s)) return null;
       // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
       if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };

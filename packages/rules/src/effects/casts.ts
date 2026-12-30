@@ -54,8 +54,9 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
  * a card that cannot be cast (a land, no legal target, a rule that forbids) is not offered. When
  * the cast is taken back, the effect goes on as though the player had said no. Afterwards "it" is
  * the spell, and "if you do" (the condition couldNot) sees whether anything was cast.
+ * unsaid: what is taken for the answer of a player who gives none.
  */
-export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] | null): Out {
+export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] | null, unsaid = false): Out {
   // "They may cast that card": everything below is about the player who may. Once the spell is on the stack nobody is asked any more.
   const by = step.by && asked.memo.sub !== 1 ? players(asked, step.by, step.byRef)[0] : asked.you;
   if (by === undefined) return 'next';
@@ -155,7 +156,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
       const name = nameOf(cands[0] as ObjId);
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'deciding whether to ' + verb + ' a card', private: secret,
-        body: { k: 'yesNo', text: cap(verb) + ' ' + (secret ? 'that card' : (step.copy ? 'a copy of ' : '') + name) + how + '?', ...(free ? { pick: true as const } : {}) }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: cap(verb) + ' ' + (secret ? 'that card' : (step.copy ? 'a copy of ' : '') + name) + how + '?', ...(free ? { pick: true as const } : {}) }, default: { k: 'yesNo', yes: unsaid },
       }));
     }
     chosen = cands[0];

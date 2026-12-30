@@ -4,7 +4,7 @@ import { makePrompt, pushTask } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { emit } from '../events.js';
-import type { AbilityOf, ConditionIR } from '../ir.js';
+import type { AbilityOf, ConditionIR, EffectIR } from '../ir.js';
 import { dataSpan } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
@@ -12,6 +12,7 @@ import { newId, nextInt } from '../rng.js';
 import { manaSpent, spentFrom } from '../spent.js';
 import { condition, playerOfEvent, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
+import { inWords } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
 import { findObject, isPlaying } from '../state.js';
@@ -88,6 +89,14 @@ export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
   return 'next';
 }
 
+/** What a delayed ability is called where it waits and on the stack: its words, and which object they speak of, so that two of a kind can be told apart (CR 603.7c). */
+function laterText(run: Run, body: EffectIR, bindings: Run['st']['bindings']): string {
+  const it = JSON.stringify(body).includes('"t":"it"') ? bindings.it : undefined;
+  const o = it && 'obj' in it ? findObject(run.state, it.obj) : undefined;
+  const seen = o && !o.status.faceDown && (o.zone === 'battlefield' || o.zone === 'exile' || o.zone === 'graveyard') ? chars(run.state, run.lib, o.id).name : '';
+  return inWords(run, body) + (seen === '' ? '' : ' (' + seen + ')');
+}
+
 export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   const { state, memo } = run;
   // CR 603.7: it triggers once, at the next such moment; with "this turn", every time until the turn ends (603.7b).
@@ -138,7 +147,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self,
     when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
-    text: describe(step.body), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
+    text: laterText(run, step.body, bindings), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
   return 'next';
 }

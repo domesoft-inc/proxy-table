@@ -62,7 +62,7 @@ export const SUSPENDED: readonly AbilityIR[] = freeze<AbilityIR[]>([
     effect: { steps: [{ op: 'counters', kind: 'time', n: 1, on: ME, remove: true }] },
   },
   {
-    kind: 'triggered', conf: 'understood', span: dataSpan('Suspend (cast it when the last time counter comes off)'),
+    kind: 'triggered', conf: 'understood', span: dataSpan('Suspend (you may cast it when the last time counter comes off)'),
     zone: 'exile', when: { ev: 'counterRemoved', counter: 'time', filter: { nameIsSelf: true, zone: 'exile' }, last: true }, optional: false,
     effect: { steps: [{ op: 'castSuspended' }] },
   },

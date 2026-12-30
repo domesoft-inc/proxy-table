@@ -33,20 +33,20 @@ export function suspend(run: Run, step: StepOf<'suspend'>): Out {
   return 'next';
 }
 
-const CAST: StepOf<'castNow'> = { op: 'castNow', what: { t: 'self' }, free: true };
+const CAST: StepOf<'castNow'> = { op: 'castNow', what: { t: 'self' }, free: true, optional: true };
 
 /**
- * CR 702.62a: "cast it without paying its mana cost" if able: not a choice, and timing does not
- * matter (CR 608.2g). A card that cannot be cast now (no legal target, a rule that forbids)
- * stays exiled with no counters. The spell is marked so that a creature gets haste as it enters.
+ * CR 702.62a: its owner may cast it without paying its mana cost, and timing does not matter
+ * (CR 608.2g). A card that is not cast (its owner would not, no legal target, a rule that forbids)
+ * stays exiled with no counters; of a player who gives no answer it is cast. The spell is marked so that a creature gets haste as it enters.
  */
 export function castSuspended(run: Run, _step: StepOf<'castSuspended'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  if (memo.sub === 1) return castNow(run, CAST, answers);
+  if (memo.sub === 1) return castNow(run, CAST, answers, true);
   const card = run.self === null ? undefined : findObject(state, run.self);
   // Only from exile: a card that has left it since is another object (CR 400.7).
   if (!card || card.zone !== 'exile') { memo.them = []; return 'next'; }
-  const out = castNow(run, CAST, answers);
+  const out = castNow(run, CAST, answers, true);
   const casting = state.casting;
   if (out === 'asked' && casting?.nested) {
     const spell = findObject(state, casting.obj);
