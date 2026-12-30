@@ -10,6 +10,10 @@ const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const orList = (items: readonly string[]): string =>
   (items.length <= 1 ? items[0] ?? '' : items.length === 2 ? items[0] + ' or ' + items[1] : items.slice(0, -1).join(', ') + ', or ' + items[items.length - 1]);
 
+/** "A +1/+1 counter or two charge counters": the kinds to choose from, each with how many of it. */
+export const counterChoices = (kinds: readonly string[], amounts: readonly number[] | undefined, amount: (n: number) => string): string =>
+  orList(kinds.map((k, i) => (amounts?.[i] === 1 ? (/^[aeiou]/.test(k) ? 'an ' : 'a ') + k + ' counter' : amount(amounts?.[i] ?? 1) + ' ' + k + ' counters')));
+
 /** "the result", "the chosen number": a number an earlier instruction of the effect made; null for any other amount. */
 export function chanceQuantity(q: Quantity): string | null {
   if (typeof q !== 'object' || !('bound' in q)) return null;
@@ -76,7 +80,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
     }
     case 'counters':
       if (s.divide) return 'distribute ' + w.amount(s.n) + ' ' + s.kind + ' counters among ' + w.ref(s.on);
-      if (s.kinds && s.amounts) return 'put your choice of ' + orList(s.kinds.map((k, i) => (s.amounts?.[i] === 1 ? (/^[aeiou]/.test(k) ? 'an ' : 'a ') + k + ' counter' : w.amount(s.amounts?.[i] ?? 1) + ' ' + k + ' counters'))) + ' on ' + w.ref(s.on);
+      if (s.kinds && s.amounts) return 'put your choice of ' + counterChoices(s.kinds, s.amounts, w.amount) + ' on ' + w.ref(s.on);
       if (s.kinds) return 'put your choice of ' + (/^[aeiou]/.test(s.kinds[0] ?? '') ? 'an ' : 'a ') + orList(s.kinds) + ' counter on ' + w.ref(s.on);
       return null;
     case 'damage': return s.divide ? (s.from ? w.ref(s.from) : '~') + ' deals ' + w.amount(s.n) + ' damage divided as you choose among ' + w.ref(s.to) : null;

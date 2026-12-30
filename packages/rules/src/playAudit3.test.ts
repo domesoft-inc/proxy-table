@@ -4,6 +4,7 @@
 // say how much they were about.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
+import { advance } from './testing/advance.js';
 import { aimAt, both, countersOf, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
@@ -134,5 +135,11 @@ describe('questions say how much they are about (CR 608.2d)', () => {
     const t = playTable({ libraries: lands(2), hands: [[seer, ox()], []] });
     t.cast(0, 'Test Seer', say(false));
     expect(texts(t, 'yesNo')).toStrictEqual(['You may: draw a card for each creature in your hand']);
+  });
+  it('"your choice of a +1/+1 counter or two charge counters": how many of each', () => {
+    const pilot = thing('Test Beacon', 'At the beginning of combat on your turn, put your choice of a +1/+1 counter or two charge counters on up to one other target artifact.');
+    const t = playTable({ libraries: lands(2), battlefield: [[pilot, thing('Test Rock')], []] });
+    advance(t, (s) => s.turn.step === 'declareAttackers' || s.turn.step === 'main2', both(aimAt(['Test Rock']), (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'charge' } : undefined)));
+    expect([texts(t, 'chooseType'), countersOf(t, 'Test Rock', 'charge'), countersOf(t, 'Test Rock')]).toStrictEqual([['Choose the kind of counter: a +1/+1 counter or two charge counters.'], 2, 0]);
   });
 });

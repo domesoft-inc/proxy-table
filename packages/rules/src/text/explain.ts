@@ -442,7 +442,7 @@ function oneFromYard(f: ObjectFilter): string {
   return article(filterText({ ...what, zone: 'stack' })) + ' from your graveyard';
 }
 
-function countText(q: Quantity): string {
+export function countText(q: Quantity): string {
   return isNum(q) && q >= 0 && q <= 10 ? (NUMBER_NAMES[q] as string) : amountText(q);
 }
 
