@@ -35,7 +35,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 export function hasMore(f: ObjectFilter): boolean {
   return f.attackingYou === true || f.onCreature === true || f.targetsYou === true || f.noManaSpent === true || f.notFromHand === true || f.onSource === true || f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
-    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.controllerDamagedBy !== undefined
+    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.mvWithinSourcePower !== undefined || f.controllerDamagedBy !== undefined
     || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
@@ -94,6 +94,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.attackedThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.attacked.includes(d.id) ?? false))) return false;
   // "with mana value X": only where X is known (an effect that resolves).
   if (f.manaValueX && !(env?.x !== undefined && compare(d.manaValue, f.manaValueX, env.x))) return false;
+  if (f.mvWithinSourcePower) {
+    const power = env?.look?.({ t: 'self' })?.power ?? env?.all?.find((x) => x.id === source)?.power ?? (env?.lib && source ? chars(state, env.lib, source).power : null);
+    if (power === null || power === undefined || d.manaValue > power) return false;
+  }
   // "whose controller was dealt combat damage by ~ this turn": by the turn's log, for who controls it now (CR 510.2).
   // A source that has left since is the permanent it last was (CR 608.2h): the log has it by the id it had then.
   if (f.controllerDamagedBy) {

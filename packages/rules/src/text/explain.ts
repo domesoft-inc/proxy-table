@@ -130,6 +130,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') out.push('that player controls');
   if (f.power) out.push('with power ' + f.power[1] + (CMP_WORDS[f.power[0]] ?? ''));
   if (f.toughness) out.push('with toughness ' + f.toughness[1] + (CMP_WORDS[f.toughness[0]] ?? ''));
+  if (f.mvWithinSourcePower) out.push("with mana value no more than its own power");
   if (f.manaValue) out.push('with mana value ' + f.manaValue[1] + (CMP_WORDS[f.manaValue[0]] ?? ''));
   if (f.keyword) out.push('with ' + KEYWORDS[f.keyword].name.toLowerCase());
   if (f.not?.keyword) out.push('without ' + KEYWORDS[f.not.keyword].name.toLowerCase());

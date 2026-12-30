@@ -872,6 +872,8 @@ export interface ObjectFilter {
   power?: [Comparison, number];
   toughness?: [Comparison, number];
   manaValue?: [Comparison, number];
+  /** "with mana value X or less, where X is ~'s power": no more than the source's power. */
+  mvWithinSourcePower?: true;
   /** "with mana value X": compared with the X of the spell or ability that says it (CR 107.3); judged only as an effect resolves. */
   manaValueX?: Comparison;
   /** "whose controller was dealt combat damage by ~ this turn" (CR 510.2): by the source, to the player who controls it now. */

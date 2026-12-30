@@ -1545,6 +1545,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Leaving the battlefield unattaches it too, and only the other words can still see what it was on.
   [/^Whenever (~|this Equipment) becomes unattached from a permanent, sacrifice that permanent\.$/gim, 'Whenever $1 becomes unattached from a permanent, sacrifice that permanent.\nWhen $1 leaves the battlefield, sacrifice equipped creature.'],
   [/\bTempting offer — (?=Search your library for a land card)/g, ''],
+  [/\bwith mana value X or less( from your graveyard to the battlefield), where X is (?:this creature|~)'s power\./g, "with mana value no more than its own power$1."],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

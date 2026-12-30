@@ -237,6 +237,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('that player controls'), () => ({ controller: 'thatPlayer' as const })),
   map(lit('that opponent controls'), () => ({ controller: 'thatPlayer' as const })),
   statSuffix('power', 'power'), statSuffix('toughness', 'toughness'), statSuffix('manaValue', 'mana value'),
+  map(lit("with mana value no more than its own power"), (): Suffix => ({ mvWithinSourcePower: true })),
   map(seq(word('with'), keywordName), ([, kw]) => ({ keyword: kw as KeywordId })),
   map(seq(word('without'), keywordName), ([, kw]) => ({ not: { keyword: kw as KeywordId } })),
   // "without a +1/+1 counter on it" (CR 122.1).
@@ -365,7 +366,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
-    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'attackingYou', 'onCreature'];
+    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'mvWithinSourcePower', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'attackingYou', 'onCreature'];
   const out: Record<string, unknown> = {};
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];
   return out as ObjectFilter;
