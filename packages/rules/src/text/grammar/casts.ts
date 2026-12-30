@@ -75,6 +75,11 @@ export const castStatics: P<StaticRead>[] = [
     const cards = f.plural ? spellsFromYard(f.f) : null;
     return cards === null ? null : { mods: [rule({ k: 'castFrom', zone: 'graveyard', cards, who: 'you' })] };
   }),
+  // Cards other effects put aside with a counter (CR 122.2, 601.2a).
+  map(seq(lit('during your turn'), punct(','), lit("you may play cards you don't own with stash counters on them from exile"), punct(','), lit('and mana of any type can be spent to cast those spells')), () =>
+    ({ mods: [rule({ k: 'castFrom', zone: 'exile', cards: {}, who: 'you', play: true, yourTurn: true, counter: 'stash', anyMana: true })] })),
+  map(seq(lit('once each turn'), punct(','), lit('you may play a card from exile with a collection counter on it if it was exiled by an ability you controlled'), punct(','), lit('and you may spend mana as though it were mana of any color to cast it')), () =>
+    ({ mods: [rule({ k: 'castFrom', zone: 'exile', cards: {}, who: 'you', play: true, oncePerTurn: true, counter: 'collection', mine: true, anyMana: 'color' })] })),
   // CR 305.1, 601.2a.
   map(lit('you may play lands and cast spells from the top of your library'), () =>
     ({ mods: [rule({ k: 'castFrom', zone: 'library', cards: {}, who: 'you', play: true })] })),

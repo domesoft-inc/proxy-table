@@ -152,7 +152,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const busy = priorityProblem(state, seat);
   if (busy !== null) return busy;
   const obj = findObject(state, id);
-  if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj)) return 'That is not a card you can cast.';
+  if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj, lib)) return 'That is not a card you can cast.';
   // From hand, a commander from the command zone (CR 903.8), or from wherever something lets this
   // player cast it (castWays.ts): flashback and escape from the graveyard (CR 702.34a, 702.138a),
   // a static ability ("from the top of your library"), an effect ("you may play it this turn").
@@ -206,7 +206,7 @@ export function playLandProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (busy !== null) return busy;
   const obj = findObject(state, id);
   // From hand, or from where an effect or a static ability lets this player play it (CR 305.1; castWays.ts).
-  if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj) || !zonePermits(state, lib, seat, obj)) return 'You can play a land only from your hand.';
+  if (!obj || obj.kind !== 'card' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return 'You can play a land only from your hand.';
   const wrongFace = faceProblem(state, lib, obj, face);
   if (wrongFace !== null) return wrongFace;
   const info = faceInfo(state, lib, obj, face);

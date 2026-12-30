@@ -1561,6 +1561,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Bargain (CR 702.166) is a kicker paid by sacrificing.
   [/^Bargain(?: \([^)\n]*\))?$/gm, 'Kicker\u2014Sacrifice an artifact, enchantment, or token.'],
   [/\bwas bargained\b/g, 'was kicked'],
+  // The counter goes on as the card is exiled.
+  [/\bexile it with a stash counter on it\b/gi, 'exile it and put a stash counter on it'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

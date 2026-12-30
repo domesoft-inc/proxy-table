@@ -28,6 +28,21 @@ const pick = (run: Run, seat: Seat, from: ObjId[], min: number, max: number, tex
 
 const COLOR_WORD: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
+/** "Exile the top card of each player's library with a collection counter on it." */
+export function collectTops(run: Run, step: StepOf<'collectTops'>): Out {
+  const { state } = run;
+  const tops = players(run, 'eachPlayer').flatMap((s) => zoneList(state, 'library', s).slice(-1));
+  const made = moveAll(run, tops, 'exile', 'effect');
+  for (const id of made) {
+    const card = state.objects[id];
+    if (!card || card.zone !== 'exile') continue;
+    changeCounters(state, { obj: id }, step.counter, 1, run.you, run.self ?? undefined);
+    card.exiledBy = run.you;
+  }
+  run.memo.them = made;
+  return 'next';
+}
+
 /**
  * "Otherwise, you may put a face-up exiled card they own into their graveyard": only when nothing
  * was discarded just before. "They" is the player the spell targets.

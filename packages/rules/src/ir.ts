@@ -528,6 +528,8 @@ export type StepIR =
   | { op: 'proliferate'; again?: true }                                                   // CR 701.34; again: added by an effect, not doubled again
   | { op: 'goad'; what: Ref }
   | { op: 'prepare'; what: Ref }  // "~ becomes prepared"
+  /** The top card of each player's library is exiled with this kind of counter on it. */
+  | { op: 'collectTops'; counter: string }
   | { op: 'exiledToGrave' }  // "Otherwise, you may put a face-up exiled card they own into their graveyard"
   | { op: 'unattach'; from: Ref; itself?: true }                                                       // CR 701.3d: all Equipment
   /** "Each opponent loses all counters" (CR 122.1). */
@@ -1450,7 +1452,13 @@ export type RuleModIR =
       /** "Once during each of your turns, you may cast ...": only during its controller's own turns, and one spell a turn by this permission (castWays.ts). */
       oncePerTurn?: true; yourTurn?: true;
       /** "By paying life equal to its mana value rather than paying its mana cost" (CR 118.9): said of cards in hand, the only use of zone 'hand'. */
-      payLife?: true }
+      payLife?: true;
+      /** Of zone 'exile': only cards with this kind of counter, whoever owns them (CR 122.2). */
+      counter?: string;
+      /** With counter: only those this player's own abilities put it on. */
+      mine?: true;
+      /** "Mana of any type can be spent to cast it" (CR 609.4b); 'color': of any color, so colorless stays. */
+      anyMana?: true | 'color' }
   /**
    * "Whenever enchanted land is tapped for mana, its controller adds an additional {G}", "whenever you tap a
    * land for mana, add one mana of any type that land produced": triggered mana abilities (CR 605.1b), added
