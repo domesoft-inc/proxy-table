@@ -4,6 +4,7 @@
 // resolve by themselves are objects with nothing to carry out: permanent spells, and spells and
 // abilities whose effect is empty. Everything else becomes the 'resolveByHand' prompt of docs
 // section 2.6: the controller does what the text says with fixes, then answers Done.
+import type { TargetReq } from './ir.js';
 import { cardOf } from './state.js';
 import { newId } from './rng.js';
 import { castFromHand } from './castRecord.js';
@@ -134,7 +135,22 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
   }
 };
 
-/** CR 608.2b: the object has targets and every one of them is now illegal. */
+/** The places in the list of targets whose targets had to share a type and no longer do (CR 608.2b). */
+function unshared(state: GameState, lib: CardLibrary, obj: GameObject, reqs: readonly TargetReq[]): Set<number> {
+  const out = new Set<number>();
+  const chosen = obj.stack?.targets ?? [];
+  if (!reqs.some((r) => r.share)) return out;
+  const asked = announcedReqs(state, lib, obj);
+  asked.forEach((req, i) => {
+    if (!req.share) return;
+    const from = req.shareWithPrevious ? i - 1 : i;
+    const pair = { ...req, apart: false, groups: [] };
+    const problem = apartProblem(from < i ? [{ ...pair, share: undefined }, pair] as TargetReq[] : [pair as TargetReq], chosen.slice(from, i + 1));
+    if (problem !== null) for (let k = from; k <= i; k++) out.add(k);
+  });
+  return out;
+}
+
 /** The chosen objects that are not legal targets as the spell or ability begins to resolve. */
 function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): ObjId[] {
   const st = obj.stack;
@@ -142,8 +158,8 @@ function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): O
   const steps = effectSteps(state, lib, obj);
   const reqs = targetReqs(steps, modeLists(steps, st));
   // Targets that had to share a type and no longer do are all illegal (CR 608.2b).
-  if (reqs.some((r) => r.share) && apartProblem(announcedReqs(state, lib, obj), st.targets) !== null) return st.targets.flat().flatMap((t) => ('obj' in t ? [t.obj] : []));
-  return st.targets.flatMap((list, i) => list.flatMap((t) => ('obj' in t && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.obj] : [])));
+  const apart = unshared(state, lib, obj, reqs);
+  return st.targets.flatMap((list, i) => (apart.has(i) ? list.flatMap((t) => ('obj' in t ? [t.obj] : [])) : [])).concat(st.targets.flatMap((list, i) => list.flatMap((t) => ('obj' in t && !apart.has(i) && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.obj] : []))));
 }
 
 function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
@@ -151,13 +167,12 @@ function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject):
   if (!st) return false;
   const steps = effectSteps(state, lib, obj);
   const reqs = targetReqs(steps, modeLists(steps, st));
-  // Targets that had to share a type and no longer do are all illegal (CR 608.2b).
-  if (reqs.some((r) => r.share) && st.targets.some((list) => list.length > 0) && apartProblem(announcedReqs(state, lib, obj), st.targets) !== null) return true;
+  const apart = unshared(state, lib, obj, reqs);
   let any = false;
   for (let i = 0; i < st.targets.length; i++) {
     for (const target of st.targets[i] ?? []) {
       any = true;
-      if (isLegalTarget(state, lib, obj, reqs[i] ?? null, target)) return false;
+      if (!(apart.has(i) && 'obj' in target) && isLegalTarget(state, lib, obj, reqs[i] ?? null, target)) return false;
     }
   }
   return any;

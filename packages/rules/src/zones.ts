@@ -348,7 +348,15 @@ function moveOne(
   const spell = obj.zone === 'stack' ? obj.stack : null;
   const was = obj.zone === 'battlefield' && req.to !== 'battlefield' ? copiableValuesOf(state, lib, obj) : null;
   if (was !== null) rememberValues(state, obj, was);
-  const result: MoveResult = carryOut(state, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
+  const last = lki ?? lastKnown(state, lib, obj.id);
+  // CR 608.2h: an ability whose source leaves remembers it as it was then, not as it was when activated.
+  if (obj.zone === 'battlefield' && req.to !== 'battlefield') {
+    for (const id of state.zones.stack) {
+      const waiting = findObject(state, id)?.stack;
+      if (waiting && waiting.kind !== 'spell' && waiting.source === obj.id) waiting.sourceLki = clone(last);
+    }
+  }
+  const result: MoveResult = carryOut(state, req, last, batch, batchNo);
   // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
   // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
   if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {

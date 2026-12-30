@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { written, playTable, readings } from './testing/play.js';
 import { chars } from './characteristics.js';
+import { mostForced } from './combat.js';
 
 const page = written('Page', 'Sorcery', '{G}', 'You gain 1 life.');
 const yes = (p: { body: { k: string } }) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes: true } : undefined);
@@ -61,5 +62,32 @@ describe('review findings', () => {
     t.sc.state.objects[t.sc.state.zones.battlefield[0]!]!.unlocked = [1];
     t.sc.state.nextTimestamp++;
     expect(chars(t.sc.state, t.sc.lib, t.sc.id('Cub')).power).toBe(3);
+  });
+});
+
+describe('as many attack requirements as the limits allow (CR 508.1d)', () => {
+  it('moves one already placed to make room for another', () => {
+    const rb = { mods: [1, 2].map((n) => ({ rule: { k: 'attackLimit', n: 1 }, src: { id: 'w' + n } })) };
+    const options = [{ id: 'a', targets: [{ obj: 'w1' }, { obj: 'w2' }] }, { id: 'b', targets: [{ obj: 'w1' }] }];
+    expect(mostForced(rb as never, options as never, ['a', 'b'])).toEqual([{ id: 'a', target: { obj: 'w2' } }, { id: 'b', target: { obj: 'w1' } }]);
+  });
+});
+
+describe('a source that leaves (CR 608.2h)', () => {
+  it('is remembered as it was when it left, not when its ability was activated', () => {
+    const poker = written('Poker', 'Creature — Goblin', '{R}', '{T}: Poker deals damage equal to its power to any target.', { pt: '1/1' });
+    const swell = written('Swell', 'Instant', '{G}', 'Target creature gets +3/+3 until end of turn.');
+    const zap = written('Zap', 'Instant', '{R}', 'Destroy target creature.');
+    const t = playTable({ hands: [[swell, zap], []], battlefield: [[poker], []] });
+    const id = t.sc.id('Poker');
+    const at = (who: unknown) => (p: { body: { k: string } }) => (p.body.k === 'targets' ? { k: 'targets' as const, chosen: [[who as never]] } : undefined);
+    t.d.act(0, { t: 'activate', obj: id, ability: 0 });
+    const asked = t.sc.state.pending!.prompts[0]!;
+    t.d.act(0, { t: 'answer', prompt: asked.id, answer: { k: 'targets', chosen: [[{ player: 1 }]] } });
+    t.put(0, 'Swell', at({ obj: id }));
+    t.d.pass(0);
+    t.d.pass(1);
+    t.cast(0, 'Zap', at({ obj: id }));
+    expect(t.sc.state.players[1]!.life).toBe(36);
   });
 });

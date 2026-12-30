@@ -270,10 +270,36 @@ function askDeclarationCost(state: GameState, lib: CardLibrary, seat: Seat, cost
   ask(state, prompt, back);
 }
 
-/** Whether one more creature may attack target beside these, under "no more than N creatures can attack ~". */
-function roomFor(rb: ReturnType<typeof ruleBoard>, attacks: AnswerOf<'attackers'>['attacks'], target: Target): boolean {
-  if (!('obj' in target)) return true;
-  return rb.mods.every((m) => m.rule.k !== 'attackLimit' || m.src.id !== target.obj || attacks.filter((a) => sameTarget(a.target, target)).length < m.rule.n);
+/**
+ * As many of the creatures that must attack as can at once under "no more than N creatures can
+ * attack ~", with what each attacks (CR 508.1c, 508.1d). One already placed is moved to another
+ * of its targets when that makes room, so the count is the greatest there is.
+ */
+export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly AttackOption[], must: readonly ObjId[]): AnswerOf<'attackers'>['attacks'] {
+  const limit = (t: Target): number => ('obj' in t ? Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'attackLimit' && m.src.id === t.obj ? [m.rule.n] : []))) : Infinity);
+  const placed = new Map<ObjId, Target>();
+  // A target that costs nothing to attack comes first; one that costs is only asked for when nothing is free (CR 508.1d).
+  const open = (id: ObjId): Target[] => {
+    const o = options.find((x) => x.id === id);
+    if (!o) return [];
+    const free = o.targets.filter((_t, i) => !o.costs || o.costs[i] === null);
+    return free.length > 0 ? free : o.targets;
+  };
+  const place = (id: ObjId, tried: Set<string>): boolean => {
+    for (const t of open(id)) {
+      const key = JSON.stringify(t);
+      if (tried.has(key)) continue;
+      tried.add(key);
+      const there = [...placed].filter(([, at]) => sameTarget(at, t)).map(([who]) => who);
+      if (there.length < limit(t) || there.some((who) => place(who, tried))) {
+        placed.set(id, t);
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const id of must) place(id, new Set());
+  return must.flatMap((id) => { const t = placed.get(id); return t ? [{ id, target: { ...t } }] : []; });
 }
 
 /** Why an attack declaration is illegal, or null (CR 508.1a-d). */
@@ -303,10 +329,10 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   }
   // CR 508.1d: as many requirements as the limits allow (CR 508.1c): a creature is excused only when
   // everything it could attack is already full of others that had to attack.
-  const taken = answer.attacks.filter((a) => body.must.includes(a.id));
-  for (const id of body.must) {
-    const able = now.find((o) => o.id === id);
-    if (able && !seen.has(id) && able.targets.some((t) => roomFor(rb, taken, t))) return nameOf(b, id) + ' attacks this combat if able.';
+  const most = mostForced(rb, now, body.must);
+  if (answer.attacks.filter((a) => body.must.includes(a.id)).length < most.length) {
+    const missing = most.find((m) => !seen.has(m.id)) ?? body.must.map((id) => ({ id })).find((m) => !seen.has(m.id));
+    return nameOf(b, missing?.id ?? '') + ' attacks this combat if able.';
   }
   return null;
 }
@@ -323,13 +349,7 @@ function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareA
   const b = board(state, lib);
   const rb = ruleBoard(state, lib, Object.values(b));
   const must: ObjId[] = mustAttack(state, b, rb, options);
-  const forced: AnswerOf<'attackers'>['attacks'] = [];
-  for (const id of must) {
-    const o = options.find((x) => x.id === id);
-    if (!o) continue;
-    const free = freeTarget({ ...o, targets: o.targets.filter((t) => roomFor(rb, forced, t)), ...(o.costs ? { costs: o.costs.filter((_c, i) => roomFor(rb, forced, o.targets[i] as Target)) } : {}) });
-    if (free) forced.push({ id, target: { ...free } });
-  }
+  const forced = mostForced(rb, options, must);
   const prompt = makePrompt(state, {
     seat: state.turn.active,
     title: 'declaring attackers',
