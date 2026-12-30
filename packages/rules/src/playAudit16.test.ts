@@ -59,3 +59,37 @@ describe('"each player may X": they decide, choose, and then all of it is done a
     expect([hand(t, 0), hand(t, 1), hand(t, 2)]).toStrictEqual([['Island', 'L0'], ['H1', 'Swamp'], ['Forest', 'L2']]);
   });
 });
+
+describe('an Aura put onto the battlefield without being cast: its controller says what it enchants (CR 303.4f, 303.4g)', () => {
+  const holy = thing('Test Halo', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +2/+2.', '{1}');
+  const power = (t: PlayTable, name: string): number | null | undefined => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
+  const ways: [string, string][] = [
+    ['taken from the top cards', 'Look at the top three cards of your library. You may put any number of permanent cards from among them onto the battlefield. Put the rest into your hand.'],
+    ['searched for', 'Search your library for an enchantment card, put it onto the battlefield, then shuffle.'],
+    ['revealed until', 'Reveal cards from the top of your library until you reveal an enchantment card. Put that card onto the battlefield and the rest on the bottom of your library in a random order.'],
+    ['picked from what was milled', 'You mill three cards. You may put an enchantment card from among them onto the battlefield.'],
+  ];
+  const run = (text: string, mine: CardSpec[], choose: Chooser): PlayTable => {
+    const t = playTable({ libraries: [[holy, basic('Island'), basic('Plains')], lands(1)[0] as CardSpec[]], hands: [[spell('Test Boon', text)], []], battlefield: [mine, []] });
+    t.cast(0, 'Test Boon', both(say(true), choose));
+    return t;
+  };
+  const take: Chooser = (p, t) => (p.body.k !== 'chooseObjects' ? undefined : { k: 'chooseObjects', objs: p.body.from.filter((id) => ['Test Halo', 'Test Bee'].includes(t.names([id])[0] ?? '')).slice(0, p.body.max) });
+  for (const [how, text] of ways) {
+    it(how + ': with two creatures the player chooses, and it stays on the one chosen', () => {
+      const t = run(text, [ox('Test Ant'), ox('Test Bee')], take);
+      expect(choices(t)).toContain('Choose what Test Halo is attached to.');
+      expect([board(t).includes('Test Halo'), power(t, 'Test Ant'), power(t, 'Test Bee')]).toStrictEqual([true, 2, 4]);
+    });
+    it(how + ': with nothing to enchant it does not enter', () => {
+      const t = run(text, [], take);
+      expect([board(t).includes('Test Halo'), choices(t).includes('Choose what Test Halo is attached to.')]).toStrictEqual([false, false]);
+      expect(t.sc.find('Test Halo').zone).toBe(how === 'taken from the top cards' ? 'hand' : how === 'picked from what was milled' ? 'graveyard' : 'library');
+    });
+  }
+  it('never something put there with it', () => {
+    const t = playTable({ libraries: [[holy, ox('Test Bee'), basic('Plains')], []], hands: [[spell('Test Boon', ways[0]?.[1] as string)], []], battlefield: [[ox('Test Ant')], []] });
+    t.cast(0, 'Test Boon', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined));
+    expect([power(t, 'Test Ant'), power(t, 'Test Bee')]).toStrictEqual([4, 2]);
+  });
+});

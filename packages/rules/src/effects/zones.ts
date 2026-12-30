@@ -20,7 +20,7 @@ import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
 import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
 import { moveNoted, resultLog, vanished } from './results.js';
-import { auraHosts, auraMayGoOn } from './aside.js';
+import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
 
@@ -204,6 +204,8 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   let ids = objectsOf(run, step.what).filter((id) => movable(run, id, step.what));
   // "Return ~ from your graveyard": a card that is no longer there stays where it is (CR 400.7).
   if (step.from !== undefined) ids = ids.filter((id) => getObject(state, id).zone === step.from);
+  // An Aura with nothing to enchant can't be the one that is put there (CR 303.4g).
+  if (step.pick && step.to === 'battlefield' && !step.attachTo) ids = ids.filter((id) => ableToEnter(run, [id], step.under === 'you' ? run.you : getObject(state, id).owner).length > 0);
   if (step.pick) {
     // "a creature card discarded this way", "up to three ...": the controller chooses which as the
     // effect resolves (CR 608.2d); with fewer than asked for, as many as there are (CR 609.3).
@@ -278,5 +280,5 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   if (step.to === 'battlefield' && step.attacking && !step.asReturned) chooseAttacked(run, moved);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = [...moved, ...withoutObject(state, there)];
-  return 'next';
+  return step.pick && step.to === 'battlefield' && !step.attachTo ? thenEnchant(run, moved) : 'next';
 }

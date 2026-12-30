@@ -19,6 +19,7 @@ import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, resultLog, setAside } from './results.js';
+import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 
@@ -411,14 +412,15 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   }
   const onto = scr.field === true;
   const moved: ObjId[] = [];
-  split.forEach((part, i) => moved.push(...moveAll(run, placed[i] ?? [], part.to, 'effect', arrive(part.to, part.tapped))));
-  moved.push(...moveAll(run, rest, onto ? 'battlefield' : step.to, 'effect', arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
+  const able = (ids: ObjId[], to: ZoneName): ObjId[] => (to === 'battlefield' ? ableToEnter(run, ids, seat) : ids);
+  split.forEach((part, i) => moved.push(...moveAll(run, able(placed[i] ?? [], part.to), part.to, 'effect', arrive(part.to, part.tapped))));
+  moved.push(...moveAll(run, able(rest, onto ? 'battlefield' : step.to), onto ? 'battlefield' : step.to, 'effect', arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
   // CR 701.20a: shown to everyone when the effect says so (a card put onto the battlefield or into a graveyard already is).
   if (step.reveal) showTo(state, moved.filter((id) => { const z = findObject(state, id)?.zone; return z === 'hand' || z === 'library'; }), 'all');
   // CR 701.23: every search of a library ends with its shuffle; a "then shuffle" that follows is this one.
   if (scr.lib) shuffles();
   memo.them = moved.filter((id) => findObject(state, id) !== undefined);
-  return 'next';
+  return thenEnchant(run, moved);
 }
 
 /** A search several players make at the same time as it stands; one with more to decide on the way (where, which goes where) is not. */
@@ -461,14 +463,15 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
   const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
   const requests = asked.flatMap((seat, k) => {
     const from = fits(seat);
-    return [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)).slice(0, n)
+    const found = [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)).slice(0, n);
+    return (s.to === 'battlefield' ? ableToEnter(run, found, seat) : found)
       .map((id) => makeMoveRequest(id, s.to, 'effect', s.to === 'battlefield' ? { tapped: s.tapped === true, controller: seat } : {}));
   });
   const moved = requests.length === 0 ? [] : zones.moveObjects(state, lib, requests).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
   if (s.reveal) showTo(state, moved.filter((id) => findObject(state, id)?.zone === 'hand'), 'all');
   for (const seat of seats) zones.shuffleLibrary(state, lib, seat);
   memo.them = moved.filter((id) => findObject(state, id) !== undefined);
-  return 'next';
+  return thenEnchant(run, moved);
 }
 
 /**
@@ -498,9 +501,10 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   if (n === null || take === null) return MANUAL('Look at the top cards of the library and do what the card says with them.');
   const top = topOf(state, seat, n);
   if (top.length === 0) return 'next';
-  const fits = (): ObjId[] => (step.filter
+  const fitting = (): ObjId[] => (step.filter
     ? allChars(state, lib, 'library').filter((d) => top.includes(d.id) && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)
     : top);
+  const fits = (): ObjId[] => (step.to === 'battlefield' ? ableToEnter(run, fitting(), seat) : fitting());
   if (!answers) {
     showTo(state, top, step.reveal ? 'all' : [seat]);
     const from = fits();
@@ -555,5 +559,5 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
     if (step.random) randomizeBottom(state, seat, under);
   } else if (step.rest === 'graveyard' || step.rest === 'hand') moveAll(run, rest, step.rest, 'effect');
   memo.them = moved;
-  return 'next';
+  return thenEnchant(run, moved);
 }
