@@ -40,6 +40,8 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit("that creature's owner"), () => 'ownerOfIt' as const),
   map(lit("that permanent's owner"), () => 'ownerOfIt' as const),
   map(lit("that card's owner"), () => 'ownerOfIt' as const),
+  // Of the card another ability of this one exiled (CR 607.2a; text/settleDesignations.ts keeps it to such abilities).
+  map(alt(lit("the exiled card's owner"), lit("the exiled permanent's owner"), lit("the exiled creature's owner")), () => 'ownersOfExiled' as const),
   // The player an Aura is attached to (CR 303.4m), and the monarch (CR 726.1); text/settleDesignations.ts keeps them to where the engine knows who that is.
   map(lit('enchanted player'), () => 'enchantedPlayer' as const),
   map(lit('the monarch'), () => 'monarch' as const),
@@ -50,7 +52,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
 /** The canonical words for a player (explain.ts). */
 export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   you: 'you', eachOpponent: 'each opponent', eachPlayer: 'each player', targetPlayer: 'target player',
-  defendingPlayer: 'defending player', controllerOfIt: 'its controller', ownerOfIt: 'its owner',
+  defendingPlayer: 'defending player', controllerOfIt: 'its controller', ownerOfIt: 'its owner', ownersOfExiled: "the exiled card's owner",
   thatPlayer: 'that player', targetOpponent: 'target opponent',
   eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
   enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent', attackingOpponent: 'each opponent attacking that player',

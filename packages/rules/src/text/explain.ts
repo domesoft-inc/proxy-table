@@ -223,7 +223,7 @@ export function quantityText(q: Quantity): string {
   if ('count' in q && q.sameName) return 'the most ' + filterText(q.count, true) + ' with the same name';
   if ('count' in q) return 'the number of ' + (q.distinct ? 'differently named ' : '') + countedText(q.count, true) + (q.of ? controlledText(q.of, q.count) : '');
   if ('stat' in q) {
-    if (q.of.t === 'result' && q.of.of === 'exiled') return 'the ' + (q.stat === 'manaValue' ? 'mana value' : q.stat) + ' of the exiled card';
+    if ((q.of.t === 'result' && q.of.of === 'exiled') || (q.of.t === 'linked' && q.of.key === 'exiled' && q.of.only === undefined && q.of.mvX === undefined)) return 'the ' + (q.stat === 'manaValue' ? 'mana value' : q.stat) + ' of the exiled card';
     const owner = q.of.t === 'self' ? "~'s" : q.of.t === 'enchanted' ? 'enchanted ' + (q.of.noun ?? 'creature') + "'s" : q.of.t === 'equipped' ? "equipped creature's" : q.of.t === 'bound' && q.of.name === 'sacrificed' ? "the sacrificed permanent's"
       // An earlier target named again ("that creature's power", settleThat.ts): by its noun, so that it is not taken for the thing before.
       : q.of.t === 'target' && q.of.req.what === 'object' && q.of.req.filter?.types?.length === 1 ? 'that ' + q.of.req.filter.types[0] + "'s" : 'its';

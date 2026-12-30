@@ -1058,6 +1058,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'eachButThatPlayer'
   /** "~'s controller": who controls the source as the instruction runs; not "you" in an ability another player may activate (CR 602.2). */
   | 'sourceController'
+  /** "The exiled card's owner": each player who owns a card that a linked ability exiled and that is still in exile (CR 607.2a, 607.3). */
+  | 'ownersOfExiled'
   /** The opponent promised a gift as the spell was cast (CR 702.174). */
   | 'giftee'
   /** "Each opponent attacking that player": the active player, when that is an opponent; only they can be attacking (CR 506.2). */

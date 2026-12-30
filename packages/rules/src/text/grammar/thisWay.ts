@@ -262,6 +262,8 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
   const words = JSON.stringify(body.effect);
   if (!words.includes('"result"') && !words.includes('"dealtThisWay"') && !words.includes('"bound":"amount"')) return body;
   const cost: CostIR | undefined = body.kind === 'activated' ? body.cost : undefined;
+  // "The mana value of the exiled card" in a trigger that exiles nothing itself: of what another ability of the card exiled (CR 607.2a; text/links.ts keeps it to cards where one does).
+  const linked = body.kind === 'triggered' && !/exile/i.test(words.replace(/"of":"exiled"|"ownersOfExiled"/g, '')) && !/exile/i.test(JSON.stringify(body.when ?? {}));
   const gainTrigger = body.kind === 'triggered' && body.when?.ev === 'gainsLife';
   /** For each kind: the instructions that did it so far, and how many of them since "this way" was last said of it. */
   type Seen = Map<Kind, { steps: StepIR[]; since: number }>;
@@ -284,6 +286,7 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
     spoken(draft, found);
     if (found.length === 0) return s;
     for (const { node, kind } of found) {
+      if (linked && node.t === 'result' && kind === 'exiled' && node.only === undefined) { delete node.of; node.t = 'linked'; node.key = 'exiled'; continue; }
       const had = seen.get(kind);
       const before = had && had.since <= 1 ? had.steps.slice(-1) : had ? [...had.steps] : [];
       const f = node.filter as ObjectFilter | undefined;

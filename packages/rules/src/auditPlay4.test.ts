@@ -5,8 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
+import { makeMoveRequest, type ObjId } from './state.js';
 import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, commander, creature, placed, token, type CardSpec } from './testing/scenario.js';
+import { moveObject } from './zones.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
@@ -190,5 +192,61 @@ describe('"other target" after a target of another kind (CR 115.3)', () => {
     };
     expect(targets('When this creature enters, target opponent loses 1 life and another target creature gets +1/+1 until end of turn.', () => aimAt([1], ['Test Ox']))).toStrictEqual(['Test Ox', 'Test Elk']);
     expect(targets('When this creature enters, target creature gets +1/+1 until end of turn. Another target creature gets +2/+2 until end of turn.', () => aimAt(['Test Ox'], ['Test Goose']))).toStrictEqual(['Test Ox', 'Test Elk', 'Test Goose']);
+  });
+});
+
+describe("the exiled card's owner creates a token as big as its mana value (CR 607.2a, 607.3)", () => {
+  const text = "When ~ enters, exile up to one target nonland, nontoken permanent you don't control with mana value 4 or less.\nWhen ~ leaves the battlefield, the exiled card's owner creates an X/X blue Bird creature token, where X is the mana value of the exiled card.";
+  const spirit = being('Test Usher', 'Spirit', '2/2', text);
+  const gone = spell('Test Dismissal', 'Destroy target creature.');
+  /** A table where the Usher has entered and exiled these. */
+  const table = (aimed: string[], mine: CardSpec[] = [], theirs: CardSpec[] = [ox('Test Ox'), readCard('Test Rock', 'Artifact', '{3}', '')]): PlayTable => {
+    const t = playTable({ players: 3, libraries: lands(3), battlefield: [mine, theirs, []], hands: [[spirit, gone], [], []] });
+    t.cast(0, 'Test Usher', aimAt(aimed));
+    return t;
+  };
+  const birds = (t: PlayTable): string[] => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.name === 'Bird').map((d) => d.controller + ':' + d.power + '/' + d.toughness + ' ' + d.colors.join(''));
+  const toHand = (t: PlayTable, id: ObjId): void => { moveObject(t.sc.state, t.sc.lib, makeMoveRequest(id, 'hand', 'effect')); };
+  it('the owner of the exiled card creates it, and the card stays exiled', () => {
+    const t = table(['Test Rock']);
+    expect([exiled(t), birds(t)]).toStrictEqual([['Test Rock'], []]);
+    t.cast(0, 'Test Dismissal', aimAt(['Test Usher']));
+    expect([exiled(t), birds(t), lives(t)]).toStrictEqual([['Test Rock'], ['1:3/3 U'], [40, 40, 40]]);
+  });
+  it('nobody creates one when nothing was exiled, or when the card has left exile', () => {
+    const none = table([]);
+    none.cast(0, 'Test Dismissal', aimAt(['Test Usher']));
+    expect([exiled(none), birds(none), yard(none, 0)]).toStrictEqual([[], [], ['Test Usher', 'Test Dismissal']]);
+    const t = table(['Test Rock']);
+    toHand(t, t.sc.state.zones.exile[0]!);
+    t.cast(0, 'Test Dismissal', aimAt(['Test Usher']));
+    expect([exiled(t), birds(t)]).toStrictEqual([[], []]);
+  });
+  const double = ench('Test Echo', 'If an artifact or creature entering causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.');
+  const each = (names: string[]): Chooser => { let k = 0; return (p, t) => (p.body.k === 'targets' && k < names.length ? aimAt([names[k++]!])(p, t) : undefined); };
+  it('two cards of one owner make one token sized by the sum', () => {
+    const t = playTable({ players: 3, libraries: lands(3), battlefield: [[double], [ox('Test Ox'), readCard('Test Rock', 'Artifact', '{3}', '')], []], hands: [[spirit, gone], [], []] });
+    t.cast(0, 'Test Usher', each(['Test Rock', 'Test Ox']));
+    expect(exiled(t).sort()).toStrictEqual(['Test Ox', 'Test Rock']);
+    t.cast(0, 'Test Dismissal', aimAt(['Test Usher']));
+    expect(birds(t)).toStrictEqual(['1:4/4 U']);
+  });
+  it('cards of two owners: each of them creates one, and each is as big as all the cards together', () => {
+    const t = playTable({ players: 3, libraries: lands(3), battlefield: [[double], [readCard('Test Rock', 'Artifact', '{3}', '')], [ox('Test Ox')]], hands: [[spirit, gone], [], []] });
+    t.cast(0, 'Test Usher', each(['Test Rock', 'Test Ox']));
+    t.cast(0, 'Test Dismissal', aimAt(['Test Usher']));
+    expect(birds(t).sort()).toStrictEqual(['1:4/4 U', '2:4/4 U']);
+  });
+  it('the first ability still exiles when the Usher has left meanwhile, and nobody creates a token', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[], [ox('Test Ox')]], hands: [[spirit, gone], []] });
+    t.put(0, 'Test Usher');
+    resolveOne(t);
+    const p = t.sc.state.pending!.prompts[0]!;
+    t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: aimAt(['Test Ox'])(p, t)! });
+    t.put(0, 'Test Dismissal', aimAt(['Test Usher']));
+    resolveOne(t);
+    expect([exiled(t), board(t)]).toStrictEqual([[], ['Test Ox']]);
+    t.settle();
+    expect([exiled(t), birds(t), yard(t, 0)]).toStrictEqual([['Test Ox'], [], ['Test Usher', 'Test Dismissal']]);
   });
 });

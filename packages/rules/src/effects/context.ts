@@ -287,6 +287,10 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return its.length === 0 ? [] : apnapOrder(state).filter((s) => !its.includes(s));
     }
     case 'attackingOpponent': { const seat = state.turn.active; return seat === run.you || !state.turn.combat ? [] : alive([seat]); }
+    case 'ownersOfExiled': {
+      const owners = objectsOf(run, { t: 'linked', key: 'exiled' }).map((id) => getObject(state, id).owner);
+      return alive(apnapOrder(state).filter((seat) => owners.includes(seat)));
+    }
     case 'giftee': { const seat = run.st.giftTo; return seat === undefined || seat === null ? [] : alive([seat]); }
     case 'chosenPlayer': {
       // The player chosen for the source as it entered (chosen.ts), or the one it last had (CR 608.2h); nobody when none was.
@@ -517,6 +521,10 @@ export function quantity(run: Run, q: Quantity): number | null {
     return seat === undefined ? null : zoneList(run.state, q.cards, seat).length;
   }
   if ('stat' in q) {
+    // What linked abilities exiled may be several cards, or none any more: the sum of what each says (CR 607.3).
+    if (q.of.t === 'linked' && q.of.key === 'exiled') {
+      return objectsOf(run, q.of).map((id) => chars(run.state, run.lib, id)).reduce((sum, d) => sum + ((q.stat === 'manaValue' ? d.manaValue : q.stat === 'power' ? d.power : d.toughness) ?? 0), 0);
+    }
     const d = derivedOf(run, q.of);
     if (!d) return null;
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
