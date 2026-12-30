@@ -58,6 +58,8 @@ import { endLooks, look, revealUntil } from './effects/looks.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
 import { acted } from './effects/acted.js';
 import { explore } from './effects/explore.js';
+import { reselect } from './effects/reselect.js';
+import { ringTempts } from './effects/ring.js';
 import { castNow, mayCast } from './effects/casts.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
@@ -103,7 +105,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     const st = obj.stack;
     let list = 0;
     memo.q = clone(effectSteps(state, lib, obj)).map((s): QStep => {
-      if (s.op !== 'modal') return s;
+      if (s.op !== 'modal' || s.who !== undefined) return s;
       const at = list++;
       return modesSettled(st, at) ? { op: '_chosen', steps: modesFor(st, at).flatMap((i) => s.modes[i]?.steps ?? []) } : { op: '_list', list: at, modal: s };
     });
@@ -258,7 +260,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   becomeCopy,
   encore, _encoreToken: encoreToken,
   discover: cascade,
-  explore, acted,
+  explore, acted, reselect, ringTempts,
   myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt,
   addMana: mana,
   modal, _chosen: chosenModal, _list: ownList,

@@ -24,7 +24,31 @@ import { bareVerb } from '../text/explainBecome.js';
  * '_list'. What comes here as 'modal' is a list inside another instruction ("if ..., choose one"),
  * which is asked about now, also when it reads like one of the effect's own.
  */
+/** A villainous choice (CR 701.55): each of those players in turn chooses one option, which is then carried out whole, possible or not. */
+function villainous(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): Out {
+  const { state } = run;
+  if (step.who !== 'thatPlayer' || step.whoRef) {
+    const { whoRef: _ref, ...each } = step;
+    const before = run.st.bindings.player ?? null;
+    return [...players(run, step.who ?? 'you', step.whoRef).flatMap((player): QStep[] => [{ op: '_player', binding: { player } }, { ...each, who: 'thatPlayer' }]), { op: '_player', binding: before }];
+  }
+  const seat = players(run, 'thatPlayer')[0];
+  if (seat === undefined) return 'next';
+  if (!answers) {
+    return askFor(run, makePrompt(state, {
+      seat, for: run.obj.id, title: VILLAINOUS_TITLE,
+      body: { k: 'modes', min: 1, max: 1, texts: step.texts ?? step.modes.map((m) => describe(m)) }, default: { k: 'modes', modes: [0] },
+    }));
+  }
+  const a = answers[0];
+  return step.modes[a?.k === 'modes' ? a.modes[0] ?? 0 : 0]?.steps ?? [];
+}
+
+/** What the prompt is called; the computer player knows by it that the options are another player's words (bot/mind.ts). */
+export const VILLAINOUS_TITLE = 'facing a villainous choice ("they" and "that player" are you)';
+
 export function modal(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): Out {
+  if (step.who !== undefined) return villainous(run, step, answers);
   if (run.memo.listed) return askModes(run, step, undefined, answers);
   // A resolution that had begun in a game saved before those two existed: a list of the effect's own is told by its words.
   const words = JSON.stringify(step);

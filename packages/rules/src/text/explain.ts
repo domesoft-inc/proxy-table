@@ -363,7 +363,7 @@ function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true
   const ta = attacking ? (many ? ' that are tapped and attacking' : " that's tapped and attacking") : '';
   const tappedWord = tapped && !attacking ? 'tapped ' : '';
   if (spec.copyOf) return (n === 1 ? "a token that's a copy of " : countText(n) + ' tokens that are copies of ') + refText(spec.copyOf) + exceptText(spec.except?.mods, n !== 1);
-  if (spec.predefined) return count + ' ' + tappedWord + spec.predefined + ' ' + (many ? 'tokens' : 'token') + ta + tail;
+  if (spec.predefined) return (count === 'a' && !tappedWord ? article(spec.predefined).split(' ')[0] : count) + ' ' + tappedWord + spec.predefined + ' ' + (many ? 'tokens' : 'token') + ta + tail;
   if (spec.power === undefined && spec.name && spec.types.length === 0) return count + ' ' + tappedWord + spec.name + ' ' + (many ? 'tokens' : 'token') + ta + tail;
   const colors = spec.colors.length === 0 ? 'colorless' : list(spec.colors.map((c: Color) => COLOR_NAMES[c]), 'and');
   const words = [...spec.supertypes, ...(spec.power === undefined ? [] : [statText(spec.power) + '/' + statText(spec.toughness)]), colors, ...spec.subtypes, ...spec.types, many ? 'tokens' : 'token'];
@@ -680,7 +680,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one(PLAYER_WORDS[s.who] + ' may ' + bareVerb(chainText(asYou)).replace(/^you /, '').replace(/\byour\b/g, 'their'));
       }
       return one(((s.who !== 'you' ? PLAYER_WORDS[s.who] + ' may ' : IMPERATIVE.test(chainText(s.body.steps)) ? 'you may ' : 'you may have ') + (s.who === 'you' ? bareVerb(chainText(s.body.steps)) : chainText(s.body.steps)) + (s.ifYouDo ? '. If you do, ' + chainText(s.ifYouDo.steps) : '') + (s.whenYouDo ? '. When you do, ' + chainText(s.whenYouDo.steps) : '') + (s.ifYouDont ? ". If you don't, " + chainText(s.ifYouDont.steps) : '') + (s.once ? '. Do this only once each turn' : '') + (s.again !== undefined ? '. Then repeat this process' : '')).replace(/^you may have (it|~|that creature) fights /, 'you may have $1 fight '));
-    case 'modal': return one(modalHead(s) + '\n' + s.modes.map((m, i) => '• ' + (s.costs ? (s.names?.[i] ? s.names[i] + ' — ' : '') + (s.costs[i] ? costText(s.costs[i] as CostIR) : '{0}') + ' — ' : '') + cap(effectText(m)) + '.').filter((_, i) => i % (s.repeat ?? 1) === 0).join('\n')
+    case 'modal':
+      if (s.who !== undefined) return one(PLAYER_WORDS[s.who] + ' faces a villainous choice — ' + s.modes.map((m) => chainText(m.steps)).join(', or '));
+      return one(modalHead(s) + '\n' + s.modes.map((m, i) => '• ' + (s.costs ? (s.names?.[i] ? s.names[i] + ' — ' : '') + (s.costs[i] ? costText(s.costs[i] as CostIR) : '{0}') + ' — ' : '') + cap(effectText(m)) + '.').filter((_, i) => i % (s.repeat ?? 1) === 0).join('\n')
       + (s.repeat ? '\nYou may choose the same mode more than once' : '')
       + (s.maxIf ? '\nIf ' + conditionText(s.maxIf.cond) + ', you may choose ' + (s.maxIf.max === 2 ? 'both' : 'up to ' + s.maxIf.max) : ''));
     case 'delayed':
@@ -816,6 +818,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'castNow': return one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));
+    case 'reselect': return one('you may reselect which player or permanent ' + refText(s.what) + ' is attacking');
+    case 'ringTempts': return one('the Ring tempts you');
     case 'explore': return one(refText(s.what) + ' explores');
     case 'acted': return { text: '', used: 1 };
     case 'discover': return one('discover ' + quantityText(s.n));
@@ -988,7 +992,7 @@ function plainTriggerText(w: TriggerIR): string {
   const subject = w.subject === 'attached' ? 'the permanent this is attached to' : w.oneOrMore && f ? 'one or more ' + filterText(f, true) : f ? aFilter(f) : '~';
   const whoseP = w.whose === 'opponent' ? 'an opponent' : w.whose === 'each' ? 'a player' : 'you';
   switch (w.ev) {
-    case 'enters': return (f?.nameIsSelf ? 'When ' : 'Whenever ') + subject + ' enters' + (w.untapped ? ' untapped' : w.tapped ? ' tapped' : '');
+    case 'enters': return (f?.nameIsSelf ? 'When ' : 'Whenever ') + subject + ' enters' + (w.untapped ? ' untapped' : w.tapped ? ' tapped' : '') + (w.during ? ' during the ' + w.during.map((x) => (x === 'declareAttackers' ? 'declare attackers' : 'declare blockers')).join(' or ') + ' step' : '');
     case 'chapter': return (w.chapters ?? []).map((n) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI'][n] ?? String(n)).join(', ');
     case 'dies':
       if (w.damagedBy) return 'Whenever ' + subject + (w.damagedInCombat ? ' dealt combat damage by ' : ' dealt damage by ') + (w.damagedBy === 'self' ? '~' : 'equipped creature') + ' this turn dies';
@@ -1034,6 +1038,7 @@ function plainTriggerText(w: TriggerIR): string {
       return 'At the beginning of ' + whose + ' ' + (STEP_WORDS[w.step as Step] ?? String(w.step));
     }
     case 'state': return 'When ' + (w.cond ? conditionText(w.cond) : 'a state is true');
+    case 'ringTempts': return 'Whenever the Ring tempts you';
     case 'becomesMonarch': return 'Whenever ' + whoseP + (w.whose === 'your' ? ' become' : ' becomes') + ' the monarch';
     default: return 'Whenever ' + subject + ' ' + w.ev;
   }

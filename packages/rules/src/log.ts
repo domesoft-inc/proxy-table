@@ -328,6 +328,8 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       return e.targets.length === 0 || told ? null : capital(stacked(e.obj)) + ' targets ' + list(e.targets.map(target)) + '.';
     }
     case 'transform': return capital(obj(e.obj)) + ' transforms.';
+    case 'reselected': return capital(obj(e.obj)) + ' now attacks ' + target(e.target) + '.';
+    case 'ringTempts': return 'The Ring tempts ' + who(e.seat) + (e.bearer === null ? '.' : '; ' + obj(e.bearer, e.seat) + ' is their Ring-bearer.');
     case 'acted': return capital(obj(e.obj)) + ' ' + e.act + '.';
     case 'monstrous': return capital(obj(e.obj)) + ' becomes monstrous.';
     case 'loop': return 'The engine stopped a loop: fix the board by hand, or end the game.';

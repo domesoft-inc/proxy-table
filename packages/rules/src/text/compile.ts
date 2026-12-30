@@ -67,7 +67,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 26;
+export const COMPILER_VERSION = 27;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -450,10 +450,10 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': return who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
-      case 'removeFromCombat': case 'suspend': case 'shuffleInto': return { ...s, what: ref(s.what) };
+      case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': return { ...s, what: ref(s.what) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
       // Each mode is a text of its own: a phrase in one is no phrase of another.
-      case 'modal': return { ...s, modes: s.modes.map((m) => { phrases = new Map(); return steps(m); }) };
+      case 'modal': { const faced = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...faced, modes: s.modes.map((m) => { phrases = new Map(); return steps(m); }) }); }
       case 'delayed': return { ...s, ...(s.on ? { on: ref(s.on) } : {}), body: later(s.body) as EffectIR };
       default: return s;
     }
@@ -521,7 +521,14 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           break;
         }
         out = { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) } as StepIR; break;
-      case 'modal': out = { ...s, modes: s.modes.map((m) => eff(m) as EffectIR) }; break;
+      case 'modal': {
+        // "That player" in an option is the one who faces the choice (CR 701.55a).
+        const was = st.named;
+        if (s.who !== undefined) st.named = true;
+        out = { ...s, modes: s.modes.map((m) => eff(m) as EffectIR) };
+        st.named = was;
+        break;
+      }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       case 'delayed': out = s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {

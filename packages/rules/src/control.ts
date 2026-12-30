@@ -26,6 +26,7 @@ import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
 import { controlForbidden } from './playerRules.js';
 import type { ContinuousEffect, EffectDuration, GameObject, GameState, ObjId, Seat, Task } from './state.js';
+import { dropRing } from './ring.js';
 import { newId } from './rng.js';
 import { findObject, objectsIn, opponentsOf, stamp } from './state.js';
 import { staticControl } from './statics.js';
@@ -68,6 +69,7 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
     // CR 302.6, 506.4: under another player's control it is summoning sick and leaves combat.
     obj.controlSinceTurn = state.turn.number;
     removeFromCombat(state, obj.id);
+    dropRing(obj);   // CR 701.54a
     emit(state, 'public', { k: 'control', obj: obj.id, from, to });
     showHidden(state, obj, to);
   }

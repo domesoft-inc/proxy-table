@@ -25,8 +25,9 @@
 // the spell just cast, halves of X; proliferate and support X times; "It has ..." and "They gain ..." after a token or
 // counters; "if it was an artifact" after a return or an exile, "when you discard ... this way", "when you next cast ...
 // this turn"; costs by what a spell targets and by the zone it is cast from; "when the tenth counter is put on ~"; cards
-// put onto the battlefield from among those looked at. Still by hand: choosing another player for an attacker, the Ring
-// (CR 701.54), a villainous choice (CR 701.56), incubate (CR 701.53).
+// put onto the battlefield from among those looked at. 
+// Also closed, with the sixth deck batch: choosing again what a creature attacks (CR 508.7), the Ring (CR 701.54), a
+// villainous choice (CR 701.55), incubate and its double-faced token (CR 701.53).
 // Closed in Stage 4: payments inside an effect, enters tapped unless a condition, activation
 // conditions and limits, trigger limits, looking at the top cards, playing exiled cards, one-shot
 // rule changes on objects, the attached creature as a trigger's subject, two types at once in a

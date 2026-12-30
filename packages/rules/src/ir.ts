@@ -271,6 +271,8 @@ export type StepIR =
        */
       random?: true }
   | { op: 'destroy' | 'exile' | 'tap' | 'untap' | 'sacrifice' | 'returnToHand' | 'regenerate'; what: Ref;
+      /** On sacrifice only, "its controller sacrifices it": whoever controls it, not only you (CR 701.21a). */
+      byController?: true;
       /** On destroy only: "it can't be regenerated" (CR 701.19c). */
       noRegenerate?: true;
       /** On destroy only: "and all other permanents with the same name as that permanent" (CR 201.2). */
@@ -612,7 +614,7 @@ export type StepIR =
    * is cast for the modes chosen (CR 601.2b, 601.2f); null is a mode with none. freeIf: the mode
    * costs are not paid while this holds as the spell is cast.
    */
-  | { op: 'modal'; min: number; max: number; modes: EffectIR[]; costs?: (CostIR | null)[]; freeIf?: ConditionIR; /** The same mode may be chosen more than once: each is in modes this many times over (CR 700.2d). */ repeat?: number;
+  | { op: 'modal'; /** "That player faces a villainous choice": who chooses one of two as it is carried out, each player in turn (CR 701.55); "that player" in the modes is the one who chose. Absent: the controller. */ who?: PlayerRef; whoRef?: Ref; min: number; max: number; modes: EffectIR[]; costs?: (CostIR | null)[]; freeIf?: ConditionIR; /** The same mode may be chosen more than once: each is in modes this many times over (CR 700.2d). */ repeat?: number;
       /** Each mode in the words of the card, for the prompt that asks which; absent for modes given as data. */
       texts?: string[];
       /** The name each mode with a cost is written with, '' for none ("Rime Tor — {1} — ..."): its words are the words of power "for each word of power used to cast it" counts. */
@@ -729,6 +731,10 @@ export type StepIR =
    * "skips their next combat phase this turn", gone when this turn is over.
    */
   | { op: 'skip'; who: PlayerRef; whoRef?: Ref; unit: SkipWhat; n?: number; thisTurn?: true }
+  /** Which player, planeswalker or battle each of these attackers attacks is chosen again (CR 508.7; effects/reselect.ts). */
+  | { op: 'reselect'; what: Ref }
+  /** "The Ring tempts you" (CR 701.54; ring.ts). */
+  | { op: 'ringTempts' }
   /** "Remove target creature from combat" (CR 506.4): it stops attacking, blocking, being blocked. */
   | { op: 'removeFromCombat'; what: Ref }
   /**
@@ -790,7 +796,7 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 export type KeywordAct = 'explores' | 'connives';
-export type Designation = 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'level2' | 'level3';
+export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'level2' | 'level3';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
@@ -1121,7 +1127,7 @@ export interface TriggerIR {
      * holds, and not again while it is waiting or on the stack (stateTriggers.ts).
      * becomesMonarch: a player became the monarch (CR 726.3); whose narrows who.
      */
-    | 'state' | 'becomesMonarch'
+    | 'state' | 'becomesMonarch' | 'ringTempts'
     /** winsFlip: a player won a coin flip (CR 705.2). */
     | 'winsFlip'
     /**
@@ -1222,6 +1228,8 @@ export interface TriggerIR {
   defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted';
   /** Damage events: only damage that is not combat damage (CR 120.2). */
   noncombat?: true;
+  /** "Enters during the declare attackers step": only an event in one of these steps. */
+  during?: Step[];
   /** For countersPut and counterRemoved: only counters of this kind. */
   counter?: string;
   /** For counterRemoved, with counter: only when none of that kind is left ("when the last time counter is removed", CR 702.63a). */

@@ -44,6 +44,7 @@ import { activateOnly, anyoneMay } from './activateOnly.js';
 import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever } from './laterTimes.js';
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
+import { reselects, reselectsEach, saidOfThatPlayer, temptingClauses } from './tempting.js';
 import { alsoDeals, spellDeals } from './alsoDeals.js';
 import { endsInWideSearch, libraryAcross, libraryClauses, orHalves, shuffleIfSearched } from './library.js';
 import { becomeAcross, becomeClauses, underLeadingDuration } from './become.js';
@@ -504,8 +505,21 @@ function cardFilter(f: NonNullable<Extract<StepIR, { op: 'dig' }>['filter']>): N
   return out;
 }
 
+/** "That player faces a villainous choice — They ..., or ...": two options, each a whole instruction, "they" being who faces it (CR 701.55a). */
+function villainous(text: string, t: readonly Token[], s: number, e: number, c: Parameters<P<Steps>>[2]): StepIR | null {
+  const head = seq(alt<P<PlayerRef>[]>(map(lit('that player'), () => 'thatPlayer'), map(lit('each opponent'), () => 'eachOpponent'), map(lit('target opponent'), () => 'targetOpponent')), lit('faces a villainous choice'), punct('—'))(t, s, c);
+  if (!head || head.i >= e) return null;
+  for (let u = head.i + 1; u < e; u++) {
+    const or = at(t, u, seq(punct(','), word('or')), c);
+    if (or === null || or >= e) continue;
+    const modes = [t.slice(head.i, u), t.slice(or, e)].map((part) => { const said = saidOfThatPlayer(part); return { steps: chain(text, said, 0, said.length, c) }; });
+    if (modes.every((m) => m.steps.length > 0 && !JSON.stringify(m).includes('"op":"manual"'))) return { op: 'modal', who: head.v[0], min: 1, max: 1, modes };
+  }
+  return null;
+}
+
 /** Instructions that run over a full stop; effectBody tries them at the start of each sentence. */
-const acrossSentences: P<Steps> = alt(youAndOpponentDraw, manaAcross, castsAcross, impulse, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
+const acrossSentences: P<Steps> = alt(youAndOpponentDraw, manaAcross, castsAcross, impulse, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences, reselects, reselectsEach);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -641,7 +655,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // "each player returns a creature they control to its owner's hand" (eachPlayer.ts).
   ...eachPlayerClauses,
   ...chanceClauses,
-  ...keywordActions, alsoDeals,
+  ...keywordActions, ...temptingClauses, alsoDeals,
   ...libraryClauses,
   // "becomes a 3/3 Elk creature", "loses all abilities", "switch its power and toughness" (become.ts).
   ...becomeClauses,
@@ -988,6 +1002,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const onceIf = onceAndIf(t, s, c);
     if (onceIf && onceIf.i === e && out.cond === undefined) { out.oncePerTurn = true; out.cond = onceIf.v; return; }
     if (whole(sorceryOnly)) { out.sorcery = true; return; }
+    const faced = villainous(text, t, s, e, c);
+    if (faced) { out.steps.push(faced); return; }
     if (c.round && out.steps.length > 0 && whole(lit('round ' + c.round + ' each time'))) return;
     if (whole(onceEachTurn)) { out.oncePerTurn = true; return; }
     // "Do this only once each turn", of the one thing the sentence before may do: the doing is limited, not the triggering (CR 603.2h).

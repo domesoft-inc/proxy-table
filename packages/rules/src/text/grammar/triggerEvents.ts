@@ -10,7 +10,7 @@
 // read the same. A list is read only when every event in it reads whole; otherwise the first event
 // alone is the trigger and the rest stays in the text for the players, as before.
 import type { Comparison, ObjectFilter, Ref, TriggerIR } from '../../ir.js';
-import type { ZoneName } from '../../state.js';
+import type { Step, ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, Res } from './kit.js';
 import { alt, lit, longest, map, number, opt, seq, word } from './kit.js';
@@ -19,7 +19,7 @@ import { ORDINAL_WORDS } from './vocab.js';
 import { attackYou } from './shields.js';
 import { thatRef } from './referents.js';
 import { nthEvent } from './triggerLimits.js';
-import { becomesMonarchEvent, winsFlipEvent, namedPlayerEvent, namedPlayerStep } from './designations.js';
+import { becomesMonarchEvent, winsFlipEvent, namedPlayerEvent, namedPlayerStep, ringTemptsEvent } from './designations.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
 
@@ -261,7 +261,7 @@ const oneEvent: P<TriggerIR> = (t, i, c) => {
 };
 const plainEvent: P<TriggerIR> = (t, i, c) => {
   // (attackYou: grammar/shields.ts, with its own care about "them".)
-  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, winsFlipEvent);
+  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, winsFlipEvent, ringTemptsEvent);
   // "enchanted player casts a spell", "the monarch draws a card" (designations.ts).
   const r = longest(base, namedPlayerEvent(base))(t, i, c);
   if (!r) return null;
@@ -270,9 +270,14 @@ const plainEvent: P<TriggerIR> = (t, i, c) => {
     // whether the card means that one too is its author's to say. The words stay unread.
     const z = fromZone(t, r.i, c);
     if (z && !z.v.from?.includes('hand')) return { v: { ...r.v, ...z.v }, i: z.i };
+    const step = duringStep(t, r.i, c);
+    if (step) return { v: { ...r.v, during: [step.v] }, i: step.i };
   }
   return r;
 };
+
+/** "Enters during the declare attackers step" (CR 508, 509). */
+const duringStep: P<Step> = alt(map(lit('during the declare attackers step'), () => 'declareAttackers' as const), map(lit('during the declare blockers step'), () => 'declareBlockers' as const));
 
 const duringTurn: P<'your' | 'notYours'> = alt(
   map(lit('during your turn'), () => 'your' as const),

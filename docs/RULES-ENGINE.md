@@ -931,7 +931,7 @@ a partly understood one asks only for the part that was not read.
   the engine carries out entirely by itself (`isAutomatic`).
 
 **What still resolves by hand:** anything read as `none`, which includes every line with a word nobody read (the whole-line rule, 3.1);
-a step whose amount cannot be worked out; explore on the Map token; and what is listed in
+a step whose amount cannot be worked out; and what is listed in
 `text/gaps.ts`. A static or replacement ability the reader did not understand is ignored by the
 engine and applied with fix, as before.
 

@@ -144,6 +144,8 @@ export interface InsetSpell {
  */
 export interface TokenDef {
   values: CopiableValues;
+  /** The other face of a double-faced token (CR 111.10i, 701.27); turning it over puts each in the other's place. */
+  back?: CopiableValues;
   def: DefKey | null;
 }
 
@@ -556,6 +558,8 @@ export interface PlayerState {
   stops: StopPrefs;
   /** "Always yield to this ability": keys from yieldKey(). */
   yields: string[];
+  /** How many times the Ring has tempted this player (CR 701.54c); absent for never. */
+  ring?: number;
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c). Absent when there is none. */
   designations?: string[];
 }

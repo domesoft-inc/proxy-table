@@ -90,17 +90,25 @@ export const PREDEFINED_TOKENS: Readonly<Record<string, CopiableValues>> = deepF
   Gold: artifactToken('Gold', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('Sacrifice this artifact: Add one mana of any color.', {
     kind: 'activated', cost: { parts: [SAC_SELF] }, effect: { steps: [{ op: 'addMana', choices: 'anyColor', n: 1 }] }, mana: true, timing: 'instant',
   })]),
+  // CR 111.10i: a double-faced token; TOKEN_BACKS has its other face.
+  Incubator: artifactToken('Incubator', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{2}: Transform this token.', {
+    kind: 'activated', cost: { mana: generic(2), parts: [] }, effect: { steps: [{ op: 'transform', what: { t: 'self' } }] }, mana: false, timing: 'instant',
+  })]),
   // CR 111.10.
   Mutagen: artifactToken('Mutagen', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.', {
     kind: 'activated', cost: { mana: generic(1), tap: true, parts: [SAC_SELF] },
     effect: { steps: [{ op: 'counters', on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, text: 'target creature' } }, kind: '+1/+1', n: 1 }] }, mana: false, timing: 'sorcery',
   })]),
-  // Explore (CR 701.44) has no executor: the Map's own ability is carried out by hand.
-  Map: artifactToken('Map', [{
-    kind: 'activated', conf: 'partial', span: dataSpan('{1}, {T}, Sacrifice this artifact: Target creature you control explores. Activate only as a sorcery.'),
-    cost: { mana: generic(1), tap: true, parts: [SAC_SELF] },
-    effect: { steps: [{ op: 'manual', text: 'Target creature you control explores.' }] }, mana: false, timing: 'sorcery',
-  }]),
+  // CR 111.10s, 701.44.
+  Map: artifactToken('Map', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{1}, {T}, Sacrifice this artifact: Target creature you control explores. Activate only as a sorcery.', {
+    kind: 'activated', cost: { mana: generic(1), tap: true, parts: [SAC_SELF] },
+    effect: { steps: [{ op: 'explore', what: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], controller: 'you' }, min: 1, max: 1, text: 'target creature you control' } } }] }, mana: false, timing: 'sorcery',
+  })]),
+});
+
+/** The back face of the predefined tokens that have one (CR 111.10i). */
+export const TOKEN_BACKS: Readonly<Record<string, CopiableValues>> = deepFreeze({
+  Incubator: { name: 'Phyrexian Token', manaCost: [], colors: [], supertypes: [], types: ['artifact', 'creature'], subtypes: ['Phyrexian'], power: { n: 0, star: false }, toughness: { n: 0, star: false }, loyalty: null, abilities: [] },
 });
 
 // ---------------------------------------------------------------------------------------------

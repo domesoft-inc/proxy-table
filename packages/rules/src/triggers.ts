@@ -675,6 +675,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       out.push({ ...f, lore: [now - b.delta, now] });
       return out;
     }
+    case 'ringTempts': return [{ ...base, ev: 'ringTempts', subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.bearer === null ? {} : { it: { obj: b.bearer } }) } }];
     case 'acted': {
       const f = objFact(b.act, b.obj);
       return f ? [f] : [];
@@ -915,6 +916,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   // "Whenever you cast a spell this way": only by a permission this ability's source gave.
   if (when.thisWay && (ctx.source === null || fact.via !== ctx.source)) return false;
   if (when.noncombat && fact.combat) return false;
+  if (when.during && !when.during.includes(state.turn.step)) return false;
   if (when.counter !== undefined && fact.counter !== when.counter) return false;
   if (when.last && fact.left !== 0) return false;
   // "When the tenth counter is put on ~": there were fewer before this event, and now there are that many (CR 122.1).
