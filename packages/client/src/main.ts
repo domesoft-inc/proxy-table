@@ -18,6 +18,7 @@ import { startCosmetics } from './store/apply.js';
 import { hasStoreKey, itemEntry } from '@proxytable/shared';
 import { browserBacking, onProfile, noteBotGame, openProfile, payGameSaved, practiceReceipt, profile, profileState, type ProfileBacking } from './progress/profile.js';
 import { button, challengeBoard, make, xpBar } from './progress/ui.js';
+import { testLevels } from './progress/testLevels.js';
 import { onSpectatorResult, shareReceipt } from './progress/social.js';
 import './progress/profileSettings.js';
 // Listens for decks other players send.
@@ -88,6 +89,10 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
         casinoEntrance(openCasinoLayer),
       );
       card.append(xpBar(), row, note);
+      // Only on the test profile of development pages.
+      const tests = testLevels();
+      if (tests.length) card.append(make('div', 'pg-head'));
+      if (tests.length) card.lastElementChild!.append(...tests);
       return card;
     },
   };
