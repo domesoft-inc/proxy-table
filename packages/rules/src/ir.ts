@@ -1628,6 +1628,8 @@ export interface TriggerIR {
    * filter are counted, and with defender only those attacking that player.
    */
   attackers?: [Comparison, number];
+  /** With attackers, said after an "if": still so many of them attacking as the ability resolves (CR 603.4, 506.4). */
+  recheck?: true;
   /** "~ and at least two other creatures attack": how many other creatures attack with the subject (CR 508.1). */
   alongside?: [Comparison, number];
   /** At least one other creature with greater power than the subject attacks with it (training, CR 702.149a): looked at as they are declared, never again. */

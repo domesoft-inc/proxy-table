@@ -96,3 +96,27 @@ describe('"You may put that card onto the battlefield. If you don\'t, put it int
     expect(questions(sing('creature', no))).toStrictEqual([[0, 'You may: put Test Veil onto the battlefield. If you do not: put it into your hand.']]);
   });
 });
+
+describe('"if two or more of those creatures are attacking you ..." is asked again as the ability resolves (CR 603.4, 506.4)', () => {
+  const toll = readCard('Test Toll', 'Creature — Bird', '{2}', 'Whenever an opponent attacks with creatures, if two or more of those creatures are attacking you and/or planeswalkers you control, that opponent loses 3 life and you draw a card.', '1/1');
+  const kill = readCard('Test Kill', 'Instant', '{B}', 'Destroy target creature.');
+  const raid = (at: number[], killed: string | null): number[] => {
+    const names = ['Raider A', 'Raider B', 'Raider C'];
+    const t = playTable({ players: 3, libraries: [lands(), lands(), lands()], hands: [[], [kill], []], battlefield: [names.map(ox), [toll, basic('Swamp')], []] });
+    declare(t, names.map((n, i) => ['Test ' + n, at[i] as number]));
+    if (killed !== null) {
+      while (t.sc.state.turn.priority !== 1) pass(t);
+      t.cast(1, 'Test Kill', aimAt([killed]));
+    }
+    t.settle();
+    return [t.life(0), t.names(t.hand(1)).filter((n) => n === 'Plains').length];
+  };
+  it('one of two gone in response: nothing happens', () => {
+    expect(raid([1, 1, 2], 'Test Raider A')).toStrictEqual([40, 0]);
+  });
+  it('two still there, or nothing done: it does', () => {
+    expect(raid([1, 1, 1], 'Test Raider A')).toStrictEqual([37, 1]);
+    expect(raid([1, 1, 2], 'Test Raider C')).toStrictEqual([37, 1]);
+    expect(raid([1, 1, 2], null)).toStrictEqual([37, 1]);
+  });
+});

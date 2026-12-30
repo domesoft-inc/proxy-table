@@ -9,7 +9,7 @@ import { ascendAsResolving } from './blessing.js';
 import { modeLists } from './modes.js';
 import { endCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } from './casting.js';
 import { fingerprint, fullyAutomatic, runEffects } from './effects.js';
-import { condition, itOf, playerOfEvent } from './triggers.js';
+import { condition, itOf, playerOfEvent, stillAttacking } from './triggers.js';
 import { noteResolving } from './turnFacts.js';
 import { dataSpan, keywordAbility, worksIn } from './ir.js';
 import { clone } from './clone.js';
@@ -86,6 +86,7 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       const about = playerOfEvent(st.bindings, it);
       if (st.ability?.kind === 'triggered' && st.ability.ifCond
         && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it, ...(about === undefined ? {} : { player: about, that: about }), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}) }) === false) return go('finish');
+      if (st.ability?.kind === 'triggered' && !stillAttacking(state, lib, st.ability.when, st.bindings, obj.controller)) return go('finish');
       // "..., if ~ is in the command zone or on the battlefield, ..." is read as where the ability
       // works (alsoIn, set by nothing else on a trigger), and it is an intervening "if" too: looked
       // at again here. Its source moved is a new object (CR 400.7), so the source must still be there.

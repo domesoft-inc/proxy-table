@@ -12,3 +12,12 @@ describe('"You may put that card onto the battlefield. If you don\'t, put it int
     expect(says('Exile target creature you control, then return it to the battlefield under your control.', true)).toMatch(/return it to the battlefield/i);
   });
 });
+
+describe('a condition on who is attacking whom', () => {
+  const recheck = (words: string): boolean => JSON.stringify(read(words)).includes('"recheck":true');
+  it('said after an "if" it is asked again, said in the event it is not (CR 603.4)', () => {
+    const asked = 'Whenever an opponent attacks with creatures, if two or more of those creatures are attacking you and/or planeswalkers you control, draw a card.';
+    expect([recheck(asked), recheck('Whenever you attack with two or more creatures, draw a card.')]).toStrictEqual([true, false]);
+    expect(says(asked)).toBe('Whenever an opponent attacks with creatures, if 2 or more of them are attacking you or a planeswalker you control, draw a card.');
+  });
+});
