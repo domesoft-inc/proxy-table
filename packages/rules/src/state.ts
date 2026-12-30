@@ -751,10 +751,11 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
 }
 
 /** What happened this turn, as a number: for one player, or the most among the opponents, or for all. */
-export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'anyone', you: Seat, of?: CardType): number {
+export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'opponents' | 'anyone', you: Seat, of?: CardType): number {
   const all = Array.from({ length: state.seats }, (_, s) => s);
   if (who === 'you') return happenedCount(state, what, [you], of);
   if (who === 'anyone') return happenedCount(state, what, all, of);
+  if (who === 'opponents') return happenedCount(state, what, all.filter((s) => s !== you), of);
   // "an opponent cast two or more spells": one of them did.
   return Math.max(0, ...all.filter((s) => s !== you).map((s) => happenedCount(state, what, [s], of)));
 }

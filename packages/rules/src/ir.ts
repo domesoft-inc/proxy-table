@@ -947,7 +947,7 @@ export type Quantity =
   | { bound: string }                                            // a numeric StackData binding ('castNth': which of its caster's spells this turn the spell that triggered was)
   | { times: number; of: Quantity }
   /** How much of it happened this turn: "the number of creatures that died this turn", "the life you gained this turn". */
-  | { happened: Happening; who: 'you' | 'anyone' }                              // "2 damage for each ...": a product
+  | { happened: Happening; who: 'you' | 'anyone' | 'opponents' }                // "2 damage for each ...": a product; opponents: added up
   /**
    * What an earlier instruction of this effect did: "for each creature sacrificed this way", "the
    * life gained this way" (CR 608.2c). paid: what was discarded or sacrificed to pay the ability's cost.
