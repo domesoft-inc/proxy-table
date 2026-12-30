@@ -76,3 +76,12 @@ describe('an enormous cost', () => {
     expect(buildCastOdds([eight, row('Captain', 'Legendary Creature', '{W}'.repeat(31), 1, true)]).commanders[0]!.chances[3]).toBe(1);
   });
 });
+
+describe('lands that enter tapped', () => {
+  it('make nothing the turn they are played', () => {
+    const gate = { card: indexCard('Gate', 'Land', '', 'Gate enters tapped.\n{T}: Add {W}.', {}), set: '', num: '', count: 99 };
+    const c = buildCastOdds([gate, row('Captain', 'Legendary Creature', '{W}', 1, true)]).commanders[0]!.chances;
+    expect(c[0]).toBe(0);
+    expect(c[1]).toBe(1);
+  });
+});

@@ -3,6 +3,7 @@
 // always shows the same numbers.
 import { isLand, parseManaCost, parseManaSource, type Color, type CostSymbol } from '@proxytable/shared';
 import { TURNS, type ReportRow } from './deckReport.js';
+import { tappedKind } from './playSim.js';
 import { seeded } from '../../set/worlds/scene.js';
 import { shuffle } from './deckReport.js';
 
@@ -69,19 +70,27 @@ function colorsPaid(pips: readonly number[], lands: readonly number[]): boolean 
 /** One way of tapping a land: what each mana made can pay, as color bits. */
 type Bundle = readonly number[];
 
-/** Lands that make two or more at once: every choice of land per turn and way of tapping it is tried. */
-function payWithBundles(need: Need, turn: number, lands: readonly (readonly Bundle[])[]): boolean {
+interface Land {
+  ways: readonly Bundle[];
+  /** Always enters tapped. */
+  tapped: boolean;
+}
+
+/** Lands that make two or more at once, or enter tapped: every choice of land per turn and way of tapping it is tried. */
+function payWithBundles(need: Need, turn: number, lands: readonly Land[]): boolean {
   const pips = [...need.pips.map((mask) => ({ mask, saves: 0 })), ...need.either.map((e) => ({ mask: e.mask, saves: e.generic - 1 }))];
   // The sets of symbols are bits of one number. No real cost is near thirty; past it the check already made stands.
   if (pips.length > 30) return true;
   const required = 2 ** need.pips.length - 1;
-  /** best[n]: for each set of symbols paid with n lands, the most mana those lands made. */
+  /** best[n]: with n lands, the most mana made, by the symbols paid and whether one of them came in untapped (the last bit). */
   const best: Map<number, number>[] = [new Map([[0, 0]])];
   for (const land of lands) {
     for (let n = Math.min(best.length, turn) - 1; n >= 0; n--) {
       const next = (best[n + 1] ??= new Map());
-      for (const [paid, mana] of best[n]!) {
-        for (const bundle of land) {
+      for (const [state, mana] of best[n]!) {
+        const paid = Math.floor(state / 2);
+        const untapped = state % 2 === 1 || !land.tapped ? 1 : 0;
+        for (const bundle of land.ways) {
           let sets = new Set([paid]);
           for (const unit of bundle) {
             const more = new Set(sets);
@@ -94,12 +103,15 @@ function payWithBundles(need: Need, turn: number, lands: readonly (readonly Bund
             }
             sets = more;
           }
-          for (const set of sets) next.set(set, Math.max(next.get(set) ?? 0, mana + bundle.length));
+          for (const set of sets) next.set(set * 2 + untapped, Math.max(next.get(set * 2 + untapped) ?? 0, mana + bundle.length));
         }
       }
     }
   }
-  return best.some((states) => [...states].some(([paid, mana]) => {
+  // A land a turn: using as many lands as turns, the last one played has to come in untapped.
+  return best.some((states, n) => [...states].some(([state, mana]) => {
+    const paid = Math.floor(state / 2);
+    if (n === turn && state % 2 === 0) return false;
     if ((paid & required) !== required) return false;
     const saved = need.either.reduce((sum, e, i) => sum + (paid & (1 << (need.pips.length + i)) ? e.generic - 1 : 0), 0);
     return mana >= need.lands - saved;
@@ -110,8 +122,8 @@ function payWithBundles(need: Need, turn: number, lands: readonly (readonly Bund
 const worked = new WeakMap<Need, Map<string, boolean>>();
 
 /** Whether these lands, one more a turn, can pay the cost by this turn. */
-function castable(need: Need, turn: number, lands: readonly (readonly Bundle[])[]): boolean {
-  const merged = lands.map((ways) => Array.from({ length: Math.max(0, ...ways.map((w) => w.length)) }, (_, i) => ways.reduce((mask, w) => mask | (w[i] ?? 0), 0)));
+function castable(need: Need, turn: number, lands: readonly Land[]): boolean {
+  const merged = lands.map(({ ways }) => Array.from({ length: Math.max(0, ...ways.map((w) => w.length)) }, (_, i) => ways.reduce((mask, w) => mask | (w[i] ?? 0), 0)));
   const units = merged.flat();
   // A land a turn: the most mana that many of these lands can make.
   const most = merged.map((l) => l.length).sort((a, b) => b - a).slice(0, turn).reduce((n, x) => n + x, 0);
@@ -127,10 +139,11 @@ function castable(need: Need, turn: number, lands: readonly (readonly Bundle[])[
   }
   if (count > most) return false;
   // One mana a land: the check above is already exact.
-  if (merged.every((l) => l.length <= 1)) return true;
+  // Fewer lands than turns: the tapped ones were played early enough.
+  if (merged.every((l) => l.length <= 1) && (count < turn || lands.every((l) => !l.tapped))) return true;
   const known = worked.get(need) ?? new Map<string, boolean>();
   worked.set(need, known);
-  const key = turn + ':' + lands.map((ways) => ways.map((w) => w.join(',')).join('/')).sort().join(';');
+  const key = turn + ':' + lands.map((l) => (l.tapped ? 't' : '') + l.ways.map((w) => w.join(',')).join('/')).sort().join(';');
   let can = known.get(key);
   if (can === undefined) known.set(key, (can = payWithBundles(need, turn, lands)));
   return can;
@@ -141,7 +154,7 @@ export const manaValueOf = (card: { cmc: number; manaCost: string }): number => 
 
 export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Color[]): CastOdds {
   /** One entry per card that can be drawn: its name, and for a land the colors it makes. */
-  const library: { name: string; land: Bundle[] | null }[] = [];
+  const library: { name: string; land: Land | null }[] = [];
   const spells = new Map<string, { need: Need; turn: number; copies: number; hits: number }>();
   const commanders: { name: string; need: Need; hits: number[] }[] = [];
   for (const { card, count, commander } of rows) {
@@ -151,13 +164,12 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
       if (need) commanders.push({ name: card.name, need, hits: Array.from({ length: TURNS }, () => 0) });
       continue;
     }
-    /** For a land: its ways of tapping. */
-    let makes: Bundle[] | null = null;
+    let makes: Land | null = null;
     if (land) {
       const source = parseManaSource(card, identity);
       const choices = source.kind === 'known' ? source.choices : [];
       // A land whose mana cannot be read is still a land: one mana of no color.
-      makes = choices.length > 0 ? choices.map((c) => c.map(bit)) : [[0]];
+      makes = { ways: choices.length > 0 ? choices.map((c) => c.map(bit)) : [[0]], tapped: tappedKind(card) === 'always' };
     }
     for (let i = 0; i < count; i++) library.push({ name: card.name, land: makes });
     if (need && count > 0) {
@@ -169,8 +181,8 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
 
   const random = seeded(1);
   /** The lands among the first `n` cards, not counting one copy of `held`. */
-  const landsSeen = (n: number, held?: string): Bundle[][] => {
-    const lands: Bundle[][] = [];
+  const landsSeen = (n: number, held?: string): Land[] => {
+    const lands: Land[] = [];
     let skip = held;
     for (let i = 0, seen = 0; i < library.length && seen < n; i++) {
       const c = library[i]!;
