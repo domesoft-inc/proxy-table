@@ -1,6 +1,7 @@
 // Dealing damage (CR 120): one function for combat damage and for damage from effects, so that
 // deathtouch, lifelink, infect, wither, toxic, protection, prevention, planeswalker loyalty and
 // commander damage are the same wherever damage comes from.
+import { isProtected } from './playerRules.js';
 import { playerCounterAmount } from './replace.js';
 import { putCounters } from './replaceTasks.js';
 import { allChars } from './characteristics.js';
@@ -53,6 +54,7 @@ function prevented(state: GameState, board: readonly Derived[], hit: Hit, target
 function prevention(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { all: boolean; stop: number } {
   const ALL = { all: true, stop: 0 };
   if (target && protectedFrom(state, target, hit.src)) return ALL;
+  if ('player' in hit.to && isProtected(state, hit.to.player)) return ALL;
   let stop = 0;
   for (const src of board) {
     for (const entry of src.abilities) {

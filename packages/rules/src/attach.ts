@@ -1,5 +1,6 @@
 // Whether a permanent may stay attached (CR 704.5m-p, 303.4, 301.5). Its own file so that zones.ts
 // can ask what an entering Aura may enchant without importing the state-based actions.
+import { isProtected } from './playerRules.js';
 import * as characteristics from './characteristics.js';
 import type { ObjectFilter } from './ir.js';
 import type { CardLibrary } from './library.js';
@@ -31,7 +32,7 @@ export function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<
     const enchant = found && found.kind === 'keyword' ? found : null;
     const arg = (enchant?.arg ?? '').toLowerCase();
     if ('player' in to) {
-      if (!isPlaying(state, to.player)) return verdict(false);
+      if (!isPlaying(state, to.player) || isProtected(state, to.player)) return verdict(false);
       if (!enchant) return verdict(true);
       if (arg.includes('opponent')) return verdict(to.player !== d.controller);
       return verdict(arg.includes('player'));
