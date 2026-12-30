@@ -93,6 +93,12 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the difference between'), lazy(() => plainQuantity), word('and'), lazy(() => plainQuantity)), ([, a, , b]) => ({ minus: [a, b] as [Quantity, Quantity], abs: true as const })),
   map(lit('the difference'), () => ({ bound: DIFFERENCE })),
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
+  // Counters of a player (CR 122.1).
+  map(seq(lit('the number of'), counterKind, lit('counters you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
+  map(lit('the greatest mana value among your commanders'), () => ({ commandersValue: 'greatest' as const })),
+  // "the total mana value of those cards": of what was milled, exiled or revealed just before (CR 608.2c).
+  map(seq(opt(word('the')), word('total'), stat, word('of'), alt(lit('those (cards|creatures|permanents)'), lit('the (milled|exiled|revealed) cards'))), ([, , s]) => ({ totalOf: { t: 'it' as const, noun: 'permanent' as const }, sum: s })),
+  map(seq(lit('the number of'), filterPhrase, lit("in that player's graveyard")), ([, f]) => (f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'graveyard') ? null : { count: sortFilter({ ...f.f, zone: 'graveyard' as const }), of: { t: 'player' as const, p: 'thatPlayer' as const } })),
   map(seq(lit('the number of'), counterKind, word('counter', 'counters'), word('on'), counterHolder), ([, kind, , , on]) => ({ countersOn: on, kind })),
   map(seq(lit('the number of cards in your'), word('hand', 'graveyard', 'library')), ([, z]) => ({ cards: z as 'hand' | 'graveyard' | 'library', of: 'you' as const })),
   // Until the targets are numbered, i says which printed phrase it is (its place in the text), so that
@@ -109,6 +115,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of colors among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
   map(seq(lit('the number of colors'), thatRef('spell', 'card', 'creature', 'permanent'), word('is')), ([, of]) => ({ colorsOf: of })),
   // "the amount of mana spent to cast that spell" of a cast trigger (triggers.ts CAST_MANA; compile.ts keeps it to those).
+  map(lit('the number of players in the game'), () => ({ minus: [{ players: 'opponents' as const }, -1] as [Quantity, Quantity] })),
   map(lit('the amount of mana spent to cast that spell'), () => ({ bound: 'castMana' })),
   map(seq(lit('the number of counters among'), filterPhrase), ([, f]) => (f.plural ? { total: 'counters' as const, of: f.f } : null)),
   map(seq(lit('the greatest number of'), filterPhrase), ([, f]) => {
@@ -184,6 +191,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each color among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
   map(seq(lit('for each kind of counter on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '**' })),
   map(seq(lit('for each time'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
+  map(seq(lit('for each'), counterKind, lit('counter you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).
   forEachCounter,
   map(lit('for each unspent mana you have'), () => ({ unspentMana: 'you' as const })),

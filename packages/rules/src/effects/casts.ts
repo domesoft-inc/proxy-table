@@ -5,13 +5,15 @@ import { makePrompt } from '../agenda.js';
 import { castDuringResolution, castNowProblem, castParts, partPrompt, playLandNowProblem, putPlayedLand } from '../casting.js';
 import { grantCast, hiddenZone } from '../castWays.js';
 import { chars } from '../characteristics.js';
-import { printedValues } from '../library.js';
+import type { ObjectFilter } from '../ir.js';
+import { matchBody } from '../layers.js';
+import { manaValueOf, printedValues } from '../library.js';
 import type { Answer } from '../prompts.js';
 import type { Json, ObjId } from '../state.js';
 import { findObject } from '../state.js';
 import { began as startsCasting, noteHere } from './results.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, objectsOf } from './context.js';
+import { MANUAL, askFor, filterEnv, objectsOf, quantity } from './context.js';
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -65,17 +67,28 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
   // or played from exile all the same, and goes to its owner's zones afterwards.
   const ids = objectsOf(run, step.what);
   const linked = step.what.t === 'linked' && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile'; });
-  const faceUp = step.any === true && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
+  const faceUp = (step.any === true || step.what.t === 'aside' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
   // Any player's card in a graveyard, which all may see, is cast like one's own; afterwards it goes to its owner's zones (CR 400.3, 601.2a).
   const dead = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'graveyard'; });
   const named = dead ? { mine: ids, others: false } : linked || faceUp ? { mine: ids.filter((id) => findObject(state, id)?.zone === 'exile' || !step.any), others: false } : ownCards(run, ids);
   if (named.others) return MANUAL('Cast that card as the effect says: the game does this by itself only for your own cards.');
   const faces = step.transformed ? { face: 'back' as const, transformed: true } : {};
   /** The face that can be played as a land now: either one of a modal double-faced card (CR 712.11b). */
+  /** "If that spell's mana value is 8 or less", "an instant or sorcery spell from among them": asked of the part that would be cast. */
+  const allowed = (id: ObjId, face: 'front' | 'back'): boolean => {
+    if (!step.mv && !step.only) return true;
+    const o = findObject(state, id);
+    const v = o ? printedValues(state, lib, { ...o, face }) : null;
+    if (!o || !v) return false;
+    const d = o.kind === 'card' && o.face === face ? chars(state, lib, id) : { ...chars(state, lib, id), name: v.name, manaValue: manaValueOf(v.manaCost), types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors };
+    const most = step.mv ? quantity(run, step.mv.n) : null;
+    const filter: ObjectFilter = { ...step.only, controller: 'any', ...(step.mv ? { manaValue: [step.mv.cmp, most ?? -1] } : {}) };
+    return matchBody(state, filter, d, run.you, run.self, filterEnv(run));
+  };
   const land = (id: ObjId): 'front' | 'back' | undefined => (step.play ? (['front', 'back'] as const).find((face) => playLandNowProblem(state, lib, run.you, id, face) === null) : undefined);
   /** The parts a split, adventurer or omen card can be cast as now (CR 709.3, 716.3, 721.3); null for any other card. */
-  const parts = (id: ObjId): ('front' | 'back')[] | null => (step.transformed ? null : castParts(state, lib, run.you, id, { free }));
-  const castable = (id: ObjId): boolean => { const of = parts(id); return of ? of.length > 0 : castNowProblem(state, lib, run.you, id, { free, ...faces }) === null; };
+  const parts = (id: ObjId): ('front' | 'back')[] | null => (step.transformed ? null : castParts(state, lib, run.you, id, { free })?.filter((face) => allowed(id, face)) ?? null);
+  const castable = (id: ObjId): boolean => { const of = parts(id); return of ? of.length > 0 : allowed(id, step.transformed ? 'back' : 'front') && castNowProblem(state, lib, run.you, id, { free, ...faces }) === null; };
   const cands = named.mine.filter((id) => land(id) !== undefined || castable(id));
   /** The name of the face that would be cast. */
   const nameOf = (id: ObjId): string => {
@@ -104,7 +117,7 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
     const secret = cands.some((id) => { const o = findObject(state, id); return o !== undefined && (hiddenZone(o.zone) || o.status.faceDown) && o.revealedTo !== 'all'; });
     const verb = step.play ? 'play' : 'cast';
     // Of a kind the player may pick from (a spell from the hand) even the only one is shown, not just spoken of.
-    if (cands.length > 1 || step.what.t === 'each') {
+    if (cands.length > 1 || step.what.t === 'each' || step.what.t === 'aside') {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a card to ' + verb, private: secret,
         body: { k: 'chooseObjects', from: cands, min: step.optional ? 0 : 1, max: 1, text: (step.optional ? 'You may ' + verb + ' one of these' : cap(verb) + ' one of these') + how + '.' },

@@ -16,7 +16,7 @@ import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
-import { began, moveNoted } from './results.js';
+import { began, moveNoted, setAside } from './results.js';
 import { randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 
@@ -72,6 +72,7 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   // "The top card of each player's library": all of them at once (CR 608.2c).
   const moved = moveAll(run, from.flatMap((s) => topOf(state, s, n)), 'exile', 'effect');
   memo.them = moved;
+  setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.now) return 'next';
   // What the permission says beyond "play them", and whose ability gave it ("a spell cast this way"): castWays.ts.
   // "Until your next end step": this turn's while it is still to come (later.ts, CR 611.2a).

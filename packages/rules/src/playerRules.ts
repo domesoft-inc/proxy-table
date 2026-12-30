@@ -23,7 +23,7 @@ import { mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { findObject, happened, objectsIn, readTurnLog } from './state.js';
+import { findObject, happened, hasKeyword, objectsIn, readTurnLog } from './state.js';
 import { condition, matchesFilter } from './triggers.js';
 import * as zones from './zones.js';
 
@@ -117,8 +117,26 @@ function castThisTurn(state: GameState, seat: Seat, filter: ObjectFilter | undef
   return null;
 }
 
+/**
+ * Why nobody may cast a spell or activate an ability that is no mana ability while a spell with
+ * split second is on the stack (CR 702.61a), or null. The spell being cast itself is not on it in
+ * that sense yet: it is asked about before it is put there.
+ */
+function splitSecond(state: GameState, lib: CardLibrary): string | null {
+  for (const id of state.zones.stack) {
+    if (id === state.casting?.obj) continue;
+    const o = findObject(state, id);
+    if (o?.stack?.kind !== 'spell') continue;
+    const d = chars(state, lib, id);
+    if (hasKeyword(d, 'splitSecond')) return d.name + ' has split second: while it is on the stack only mana abilities can be activated, and no spell can be cast.';
+  }
+  return null;
+}
+
 /** Why a rule stops the seat from casting this spell (d: the card as the face it would be cast as) from that zone, or null (CR 601.3, 101.2). */
 export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, from: ZoneName): string | null {
+  const split = splitSecond(state, lib);
+  if (split !== null) return split;
   for (const { f, rule } of cants(state, lib, seat, 'cast')) {
     if (rule.from && !rule.from.includes(from)) continue;
     if (rule.limitPerTurn !== undefined) {
@@ -135,6 +153,8 @@ export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d:
 /** Why a rule stops the seat from activating an ability of this source, or null. mana: it is a mana ability, which is an activated ability too (CR 602.5, 605.1a). */
 export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived, mana = false, loyalty = false): string | null {
   // CR 701.35a: a detained permanent's activated abilities can't be activated (a rule a resolved effect made, state.ruleEffects).
+  const split = mana ? null : splitSecond(state, lib);
+  if (split !== null) return split;
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;

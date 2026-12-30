@@ -18,7 +18,7 @@ import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import { isAnswerShape } from './prompts.js';
 import type { GameState, Target } from './state.js';
 import { findObject, sameTarget } from './state.js';
-import { apartProblem } from './targetChoice.js';
+import { apartProblem, totalProblem } from './targetChoice.js';
 
 /** The modules that decide the rules behind a prompt. Looked up at call time, so import cycles cannot matter. */
 function ownerCheckers(): Partial<Record<ModuleName, AnswerChecker>> {
@@ -113,7 +113,8 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       if (!noRepeats(a.objs)) return 'Choose each one only once.';
       // Fewer choices than the minimum: everything must be chosen.
       const min = Math.min(body.min, body.from.length);
-      return a.objs.length >= min && a.objs.length <= body.max ? null : 'Choose ' + (min === body.max ? String(min) : min + ' to ' + body.max) + '.';
+      if (a.objs.length < min || a.objs.length > body.max) return 'Choose ' + (min === body.max ? String(min) : min + ' to ' + body.max) + '.';
+      return body.atMost ? totalProblem(body.atMost, body.atMost.values, a.objs) : null;
     }
     case 'choosePlayer': {
       const a = answer as AnswerOf<'choosePlayer'>;

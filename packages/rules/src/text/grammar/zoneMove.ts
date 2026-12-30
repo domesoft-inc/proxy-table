@@ -7,7 +7,7 @@ import { alt, lazy, lit, many, map, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount, count, forEach } from './quantity.js';
 import { counterKind } from './counterWords.js';
-import { objectRef } from './target.js';
+import { objectRef, target } from './target.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
@@ -70,6 +70,9 @@ const wholeGraveyards: P<Move['what']> = map(alt(
 const yourYard = (what: Ref): boolean => what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you';
 
 export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
+  // "Target player puts all the cards from their graveyard on the bottom of their library in a random order" (CR 401.4).
+  map(seq(target, word('puts'), alt(lit('all the cards from their graveyard'), lit('all cards from their graveyard'), lit('their graveyard')), lit('on the bottom of their library'), opt(lit('in a random order'))), ([whose, , , , random]): Steps | null =>
+    (whose.t !== 'target' || whose.req.what !== 'player' ? null : [{ op: 'move', what: { t: 'each', filter: { zone: 'graveyard' }, of: whose }, to: 'library', pos: 'bottom', ...(random ? { random: true as const } : {}) }])),
   map(seq(word('exile'), opt(lit('all cards from')), wholeGraveyards), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('put'), objectRef, lit("into its owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
@@ -110,6 +113,12 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     if (f.f.zone !== 'hand' || f.f.controller !== 'you') return null;
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n }, arrive({ t: 'it' }, h)];
+  }),
+  // "put a land card from your hand or graveyard onto the battlefield tapped".
+  map(seq(word('put'), word('a', 'an'), filterPhrase, lit('or graveyard onto the battlefield'), how), ([, , { f, plural }, , h]): Steps | null => {
+    if (plural || f.zone !== 'hand' || f.controller !== 'you') return null;
+    const { controller: _c, ...filter } = f;
+    return [{ op: 'chooses', who: 'you', filter, n: 1, orYard: true }, arrive({ t: 'it' }, h)];
   }),
   // "Put up to three land cards from your hand onto the battlefield": fewer, or none, may be chosen (CR 608.2d).
   map(seq(word('put'), lit('up to'), amount, filterPhrase, lit('onto the battlefield'), how), ([, , n, f, , h]): Steps | null => {

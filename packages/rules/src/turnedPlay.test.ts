@@ -19,7 +19,9 @@ describe('what died or entered this turn (CR 700.4, 608.2h)', () => {
     for (const text of ['Draw a card for each nontoken creature that died this turn.', 'If two or more creatures entered the battlefield under your control this turn, draw a card.',
       'You gain X life, where X is one plus the number of creatures you had enter the battlefield under your control this turn.']) expect([text, automatic(text)]).toStrictEqual([text, true]);
     for (const text of ['If two or more tapped creatures died this turn, draw a card.', 'Draw a card for each creature with a counter on it that died this turn.']) expect([text, automatic(text)]).toStrictEqual([text, false]);
-    expect(automatic('As long as another Elf died under your control this turn, ~ has flying.', false)).toBe(false);
+    // An ability that is always on asks the turn's log too, but only for what is printed on them (CR 613.1).
+    expect(automatic('As long as another Elf died under your control this turn, ~ has flying.', false)).toBe(true);
+    expect(automatic('As long as a creature with power 4 or greater died under your control this turn, ~ has flying.', false)).toBe(false);
   });
   it('counts creatures as they were when they died, by kind and controller', () => {
     const t = playTable({ pools: ['RRRRRR', ''], hands: [[spell('Purge A', 'Destroy target creature.'), spell('Purge B', 'Destroy target creature.'), spell('Purge C', 'Destroy target creature.'),

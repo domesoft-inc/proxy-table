@@ -565,6 +565,13 @@ export interface PlayerState {
   maxHandSize: number | null;
   /** The number of this player's most recent turn; 0 before their first. See isSummoningSick(). */
   lastTurn: number;
+  /** The number of this player's turn before that one, and how many turns they have taken this game; absent before their first. */
+  prevTurn?: number;
+  turnsTaken?: number;
+  /** The total power of the creatures this player last declared as attackers, as they were declared (CR 508.1). */
+  attackedPower?: number;
+  /** Whom this player attacked (the player, not a planeswalker of theirs; CR 508.1b) and in which turn: this turn or their one before. */
+  attackedPlayers?: { seat: Seat; turn: number }[];
   /** playing; lost: out by a rule; left: conceded or removed. Both are out of the game (CR 800.4a). */
   status: 'playing' | 'lost' | 'left';
   lossReason: LossReason | null;
@@ -580,6 +587,29 @@ export interface PlayerState {
 // ---------------------------------------------------------------------------------------------
 // Turn and combat
 // ---------------------------------------------------------------------------------------------
+
+/** A turn of seat's begins (CR 500.1), or is made theirs by a fix. */
+export function countTurn(state: GameState, seat: Seat, n: number): void {
+  const p = playerOf(state, seat);
+  if (p.lastTurn === n) return;
+  p.prevTurn = p.lastTurn;
+  p.lastTurn = n;
+  p.turnsTaken = (p.turnsTaken ?? 0) + 1;
+  if (p.attackedPlayers) p.attackedPlayers = p.attackedPlayers.filter((a) => a.turn >= (p.prevTurn ?? 0));
+}
+
+/** The players who attacked seat during their last turn: the last one they finished. */
+export function attackersLastTurn(state: GameState, seat: Seat): Seat[] {
+  return state.players.filter((p) => p.seat !== seat && p.status === 'playing'
+    && (p.attackedPlayers ?? []).some((a) => a.seat === seat && a.turn === (state.turn.active === p.seat ? p.prevTurn : p.lastTurn))).map((p) => p.seat);
+}
+
+/** The amounts of Quantity yours. */
+export function yourNumber(state: GameState, seat: Seat, what: 'turnsTaken' | 'attackedPower' | 'attackedYouLast'): number {
+  if (what === 'turnsTaken') return playerOf(state, seat).turnsTaken ?? 0;
+  if (what === 'attackedPower') return state.turn.active === seat && state.turn.combat?.attackersDeclared ? playerOf(state, seat).attackedPower ?? 0 : 0;
+  return attackersLastTurn(state, seat).length;
+}
 
 export interface CombatAttacker {
   id: ObjId;
@@ -859,7 +889,7 @@ export type Modification =
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
   | { k: 'addLinkedActivated' }
-  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                       // 4 (CR 205.1b)
+  | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts). */ chosen?: true }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
   | { k: 'setColors'; colors: Color[] }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5

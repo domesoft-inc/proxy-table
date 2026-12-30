@@ -15,7 +15,7 @@ import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtypeW
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
 export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen', 'Incubator'];
 
-export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attachTo?: Ref }
+export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer'; attachTo?: Ref }
 
 const tokenWord = word('token', 'tokens');
 
@@ -164,10 +164,12 @@ const named: P<TokenSpec> = map(seq(predefined, opt(word('artifact')), tokenWord
 
 const tappedAndAttackingWords = alt(lit("that's tapped and attacking"), lit('that are tapped and attacking'), lit('tapped and attacking'));
 /** "... tapped and attacking", and whom when it is said: "attacking defending player" is that player, not a planeswalker the source attacks (CR 506.2). */
-const tappedAndAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true }> = map(
+const tappedAndAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' }> = alt(map(
+  // "creates a tapped ... token that's attacking that opponent": of a trigger that says who was attacked (compile.ts attackedWords).
+  lit("that's attacking defending player"), () => ({ attacking: true as const, attackingWho: 'defendingPlayer' as const })), map(
   seq(tappedAndAttackingWords, opt(alt(lit('defending player'), lit('the defending player')))),
   ([, whom]) => ({ tapped: true as const, attacking: true as const, ...(whom !== undefined ? { attackingPlayer: true as const } : {}) }),
-);
+));
 
 /** "attached to target creature": the token enters attached (CR 303.4f, 301.5). */
 const attachedTo: P<Ref> = map(seq(lit('attached to'), objectRef), ([, r]) => (r.t === 'each' ? null : r));
@@ -220,6 +222,10 @@ export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
     if (tapped !== undefined || ta?.tapped) out.tapped = true;
     if (ta?.attacking || tapped === 'attacking') out.attacking = true;
     if (ta?.attackingPlayer) out.attackingPlayer = true;
+    if (ta?.attackingWho) {
+      if (tapped !== 'tapped') return null;
+      out.attackingWho = ta.attackingWho;
+    }
     if (to) out.attachTo = to;
     return out;
   },

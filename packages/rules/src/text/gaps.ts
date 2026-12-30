@@ -32,8 +32,10 @@
 // shared with "it", what enters "this way" with more counters, one of the top cards to each of three places, two
 // different sacrifices in one cost, an offer to a targeted opponent; counters as it enters by a total of the battlefield,
 // a token that says its own size, "attacking one of your opponents", "can block only creatures with flying", a discard
-// unless another card is discarded, equip abilities given to Equipment. Still by hand: a cost that removes a counter from
-// any permanent you control, cards chosen under a total power or mana value, a life total exchanged with a toughness.
+// unless another card is discarded, equip abilities given to Equipment; cards exiled or revealed until one of a kind and
+// what is done with it and with the rest over several sentences (grammar/aside.ts), cards and targets under a limit on
+// their total (grammar/together.ts), split second, tiered, "X can't be greater than". Still by hand: a cost that removes
+// a counter from any permanent you control, a life total exchanged with a toughness.
 // Closed in Stage 4: payments inside an effect, enters tapped unless a condition, activation
 // conditions and limits, trigger limits, looking at the top cards, playing exiled cards, one-shot
 // rule changes on objects, the attached creature as a trigger's subject, two types at once in a
@@ -250,7 +252,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'other-cr-keywords',
-    what: 'CR keyword abilities not in KeywordId: provoke and others (CR 702). (Carried out: ascend (blessing.ts), storm, cascade, gravestorm and demonstrate (copyKeywords.ts), encore (effects/encore.ts), evoke, embalm, eternalize, job select and echo (keywordAbilities.ts), crew and suspend (keywordCrewSuspend.ts), station and what stands beside a station symbol (keywordAbilities.ts, compile.ts), escape and spectacle (castWays.ts), convoke, improvise and delve (convoke.ts), squad and replicate (kicker.ts), escalate (casting.ts), devour (keywordEnters.ts), dredge (replaceTasks.ts), harmonize (castWays.ts), foretell (foretell.ts), blitz (dash.ts), impending, flanking, dethrone, annihilator, afflict, bushido, battle cry, training, decayed and backup (keywordAbilities.ts), myriad (effects/myriad.ts), mobilize, hideaway (effects/hideaway.ts), riot, melee, rampage, renown, vanishing and kicker with one or several costs, and the keyword actions connive, detain, monstrosity, adapt, populate and discover: keywordAbilities.ts, keywordEnters.ts, kicker.ts, grammar/keywordsMore.ts. Not read: "Kicker A and/or B", "target creature connives" for a creature that may be another player\'s, "it was kicked".)',
+    what: 'CR keyword abilities not in KeywordId: provoke and others (CR 702). (Carried out: ascend (blessing.ts), storm, cascade, gravestorm and demonstrate (copyKeywords.ts), encore (effects/encore.ts), evoke, embalm, eternalize, job select and echo (keywordAbilities.ts), crew and suspend (keywordCrewSuspend.ts), station and what stands beside a station symbol (keywordAbilities.ts, compile.ts), escape, spectacle and overload (castWays.ts; only a text that also reads with "each" for "target"), convoke, improvise and delve (convoke.ts), squad and replicate (kicker.ts), escalate (casting.ts), devour (keywordEnters.ts), dredge (replaceTasks.ts), harmonize (castWays.ts), foretell (foretell.ts), blitz (dash.ts), impending, flanking, dethrone, annihilator, afflict, bushido, battle cry, training, decayed and backup (keywordAbilities.ts), myriad (effects/myriad.ts), mobilize, hideaway (effects/hideaway.ts), riot, melee, rampage, renown, vanishing and kicker with one or several costs, and the keyword actions connive, detain, monstrosity, adapt, populate and discover: keywordAbilities.ts, keywordEnters.ts, kicker.ts, grammar/keywordsMore.ts. Not read: "Kicker A and/or B", "target creature connives" for a creature that may be another player\'s, "it was kicked".)',
     example: 'Provoke',
     survey: 27,
     compiledAs: 'unread, with why naming the keyword',

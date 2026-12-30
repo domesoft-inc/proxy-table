@@ -77,7 +77,7 @@ const putAway: P<Steps> = alt<P<Steps>[]>(
 
 // --- reveal until ------------------------------------------------------------------------------
 
-const cardOnly = (f: ObjectFilter): ObjectFilter | null => {
+export const cardOnly = (f: ObjectFilter): ObjectFilter | null => {
   const { zone, ...rest } = f;
   // A card in a library has no controller and is in no other zone.
   if ((zone !== undefined && zone !== 'library') || rest.controller !== undefined) return null;
@@ -99,7 +99,7 @@ const untilRest: P<Rest> = alt<P<Rest>[]>(
 );
 
 /** "until you reveal a creature card", "... that many creature cards", "... X creature cards of the chosen type, where X is ...". */
-const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = longest<P<{ until: ObjectFilter; n?: Quantity }>[]>(
+export const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = longest<P<{ until: ObjectFilter; n?: Quantity }>[]>(
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => { const until = cardOnly(f.f); return until === null || f.plural ? null : { until }; }),
   // "until you reveal a creature card for each wild vote": that many of them.
   map(seq(word('a', 'an'), filterPhrase, lazy(() => forEach)), ([, f, n]) => { const until = cardOnly(f.f); return until === null || f.plural ? null : { until, n }; }),
@@ -346,6 +346,10 @@ const choiceFirst: P<Steps> = (t, i, c) => {
   return stopAt?.k === 'punct' && stopAt.p === '.' && t.slice(r.i + 1).some((tk) => tk.k === 'word') ? r : null;
 };
 
+/** "That player reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard": all that were revealed. */
+const revealsAway: P<Steps> = map(seq(player, lit('reveals cards from the top of their library until they reveal'), untilWhat, punct(','), lit('then puts'), alt(lit('those cards'), lit('all cards revealed this way'), lit('the revealed cards')), lit('into their graveyard')), ([who, , u]): Steps | null =>
+  (who === 'you' || (typeof who === 'string' && who.startsWith('each')) ? null : [{ op: 'revealUntil', who, until: u.until, ...(u.n === undefined ? {} : { n: u.n }), to: 'aside', rest: 'aside' }, { op: 'putRest', to: 'graveyard' }]));
+
 /** For the linked choices and exiles of grammar/linked.ts. */
 export { chosen as chosenAmong, howMany as chosenHowMany };
 
@@ -367,6 +371,6 @@ const fromShownHand: P<Steps> = map(
 );
 
 /** Clauses of one sentence (effect.ts clause). */
-export const libraryClauses: P<Steps>[] = [looks, putAway, searchBoth, searches, chosenVerb];
+export const libraryClauses: P<Steps>[] = [looks, putAway, revealsAway, searchBoth, searches, chosenVerb];
 /** Instructions that run over a full stop (effect.ts acrossSentences). */
 export const libraryAcross: P<Steps> = alt(revealUntil, fromShownHand, choiceFirst);

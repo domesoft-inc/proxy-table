@@ -78,6 +78,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   decayed: info('decayed', 'Decayed', '702.147', 4),
   backup: info('backup', 'Backup', '702.165', 4, 'number'),
   evoke: info('evoke', 'Evoke', '702.74', 4, 'cost'),
+  overload: info('overload', 'Overload', '702.96', 4, 'cost'),
   // A cast trigger that copies the spell (copyKeywords.ts, effects/copies.ts).
   storm: info('storm', 'Storm', '702.40', 4),
   // The city's blessing (blessing.ts).
@@ -107,6 +108,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   devour: info('devour', 'Devour', '702.82', 4, 'number'),
   dredge: info('dredge', 'Dredge', '702.52', 4, 'number'),
   flanking: info('flanking', 'Flanking', '702.25', 4),
+  splitSecond: info('splitSecond', 'Split second', '702.61', 4),
   retrace: info('retrace', 'Retrace', '702.81', 4),
   mayhem: info('mayhem', 'Mayhem', '702.187', 4, 'cost'),
   unearth: info('unearth', 'Unearth', '702.84', 4, 'cost'),

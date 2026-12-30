@@ -52,7 +52,7 @@ import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { foretellProblem, isForetold, noteAsCast } from './foretell.js';
-import { castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -746,8 +746,9 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           // any X that may be announced can be paid (mana made by hand first counts: it is in the pool).
           // CR 606.6: "-X" can take no more loyalty counters than the planeswalker has; "+X" is asked up to MAX_PLUS_X.
           const source = st.source === null ? undefined : findObject(state, st.source);
-          const max = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
+          const could = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
             : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
+          const max = Math.min(could, ...mostXs(state, lib, seat, obj));
           const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', body: { k: 'x', max }, default: { k: 'x', x: 0 } });
           ask(state, prompt, { ...t, stage: 3 });
           return;
@@ -1012,6 +1013,15 @@ function dearTargets(state: GameState, lib: CardLibrary, seat: Seat, obj: GameOb
 /** The most a loyalty ability with "+X" is asked for (its cost puts counters on, so nothing in the game bounds it), and the most any X is. */
 const MAX_PLUS_X = 99;
 
+/** What the spell itself says its X can't be greater than (CR 107.3a, 601.2b); an amount the engine cannot work out bounds nothing. */
+function mostXs(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): number[] {
+  if (obj.stack?.kind !== 'spell') return [];
+  return chars(state, lib, obj.id).abilities.flatMap(({ ir }) => (ir.kind !== 'static' ? [] : ir.mods.flatMap((m) => {
+    const n = 'rule' in m && m.rule.k === 'mostX' ? amountOf(state, lib, m.rule.n, { controller: seat, source: obj.id, lki: null, lib }) : null;
+    return n === null ? [] : [Math.max(0, n)];
+  })));
+}
+
 /**
  * The most X can be for the spell or ability being cast (CR 107.3a): the largest X whose total
  * cost (CR 601.2f, as far as it is known before targets are chosen) the player could pay as
@@ -1166,7 +1176,9 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
       return [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: auraTarget(d) } }];
     }
     // CR 702.33g: "if it was kicked" is answered as the spell is cast.
-    return settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])));
+    // CR 702.96a: with its overload cost paid the text says "each" for "target", so it has no targets (CR 702.96b).
+    const overloaded = st.way?.tag === OVERLOAD_TAG;
+    return settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' ? ((overloaded && a.ir.overload) || a.ir.effect).steps : [])));
   }
   const ability = st.ability;
   return ability && (ability.kind === 'activated' || ability.kind === 'triggered') ? ability.effect.steps : [];

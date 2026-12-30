@@ -19,7 +19,7 @@ import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { moveNoted } from './results.js';
+import { moveNoted, setAside } from './results.js';
 import { filterEnv, MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
 
 /**
@@ -103,6 +103,7 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
     else showForNow(run, ids, [looker(seat)]);
   }
   memo.them = all;
+  setAside(run, all, all.length === 1 ? all : []);
   if (first === undefined || all.length === 0) return 'next';
   if (step.reorder) {
     if (all.length < 2) return 'next';
@@ -155,11 +156,14 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     memo.want = want;
     if (revealed.length === 0) {
       memo.them = [];
+      setAside(run, []);
       // "Then shuffle the rest": the library is shuffled all the same (CR 701.24).
       if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
       return 'next';
     }
     memo.scr = revealed;
+    // Exiled one at a time, face up (CR 406.3): nothing is shown on the library first.
+    if (step.exiles) return revealUntil(run, step, []);
     // Everyone sees the cards where they are, and their controller says when to go on: the log
     // and every view name them before they move.
     showTo(state, revealed, 'all');
@@ -173,6 +177,15 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   const revealed = (Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : []).filter((id) => top.includes(id));
   const hit = revealed.filter((id) => fits.has(id)).slice(0, memo.want ?? 1);
   const rest = revealed.filter((id) => !hit.includes(id));
+  if (step.exiles || step.to === 'aside') {
+    // Set aside for what follows: exiled face up, or left on the library as shown (Ref aside).
+    const wanted = new Set(hit.map((id) => getObject(state, id).card));
+    const all = step.exiles ? moveNoted(run, 'exiled', revealed, 'exile', 'effect') : revealed;
+    const found = step.exiles ? all.filter((id) => wanted.has(getObject(state, id).card)) : hit;
+    setAside(run, all, found);
+    memo.them = found;
+    return 'next';
+  }
   const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
   if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
   else if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);

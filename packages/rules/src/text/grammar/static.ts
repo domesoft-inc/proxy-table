@@ -18,7 +18,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { count, equalTo, forEach, whereX } from './quantity.js';
 import { staticAmount, xPump } from './staticMore.js';
 import { controlStatic, entersUnder } from './control.js';
-import { castOnly } from './activateOnly.js';
+import { castOnly, mostX } from './activateOnly.js';
 import { combatChange, combatStatic, otherThan } from './combatRules.js';
 import { becomeChange } from './become.js';
 import { skipStatic } from './turns.js';
@@ -95,6 +95,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(lit("can't block"), () => [rule({ k: 'cantBlock', affected: who })]),
   map(seq(lit("can't attack you"), opt(alt(lit('or planeswalkers you control'), lit('or a planeswalker you control')))), ([, pw]) =>
     [rule({ k: 'cantAttack', affected: who, defender: 'you', ...(pw !== undefined ? { planeswalkers: true as const } : {}) })]),
+  map(lit("can attack players who attacked you during their last turn as though (it|they) (didn't|doesn't|don't) have defender"), () => [rule({ k: 'ignoresDefender', affected: who, defender: 'attackedYou' })]),
   map(asThoughNoDefender, () => [rule({ k: 'ignoresDefender', affected: who })]),
   map(lit("can't attack"), () => [rule({ k: 'cantAttack', affected: who })]),
   map(lit('(is|are) goaded'), () => [rule({ k: 'mustAttack', affected: who, goad: true })]),
@@ -232,6 +233,10 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
 const protectsAndStays: P<StaticRead> = map(seq(affected, word('has', 'have'), granted, punct('.'), alt(lit("this effect doesn't remove ~"), lit("this effect doesn't remove this aura"))), ([who, , ab]) =>
   (ab.every((a) => a.kind === 'keyword' && a.kw === 'protection') && 't' in who && who.t === 'enchanted' ? { mods: [grantMod(who, ab.map((a) => ({ ...a, spares: true as const }) as AbilityIR))] } : null));
 
+/** "~ is the chosen type in addition to its other types" (CR 614.12, 205.1b). */
+const isChosenType: P<StaticRead> = map(seq(lit('~ is the chosen'), opt(word('creature')), lit('type in addition to its other types')), () =>
+  ({ mods: [{ layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: [], chosen: true as const } }] }));
+
 /** "~ isn't a creature unless you control two or more Dragons" (CR 205.1b, 611.3a). */
 const notCreature: P<StaticRead> = map(seq(lit("~ isn't a creature"), unless), ([, cond]) =>
   ({ mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }], cond }));
@@ -270,7 +275,7 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, notCreatureWhile, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(isChosenType, youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, notCreatureWhile, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
@@ -283,7 +288,7 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   // What the card says of its own cost (CR 113.6d), and a spell's rule that works on the stack (CR 113.6): grammar/playerRules.ts.
   map(lazy(() => costChangeStatic as P<StaticRead>), (r) => (r.mods.every((m) => 'rule' in m && m.rule.k === 'costChange' && m.rule.self) ? r : null)),
   map(lazy(() => playerRuleStatic as P<StaticRead>), (r) => (r.zone === 'stack' ? r : null)),
-  lazy(() => castOnly as P<StaticRead>),
+  lazy(() => castOnly as P<StaticRead>), lazy(() => mostX as P<StaticRead>),
   ...castSpellRules.map((p) => lazy(() => p)),   // an optional additional cost, another cost on a condition (grammar/casts.ts)
 );
 
@@ -326,6 +331,9 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     map(seq(lit('for each'), filterPhrase, opt(lit('you already control'))), ([, what, own]) => (what.plural || (own ? what.f.controller !== undefined : what.f.controller !== 'you') ? null : { count: sortFilter({ ...what.f, controller: 'you' as const }) }))))), ([, f, , kind, , each]) =>
     (each !== undefined && !('artifactManaSpent' in (each as object)) && (!enterAmount(each) || f.f.controller !== 'you') ? null
       : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? 1 } }])),
+  // "Nontoken creatures you control enter with an additional +1/+1 counter on them for each creature that died under your control this turn." (CR 614.1c)
+  map(seq(filterPhrase, lit('enter with'), alt(map(lit('an additional'), () => 1), number), opt(word('additional')), counterKind, word('counter', 'counters'), lit('on them'), opt(forEach)), ([f, , n, , kind, , , each]) =>
+    (!f.plural || (each !== undefined && (n !== 1 || !enterAmount(each) && !(typeof each !== 'number' && 'turned' in each))) ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? n } }])),
   // "~ escapes with two +1/+1 counters on it" (CR 702.138d): only when it entered having escaped.
   map(seq(lit('~ escapes with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n }, escaped: true }]),

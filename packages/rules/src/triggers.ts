@@ -37,9 +37,9 @@ import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
+import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
 import { commanderColors } from './commander.js';
-import { castsOfThis, commanderCasts, devotion } from './statics.js';
+import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
 } from './state.js';
@@ -215,7 +215,10 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
   if ('poison' in q) return q.poison === 'you' ? playerOf(state, ctx.controller).poison : q.poison === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).poison : null;
   if ('unspentMana' in q) return playerOf(state, ctx.controller).pool.length;
-  if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
+  if ('playerCounters' in q) return playerOf(state, ctx.controller).counters[q.playerCounters] ?? 0;
+  if ('yours' in q) return yourNumber(state, ctx.controller, q.yours);
+  if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller);
+  if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'defendingPlayer' && ctx.defender !== undefined ? playerOf(state, ctx.defender).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
     return v === null ? null : (q.up ? Math.ceil(v / 2) : Math.floor(v / 2));
@@ -384,7 +387,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Only the resolving effect knows what its last instruction did (effects/flow.ts).
-    case 'couldNot': case 'unpaid': return null;
+    case 'couldNot': case 'castThisWay': case 'stillThere': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);

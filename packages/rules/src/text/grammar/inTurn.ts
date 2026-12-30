@@ -17,9 +17,10 @@ type EachDoes = Extract<StepIR, { op: 'eachDoes' }>;
 interface Who { who: EachDoes['who']; cond?: ConditionIR; did?: boolean }
 
 const everyone: P<EachDoes['who']> = alt<P<EachDoes['who']>[]>(
+  // Of an Aura on a player who is attacked: only the active player attacks (CR 506.2), and only as an opponent of yours.
+  map(lit('each opponent attacking that player'), () => 'attackingOpponent' as const),
   map(alt(lit('each opponent'), lit('each other player'), lit('each of your opponents')), () => 'eachOpponent' as const),
-  map(lit('each player'), () => 'eachPlayer' as const),
-);
+  map(lit('each player'), () => 'eachPlayer' as const),);
 /** "who discarded a card this way", "who does", "who can't": did what the instruction before offered, or not. */
 const didIt: P<boolean> = alt<P<boolean>[]>(
   map(alt(word('does', 'did'), seq(word('discarded'), alt(lit('a card'), lit('their hand')), lit('this way')), seq(word('sacrificed'), word('a', 'an'), word('creature', 'permanent', 'land', 'artifact'), lit('this way'))), () => true),
@@ -33,7 +34,7 @@ const forWhom: P<Who> = map(seq(word('for'), whoOfThem, opt(punct(','))), ([, w]
 /** Verbs in the base form as told to one other player. */
 export const TOLD: Readonly<Record<string, string>> = {
   discard: 'discards', draw: 'draws', sacrifice: 'sacrifices', search: 'searches', shuffle: 'shuffles', put: 'puts', reveal: 'reveals', return: 'returns',
-  gain: 'gains', lose: 'loses', mill: 'mills', create: 'creates', scry: 'scries', surveil: 'surveils',
+  gain: 'gains', lose: 'loses', mill: 'mills', create: 'creates', scry: 'scries', surveil: 'surveils', untap: 'untaps',
 };
 const thirdPerson = (toks: readonly Token[]): Token[] => {
   let verbNext = true;

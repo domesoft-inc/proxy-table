@@ -198,6 +198,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       attacking = src?.target ?? (src ? { player: src.defender } : other ? { player: other.defender } : opponentsOf(state, seat)[0] !== undefined ? { player: opponentsOf(state, seat)[0] as Seat } : null);
       // "attacking defending player": that player, also when the source attacks one of their planeswalkers or battles (CR 506.2).
       if (step.attackingPlayer && src) attacking = { player: src.defender };
+      // "that's attacking that opponent": the player the event was about.
+      if (step.attackingWho) { const whom = players(run, step.attackingWho)[0]; attacking = whom === undefined ? null : { player: whom }; }
       // Myriad says what each of its tokens attacks (effects/myriad.ts, CR 702.116a).
       if (attacks) attacking = attacks;
     }

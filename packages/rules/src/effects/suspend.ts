@@ -23,7 +23,7 @@ export function suspend(run: Run, step: StepOf<'suspend'>): Out {
   const out: ObjId[] = [];
   for (const id of objectsOf(run, step.what)) {
     const obj = findObject(state, id);
-    if (!obj || obj.zone === 'exile' || obj.zone === 'stack') continue;
+    if (!obj || (obj.zone === 'exile' && step.what.t !== 'it') || obj.zone === 'stack') continue;
     const now = exileWithTime(state, lib, id, n, run.you);
     if (!now) continue;
     if (step.gain && now.kind === 'card' && !chars(state, lib, now.id).keywords.includes('suspend')) giveSuspend(now);

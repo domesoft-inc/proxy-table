@@ -1,5 +1,6 @@
 // Moving permanents and cards: destroy, exile, sacrifice, return to hand, put somewhere (CR 701.8,
 // 701.21, 400).
+import { randomizeBottom } from './looks.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import type { StepIR } from '../ir.js';
@@ -14,7 +15,8 @@ import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
 import { useRegeneration } from '../replace.js';
 import { moveNoted } from './results.js';
-import { turnOver } from './permanents.js';
+import { auraHosts } from './aside.js';
+import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
@@ -186,8 +188,23 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     const fits = only === undefined || (first !== undefined && matchBody(state, { ...only, controller: 'any' }, chars(state, run.lib, first), run.you, run.self, filterEnv(run)));
     if (step.counters && fits) over.counters = { [step.counters.kind]: step.counters.n };
   }
+  // CR 303.4f-g: an Aura that is not told what it goes on enchants what its controller chooses, or stays where it is.
+  const next = memo.q[1];
+  let hosts: Map<ObjId, Target | null> | null = null;
+  if (step.to === 'battlefield' && step.pick === undefined && next?.op !== 'attach' && next?.op !== 'delayed') {
+    const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers);
+    if (said === 'asked') return said;
+    if (said.size > 0) { hosts = said; ids = ids.filter((id) => said.get(id) !== null); }
+  }
+  const onto = new Map([...hosts ?? []].flatMap(([id, to]): [string, Target][] => (to === null ? [] : [[getObject(state, id).card ?? id, to]])));
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
   const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : moveAll(run, ids, step.to, 'effect', over);
+  for (const id of onto.size === 0 ? [] : moved) {
+    const to = onto.get(getObject(state, id).card ?? id);
+    if (to && 'obj' in to) attach(state, run.lib, id, to.obj);
+    else if (to) getObject(state, id).attachedTo = { ...to };
+  }
+  if (step.to === 'library' && step.random) for (const seat of new Set(moved.map((id) => getObject(state, id).owner))) randomizeBottom(state, seat, moved.filter((id) => getObject(state, id).owner === seat));
   if (step.to === 'battlefield' && step.attacking) enterAttacking(run, moved);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = moved;

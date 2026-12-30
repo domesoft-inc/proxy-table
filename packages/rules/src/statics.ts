@@ -25,7 +25,7 @@ import { chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
-import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep } from './state.js';
+import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
@@ -124,6 +124,17 @@ export function commanderCasts(state: GameState, you: Seat): number {
   return Object.values(state.cards).reduce((n, c) => (c.owner === you && c.commander ? n + c.castsFromCommand : n), 0);
 }
 
+/** The greatest mana value among the commanders a player owns, in whichever zone each is (CR 903.3, 202.3b); 0 with none. */
+export function greatestCommander(state: GameState, lib: CardLibrary, you: Seat): number {
+  let most = 0;
+  for (const o of Object.values(state.objects)) {
+    if (o.owner !== you || !isCommander(state, o)) continue;
+    const v = printedValues(state, lib, o);
+    if (v) most = Math.max(most, manaValueOf(v.manaCost));
+  }
+  return most;
+}
+
 export function devotion(state: GameState, lib: CardLibrary, you: Seat, color: Color): number {
   return devotionIn(everyoneOf(state, lib)(), you, color);
 }
@@ -158,6 +169,9 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion);
+  if ('playerCounters' in q) return state.players[you]?.counters[q.playerCounters] ?? 0;
+  if ('yours' in q) return yourNumber(state, you, q.yours);
+  if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you) : null;
   if ('commanderColors' in q) return lib ? commanderColors(state, lib, you) : null;
   if ('commanderCasts' in q) return q.commanderCasts === 'it' ? null : commanderCasts(state, you);
   if ('minus' in q) {
@@ -305,7 +319,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Said of a resolving effect only (effects/flow.ts).
-    case 'couldNot': case 'unpaid': return null;
+    case 'couldNot': case 'castThisWay': case 'stillThere': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     case 'castHow': return castHow(state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);

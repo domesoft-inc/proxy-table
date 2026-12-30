@@ -82,6 +82,11 @@ export interface Memo {
   random?: Record<ObjId, ObjId> | null;
   /** An instruction of this very resolution exiled cards "you may play" (impulse): "those cards" are its own, not ones it was handed (effects/flow.ts delayed). */
   impulsed?: boolean;
+  /** The cards the last look, reveal or exile from a library left for what follows (Ref aside), and those of them that were looked for (effects/aside.ts). */
+  aside?: ObjId[];
+  /** "Choose target ...": "it" is that one from here on, no longer what the event was about (effects/aside.ts aim). */
+  aimed?: true;
+  hits?: ObjId[];
   /** What got the most votes (effects/vote.ts). */
   voted?: ObjId[];
   /** How many cards a reveal goes on until (effects/looks.ts). */
@@ -198,6 +203,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
+    case 'aside': return (run.memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
   }
 }
 
@@ -251,6 +257,7 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return that.length === 0 ? [] : opponentsOf(state, run.you).filter((s) => !that.includes(s));
     }
     case 'eachPlayer': return apnapOrder(state);
+    case 'attackingOpponent': { const seat = state.turn.active; return seat === run.you || !state.turn.combat ? [] : alive([seat]); }
     case 'giftee': { const seat = run.st.giftTo; return seat === undefined || seat === null ? [] : alive([seat]); }
     case 'chosenPlayer': {
       // The player chosen for the source as it entered (chosen.ts), or the one it last had (CR 608.2h); nobody when none was.
@@ -334,7 +341,7 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
   }
   // What left the battlefield is spoken of as it last was there (CR 603.10a, 608.2h), not as the card it is now.
   const itLki = run.st.bindings.itLki;
-  const past = ref.t === 'self' ? run.st.sourceLki : (ref.t === 'it' || (ref.t === 'bound' && ref.name === 'itLki')) && itLki && 'lki' in itLki ? itLki.lki : null;
+  const past = ref.t === 'self' ? run.st.sourceLki : ((ref.t === 'it' && !run.memo.aimed) || (ref.t === 'bound' && ref.name === 'itLki')) && itLki && 'lki' in itLki ? itLki.lki : null;
   if (past && (!here || here.zone !== 'battlefield')) return past;
   if (id !== undefined) return chars(run.state, run.lib, id);
   // "It" entered and has left again before this resolved: it is spoken of as it last was on the battlefield (CR 113.7a, 608.2h).
@@ -505,7 +512,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('asCast' in q) return run.st.asCast?.[JSON.stringify(q.asCast)] ?? null;
-  if ('startingLife' in q || 'playersWho' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
+  if ('totalOf' in q) return objectsOf(run, q.totalOf).reduce((sum, id) => sum + (statFor(chars(run.state, run.lib, id), q.sum) ?? 0), 0);
+  if ('startingLife' in q || 'playersWho' in q || 'playerCounters' in q || 'commandersValue' in q || 'yours' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderColors' in q) return commanderColors(run.state, run.lib, run.you);
@@ -592,7 +600,7 @@ export function describe(e: EffectIR): string {
     modal: 'choose a mode', choosePlayer: 'choose a player', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
-    dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', hideaway: 'hide a card away', dealOut: 'look at the top cards of a library', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', reselect: 'choose what a creature attacks', ringTempts: 'the Ring tempts you', meld: 'meld cards', if: 'check a condition',
+    dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', putRest: 'put the rest away', piles: 'separate cards into piles', hideaway: 'hide a card away', dealOut: 'look at the top cards of a library', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', reselect: 'choose what a creature attacks', ringTempts: 'the Ring tempts you', meld: 'meld cards', if: 'check a condition',
   };
   const parts = e.steps.map((s) => (s.op === 'manual' ? s.text
     // Which token, so that a choice between two of them can be told apart ("a Food token or a Treasure token").

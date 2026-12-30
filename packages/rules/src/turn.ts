@@ -17,7 +17,7 @@ import { drawCards } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { performSBAs } from './sba.js';
 import type { EffectDuration, GameState, Seat, Step, TaskOf } from './state.js';
-import { findObject, isPlaying, makeCombat, makeMoveRequest, nextSeat, objectsIn, phaseOf, playerOf, STEPS, task, untapOrUnstun, zoneList } from './state.js';
+import { countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, nextSeat, objectsIn, phaseOf, playerOf, STEPS, task, untapOrUnstun, zoneList } from './state.js';
 import type { ExtraTurnRider } from './state.js';
 import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
@@ -330,7 +330,7 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   for (const o of controlledBy(state, lib, seat)) {
     if (o.controlSinceTurn >= 0 && o.controlSinceTurn >= playerOf(state, seat).lastTurn && chars(state, lib, o.id).keywords.includes('echo')) o.echoTurn = n;
   }
-  playerOf(state, seat).lastTurn = n;
+  countTurn(state, seat, n);
   // CR 305.2: land plays are counted per turn; so are once-per-turn abilities (CR 602.5b, 606.3).
   for (const p of state.players) p.landsPlayed = 0;
   for (const obj of Object.values(state.objects)) {

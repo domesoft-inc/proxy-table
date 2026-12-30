@@ -17,7 +17,7 @@ import type { GameState, ObjId } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addEffect, addRule, askFor, durationOf, objectsOf, quantity } from './context.js';
+import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, objectsOf, quantity } from './context.js';
 import { began, noteHere } from './results.js';
 
 export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Answer[] | null): Out {
@@ -130,10 +130,25 @@ export function transform(run: Run, step: StepOf<'transform'>): Out {
   return 'next';
 }
 
-export function attachStep(run: Run, step: StepOf<'attach'>): Out {
+export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
-  const what = objectsOf(run, step.what)[0];
-  const to = objectsOf(run, step.to)[0];
+  let what = objectsOf(run, step.what)[0];
+  let to = objectsOf(run, step.to)[0];
+  // "an Equipment you control", "to a creature you control": chosen as this is carried out, not targeted (CR 608.2d, 701.3).
+  const open = step.pick === undefined ? null : step[step.pick];
+  if (open) {
+    const other = open === step.what ? to : what;
+    const from = objectsOf(run, open).filter((id) => id !== other);
+    if (other !== undefined && !answers && from.length > 1) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing for an effect',
+        body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose what ' + (open === step.what ? 'is attached to ' : '') + chars(state, lib, other).name + (open === step.what ? '.' : ' is attached to.') },
+        default: { k: 'chooseObjects', objs: from.slice(0, 1) },
+      }));
+    }
+    const chosen = chosenOf(answers, 0).find((id) => from.includes(id)) ?? from[0];
+    if (open === step.what) what = chosen; else to = chosen;
+  }
   if (what === undefined || to === undefined || what === to) return 'next';
   attach(state, lib, what, to);
   return 'next';

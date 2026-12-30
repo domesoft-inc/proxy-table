@@ -26,6 +26,7 @@ import type { StaticInfo } from './statics.js';
 import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
+import { chosenOf } from './chosen.js';
 import { keywordCounterAbilities } from './keywordCounters.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -229,7 +230,7 @@ function writesOf(m: Modification): number {
     case 'control': return CONTROLLER;
     case 'setTypes': return (m.types ? TYPES : 0) | (m.subtypes ? SUBTYPES : 0) | (m.supertypes ? SUPERTYPES : 0);
     case 'everyCreatureType': return SUBTYPES;
-    case 'addTypes':
+    case 'addTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length || m.chosen ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'removeTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'setColors':
     case 'addColors': return COLORS;
@@ -351,7 +352,8 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
     case 'addTypes':
       d.supertypes = union(d.supertypes, m.supertypes);
       d.types = union(d.types, m.types);
-      d.subtypes = union(d.subtypes, m.subtypes);
+      // "~ is the chosen type in addition to its other types": what was chosen as it entered (chosen.ts).
+      d.subtypes = union(d.subtypes, m.chosen ? [...m.subtypes, ...(chosenOf(d).types ?? [])] : m.subtypes);
       abilitiesAtLayer4.add(d.id);
       break;
     case 'removeTypes':

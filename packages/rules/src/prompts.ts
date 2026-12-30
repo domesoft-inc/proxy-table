@@ -90,6 +90,8 @@ export type PromptBody =
       totalPower?: number;
       /** "that each have different names" (CR 201.2a): an answer with two cards of one name is refused (answers.ts). */
       differentNames?: true;
+      /** "with total mana value 4 or less" (CR 608.2d): what those chosen have between them; values says what each has (answers.ts checks it). */
+      atMost?: { stat: 'power' | 'toughness' | 'manaValue'; n: number; values: Record<ObjId, number> }
       /** "that share a land type" (CR 205.3i): an answer whose cards have no land type in common is refused (answers.ts). */
       shareLandType?: true }
   | { k: 'choosePlayer'; options: Seat[]; text: string }

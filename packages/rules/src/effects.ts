@@ -42,7 +42,6 @@ import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, 
 import { tapOrUntap, pump, grant, goad, phaseOutStep, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { become } from './effects/become.js';
-import { aim } from './effects/aim.js';
 import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
@@ -57,12 +56,14 @@ import { combatRule, becomeBlocked } from './effects/combat.js';
 import { becomeMonarchStep, designate, emblem } from './effects/designations.js';
 import { eachDoes, eachOne, inTurn, setIt } from './effects/inTurn.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
+import { piles } from './effects/piles.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
 import { acted } from './effects/acted.js';
 import { explore } from './effects/explore.js';
 import { reselect } from './effects/reselect.js';
 import { ringTempts } from './effects/ring.js';
 import { castNow, mayCast } from './effects/casts.js';
+import { aim, putRest } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
@@ -234,7 +235,6 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   damage,
   doubleCounters,
   moveCounters,
-  aim,
   spreadCounters,
   destroy,
   regenerate,
@@ -296,7 +296,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   revealUntil,
   extraTurn, extraPhase, endTurn, endCombat: endTurn, _endTurn: endTurn, skip, removeFromCombat,
   mayCast,
-  castNow,
+  castNow, putRest, aim, piles,
   hideaway, dealOut,
   replace,
   copySpell,

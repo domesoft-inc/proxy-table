@@ -211,3 +211,9 @@ export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, you
 export function damagedObjects(run: Run): ObjId[] {
   return [...new Set((run.memo.res?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 ? [d.to.obj] : [])))];
 }
+
+/** Notes the cards an instruction left for those that follow (Ref aside, effects/aside.ts); hits: the ones it was looking for. */
+export function setAside(run: Run, ids: readonly ObjId[], hits: readonly ObjId[] = []): void {
+  run.memo.aside = [...ids];
+  run.memo.hits = [...hits];
+}

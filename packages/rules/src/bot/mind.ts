@@ -14,8 +14,11 @@ import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
 import { VILLAINOUS_TITLE } from '../effects/choices.js';
+import { PILE_TITLE, SEPARATE_TITLE } from '../effects/piles.js';
 import { RESELECT_TITLE } from '../effects/reselect.js';
 import { halvesOf } from '../halves.js';
+import type { TargetReq } from '../ir.js';
+import { apartProblem } from '../targetChoice.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
@@ -544,6 +547,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       }
       // Creatures go on attacking what they attack, unless that is the computer player (CR 508.7).
       if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
+      // The engine proposes the pile with more in it (effects/piles.ts).
+      if (p.title === PILE_TITLE) return null;
       const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).sort((x, y) => y.score - x.score);
       return { k: 'modes', modes: chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y) };
     }
@@ -655,7 +660,9 @@ function aimAt(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'targets' }>
     };
     const ranked = [...legal].map((x) => ({ x, s: score(x) })).sort((a, z) => z.s - a.s);
     const n = Math.max(req.min, Math.min(req.max, ranked.filter((r) => r.s > 0).length));
-    const got = ranked.slice(0, n);
+    // A limit on them together ("with total power 10 or less", "with equal toughness", one per player): the best first, each that still goes with those before it.
+    const together = req.atMost || req.equal || req.groups;
+    const got = !together ? ranked.slice(0, n) : ranked.filter((r) => r.s > 0 || req.min > 0).reduce<typeof ranked>((some, r) => (some.length < n && apartProblem([{ ...req, apart: undefined } as TargetReq], [[...some, r].map((g) => g.x)]) === null ? [...some, r] : some), []);
     for (const g of got) {
       used.add(id(g.x));
       worth += g.s;
@@ -677,6 +684,18 @@ const trickWorth = (t: Table, o: ObjectView): number => {
 function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObjects' }>): Answer | null {
   // What helps to pay for a spell: the engine proposes the fewest with which it can be paid (convoke.ts). And he draws his cards rather than dredge.
   if (/to (?:convoke|improvise|delve|harmonize)\b|\bdredging\b/.test(p.title)) return null;
+  if (p.title === SEPARATE_TITLE) {
+    // Two piles as even as he can make them, the dearest cards first (CR 701.33): the other player takes the better one.
+    const sums = [0, 0];
+    const first: ObjId[] = [];
+    const cost = (id: ObjId): number => { const o = find(t, id); return o?.rules ? 1 + worthOf({ ...o, zone: 'battlefield' }) : 1; };
+    for (const id of [...b.from].sort((x, y) => cost(y) - cost(x))) {
+      const k = (sums[0] as number) <= (sums[1] as number) ? 0 : 1;
+      sums[k] = (sums[k] as number) + cost(id);
+      if (k === 0) first.push(id);
+    }
+    return { k: 'chooseObjects', objs: first };
+  }
   const s = plain(askedOf(b.text));
   const seen = b.from.flatMap((id) => find(t, id) ?? []);
   if (b.totalPower !== undefined) {
@@ -720,6 +739,15 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     named.add(called);
     return true;
   });
+  if (b.atMost) {
+    // "With total mana value 4 or less" (CR 608.2d): the best first, as long as it still fits under the limit.
+    // What costs the most is what is most worth getting without paying for it.
+    const { values, n: most, stat } = b.atMost;
+    if (stat === 'manaValue' && !(giving && !theirs)) order.sort((x, y) => (values[y] ?? 0) - (values[x] ?? 0));
+    let total = 0;
+    const under = order.filter((id) => { const v = values[id] ?? 0; if ((giving && !theirs) || total + v > most) return false; total += v; return true; });
+    return { k: 'chooseObjects', objs: under.slice(0, n) };
+  }
   // "That share a land type": those with a type of the best card's, or the answer is refused.
   if (b.shareLandType) {
     const typesOf = (id: ObjId): string[] => plain((o => (o?.def ? t.own(o.def.name)?.typeLine : undefined) ?? '')(find(t, id))).split(/[^a-z' -]+|--?| /).filter((w) => LAND_SUBTYPES.has(w));
