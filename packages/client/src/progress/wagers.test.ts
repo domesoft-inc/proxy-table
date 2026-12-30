@@ -11,6 +11,7 @@ vi.mock('./profile.js', async (original) => ({
 vi.mock('../net/serverBus.js', async (original) => ({ ...await original(), onServerMessage: (fn: (m: ServerMsg) => void) => void held.heard.push(fn) }));
 
 import { showGameWagers } from './wagers.js';
+import type { FakeElement } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
 
 useFakeDom();
@@ -37,4 +38,20 @@ describe("a watcher's wagers", () => {
     expect(held.profile.wagers).toBeUndefined();
     expect(held.profile.rolls).toBeGreaterThan(100);
   });
+
+  it('judges a free table by what it shows when the button is pressed', async () => {
+    held.profile = { ...freshProfile(), rolls: 100, unlocked: ['sportsbook'] };
+    applyAction(held.profile, { k: 'wagerPlace', room: 'FREE', amount: 100, kind: 'life', seat: 1, pick: 0, names, mine: -1, startingLife: 20 }, 0, Math.random);
+    const table = { room: 'FREE', names, turn: 5, rules: false, life: [20, 20], libraryCounts: [40, 40] };
+    showGameWagers(table);
+    await settle();
+    const click = (label: RegExp) => (document.body as unknown as FakeElement).find(String(label), (el) => el.tagName === 'button' && label.test(el.textContent)).click();
+    click(/locked/);
+    showGameWagers({ ...table, life: [20, 0] });
+    click(/game is over/);
+    await settle();
+    expect(held.profile.wagers).toBeUndefined();
+    expect(held.profile.rolls).toBeGreaterThan(0);
+  });
 });
+

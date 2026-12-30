@@ -474,6 +474,9 @@ function drawChip(): void {
       rows.push(row);
     }
     const over = button('wg-chip', 'The game is over', () => {
+      // Read now: the form is not redrawn when life or the turn moves on.
+      const at = game;
+      if (!at) return;
       const picked = Number(winner.value);
       const started = Math.min(...bets.map((w) => w.locked ?? Date.now()));
       void settle(at.room, {
