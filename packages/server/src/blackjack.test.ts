@@ -80,3 +80,21 @@ describe('the blackjack tables', () => {
     throw new Error('never got a hand to double');
   });
 });
+
+it('gives the next bettor a whole countdown when the only one who bet gets up', () => {
+  let cleared = 0;
+  const hall = new BlackjackHall<number>({ setTimeout: () => 1, clearTimeout: (id) => void (id && cleared++) });
+  const sit = (name: string, message: object) => {
+    const got: BlackjackServerMsg[] = [];
+    const conn = { send: (m: BlackjackServerMsg) => void got.push(m) };
+    const say = (m: object) => hall.handle(conn, { t: 'blackjack', ...m });
+    say({ ...message, name, playerId: `${name}-00000000` });
+    return { say, id: () => (got.at(-1) as { id: string }).id };
+  };
+  const ann = sit('ann', { a: 'open' });
+  sit('bo', { a: 'sit', table: ann.id() });
+  ann.say({ a: 'bet', amount: 5 });
+  const before = cleared;
+  ann.say({ a: 'leave' });
+  expect(cleared).toBeGreaterThan(before);
+});
