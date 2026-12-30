@@ -1,5 +1,5 @@
-// The billiards tables: two seats each, held in memory only. The server works out every shot.
-import { isPlayerId, rack, shoot, type PoolClientMsg, type PoolServerMsg, type PoolState, type PoolTableInfo } from '@proxytable/shared';
+// The billiards tables: two to four seats each, held in memory only. The server works out every shot.
+import { POOL_SEATS, isPlayerId, rack, shoot, type PoolClientMsg, type PoolServerMsg, type PoolState, type PoolTableInfo } from '@proxytable/shared';
 
 export interface PoolSocket {
   send(msg: PoolServerMsg): unknown;
@@ -23,7 +23,10 @@ interface Seat {
 
 interface Table<T> {
   id: string;
-  seats: [Seat, Seat | null];
+  /** By seat: even seats are one side, odd the other. */
+  seats: (Seat | null)[];
+  /** How many shots each side has taken, for whose turn it is between partners. */
+  taken: [number, number];
   state: PoolState;
   /** Who broke last: the other one does next. */
   breaker: 0 | 1;
@@ -34,7 +37,7 @@ export class PoolHall<T> {
   private readonly tables = new Map<string, Table<T>>();
   /** Looking at the list of tables. */
   private readonly watching = new Set<PoolSocket>();
-  private readonly at = new Map<PoolSocket, { table: Table<T>; seat: 0 | 1 }>();
+  private readonly at = new Map<PoolSocket, { table: Table<T>; seat: number }>();
   private made = 0;
 
   constructor(private readonly timers: PoolTimers<T>, private readonly random: () => number = Math.random) {}
@@ -57,36 +60,37 @@ export class PoolHall<T> {
       if (m.a === 'open') {
         if (this.tables.size >= MAX_POOL_TABLES) return refuse('Every table is taken. Try again later.');
         const id = `t${++this.made}-${Math.floor(this.random() * 36 ** 4).toString(36)}`;
-        const table: Table<T> = { id, seats: [{ playerId, name, conn: null }, null], state: rack(0), breaker: 0, timer: undefined };
+        const table: Table<T> = { id, seats: [{ playerId, name, conn: null }, ...Array<null>(POOL_SEATS - 1).fill(null)], taken: [0, 0], state: rack(0), breaker: 0, timer: undefined };
         this.tables.set(id, table);
         this.sit(conn, table, 0);
         return true;
       }
       const table = typeof m.table === 'string' ? this.tables.get(m.table) : undefined;
       if (!table) return refuse('That table is gone.');
-      // Back to your own seat, else the empty one.
-      let seat = table.seats.findIndex((s) => s?.playerId === playerId) as -1 | 0 | 1;
+      // Back to your own seat, else the first empty one.
+      let seat = table.seats.findIndex((s) => s?.playerId === playerId);
       if (seat < 0) {
-        if (table.seats[1]) return refuse('That table is full.');
-        table.seats[1] = { playerId, name, conn: null };
-        seat = 1;
+        seat = table.seats.indexOf(null);
+        if (seat < 0) return refuse('That table is full.');
+        table.seats[seat] = { playerId, name, conn: null };
       }
-      const old = table.seats[seat as 0 | 1]!.conn;
+      const old = table.seats[seat]!.conn;
       if (old) this.at.delete(old);
-      table.seats[seat as 0 | 1]!.name = name;
-      this.sit(conn, table, seat as 0 | 1);
+      table.seats[seat]!.name = name;
+      this.sit(conn, table, seat);
       return true;
     }
     const mine = this.at.get(conn);
     if (m.a === 'shot') {
       if (!mine) return refuse('You are not at a table.');
       const { table, seat } = mine;
-      if (!table.seats[1]) return refuse('Wait for someone to sit down.');
-      if (table.state.turn !== seat) return refuse('It is not your shot.');
+      if (!this.playable(table)) return refuse('Wait for someone to play against.');
+      if (this.shooter(table) !== seat) return refuse('It is not your shot.');
       const shot = { vx: m.vx as number, vy: m.vy as number, ...(m.x === undefined ? {} : { x: m.x as number, y: m.y as number }) };
       const from = table.state.balls;
       const next = shoot(table.state, shot);
       if (!next) return refuse('That shot cannot be made.');
+      table.taken[table.state.turn]++;
       table.state = next;
       this.tell(table, { ...shot, from });
       return true;
@@ -95,6 +99,7 @@ export class PoolHall<T> {
       if (!mine || mine.table.state.winner === null) return refuse('The game is not over.');
       mine.table.breaker = mine.table.breaker === 0 ? 1 : 0;
       mine.table.state = rack(mine.table.breaker);
+      mine.table.taken = [0, 0];
       this.tell(mine.table);
       return true;
     }
@@ -108,10 +113,11 @@ export class PoolHall<T> {
     if (!mine) return;
     this.at.delete(conn);
     const { table, seat } = mine;
-    table.seats[seat]!.conn = null;
+    // Getting up frees the seat for someone else; a dropped line keeps it.
+    if (left) table.seats[seat] = null;
+    else table.seats[seat]!.conn = null;
     const empty = table.seats.every((s) => !s?.conn);
-    // Nobody left who means to come back: an unstarted table, or both got up.
-    if (left && empty) this.drop(table);
+    if (table.seats.every((s) => !s)) this.drop(table);
     else {
       if (empty) table.timer = this.timers.setTimeout(() => this.drop(table), POOL_TABLE_TTL_MS);
       this.tell(table);
@@ -119,7 +125,22 @@ export class PoolHall<T> {
     this.publish();
   }
 
-  private sit(conn: PoolSocket, table: Table<T>, seat: 0 | 1): void {
+  /** Someone sits on each side. */
+  private playable(table: Table<T>): boolean {
+    return [0, 1].every((side) => table.seats.some((s, i) => s && i % 2 === side));
+  }
+
+  /** Whose shot it is: the side's players in turn, passing over one who is not connected. */
+  private shooter(table: Table<T>): number {
+    const side = table.state.turn;
+    const members = table.seats.flatMap((s, i) => (s && i % 2 === side ? [i] : []));
+    if (!members.length) return side;
+    const from = table.taken[side] % members.length;
+    const order = [...members.slice(from), ...members.slice(0, from)];
+    return order.find((i) => table.seats[i]!.conn) ?? order[0]!;
+  }
+
+  private sit(conn: PoolSocket, table: Table<T>, seat: number): void {
     this.timers.clearTimeout(table.timer);
     table.timer = undefined;
     this.watching.delete(conn);
@@ -135,8 +156,8 @@ export class PoolHall<T> {
     this.publish();
   }
 
-  private names(table: Table<T>): [string, string] {
-    return [table.seats[0].name, table.seats[1]?.name ?? ''];
+  private names(table: Table<T>): string[] {
+    return table.seats.map((s) => s?.name ?? '');
   }
 
   private list(): PoolTableInfo[] {
@@ -148,9 +169,10 @@ export class PoolHall<T> {
   }
 
   private tell(table: Table<T>, shot?: Extract<PoolServerMsg, { t: 'poolTable' }>['shot']): void {
-    const here: [boolean, boolean] = [!!table.seats[0].conn, !!table.seats[1]?.conn];
+    const here = table.seats.map((s) => !!s?.conn);
+    const shooter = this.shooter(table);
     table.seats.forEach((s, seat) => {
-      s?.conn?.send({ t: 'poolTable', id: table.id, seat: seat as 0 | 1, names: this.names(table), here, state: table.state, ...(shot ? { shot } : {}) });
+      s?.conn?.send({ t: 'poolTable', id: table.id, seat, names: this.names(table), here, shooter, state: table.state, ...(shot ? { shot } : {}) });
     });
   }
 }

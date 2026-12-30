@@ -9,10 +9,13 @@ export type PoolClientMsg =
   | { t: 'pool'; a: 'again' }
   | { t: 'pool'; a: 'leave' };
 
+/** Up to two a side: seats 0 and 2 play against seats 1 and 3. */
+export const POOL_SEATS = 4;
+
 export interface PoolTableInfo {
   id: string;
   /** Who sits there, by seat; '' for an empty one. */
-  names: [string, string];
+  names: string[];
 }
 
 export type PoolServerMsg =
@@ -20,10 +23,12 @@ export type PoolServerMsg =
   | {
       t: 'poolTable';
       id: string;
-      seat: 0 | 1;
-      names: [string, string];
+      seat: number;
+      names: string[];
       /** Who is connected now. */
-      here: [boolean, boolean];
+      here: boolean[];
+      /** The seat whose shot it is: partners take their side's shots in turn. */
+      shooter: number;
       state: PoolState;
       /** The shot that made this state, and the table it was taken from, for showing it. */
       shot?: Shot & { from: PoolState['balls'] };

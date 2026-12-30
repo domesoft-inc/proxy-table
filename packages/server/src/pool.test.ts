@@ -21,7 +21,7 @@ describe('the pool hall', () => {
     bo.say({ a: 'list' });
     ann.say({ a: 'open', name: 'Ann', playerId: ann.playerId });
     const table = (ann.last() as { id: string }).id;
-    expect(bo.last()).toMatchObject({ t: 'poolTables', tables: [{ id: table, names: ['Ann', ''] }] });
+    expect(bo.last()).toMatchObject({ t: 'poolTables', tables: [{ id: table, names: ['Ann', '', '', ''] }] });
     ann.say({ a: 'shot', vx: 100, vy: 0 });
     expect(ann.last()).toMatchObject({ t: 'poolError' }); // nobody to play yet
     bo.say({ a: 'sit', table, name: 'Bo', playerId: bo.playerId });
@@ -31,7 +31,7 @@ describe('the pool hall', () => {
     expect(bo.last()).toMatchObject({ t: 'poolTable', seat: 1, state: { shots: 1 }, shot: { vx: 300 } });
 
     hall.close(ann.conn);
-    expect(bo.last()).toMatchObject({ here: [false, true] });
+    expect(bo.last()).toMatchObject({ here: [false, true, false, false] });
     const back = player('ann');
     back.say({ a: 'sit', table, name: 'Ann', playerId: ann.playerId });
     expect(back.last()).toMatchObject({ seat: 0, state: { shots: 1 } });
@@ -44,15 +44,32 @@ describe('the pool hall', () => {
     late.say({ a: 'sit', table, name: 'Cy', playerId: late.playerId });
     expect(late.last()).toMatchObject({ text: 'That table is gone.' });
   });
-  it('turns away what is not a pool message, and a third player', () => {
+  it('seats four, two a side, partners shooting in turn, and frees the seat of one who gets up', () => {
     const { player } = setup();
-    const [a, b, c] = [player('a1'), player('b1'), player('c1')];
-    expect(a.say({ a: 'dance' })).toBe(false);
-    expect(a.say({ a: 'open', name: '', playerId: 'x' })).toBe(false);
+    const four = ['a1', 'b1', 'c1', 'd1', 'e1'].map(player);
+    const [a, b, c, d, e] = four as [(typeof four)[0], (typeof four)[0], (typeof four)[0], (typeof four)[0], (typeof four)[0]];
     a.say({ a: 'open', name: 'A', playerId: a.playerId });
     const table = (a.last() as { id: string }).id;
-    b.say({ a: 'sit', table, name: 'B', playerId: b.playerId });
-    c.say({ a: 'sit', table, name: 'C', playerId: c.playerId });
-    expect(c.last()).toMatchObject({ text: 'That table is full.' });
+    for (const p of [b, c, d]) p.say({ a: 'sit', table, name: p.name, playerId: p.playerId });
+    e.say({ a: 'sit', table, name: 'E', playerId: e.playerId });
+    expect(e.last()).toMatchObject({ text: 'That table is full.' });
+    // Every shot misses everything or not as it may; the one named as shooter is let through.
+    const seen: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const { shooter } = d.last() as { shooter: number };
+      seen.push(shooter);
+      four[shooter]!.say({ a: 'shot', vx: 0, vy: 30, ...(i ? { x: 40, y: 20 + i * 10 } : {}) });
+    }
+    // A foul each time, so the sides alternate and so do the partners.
+    expect(seen).toEqual([0, 1, 2, 3]);
+    c.say({ a: 'leave' });
+    e.say({ a: 'sit', table, name: 'E', playerId: e.playerId });
+    expect(e.last()).toMatchObject({ seat: 2, names: ['A', 'b1', 'E', 'd1'] });
+  });
+  it('turns away what is not a pool message', () => {
+    const { player } = setup();
+    const a = player('a1');
+    expect(a.say({ a: 'dance' })).toBe(false);
+    expect(a.say({ a: 'open', name: '', playerId: 'x' })).toBe(false);
   });
 });

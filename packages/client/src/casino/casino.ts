@@ -19,11 +19,11 @@ import wheelArt from './art/wheel.svg';
 const GAMES = [
   { name: 'Slot machine', kind: 'slots', art: slotsArt, about: 'Three reels. 5 free spins a day.', open: openSlots },
   { name: 'Blackjack', kind: 'blackjack', art: blackjackArt, about: 'Beat the dealer to 21.', open: openBlackjack },
-  { name: 'Plinko', kind: 'plinko', art: plinkoArt, about: 'Drop a roll, watch it bounce.', open: openPlinko },
+  { name: 'Plinko', kind: 'plinko', art: plinkoArt, about: 'Drop a ball, watch it bounce.', open: openPlinko },
   { name: 'Scratch cards', kind: 'scratch', art: scratchArt, about: 'Match three to win.', open: openScratch },
   { name: 'Higher or lower', kind: 'hilo', art: hiloArt, about: 'Keep going or cash out.', open: openHiLo },
   { name: 'Wheel of Fortune', kind: 'wheel', art: wheelArt, about: 'One free spin a day.', open: openWheel },
-  { name: 'Billiards', kind: 'billiards', art: billiardsArt, about: '8-ball against a friend.', open: openBilliards },
+  { name: 'Billiards', kind: 'billiards', art: billiardsArt, about: '8-ball for 2 to 4.', open: openBilliards },
 ] as const;
 
 export function openCasino(root: HTMLElement, onClose: () => void): void {

@@ -3,7 +3,8 @@
 import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, isCardKind, isWheelKind, itemEntry, rollChest, type LookKind, type Category, type Look, type WheelKind } from './catalog.js';
 import { deal, handOf, hit, stand, type Hand } from './blackjack.js';
 import { BETS, CASINO_GAMES, FREE_BET, dayOf, freeSpinsLeft, payout, spinReels, tally, usedFreeSpin, type CasinoDay, type CasinoStats, type Spin } from './casino.js';
-import { WHEEL_PRIZES, buyTicket, dropBall, guessHiLo, hiloOf, startHiLo, turnWheel, type Drop, type Guess, type HiLo, type Ticket } from './games.js';
+import { dropBall, type Drop } from './plinko.js';
+import { WHEEL_PRIZES, buyTicket, guessHiLo, hiloOf, startHiLo, turnWheel, type Guess, type HiLo, type Ticket } from './games.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
 import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';

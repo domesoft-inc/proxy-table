@@ -1,7 +1,7 @@
 // Eight-ball: against a friend through the game server, or two players taking turns on this screen.
 // The server works out every shot of an online game; this shows it by rolling the same shot again.
 import './casino.css';
-import { BALL_R, FRAME_S, MAX_SPEED, POCKETS, TABLE, freeSpot, groupFor, rack, roll, shoot, versionProtocol, type Frame, type PoolServerMsg, type PoolState, type Shot } from '@proxytable/shared';
+import { BALL_R, FRAME_S, MAX_SPEED, POCKETS, POOL_SEATS, TABLE, freeSpot, groupFor, rack, roll, shoot, versionProtocol, type Frame, type PoolServerMsg, type PoolState, type Shot } from '@proxytable/shared';
 import { findServer } from '../net/serverAddress.js';
 import { myPlayerId } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
@@ -23,10 +23,12 @@ const playerId = (): string => myPlayerId() ?? (passing ||= `guest-${crypto.getR
 
 interface Table {
   state: PoolState;
-  names: [string, string];
-  here: [boolean, boolean];
-  /** Which seat this screen plays; null when both (practice). */
-  seat: 0 | 1 | null;
+  names: string[];
+  here: boolean[];
+  /** Which seat this screen plays; null when all (practice). Even seats play odd ones. */
+  seat: number | null;
+  /** The seat whose shot it is. */
+  shooter: number;
 }
 
 export function openBilliards(root: HTMLElement, onClose: () => void): void {
@@ -64,7 +66,7 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
     leave();
     const card = make('section', 'cs-board cs-pool-menu');
     card.append(
-      make('p', 'cs-said', '8-ball for two.'),
+      make('p', 'cs-said', `8-ball for two to ${POOL_SEATS}. With three or four, partners take their side's shots in turn.`),
       button('cs-spin cs-online', 'Play a friend', () => void online()),
       button('cs-bet cs-practice', 'Practice on this screen', practice),
       make('p', 'pg-dim', 'Playing a friend needs you both connected to the same game server.'),
@@ -85,7 +87,8 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
     /** Where the cue ball has been put, when it is in hand. */
     let placed: { x: number; y: number } | null = null;
     let sent = false;
-    let shooter: 0 | 1 | null = null;
+    /** The seat that took the last shot seen. */
+    let last: number | null = null;
 
     const canvas = make('canvas', 'cs-table');
     canvas.width = WIDTH;
@@ -113,7 +116,9 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
     const element = make('section', 'cs-board cs-pool-board');
     element.append(players, canvas, strength, said, move, rematch);
 
-    const myShot = (): boolean => !!table && !rolling && !sent && table.state.winner === null && (table.seat === null || table.state.turn === table.seat) && (table.seat === null || table.names[1] !== '');
+    /** Someone sits on each side. */
+    const playable = (names: string[]): boolean => [0, 1].every((side) => names.some((who, i) => who !== '' && i % 2 === side));
+    const myShot = (): boolean => !!table && !rolling && !sent && table.state.winner === null && (table.seat === null || (table.shooter === table.seat && playable(table.names)));
     const cueAt = (): { x: number; y: number } | null => (placed ?? (table && !table.state.balls[0]!.down ? table.state.balls[0]! : null));
     /** True while the next click puts the cue ball down rather than striking it. */
     const placing = (): boolean => myShot() && table!.state.ballInHand && !placed;
@@ -148,19 +153,21 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
 
     function words(): void {
       if (!table) return;
-      const { state, names, here, seat } = table;
-      const name = (i: 0 | 1): string => names[i] || 'Waiting…';
-      players.replaceChildren(...([0, 1] as const).map((i) => {
-        const chip = make('div', `cs-player ${state.turn === i && state.winner === null ? 'turn' : ''}`);
-        const group = groupFor(state, i);
-        chip.append(make('b', '', `${name(i)}${seat === i ? ' (you)' : ''}`), make('span', 'pg-dim', !here[i] && names[i] ? 'disconnected' : (group ?? 'no balls yet')));
+      const { state, names, here, seat, shooter } = table;
+      const name = (i: number): string => names[i] || 'Waiting…';
+      // One chip for each side, naming who is on it.
+      players.replaceChildren(...([0, 1] as const).map((side) => {
+        const chip = make('div', `cs-player ${state.turn === side && state.winner === null ? 'turn' : ''}`);
+        const members = names.flatMap((who, i) => (who && i % 2 === side ? [i] : []));
+        const who = members.map((i) => `${names[i]}${seat === i ? ' (you)' : ''}${here[i] ? '' : ' (disconnected)'}`);
+        chip.append(make('b', '', who.join(' & ') || 'Waiting…'), make('span', 'pg-dim', groupFor(state, side) ?? 'no balls yet'));
         return chip;
       }));
-      const who = state.said.includes('to break') ? state.turn : shooter;
-      const came = who === null ? '' : `${state.said.replace('{p}', name(who))} `;
-      const next = state.winner !== null ? '' : seat !== null && !names[1] ? 'Waiting for a friend to sit down.'
+      const by = state.said.includes('to break') ? shooter : last;
+      const came = by === null ? '' : `${state.said.replace('{p}', name(by))} `;
+      const next = state.winner !== null ? '' : seat !== null && !playable(names) ? 'Waiting for someone to play against.'
         : placing() ? 'Click the cloth to put the cue ball down.'
-          : myShot() ? `${seat === null ? name(state.turn) : 'Your shot'}: point and click.` : `${name(state.turn)}'s shot.`;
+          : myShot() ? `${seat === null ? name(shooter) : 'Your shot'}: point and click.` : `${name(shooter)}'s shot.`;
       said.textContent = came + next;
       strength.hidden = !myShot() || placing();
       move.hidden = !(myShot() && state.ballInHand && placed);
@@ -314,10 +321,10 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
         return;
       }
       if (!shot) {
-        if (next.state.shots === 0) (shooter = null), (placed = null);
+        if (next.state.shots === 0) (last = null), (placed = null);
         return settle(next);
       }
-      shooter = shot.from && table ? table.state.turn : next.state.turn;
+      last = table?.shooter ?? null;
       placed = null;
       const balls = shot.from.map((b) => ({ ...b }));
       if (shot.x !== undefined) balls[0] = { x: shot.x, y: shot.y!, down: false };
@@ -359,8 +366,8 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
   function practice(): void {
     leave();
     let state = rack(0);
-    const names: [string, string] = ['Player 1', 'Player 2'];
-    const now = (): Table => ({ state, names, here: [true, true], seat: null });
+    const names = ['Player 1', 'Player 2'];
+    const now = (): Table => ({ state, names, here: [true, true], seat: null, shooter: state.turn });
     const table = tableView(
       (shot) => {
         const from = state.balls;
@@ -446,20 +453,23 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
           status.textContent = msg.tables.length ? 'Sit down at a table, or open your own.' : 'No tables yet. Open one and tell your friend.';
           list.replaceChildren(...msg.tables.map((t) => {
             const row = make('div', 'pg-line');
-            row.append(make('span', '', t.names.filter(Boolean).join(' vs. ')), button('cs-bet cs-all', 'Sit down', () => {
+            const seated = t.names.filter(Boolean);
+            const sit = button('cs-bet cs-all', 'Sit down', () => {
               const who = named();
               if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId() });
-            }));
+            });
+            // Full tables stay listed, for one of theirs to come back to.
+            row.append(make('span', '', `${seated.join(', ')} (${seated.length} of ${POOL_SEATS})`), sit);
             return row;
           }));
           if (!lobby.parentNode) body.replaceChildren(lobby, button('st-btn', 'Cancel', menu));
         } else if (msg.t === 'poolTable') {
-          sitting = { id: msg.id, name: msg.names[msg.seat] };
+          sitting = { id: msg.id, name: msg.names[msg.seat] ?? '' };
           if (!table) {
             table = tableView((shot) => say({ a: 'shot', ...shot }), () => say({ a: 'again' }));
             body.replaceChildren(table.element, button('st-btn', 'Leave the table', getUp));
           }
-          table.show({ state: msg.state, names: msg.names, here: msg.here, seat: msg.seat }, msg.shot);
+          table.show({ state: msg.state, names: msg.names, here: msg.here, seat: msg.seat, shooter: msg.shooter }, msg.shot);
         } else if (msg.t === 'poolError' || msg.t === 'error') {
           if (table) table.refused(msg.text);
           else status.textContent = msg.text;

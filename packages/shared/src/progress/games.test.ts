@@ -1,15 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { PLINKO_PAYS, PLINKO_ROWS, SCRATCH_PRIZES, buyTicket, dropBall, guessHiLo, hiloOf, hiloPays, startHiLo } from './games.js';
+import { SCRATCH_PRIZES, buyTicket, guessHiLo, hiloOf, hiloPays, startHiLo } from './games.js';
+import { PLINKO, PLINKO_PAYS, dropBall } from './plinko.js';
 import { applyAction, freshProfile, normalizeProfile } from './profile.js';
 
 /** The numbers given, in order. */
 const rolled = (...values: number[]) => () => values.shift() ?? 0;
 
 describe('plinko', () => {
-  it('lands in the slot as many rights as it took, and pays that slot', () => {
-    expect(dropBall(10, () => 0)).toMatchObject({ slot: 0, win: 130 });
-    expect(dropBall(10, () => 0.99)).toMatchObject({ slot: PLINKO_ROWS, win: 130 });
-    expect(PLINKO_PAYS).toHaveLength(PLINKO_ROWS + 1);
+  it('falls to the bottom the same way for the same numbers, lands mostly near the middle and pays back about what goes in', () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const counts = Array<number>(9).fill(0);
+    let paid = 0;
+    for (let i = 0; i < 3000; i++) {
+      const d = dropBall(100, random);
+      counts[d.slot]!++;
+      paid += d.win;
+      expect(d.path.at(-1)!.y).toBe(PLINKO.height - PLINKO.ballR);
+      expect(d.path.length).toBeLessThan(60 * 10);
+      expect(d.win).toBe(Math.floor(100 * PLINKO_PAYS[d.slot]!));
+    }
+    expect(counts[4]!).toBeGreaterThan(counts[0]! * 1.3);
+    expect(paid / 300_000).toBeGreaterThan(0.9);
+    expect(paid / 300_000).toBeLessThan(1.05);
+    expect(dropBall(10, () => 0.25)).toEqual(dropBall(10, () => 0.25));
   });
 });
 
@@ -45,11 +59,11 @@ describe('the casino games in a profile', () => {
   const rich = () => ({ ...freshProfile(), rolls: 1000 });
   it('takes the price, pays the prize and counts both', () => {
     const p = rich();
-    applyAction(p, { k: 'plinko', bet: 10 }, 0, () => 0);
-    expect(p.rolls).toBe(1120);
+    const { win } = applyAction(p, { k: 'plinko', bet: 10 }, 0, () => 0.25).drop!;
+    expect(p.rolls).toBe(990 + win);
     applyAction(p, { k: 'scratch', bet: 10 }, 0, () => 0);
     expect(p.casinoStats?.scratch).toEqual({ plays: 1, spent: 10, gained: 1000 });
-    expect(p.casinoStats?.plinko).toEqual({ plays: 1, spent: 10, gained: 130 });
+    expect(p.casinoStats?.plinko).toEqual({ plays: 1, spent: 10, gained: win });
   });
   it('makes a guess only once, and pays on cashing out', () => {
     const p = rich();

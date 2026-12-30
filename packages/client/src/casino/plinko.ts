@@ -1,38 +1,33 @@
-// Plinko: a pizza roll bounces down the pegs into a slot. The profile drops it and pays before the
-// screen shows the way down.
-import { PLINKO_PAYS, PLINKO_ROWS, type Drop } from '@proxytable/shared';
+// Plinko: a ball falls through the pegs into a slot. The profile works out the whole fall and pays
+// before the screen shows it.
+import { PEGS, PLINKO, PLINKO_FRAME_S, PLINKO_PAYS, PLINKO_SLOTS, type Drop } from '@proxytable/shared';
 import { act } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
 import { betRow, n, openRoom, type Room } from './room.js';
 import { blip, jingle, thunk, tick } from './sound.js';
 
-const STEP_MS = 260;
-/** Half the way between two slots, in per cent of the board's width. */
-const HALF = 100 / PLINKO_PAYS.length / 2;
-/** How far down the board a row of pegs is, in per cent. */
-const down = (row: number): number => 8 + (row * 78) / PLINKO_ROWS;
-/** Where across the board a ball is after `row` rows with `rights` of them to the right. */
-const across = (row: number, rights: number): number => 50 + (2 * rights - row) * HALF;
+/** A place on the table, in per cent of the board. */
+const left = (x: number): number => (x / PLINKO.width) * 100;
+const top = (y: number): number => (y / PLINKO.height) * 100;
 
 export function openPlinko(root: HTMLElement, onClose: () => void): void {
   let falling = false;
+  let fall: ReturnType<typeof setInterval> | undefined;
   const board = make('div', 'cs-plinko');
-  for (let row = 0; row < PLINKO_ROWS; row++) {
-    for (let k = 0; k <= row; k++) {
-      const peg = make('i', 'cs-peg');
-      peg.setAttribute('style', `left: ${across(row, k)}%; top: ${down(row)}%`);
-      board.append(peg);
-    }
-  }
+  const pegs = PEGS.map(({ x, y }) => {
+    const peg = make('i', 'cs-peg');
+    peg.setAttribute('style', `left: ${left(x)}%; top: ${top(y)}%`);
+    return peg;
+  });
   const slots = PLINKO_PAYS.map((pays, i) => {
     const slot = make('b', 'cs-slot', `${pays}×`);
-    slot.setAttribute('style', `left: ${across(PLINKO_ROWS, i)}%; width: ${HALF * 2}%`);
+    slot.setAttribute('style', `left: ${((i + 0.5) / PLINKO_SLOTS) * 100}%; width: ${100 / PLINKO_SLOTS}%`);
     return slot;
   });
   const ball = make('div', 'cs-ball');
   ball.hidden = true;
-  board.append(...slots, ball);
+  board.append(...pegs, ...slots, ball);
 
   const bets = betRow(() => room.draw());
   const dropButton = button('cs-spin cs-drop', 'Drop', () => void drop());
@@ -41,24 +36,24 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
   const room: Room = openRoom(root, onClose, {
     game: 'plinko',
     title: 'Plinko',
-    pays: [['Far edges', '13× bet'], ['Next to them', '3× bet'], ['Then', '1.3× bet'], ['Near the middle', '0.7× bet'], ['Dead centre', '0.4× bet']],
-    footnote: 'The roll bounces left or right at each peg. The middle is likeliest.',
+    pays: [['Far edges', '2.5× bet'], ['Next to them', '1.4× bet'], ['Then', '0.8× bet'], ['Near the middle', '0.4× bet'], ['Dead centre', '0.3× bet']],
+    footnote: 'A real falling ball: where it lands is what you win. The middle is likeliest.',
     draw() {
       bets.draw();
     },
   });
-  room.said.textContent = 'Pick a bet and drop a roll.';
+  room.said.textContent = 'Pick a bet and drop the ball.';
   room.play.append(board, bets.element);
   room.draw();
 
-  const place = (row: number, rights: number): void => ball.setAttribute('style', `left: ${across(row, rights)}%; top: ${down(row) - 5}%`);
+  const place = (x: number, y: number): void => ball.setAttribute('style', `left: ${left(x)}%; top: ${top(y)}%; width: ${left(PLINKO.ballR * 2)}%`);
 
   function land(result: Drop, bet: number): void {
     falling = false;
     room.hidden = 0;
     slots[result.slot]!.classList.add('hit');
     room.said.textContent = result.win > bet ? `You won ${n(result.win)} Pizza Rolls!` : `${n(result.win)} of your ${n(bet)} back.`;
-    if (result.win >= bet * 3) jingle(result.slot === 0 || result.slot === PLINKO_ROWS);
+    if (result.win >= bet * 3) jingle(result.slot === 0 || result.slot === PLINKO_SLOTS - 1);
     else if (result.win > bet) blip();
     else thunk(0);
     room.draw();
@@ -80,20 +75,28 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
     for (const slot of slots) slot.classList.remove('hit');
     room.said.textContent = 'Falling…';
     ball.hidden = false;
+    const end = result.path.at(-1)!;
     if (motionLevel() !== 'full') {
-      place(PLINKO_ROWS, result.slot);
+      place(end.x, end.y);
       return land(result, bet);
     }
-    let rights = 0;
-    place(0, 0);
-    result.path.forEach((right, i) => {
-      if (right) rights++;
-      const at = rights;
-      room.after(STEP_MS * (i + 1), () => {
-        place(i + 1, at);
+    let i = 0;
+    place(result.path[0]!.x, result.path[0]!.y);
+    fall = setInterval(() => {
+      // Left while it was falling.
+      if (!board.isConnected) return clearInterval(fall);
+      const at = result.path[++i];
+      if (!at) {
+        clearInterval(fall);
+        return land(result, bet);
+      }
+      place(at.x, at.y);
+      if (at.peg >= 0) {
         tick();
-        if (i + 1 === PLINKO_ROWS) land(result, bet);
-      });
-    });
+        const peg = pegs[at.peg]!;
+        peg.classList.add('lit');
+        room.after(160, () => peg.classList.remove('lit'));
+      }
+    }, PLINKO_FRAME_S * 1000);
   }
 }

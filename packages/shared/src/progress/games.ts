@@ -1,24 +1,5 @@
-// The casino's smaller games: Plinko, scratch cards, higher or lower and the Wheel of Fortune.
+// The casino's smaller games (Plinko is in plinko.ts): scratch cards, higher or lower and the Wheel of Fortune.
 // Pure: each takes its own random numbers; profile.ts takes the bet and pays.
-
-/** Plinko: a pizza roll bounces left or right off each row of pegs and lands in a slot. */
-export const PLINKO_ROWS = 8;
-/** Times the bet, for each slot from left to right. Pays back about 99% over many drops. */
-export const PLINKO_PAYS = [13, 3, 1.3, 0.7, 0.4, 0.7, 1.3, 3, 13] as const;
-
-export interface Drop {
-  /** Which way it bounced at each row: true is right. */
-  path: boolean[];
-  /** The slot it landed in: how many times it went right. */
-  slot: number;
-  win: number;
-}
-
-export function dropBall(bet: number, random: () => number): Drop {
-  const path = Array.from({ length: PLINKO_ROWS }, () => random() >= 0.5);
-  const slot = path.filter(Boolean).length;
-  return { path, slot, win: Math.floor(bet * PLINKO_PAYS[slot]!) };
-}
 
 /** What a scratch card can show. `chance`: in a thousand tickets; `pays`: times the price, for three. */
 export const SCRATCH_PRIZES = [
