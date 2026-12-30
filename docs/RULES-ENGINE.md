@@ -92,6 +92,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `chosen.ts`, `enterChoice.ts` | A choice made as a permanent enters ("As ~ enters, choose a color": a colour, creature types, a card name, a player, an opponent, an anchor word). `enterChoice.ts` asks its controller once it has entered, before state-based actions and triggers (asked from `zones.ts`, as riot is); `chosen.ts` keeps the answer on the object (`GameObject.chosen`, lost with the object, never copied, shown in the view) and is what filters ("of the chosen type"), "the chosen player", "mana of the chosen color" and an anchor word's abilities (`AbilityIR.onlyIfWord`) read. The fix `choice` sets or clears it. The reader is `text/enterChoice.ts` | 614.12, 607.2d, 400.7 |
 | `kicker.ts` | Kicker: the question while casting, the cost added to the total and named in the pay prompt, "if it was kicked" for the spell and the permanent it becomes; `text/grammar/keywordsMore.ts` reads these keywords and the keyword actions connive and detain | 702.33, 601.2b, 701.50, 701.35 |
 | `castWays.ts` | Ways to cast a card: permissions to cast or play from a graveyard, exile or the top of a library (statics `castFrom`, effects `RuleEffect` 'mayPlay', flashback, escape), what is paid (mana cost, an alternative cost, nothing: `StackData.way`), the question which way and the one about optional additional costs while casting, flash by a static ability, "look at the top card of your library any time" (`seenTopCards`, used by `view.ts`). `casting.castDuringResolution` casts a card while an effect resolves (the function for "cast it without paying its mana cost"); `effects/casts.ts` carries out `mayCast` and `castNow`; `text/grammar/casts.ts` reads the wordings | 601.2a-b, 601.3, 118.8, 118.9, 305.1, 401.5, 608.2g, 702.34, 702.137, 702.138 |
+| `hidden.ts` | Whether a hand holds a card the others do not know (`holdsSecret`): who may then be the only one to know that nothing in it fits is asked, or told so in private, all the same (see "Questions about hidden cards") | 400.2 |
 | `couldProduce.ts` | "One mana of any color that a land an opponent controls could produce", "any type that a land you control could produce": the colours or types the mana abilities of those lands could make, whatever their costs and whether the lands are tapped; lands that only look at each other make nothing (`ir.ts` `LandsMana`) | 106.7 |
 | `spentRiders.ts` | "When that mana is spent to cast a creature spell that shares a creature type with your commander, scry 1": the mana carries the rider (`ManaUnit.whenSpent`), and each unit spent on a spell that fits triggers once as the spell is cast | 106.6, 603.7 |
 | `creatureTypes.ts` | Which subtypes are creature types, sharing one, and changeling: every creature type in every zone (`state.hasSubtype` and the other matchers ask here) | 205.3m, 702.73 |
@@ -1388,6 +1389,16 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 - Something from each player's own hand (`chooses` with a filter in the zone `hand`; `chooseFromHands` in
   `effects/choices.ts`): every player is asked in private and at the same time, also one who holds
   nothing that fits, and only then is anything moved (CR 101.4a).
+- Questions about hidden cards. A question that comes only when a card fits, or only when several do, tells the
+  others what a hand, a library or a card face down holds (CR 400.2). So where the answer hangs on cards that only
+  the player asked knows, they are asked whatever fits: with nothing to choose, by a private `chooseObjects` prompt
+  with an empty choice and the same `title`, whose text says why. This holds for discarding and choosing cards of a
+  kind (`effects/cards.ts`, `effects/choices.ts`), for costs paid with them (`costs.secretlyShort`, used by
+  `effects/counterspells.ts`, `castWays.ts`, `kicker.ts` and `casting.ts`), for "if it's a land card, you may"
+  (`effects/flow.ts`), for casting a card face down (`effects/casts.ts`, `casting.ts`) and for beholding. A new
+  question of this kind must do the same; `hiddenPass.test.ts` compares what the other seats are sent byte for byte.
+- A move sent to a seat does not carry the key of the physical card, except for a commander leaving the command zone
+  (`view.eventsFor`): the key is the same in every zone, and would let a card be followed through a hand.
 - An extra phase may come after a main phase counted from here (`ExtraPhase.mains`) and untap a group
   as it begins (`untapEach`), worked out then (CR 500.8).
 - "Target player" said in two modes is two targets; "each mode must target a different player" marks
