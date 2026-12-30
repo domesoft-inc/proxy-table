@@ -147,8 +147,13 @@ const excess: P<ConditionIR> = map(
     return fact({ k: 'excessDamage', ...(types ? { types } : {}), ...(who ? { controller: who } : {}) });
   });
 
+/** "it has mana value less than the sacrificed permanent's mana value": against what was given up to cast (CR 608.2h). */
+const cheaperThanSacrificed: P<ConditionIR> = map(
+  alt(lit("it has mana value less than the sacrificed permanent's mana value"), lit("its mana value is less than the sacrificed permanent's mana value")),
+  () => ({ c: 'compare' as const, a: { stat: 'manaValue' as const, of: { t: 'it' as const } }, cmp: '<' as const, b: { stat: 'manaValue' as const, of: { t: 'bound' as const, name: 'sacrificed' } } }));
+
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, dealtDamage, inCombat, resolved, entered, itsStat, excess);
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, dealtDamage, inCombat, resolved, entered, itsStat, excess, cheaperThanSacrificed);
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */
 export const turnFactAmount: P<Quantity> = map(seq(lit('the number of cards'), youHave, word('drew', 'drawn'), thisTurn), () => ({ happened: 'cardDrawn' as const, who: 'you' as const }));
