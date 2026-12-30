@@ -107,3 +107,21 @@ describe('"If you cast this spell during your main phase, you may exile up to on
     expect(cast(0, ['Ring A'], [])).toStrictEqual({ reqs: 2, yesNo: 0, left: ['Ring B'] });
   });
 });
+
+describe('a commander put into the hand from the command zone (CR 903.9b)', () => {
+  const beacon = readCard('Test Beacon', 'Land', '', '{T}: Add {C}.\n{T}, Sacrifice this land: Put your commander into your hand from the command zone.');
+  const hut = spell('Test Unsummon', "Return target creature to its owner's hand.");
+  it('goes there, also for a player whose commanders always go to the command zone, and is not asked about', () => {
+    for (const auto of [false, true]) {
+      const t = playTable({ libraries: lands(2), battlefield: [[beacon], []], command: [[commander('Test Chief', '{1}', 2, 2)], []] });
+      t.sc.state.players[0]!.stops.autoCommanderToCommand = auto;
+      use(t, 0, 'Test Beacon', 'commander');
+      expect([t.names(t.hand(0)), t.asked]).toStrictEqual([['Test Chief'], []]);
+    }
+  });
+  it('one that comes from the battlefield is still asked about', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[commander('Test Chief', '{1}', 2, 2)], []], hands: [[hut], []] });
+    t.cast(0, 'Test Unsummon', aimAt(['Test Chief']));
+    expect([t.asked.some((p) => p.body.k === 'commanderToCommand'), t.sc.find('Test Chief').zone]).toStrictEqual([true, 'command']);
+  });
+});
