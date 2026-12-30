@@ -69,7 +69,7 @@ export function openScratch(root: HTMLElement, onClose: () => void): void {
       [[picture('🎁', 'small', ''), make('span', '', 'Cosmetic (any card)')], inHundred(ITEM_CHANCE * THEMED_CHANCE)],
       ['Themed cards dropped', inHundred(THEMED_CHANCE)],
     ],
-    footnote: `Finish a game of Magic to get cards: one for playing, one for winning and one for every ${SCORE_PER_CARD} points of match score, up to ${MAX_DROPS}. Thirty rarities: the rarer the card, the more rolls it pays.`,
+    footnote: `Finish a game of Magic to earn cards: one for winning and one for every ${SCORE_PER_CARD} points of match score, up to ${MAX_DROPS}. Thirty rarities: the rarer the card, the more rolls it pays.`,
     extras,
     draw() {
       const waiting = profile().scratchCards ?? [];

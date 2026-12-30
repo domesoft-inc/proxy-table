@@ -49,8 +49,8 @@ export const MAX_DROPS = 6;
 /** The most cards kept unscratched; the oldest go first. */
 export const CARDS_KEPT = 200;
 
-/** One for playing, one for winning and one for every thirty points of performance score. */
-export const cardsFor = (score: number, won: boolean): number => Math.min(MAX_DROPS, 1 + (won ? 1 : 0) + Math.floor(Math.max(0, score) / SCORE_PER_CARD));
+/** One for winning and one for every thirty points of performance score; playing alone drops nothing. */
+export const cardsFor = (score: number, won: boolean): number => Math.min(MAX_DROPS, (won ? 1 : 0) + Math.floor(Math.max(0, score) / SCORE_PER_CARD));
 
 export function dropCard(id: string, random: () => number): ScratchCard {
   let at = random();

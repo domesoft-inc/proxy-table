@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, freshProfile, normalizeProfile } from './profile.js';
-import { ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCRATCH_TIERS, THEMED_CHANCE, cardsFor, cellsFor, dropCard, prizeOf, type ScratchCard } from './scratch.js';
+import { ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCORE_PER_CARD, SCRATCH_TIERS, THEMED_CHANCE, cardsFor, cellsFor, dropCard, prizeOf, type ScratchCard } from './scratch.js';
 
 const seeded = (seed = 5) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -14,8 +14,11 @@ describe('scratch cards', () => {
     expect(SCRATCH_TIERS.reduce((s, t) => s + t.chance, 0)).toBeCloseTo(1);
   });
   it('are dropped by performance', () => {
-    expect(cardsFor(0, false)).toBe(1);
-    expect(cardsFor(65, true)).toBe(4);
+    expect(cardsFor(0, false)).toBe(0);
+    expect(cardsFor(SCORE_PER_CARD - 1, false)).toBe(0);
+    expect(cardsFor(SCORE_PER_CARD, false)).toBe(1);
+    expect(cardsFor(0, true)).toBe(1);
+    expect(cardsFor(65, true)).toBe(3);
     expect(cardsFor(10_000, true)).toBe(MAX_DROPS);
   });
   it('mostly win nothing, and an item only from a themed card, one card in a hundred', () => {

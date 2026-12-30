@@ -471,7 +471,7 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 
 - **Plinko:** pick a bet and drop a ball down the pegs. It falls and bounces like a real one, and the
   slot it lands in multiplies your bet.
-- **Scratch cards:** you cannot buy them. Finishing a game of Magic drops some: one for playing, one
+- **Scratch cards:** you cannot buy them. Finishing a game of Magic can drop some: one
   for winning and one more for every 30 points of match score, up to six. They come in thirty
   rarities, and the rarer the card the more Pizza Rolls it pays. Drag across the card to scratch it;
   three money bags win the rolls, about one card in five. About one card in five is themed (Magic,
