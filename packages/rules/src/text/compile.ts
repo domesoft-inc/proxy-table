@@ -441,6 +441,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         return { ...s, what: ref(s.what) };
       // "Target opponent gains control of target creature": the player first, as the words go.
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }
+      case 'exchangeLife': { const w = who(s); return { ...w, with: 'stat' in w.with ? { ...w.with, of: ref(w.with.of) } : who(w.with) }; }
       case 'exchangeControl': { const a = ref(s.a); return s.b === undefined ? { ...s, a } : { ...s, a, b: ref(s.b) }; }
       case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
       case 'counters': return { ...s, on: ref(s.on) };
@@ -1065,6 +1066,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
     if (r && b && b.kind === 'triggered' && !r.loose && !b.ifCond && b.limit === undefined && !b.when.or && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, limit: 'oncePerTurn' }] };
+    // Cards of one kind, or any, put into your graveyard: the log of the turn has them (turnFacts.firstIntoGraveyard).
+    if (r && b && b.kind === 'triggered' && !r.loose && b.limit === undefined && !b.when.or && b.when.nth === undefined && b.when.ev === 'putIntoGraveyard' && b.when.whose === 'your' && b.when.from === undefined
+      && Object.keys(b.when.filter ?? {}).every((k) => k === 'token' || k === 'types')) return { bodies: [{ ...b, when: { ...b.when, nth: 1 } }] };
     // With a condition the event itself is counted: its first attack this turn, whether or not the condition held then.
     if (r && b && b.kind === 'triggered' && !r.loose && b.ifCond && b.limit === undefined && b.when.ev === 'attacks' && !b.when.or && !b.when.oneOrMore && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, when: { ...b.when, nth: 1 } }] };

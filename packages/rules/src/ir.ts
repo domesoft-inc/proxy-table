@@ -556,6 +556,8 @@ export type StepIR =
    * a names exactly two permanents ("two target creatures").
    */
   | { op: 'exchangeControl'; a: Ref; b?: Ref }
+  /** "Exchange life totals with target opponent", "exchange your life total with ~'s toughness" (CR 701.12c, 701.12g). */
+  | { op: 'exchangeLife'; who: PlayerRef; whoRef?: Ref; with: { who: PlayerRef; whoRef?: Ref } | { stat: 'power' | 'toughness'; of: Ref } }
   /**
    * What permanents are is changed for a while (CR 611.2, 613.1d-f, 613.4): "becomes a 3/3 Golem
    * artifact creature until end of turn", "loses all abilities", "has base power and toughness

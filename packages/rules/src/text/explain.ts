@@ -664,6 +664,10 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'control':
       if (s.toOwner) return one('each player gains control of all ' + (s.what.t === 'each' ? filterText(s.what.filter, true) : refText(s.what)) + ' they own');
       return one((s.who === undefined || s.who === 'you' ? 'gain control of ' : PLAYER_WORDS[s.who] + ' gains control of ') + refText(s.what) + (s.dur === 'permanent' ? '' : durText(s.dur)));
+    case 'exchangeLife': {
+      const total = (w: PlayerRef): string => (w === 'you' ? 'your' : PLAYER_WORDS[w] + "'s") + ' life total';
+      return one('exchange ' + total(s.who) + ' with ' + ('stat' in s.with ? (s.with.of.t === 'self' ? '~' : refText(s.with.of)) + "'s " + s.with.stat : total(s.with.who)));
+    }
     case 'exchangeControl': return one('exchange control of ' + refText(s.a) + (s.b === undefined ? '' : ' and ' + refText(s.b)));
     case 'become': {
       const only = s.mods.length === 1 ? s.mods[0]?.modify : undefined;

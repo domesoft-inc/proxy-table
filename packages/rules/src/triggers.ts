@@ -48,7 +48,7 @@ import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { wasGifted, wasKicked } from './kicker.js';
-import { factPlayers, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
+import { factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 
 // ---------------------------------------------------------------------------------------------
 // Matching
@@ -430,6 +430,8 @@ interface Fact {
   ev: TriggerIR['ev'];
   /** The object concerned, if any, as it is (or last was). */
   subject: Derived | null;
+  /** The number of the event, where the log is asked what came before it. */
+  seq?: number;
   /** The player concerned: the one drawing, casting, gaining life, whose step it is, damaged. */
   player: Seat | null;
   /** For leaves-the-battlefield events, which look back (CR 603.10a). */
@@ -941,6 +943,9 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   } else if (when.nth !== undefined && when.ev === 'cast' && when.filter) {
     // "Your first noncreature spell each turn": only the spells that fit are counted (CR 603.2h).
     if (!lib || nthThatFits(state, lib, when.filter, fact, ctx) !== when.nth) return false;
+  } else if (when.nth !== undefined && when.ev === 'putIntoGraveyard') {
+    // "Whenever one or more land cards are put into your graveyard ... for the first time each turn": earlier ones of that kind count, also from before the ability was there.
+    if (when.nth !== 1 || fact.player === null || fact.seq === undefined || !firstIntoGraveyard(state, fact.player, when.filter?.types ?? [], fact.seq)) return false;
   } else if (when.nth !== undefined && !(fact.nthRange ? when.nth > fact.nthRange[0] && when.nth <= fact.nthRange[1] : fact.nth === when.nth)) return false;
   // A delayed trigger about particular permanents ("if that creature dies this way", CR 603.7c).
   // What only happens to a permanent that stays ("becomes tapped") has no "was": its own id.
@@ -1182,6 +1187,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.nth = readTurnLog(state)?.spells[e.e.controller] ?? 1;
       if (fact.ev === 'attacks' && e.e.k === 'attack') fact.nth = readTurnLog(state)?.attackedAgain?.[e.e.obj] ?? 1;
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.before = Math.max(0, (readTurnLog(state)?.spells ?? []).reduce((a, b) => a + b, 0) - 1);
+      if (fact.ev === 'putIntoGraveyard') fact.seq = e.seq;
       if (fact.target) fact.targetedBy = timesTargeted(state, fact.target, later);
       if (range && (fact.ev === 'draws' || fact.ev === 'losesLife' || fact.ev === 'gainsLife')) fact.nthRange = range;
       // Triggered abilities of objects (CR 603.2, 603.6, 603.10).
