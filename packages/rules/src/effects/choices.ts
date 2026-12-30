@@ -109,7 +109,7 @@ export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.ste
 const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
 
 /** What a player does alone, said in full by a verb and a number. */
-const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil']);
+const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil', 'playerSacrifices']);
 
 /**
  * What a "you may" offers, in the words the card is explained with. In a few words only when another
@@ -196,6 +196,13 @@ function numbered(run: Run, e: EffectIR): EffectIR {
   return n === null ? e : { ...e, steps: [{ ...s, n } as StepIR] };
 }
 
+/** An instruction with its number worked out, where everybody could do so; as it stands otherwise. */
+function amountKnown(run: Run, s: StepIR): StepIR {
+  if (!('n' in s) || typeof s.n !== 'object' || !openAmount(s.n)) return s;
+  const n = whole(quantity(run, s.n));
+  return n === null ? s : ({ ...s, n } as StepIR);
+}
+
 /** The name of an object an instruction speaks of, when everybody can see what it is; else nothing. */
 export function openName(run: Run, id: ObjId): string {
   const o = findObject(run.state, id);
@@ -234,14 +241,19 @@ function whichIt(run: Run, e: EffectIR): string {
   return name === '' ? '' : ' (' + name + ')';
 }
 
+/** "Lose 2 life." after a colon; what the controller does begins with their name. */
+const led = (text: string, you: Seat): string => (text.startsWith(seatWord(you)) ? text : text.replace(/^[A-Z]/, (c) => c.toLowerCase()));
+
 /** What the player is asked. */
-export function offerText(run: Run, step: StepOf<'may'>): string {
+export function offerText(run: Run, step: StepOf<'may'>, after: { did: boolean; body: EffectIR } | null = null): string {
   const body = numbered(run, step.body);
   // What comes of a yes belongs to the decision (CR 608.2d): "You may: discard a card. If you do: draw a card."
   const seat = players(run, step.who, step.whoRef)[0];
   const gains = step.ifYouDo ?? step.whenYouDo;
   const yes = gains && gains.steps.length > 0 && seat !== undefined ? '. If you do: ' + comesOfIt(run, gains, seat, step.who).replace(/\.*\n•/g, ' •').replace(/\.+$/, '') : '';
   const no = step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) : '';
+  // "Each opponent who doesn't loses 2 life": said in the next sentence of the card, of the players who chose so.
+  if (after && yes + no === '') return 'You may: ' + offered(run, step, body) + whichIt(run, body) + (after.did ? '. If you do: ' : '. If you do not: ') + led(facedWords(run, { steps: after.body.steps.map((s) => amountKnown(run, s)) }), run.you);
   return 'You may: ' + offered(run, step, body) + whichIt(run, body) + yes + no + (yes + no === '' ? '' : '.');
 }
 

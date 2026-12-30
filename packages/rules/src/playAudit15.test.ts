@@ -1,0 +1,47 @@
+// Readings that played as if right and were not, found by playing forty more cards of the precons one by
+// one, each with an invented card of the same wording: the fifteenth list of the audit by play.
+import { describe, expect, it } from 'vitest';
+import { describe as logLine } from './log.js';
+import type { Prompt } from './prompts.js';
+import { advance } from './testing/advance.js';
+import { aimAt, both, countersOf, fight, pick, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, commander, creature, placed, token, type CardSpec } from './testing/scenario.js';
+import { eventsFor, viewFor } from './view.js';
+
+const ox = (name: string): CardSpec => creature('Test ' + name, '{1}', 2, 2);
+const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
+const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
+const no: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: false } : undefined);
+const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+const questions = (t: PlayTable): [number, string][] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text] as [number, string]] : []));
+const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
+/** Plays on until that step of the turn, with nothing on the stack. */
+const until = (t: PlayTable, step: string, choose?: Chooser): void => {
+  advance(t, (s) => s.turn.step === step && !s.pending && s.zones.stack.length === 0, choose);
+};
+const pass = (t: PlayTable): void => { t.d.act(t.sc.state.turn.priority as number, { t: 'pass' }); };
+/** Declares these attackers of the active player, and stops with what that triggered on the stack. */
+const declare = (t: PlayTable, attacks: [string, number][]): void => {
+  advance(t, (s) => s.zones.stack.length > 0, (p) => (p.body.k === 'attackers' ? { k: 'attackers', attacks: attacks.map(([name, player]) => ({ id: t.sc.id(name), target: { player } })) } : undefined));
+};
+
+describe('"each opponent may ... Each opponent who doesn\'t ...": what is offered, and what a no leads to (CR 608.2d)', () => {
+  const lord = readCard('Test Lord', 'Creature — Wizard', '{3}{B}', "At the beginning of your end step, each opponent may sacrifice a nontoken creature of their choice. Each opponent who doesn't loses 2 life for each instant and sorcery card in your graveyard.", '4/5');
+  const spells = [readCard('Test Zap', 'Instant', '{R}', 'You gain 1 life.'), readCard('Test Rite', 'Sorcery', '{B}', 'You gain 1 life.')];
+  const end = (choose: Chooser): PlayTable => {
+    const t = playTable({ players: 4, libraries: [lands(), lands(), lands(), lands()], graveyards: [spells, [], [], []], battlefield: [[lord], [ox('Ox')], [token('Test Bug', 1, 1)], [ox('Elk')]] });
+    until(t, 'end', choose);
+    return t;
+  };
+  it('says both, and asks nobody who has no such creature (CR 609.3)', () => {
+    const t = end((p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat === 1 } : undefined));
+    expect(questions(t)).toStrictEqual([1, 3].map((seat) => [seat, 'You may: sacrifice a nontoken creature. If you do not: lose 4 life.']));
+    expect([lives(t), zoneOf(t, 'Test Ox'), zoneOf(t, 'Test Bug'), zoneOf(t, 'Test Elk')]).toStrictEqual([[40, 40, 36, 36], 'graveyard', 'battlefield', 'battlefield']);
+  });
+  it('and what a yes leads to, where the card says that', () => {
+    const gift = readCard('Test Gift', 'Sorcery', '{1}', 'Each opponent may discard a card. Each opponent who does draws two cards.');
+    const t = playTable({ players: 3, libraries: [lands(), lands(), lands()], hands: [[gift], [ox('Ox')], [ox('Elk')]] });
+    t.cast(0, 'Test Gift', no);
+    expect(questions(t)).toStrictEqual([1, 2].map((seat) => [seat, 'You may: discard a card. If you do: draw two cards.']));
+  });
+});
