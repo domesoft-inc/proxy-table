@@ -8,7 +8,8 @@ import { firstTargets } from './targetChoice.js';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { GameEvent } from './events.js';
-import { aimAt, blockChoices, both, fight, pick, playTable, say, type Chooser, type PlayTable, written } from './testing/play.js';
+import { aimAt, blockChoices, both, fight, pick, playTable, read, say, type Chooser, type PlayTable, written } from './testing/play.js';
+import { advance } from './testing/advance.js';
 import { explainAbilities, explainAbility } from './text/explain.js';
 import { describe, expect, it } from 'vitest';
 
@@ -16,7 +17,6 @@ import { describe, expect, it } from 'vitest';
 
 // Casting from the graveyard only while a condition holds, and a cost that drops on a condition.
 describe('castingConditions', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
   const creature = (name: string, type = 'Soldier') => written(name, 'Creature — ' + type, '{1}', '', { pt: '2/2' });
 
   describe('casting from the graveyard while you control a Zombie', () => {
@@ -50,7 +50,6 @@ describe('castingConditions', () => {
 // support (CR 701.41), doubled counters, and a few wordings about graveyards, mana and sacrifices.
 describe('moreKeywords', () => {
   const creature = (name: string, text = '', pt = '2/2', cost = '{1}') => written(name, 'Creature — Soldier', cost, text, { pt });
-  const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
   const counters = (t: PlayTable, name: string) => t.sc.find(name).counters['+1/+1'] ?? 0;
   const tokens = (t: PlayTable, start: string) => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0]!.startsWith(start)).length;
 
@@ -175,7 +174,6 @@ describe('moreKeywords', () => {
 describe('smallWordings', () => {
   const creature = (name: string, text = '', pt = '2/2') => written(name, 'Creature — Soldier', '{1}', text, { pt });
   const spell = (text: string) => read(written('Test Spell', 'Sorcery', '{0}', text));
-  const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
   const lib = () => Array.from({ length: 5 }, (_, i) => creature('L' + i));
 
   describe('sacrificing another creature as a choice', () => {
@@ -269,7 +267,11 @@ describe('smallWordings', () => {
   });
 
   describe('a token that gains haste and attacks', () => {
-    it('reads', () => { read(written('Test Boss', 'Enchantment', '{R}', 'At the beginning of combat on your turn, create a 1/1 red Goblin creature token. That token gains haste until end of turn and attacks this combat if able.')); });
+    it('attacks in the combat it was made for, though its controller chose no attack', () => {
+      const t = playTable({ life: [40, 40], libraries: [lib(), lib()], battlefield: [[read(written('Test Boss', 'Enchantment', '{R}', 'At the beginning of combat on your turn, create a 1/1 red Goblin creature token. That token gains haste until end of turn and attacks this combat if able.')), creature('Idle')], []] });
+      advance(t, (s) => s.turn.step === 'main2' && s.zones.stack.length === 0 && !s.pending);
+      expect([t.life(1), t.sc.find('Goblin').status.tapped, t.sc.find('Idle').status.tapped]).toStrictEqual([39, true, false]);
+    });
   });
 
   describe('"each of those creatures"', () => {
@@ -522,7 +524,6 @@ describe('chosenColorLand', () => {
 
 describe('costs paid any number of times', () => {
   const times = (n: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined);
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const onBattlefield = (t: PlayTable, name: string) => t.names(t.sc.state.zones.battlefield).filter((n) => n === name).length;
   const squad = () => read(written('Test Trooper', 'Creature — Soldier', '{2}', 'Squad {3}', { pt: '2/2' }));
   const replicate = () => read(written('Test Volley', 'Sorcery', '{1}', 'Replicate {2}\nYou gain 2 life.'));
@@ -658,7 +659,6 @@ describe('read ahead', () => {
 });
 
 describe('costs that fall', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const abilityOf = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated');
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
 
@@ -758,7 +758,6 @@ describe('sacrificing any number to copy the spell', () => {
 });
 
 describe('permissions to cast', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const zombie = () => written('Test Shambler', 'Creature — Zombie', '{1}', '', { pt: '2/2' });
 
   it('a target card in the graveyard, this turn', () => {
@@ -787,7 +786,6 @@ describe('permissions to cast', () => {
 });
 
 describe('effects that change what things are', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const at = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
 
@@ -830,7 +828,6 @@ describe('effects that change what things are', () => {
 });
 
 describe('one card, several wordings', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string, type = 'Soldier') => written(n, 'Creature — ' + type, '{1}', '', { pt: '2/2' });
   const bolt = (n: string) => written(n, 'Sorcery', '{1}', '');
 
@@ -863,7 +860,6 @@ describe('one card, several wordings', () => {
 });
 
 describe('modes with a rule about them', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
   const mode = (...m: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: m } : undefined);
 
@@ -888,7 +884,6 @@ describe('modes with a rule about them', () => {
 });
 
 describe('cards that go back to the library', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const kill = () => written('Test Kill', 'Sorcery', '{1}', 'Destroy target creature.');
   const banish = () => written('Test Banish', 'Sorcery', '{1}', 'Exile target creature.');
   const bolt = (n: string) => written(n, 'Sorcery', '{1}', '');
@@ -917,7 +912,6 @@ describe('cards that go back to the library', () => {
 });
 
 describe('damage that is changed', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
   const zap = (n = 'Test Zap') => written(n, 'Instant', '{1}', n + ' deals 3 damage to any target.');
 
@@ -938,7 +932,6 @@ describe('damage that is changed', () => {
 });
 
 describe('smaller wordings', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
   const named = (t: PlayTable, n: string) => t.names(t.sc.state.zones.battlefield).filter((x) => x === n).length;
 
@@ -969,7 +962,6 @@ describe('smaller wordings', () => {
 });
 
 describe('a land that taps for more', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const forest = (n = 'Test Grove') => written(n, 'Basic Land — Forest', '', '({T}: Add {G}.)');
   const big = () => written('Test Ox', 'Creature — Ox', '{G}{G}', '', { pt: '2/2' });
   const aura = () => read(written('Test Haven', 'Enchantment — Aura', '{1}', 'Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional {G}.'));
@@ -991,7 +983,6 @@ describe('a land that taps for more', () => {
 });
 
 describe('more small wordings', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
   const zap = () => written('Test Zap', 'Instant', '{1}', 'Test Zap deals 3 damage to any target.');
   const named = (t: PlayTable, n: string) => t.names(t.sc.state.zones.battlefield).filter((x) => x === n).length;
@@ -1027,7 +1018,6 @@ describe('more small wordings', () => {
 });
 
 describe('cards of another library', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
   const bolt = () => written('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
 
@@ -1053,7 +1043,6 @@ describe('cards of another library', () => {
 });
 
 describe('doubled draw triggers and counted warriors', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string, pt = '2/2') => written(n, 'Creature — Soldier', '{1}', '', { pt });
 
   it('a draw trigger happens twice', () => {
@@ -1076,7 +1065,6 @@ describe('doubled draw triggers and counted warriors', () => {
 });
 
 describe('a tempting offer of tokens', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const offer = () => read(written('Test Offer', 'Sorcery', '{X}{R}', 'Tempting offer — Create X 1/1 red Elemental creature tokens with haste. Each opponent may create X 1/1 red Elemental creature tokens with haste. For each opponent who does, create X 1/1 red Elemental creature tokens with haste.'));
   const made = (t: PlayTable, seat: 0 | 1 | 2) => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Elemental' && t.sc.state.objects[id]?.controller === seat).length;
 
@@ -1088,7 +1076,6 @@ describe('a tempting offer of tokens', () => {
 });
 
 describe('a process repeated', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
   const rat = () => read(written('Test Eater', 'Creature — Rat', '{1}', 'When Test Eater enters, create a Food token, then you may exile three cards from your graveyard. If you do, repeat this process.', { pt: '2/2' }));
   const foods = (t: PlayTable) => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Food').length;
@@ -1101,7 +1088,6 @@ describe('a process repeated', () => {
 });
 
 describe('a death watched by name', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
   it('brings the card back', () => {
     const card = read(written('Test Vow', 'Enchantment', '{1}', '{1}: Choose target creature with a counter on it. When that creature dies this turn, return that card to its owner\'s hand.'));
@@ -1115,7 +1101,6 @@ describe('a death watched by name', () => {
 });
 
 describe('a shot at one creature of each opponent', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
   it('deals X to each and makes a token for each one hit', () => {
     const card = read(written('Test Shock', 'Instant', '{X}{R}', 'For each opponent, choose up to one target creature that player controls. Test Shock deals X damage to each of those creatures. You create a Mutagen token for each creature dealt damage this way. (They\'re artifacts with "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.")'));
@@ -1126,7 +1111,6 @@ describe('a shot at one creature of each opponent', () => {
 });
 
 describe('a saga that holds one permanent of each player', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
   it('exiles them and makes a named angel later', () => {
     const card = read(written('Test Vault', 'Enchantment — Saga', '{1}', 'I, II — For each player, exile up to one target non-Saga, nonland permanent that player controls until this Saga leaves the battlefield.\nIII — Create Testra, a legendary 8/8 white Angel creature token with flying, vigilance, and indestructible.'));
@@ -1137,7 +1121,6 @@ describe('a saga that holds one permanent of each player', () => {
 });
 
 describe('tokens counted by name', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const make = (n: string) => written('Test Make ' + n, 'Sorcery', '{1}', 'Create a 1/1 white ' + n + ' creature token.');
   const count = (t: PlayTable, n: string) => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === n).length;
 
@@ -1175,7 +1158,6 @@ describe('tokens counted by name', () => {
 });
 
 describe('the same mode more than once', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text.split('\n')[0]]).toStrictEqual(['understood', true, a.span?.text.split('\n')[0]]); return c; };
   const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
   it('chosen twice with a target each time', () => {
     const card = read(written('Test Rite', 'Sorcery', '{1}', 'Choose three. You may choose the same mode more than once.\n• Put two +1/+1 counters on target creature.\n• Target player creates a 1/1 green Squirrel creature token.\n• Target opponent loses 1 life.'));
@@ -1186,7 +1168,6 @@ describe('the same mode more than once', () => {
 });
 
 describe('the last chapter of a saga', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   it('drains for its mana value', () => {
     const bard = read(written('Test Bard', 'Creature — Bard', '{1}', 'Whenever the final chapter ability of a Saga you control resolves, each opponent loses X life and you gain X life, where X is that Saga\'s mana value.', { pt: '2/2' }));
     const saga = read(written('Test Tale', 'Enchantment — Saga', '{3}', 'I — You gain 1 life.'));
@@ -1197,7 +1178,6 @@ describe('the last chapter of a saga', () => {
 });
 
 describe('tapping any number as it attacks', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   it('grows and hits for each one tapped', () => {
     const sphere = read(written('Test Sphere', 'Artifact Creature — Myr Construct', '{1}', 'Whenever Test Sphere attacks, you may tap X untapped Myr you control. If you do, this creature gets +X/+0 until end of turn and deals X damage to the player or planeswalker it\'s attacking.', { pt: '4/7' }));
     const myr = (n: string) => written(n, 'Artifact Creature — Myr', '{1}', '', { pt: '1/1' });
@@ -1208,7 +1188,6 @@ describe('tapping any number as it attacks', () => {
 });
 
 describe('exiled until another permanent leaves', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   it('comes back when the named enchantment goes, not the source', () => {
     const walker = read(written('Test Weaver', 'Legendary Planeswalker — Weaver', '{1}', '−3: Exile target creature or enchantment you don\'t control until target enchantment you control leaves the battlefield.', { loyalty: '5' }));
     const charm = written('Test Charm', 'Enchantment', '{1}', '');
@@ -1261,7 +1240,6 @@ describe('counters for mana from artifacts', () => {
 });
 
 describe('counters among permanents, and keeping an ability through a copy', () => {
-  const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
   const bear = (n: string, mana: string) => written(n, 'Creature — Bear', mana, '', { pt: '2/2' });
   it('destroys no bigger than the counters you have', () => {
     const lizard = read(written('Test Lizard', 'Creature — Dinosaur', '{1}', 'When Test Lizard enters, put two +1/+1 counters on target creature. When you do, destroy up to one target creature with mana value less than or equal to the number of counters among permanents you control.', { pt: '3/3' }));
@@ -1357,7 +1335,6 @@ describe('counts', () => {
     const bear = (n: string) => written(n, 'Creature — Bear', '{G}', '', { pt: '2/2' });
     const zombie = (n: string) => written(n, 'Creature — Zombie', '{B}', '', { pt: '2/2' });
     const creature = (name: string, text: string, pt = '*/*') => written(name, 'Creature — Horror', '{1}{B}', text, { pt });
-    const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
     const pt = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.find(name).id); return [d.power, d.toughness]; };
 
     describe('power and toughness set by a count (CR 604.3, 613.4a)', () => {
@@ -1636,7 +1613,6 @@ describe('counts', () => {
   // for the creatures attacking them.
   describe('forEachOpponent', () => {
     const creature = (name: string, text = '', pt = '2/2') => written(name, 'Creature — Soldier', '{1}', text, { pt });
-    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
     const attacksOf = (t: PlayTable) => (t.sc.state.turn.combat?.attackers ?? []).map((a) => [t.names([a.id])[0], a.defender]).filter(([n]) => n !== 'Attacker');
 
     describe('a token for each opponent, attacking that player', () => {
@@ -1697,7 +1673,6 @@ describe('graveyard', () => {
   // Graveyards, mill picks, two-card land searches and cycling: wordings the engine can already
   // carry out and the reader now reads.
   describe('graveyardWordings', () => {
-    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
     const spell = (text: string) => read(written('Test Spell', 'Sorcery', '{0}', text));
     const creature = (name: string, text = '', pt = '2/2') => written(name, 'Creature — Soldier', '{1}', text, { pt });
     const land = (name: string, type: string) => written(name, 'Basic Land — ' + type, '', '');
@@ -1890,7 +1865,6 @@ describe('graveyard', () => {
   describe('removal', () => {
     const bear = (n: string) => written(n, 'Creature — Bear', '{G}', '', { pt: '2/2' });
     const sorcery = (name: string, text: string, cost = '{B}') => written(name, 'Sorcery', cost, text);
-    const read = (c: CardSpec) => { for (const a of c.extra) expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); return c; };
 
     const grove = () => read(written('Test Warren', 'Land', '', '{T}: Regenerate target creature.'));
     const murder = () => read(sorcery('Test Murder', 'Destroy target creature.'));
@@ -2135,7 +2109,6 @@ describe('tokens', () => {
 
   // Token copies with a size or colour changed, haste that lasts, and losing half one's life.
   describe('tokenCopies', () => {
-    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
     const creature = (name: string, text = '', pt = '2/2') => written(name, 'Creature — Soldier', '{1}', text, { pt });
     const spell = (text: string) => read(written('Test Spell', 'Sorcery', '{0}', text));
 
@@ -2171,7 +2144,6 @@ describe('tokens', () => {
   // Copies of several tokens at once, copies for other opponents, halved copies, and tokens that
   // replace a death or are doubled for a turn.
   describe('tokenCopyWordings', () => {
-    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
     const spell = (text: string, name = 'Test Spell') => read(written(name, 'Sorcery', '{0}', text));
     const creature = (name: string, text = '', pt = '2/2', type = 'Soldier') => written(name, 'Creature — ' + type, '{1}', text, { pt });
     type T = ReturnType<typeof playTable>;
@@ -2260,7 +2232,6 @@ describe('tokens', () => {
 
   // Replacement effects that make different tokens (CR 614.1a): another kind instead, or one of each.
   describe('tokenInstead', () => {
-    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
     const enchantment = (name: string, text: string) => read(written(name, 'Enchantment', '{W}', text));
     const spell = (text: string) => read(written('Test Spell', 'Sorcery', '{0}', text));
     const tokens = (t: PlayTable) => t.sc.state.zones.battlefield.map((id) => t.names([id])[0]!).filter((n) => !n.startsWith('Test ')).sort();
@@ -2296,7 +2267,6 @@ describe('tokens', () => {
 
   // Token choices, amass, counted pumps and triggers about creature tokens.
   describe('tokenWordings', () => {
-    const read = (c: CardSpec) => { for (const a of c.extra) { expect([a.conf, isAutomatic(a), a.span?.text]).toStrictEqual(['understood', true, a.span?.text]); expect(explainAbility(a)).not.toMatch(/undefined|\[object/); } return c; };
     const spell = (text: string) => read(written('Test Spell', 'Sorcery', '{0}', text));
     const creature = (name: string, text = '', pt = '2/2', type = 'Soldier') => written(name, 'Creature — ' + type, '{1}', text, { pt });
     type T = ReturnType<typeof playTable>;
