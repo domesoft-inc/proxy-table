@@ -243,6 +243,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you control both'), aOrN, word('and'), aOrN), ([, a, , b]) => ({ c: 'all' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).
   map(seq(lit('you control'), aOrN, word('or'), aOrN), ([, a, , b]) => ({ c: 'any' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
+  map(seq(lit('you control'), atLeast, filterPhrase, lit('with the same name as one another')), ([, n, f]) => ({ c: 'compare' as const, a: { sameName: { ...f.f, controller: 'you' as const, zone: 'battlefield' as const } }, cmp: n[0], b: n[1] })),
   map(seq(lit('you control'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n })),
   // "you have five or more creatures": permanents, never cards in a zone.
   map(seq(lit('you have'), atLeast, filterPhrase), ([, n, f]) => (f.f.types && f.f.zone === undefined && f.f.controller === undefined ? { c: 'controls' as const, filter: f.f, n } : null)),

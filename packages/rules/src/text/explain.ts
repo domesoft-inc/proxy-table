@@ -1117,6 +1117,7 @@ export function conditionText(c: ConditionIR): string {
     case 'newSinceUpkeep': return '~ came under your control since the beginning of your last upkeep';
     case 'mainPhase': return c.whose === 'your' ? "it's your main phase" : "it's a main phase";
     case 'compare':
+      if (typeof c.a === 'object' && 'sameName' in c.a && typeof c.b === 'number') return 'you control ' + c.b + (c.cmp === '>=' ? ' or more ' : ' or fewer ') + filterText({ ...c.a.sameName, controller: undefined, zone: undefined } as ObjectFilter, true) + ' with the same name as one another';
       if (typeof c.a === 'object' && 'distinctNames' in c.a && typeof c.b === 'number') return 'you control ' + c.b + (c.cmp === '>=' ? ' or more ' : ' or fewer ') + filterText({ ...c.a.distinctNames, controller: undefined, zone: undefined } as ObjectFilter, true) + ' with different names';
       if (typeof c.a === 'object' && 'count' in c.a && c.a.count.controller === 'opponent' && c.a.count.types?.[0] === 'land' && typeof c.b === 'number') return 'your opponents control ' + c.b + ' or more lands';
       { const chance = chanceCondition(c); if (chance !== null) return chance; }

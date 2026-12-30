@@ -1,6 +1,7 @@
 // What every executor shares (effects.ts drives, effects/*.ts carry out): the instruction queue and
 // the resolution in progress (Run, Memo), asking a question, and the lookups that work out what an
 // instruction speaks of: objects, players, numbers, conditions.
+import { mostOfOneName } from '../state.js';
 import { identityColors } from '../mana.js';
 import { ask } from '../agenda.js';
 import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../casting.js';
@@ -443,6 +444,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     return seat === undefined ? null : run.state.players[seat]?.life ?? null;
   }
   if ('distinctNames' in q) return new Set(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name)).size;
+  if ('sameName' in q) return mostOfOneName(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.sameName, d, run.you, run.self, filterEnv(run))).map((d) => d.name));
   if ('cardTypesIn' in q) return new Set(allChars(run.state, run.lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === run.you) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
   if ('countersAmong' in q) return allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).reduce((n, d) => n + countersOf(d.counters, q.kind), 0);
   if ('countersOn' in q) {

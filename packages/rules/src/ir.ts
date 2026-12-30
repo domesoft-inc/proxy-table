@@ -925,6 +925,8 @@ export type Quantity =
   | { cardTypesIn: 'you' | 'opponents' | 'all' }
   /** "Lands with different names": how many names there are among the permanents that match. */
   | { distinctNames: ObjectFilter }
+  /** "with the same name as one another": the most that share one name. */
+  | { sameName: ObjectFilter }
   /** "For each time it was kicked": how often a repeatable additional cost of the spell was paid (CR 702.33d). */
   | { timesPaid: true }
   /** of: only those the player of that reference controls ("creatures target player controls"). */

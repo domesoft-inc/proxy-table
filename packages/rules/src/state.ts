@@ -764,6 +764,13 @@ export function happened(state: GameState, what: import('./ir.js').Happening, wh
  * Untaps a permanent, or removes a stun counter from it instead (CR 122.1d). True when it untapped.
  * The caller reports the untap.
  */
+/** The most of these names that are one name; a nameless object shares its name with nothing (CR 201.2a). */
+export function mostOfOneName(names: readonly string[]): number {
+  const seen = new Map<string, number>();
+  for (const n of names) if (n !== '') seen.set(n, (seen.get(n) ?? 0) + 1);
+  return Math.max(0, ...seen.values());
+}
+
 export function untapOrUnstun(obj: GameObject): boolean {
   if (!obj.status.tapped) return false;
   const stun = obj.counters.stun ?? 0;
