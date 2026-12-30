@@ -28,6 +28,23 @@ const pick = (run: Run, seat: Seat, from: ObjId[], min: number, max: number, tex
 
 const COLOR_WORD: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
+/**
+ * "Otherwise, you may put a face-up exiled card they own into their graveyard": only when nothing
+ * was discarded just before. "They" is the player the spell targets.
+ */
+export function exiledToGrave(run: Run, _step: StepOf<'exiledToGrave'>, answers: Answer[] | null): Out {
+  const { state } = run;
+  if (run.memo.them.length > 0 && !answers) return 'next';
+  const whom = run.st.targets.flat().find((t) => 'player' in t);
+  if (!whom || !('player' in whom)) return 'next';
+  if (!answers) {
+    const from = zoneList(state, 'exile', whom.player).filter((id) => !state.objects[id]?.status.faceDown);
+    return from.length === 0 ? 'next' : pick(run, run.you, from, 0, 1, 'You may put one of these exiled cards into their graveyard.', []);
+  }
+  run.memo.them = moveAll(run, chosenOf(answers, 0).slice(0, 1), 'graveyard', 'effect');
+  return 'next';
+}
+
 /** "Each player reveals their hand, chooses one card of each color from it, then discards all other nonland cards." */
 export function keepOnePerColor(run: Run, _step: StepOf<'keepOnePerColor'>, answers: Answer[] | null): Out {
   const { state, lib } = run;

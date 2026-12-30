@@ -527,6 +527,7 @@ export type StepIR =
   | { op: 'keepOnly'; who: 'eachPlayer' | 'eachOpponent'; chooser: 'them' | 'you'; kinds: 'creature' | 'permanentTypes' }
   | { op: 'proliferate'; again?: true }                                                   // CR 701.34; again: added by an effect, not doubled again
   | { op: 'goad'; what: Ref }
+  | { op: 'exiledToGrave' }  // "Otherwise, you may put a face-up exiled card they own into their graveyard"
   | { op: 'unattach'; from: Ref; itself?: true }                                                       // CR 701.3d: all Equipment
   /** "Each opponent loses all counters" (CR 122.1). */
   | { op: 'loseCounters'; who: PlayerRef; whoRef?: Ref }
@@ -579,7 +580,7 @@ export type StepIR =
    */
   | { op: 'shuffleInto'; what: Ref }
   /** pos as a number: that many cards from the top of a library, 2 for "third from the top" (CR 401.4). */
-  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | number; tapped?: true; transformed?: true;
+  | { op: 'move'; what: Ref; to: ZoneName; pos?: 'top' | 'bottom' | 'rolled' | number; tapped?: true; transformed?: true;
       /** thatPlayer: the player the effect speaks of ("under that player's control"), as PlayerRef thatPlayer. */
       under?: 'you' | 'owner' | 'thatPlayer'; counters?: { kind: string; n: number;
         /** "If it enters as a creature, it enters with ... ": only on what is a creature there. */

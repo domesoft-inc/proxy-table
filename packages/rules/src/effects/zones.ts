@@ -182,7 +182,9 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     if (chosen.length < min) chosen = [...chosen, ...all.filter((id) => !chosen.includes(id))].slice(0, min);
     ids = chosen;
   }
-  const over: Partial<MoveRequest> = { pos: step.pos ?? 'top', tapped: step.tapped === true };
+  // "Just beneath the top X cards, where X is the result": as many cards above it as the die showed.
+  const rolled = run.st.bindings.rolled;
+  const over: Partial<MoveRequest> = { pos: step.pos === 'rolled' ? (rolled && 'n' in rolled ? rolled.n : 0) : step.pos ?? 'top', tapped: step.tapped === true };
   if (step.creatureHostsOnly) over.creatureHostsOnly = true;
   if (step.markSource && run.self !== null) over.putBy = run.self;
   if (step.attachTo) {
