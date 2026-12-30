@@ -1,17 +1,16 @@
-// The marble course and its physics: marbles fall past ramps, pegs and spinning bars, and knock into
-// each other. No screen in here, so a race can be run by a test.
+// The marble physics: marbles fall through a course of contraptions and knock into each other. No
+// screen in here, so a race can be run by a test.
+import { makeCourse, type Bar, type Course, type Disc, type Zone } from './marbleCourse.js';
 
 export const STEP = 1 / 120;
 /** The most marbles that are really raced; beyond it each one on the course stands for a pack. */
 export const MOST_SHOWN = 3000;
 
-export interface Peg { x: number; y: number; r: number }
-export interface Ramp { x1: number; y1: number; x2: number; y2: number }
-export interface Spinner { x: number; y: number; half: number; speed: number; phase: number }
+/** Something that happened, for the screen to make a show of. */
+export interface Hit { x: number; y: number; kind: 'bumper' | 'spring' | 'hammer' | 'portal' }
+const HITS_KEPT = 60;
 
-export interface Race {
-  width: number;
-  finish: number;
+export interface Race extends Course {
   seconds: number;
   r: number;
   count: number;
@@ -19,9 +18,6 @@ export interface Race {
   y: Float64Array;
   vx: Float64Array;
   vy: Float64Array;
-  pegs: Peg[];
-  ramps: Ramp[];
-  spinners: Spinner[];
   time: number;
   /** The furthest any marble has got, and which. */
   lead: number;
@@ -29,7 +25,9 @@ export interface Race {
   winner: number | null;
   random: () => number;
   /** Obstacles by height, so a marble only tries those near it. */
-  bands: { pegs: Peg[]; ramps: Ramp[]; spinners: Spinner[] }[];
+  near: { discs: Disc[]; bars: Bar[]; zones: Zone[] }[];
+  /** Since the screen last took them. */
+  hits: Hit[];
 }
 
 const BAND = 200;
@@ -37,66 +35,37 @@ const GRAVITY = 700;
 /** Height a race covers in a second, when nothing holds it back or pushes it on. */
 const PACE = 150;
 
-function build(race: Race): void {
-  const { width, finish, random } = race;
-  const units = Math.max(1, Math.round(width / 600));
-  const unit = width / units;
-  let last = -1;
-  for (let y = 120; y < finish - 120; ) {
-    let kind = Math.floor(random() * 3);
-    if (kind === last) kind = (kind + 1) % 3;
-    last = kind;
-    if (kind === 0) {
-      for (let row = 0; row < 4; row++) {
-        for (let x = 30 + (row % 2) * 35; x < width - 20; x += 70) {
-          race.pegs.push({ x: x + (random() - 0.5) * 24, y: y + row * 55 + (random() - 0.5) * 18, r: 5 });
-        }
-      }
-      y += 260;
-    } else if (kind === 1) {
-      for (let tier = 0; tier < 2; tier++) {
-        const turn = random() < 0.5 ? -1 : 1;
-        for (let u = 0; u < units; u++) {
-          const long = unit * (0.45 + random() * 0.2);
-          const at = u * unit + (tier === (turn > 0 ? 0 : 1) ? 0 : unit - long);
-          const down = long * (0.22 + random() * 0.16);
-          const top = y + tier * 170;
-          const falls = at === u * unit ? 1 : -1;
-          race.ramps.push({ x1: at, y1: falls > 0 ? top : top + down, x2: at + long, y2: falls > 0 ? top + down : top });
-        }
-      }
-      y += 440;
-    } else {
-      for (let x = 100 + random() * 60; x < width - 80; x += 190) {
-        race.spinners.push({ x, y: y + 40 + random() * 70, half: 42 + random() * 20, speed: (random() < 0.5 ? -1 : 1) * (1.2 + random() * 1.6), phase: random() * Math.PI });
-      }
-      y += 230;
-    }
-  }
-  for (let i = 0; i <= Math.ceil(finish / BAND) + 1; i++) race.bands.push({ pegs: [], ramps: [], spinners: [] });
-  const file = (top: number, bottom: number, put: (band: Race['bands'][number]) => void): void => {
-    for (let i = Math.max(0, Math.floor((top - 20) / BAND)); i <= Math.floor((bottom + 20) / BAND); i++) {
-      const band = race.bands[i];
-      if (band) put(band);
+function file(race: Race): void {
+  for (let i = 0; i <= Math.ceil(race.finish / BAND) + 2; i++) race.near.push({ discs: [], bars: [], zones: [] });
+  const put = (top: number, bottom: number, add: (band: Race['near'][number]) => void): void => {
+    for (let i = Math.max(0, Math.floor((top - 30) / BAND)); i <= Math.floor((bottom + 30) / BAND); i++) {
+      const band = race.near[i];
+      if (band) add(band);
     }
   };
-  for (const p of race.pegs) file(p.y - p.r, p.y + p.r, (b) => b.pegs.push(p));
-  for (const s of race.ramps) file(Math.min(s.y1, s.y2), Math.max(s.y1, s.y2), (b) => b.ramps.push(s));
-  for (const s of race.spinners) file(s.y - s.half, s.y + s.half, (b) => b.spinners.push(s));
+  for (const d of race.discs) put(d.y - d.r - (d.swing?.length ?? 0), d.y + d.r, (b) => b.discs.push(d));
+  for (const bar of race.bars) {
+    const rise = bar.spin ? bar.half : Math.abs(Math.sin(bar.angle)) * bar.half;
+    put(bar.y - rise, bar.y + rise, (b) => b.bars.push(bar));
+  }
+  for (const z of race.zones) {
+    if (z.kind === 'fan') put(z.y, z.y + z.h, (b) => b.zones.push(z));
+    else put(z.y - z.r, z.y + z.r, (b) => b.zones.push(z));
+  }
 }
 
 export function makeRace(marbles: number, seconds: number, random: () => number): Race {
   const count = Math.min(MOST_SHOWN, marbles);
-  const r = count <= 60 ? 9 : count <= 200 ? 8 : count <= 600 ? 6.5 : count <= 1500 ? 5.5 : 4.5;
+  const r = count <= 60 ? 10 : count <= 200 ? 8 : count <= 600 ? 6.5 : count <= 1500 ? 5.5 : 4.5;
   const width = count <= 60 ? 600 : count <= 200 ? 760 : count <= 600 ? 900 : count <= 1500 ? 1200 : 1600;
   const race: Race = {
-    width, r, count, seconds, random,
-    finish: PACE * seconds,
+    ...makeCourse(width, PACE * seconds, random),
+    r, count, seconds, random,
     x: new Float64Array(count), y: new Float64Array(count), vx: new Float64Array(count), vy: new Float64Array(count),
-    pegs: [], ramps: [], spinners: [], bands: [],
+    near: [], hits: [],
     time: 0, lead: 0, leader: 0, winner: null,
   };
-  build(race);
+  file(race);
   // Who starts where is shuffled, so no number is favoured.
   const places = Array.from({ length: count }, (_, i) => i);
   for (let i = count - 1; i > 0; i--) {
@@ -113,12 +82,29 @@ export function makeRace(marbles: number, seconds: number, random: () => number)
   return race;
 }
 
+/** Where a swinging hammer's head is now. */
+export function discAt(d: Disc, time: number): [number, number] {
+  if (!d.swing) return [d.x, d.y];
+  const { length, reach, rate, phase } = d.swing;
+  const a = Math.sin(time * rate + phase) * reach;
+  return [d.x + Math.sin(a) * length, d.y - length + Math.cos(a) * length];
+}
+
+/** A bar's two ends now, and its middle. */
+export function barAt(bar: Bar, time: number): { x: number; y: number; x1: number; y1: number; x2: number; y2: number } {
+  const x = bar.x + (bar.slide ? Math.sin(time * bar.slide.rate + bar.slide.phase) * bar.slide.reach : 0);
+  const turn = bar.angle + bar.spin * time;
+  const ax = Math.cos(turn) * bar.half;
+  const ay = Math.sin(turn) * bar.half;
+  return { x, y: bar.y, x1: x - ax, y1: bar.y - ay, x2: x + ax, y2: bar.y + ay };
+}
+
 /** Puts marble `i` outside whatever is at (px, py) within `reach`, and bounces it off a surface moving at (sx, sy). */
-function bounce(race: Race, i: number, px: number, py: number, reach: number, sx: number, sy: number): void {
+function bounce(race: Race, i: number, px: number, py: number, reach: number, sx: number, sy: number, kick = 0): boolean {
   const dx = race.x[i]! - px;
   const dy = race.y[i]! - py;
   const far = dx * dx + dy * dy;
-  if (far >= reach * reach) return;
+  if (far >= reach * reach) return false;
   const d = Math.sqrt(far) || 0.01;
   const nx = dx / d;
   const ny = dy / d || -1;
@@ -129,6 +115,15 @@ function bounce(race: Race, i: number, px: number, py: number, reach: number, sx
     race.vx[i] = race.vx[i]! - 1.55 * into * nx;
     race.vy[i] = race.vy[i]! - 1.55 * into * ny;
   }
+  if (kick) {
+    // Thrown off at least this fast, and a little off true so no two go alike.
+    const out = race.vx[i]! * nx + race.vy[i]! * ny;
+    if (out < kick) {
+      race.vx[i] = race.vx[i]! + (kick - out) * nx + (race.random() - 0.5) * 90;
+      race.vy[i] = race.vy[i]! + (kick - out) * ny;
+    }
+  }
+  return true;
 }
 
 function nearest(x: number, y: number, x1: number, y1: number, x2: number, y2: number): [number, number] {
@@ -178,6 +173,43 @@ function jostle(race: Race): void {
   }
 }
 
+function note(race: Race, hit: Hit): void {
+  if (race.hits.length < HITS_KEPT) race.hits.push(hit);
+}
+
+/** Air, whirlpools and portals. */
+function zones(race: Race, i: number, list: readonly Zone[]): void {
+  for (const z of list) {
+    const x = race.x[i]!;
+    const y = race.y[i]!;
+    if (z.kind === 'fan') {
+      if (x < z.x || x > z.x + z.w || y < z.y || y > z.y + z.h) continue;
+      race.vx[i] = race.vx[i]! + z.fx * STEP;
+      race.vy[i] = race.vy[i]! + z.fy * STEP;
+      continue;
+    }
+    const dx = x - z.x;
+    const dy = y - z.y;
+    const d = Math.hypot(dx, dy) || 0.01;
+    if (z.kind === 'vortex') {
+      if (d > z.r) continue;
+      // Round more than in, and both weaker than the fall, so nothing is held for good.
+      const round = 900 * z.turn * STEP;
+      const inward = 420 * STEP;
+      race.vx[i] = race.vx[i]! + (-dy / d) * round - (dx / d) * inward;
+      race.vy[i] = race.vy[i]! + (dx / d) * round - (dy / d) * inward;
+    } else if (d < z.r) {
+      note(race, { x: z.x, y: z.y, kind: 'portal' });
+      z.struck = race.time;
+      race.x[i] = z.tx + (race.random() - 0.5) * z.r;
+      race.y[i] = z.ty + (race.random() - 0.5) * z.r * 0.5;
+      race.vx[i] = (race.random() - 0.5) * 220;
+      race.vy[i] = 60;
+      note(race, { x: z.tx, y: z.ty, kind: 'portal' });
+    }
+  }
+}
+
 /** One 120th of a second. */
 export function step(race: Race): void {
   const { count, r, x, y, vx, vy, width, random } = race;
@@ -205,19 +237,39 @@ export function step(race: Race): void {
   }
   jostle(race);
   for (let i = 0; i < count; i++) {
-    const band = race.bands[Math.floor(y[i]! / BAND)];
+    const band = race.near[Math.floor(y[i]! / BAND)];
     if (band) {
-      for (const p of band.pegs) bounce(race, i, p.x, p.y, p.r + r, 0, 0);
-      for (const s of band.ramps) {
-        const [px, py] = nearest(x[i]!, y[i]!, s.x1, s.y1, s.x2, s.y2);
-        bounce(race, i, px, py, r + 3, 0, 0);
+      zones(race, i, band.zones);
+      for (const d of band.discs) {
+        const [px, py] = discAt(d, race.time);
+        let sx = 0;
+        let sy = 0;
+        if (d.swing) {
+          const [bx, by] = discAt(d, race.time - STEP);
+          sx = (px - bx) / STEP;
+          sy = (py - by) / STEP;
+        }
+        if (bounce(race, i, px, py, d.r + r, sx, sy, d.kind === 'bumper' ? 320 : 0) && d.kind !== 'peg') {
+          if (race.time - d.struck > 0.15) note(race, { x: px, y: py, kind: d.kind });
+          d.struck = race.time;
+        }
       }
-      for (const s of band.spinners) {
-        const turn = s.phase + s.speed * race.time;
-        const ax = Math.cos(turn) * s.half;
-        const ay = Math.sin(turn) * s.half;
-        const [px, py] = nearest(x[i]!, y[i]!, s.x - ax, s.y - ay, s.x + ax, s.y + ay);
-        bounce(race, i, px, py, r + 4, -(py - s.y) * s.speed, (px - s.x) * s.speed);
+      for (const bar of band.bars) {
+        const at = barAt(bar, race.time);
+        const [px, py] = nearest(x[i]!, y[i]!, at.x1, at.y1, at.x2, at.y2);
+        const slid = bar.slide ? Math.cos(race.time * bar.slide.rate + bar.slide.phase) * bar.slide.reach * bar.slide.rate : 0;
+        const sx = -(py - at.y) * bar.spin + slid + Math.cos(bar.angle) * bar.carry;
+        const sy = (px - at.x) * bar.spin + Math.sin(bar.angle) * bar.carry;
+        if (!bounce(race, i, px, py, r + 5, bar.spin || bar.slide ? sx : 0, bar.spin || bar.slide ? sy : 0, bar.kind === 'spring' ? 430 : 0)) continue;
+        if (bar.carry) {
+          // The belt takes hold.
+          vx[i] = vx[i]! + (sx - vx[i]!) * 0.12;
+          vy[i] = vy[i]! + (sy - vy[i]!) * 0.12;
+        }
+        if (bar.kind === 'spring') {
+          if (race.time - bar.struck > 0.15) note(race, { x: px, y: py, kind: 'spring' });
+          bar.struck = race.time;
+        }
       }
     }
     if (x[i]! < r) {

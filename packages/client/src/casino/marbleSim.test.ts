@@ -17,9 +17,20 @@ describe('marble race physics', () => {
       expect(race.time).toBeLessThan(seconds * 1.4);
     }
   });
+  it('lays a new course each time, full of different contraptions', () => {
+    const courses = [1, 2, 3].map((seed) => makeRace(5, 60, seeded(seed * 131)).sections.map((x) => x.kind));
+    for (const kinds of courses) expect(new Set(kinds).size).toBeGreaterThan(8);
+    expect(new Set(courses.map((c) => c.join())).size).toBe(3);
+  });
+  it('gets to the end whatever the course', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const race = run(makeRace(8, 30, seeded(seed * 7919)));
+      expect(race.winner, `seed ${seed}`).not.toBeNull();
+    }
+  }, 30_000);
   it('runs differently each time', () => {
-    const times = [1, 2, 3].map((seed) => run(makeRace(5, 15, seeded(seed * 97))).time);
-    expect(new Set(times).size).toBe(3);
+    const ends = [1, 2, 3].map((seed) => run(makeRace(5, 15, seeded(seed * 97))).x.join());
+    expect(new Set(ends).size).toBe(3);
   });
   it('keeps marbles on the course and apart', () => {
     const race = makeRace(80, 15, seeded(9));

@@ -6,25 +6,21 @@ import { findServer } from '../net/serverAddress.js';
 import { act, myPlayerId, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
+import { HIGH, WIDE, createPainter, type Backer } from './marbleDraw.js';
 import { STEP, makeRace, step, type Race } from './marbleSim.js';
 import { betRow, n, openRoom, type Room } from './room.js';
 import { jingle, thunk, tick } from './sound.js';
 
-const WIDE = 640;
-const HIGH = 480;
 const QUICK = [2, 10, 100, 1000, 1_000_000];
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
+const COUNTDOWN_MS = 3000;
 /** The colour of each seat's marble. */
 const SEAT_COLOURS = ['#ffd75e', '#ffffff', '#ff5fa8', '#5ff2ff'];
-
-/** Someone's marble in a race: what it is called on the course, and its colour. */
-interface Backer { marble: number; label: string; colour: string }
 
 /** For a profile with no id (the testing screen): good for as long as the page is open. */
 let passing = '';
 const playerId = (): string => myPlayerId() ?? (passing ||= `guest-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`);
-const hue = (i: number): string => `hsl(${(i * 137.5) % 360} 78% 58%)`;
 const short = (x: number): string => (x >= 1_000_000 ? `${x / 1_000_000}M` : x >= 1000 ? `${x / 1000}K` : String(x));
 
 export function openMarbles(root: HTMLElement, onClose: () => void): void {
@@ -88,6 +84,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
   const canvas = make('canvas', 'cs-marbles');
   canvas.width = WIDE;
   canvas.height = HIGH;
+  const painter = createPainter(canvas);
 
   const room: Room = openRoom(root, () => {
     leaveFriends();
@@ -116,89 +113,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
   room.said.textContent = 'Back a marble and start the race.';
   room.draw();
 
-  /** The course around the leader, with each backer's marble marked. */
-  function paint(race: Race, backers: readonly Backer[]): void {
-    const g = canvas.getContext?.('2d');
-    if (!g) return;
-    const scale = WIDE / race.width;
-    const view = HIGH / scale;
-    const from = Math.max(-view * 0.35, Math.min(race.finish - view * 0.7, race.y[race.leader]! - view * 0.6));
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#10202c';
-    g.fillRect(0, 0, WIDE, HIGH);
-    g.setTransform(scale, 0, 0, scale, 0, -from * scale);
-    g.lineCap = 'round';
-    g.fillStyle = '#f4ecd8';
-    for (let x = 0; x < race.width; x += 24) g.fillRect(x, race.finish + ((x / 24) % 2) * 8, 24, 8);
-    const near = (y: number): boolean => y > from - 120 && y < from + view + 120;
-    g.fillStyle = '#e8b64a';
-    for (const p of race.pegs) {
-      if (!near(p.y)) continue;
-      g.beginPath();
-      g.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.strokeStyle = '#7fa7c4';
-    g.lineWidth = 6;
-    for (const s of race.ramps) {
-      if (!near(s.y1)) continue;
-      g.beginPath();
-      g.moveTo(s.x1, s.y1);
-      g.lineTo(s.x2, s.y2);
-      g.stroke();
-    }
-    g.strokeStyle = '#ff6b4a';
-    g.lineWidth = 8;
-    for (const s of race.spinners) {
-      if (!near(s.y)) continue;
-      const turn = s.phase + s.speed * race.time;
-      g.beginPath();
-      g.moveTo(s.x - Math.cos(turn) * s.half, s.y - Math.sin(turn) * s.half);
-      g.lineTo(s.x + Math.cos(turn) * s.half, s.y + Math.sin(turn) * s.half);
-      g.stroke();
-    }
-    const marble = (i: number, colour: string): void => {
-      g.fillStyle = colour;
-      g.beginPath();
-      g.arc(race.x[i]!, race.y[i]!, race.r, 0, Math.PI * 2);
-      g.fill();
-      if (race.count > 200) return;
-      g.fillStyle = 'rgba(255,255,255,.55)';
-      g.beginPath();
-      g.arc(race.x[i]! - race.r * 0.32, race.y[i]! - race.r * 0.32, race.r * 0.28, 0, Math.PI * 2);
-      g.fill();
-    };
-    if (race.count <= 200) {
-      for (let i = 0; i < race.count; i++) if (near(race.y[i]!)) marble(i, hue(i));
-    } else {
-      // A crowd is a few dots wide on screen: squares, a colour at a time, are far quicker to draw.
-      const r = race.r;
-      for (let shade = 0; shade < 8; shade++) {
-        g.fillStyle = hue(shade);
-        for (let i = shade; i < race.count; i += 8) {
-          if (near(race.y[i]!)) g.fillRect(race.x[i]! - r * 0.89, race.y[i]! - r * 0.89, r * 1.78, r * 1.78);
-        }
-      }
-    }
-    // Each backer's marble: its colour, a white ring, and a pointer big enough to find in a crowd.
-    g.textAlign = 'center';
-    for (const { marble: i, label, colour } of backers) {
-      marble(i, colour);
-      const x = race.x[i]!;
-      const y = Math.max(from + 40, Math.min(from + view - 12, race.y[i]!));
-      g.strokeStyle = '#fff';
-      g.lineWidth = 3 / Math.min(1, scale);
-      g.beginPath();
-      g.arc(x, race.y[i]!, race.r + 3, 0, Math.PI * 2);
-      g.stroke();
-      g.fillStyle = colour;
-      g.font = `bold ${14 / scale}px system-ui, sans-serif`;
-      g.fillText(`${label} ▼`, x, y - race.r - 8 / scale);
-    }
-  }
-
   /** Runs a race on screen to its winner. `backers[0]` is the one the line under the course follows. */
-  function run(race: Race, backers: readonly Backer[], mineCalled: string, done: (winner: number) => void): void {
+  function run(race: Race, backers: readonly Backer[], mineCalled: string, crowd: boolean, done: (winner: number) => void): void {
     const stand = (): void => {
       const yours = backers[0]!.marble;
       let place = 1;
@@ -208,31 +124,56 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     const advance = (steps: number): void => {
       for (let i = 0; i < steps && race.winner === null; i++) step(race);
     };
-    const end = (): void => {
-      clearInterval(timer);
-      paint(race, backers);
+    const settle = (): void => {
       stand();
       done(race.winner ?? race.leader);
     };
+    clearInterval(timer);
     if (motionLevel() !== 'full') {
       while (race.winner === null && race.time < race.seconds * 4) advance(120);
-      return end();
+      painter.paint(race, backers);
+      return settle();
     }
     let was = Date.now();
+    const from = was;
     let clicks = 0;
-    paint(race, backers);
-    clearInterval(timer);
+    /** When the line was crossed, on the screen's clock. */
+    let over = 0;
+    let words = '';
+    painter.paint(race, backers, '3');
     timer = setInterval(() => {
       // Left while they were running.
       if (!canvas.isConnected) return clearInterval(timer);
       const now = Date.now();
-      // At most four steps a frame: a machine that cannot keep up runs the race in slow motion, smoothly.
-      advance(Math.max(1, Math.min(4, Math.round((now - was) / 1000 / STEP))));
+      const waited = now - from;
+      let banner = '';
+      if (waited < COUNTDOWN_MS) banner = String(Math.ceil((COUNTDOWN_MS - waited) / 1000));
+      else if (over) {
+        // A moment of confetti before the stakes are settled.
+        banner = words;
+        if (now - over > 1600) {
+          clearInterval(timer);
+          return settle();
+        }
+      } else {
+        if (waited < COUNTDOWN_MS + 700) banner = 'GO!';
+        // At most four steps a frame: a machine that cannot keep up runs in slow motion, smoothly.
+        advance(Math.max(1, Math.min(4, Math.round((now - was) / 1000 / STEP))));
+        if (++clicks % 40 === 0) tick();
+        stand();
+        if (race.winner !== null || race.time > race.seconds * 4) {
+          over = now;
+          const winner = race.winner ?? race.leader;
+          const backer = backers.find((b) => b.marble === winner);
+          // In a crowd the first across is a pack, and a photo finish follows.
+          words = crowd ? (backer ? `${backer.label === 'YOU' ? 'YOUR' : backer.label} PACK IS FIRST!` : 'PHOTO FINISH!')
+            : backer ? (backer.label === 'YOU' ? 'YOU WIN!' : `${backer.label} WINS!`) : `NO. ${winner + 1} WINS!`;
+          painter.celebrate(race);
+          banner = words;
+        }
+      }
       was = now;
-      if (++clicks % 40 === 0) tick();
-      paint(race, backers);
-      stand();
-      if (race.winner !== null || race.time > race.seconds * 4) end();
+      painter.paint(race, backers, banner);
     }, 16);
   }
 
@@ -266,7 +207,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     room.said.textContent = packed ? `Each marble you see is a pack of about ${n(Math.round(count / race.count))}. Yours is in the gold one.` : 'And they’re off!';
     room.draw();
     const name = packed ? 'Your pack' : `Marble ${n(yourNumber)}`;
-    run(race, [{ marble: yours, label: 'YOU', colour: SEAT_COLOURS[0]! }], name, async (winner) => {
+    run(race, [{ marble: yours, label: 'YOU', colour: SEAT_COLOURS[0]! }], name, packed, async (winner) => {
       // A pack that wins has a photo finish among its own, so the chance stays one in the whole field.
       const won = winner === yours && (!packed || Math.random() < race.count / count);
       await act({ k: 'marbleEnd', race: taken.id, won });
@@ -368,7 +309,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     backers.unshift(...backers.splice(at, 1));
     room.said.textContent = 'reason' in taken ? `${taken.reason} You are only watching.` : packed ? `Each marble you see is a pack of about ${n(Math.round(count / race.count))}.` : 'And they’re off!';
     room.draw();
-    run(race, backers, packed ? 'Your pack' : `Marble ${n(me.marble)}`, async (winner) => {
+    run(race, backers, packed ? 'Your pack' : `Marble ${n(me.marble)}`, packed, async (winner) => {
       const first = msg.players.find((_, i) => slots[i] === winner);
       const takes = first && (!packed || photo < race.count / count) ? first : null;
       if (!('reason' in taken)) await act({ k: 'marbleEnd', race: taken.id, won: takes === me });

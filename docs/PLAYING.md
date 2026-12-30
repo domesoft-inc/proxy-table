@@ -480,7 +480,8 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   On the biggest fields you will sometimes have to guess.
 - **Marble Race:** choose how many marbles race (from 2 to as many as you like), which one is yours,
   and how long the course is (about 15, 30 or 60 seconds). Only one marble wins, so the more there are
-  the more it pays. Past 3,000 marbles each one you see stands for a pack. Leaving during a race loses
+  the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new: windmills, bumpers,
+  hammers, conveyors, springboards, portals, fans, whirlpools, sliding floors and more. Leaving during a race loses
   your bet.
   With **With friends**, up to four of you race on your game server: anyone can change the marbles or
   the length, each backs a marble and bet of their own, and it starts when all press **Ready**.
