@@ -27,7 +27,7 @@ const sourceAsSpell = <T>(p: P<T>): P<T> => (t, i, c) => p(t.map((tk) => (tk.k =
 
 export const moreRestrictions: P<SpendRestrictionIR>[] = [
   // "... to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type".
-  sourceAsSpell(map(seq(HEAD, word('cast'), word('a', 'an'), filterPhrase, opt(word('spell')), word('or'), lit('activate an ability of'), word('a', 'an'), filterPhrase, opt(word('spell'))), ([, , , spells, , , , , sources]): SpendRestrictionIR | null => {
+  sourceAsSpell(map(seq(HEAD, word('cast'), word('a', 'an'), filterPhrase, opt(word('spell')), word('or'), opt(word('to')), lit('activate an ability of'), word('a', 'an'), filterPhrase, opt(word('spell'))), ([, , , spells, , , , , , sources]): SpendRestrictionIR | null => {
     const a = bare(spells.f);
     const b = bare(sources.f);
     return a && b && !spells.plural && !sources.plural && Object.keys(a).length > 0 && same(a, b) ? { k: 'spellsOrAbilities', filter: a } : null;

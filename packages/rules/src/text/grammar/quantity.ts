@@ -76,6 +76,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // What happened this turn (state.ts TurnLog).
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
   map(seq(lit('your devotion to'), colorWord), ([, c]) => ({ devotion: c })),
+  map(lit('the number of opponents you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
   map(lit('the number of tokens you created this turn'), () => ({ happened: 'tokenCreated' as const, who: 'you' as const })),
   map(lit('the number of creatures that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'anyone' as const })),
   map(lit('the number of permanents put into a graveyard from the battlefield this turn'), () => ({ happened: 'permanentDied' as const, who: 'anyone' as const })),

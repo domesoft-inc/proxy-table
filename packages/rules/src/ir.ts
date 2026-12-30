@@ -913,6 +913,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'lifeLost' | 'lifeGained'
    */
   /** permanentDied: permanents put into a graveyard from the battlefield, tokens included, by who controlled them. */
   | 'permanentDied'
+  /** cardLeftGraveyard: cards that left the player's graveyard (CR 400.7). counterOnCreature: times the player put counters on a creature (CR 122.6). */
+  | 'cardLeftGraveyard' | 'counterOnCreature'
   | 'cardDrawn' | 'sacrificed' | 'damageToOpponents' | 'damageTaken' | 'lifeLossTimes';
 
 /**
@@ -1356,6 +1358,8 @@ export interface EventFilter {
   card?: string;
   /** Trigger doubling: only abilities a player's drawing a card caused to trigger. */
   drawn?: true;
+  /** Trigger doubling: only abilities that such a permanent entering, attacking or dying caused to trigger (CR 603.2d). */
+  cause?: { ev: 'enters' | 'attacks' | 'dies'; what: ObjectFilter };
   /** Damage: the source that would deal it ('self': the source of this effect). Trigger doubling: the source of the ability. */
   source?: ObjectFilter | 'self';
   /** Damage: only damage that would be dealt to a player, or only to a permanent. */

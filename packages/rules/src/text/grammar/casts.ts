@@ -16,7 +16,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import type { ConditionIR, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, opt, punct, seq, word } from './kit.js';
-import { condition } from './condition.js';
+import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { KeywordRead } from './keyword.js';
@@ -56,7 +56,10 @@ function spellsFromYard(f: ObjectFilter): ObjectFilter | null {
 /** Static abilities about what their controller may cast and see. */
 export const castStatics: P<StaticRead>[] = [
   // CR 601.3b. ("as though it had flash" of several spells is a slip the group makes.)
+  map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash'), lazy(() => asLongAs)), ([, f, , , , cond]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })], cond })),
   map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })] })),
+  // "As long as ~ is tapped, you may cast spells as though they had flash": the permission while the condition holds (CR 611.3a).
+  map(seq(lazy(() => whileFirst), lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash')), ([cond, , f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })], cond })),
   // "You may cast ~ from your graveyard as long as you control a Zombie" (CR 601.2a, 113.6).
   map(seq(lit('you may cast ~ from your graveyard as long as'), lazy(() => condition)), ([, cond]) =>
     ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you' })], cond, zone: 'graveyard' as const })),
@@ -106,7 +109,13 @@ export const castSpellRules: P<StaticRead>[] = [
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond, from: 'hand' })] })),
   map(seq(lit('you may cast'), thisSpell, word('for'), manaRun, word('if'), altCondition), ([, , , mana, , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond })] })),
-  map(seq(lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~'s mana cost")), word('if'), altCondition), ([, mana, , , , cond]) =>
+  // The condition first, or none: "If you control a Swamp, you may pay 4 life rather than pay this
+  // spell's mana cost", "If you control a commander, you may cast this spell without paying its mana cost" (CR 118.9).
+  map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may'), cost, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost"))), ([when, , c]) =>
+    (c.parts.some((p) => p.k === 'unread') || c.tap || c.untap ? null : { mods: [rule({ k: 'altCost', cost: c, ...(when ? { cond: when[1] } : {}) })] })),
+  map(seq(word('if'), altCondition, punct(','), lit('you may cast'), thisSpell, lit('without paying its mana cost')), ([, cond]) =>
+    ({ mods: [rule({ k: 'altCost', cost: { parts: [] }, cond })] })),
+  map(seq(lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost")), word('if'), altCondition), ([, mana, , , , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond })] })),
 ];
 

@@ -184,13 +184,15 @@ interface Permission { payLife?: true; via?: ObjId; free?: true; anyMana?: true;
 const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', evoke: 'evoke', life: 'life' };
 
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
-  const way: CastWay = { cost: 'alt', alt: clone(cost), tag, label: 'for its ' + (WORDS[tag] ?? tag) + ' cost, ' + costText(cost) + ', rather than its mana cost' };
+  // ("If you control a commander, you may cast this spell without paying its mana cost": nothing is paid in its place.)
+  const free = cost.mana === undefined && cost.parts.length === 0;
+  const way: CastWay = { cost: 'alt', alt: clone(cost), tag, label: free ? 'without paying its mana cost' : 'for its ' + (WORDS[tag] ?? tag) + ' cost, ' + costText(cost) + ', rather than its mana cost' };
   if (p.via !== undefined) way.via = p.via;
   if (p.less) way.less = clone(p.less);
   if (p.anyMana) way.anyMana = true;
   if (p.once) way.once = true;
   if (p.once && p.key !== undefined) way.perm = p.key;
-  return { way, text: 'Pay its ' + (WORDS[tag] ?? tag) + ' cost ' + costText(cost) + ' rather than its mana cost' };
+  return { way, text: free ? 'Cast it without paying its mana cost' : 'Pay its ' + (WORDS[tag] ?? tag) + ' cost ' + costText(cost) + ' rather than its mana cost' };
 }
 
 /**

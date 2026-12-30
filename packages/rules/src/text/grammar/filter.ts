@@ -49,7 +49,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
 });
 
 /** One noun: a card type, a subtype, "permanent", "spell", "card", with "token"/"card"/"spell" after. */
-interface Noun { types: CardType[]; subtypes: string[]; allTypes?: CardType[]; allSubtypes?: string[]; zone?: ZoneName; token?: true; plural: boolean;
+interface Noun { commander?: true; types: CardType[]; subtypes: string[]; allTypes?: CardType[]; allSubtypes?: string[]; zone?: ZoneName; token?: true; plural: boolean;
   /** "Dragon creature card or Ugin planeswalker card": whole alternatives, each a subtype with its card type. */
   anyOf?: ObjectFilter[];
   /** "permanent card": a card that is no instant and no sorcery (CR 110.4a), wherever it is. */
@@ -67,8 +67,11 @@ const kindWord: P<{ kind: 'permanent' | 'spell' | 'card' | 'token'; plural: bool
   return w === 'permanent' || w === 'spell' || w === 'card' || w === 'token' ? { kind: w, plural } : null;
 });
 
-/** A noun: subtypes, at most one card type, then permanent/spell/card/token words. */
+/** A noun: subtypes, at most one card type, then permanent/spell/card/token words; or "commander" alone. */
 const noun: P<Noun> = (t, i, c) => {
+  // "Target commander": on the battlefield, where nothing else is said (CR 903.3, 109.2).
+  const chief = tok((tk) => (tk.k === 'word' && (tk.w === 'commander' || tk.w === 'commanders') ? tk.w : null))(t, i, c);
+  if (chief) return typeWord(t, chief.i, c) || kindWord(t, chief.i, c) ? null : { v: { types: [], subtypes: [], commander: true, zone: 'battlefield', plural: chief.v === 'commanders' }, i: chief.i };
   const subs = many(subtypeWord(c.ownSubtypes))(t, i, c) as { v: { subtype: string; plural: boolean }[]; i: number };
   let at = subs.i;
   const out: Noun = { types: [], subtypes: subs.v.map((s) => s.subtype), plural: subs.v.some((s) => s.plural) };
@@ -195,12 +198,24 @@ const thatIs: P<Suffix> = (t, i, c) => alt<P<Suffix>[]>(
   thatIsMore,
 )(t, i, c);
 
+/** "Permanent you own" (CR 108.3): said of what is on the battlefield; a card you own elsewhere is another phrase. */
+const youOwn: P<Suffix> = (t, i, c) => {
+  const before = t[i - 1];
+  if (!before || before.k !== 'word' || /^(cards?|spells?|own|control)$/.test(before.w)) return null;
+  return map(seq(lit('you own'), not(word('in', 'from', 'and', 'but'))), (): Suffix => ({ owner: 'you' }))(t, i, c);
+};
+
 const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
   map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c)), ([, s]) => s.subtype), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
+  map(lit("that aren't enchanted"), () => ({ not: { attached: 'enchanted' as const } })),
+  map(lit("that isn't enchanted"), () => ({ not: { attached: 'enchanted' as const } })),
+  map(lit("that isn't equipped"), () => ({ not: { attached: 'equipped' as const } })),
+  map(lit("that aren't equipped"), () => ({ not: { attached: 'equipped' as const } })),
   map(lit('with base power or toughness 1'), () => ({ baseEither: 1 })),
   map(lit('you control'), () => ({ controller: 'you' as const })),
+  youOwn,
   map(lit("you don't control"), () => ({ controller: 'opponent' as const })),
   map(lit('you do not control'), () => ({ controller: 'opponent' as const })),
   map(lit('(an|each) opponent controls'), () => ({ controller: 'opponent' as const })),
@@ -253,7 +268,13 @@ function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
 }
 
 /** "Attacking or blocking" is either; any other adjective is one word. */
+/** "Commander creature", "noncommander creature" (CR 903.3): a word before a card type; alone it is a noun (nounGroup). */
+const commanderWord: P<Adj> = (t, i, c) => {
+  const r = map(word('commander', 'noncommander', 'non-commander'), (w): Adj => ({ more: { commander: w === 'commander' } }))(t, i, c);
+  return r && typeWord(t, r.i, c) ? r : null;
+};
 const adjective: P<Adj> = alt<P<Adj>[]>(
+  commanderWord,
   map(lit('attacking or blocking'), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }] } })),
   adjectiveWord,
 );
@@ -306,6 +327,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
     if (f.token === false) return null;
     f.token = true;
   }
+  if (n.commander) f.commander = true;
   if (n.zone) f.zone = n.zone;
   if (n.permanentCard) {
     const next = addNot(f, { types: ['instant', 'sorcery'] });
@@ -332,7 +354,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 /** Fields in one fixed order, so equal filters are equal JSON. */
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
-    'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
+    'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
     'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];

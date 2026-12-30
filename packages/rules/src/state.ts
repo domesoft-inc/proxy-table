@@ -675,6 +675,10 @@ export interface TurnLog {
   tokensCreated?: number[];
   /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
   permanentsDied?: number[];
+  /** Cards that left each seat's graveyard (CR 400.7). */
+  leftGraveyard?: number[];
+  /** How often each seat put counters on a creature (CR 122.6). */
+  countersOnCreatures?: number[];
   /** The players each seat attacked (CR 508.1), each once. */
   playersAttacked?: Seat[][];
   /** Permanents each seat sacrificed (CR 701.21), by card type; '*' counts them all. */
@@ -733,6 +737,8 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
+  if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
+  if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);

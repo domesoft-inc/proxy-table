@@ -977,11 +977,12 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   const fitted = new Map<string, number>();
   // Only permanents and emblems lend a "triggers an additional time": a card that is listening from the command zone or a graveyard does not (CR 113.6).
   const board = [...live.values()].filter((d) => d.zone === 'battlefield' || d.kind === 'emblem');
-  const add = (t: Omit<PendingTrigger, 'id'>): void => {
+  // causes: the permanents whose entering, attacking or dying made the ability trigger (CR 603.2d).
+  const add = (t: Omit<PendingTrigger, 'id'>, causes?: (ev: 'enters' | 'attacks' | 'dies') => readonly Derived[]): void => {
     // "If a triggered ability of a creature you control triggers, that ability triggers an
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
-    const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, board, t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws') : 0);
+    const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, board, t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', causes) : 0);
     for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
     added += times;
   };
@@ -995,6 +996,15 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
       for (const f of factsOf(x, find, around)) if (f.ev === 'attacks' && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) n += 1;
     }
     return n;
+  };
+
+  /** What entered, attacked or died to make this ability trigger: the fact's own subject, and for "one or more ..." every one of the same event (CR 603.2c, 603.2d). */
+  const causedBy = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx) => (ev: 'enters' | 'attacks' | 'dies'): readonly Derived[] => {
+    const same = (f: Fact, of: GameEvent): boolean => f.subject !== null && (f.ev === ev || (ev === 'dies' && f.ev === 'leaves' && of.e.k === 'zone' && of.e.to === 'graveyard'));
+    if (!same(fact, e)) return [];
+    const out = [fact.subject as Derived];
+    if (when.oneOrMore) for (const x of events) for (const f of factsOf(x, find, around)) if (same(f, x) && triggerMatches(state, when, f, ctx, lib)) out.push(f.subject as Derived);
+    return out;
   };
 
   for (const [at, e] of events.entries()) {
@@ -1116,7 +1126,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 ...struck,
                 ...together,
               },
-            });
+            }, causedBy(when, fact, e, ctx));
           }
         });
       }

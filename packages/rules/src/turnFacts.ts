@@ -54,7 +54,19 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       }
       return;
     }
+    case 'counters': {
+      const on = 'obj' in b.on ? find(b.on.obj) : null;
+      if (b.delta <= 0 || b.by === undefined || !inRange(b.by) || !on || !on.types.includes('creature')) return;
+      const list = (turnLog(state).countersOnCreatures ??= zeros());
+      list[b.by] = (list[b.by] ?? 0) + 1;
+      return;
+    }
     case 'zone': {
+      // (The seat of the event is the owner, whose graveyard it was: CR 404.2.)
+      if (b.from === 'graveyard' && b.to !== 'graveyard' && inRange(b.seat)) {
+        const list = (turnLog(state).leftGraveyard ??= zeros());
+        list[b.seat] = (list[b.seat] ?? 0) + 1;
+      }
       if (b.to === 'battlefield' && b.new !== null) {
         const entered = (turnLog(state).entered ??= []);
         if (!entered.includes(b.new)) entered.push(b.new);

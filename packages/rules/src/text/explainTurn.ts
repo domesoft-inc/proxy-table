@@ -22,6 +22,8 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
     case 'tokenCreated': return who + ' created ' + more(c.n, 'a token', 'tokens') + ' this turn';
     case 'damageToOpponents': return who + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage to opponents this turn';
     case 'damageTaken': return who + (c.who === 'you' ? ' were' : ' was') + ' dealt ' + (c.n ? c.n[1] + (c.n[0] === '<=' ? ' or less ' : ' or more ') : '') + 'damage this turn';
+    case 'cardLeftGraveyard': return more(c.n, 'a card', 'cards') + ' left ' + (c.who === 'you' ? 'your' : 'a') + ' graveyard this turn';
+    case 'counterOnCreature': return who + ' put a counter on a creature this turn';
     case 'lifeLossTimes': return who + ' lost life ' + more(c.n, 'this turn', 'times this turn');
     default: return null;
   }
@@ -30,6 +32,8 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
 /** The amounts this package added, or null. */
 export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>): string | null {
   return q.happened === 'playersAttacked' ? 'the number of opponents you attacked this turn'
+    : q.happened === 'cardLeftGraveyard' ? 'the number of cards that left your graveyard this turn'
+    : q.happened === 'counterOnCreature' ? 'the number of times you put counters on a creature this turn'
     : q.happened === 'tokenCreated' ? 'the number of tokens you created this turn'
     : q.happened === 'cardDrawn' ? 'the number of cards you drew this turn'
     : q.happened === 'sacrificed' ? 'the number of permanents you sacrificed this turn'

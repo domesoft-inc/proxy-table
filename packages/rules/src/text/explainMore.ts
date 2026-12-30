@@ -8,6 +8,7 @@ export function moreAdjectives(f: ObjectFilter): string[] {
   const out: string[] = [];
   if (f.damaged) out.push('damaged');
   if (f.designation) out.push(f.designation);
+  if (f.commander !== undefined && f.types) out.push(f.commander ? 'commander' : 'noncommander');
   if (f.linkedTo === 'chosen') out.push('chosen');
   if (f.colorCount && f.colorCount[0] === '>=' && f.colorCount[1] === 2) out.push('multicolored');
   if (f.colorCount && f.colorCount[0] === '=' && f.colorCount[1] === 1) out.push('monocolored');
@@ -25,6 +26,8 @@ function countersText(c: NonNullable<ObjectFilter['counters']>): string {
 
 export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) => string): string[] {
   const out: string[] = [];
+  if (f.owner === 'you') out.push('you own');
+  if (f.not?.attached) out.push((many ? "that aren't " : "that isn't ") + f.not.attached);
   if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
   if (f.counters) out.push(countersText(f.counters));
   if (f.colorCount && !moreAdjectives({ colorCount: f.colorCount }).length) {
