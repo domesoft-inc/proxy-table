@@ -15,7 +15,7 @@ import type { Connection } from '../net/connection.js';
 import { profileOf, type DeckProfile } from '@proxytable/shared';
 import { songFor } from '../audio/music.js';
 import { playMusic } from '../audio/musicPlayer.js';
-import type { GameResultMsg } from '../progress/profile.js';
+import { myPlayerId, type GameResultMsg } from '../progress/profile.js';
 import { openRoomFeed, type RoomFeed } from '../net/roomFeed.js';
 import type { OverrideFile } from '@proxytable/rules';
 import { deckCardData } from '../net/rulesCards.js';
@@ -598,7 +598,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
         // The room would not seat the player (a name it does not take): its own words say why.
         return showHome(error instanceof Error && error.message ? error.message : 'The game against the computer could not be started.');
       }
-    } else connection = connect(url, entry.how === 'create' ? '' : entry.room, name, { seats, ...how });
+    } else connection = connect(url, entry.how === 'create' ? '' : entry.room, name, { seats, playerId: myPlayerId, ...how });
     client = createRoomClient(
       connection,
       deck ? deckChoice(deck.summary, deck.commanders) : null,

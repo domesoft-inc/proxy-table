@@ -21,12 +21,13 @@ const LOG_LINE_MAX = 600;
  * seated name gets that seat back if it is disconnected and is refused if not. Spectators are
  * refused.
  */
-export function join(g: GameState, name: string, seatKey?: string): JoinResult {
+export function join(g: GameState, name: string, seatKey?: string, playerId?: string): JoinResult {
   if (seatKey !== undefined) {
     const seat = g.seats.findIndex((s) => s.seatKey === seatKey);
     const info = g.seats[seat];
     if (info) {
       info.connected = true;
+      if (playerId !== undefined) info.playerId = playerId;
       g.outbox.set(seat, []);
       const renamed = v.cleanText(name, 1, LIMITS.maxName);
       if (renamed !== null && renamed !== info.name && nameHolder(g.seats, renamed, seat) === null) {
@@ -38,10 +39,10 @@ export function join(g: GameState, name: string, seatKey?: string): JoinResult {
       return { seat, seatKey: info.seatKey };
     }
   }
-  if (g.table.started) return reclaim(g, name);
+  if (g.table.started) return reclaim(g, name, playerId);
   const holder = nameHolder(g.seats, name);
   if (holder !== null) {
-    const taken = reclaim(g, name);
+    const taken = reclaim(g, name, playerId);
     return 'error' in taken ? { error: `Someone called "${holder}" is already at this table. Join with a different name.` } : taken;
   }
   if (g.seats.length >= LIMITS.maxPlayers) return { error: 'The room is full.' };
@@ -52,6 +53,7 @@ export function join(g: GameState, name: string, seatKey?: string): JoinResult {
     name: v.cleanText(name, 1, LIMITS.maxName) ?? `Player ${spare}`,
     seatKey: g.newSeatKey(),
     connected: true,
+    ...(playerId === undefined ? {} : { playerId }),
   };
   g.seats.push(info);
   g.table.players.push({
@@ -72,12 +74,13 @@ export function join(g: GameState, name: string, seatKey?: string): JoinResult {
 }
 
 /** A disconnected seat taken back by name (reclaim.ts). The old key stops working. */
-function reclaim(g: GameState, name: string): JoinResult {
+function reclaim(g: GameState, name: string, playerId?: string): JoinResult {
   const seat = seatToReclaim(g.seats, name);
   if (typeof seat !== 'number') return seat;
   const info = g.seats[seat]!;
   info.seatKey = g.newSeatKey();
   info.connected = true;
+  if (playerId !== undefined) info.playerId = playerId;
   g.outbox.set(seat, []);
   log(g, `${info.name}'s seat was rejoined from a new browser`);
   return { seat, seatKey: info.seatKey };

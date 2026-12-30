@@ -3,7 +3,7 @@
 // and fan-out of per-seat views.
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { LIMITS, parseMirror, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { isPlayerId, LIMITS, parseMirror, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
 import { compareVersions, outdatedText, versionFromProtocols } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import { Game } from './game.js';
@@ -489,7 +489,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     const room = registry.create(registry.newId(), mode, v.cleanText(m.roomName, 1, LIMITS.maxRoomName));
     if (!room) return reply(conn, 'The server has too many rooms open right now; try again later.');
     roomCreates.record(conn.address);
-    seat(conn, room, typeof m.name === 'string' ? m.name : '', undefined, true);
+    seat(conn, room, typeof m.name === 'string' ? m.name : '', undefined, true, m.playerId);
   }
 
   function reply(conn: Conn, text: string): void {
@@ -519,12 +519,13 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (!room) return reply(conn, 'The server has too many rooms open right now; try again later.');
       roomCreates.record(conn.address);
     }
-    seat(conn, room, typeof m.name === 'string' ? m.name : '', seatKey as string | undefined, isNew);
+    seat(conn, room, typeof m.name === 'string' ? m.name : '', seatKey as string | undefined, isNew, m.playerId);
   }
 
   /** Seats the connection in the room, or tells it why not (dropping a room made just for it). */
-  function seat(conn: Conn, room: Room, name: string, seatKey: string | undefined, isNew: boolean): void {
-    const joined = room.game.join(name, seatKey);
+  function seat(conn: Conn, room: Room, name: string, seatKey: string | undefined, isNew: boolean, playerId: unknown): void {
+    // A malformed id is left out rather than refused: the player is still seated.
+    const joined = room.game.join(name, seatKey, isPlayerId(playerId) ? playerId : undefined);
     if ('error' in joined) {
       if (isNew) registry.discard(room);
       return reply(conn, joined.error);

@@ -130,8 +130,8 @@ export class Game {
   // ---- seats -------------------------------------------------------------------------------
 
   /** Seats a player by seat key, or else by name (game/seats.ts). */
-  join(name: string, seatKey?: string): JoinResult {
-    return join(this.g, name, seatKey);
+  join(name: string, seatKey?: string, playerId?: string): JoinResult {
+    return join(this.g, name, seatKey, playerId);
   }
 
   /** The seat stays reserved and its state kept; views show connected: false. */

@@ -87,6 +87,8 @@ export interface ConnectionDeps {
   create?: { mode: RoomMode; roomName?: string };
   /** Watch the room instead of taking a seat. */
   spectate?: boolean;
+  /** The player's id, asked for at each join. */
+  playerId?: () => string | undefined;
 }
 
 /** The game server is whoever served the page (the dev server forwards `/ws` to it). */
@@ -187,15 +189,17 @@ export function connect(url: string, initialRoom: string, name: string, deps: Co
         ws.send(JSON.stringify({ t: 'join', room, name: '', spectate: true, } satisfies ClientMsg));
         return;
       }
+      const id = deps.playerId?.();
+      const who = id === undefined ? {} : { playerId: id };
       if (room === '' && deps.create) {
         const { mode, roomName } = deps.create;
         keySent = undefined;
-        ws.send(JSON.stringify({ t: 'create', name, mode, ...(roomName ? { roomName } : {}) } satisfies ClientMsg));
+        ws.send(JSON.stringify({ t: 'create', name, mode, ...(roomName ? { roomName } : {}), ...who } satisfies ClientMsg));
         return;
       }
       const seatKey = seats.seatKey(room);
       keySent = seatKey;
-      ws.send(JSON.stringify({ t: 'join', room, name, create: false, ...(seatKey === undefined ? {} : { seatKey }) } satisfies ClientMsg));
+      ws.send(JSON.stringify({ t: 'join', room, name, create: false, ...(seatKey === undefined ? {} : { seatKey }), ...who } satisfies ClientMsg));
     };
     ws.onmessage = (event) => {
       if (ws !== socket) return;
