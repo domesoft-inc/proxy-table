@@ -29,7 +29,8 @@ import { LAYERS, apnapOrder, happened, isCommander, isPlaying, objectsIn, oppone
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
-import { monarchOf } from './monarch.js';
+import { attackingPlayer, monarchOf, playerIs } from './monarch.js';
+import { castHow } from './foretell.js';
 
 const cmp = (a: number, c: Comparison, b: number): boolean =>
   c === '<' ? a < b : c === '<=' ? a <= b : c === '=' ? a === b : c === '>=' ? a >= b : c === '>' ? a > b : a !== b;
@@ -265,6 +266,9 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     // Said of a resolving effect only (effects/flow.ts).
     case 'couldNot': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
+    case 'castHow': return castHow(state.objects[source], c);
+    case 'playerIs': return playerIs(state, that ?? you, c.as);
+    case 'attackingPlayer': return attackingPlayer(state, source, c.as);
     case 'gifted': return (state.objects[source]?.designations ?? []).includes('gifted');   // CR 702.174
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');

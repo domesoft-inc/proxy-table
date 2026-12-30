@@ -7,6 +7,7 @@
 // kicker is a cost (kicker.ts). Connive and detain are keyword actions: the reader writes them as
 // instructions (text/grammar/keywordsMore.ts).
 import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from './ir.js';
+import { foretellAbilities } from './foretell.js';
 import { dataSpan, keywordAbility } from './ir.js';
 import { CASCADE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, suspendAbilities } from './keywordCrewSuspend.js';
@@ -226,13 +227,31 @@ function unearth(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   }];
 }
 
+/** CR 702.105a: it triggers for a player only, not for a planeswalker they control, and nothing is asked again as it resolves. */
+const DETHRONE: AbilityIR[] = [made('Dethrone (when it attacks the player with the most life or tied for most life, a +1/+1 counter on it)', {
+  kind: 'triggered', when: { ev: 'attacks', filter: SELF, defender: 'player', defenderIs: 'mostLife' }, optional: false,
+  effect: { steps: [{ op: 'counters', kind: '+1/+1', n: 1, on: ME }] },
+})];
+
+/** CR 702.165a: the counters, and to another creature than itself the abilities printed below (text/settleBackup.ts puts them with the keyword). */
+function backup(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
+  if (!a.n || !a.gives) return NONE;
+  return [{
+    kind: 'triggered', conf: 'understood', span: dataSpan(a.span.text), when: { ev: 'enters', filter: SELF }, optional: false,
+    effect: { steps: [
+      { op: 'counters', kind: '+1/+1', n: a.n, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, text: 'target creature' } } },
+      { op: 'if', cond: { c: 'is', what: IT, filter: { other: true } }, then: { steps: [{ op: 'grant', what: IT, abilities: a.gives, dur: 'untilEOT' }] } },
+    ] },
+  }];
+}
+
 const NUMBERED = { rampage, renown, mobilize, hideaway, fabricate } as const;
 
 const BY_N = new Map<string, AbilityIR[]>();
 
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'flanking', 'impending', 'station'];
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'dethrone', 'backup'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -243,6 +262,9 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'evoke': return EVOKE;
     case 'flanking': return FLANKING;
     case 'impending': return IMPENDING;
+    case 'foretell': return foretellAbilities(a);
+    case 'dethrone': return DETHRONE;
+    case 'backup': return backup(a);
     case 'encore': return fromYard(a, { steps: [{ op: 'encore' }] });   // CR 702.141a, effects/encore.ts
     case 'embalm': case 'eternalize': return embalmed(a);
     case 'jobSelect': return JOB_SELECT;

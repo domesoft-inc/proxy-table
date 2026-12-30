@@ -50,6 +50,7 @@ import { convokeTask, convokeWays, helped, helpers, runConvoke } from './convoke
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
+import { foretellProblem, isForetold, noteAsCast } from './foretell.js';
 import { castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
@@ -363,7 +364,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (who !== null) return who;
   // CR 116.2f, 702.62a: a special action written as an ability (suspend) has its own timing, that of casting the card.
   // CR 116.2b: turning a permanent face up, any time its controller has priority.
-  if (ability.special) return ability.special.k === 'turnUp' ? null : suspendProblem(state, lib, seat, obj, d);
+  if (ability.special) return ability.special.k === 'turnUp' ? null : ability.special.k === 'foretell' ? foretellProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
   const banned = activateForbidden(state, lib, seat, d);
@@ -425,6 +426,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
     }
   }
   const from = card.zone;
+  const foretold = isForetold(card);
   // CR 601.2b: the ways it may be cast, worked out while the card is still where it is cast from.
   const ways = waysOf(state, lib, seat, card, face, info);
 
@@ -438,6 +440,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   if (castAsPart(state, lib, spell, 'split')) spell.half = true;
   spell.controller = seat;
   spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
+  if (foretold) spell.stack.foretold = true;
   // One way only: that is how it is cast. Several: the caster says which first (CR 601.2b, 118.9a).
   const only = ways.length === 1 ? ways[0]?.way : null;
   if (only) spell.stack.way = clone(only);
@@ -539,6 +542,7 @@ export function castDuringResolution(
   const card = getObject(state, id);
   const info = faceInfo(state, lib, card, face) as FaceInfo;
   const from = card.zone;
+  const foretold = isForetold(card);
   // What has happened in this resolution so far is looked at for triggers now (CR 603.2): taking
   // the cast back skips the trigger cursor past the undone events (endCast), and must not skip these.
   collect(state, lib);
@@ -553,6 +557,7 @@ export function castDuringResolution(
   if (castAsPart(state, lib, spell, 'split')) spell.half = true;
   spell.controller = seat;
   spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
+  if (foretold) spell.stack.foretold = true;
   const via = opts.via ?? undefined;
   if (opts.free) spell.stack.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
   else if (via !== undefined || opts.exile) spell.stack.way = { cost: 'normal', label: '', ...(via !== undefined ? { via } : {}) };
@@ -750,6 +755,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       st.complete = true;
       announceTargets(state, obj);
       if (st.kind === 'spell') {
+        noteAsCast(state, lib, obj);
         const card = cardOf(state, obj);
         // CR 903.8: each cast from the command zone raises the tax of that commander.
         if (card && card.commander && st.castFrom === 'command') card.castsFromCommand += 1;

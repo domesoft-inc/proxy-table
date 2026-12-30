@@ -11,6 +11,7 @@ import { forEachCounter } from './counterWords.js';
 import { amountThisWay, forEachThisWay } from './thisWay.js';
 import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
+import { asCastAmount } from './castRecord.js';
 import { turnFactAmount } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
@@ -26,6 +27,7 @@ const playersWho: P<Quantity> = map(
 export const amount: P<Quantity> = alt<P<Quantity>[]>(
   number,
   map(word('x'), () => ({ x: true as const })),
+  map(lit('twice x'), () => ({ times: 2, of: { x: true as const } })),
 );
 
 /** How many objects a determiner names: "a", "an", "one", "two", "X". */
@@ -69,6 +71,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // "the amount of mana spent to cast it" (spent.ts); "the mana value of the exiled card" (namedTokens.ts).
   amountSpent, exiledStat,
   lazy(() => turnFactAmount),
+  lazy(() => asCastAmount),
   chanceAmount,
   // "the difference": between the two numbers the sentence compared (settleMore.ts says which).
   map(seq(alt(lit('the amount of damage'), lit('the damage')), alt(lit('~'), word('it')), lit('dealt to that player')), () => ({ bound: 'amount' })),

@@ -13,6 +13,7 @@ import { againstStart } from './startingLife.js';
 import { chanceCondition } from './chanceWords.js';
 import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
+import { castRecordCondition } from './castRecord.js';
 import { kickedCondition } from './keywordsMore.js';
 import { escapedCondition } from './casts.js';
 import { turnFactCondition } from './turnFacts.js';
@@ -280,6 +281,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   aboutSelf,
   thisTurn,
   kickedCondition,
+  lazy(() => castRecordCondition),
   lazy(() => escapedCondition),
   // "draw a card if it was attacking": of a creature that left, as it last was (CR 608.2h).
   map(lit('it was attacking'), (): ConditionIR => ({ c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { attacking: true } })),

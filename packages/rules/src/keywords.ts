@@ -64,6 +64,10 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   spectacle: info('spectacle', 'Spectacle', '702.137', 4, 'cost'),
   escape: info('escape', 'Escape', '702.138', 4, 'cost'),
   dash: info('dash', 'Dash', '702.109', 4, 'cost'),
+  blitz: info('blitz', 'Blitz', '702.152', 4, 'cost'),
+  foretell: info('foretell', 'Foretell', '702.143', 4, 'cost'),
+  dethrone: info('dethrone', 'Dethrone', '702.105', 4),
+  backup: info('backup', 'Backup', '702.165', 4, 'number'),
   evoke: info('evoke', 'Evoke', '702.74', 4, 'cost'),
   // A cast trigger that copies the spell (copyKeywords.ts, effects/copies.ts).
   storm: info('storm', 'Storm', '702.40', 4),

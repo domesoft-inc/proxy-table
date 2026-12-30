@@ -416,6 +416,10 @@ export interface StackData {
   giftTo?: Seat | null;
   /** The creatures tapped to convoke it (CR 702.51); absent before its caster has said. */
   convoked?: ObjId[];
+  /** The card was a foretold card before it was cast (CR 702.143c; foretell.ts). */
+  foretold?: true;
+  /** Amounts worked out as the spell was cast (Quantity asCast), by the amount asked for. */
+  asCast?: Record<string, number>;
   /** How many artifacts were tapped to improvise it (CR 702.126) and cards exiled to delve (CR 702.66): each pays for {1}. */
   genericHelp?: number;
   /** Which of convoke, improvise and delve its caster has been asked about, so that each is asked once. */

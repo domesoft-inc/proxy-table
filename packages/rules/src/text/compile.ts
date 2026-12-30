@@ -41,6 +41,7 @@ import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
 import { settleAmount } from './settleAmount.js';
+import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
 import { settleExiled } from './settleExiled.js';
 import { settleChance } from './settleChance.js';
@@ -67,7 +68,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 25;
+export const COMPILER_VERSION = 26;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -208,13 +209,13 @@ const NOT_A_KEYWORD = /\b(?:you|your|target|each|draw|add|create|deal|deals|gain
 export const OTHER_KEYWORDS: readonly string[] = [
   'multikicker', 'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 'bushido', 'afflict', 'annihilator',
-  'banding', 'flanking', 'evolve', 'extort', 'dethrone',
+  'banding', 'flanking', 'evolve', 'extort',
   'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'emerge', 'entwine',
   'madness', 'morph', 'overload', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
-  'enlist', 'foretell', 'haunt', 'jump-start', 'modular', 'mutate',
+  'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'phasing', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second',
-  'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
+  'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
   'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning',
@@ -1623,7 +1624,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   const settled = settleChoices(abilities);
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
-  const linked = settleEnchantPlayer(linkFace(settled));
+  const linked = settleBackup(settleEnchantPlayer(linkFace(settled)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
   const guarded = linked.map((a) => (readWholeOrByHand(a) ? a : unread(a.span.text, a.span, 'reader guard: instructions beside words that were not read')))
     // (The noun of "that creature" is a note of the reader's: no finished ability carries it, settleThat.ts.)

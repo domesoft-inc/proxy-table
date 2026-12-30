@@ -17,7 +17,8 @@ import { hasBlessing } from './blessing.js';
 import { castBy } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
-import { monarchOf, monarchTriggers } from './monarch.js';
+import { attackingPlayer, monarchOf, monarchTriggers, playerIs } from './monarch.js';
+import { castHow } from './foretell.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
 import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore } from './filterMore.js';
@@ -353,6 +354,9 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     // CR 702.174: likewise the promised gift; one that was declined is not promised.
+    case 'castHow': return ctx.source === null ? null : castHow(findObject(state, ctx.source), c);
+    case 'playerIs': return playerIs(state, ctx.that ?? ctx.controller, c.as);
+    case 'attackingPlayer': return attackingPlayer(state, ctx.it ? ctx.it.id : ctx.source, c.as);
     case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
@@ -916,6 +920,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
       : when.defender === 'youOrYours' ? player === you || walker === you
       : (player !== null && player !== you) || (walker !== null && walker !== you);
     if (!fits) return false;
+    if (when.defenderIs && (player === null || !playerIs(state, player, when.defenderIs))) return false;
   }
   if (when.attackers && (!lib || !compare(declaredWith(state, lib, when, fact, ctx), when.attackers[0], when.attackers[1]))) return false;
   if (when.alongside) {

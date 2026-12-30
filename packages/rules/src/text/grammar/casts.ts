@@ -35,6 +35,7 @@ export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(word('spectacle'), dash, cost), ([, , c]) => ({ kw: 'spectacle' as const, cost: c })),
   map(seq(word('escape'), dash, cost), ([, , c]) => ({ kw: 'escape' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
+  map(seq(word('blitz', 'foretell'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell', cost: c })),
   map(seq(word('evoke'), dash, cost), ([, , c]) => ({ kw: 'evoke' as const, cost: c })),
 ];
 
@@ -63,6 +64,8 @@ export const castStatics: P<StaticRead>[] = [
   // "You may cast ~ from your graveyard as long as you control a Zombie" (CR 601.2a, 113.6).
   map(seq(lit('you may cast ~ from your graveyard as long as'), lazy(() => condition)), ([, cond]) =>
     ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you' })], cond, zone: 'graveyard' as const })),
+  // "You may cast ~ from your graveyard using its blitz ability" (CR 702.152a, 118.9a).
+  map(lit('you may cast ~ from your graveyard using its blitz ability'), () => ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', using: 'blitz' })], zone: 'graveyard' as const })),
   // CR 401.5.
   map(seq(lit('you may look at the top card of your library'), opt(alt(lit('any time'), lit('at any time')))), () => ({ mods: [rule({ k: 'lookAtTop', who: 'you' })] })),
   map(lit('play with the top card of your library revealed'), () => ({ mods: [rule({ k: 'revealTop', who: 'you' })] })),

@@ -73,6 +73,14 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'ascend',
   // Suspend N—cost (suspend.ts): n and a cost; neither on a card that was given suspend in exile (CR 702.62).
   'suspend',
+  // An alternative cost that gives haste and a card as it dies, and sacrifices the permanent at the next end step (dash.ts, CR 702.152): takes a cost.
+  'blitz',
+  // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
+  'foretell',
+  // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
+  'dethrone',
+  // Counters on a creature as it enters, and its own abilities to another creature (keywordAbilities.ts, CR 702.165): takes a number.
+  'backup',
   // The group's own keyword (keywordAbilities.ts).
   'syphon',
   // Token copies attacking each other opponent (effects/myriad.ts, CR 702.116).
@@ -129,7 +137,9 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
    */
   onlyIfWord?: string } & (
   /** A keyword ability (CR 702): "Flying", "Ward {2}" (cost), "Equip {3}" (cost), "Crew 2" (n), "Protection from red" (filter), "Partner with X" (arg). */
-  | { kind: 'keyword'; kw: KeywordId; n?: number; cost?: CostIR; filter?: ObjectFilter; arg?: string }
+  | { kind: 'keyword'; kw: KeywordId; n?: number; cost?: CostIR; filter?: ObjectFilter; arg?: string;
+      /** Backup only: the abilities printed below it, which it gives (CR 702.165a). */
+      gives?: AbilityIR[] }
   /** The body of an instant or sorcery (CR 113.3a). */
   | { kind: 'spell'; effect: EffectIR }
   /**
@@ -157,6 +167,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
        * its owner's hand with n time counters, any time they could cast it (CR 702.62a; suspend.ts).
        */
       special?: { k: 'suspend'; n: number }
+        /** Foretelling the card (foretell.ts, CR 702.143a). */
+        | { k: 'foretell' }
       /** Turning a cloaked creature card face up for its mana cost, any time its controller has priority (CR 701.58b, 116.2b; cloak.ts). */
         | { k: 'turnUp' } }
   /**
@@ -941,6 +953,8 @@ export type Quantity =
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */
   | { minus: [Quantity, Quantity]; /** "The difference between A and B": never negative, whichever is greater. */ abs?: true }
   /** Your starting life total and so much more (CR 103.4). */
+  /** "... among creatures you control as you cast ~": worked out once, as the spell is cast, and kept with it (foretell.ts, CR 608.2h). */
+  | { asCast: Quantity }
   | { startingLife: number }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   | { players: 'attacked' | 'opponents' }
@@ -1062,6 +1076,12 @@ export type ConditionIR =
   | { c: 'sinceLastUpkeep' }
   /** "If the gift was promised" (CR 702.174), settled as the spell is cast like 'kicked'. */
   | { c: 'gifted' }
+  /** "~ was cast from exile" (from), "~ was foretold" (CR 702.143c): how the spell the source is, or was, had been cast (foretell.ts). */
+  | { c: 'castHow'; from: ZoneName } | { c: 'castHow'; foretold: true }
+  /** Inside forPlayer, of that player; else of "you": has the most life or is tied for it, or is the monarch. */
+  | { c: 'playerIs'; as: 'mostLife' | 'monarch' }
+  /** "It's attacking the player with the most life or tied for most life": the source attacks that player, not something they control (CR 506.2, 508.5). */
+  | { c: 'attackingPlayer'; as: 'mostLife' | 'monarch' }
   /** "A player's life total is less than or equal to half their starting life total". */
   | { c: 'halfLife' }
   /** "If you're the monarch" (CR 726.1), "if you have the city's blessing" (CR 702.131c): said of the controller. */
@@ -1195,6 +1215,8 @@ export interface TriggerIR {
    * to ("attacks enchanted player", CR 303.4m).
    */
   defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted';
+  /** With defender: that player has the most life or is tied for it, or is the monarch, as the attack is declared (CR 702.105a). */
+  defenderIs?: 'mostLife' | 'monarch';
   /** Damage events: only damage that is not combat damage (CR 120.2). */
   noncombat?: true;
   /** For countersPut and counterRemoved: only counters of this kind. */
@@ -1338,7 +1360,9 @@ export type RuleModIR =
       /** "Once during each of your turns, you may cast ...": only during its controller's own turns, and one spell a turn by this permission (castWays.ts). */
       oncePerTurn?: true; yourTurn?: true;
       /** "By paying life equal to its mana value rather than paying its mana cost" (CR 118.9): said of cards in hand, the only use of zone 'hand'. */
-      payLife?: true }
+      payLife?: true;
+      /** "Using its blitz ability": only for the cost of that keyword (CR 118.9a). */
+      using?: 'blitz' }
   /**
    * "Whenever enchanted land is tapped for mana, its controller adds an additional {G}", "whenever you tap a
    * land for mana, add one mana of any type that land produced": triggered mana abilities (CR 605.1b), added

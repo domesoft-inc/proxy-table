@@ -27,7 +27,8 @@ import { markGifted, markKicked, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
-import { DASH_TAG, dashedEnters } from './dash.js';
+import { dashedEnters, hastyWay } from './dash.js';
+import { castMarks } from './foretell.js';
 import { carryToPermanent } from './spellEffects.js';
 import { impendingCounters, riotAfterEntering, vanishingCounters } from './keywordEnters.js';
 import { putCounters } from './replaceTasks.js';
@@ -203,7 +204,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
   const id = obj.id;
   const there = new Set(state.zones.battlefield);
   // CR 707.10: a copy of a spell has the choices made for it, the dash cost paid among them (copySpellOnStack keeps the way).
-  const dashedCopy = obj.kind === 'spellCopy' && obj.stack?.way?.tag === DASH_TAG;
+  const dashedCopy = obj.kind === 'spellCopy' ? hastyWay(obj.stack?.way?.tag) : null;
   const paidFor = obj.stack?.way?.tag === EVOKE_TAG ? 'evoked' : obj.stack?.way?.tag === IMPENDING_TAG ? 'impended' : null;
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).
@@ -211,8 +212,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const token = state.zones.battlefield.find((x) => !there.has(x));
     if (token !== undefined) carryWithRiot(state, lib, id, token);
     // CR 702.109a: the token is the permanent that spell became: haste, and it leaves at the next end step (dash.ts).
-    const made = token !== undefined && dashedCopy ? findObject(state, token) : undefined;
-    if (made) dashedEnters(state, made);
+    const made = token !== undefined && dashedCopy !== null ? findObject(state, token) : undefined;
+    if (made && dashedCopy !== null) dashedEnters(state, made, dashedCopy);
     const paidToken = token !== undefined && paidFor !== null ? findObject(state, token) : undefined;
     if (paidToken && paidFor !== null) paidToken.designations = [...(paidToken.designations ?? []), paidFor];
     if (paidToken && paidFor === 'impended') putCounters(state, lib, paidToken.id, 'time', impendingCounters(chars(state, lib, paidToken.id).abilities.map((a) => a.ir)));
@@ -230,7 +231,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const times = obj.stack?.times ?? 0;
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
-    const dashed = obj.stack?.way?.tag === DASH_TAG;
+    const dashed = hastyWay(obj.stack?.way?.tag);
+    const how = castMarks(obj.stack?.castFrom, obj.stack?.foretold);
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
     const text = d.name + ': the promised gift';
@@ -253,7 +255,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     if (now) carryWithRiot(state, lib, id, now.id);
     if (now && suspended) hasteFromSuspend(state, now);
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
-    if (now && dashed) dashedEnters(state, now);
+    if (now && dashed !== null) dashedEnters(state, now, dashed);
+    // "If it was cast from exile", "if it was foretold", asked by the permanent's own abilities (CR 607.2, 702.143c).
+    if (now && how.length > 0) now.designations = [...(now.designations ?? []), ...how];
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
     // CR 702.174b: for a permanent, the gift is given by an ability that triggers as it enters.
     if (now && giftTo !== null) {

@@ -22,6 +22,7 @@ export const moreGrantable: P<KeywordRead>[] = [
   map(seq(word('rampage'), atLeastOne), ([, n]) => ({ kw: 'rampage' as const, n })),
   map(seq(word('renown'), atLeastOne), ([, n]) => ({ kw: 'renown' as const, n })),
   map(word('flanking'), () => ({ kw: 'flanking' as const })),
+  map(word('dethrone'), () => ({ kw: 'dethrone' as const })),
   map(seq(word('mobilize'), atLeastOne), ([, n]) => ({ kw: 'mobilize' as const, n })),
 ];
 
@@ -52,6 +53,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   // (Mayhem with no cost, CR 702.187c, is for lands and is not read.)
   map(seq(word('mayhem'), dash, cost), ([, , c]) => ({ kw: 'mayhem' as const, cost: c })),
   map(seq(word('unearth'), dash, cost), ([, , c]) => ({ kw: 'unearth' as const, cost: c })),
+  map(seq(word('backup'), atLeastOne), ([, n]) => ({ kw: 'backup' as const, n })),
   map(word('station'), () => ({ kw: 'station' as const })),
   map(lit('read ahead'), () => ({ kw: 'readAhead' as const })),
   // Only a card can be promised here; other gifts are not read.
