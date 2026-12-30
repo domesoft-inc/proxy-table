@@ -130,7 +130,7 @@ const itWords: P<Ref> = alt<P<Ref>[]>(
 /** "it's an Equipment", "that creature has flying", "it has two or more +1/+1 counters on it": only inside an effect. */
 const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "Return target permanent to its owner's hand. If it was an artifact, ...": as it was before it moved (CR 608.2h).
-  (t, i, c) => { const of = c.was; return of === undefined ? null : map(seq(lit('it was'), isA), ([, filter]): ConditionIR => ({ c: 'result', of, filter }))(t, i, c); },
+  (t, i, c) => { const of = c.was; return of === undefined ? null : map(seq(lit('it was'), isA), ([, filter]): ConditionIR => ({ c: 'result', of, filter, was: true }))(t, i, c); },
   // "If its power is 4 or greater", "if its power is greater than each other creature's power" (itsStats.ts).
   itsStats,
   // "If that creature had a counter on it": counters of any kind (conditionMore.ts).

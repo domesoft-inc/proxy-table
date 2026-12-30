@@ -33,3 +33,27 @@ describe('the colour of "that much mana of any one color" is asked with the amou
     expect(hit(12)[0]).toBe('Add {G} 12 times');
   });
 });
+
+describe('"If it was an artifact" of a permanent that was returned (CR 608.2h, 903.9b)', () => {
+  const saver = being('Test Saver', 'Hero', '2/2', "Flash\nFlying\nWhen Test Saver enters, return up to one other target artifact or creature you control to its owner's hand. If it was an artifact, put a +1/+1 counter on Test Saver.");
+  const rescue = (what: Placement, name: string | null, move = true): [number, string[], string[]] => {
+    const t = playTable({ libraries: lands(2), battlefield: [[what], []], hands: [[saver], []] });
+    t.cast(0, 'Test Saver', both(aimAt(name === null ? [] : [name]), (p) => (p.body.k === 'commanderToCommand' ? { k: 'commanderToCommand', move } : undefined)));
+    return [countersOf(t, 'Test Saver'), t.names(t.hand(0)), t.names(t.sc.state.zones.command)];
+  };
+  const chief = asCommander(readCard('Test Chief', 'Legendary Artifact Creature — Golem', '{2}', '', '2/2'));
+  it('a commander that its owner puts into the command zone was an artifact all the same', () => {
+    expect(rescue(chief, 'Test Chief')).toStrictEqual([1, [], ['Test Chief']]);
+    expect(rescue(chief, 'Test Chief', false)).toStrictEqual([1, ['Test Chief'], []]);
+  });
+  it('one that was no artifact, and none at all, give nothing', () => {
+    expect(rescue(asCommander(readCard('Test Boss', 'Legendary Creature — Ogre', '{2}', '', '2/2')), 'Test Boss')).toStrictEqual([0, [], ['Test Boss']]);
+    expect(rescue(rock(), null)).toStrictEqual([0, [], []]);
+    expect(rescue(rock(), 'Test Rock')).toStrictEqual([1, ['Test Rock'], []]);
+  });
+  it('"returned to its owner\'s hand this way" still asks where it went', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[chief], []], hands: [[spell('Test Recall', "Return target permanent to its owner's hand. If an artifact was returned to its owner's hand this way, you gain 3 life.")], []] });
+    t.cast(0, 'Test Recall', both(aimAt(['Test Chief']), (p) => (p.body.k === 'commanderToCommand' ? { k: 'commanderToCommand', move: true } : undefined)));
+    expect(lives(t)).toStrictEqual([40, 40]);
+  });
+});
