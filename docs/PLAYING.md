@@ -1034,3 +1034,12 @@ allowance for playmat pictures one room may use (about 1.4 MB).
 
 An unexpected error is written in the window and the program keeps running, so games are not lost. If a
 game then misbehaves, close the window and start again.
+
+## Wagers on your games
+
+In an online game with other people, a **Wagers** window sits at the left (press **Hide** to tuck it
+away). Bet Pizza Rolls on who wins, on your own life at the end (a range, or the exact number), or on
+how many cards a player draws. It shows the odds and what a win pays; the odds lean on the games your
+profile remembers. Bets close after everyone's second turn. A rules game settles them by itself; at
+the free table, once betting has closed, press **The game is over** and say who won. A bet on a game you walked away from
+comes back when you sit down in another.

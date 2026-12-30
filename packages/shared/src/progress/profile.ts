@@ -6,6 +6,7 @@ import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Sp
 import { dropBall, type Drop } from './plinko.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
+import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
 import { MOST_MARBLES, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
 import { WHEEL_BETS, WHEEL_PRIZES, guessHiLo, hiloOf, startHiLo, turnWheel, type Guess, type HiLo } from './games.js';
@@ -49,6 +50,8 @@ export interface Profile extends Progress {
   scratchCards?: ScratchCard[];
   /** The run of higher or lower being played, or the last one. */
   hilo?: HiLo;
+  /** Bets on a game of Magic not yet settled; absent when there are none. */
+  wagers?: Wager[];
   /** The marble race being run, or the last one. */
   marbleRace?: MarbleRace;
   /** What was saved that this version does not know; absent when there is nothing. */
@@ -247,6 +250,13 @@ export function normalizeProfile(raw: unknown): Profile {
     const s = record(saved);
     out.casinoStats = { ...out.casinoStats, [game]: { plays: count(s.plays), spent: count(s.spent), gained: count(s.gained), ...(count(s.money) ? { money: count(s.money) } : {}), ...(count(s.items) ? { items: count(s.items) } : {}) } };
   }
+  const wagers = (Array.isArray(r.wagers) ? r.wagers : []).flatMap((raw): Wager[] => {
+    const w = record(raw);
+    const kind = WAGER_KINDS.find((k) => k === w.kind);
+    if (!kind || typeof w.room !== 'string' || typeof w.times !== 'number') return [];
+    return [{ id: count(w.id), room: w.room, kind, seat: count(w.seat), name: typeof w.name === 'string' ? w.name : '', pick: count(w.pick), amount: count(w.amount), times: w.times, startingLife: count(w.startingLife) }];
+  });
+  if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
   const marbles = record(r.marbleRace);
   const length = marbleLength(marbles.length);
   if (length && count(marbles.marbles) >= 2) out.marbleRace = { bet: count(marbles.bet), marbles: count(marbles.marbles), length: length.id, over: marbles.over === true };
@@ -306,6 +316,11 @@ export type ProfileAction =
   | { k: 'scratch'; card: string }
   | { k: 'mines'; size: string; won: boolean }
   | { k: 'ttt'; beat: NoughtsFoe }
+  | ({ k: 'wagerPlace'; room: string; amount: number } & OddsAsk)
+  | { k: 'wagerCancel'; id: number }
+  | { k: 'wagerSettle'; room: string; facts: GameFacts }
+  /** Gives back the bets on any other room's game. */
+  | { k: 'wagerRefund'; room: string }
   | { k: 'marbleStart'; bet: number; marbles: number; length: MarbleLength }
   | { k: 'marbleEnd'; race: number; won: boolean }
   | { k: 'hilodeal'; bet: number }
@@ -399,6 +414,32 @@ export function dropCards(p: Profile, id: string, score: number, won: boolean, r
   const cards = Array.from({ length: count }, (_, i) => dropCard(`${id}-${i}`, random));
   p.scratchCards = [...(p.scratchCards ?? []), ...cards].slice(-CARDS_KEPT);
   return count;
+}
+
+function wagerPlace(p: Profile, action: Extract<ProfileAction, { k: 'wagerPlace' }>): ActionResult {
+  const open = p.wagers ?? [];
+  if (open.length >= WAGERS_OPEN) return no('That is as many wagers as can be open at once.');
+  const odd = chance(action, p.matches);
+  if (!odd) return no('That wager cannot be made.');
+  const refused = stake(p, action.amount);
+  if (refused) return refused;
+  const { room, kind, seat, pick, amount, names, startingLife } = action;
+  const id = Math.max(0, ...open.map((w) => w.id)) + 1;
+  p.wagers = [...open, { id, room, kind, seat, name: names[seat] ?? '', pick, amount, times: timesFor(odd), startingLife }];
+  return { ok: true };
+}
+
+/** Closes each wager `back` names a figure for, paying that. */
+function wagerEnd(p: Profile, back: (wager: Wager) => number | null): ActionResult {
+  const left: Wager[] = [];
+  for (const wager of p.wagers ?? []) {
+    const pay = back(wager);
+    if (pay === null) left.push(wager);
+    else p.rolls += pay;
+  }
+  if (left.length) p.wagers = left;
+  else delete p.wagers;
+  return { ok: true };
 }
 
 /** A race begins: the stake is taken here, so leaving part way loses it. */
@@ -536,6 +577,19 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return marbleStart(p, action);
     case 'marbleEnd':
       return marbleEnd(p, action);
+    case 'wagerPlace':
+      return wagerPlace(p, action);
+    case 'wagerCancel':
+      return wagerEnd(p, (w) => (w.id === action.id ? w.amount : null));
+    case 'wagerRefund':
+      return wagerEnd(p, (w) => (w.room === action.room ? null : w.amount));
+    case 'wagerSettle':
+      return wagerEnd(p, (w) => {
+        if (w.room !== action.room) return null;
+        const came = wagerWon(w, action.facts);
+        // What nobody can judge gives the stake back.
+        return came === null ? w.amount : came ? Math.floor(w.amount * w.times) : 0;
+      });
     case 'ttt':
       if (!Object.hasOwn(NOUGHTS_PAYS, action.beat)) return no('That is not a game.');
       p.rolls += NOUGHTS_PAYS[action.beat];

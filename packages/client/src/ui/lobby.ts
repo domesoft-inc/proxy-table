@@ -29,6 +29,7 @@ import type { Ghost } from './ghosts.js';
 import type { MirrorPanel } from '@proxytable/shared';
 import { createSpectatorPanel } from './spectatorPanel.js';
 import { showGameOver } from './gameOver.js';
+import { hideWagers, showWagers } from '../progress/wagers.js';
 import { askConfirm, closeConfirm } from './confirm.js';
 import { h } from './dom.js';
 import { brand } from './lobbyKit.js';
@@ -191,6 +192,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
   const banner = createNetBanner(document.body, { retry: () => client?.retry(), leave: () => leave() });
 
   function closeTable(): void {
+    hideWagers();
     if (atTable) disposeTable(root);
     atTable = false;
   }
@@ -510,6 +512,19 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       const watchers = info && info.spectators > 0 ? ` · ${watchingText(info.spectators)}` : '';
       const looking = client.rules.view;
       if (panel) spectatorPanel.update({ names: view.players.map((p) => p.name), out: view.players.map((_, i) => looking !== null && !looking.result && looking.players[i]?.status !== 'playing'), chosen: isOut && seat === null ? own : seat, whole: !rules, allCursors: getPref(ALL_CURSORS, false), autoFollow: getPref(AUTO_FOLLOW, false), windows: getPref(WINDOWS, true), bigPreview: getPref(BIG_PREVIEW, true) });
+      // Wagers: for a player seated in a game with other people.
+      const own_ = view.seat;
+      const people = view.players.length - (info?.bots?.length ?? 0);
+      showWagers(offline || client.spectator || people < 2 ? null : {
+        room,
+        names: view.players.map((p) => p.name),
+        mine: own_,
+        startingLife: view.settings.startingLife,
+        turn: (view.settings.mode === 'rules' ? rulesView?.turn.number : view.turn?.number) ?? 1,
+        rules: view.settings.mode === 'rules',
+        life: view.players.map((p) => p.life),
+        libraryCounts: view.players.map((p) => p.libraryCount),
+      });
       renderTable(shown, {
         index: rules && rulesIndex ? rulesIndex : index,
         overrides,
@@ -620,6 +635,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
   /** Forgets the connection and the room to return to. In a game the seat key stays; a lobby seat is given up. */
   function drop(): void {
     closeConfirm();
+    hideWagers();
     showOver(false);
     rulesGame?.destroy();
     rulesGame = null;

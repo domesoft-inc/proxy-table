@@ -1,0 +1,16 @@
+/* The wager window: at the left edge, over the table, and out of the way when hidden. */
+.wg-panel { position: fixed; left: 8px; top: 50%; transform: translateY(-50%); z-index: 40; }
+.wg-body { width: 250px; max-height: 80vh; overflow: auto; padding: 10px 12px; border: 2px solid #e8b64a; border-radius: 12px; background: rgba(22, 12, 30, 0.96); color: #f4ecd8; font-size: 13px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
+.wg-head { display: flex; justify-content: space-between; align-items: center; }
+.wg-head h3 { margin: 0; color: #ffd75e; }
+.wg-body p { margin: 6px 0; }
+.wg-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 5px 0; }
+.wg-row select, .wg-row input { width: 150px; padding: 4px 6px; border-radius: 6px; border: 1px solid #e8b64a; background: #fff8e8; color: #2a1c00; }
+.wg-bets { display: flex; gap: 4px; margin: 6px 0; }
+.wg-bet { flex: 1; }
+.wg-bet[aria-pressed='true'] { background: #ffd75e; color: #2a1c00; }
+.wg-odds, .wg-purse { color: #ffd75e; font-weight: 700; }
+.wg-place, .wg-settle { width: 100%; }
+.wg-line { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 5px 0; border-top: 1px solid rgba(255, 255, 255, 0.15); }
+.wg-ending { border-top: 1px solid rgba(255, 255, 255, 0.25); margin-top: 6px; }
+.wg-said { color: #7dff8a; font-weight: 700; }
