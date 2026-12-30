@@ -1462,7 +1462,7 @@ export interface ManaSpentIR { on?: ObjectFilter; sharesCommanderType?: true; ef
 
 /** What mana may be spent on (CR 106.6); manual is shown to the player and not enforced. */
 export type SpendRestrictionIR =
-  | { k: 'spells'; filter?: ObjectFilter }
+  | { k: 'spells'; filter?: ObjectFilter; /** "spells you don't own". */ notOwned?: true }
   | { k: 'abilities'; filter?: ObjectFilter }
   | { k: 'spellsOrAbilities'; filter: ObjectFilter;
       /** "to cast artifact spells or activate abilities": the abilities may be of any source; only the spells must fit filter. */

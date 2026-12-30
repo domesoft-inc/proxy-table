@@ -391,7 +391,7 @@ function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   let out = 'add ' + body;
   if (s.restriction) {
     const r = s.restriction;
-    if (r.k === 'spells') out += '. Spend this mana only to cast ' + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells');
+    if (r.k === 'spells') out += '. Spend this mana only to cast ' + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells') + (r.notOwned ? " you don't own" : '');
     else if (r.k === 'abilities') out += '. Spend this mana only to activate abilities' + (r.filter ? ' of ' + filterText(r.filter, true) : '');
     else if (r.k === 'spellsOrAbilities') out += '. Spend this mana only to cast ' + filterText({ ...r.filter, zone: 'stack' }, true) + ' or activate abilities' + (r.anyAbility ? '' : ' of ' + filterText(r.filter, true));
     else if (r.k === 'manual') out += '. ' + r.text;

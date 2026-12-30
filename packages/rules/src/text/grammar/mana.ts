@@ -78,11 +78,13 @@ const amountOf: P<AddBody> = map(seq(lit('an amount of'), group, opt(word('mana'
 export const restriction: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(
   // The longer wordings first (spending.ts); effect.ts takes a restriction only when it reads its whole sentence.
   ...moreRestrictions,
+  map(lit("spend this mana only to cast spells you don't own"), () => ({ k: 'spells' as const, notOwned: true as const })),
   map(seq(lit('spend this mana only to cast'), filterPhrase), ([, f]) => {
     const filter: ObjectFilter = { ...f.f };
     if (filter.zone === 'stack') delete filter.zone;
     return Object.keys(filter).length === 0 ? { k: 'spells' as const } : { k: 'spells' as const, filter };
   }),
+  map(lit("spend this mana only to cast spells you don't own"), () => ({ k: 'spells' as const, notOwned: true as const })),
   map(lit('spend this mana only to activate abilities'), () => ({ k: 'abilities' as const })),
 );
 

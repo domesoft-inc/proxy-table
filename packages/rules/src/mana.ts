@@ -328,7 +328,7 @@ export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
   // A description with a part that cannot be told here fits nothing: what the engine cannot check must
   // not let the mana pay for more than its text allows (CR 106.6). The players can add mana with a fix.
   const fits = (filter: ObjectFilter | undefined): boolean => filter === undefined || (target.d !== null && spendUnderstood(filter) && matchesFilter(filter, target.d));
-  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter);
+  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (!r.notOwned || (target.d !== null && target.d.owner !== target.d.controller));
   if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter);
   // "to cast artifact spells or activate abilities": the abilities may be anything's.
   if (r.anyAbility && target.kind === 'ability') return true;
