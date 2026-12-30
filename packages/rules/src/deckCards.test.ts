@@ -565,6 +565,18 @@ describe('convoke', () => {
     t.cast(0, 'Test Reckoning', pick('A', 'B', 'C'));
     expect([t.life(0), tapped(t, 'A'), tapped(t, 'B'), tapped(t, 'C'), tapped(t, 'D')]).toStrictEqual([42, true, true, true, false]);
   });
+  it('a cast taken back untaps the creatures that would have paid (CR 733.1)', () => {
+    const aimed = written('Test Verdict', 'Sorcery', '{3}{W}', 'Convoke\nYou gain 2 life.');
+    const t = playTable({ pools: ['', ''], hands: [[aimed], []], battlefield: [[soldier('A', 'W'), soldier('B')], []] });
+    t.d.act(0, { t: 'cast', obj: t.sc.id('Test Verdict'), face: 'front' });
+    for (let i = 0; i < 10 && t.sc.state.pending && !tapped(t, 'A'); i++) {
+      const p = t.sc.state.pending.prompts[0]!;
+      t.d.act(0, { t: 'answer', prompt: p.id, answer: pick('A', 'B')(p, t) ?? p.default! });
+    }
+    expect([tapped(t, 'A'), tapped(t, 'B')]).toStrictEqual([true, true]);
+    t.d.act(0, { t: 'cancel' });
+    expect([tapped(t, 'A'), tapped(t, 'B'), t.sc.find('Test Verdict').zone]).toStrictEqual([false, false, 'hand']);
+  });
   it('a creature of no matching color does not pay colored mana', () => {
     const t = playTable({ pools: ['', ''], hands: [[card()], []], battlefield: [[soldier('A'), soldier('B'), soldier('C')], []] });
     expect(() => t.cast(0, 'Test Reckoning', pick('A', 'B'))).toThrow();
@@ -631,6 +643,12 @@ describe('read ahead', () => {
     const t = playTable({ hands: [[saga()], []] });
     t.cast(0, 'Test Song', at(3));
     expect([t.life(0), t.sc.find('Test Song').zone]).toStrictEqual([44, 'graveyard']);
+  });
+  it('returned to the battlefield by an effect, it asks again (CR 702.155a)', () => {
+    const back = written('Test Encore', 'Sorcery', '{1}', 'Return target enchantment card from your graveyard to the battlefield.');
+    const t = playTable({ hands: [[back], []], graveyards: [[saga()], []] });
+    t.cast(0, 'Test Encore', both(at(2), aimAt(['Test Song'])));
+    expect([t.life(0), t.sc.find('Test Song').zone, t.sc.find('Test Song').counters.lore]).toStrictEqual([42, 'battlefield', 2]);
   });
   it('the first chapter by default', () => {
     const t = playTable({ hands: [[saga()], []] });

@@ -179,3 +179,25 @@ describe('"create a Food token or a Treasure token"', () => {
     expect(explainAbility(written('Test Card', 'Sorcery', '{1}', "You may create a Food token. If you don't, you gain 1 life.").extra[0]!)).toBe("You may create a Food token. If you don't, you gain 1 life.");
   });
 });
+
+describe('a token made in place of a death (CR 111.10, 614.6)', () => {
+  const after = (token: string) => {
+    const keeper = written('Test Keeper', 'Enchantment', '{1}', 'If a nontoken creature you control would die, instead exile that card and create ' + token + '.');
+    expect(readings(keeper)).toStrictEqual(['understood']);
+    const t = playTable({ hands: [[written('Test End', 'Sorcery', '{1}', 'Destroy target creature.')], []], battlefield: [[keeper, man('A')], []] });
+    t.cast(0, 'Test End', aimAt(['A']));
+    expect(t.sc.find('A').zone).toBe('exile');
+    const made = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.name !== 'Test Keeper' && !d.types.includes('land'));
+    expect(made.length).toBe(1);
+    return made[0]!;
+  };
+  it('a predefined one has its ability, one told by its size is what the text says', () => {
+    const food = after('a Food token');
+    expect([food.name, food.types, food.subtypes, food.abilities.map((a) => a.ir.kind)]).toStrictEqual(['Food', ['artifact'], ['Food'], ['activated']]);
+    const zombie = after('a 2/2 black Zombie creature token');
+    expect([zombie.name, zombie.power, zombie.toughness, zombie.colors, zombie.abilities]).toStrictEqual(['Zombie', 2, 2, ['B'], []]);
+  });
+  it('one of which only the name is told is left to the players', () => {
+    expect(conf('Enchantment', 'If a nontoken creature you control would die, instead exile that card and create a Lucky Coin token.')).toStrictEqual(['none']);
+  });
+});
