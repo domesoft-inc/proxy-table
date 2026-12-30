@@ -510,7 +510,8 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
   const taken = idTaken(state);
   // CR 614.12: replacement effects on how it enters, its own and other permanents'.
   const v = def.values;
-  const entering = enteringChanges(state, lib, { id: '', types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors, name: v.name, abilities: [], kind: 'token', owner: controller }, v.abilities, controller, opts.spell ?? null);
+  const entering = enteringChanges(state, lib, { id: '', types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors, name: v.name, abilities: [], kind: 'token', owner: controller }, v.abilities, controller, opts.spell ?? null,
+    makeObject({ id: 'entering', kind: 'token', owner: controller, controller, zone: 'battlefield', timestamp: state.nextTimestamp, tokenDef: def }));
   // The copy of a spell has the choices made for the spell, and so has the token it becomes (CR 707.10, 107.3m, 702.33d).
   const cast = opts.spell?.stack ?? null;
   for (let i = 0; i < opts.n; i++) {

@@ -4,7 +4,7 @@
 // say how much they were about.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
@@ -76,5 +76,36 @@ describe('a copy of a permanent spell has the choices made for it: how often it 
     const id = t.put(0, 'Test Ghost');
     t.cast(0, 'Test Twin', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
     expect(each(t).sort()).toStrictEqual([0, 1]);
+  });
+});
+
+describe('what a card is as it enters counts what the battlefield makes of it (CR 614.12)', () => {
+  const tribe = readCard('Test Banner', 'Enchantment', '{1}', 'Each creature you control is a Hero in addition to its other types.');
+  const rally = spell('Test Rally', 'Return target creature card from your graveyard to the battlefield. If a Hero enters this way, it enters with two additional +1/+1 counters on it.');
+  const lord = being('Test Lord', 'Hero', '1/1', 'Each other Hero you control enters with an additional +1/+1 counter on it.');
+  const back = (card: CardSpec, mine: CardSpec[], theirs: CardSpec[] = []): number => {
+    const t = playTable({ libraries: lands(2), battlefield: [mine, theirs], graveyards: [[card], []], hands: [[rally], []] });
+    t.cast(0, 'Test Rally', aimAt([card.card.name]));
+    return countersOf(t, card.card.name);
+  };
+  it('"if a Hero enters this way": printed, or by an effect that is there, once', () => {
+    const hero = being('Test Knight', 'Human Hero', '2/2');
+    expect([back(hero, []), back(hero, [tribe]), back(ox(), [tribe]), back(ox(), []), back(ox(), [], [tribe])]).toStrictEqual([2, 2, 2, 0, 0]);
+  });
+  const cast = (mine: CardSpec[], theirs: CardSpec[] = []): number => {
+    const t = playTable({ libraries: lands(2), battlefield: [mine, theirs], hands: [[ox()], []] });
+    t.cast(0, 'Test Ox');
+    return countersOf(t, 'Test Ox');
+  };
+  it('"each other Hero you control enters with an additional counter" likewise', () => {
+    expect([cast([lord, tribe]), cast([lord]), cast([lord], [tribe])]).toStrictEqual([1, 0, 0]);
+  });
+  it('and of a token', () => {
+    const made = (mine: CardSpec[]): number => {
+      const t = playTable({ libraries: lands(2), battlefield: [mine, []], hands: [[spell('Test Call', 'Create a 1/1 white Soldier creature token.')], []] });
+      t.cast(0, 'Test Call');
+      return countersOf(t, 'Soldier');
+    };
+    expect([made([lord, tribe]), made([lord])]).toStrictEqual([1, 0]);
   });
 });
