@@ -250,6 +250,19 @@ describe('one X is one amount, and one target (CR 107.3i, 115.1)', () => {
   });
 });
 
+describe('a keyword action done twice has a target each time (CR 115.1)', () => {
+  const survey = (text: string, says: string): number[] => {
+    const a = understood(text, { isSpell: true, keywords: { survey: says } });
+    return [...JSON.stringify(a).matchAll(/"t":"target","i":(-?\d+)/g)].map((m) => Number(m[1]));
+  };
+  const count = 'the number of creatures target player controls';
+  it('and one X within it is still one target', () => {
+    expect(survey('Survey. Survey.', 'Draw cards equal to ' + count + '.')).toStrictEqual([0, 1]);
+    expect(survey('Survey twice.', 'Draw cards equal to ' + count + '.')).toStrictEqual([0, 1]);
+    expect(survey('Survey. Survey.', 'Draw X cards and gain X life, where X is ' + count + '.')).toStrictEqual([0, 0, 1, 1]);
+  });
+});
+
 describe('a limit on activating may follow the discount (CR 602.5)', () => {
   const quoted = '{3}: Draw a card. This ability costs {1} less to activate if you control a Zombie.';
   const less = { n: 1, cond: { c: 'controls', filter: { subtypes: ['Zombie'] } } };

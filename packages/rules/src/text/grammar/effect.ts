@@ -1,6 +1,7 @@
 // Effect clauses: what a spell or ability does (CR 608.2c, 701). A sentence is a chain of
 // clauses joined by ", then", "and", "," and the full stop; effectBody reads a whole effect and
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
+import { clone } from '../../clone.js';
 import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, EffectIR, StepIR, TriggerIR, TargetReq } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { Token } from '../lexer.js';
@@ -421,6 +422,24 @@ function cardFilter(f: NonNullable<Extract<StepIR, { op: 'dig' }>['filter']>): N
 /** Instructions that run over a full stop; effectBody tries them at the start of each sentence. */
 const acrossSentences: P<Steps> = alt(youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
+/**
+ * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
+ * (CR 115.1), so the marks that tell printed phrases apart (quantity.ts, "target player controls")
+ * are made different for each time and stay alike within it. Quoted abilities are finished already.
+ */
+function doneAt(steps: readonly StepIR[], time: number): StepIR[] {
+  const copy = (v: unknown, key = ''): unknown => {
+    if (Array.isArray(v)) return key === 'abilities' ? clone(v) : v.map((x) => copy(x));
+    if (typeof v !== 'object' || v === null) return v;
+    const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x, k)]));
+    const of = out.of as Ref | undefined;
+    // More than any text has words, so that no two marks meet, also in an action that does another.
+    if (out.count !== undefined && typeof of === 'object' && of.t === 'target') out.of = { ...of, i: -((Math.abs(of.i) + 1) * 4096 + time) };
+    return out;
+  };
+  return copy(steps) as StepIR[];
+}
+
 /** An invented keyword action the cards explain in reminder text: "loot", "recruit twice". */
 const actionWord: P<Steps> = (toks, i, c) => {
   const tk = toks[i];
@@ -429,8 +448,7 @@ const actionWord: P<Steps> = (toks, i, c) => {
   if (!steps) return null;
   const twice = toks[i + 1];
   const again = twice !== undefined && twice.k === 'word' && twice.w === 'twice';
-  const copy = (): StepIR[] => JSON.parse(JSON.stringify(steps)) as StepIR[];
-  return { v: again ? [...copy(), ...copy()] : copy(), i: i + (again ? 2 : 1) };
+  return { v: again ? [...doneAt(steps, 2 * i), ...doneAt(steps, 2 * i + 1)] : doneAt(steps, 2 * i), i: i + (again ? 2 : 1) };
 };
 
 const THIS_TURN = lit('this turn');
