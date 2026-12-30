@@ -22,8 +22,10 @@ More of them at one table are his colleagues: Veronica, E.D.I.T.H. and F.R.I.D.A
 | `packages/rules/src/bot/precons.ts` | Preconstructed decks as lists of card names. |
 | `packages/server/src/bot.ts` | `BotSeat`: a seat's connection with nobody behind it. His memory, his pace, his chair. |
 | `packages/server/src/rooms.ts` | `commandBot`: the host's `bot` messages. |
+| `packages/client/src/offline/offlineRoom.ts` | "Play against J.A.R.V.I.S." with no server: the same room, engine and `BotSeat` inside the page. |
 | `packages/client/src/ui/botPanel.ts` | The host's controls in the waiting room. |
 | `packages/client/src/ui/botDecks.ts` | `ownDeck`: which deck he brings. |
+| `packages/client/src/ui/botLines.ts` | Fetches a random part of the group's own `bot-lines.txt`; `packages/shared/src/botLines.ts` reads the format. |
 
 It is imported as `@proxytable/rules/bot`, apart from the engine, so the client's bundle does not
 carry it. The deck builder is `@proxytable/rules/bot/decks`, which the client loads when a host first
@@ -38,8 +40,8 @@ seats him.
 - His remarks are made from what everyone can see. They never read his hand.
 - An open hand is a watcher's view (`RoomPov.share`), as when a person lets watchers see theirs. The
   players are told that it is open and are never sent it.
-- He runs on the room's server and calls nothing outside it: no network, no files, no AI service, no
-  log. He is only a character here. He is not connected to anybody's personal assistant, and there is
+- He runs where the room runs (the server, or the page in an offline game) and calls nothing outside
+  it: no network, no files, no AI service, no log. He is only a character here. He is not connected to anybody's personal assistant, and there is
   nothing about any player in his code.
 
 ## The deck he brings
@@ -88,7 +90,8 @@ His mat comes the same way (`ownMat`): a picture named `J.A.R.V.I.S. <name>` fro
 - A game with fewer than two people in it sends no `gameResult`: no XP, no Pizza Rolls, no match history.
   With two or more, every person is sent theirs (`Room.settle`).
 - When the table waits on one person for about a minute he rings their bell, at most once in three minutes
-  and never when he is quiet (`BotSeat.wait`).
+  and never when he is quiet (`BotSeat.wait`). The rude, mean and evil personalities ring much sooner, and
+  when insulted (`PESTS`).
 
 ## Messages
 
@@ -97,12 +100,14 @@ His mat comes the same way (`ownMat`): a picture named `J.A.R.V.I.S. <name>` fro
 | Message | Meaning |
 | --- | --- |
 | `{ t: 'bot', op: 'add', level? }` | Seat one. `level`: `gentle` or `steady` (default). |
-| `{ t: 'bot', op: 'set', seat, level?, quiet?, open? }` | Change how he plays; `quiet` stops the remarks; `open` lets watchers see his hand. |
+| `{ t: 'bot', op: 'set', seat, level?, quiet?, open?, persona? }` | Change how he plays; `quiet` stops the remarks; `open` lets watchers see his hand (on unless turned off); `persona` sets how he talks (random when he sits down). |
+| `{ t: 'bot', op: 'options', personalities?, chat?, cosmetics? }` | Turn personalities, chat or cosmetics off for every computer player in the room. |
+| `{ t: 'bot', op: 'lines', text }` | The group's own lines for this game. |
 | `{ t: 'bot', op: 'give', seat, msg }` | `msg` is a `rulesCards` or `deck` message for his seat, checked as a player's own is. |
 | `{ t: 'bot', op: 'remove', seat }` | Free the seat. |
 | `{ t: 'playmat', seat, mat }` | Lay a mat for him, checked and counted as a player's own is. |
 
-The room's `room` message has `bots: [{ seat, level, quiet, open }]` in a rules room. A server from before
+The room's `room` message has `bots` (`BotInfo` in `rulesProtocol.ts`) in a rules room. A server from before
 this leaves it out, and then the client offers no computer player.
 
 ## The levels

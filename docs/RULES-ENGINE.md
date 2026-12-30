@@ -1,32 +1,30 @@
-# Proxy Table rules engine (Commander only): architecture and staged plan
+# The rules engine (Commander only)
 
-Status: **Stage 1 is built** (the engine core in `packages/rules`, tested through its public API; section 6 says exactly what it does and where Stages 2 and 3 start), and **Stage 3a is built** (the server hosts the engine in rules rooms; section 6, Stage 3, describes the wire protocol exactly as built). The rest is the working plan, accepted on 2026-12-20; it replaces the "no rules engine" non-goal in `design.md`. The decisions in section 0 are still open. It comes from reading the code and the Comprehensive Rules (CR 6 Nov 2026), which are a local, git-ignored reference and are never copied into the repo. Rule numbers are cited as **CR x.y**. File paths are relative to the repo root unless they are absolute. Sections 1 and 2 describe the code as it is; where a module is planned and not yet written, its row says so.
+How `packages/rules` works and how the server and client use it. It was built in stages, and section 6
+still goes by them: each part says what was built, and what was simplified on purpose. What card text
+cannot be read yet is listed in `packages/rules/src/text/gaps.ts`, not here.
+
+Comments in the code cite the section numbers of this file, so keep the numbering. Rule numbers are
+cited as **CR x.y** (the Comprehensive Rules of 6 Nov 2026), a local, git-ignored reference that is
+never copied into the repo. File paths are relative to the repo root.
 
 ---
 
-## 0. What the code shows, and decisions the plan needs first
+## 0. The decisions it rests on
 
-The current shape:
-- `packages/server/src/game.ts` is a pure state machine with a fixed set of methods: `join`, `disconnect`, `removeSeat`, `applyMessage`, `viewFor`, `takeMessages`.
-- The rule modules in `game/*.ts` are functions that take `GameState` first.
-- Undo copies the table with `structuredClone(g.table)` before each action (`undoSlot`, `FINAL`, `showedHidden`).
-- `game/view.ts` is the only exit for cards, and it uses `cardView()`.
-- Card ids are random (`nextIid` in `game/cards.ts`) so their order leaks nothing, and a card entering a hidden zone gets a fresh id (`enterHidden`).
-- The browser demo imports `game.ts` directly (`client/src/demo/demoGame.ts`), which proves the game code stays pure.
+The app is for one friend group of about ten people: prefer simple and correctable over hardened.
 
-Five things in the repo conflicted with the decisions already made. Items 1 and 2 were decided by the owner on 2026-12-20; items 3 to 5 are engineering choices already made below.
-
-Scale: the app is for one friend group of at most about ten people and is never offered publicly. Design for that: prefer simple and correctable over hardened.
-
-1. **Card text has to reach the server.** CLAUDE.md says "Only card name, set and number go to the server", and `CardRef` is all the server ever gets. The engine runs on the server and reads rules text, so each player's client must send the rules data for the cards it owns: name, text, type line, cost, P/T, loyalty, layout, related links, and no art or printings.
-   - **Decided: yes.** Rule: "In rules mode, card text for your own deck is held in server memory for the room's lifetime. It is never written to disk or logged. Other seats only get the characteristics of objects they can already see."
-   - Art stays local, as today.
-2. **"The app never blocks or corrects a play"** (CLAUDE.md, design.md anti-goals). In rules mode the engine refuses illegal actions.
-   - **Decided: yes.** Every refusal comes with a **"Do it anyway"** button. That button turns the refused action into a logged `fix` that has the same effect. The engine can then say no, but the table never does.
-   - Manual mode keeps the current rule unchanged.
-3. **"Tests never name the group's cards."** Scripted games of real homemade cards therefore have to be opt-in real-data tests under `COCKATRICE_DIR` that make assertions about sets of cards ("every card compiles", "random playouts terminate"). They must not hard-code names. Specific templates are tested with invented fixtures in `packages/shared/fixtures/`.
-4. **The 64 KiB frame limit** (`maxMessageBytes` in `server.ts`). 100 card definitions with text can exceed it, so card data goes in chunked `cardData` messages (§5.2).
-5. **The golden snapshot changes.** Adding `mode` to `GameSettings` would change every view hash in `game/golden.test.ts`. Either make the field optional and leave it out in manual mode (preferred: the manual golden then stays identical), or update the snapshot on purpose, as HANDOFF.md asks.
+1. **Card text reaches the server.** In rules mode each player's client sends the rules data of the cards it
+   owns: name, text, type line, cost, P/T, loyalty, layout, related links, and no art. It is held in server
+   memory for the room's lifetime and never written to disk or logged. Other seats only get the
+   characteristics of objects they can already see.
+2. **The engine may refuse; the table never does.** A refusal comes with a **"Do it anyway"** button that
+   turns the refused action into a logged `fix` with the same effect. The free table refuses nothing.
+3. **Tests never name the group's cards.** Real cards are read only by opt-in tests under
+   `COCKATRICE_DIR`, which assert about whole sets of cards. Wordings are tested with invented cards.
+4. **A message is at most 64 KiB** (`maxMessageBytes` in `server.ts`), so card data goes in chunks (§5.2).
+5. **A free table is untouched by rules mode.** `GameSettings.mode` is left out there, so the free table's
+   golden snapshot does not depend on the engine.
 
 ---
 
@@ -44,7 +42,7 @@ Scale: the app is for one friend group of at most about ten people and is never 
 
 | File (under `packages/rules/src/`) | Responsibility | CR |
 |---|---|---|
-| `index.ts` | Public API, re-exported from the modules that implement it: `newGame`, `apply`, `legalActions`, `defaultAnswer`, `waitingOn` (`engine.ts`), `viewFor` (`view.ts`), `describeEvent` (`log.ts`), plus every type and data builder; `compileCard` joins in Stage 2 | — |
+| `index.ts` | Public API, re-exported from the modules that implement it: `newGame`, `apply`, `legalActions`, `defaultAnswer`, `waitingOn` (`engine.ts`), `viewFor` (`view.ts`), `describeEvent` (`log.ts`), `compileCard` (`text/compile.ts`), plus every type and data builder | — |
 | `engine.ts` | `newGame`, `apply` (clone, validate, dispatch, advance), `legalActions`, `defaultAnswer`, `waitingOn` | 117.1 |
 | `contracts.ts` | The functions each Stage 1 module exports, as interfaces with their guarantees; the numbered list of decisions made at integration; which module runs each task kind (`TASK_OWNER`) and checks each prompt kind (`PROMPT_OWNER`); `SeatView` | — |
 | `agenda.ts` | The task and prompt protocol every module uses: `pushTask`, `makePrompt`, `ask`, `openPrompts`, `recordAnswer`, `takeAnswers`. Holds the stage rule: a task that asks comes back at `stage + 1`, and run one stage back it asks again | 101.4 |
@@ -109,8 +107,8 @@ Scale: the app is for one friend group of at most about ten people and is never 
 | `view.ts` | Per-seat projection: the engine's only exit for information | — |
 | `log.ts` | Events to public log lines, using the same naming rules as `game/cards.ts` `label()`. A permanent, spell or ability is said with whose it is ("Ann's X", "an ability of Ann's X") when another seat has something of that name where everyone can see it and the sentence does not already name who acts; cards in hands and libraries never change the wording | — |
 | `ir.ts` | Ability IR types (§3.1) | 113 |
-| (Stage 2, not written) `text/normalize.ts`, `text/split.ts`, `text/lexer.ts`, `text/grammar/*.ts`, `text/templates/*.ts`, `text/compile.ts`, `text/explain.ts`, `text/coverage.ts` | The text compiler (§3) | 113, 207.2, 702 |
-| `overrides.ts` (Stage 2, not written) | Card override file format (versioned JSON), merging, validation | — |
+| `text/`: `normalize.ts`, `split.ts`, `lexer.ts`, `grammar/*.ts`, `templates/*.ts`, `compile.ts`, `explain.ts`, `coverage.ts`, `gaps.ts` | The text compiler (§3) | 113, 207.2, 702 |
+| `overrides.ts` | Card override file format (versioned JSON), merging, validation | — |
 | `testing/` | `scenario.ts` (invented cards, a state built from lists), `harness.ts` (a driver and small builders), `table.ts` (whole games from `newGame`, stock decks), `player.ts` (the random table, with fixes), `games.ts` (a random game with every per-action property checked) | — |
 
 **Where an executor goes.** `effects.ts` holds only the driver (`runEffects`, `fingerprint`) and
@@ -395,7 +393,7 @@ A seat is never passed for while its own spell or ability is on top of the stack
 
 ### 2.3 State-based actions and triggers
 
-**SBAs** (`sba.ts`) are pure "find all", then "apply all at once" as one event (704.3). Stage 1 covers:
+**SBAs** (`sba.ts`) are pure "find all", then "apply all at once" as one event (704.3). The core set, to which section 6 adds battles, Sagas and Roles:
 - 704.5a, b, c (players losing at 0 life, after drawing from an empty library, at ten poison);
 - 704.5d (tokens), f, g, h (toughness and lethal or deathtouch damage), i (planeswalker loyalty);
 - 704.5j (legend rule, as a prompt), m and n (attachments), q (+1/+1 and -1/-1 counters cancel);
@@ -426,35 +424,35 @@ Specific procedures:
 
 **Real pool.** `PlayerState.pool` holds `ManaUnit`s that record their source and any spending restriction. The pool empties at the end of every step (500.5).
 
-**Mana abilities as data.** Basic land types give intrinsic abilities (305.6), with no text reading needed. Other mana abilities come from the IR (Stage 2) or from `CardDef.extraAbilities` in tests.
+**Mana abilities as data.** Basic land types give intrinsic abilities (305.6), with no text reading needed. Other mana abilities come from the IR, read from card text or given as data in tests.
 
 **A mana ability with X in its cost** ("{T}, Remove X storage counters from ~: Add X mana in any combination of colors", 107.3, 605.3): the `manaAbility` action queues the `xMana` task of `mana.ts`, which asks for X (0 to the counters there are) and then for the mana, pays and adds it at once. It is offered with priority only, never tapped by a payment plan, and refused while a payment is open (cancel, activate it, pay from the pool).
 
-**`payment.ts` (new): a concrete planner.**
+**`payment.ts`: a concrete planner.**
 - It is a small backtracking search over the pool plus the untapped, legally activatable mana abilities, and it returns `PaymentPlan { taps: {source, ability, choice}[]; fromPool: number[]; life: number; x?: number }`.
 - Preference order: pool mana first; sources with a single colour before flexible ones; lands before creatures; avoid sacrifice sources (Treasure) and Phyrexian life unless they are the only way.
 - It handles hybrid, two-generic hybrid, Phyrexian (keeping the bare `{P}` meaning from `manaCost.ts`), snow, X and commander tax (903.8), and the cost changes coming from rule mods (601.2f).
 - **Reuse:** `packages/shared/src/affordability.ts` `evaluateCast()` stays the quick feasibility check behind legal-action highlights. The engine builds `SourceProfile`s from its own mana abilities, so highlights and payment use one model. Its `Requirement` expansion (`resolveCost`) can be exported and reused by the planner.
 - **Override:** the `pay` prompt shows the proposed plan. The player can accept it, or tap sources by hand (each tap is a `manaAbility` action that fills the pool) and then "pay from pool". Partial payment is not allowed (601.2h), so the prompt stays open until the cost is covered or the cast is cancelled. A cost that cannot be paid as things stand is asked with `plan: null`, and `defaultAnswer` for it is `cancel`. A cost with no mana in it (`{T}`, life, a sacrifice already chosen) is paid without a question.
 
-**`manaSources.ts` becomes an oracle:** a property test checks that, for every fixture or real card, the compiler's mana abilities never produce more than `parseManaSource` says is `known`.
+**`manaSources.ts` is an oracle:** `text/fixtures.node.test.ts` checks the compiler's mana abilities against it.
+
 
 ### 2.6 "Resolve by hand"
 
 When a stack object resolves and its confidence is:
 - **understood:** it resolves automatically (`effects.ts`). Every automatic outcome is logged and can be corrected with fix. A step whose amount or object the engine cannot work out at that moment falls back to a by-hand prompt for that step alone. That holds for the lookups too: a step that speaks of "defending player", "that player" or a named thing the engine cannot place (as opposed to: placed, and nobody is there) sets `Run.blind`, and the driver asks for that step by hand instead of skipping it.
 - **Nothing is skipped in silence.** When the instructions of a spell or ability (automatic or by hand) leave the game exactly as it was, the public event `noEffect` says so in the log ("X changes nothing as it resolves. If it should have, use a fix."). Often that is right (nothing to destroy, X is 0); when it is not, the table sees it at once. `textCardsEffect.test.ts` plays every spell and enters ability of the random games' text cards on a board where it has something to do and fails on that event; `properties.node.test.ts` checks the same on whatever the random games play.
-- **partly understood:** a reading whose instructions were all read but whose doubt lies elsewhere (a choice the card makes as it enters that the engine does not follow, a rule flagged by the layers). The controller gets `confirmReading` first, with **Apply** and **Resolve by hand**; the room setting "trust partly understood readings" skips that confirmation. The reader never produces a reading that mixes read steps with unread words (see "The whole-line rule" in 3.1); an ability given as data may still hold a `manual` step, which is then asked by hand in its place with that step's words.
+- **partly understood:** a reading whose instructions were all read but whose doubt lies elsewhere (a choice the card makes as it enters that the engine does not follow, a rule flagged by the layers). The controller gets `confirmReading` first, with **Apply** and **Resolve by hand**; the engine setting `trustPartial` skips that confirmation (off, and no room turns it on). The reader never produces a reading that mixes read steps with unread words (see "The whole-line rule" in 3.1); an ability given as data may still hold a `manual` step, which is then asked by hand in its place with that step's words.
 - **not understood:** the controller gets `resolveByHand`, which shows the whole printed line (for a spell, the card's whole text). While it is pending:
   - the controller may use the manual verbs on any **public** object, logged as "resolving X by hand: …";
-  - they may hand the next part to another player ("Ask Bob to act"), for example a discard from Bob's hand, which stays Bob's hidden zone;
   - then they press **Done**.
 
   The manual moves go through `zones.ts`, so dies and enters triggers, commander replacement and SBAs all still happen. After Done, an instant or sorcery card goes to the graveyard and a permanent spell enters the battlefield (608.3).
 
 Things the engine never sees:
-- **A triggered ability whose trigger it cannot read** never goes on the stack automatically. The card menu offers "Put this ability on the stack" for each unread line, which creates a manual stack object.
-- **A static ability it cannot read** gets a badge ("text the engine ignores"). Its effect is applied with fix (for example "add +1/+1 to these until end of turn").
+- **A triggered ability whose trigger it cannot read** never goes on the stack automatically. The players carry it out with fixes; the fix `addStackItem` puts an item with its words on the stack.
+- **A static ability it cannot read** is ignored by the engine. Its effect is applied with fix (for example "add +1/+1 to these until end of turn").
 
 ---
 
@@ -553,37 +551,21 @@ The pipeline, applied to every face of every card (custom sets, `cards.xml` and 
    ```
 
    The pattern DSL has literal words, `(a|an|one)` choices, `[optional words]` and typed `{slot:grammar}` captures. `templates.test.ts` runs every entry's `examples` automatically, which gives one test per template for free. Templates are sorted by specificity (longest literal coverage wins).
-6. **`compile.ts`**: `compileCard(card: Card, overrides?: CardOverride): CompiledCard`. It is pure, versioned (`compilerVersion`), and memoised by `(text hash, override hash)`.
-7. **`explain.ts`**: IR back to canonical English. It is used for confirm prompts, the card's "Engine reads:" panel and round-trip tests: `compile(explain(ir))` must equal `ir`.
+6. **`compile.ts`**: `compileCard(card, overrides, options)`. It is pure and versioned (`COMPILER_VERSION`).
+7. **`explain.ts`**: IR back to canonical English. It is used for confirm prompts, what the client shows of a reading, and round-trip tests: `compile(explain(ir))` must equal `ir`.
 8. **`coverage.ts`**: compiles a list of cards and reports per-ability confidence, the top unread line shapes (with numbers replaced by a placeholder) and template hit counts.
 
-**How templates grow from the corpus report.** The parallel task's `the corpus report (kept outside the repo)` did not exist yet when I looked. A rough sample of the 665 homemade cards (about 1,630 text lines) gives the likely order of work:
-
-| Shape | Approximate count |
-|---|---|
-| `{T}: Add …` | about 110 lines |
-| "Whenever …" triggers | about 100 lines |
-| Equip, plus "Equipped creature …" | 44 each |
-| Evergreen keyword lines (flying 78 cards, haste 64, vigilance 47, trample 41, first strike 33, indestructible 29, menace 28, reach 26, lifelink 25, ward 21) | — |
-| "At the beginning of …" | 27 |
-| "When ~ enters …" | — |
-| "Choose one —" | 18 |
-| Enchant creature, plus "Enchanted creature …" | 15 each |
-| Treasure / Food mentions | 32 / 14 cards |
-| Scry | 16 |
-| Partner | 8 |
-
-The text also has group-invented keyword-style words and self-references by name and by pronoun. The workflow is:
-1. Run `coverage.ts` on the real folder.
-2. Take the top unread shapes from corpus.md.
-3. Add a template entry with an invented example.
-4. Rerun.
-
-The opt-in real-data test prints coverage and fails only on compiler exceptions, never on percentages.
+**How to teach it more.**
+1. Run the opt-in `text/realData.node.test.ts` with `COCKATRICE_DIR` set (`--silent=false` shows the
+   coverage report). It fails only on compiler exceptions, never on percentages.
+2. Take a frequent unread shape from the report, or an entry of `text/gaps.ts`.
+3. Add the grammar or template with an invented example, the executor if the IR lacks one, and a test
+   from text to game state.
+4. Run it again and bring `text/gaps.ts` up to date.
 
 ### 3.3 Per-card overrides (export/import)
 
-These sit beside `packages/client/src/ui/overrides.ts` (mana overrides) and use the same `KeyValueStore`, validation and `export()`/`import()` shape. The format is in `packages/rules/src/overrides.ts`, so the server validates it too:
+The "card-reading file" the host may load in the waiting room (`rulesOverrides`, `ui/rules/lobbyPanel.ts`). It holds for the whole room. The format is in `packages/rules/src/overrides.ts`, and the server validates it (mana overrides of the free table, `ui/overrides.ts`, are a different file):
 
 ```json
 { "version": 1,
@@ -596,19 +578,15 @@ These sit beside `packages/client/src/ui/overrides.ts` (mana overrides) and use 
 - **Rewrite in engine English** (`as`) is the main path for non-programmers: the compiler rereads the rewritten line. `ir` (raw IR JSON) is allowed for advanced use.
 - `manual: true` forces "by hand"; `ignore` drops flavour lines.
 - `keywords` defines the group's invented keywords once, for every card that uses them.
-- The existing mana overrides are migrated as `as: "{T}: Add {G}."` lines.
-- Overrides travel with the owner's card data (§5.2) and apply only to cards that owner brings. Two players' overrides cannot clash.
-- In-game, "Edit how the engine reads this card" opens the editor. It recompiles that def, but only for objects created after the change; existing objects keep their reading until they change zone. This avoids changing a resolving spell mid-way.
 
-### 3.4 Keyword priorities (701/702)
+### 3.4 Keywords (701/702)
 
-| Stage | Keywords and actions |
-|---|---|
-| **1 (as data, no text)** | flying, reach (702.9/702.17), haste (702.10), vigilance (702.20), first strike, double strike (702.7/702.4), deathtouch (702.2), lifelink (702.15), trample (702.19), menace (702.111), defender (702.3), indestructible (702.12) |
-| **2 (compiler slice 1)** | the same words recognised from text; mana abilities; "enters tapped"; "can't block" / "can't be blocked" |
-| **4 (done)** | hexproof (702.11), shroud (702.18), ward (702.21, as a trigger), protection (702.16 DEBT), flash (702.8), equip (702.6), enchant (702.5), partner and "partner with" (702.124), prowess (702.108), undying (702.93), persist (702.79); also fear (702.36), intimidate (702.13), skulk (702.118), shadow (702.28), horsemanship (702.31), infect (702.90), wither (702.80), toxic (702.164), exalted (702.83), devoid (702.114), flashback (702.34), cycling (702.29), transform (701.27); actions create/destroy/exile/sacrifice/discard/draw/mill/scry/surveil/fight/goad/investigate/search/shuffle/tap/untap/counter/reveal (701.x) |
-| **6 (first batch done)** | proliferate (701.34), coin flips (705), Sagas (714), stun counters (122.1d), keyword actions a group invents and explains in reminder text (read from the explanation, like invented keywords). Crew (702.122) and suspend (702.62) are carried out (`keywordCrewSuspend.ts`). Still by hand: cascade (702.85) (named by the reader), storm (702.40), kicker (702.33), convoke (702.51), riot, melee |
-| **Manual permanently** | banding, phasing, morph/disguise/manifest (708, 701.40; cloak is built, `cloak.ts`), mutate, companion (needs a sideboard: excluded), dungeons, the Ring, attractions, day/night, sticker cards, subgames (meld is built, `meld.ts`) |
+The keywords the engine knows are the table in `keywords.ts`; what it carries out for each is in the
+module list (1.1). Keyword abilities it does not have yet are in `text/gaps.ts`. A keyword the group
+invents and explains in reminder text is read from the explanation (3.2).
+
+**Left to the players for good:** banding, phasing, morph, disguise and manifest (cloak is built,
+`cloak.ts`), mutate, companion, dungeons, the Ring, attractions, day and night, stickers, subgames.
 
 ### 3.5 Tokens
 
@@ -618,8 +596,8 @@ These sit beside `packages/client/src/ui/overrides.ts` (mana overrides) and use 
   - When a `token` step's spec matches a related token by name or subtype, that def (and its image) is used.
   - A token made from text is also named after the token entry in the room's library that is the very same token (`tokenDefs.ts`: name without "Token", types, colours, power and toughness, abilities compared as IR; the creating card's linked entries first, then its owner's, then anybody's). The token keeps the values the text gave it; the entry only tells clients whose picture it is: `ObjectView.def.entry`, with `def.made` (what it was made as) so that a client whose own database has the entry, when the room does not, finds it itself (`ui/rules/adapter.ts tokenEntries`). The stock tokens file links tokens to cards from the token's side (`<reverse-related>`), which the shared reader does not read, so for stock cards it is the client's own match that finds the picture.
   - A token entry sent by the fix window or the token menu carries its abilities, compiled from the entry's text by the sender (`ui/rules/translate.ts tokenAbilities`); a token typed by hand with a predefined name (Treasure, Food, Clue, ...) gets that token's abilities (`completeTokenDef`).
-  - A related token with no matching text stays available in the fix and manual "Create token" menu, as today.
-- **Copies** ("create a token that's a copy of ~") use layer 1 copiable values (707.2). They arrive in Stage 5; until then they are partial (manual).
+  - A related token with no matching text stays available in the fix and manual "Create token" menu.
+- **Copies** ("create a token that's a copy of ~") use layer 1 copiable values (707.2; `copies.ts`, `copyValues.ts`).
 
 ---
 
@@ -629,8 +607,8 @@ These sit beside `packages/client/src/ui/overrides.ts` (mana overrides) and use 
 |---|---|---|
 | Setup | 103.2c, 903.6, 903.7 | Commanders go face up to the command zone; library shuffled; life 40 (103.4c, already `DEFAULT_SETTINGS.startingLife`); 7 cards drawn |
 | Turn order | 103.1, 806.3 | Keep seat (join) order with a random starting player, as `lobby.ts start()` does; optional room setting "random seating" (806.3) |
-| First draw | 103.8a / 103.8c | Two players: the starting player skips; three or four: nobody skips. Same as `settingsFor` today |
-| Mulligan | 103.5, 103.5c | London mulligan. **The first mulligan is free in multiplayer games (3-4 players)** but not in 2-player Commander (103.5c says "multiplayer"; the Brawl exception does not apply). Setting `freeFirstMulligan` defaults by player count, like `skipFirstDraw` |
+| First draw | 103.8a / 103.8c | The starting player skips the first draw at any number of players, unless the room turns that off (`settingsFor` in the server's `settings.ts`). The rules say so for two players only |
+| Mulligan | 103.5, 103.5c | London mulligan. **The first mulligan is free in multiplayer games (3-4 players)** but not in 2-player Commander (103.5c says "multiplayer"; the Brawl exception does not apply). `freeFirstMulligan` defaults by player count; the room setting `freeMulligans` overrides it |
 | Commander tax | 903.8, 702.124d | `PhysicalCard.castsFromCommand`, per commander; added in 601.2f as generic mana |
 | Zone-change replacement | 903.9b | Built-in `ReplacementEffect { repeatable: true }` (exception to 614.5) on hand/library moves; `commanderToCommand` prompt, default **yes** |
 | Graveyard/exile return | 903.9a, 704.6d | SBA prompt to the owner, default yes. Seat preference "always move my commander" answers it automatically |
@@ -648,62 +626,20 @@ These sit beside `packages/client/src/ui/overrides.ts` (mana overrides) and use 
 
 ### 5.1 Server (`packages/server/src/game/`)
 
-**Keep unchanged:**
-- `seats.ts` (join, reconnect, reclaim, outbox, log);
-- `validate.ts`, `rooms.ts`, `server.ts`, rate limits, `clock.ts`;
-- all of manual mode: `moves.ts`, `library.ts`, `turns.ts`, `undo.ts`, `view.ts`.
+- `game/rulesApi.ts` is what `game.ts` asks of a rules host. The server injects the host, so `game.ts`
+  never imports the engine.
+- `game/rules/host.ts` is the host: each seat's card data, the library, the game, undo, leaving, and what
+  each seat is sent (only `viewFor` and the events it may see). `game/rules/cards.ts` checks and reads
+  the card data. `rulesClock.ts` answers for away players.
+- The free table's messages (`move`, `tap`, `life`, ...) are refused in a running rules game. The client
+  turns each into the engine action or `fix` that does the same (`ui/rules/translate.ts`), so the
+  table's menus and drag and drop work in both kinds of room.
 
-**New files:**
-- **`game/engine.ts`**, the adapter.
-  - On `start` in rules mode, it builds a `CardLibrary` from the uploaded defs and calls `newGame(setup, seed)`, with the seed taken from `g.rng`.
-  - It stores `g.engine = { lib, state }` and routes the new messages.
-  - It maps engine events to `log()` lines and `broadcastCue()` cues, with public events only.
-  - It keeps its own undo slot (§5.3).
-- **`game/engineView.ts`** builds `PlayerView` from `rules.viewFor(state, seat)`.
-  - It fills the existing fields: `players[].zones` (the battlefield grouped by **controller** in rules mode, 108.4), `hand`, `looking`, `revealed`, `turn`.
-  - It adds the optional `rules` block, so old UI code keeps working.
-- **`game/engineTimers.ts`** handles stalls (§7). The callbacks are scheduled by `rooms.ts` through `clock.ts`.
+### 5.2 Protocol (`packages/shared/src/rulesProtocol.ts`)
 
-**Changes to `game.ts`:**
-- `GameState` gets `engine: EngineSlot | null` and `cardData: Map<seat, WireCard[]>`.
-- `dispatch()` sends in-game messages to the engine when `settings.mode === 'rules'`.
-- In rules mode the old manual messages (`move`, `tap`, `counter`, `life`, `token`, `transform`, `faceDown`, `mill`, `look`, `reveal`, `draw`, `shuffle`) are **translated into `fix` ops**. That gives the existing menus fix behaviour for free.
-- `viewFor()` picks `view.ts` or `engineView.ts` by mode.
-
-### 5.2 Protocol (`packages/shared/src/protocol.ts`)
-
-*The sketch below was the plan. The protocol as built (Stage 3a) is different and is described in section 6, Stage 3: the engine's `SeatView` is sent as it is in a `rulesView` message, and card data goes in `rulesCards` chunks.*
-
-```ts
-// GameSettings: mode?: 'manual' | 'rules' (absent = manual), freeFirstMulligan?: boolean
-// ClientMsg additions:
-| { t: 'cardData'; cards: WireCard[]; overrides?: CardOverrideFile; done: boolean }   // chunked, lobby only, own cards + related tokens/faces
-| { t: 'act'; v: number; action: RulesAction }        // pass, playLand, cast, activate, manaAbility, cancel, concede
-| { t: 'answer'; v: number; prompt: string; answer: unknown }
-| { t: 'fix'; v: number; op: FixOp }
-| { t: 'stops'; stops: StopPrefs }
-| { t: 'actFor'; seat: number }                       // apply the default for a disconnected seat's prompt (mirrors passTurn-for-disconnected)
-// WireCard = Pick<Card, 'name'|'text'|'typeLine'|'mainType'|'manaCost'|'colors'|'colorIdentity'|'pt'|'loyalty'|'layout'|'side'|'isToken'> & { related: string[]; transform?: string }   // the wire adds named?: string[], cards of the owner's database the text names
-// TurnInfo: + step?: Step (Phase stays for the turn bar: map combat steps → 'Combat', end/cleanup → 'End')
-// CardView: + rules?: { controller: number; pt?: [number, number]; basePt?: [number, number]; damage: number; sick: boolean;
-//   attacking?: number | string; blocking?: string[]; keywords: string[]; conf: Confidence;
-//   abilities: { i: number; text: string; conf: Confidence; usable: boolean }[]; attachedTo?: string }
-// PlayerView: + rules?: RulesView
-interface RulesView {
-  priority: number | null; step: Step; stack: StackItemView[];      // top first; spells are public once cast (601.2a)
-  myPrompt: PromptView | null;                                      // full options, only for its seat
-  waiting: { seat: number; what: string }[];                        // public: "Bob: choosing blockers"
-  combat: CombatView | null; pools: Record<number, ManaUnitView[]>;
-  myActions: ActionHint[];                                          // castable/activatable/playable ids, from legalActions(viewer)
-  commanderDamage: Record<number, Record<string, number>>; deckWarnings: Record<number, string[]>;
-  readings: Record<string, ReadingView>;                            // per def name: confidence + explain text (public cards only)
-  undoable: boolean; v: number;
-}
-```
-
-**Validation** extends `validate.ts`: caps on text length (2,000), card count (400 plus 100 related) and override size.
-
-**Database mismatches.** Clients compare a public object's server-side `readings` and `pt` with their own index entry. A difference shows a "your database differs" badge; nothing is blocked.
+The engine's `SeatView` is sent as it is in a `rulesView` message. A client sends its own cards' rules
+data (`RulesCard`) in `rulesCards` chunks before its `deck`. Section 6, Stage 3, has every message and
+the limits.
 
 ### 5.3 Undo with an engine
 
@@ -714,42 +650,27 @@ interface RulesView {
 
 ### 5.4 Client (`packages/client/src/ui/`)
 
-New features register through `registerTableFeature` (`tableFeatures.ts`) from a new folder `ui/rules/`, imported in `features.ts`. Each one does nothing unless `view.rules` is present.
-- **`stackPanel.ts`**: a side panel listing stack items top first, each with:
-  - source thumbnail (`ui.card`), controller and text (`explain`, or the raw text);
-  - target chips (hover highlights them) and a confidence badge;
-  - a **Resolve by hand / Done** banner for the controller.
-- **`priorityBar.ts`** (extends `turnBar.ts`):
-  - a step track (13 steps, mapped onto the 7 `PHASES` labels) and the priority holder;
-  - **Pass**, **Pass until end of turn**, **Pass until something happens**, and "Waiting for Bob: choosing blockers".
-- **`stopsSection.ts`**: a settings section (`settingsDialog.ts`) with per-step stops for my turn and opponents' turns.
-  - Defaults: stop in my main phases and my declare-attackers step, when I am attacked, at the end step of the player before me, and whenever an opponent puts something on the stack.
-- **`promptDialog.ts`**: one renderer per `PromptBody.k`:
-  - yes/no, pick N, number (X), drag-to-order list (triggers), a colour or player picker;
-  - a card chooser (reuses the look-panel grid in `overlays.ts` for search, scry and discard);
-  - damage assignment with steppers.
-- **`targeting.ts`**: highlights legal candidates (cards and player areas) for `targets` prompts and turns clicks into an answer. An SVG arrow layer from stack items to their targets comes later in the same feature.
-- **`combat.ts`**: click attackers, then an opponent or planeswalker. It replaces the announce-only `attackControl.ts` in rules mode; the existing per-opponent button becomes "send selected here". Blocks are drag or click (blocker, then attacker).
-- **`fixPanel.ts`**: "Fix…" on every card, player and stack item. It offers:
-  - move to zone, tap, counters, damage, a P/T change (until end of turn or permanent), change controller;
-  - remove from or add to combat, remove a stack item, put an ability on the stack;
-  - set life, set step/priority, re-ask a prompt.
+The rules layer is in `ui/rules/` and does nothing at a free table.
 
-  Every refusal toast gets a **Do it anyway** button that sends the `fix` returned with the refusal.
-- **`readingPanel.ts`**: in the zoom panel (`zoom.ts`), "Engine reads:" with one row per ability and its confidence, plus "Edit reading…", which opens the override editor (a new `cardOverrides.ts` beside `overrides.ts`).
-- **`castable.ts`**: kept for manual mode. In rules mode the highlights come from `rules.myActions`.
-- **Lobby**: a mode toggle in `roomSettings.ts`; deck warnings and a coverage summary per deck ("82% of abilities read; 14 by hand"). The client compiles with `@proxytable/rules` for this preview only; the server's reading is the one that counts.
-- **Demo**: `demo/demoGame.ts` can run rules mode the same way, since everything stays pure.
+- `feature.ts` hooks it onto the table; `controller.ts` holds the state and sends actions; `adapter.ts`
+  turns engine objects into the table's cards.
+- `rulesBar.ts` is the dock (steps, status, the big button, the pass buttons); `promptPanel.ts` and
+  `draft.ts` the questions and the answer being built; `pay.ts` the payment; `stackPanel.ts` the stack;
+  `arrows.ts` attacks, blocks and targets; `keys.ts` the keyboard; `cardRules.ts` clicks on cards.
+- `lobbyPanel.ts` is the waiting room's part: the deck check, how the game reads each deck, the
+  card-reading file.
+- `stops.ts` sets where the game stops for a player. The defaults (`defaultStops` in the engine's
+  `state.ts`): your main phases and declare attackers, the end step of other turns, whenever an opponent
+  puts something on the stack, and when you are attacked.
+- `fixPanel.ts` and `fixOps.ts` are the fix window, with every `FixOp` of `actions.ts`. **Go to a step**
+  reaches any step of the turn, back as well as forward.
+- `report.ts` and `reportDialog.ts` save a report about a card for whoever fixes cards.
 
 ---
 
-## 6. Staged delivery
+## 6. What was built, stage by stage
 
-Every stage ends with `npm test` and `npm run typecheck` green, and the manual golden and hidden-information tests unchanged.
-
-### Stage 1: Pure engine core, no card text (XL): done
-
-**What it is:** complete Commander games driven by tests through the public API. Cards are invented: creatures, lands, artifacts and spells whose keywords, mana abilities and triggered abilities are given as data (`CardDef.extra`); no text is read.
+### Stage 1: the engine core
 
 **The public API** (`packages/rules/src/index.ts`), all pure functions over plain JSON:
 
@@ -766,13 +687,6 @@ Every stage ends with `npm test` and `npm run typecheck` green, and the manual g
 Actions are `pass`, `playLand`, `cast`, `activate`, `manaAbility`, `cancel`, `answer`, `fix`, `concede`, `setStops` (`actions.ts`). Every event has a `seq` and a visibility (`'public'` or a list of seats); a server sends a seat the events it may see.
 
 **What runs:** mulligans (free first one in multiplayer, London bottom); the turn structure with stops and silent auto-pass; land drops; casting from hand and the command zone with commander tax, X, modes and targets; a real mana pool, mana abilities and a payment planner whose proposal is the pay prompt's default; cancel; the stack; permanents entering; instants and sorceries resolved by hand; triggered abilities given as data (matched, ordered in APNAP order, put on the stack, resolved by hand); combat against several players and planeswalkers with flying, reach, haste, vigilance, first strike, double strike, deathtouch, lifelink, trample, menace, defender and indestructible; state-based actions (704.5a-d, f-j, m, n, q; 704.6c, d); the legend rule; commander damage, tax and the command-zone choice; losing, conceding and leaving in multiplayer; the layer system for effects in `state.effects`; the fix tool; per-seat views and log lines.
-
-**What it does not do yet:**
-- Read card text (Stage 2) or carry out any effect by itself: every spell or ability with an effect is a `resolveByHand` prompt, and the table uses fixes (Stage 4 adds executors).
-- Hexproof, shroud, protection, ward, flash, equip, enchant, partner (the Stage 4 keywords). Targets for triggered abilities (CR 603.3d), dividing (601.2d), an Aura attaching as it resolves, a copy of a permanent spell becoming a token.
-- Static abilities read from permanents, replacement effects other than the commander's, dependencies between effects (613.8 is flagged `partial`), layer 3.
-- Phasing, day and night, "doesn't untap", SBAs 704.5e, k and r onward, CR 400.4a.
-- The right turn order after another player's extra turn (there is no extra-turn effect yet). (Done since: `turnOrder.ts`.)
 
 **Decisions made when the modules first ran together** are numbered in the header of `contracts.ts`; the ones a caller meets:
 - A seat is not passed for while its own object is on top of the stack (it holds priority until it passes, or sets "pass until").
@@ -795,33 +709,15 @@ Actions are `pass`, `playLand`, `cast`, `activate`, `manaAbility`, `cancel`, `an
 
 **Costs measured** (this machine): about 0.7 ms per action early in a game, 2.7 ms on 240 permanents; a view about 0.25 ms early, 1.3 ms on 240 permanents. Nothing is cached.
 
-### Stage 2: Text compiler, first slice (L)
+### Stage 2: the text compiler
 
-**Where it starts:** `ir.ts` is the target format and is already what the engine runs on. A card reaches the engine as `makeDef({ owner, card, extra })` in `library.ts`: `card` is the wire data, `extra` the abilities as IR. Today tests fill `extra` by hand (`testing/scenario.ts`); `compileCard` produces it from `card.text`, with a confidence per ability. Nothing else in the engine changes for a card to be understood: keywords in `STAGE1_KEYWORDS`, mana abilities (`tapForMana` shows the shape) and triggered abilities with a `when` already work. An effect the compiler understands still resolves by hand until Stage 4 writes its executor, so Stage 2 is safe to ship on its own.
+`compileCard` turns a card's text into the ability IR (section 3). A card reaches the engine as
+`makeDef({ owner, card, extra })` in `library.ts`: `card` is the wire data, `extra` the abilities as IR.
+Tests may fill `extra` by hand (`testing/scenario.ts`).
 
-**Goal:** `compileCard` for keyword lines, mana abilities (reusing the `manaSources.ts` helpers, exported), "enters tapped", "can't block" / "can't be blocked", type line and P/T; confidence; the override format; the coverage tool.
+### Stage 3: server, protocol and client
 
-**Files:** `text/*`, `overrides.ts`, `templates/keywords.ts`, `templates/mana.ts`, `templates/enters.ts`.
-
-**Work items in parallel:**
-- **2a:** normalize, split and lexer.
-- **2b:** the grammar combinator kit plus cost/filter grammars.
-- **2c:** templates and examples.
-- **2d:** coverage, the real-data opt-in test (`COCKATRICE_DIR`, no names, prints only) and the overrides format.
-
-**Tests:** template examples; `explain` round trip; the `manaSources` oracle property; fixture cards added to `packages/shared/fixtures/` for each template family.
-
-**Dependencies:** 1a.
-
-### Stage 3: Server, protocol and client integration (XL)
-
-**Goal:** a room setting picks manual table or rules engine. Real games are played where keywords and mana are automatic and everything else is a stack item resolved by hand.
-
-**Status:** 3a (the protocol and the server host) is built and tested; it is described exactly below. 3b-3e (the client and the player docs) are next. The design sketch in section 5.2 (a `rules` block inside `PlayerView`) was not followed: the engine's `SeatView` travels as it is, in its own message.
-
-**What a player can do once the client exists:** set up a rules room, see how the engine reads each card of their deck, mulligan, play lands, cast with auto-pay, respond, attack and block with keywords enforced, see commander tax and damage, resolve unread text by hand, fix anything ("Do it anyway"), undo, concede, be answered for when away, watch as a spectator. Deck legality warnings (Commander, CR 903.5) are shown but never block the start.
-
-#### Stage 3a as built: the rules-room protocol
+#### The rules-room protocol
 
 Types: `packages/shared/src/rulesProtocol.ts` (`RulesClientMsg`, `RulesServerMsg`, `RulesCard`, `RULES_LIMITS`, `RULES_PROTOCOL_VERSION` = 1). It is additive: `ClientMsg` and `ServerMsg` in `protocol.ts` are unchanged except for optional fields, a manual room never sends or receives a rules message, and the manual golden and hidden-information tests pass unchanged. The engine's types are opaque to `shared` (it cannot import `@proxytable/rules`), so the message types take them as parameters: a client writes `RulesServerMsg<SeatView, GameEvent, Action>` and `RulesClientMsg<Action, OverrideFile>` with the types from `@proxytable/rules`.
 
@@ -836,7 +732,7 @@ Types: `packages/shared/src/rulesProtocol.ts` (`RulesClientMsg`, `RulesServerMsg
 | `{ t: 'room', id, name, mode, spectators, bots? }` | server, to every seat and spectator of a room | The room's name and how many are watching; in a rules room also its computer players (`docs/COMPUTER-PLAYER.md`). Sent before the first `state` and again whenever it changes. |
 | `seat` gains `room?: string`; `spectator` gains `room?: string` | server | The id of the room the socket is now in: how the creator learns the id. |
 
-A room leaves the list exactly when the registry drops it (everyone left before the start, or the idle eviction of today). **Watching a manual room** is now allowed, on the same `join … spectate: true` and the same limit of 8: the watcher gets `spectator`, `room`, then `state` with `viewFor(g, -1)` (`view.seat` is -1; no hand, no library order, no face-down identity, no look or reveal panel of anyone's) and afterwards the public `log` and `cue` messages; never `seat`, a seat key, a playmat or a private message. It may send only `leave`.
+A room leaves the list exactly when the registry drops it (everyone left, or its connections stayed gone too long). **Watching a manual room** is now allowed, on the same `join … spectate: true` and the same limit of 8: the watcher gets `spectator`, `room`, then `state` with `viewFor(g, -1)` (`view.seat` is -1; no hand, no library order, no face-down identity, no look or reveal panel of anyone's) and afterwards the public `log` and `cue` messages; never `seat`, a seat key, a playmat or a private message. It may send only `leave`.
 
 **Choosing the mode.** The `create` (or the `join` that creates a room) may carry `mode: 'rules'` (anything else, or nothing, is a manual room). The mode never changes; a later join's `mode` is ignored. A rules room's `state.view.settings` has `mode: 'rules'` and two more fields, which a manual room's settings do not have at all:
 
@@ -912,24 +808,6 @@ Each answer is logged: "Bob is away: the game gave their default answer (choosin
 **Server files:** `game/rulesApi.ts` (what `Game` asks of a rules host, so that `game.ts`, which the browser demo runs, never imports the engine), `game/rules/host.ts` (the host), `game/rules/cards.ts` (card data checks, reading with `learnKeywords` + `compileCard` + `makeDef` keyed by owner, the report), `rulesClock.ts` (the away and turn timers), with routing in `game.ts`, the spectators and standing messages in `rooms.ts`, and `mode`, `spectate` and leaving in `server.ts`.
 
 **Tests:** `server.rules.test.ts` (real sockets: 2 and 4 seats from create to several turns, refusal and its fix, stale `v`, undo and the `final` boundary, reconnect, leave, spectators, the report, the override file, limits, the away and turn timers on a `ManualClock`, `rulesActFor`); `game/rules/host.test.ts` (settings, card data, lobby seats leaving, the timers, closing, nothing logged); `game/rulesGolden.test.ts` with `__snapshots__/rulesGolden.txt` (a scripted three-seat game; it will change when the engine plays differently, so update it on purpose after reading the diff); `game/rulesHiddenInfo.test.ts` (seeded random sessions through the room's fan-out, scanning every message to every seat and a spectator for hidden card names and hidden object ids, with an oracle on the engine's state; `RULES_PROPERTY_RUNS=100` for a long run). The manual `game/golden.test.ts` and `game/hiddenInfo.test.ts` are unchanged and pass.
-
-#### Next: 3b-3e
-
-**Files:** client `ui/rules/*`, `roomSettings.ts`, `cardOverrides.ts`, the card-data upload in `net/roomClient.ts` (and `net/connection.ts` `parseMessage`, which today drops message types it does not know).
-
-**Work items in parallel:**
-- **3b:** client stack, priority and stops.
-- **3c:** prompt dialogs, targeting and combat UI.
-- **3d:** fix panel, reading panel and override editor.
-- **3e:** docs for players: `docs/PLAYING.md` rules-mode section, written for non-programmers, as CLAUDE.md requires.
-
-3b-3d can build against recorded `rulesView` messages from `rulesGolden.txt` or a room driven in a test.
-
-**Client tests:** with `testing/fakeDom.ts` and `tableKit.ts`.
-
-**Still open:** a text for each `Refusal` aimed at players, caching views if a full table feels slow (the room builds each seat's view once per change already).
-
-**Dependencies:** Stage 1 and Stage 2, plus the owner decisions in §0.
 
 ### Stage 4 and Stage 5: the engine carries out effects itself (done)
 
@@ -1052,8 +930,7 @@ a partly understood one asks only for the part that was not read.
   the engine carries out entirely by itself (`isAutomatic`).
 
 **What still resolves by hand:** anything read as `none`, which includes every line with a word nobody read (the whole-line rule, 3.1);
-a step whose amount cannot be worked out; dividing damage among targets (601.2d); cascade,
-kicker, storm, convoke; explore on the Map token; sagas; copying spells; the choices listed in
+a step whose amount cannot be worked out; explore on the Map token; and what is listed in
 `text/gaps.ts`. A static or replacement ability the reader did not understand is ignored by the
 engine and applied with fix, as before.
 
@@ -1098,7 +975,7 @@ engine and applied with fix, as before.
 - 603.8 state triggers: read and carried out only when the effect first takes the source off the battlefield (`stateTriggers.ts`; any other could trigger for ever and is left to the players). 603.3d: a triggered ability's single legal target is
   chosen without asking.
 
-### Stage 6: Breadth, trust, polish (ongoing, about M per batch)
+### Stage 6: breadth
 
 **First breadth batch, as built.** Driven by measuring the group's cards (the opt-in
 `text/realData.node.test.ts`): each round took the most frequent family of unread wording, gave it
@@ -1275,8 +1152,7 @@ Rules knowingly simplified in this batch:
 - No mana cost is not a cost of nothing (CR 118.6, 202.1b): `FaceDef.noManaCost` is set when
   the cost field is empty or unreadable, and such a face is neither offered nor cast ({0} or a
   bare `0` is a real, free cost, CR 118.5). Lands are played without a cost; a card cast with
-  flashback pays that cost instead. Nothing in the engine casts "without paying its mana cost"
-  yet: that stays a fix.
+  flashback pays that cost instead.
 - Sloppy data is not offered: a card with no card type on its type line, or a token listed as a
   card, is neither cast nor played. The fix that puts it on the stack or the battlefield is
   offered with the refusal.
@@ -1369,17 +1245,6 @@ that removes all abilities always removes it, also when the counter came later (
 would stay). A roll with a modifier ("roll a d20 and add ..."), several dice at once, rerolls,
 and "a card at random" from a zone other than a hand are by hand.
 
-- The Stage 6 keyword batch (§3.4); DFC transform (712; the homemade data has 30 transform cards); planeswalker loyalty (606); sagas (715); monarch (726) if wanted.
-- Template growth driven by corpus.md.
-- Room default switches to rules once the group trusts it.
-- Performance profiling.
-
-**Work items:** parallel by keyword, each with a template file and an executor file.
-
-**Dependencies:** Stage 5.
-
-**Order:** 1a, then {1 rest ‖ 2}, then 3, then 4, then 5, then 6. Stage 3 can ship before 4 and 5, because the "by hand" fallback keeps it useful.
-
 ---
 
 ## 7. Risks and how the design contains them
@@ -1402,14 +1267,14 @@ and "a card at random" from a zone other than a hand are by hand.
 
 **Cost of cloning state.**
 - One clone per action at entry (copy-on-apply). Card defs and compiled abilities stay in the immutable `CardLibrary`, outside state.
-- `chars()` is memoised per `state.v`; `legalActions` is computed only for the priority holder and viewers that need hints.
-- Views are built once per seat per action. This also covers TODO server item 3 ("report whether anything changed").
+- Characteristics are not cached (`characteristics.ts` says why).
+- Views are built once per seat per change.
 - The perf test keeps it honest.
 
 **Stalls on a disconnected player.**
 - Every prompt has a legal `default`.
-- `engineTimers.ts` applies the default after a grace period (for example 30 s, configurable in `config.ts`) while the owing seat is disconnected, using the injectable `clock.ts`.
-- Any seated player can trigger it at once with `actFor`, mirroring the current pass-for-disconnected rule.
+- `rulesClock.ts` applies the default after a grace period (the room setting `absentSeconds`, 60 s) while the owing seat is disconnected, using the injectable `clock.ts`.
+- Any seated player can trigger it at once with `rulesActFor`.
 - AFK but connected players: an optional room turn timer, off by default.
 - Leaving permanently is concede (800.4).
 
@@ -1417,14 +1282,14 @@ and "a card at random" from a zone other than a hand are by hand.
 - Only `rules/view.ts` builds what a seat receives, and prompts carry `private` options.
 - The log is public only, using the same naming rules as `label()`.
 - Auto-pass never depends on hand contents by default, because instant auto-passes would tell opponents something. A seat may opt into "skip when I have nothing castable", with a warning.
-- The property tests from Stages 1, 3 and 4 run hundreds of seeded games.
+- The property tests play seeded random games and scan what every seat is sent.
 
 **Client-supplied card text.**
-- Friendly-group trust: the server is authoritative on readings, and a local mismatch badge exposes a doctored def.
+- Friendly-group trust: the server is authoritative on readings.
 - Size caps are enforced; the text lives in memory only (§0).
 
 **Scope creep.**
-- Each stage ships alone, and "resolve by hand" is a permanent, first-class answer rather than a stopgap.
+- "Resolve by hand" is a permanent, first-class answer rather than a stopgap.
 - The excluded list below is part of the design; a new mechanic needs a template, an executor and a test, or it stays manual.
 
 ### Deliberately left out
@@ -1433,18 +1298,6 @@ and "a card at random" from a zone other than a hand are by hand.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
 - Face-down mechanics (708 morph/disguise/manifest; cloaking the top card of a library is built), mutate and merging (731), phasing (702.26), banding.
 - Subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers, day/night.
-- The full dependency system (613.8) beyond the flagged approximation.
+- The full dependency system (613.8) beyond what section 6 describes.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.
-- AI opponents, rewinding more than one undo step, and per-card hand-written scripts. Real cards from `cards.xml` use the same compiler, with no Oracle-specific code.
-
----
-
-### Critical files for implementation
-
-- `packages/server/src/game.ts`: message routing, snapshot undo and where the engine adapter plugs in.
-- `packages/server/src/game/view.ts`: the current hidden-information boundary; `engineView.ts` has to follow its rules.
-- `packages/shared/src/protocol.ts`: `ClientMsg`, `ServerMsg`, `PlayerView`, `CardView` and `GameSettings` all change.
-- `packages/shared/src/affordability.ts` (with `manaCost.ts` and `manaSources.ts`): reused for feasibility, as the payment planner's base and as the mana-reading oracle.
-- `packages/server/src/game/hiddenInfo.test.ts` and `golden.test.ts`: the patterns the engine's property and golden tests copy, and guards that must stay green.
-- `packages/client/src/ui/tableFeatures.ts` (and `overrides.ts`): where the rules-mode UI registers, and the model for the card override store.
-- `CLAUDE.md`: the card-data and "never refuse" rules that need the owner's new wording before Stage 3.
+- Rewinding more than one undo step, and per-card hand-written scripts. Real cards from `cards.xml` use the same compiler, with no Oracle-specific code.
