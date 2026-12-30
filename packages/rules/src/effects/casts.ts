@@ -141,6 +141,16 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
       default: { k: 'chooseObjects', objs: [] },
     }));
   }
+  // Nor of a card named by the effect that only this player knows: on a library, or face down in exile (CR 406.3).
+  const unseen = named.mine.filter((id) => { const o = findObject(state, id); return o !== undefined && (hiddenZone(o.zone) || o.status.faceDown) && !canSee(state, o, null) && canSee(state, o, run.you); });
+  if (cands.length === 0 && !answers && !again && step.optional && unseen.length > 0 && step.what.t !== 'each' && step.what.t !== 'aside') {
+    const verb = step.play ? 'play' : 'cast';
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: named.mine.length > 1 ? 'choosing a card to ' + verb : 'deciding whether to ' + verb + ' a card', private: true,
+      body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: (named.mine.length > 1 ? 'None of the cards' : nameOf(named.mine[0] as ObjId)) + ' ' + (named.mine.length > 1 ? 'can' : 'cannot') + ' be ' + (step.play ? 'played' : 'cast') + ' now.' },
+      default: { k: 'chooseObjects', objs: [] },
+    }));
+  }
   if (cands.length === 0) { memo.them = []; return 'next'; }
   let chosen: ObjId | undefined;
   let asLand: boolean | undefined;
@@ -163,7 +173,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     const secret = cands.some((id) => { const o = findObject(state, id); return o !== undefined && (hiddenZone(o.zone) || o.status.faceDown) && o.revealedTo !== 'all'; });
     const verb = step.play ? 'play' : 'cast';
     // Of a kind the player may pick from (a spell from the hand) even the only one is shown, not just spoken of.
-    if (cands.length > 1 || step.what.t === 'each' || step.what.t === 'aside') {
+    if (cands.length > 1 || (secret && named.mine.length > 1) || step.what.t === 'each' || step.what.t === 'aside') {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a card to ' + verb, private: secret,
         body: { k: 'chooseObjects', from: cands, min: step.optional ? 0 : 1, max: 1, text: (step.optional ? 'You may ' + verb + ' ' : cap(verb) + ' ') + (step.copy ? 'a copy of ' : '') + 'one of these' + how + '.' },

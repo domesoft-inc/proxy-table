@@ -225,3 +225,26 @@ describe('"look at the top card of your library. If it\'s a land card, you may .
     expect(t.asked.map((p) => p.title)).not.toContain(title);
   });
 });
+
+describe('"you may cast it", "you may play the exiled card", of a card only its player knows (CR 400.2, 406.3)', () => {
+  it('that the card on top can be cast is not told by the question', () => {
+    const text = "Look at the top card of your library. You may cast it without paying its mana cost if it's a creature spell.";
+    const run = (k: number) => told({ hands: [[order(text)], [], []], libraries: [[...some(beast, k).slice(0, 1), ...filler()], filler(), filler()] }, (t) => { t.cast(0, 'Test Order', decline); });
+    const [none, one] = sameFor([0, 1], run);
+    expect(none?.asked[0]).toMatchObject({ private: true, title: 'deciding whether to cast a card', body: { k: 'chooseObjects', max: 0 } });
+    expect(one?.asked[0]?.body).toMatchObject({ k: 'yesNo' });
+  });
+  it('nor that the card hidden away is a land card that cannot be played now', () => {
+    const den = readCard('Test Den', 'Artifact', '{0}', 'Hideaway 3\n{0}: You may play the exiled card without paying its mana cost.');
+    const run = (k: number) => told({ hands: [[den, basic('Island')], [], []], libraries: [[...some(k === 0 ? land : beast, 1).slice(0, 1), ...filler()], filler(), filler()] }, (t) => {
+      t.d.act(0, { t: 'playLand', obj: t.sc.id('Island'), face: 'front' });
+      t.cast(0, 'Test Den', (p, x) => (p.body.k === 'chooseObjects' && p.title === 'choosing a card to hide away' ? { k: 'chooseObjects', objs: [x.sc.id(k === 0 ? 'Hid Land0' : 'Hid Beast0')] } : undefined));
+      const use = viewFor(t.sc.state, t.sc.lib, 0).myActions.find((a) => a.action.t === 'activate');
+      t.d.act(0, use?.action as never);
+      t.settle(decline);
+    });
+    const [none, one] = sameFor([0, 1], run);
+    expect(none?.asked.at(-1)).toMatchObject({ private: true, title: 'deciding whether to play a card', body: { k: 'chooseObjects', from: [], text: 'Hid Land0 cannot be played now.' } });
+    expect(one?.asked.at(-1)?.body.k).toBe('yesNo');
+  });
+});
