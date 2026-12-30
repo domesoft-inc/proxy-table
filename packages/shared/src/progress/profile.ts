@@ -15,7 +15,7 @@ import { normalizeMatches, type MatchRecord } from './history.js';
 import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
 import { isUnknownItem, putBack, setAside, type Kept } from './kept.js';
-import { BOARD_SIZE } from './challenges.js';
+import { boardSize } from './challenges.js';
 import { REFRESHES, capBoard, freshProgress, nameDrafts, pickDraft, refreshChallenge, takeChest, type Progress } from './state.js';
 
 /** The form of the saved profile. Files from before there was one have none, and are read the same way. */
@@ -232,7 +232,7 @@ export function normalizeProfile(raw: unknown): Profile {
     games: count(r.games),
     chests: chestIds(r.chests),
     drafts: offers.map((o) => o.chests),
-    board: challenges.slice(0, BOARD_SIZE),
+    board: challenges.slice(0, boardSize(count(r.level))),
     refresh: { left: refresh.left === undefined ? REFRESHES : Math.min(REFRESHES, count(refresh.left)), since: typeof refresh.since === 'number' ? refresh.since : null },
     deck: deckOf(r.deck),
     rolls: count(r.rolls),
@@ -293,7 +293,7 @@ export function normalizeProfile(raw: unknown): Profile {
   nameDrafts(out, undefined, offers.map((o) => o.id));
   capBoard(out);
   // A challenge the board has no place for (one that was kept aside, and is known again) waits there.
-  const kept = setAside(r, owned, { draftIds: [], ...out }, challenges.slice(BOARD_SIZE));
+  const kept = setAside(r, owned, { draftIds: [], ...out }, challenges.slice(boardSize(out.level)));
   if (kept) out.kept = kept;
   return out;
 }

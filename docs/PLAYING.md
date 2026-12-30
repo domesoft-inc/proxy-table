@@ -424,8 +424,9 @@ Your level, XP, win streak, Pizza Rolls, challenges, chests and everything you h
 **profile**. It is saved on your own computer. There is nothing to sign in to: open the app and it is
 there. Under the list of rooms the main screen shows your level and Pizza Rolls, with your
 **Inventory** and **Match History**. Your chests are in the Inventory, on its **Chests** tab. Once
-you unlock the challenge board it appears down the right side of the main screen. You can use the
-Store, the Inventory and your chests whether or not anybody is hosting.
+you unlock the challenge board it appears down the right side of the main screen. It starts with
+three challenges and gains one more every ten levels (four at level 10, five at level 20). You can
+use the Store, the Inventory and your chests whether or not anybody is hosting.
 
 **When a rules game ends** you get your own results screen. Scroll down to see all of it, then press
 **Continue**.

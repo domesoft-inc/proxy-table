@@ -1,7 +1,7 @@
 // The player's progress: level, streak, chests waiting, the challenge board. Pure: every function
 // changes the profile it is given. The player's own app keeps the profile.
 import { CHESTS, CHEST_THEMES, type ChestTheme } from './catalog.js';
-import { BOARD_SIZE, advance, capFor, deal, fits, templateOf, textOf, type Challenge, type DeckProfile } from './challenges.js';
+import { advance, boardSize, capFor, deal, fits, templateOf, textOf, type Challenge, type DeckProfile } from './challenges.js';
 import { costOf } from './levels.js';
 import { baseXpFor, factorsOf, placementOf, rollsFor, scoreOf, type Factor, type MatchStats, type Placement } from './stats.js';
 
@@ -80,7 +80,7 @@ export interface LevelUp {
 function fillBoard(p: Progress, random: () => number): void {
   if (p.level < BOARD_LEVEL) return;
   p.board = p.board.filter((c) => templateOf(c));
-  while (p.board.length < BOARD_SIZE) p.board.push(deal(p.board.length, p.board, p.deck, random, p.level));
+  while (p.board.length < boardSize(p.level)) p.board.push(deal(p.board.length, p.board, p.deck, random, p.level));
 }
 
 function addXp(p: Progress, amount: number, random: () => number): LevelUp[] {
