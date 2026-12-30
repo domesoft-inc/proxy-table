@@ -89,10 +89,21 @@ function inTime(lands: readonly Land[], turn: number): Land[] {
 
 /** Lands that make two or more at once, or enter tapped: every choice of land per turn and way of tapping it is tried. */
 function payWithBundles(need: Need, turn: number, lands: readonly Land[]): boolean {
-  const pips = [...need.pips.map((mask) => ({ mask, saves: 0 })), ...need.either.map((e) => ({ mask: e.mask, saves: e.generic - 1 }))];
-  // The sets of symbols are bits of one number. No real cost is near thirty; past it only the amount of mana is checked.
-  if (pips.length > 30) return inTime(lands, turn).slice(0, turn).reduce((sum, l) => sum + Math.max(0, ...l.ways.map((w) => w.length)), 0) >= need.lands;
-  const required = 2 ** need.pips.length - 1;
+  /**
+   * Symbols alike are one kind, and only how many of each are paid is kept: the digits of one number,
+   * each in its own base.
+   */
+  const kinds: { mask: number; saves: number; must: boolean; n: number; step: number }[] = [];
+  const count = (mask: number, saves: number, must: boolean): void => {
+    const known = kinds.find((k) => k.mask === mask && k.saves === saves && k.must === must);
+    if (known) known.n++;
+    else kinds.push({ mask, saves, must, n: 1, step: 1 });
+  };
+  for (const mask of need.pips) count(mask, 0, true);
+  for (const e of need.either) count(e.mask, e.generic - 1, false);
+  for (let i = 1; i < kinds.length; i++) kinds[i]!.step = kinds[i - 1]!.step * (kinds[i - 1]!.n + 1);
+  const paidOf = (paid: number, k: (typeof kinds)[number]): number => Math.floor(paid / k.step) % (k.n + 1);
+
   /** best[n]: with n lands, the most mana made, by the symbols paid and how many of those lands enter tapped. */
   const span = turn + 1;
   const best: Map<number, number>[] = [new Map([[0, 0]])];
@@ -109,13 +120,7 @@ function payWithBundles(need: Need, turn: number, lands: readonly Land[]): boole
           let sets = new Set([paid]);
           for (const unit of bundle) {
             const more = new Set(sets);
-            for (const set of sets) {
-              pips.forEach((pip, i) => {
-                // Of two symbols alike, only the first still unpaid is tried.
-                const twin = pips.findIndex((p, j) => (set & (1 << j)) === 0 && p.mask === pip.mask && p.saves === pip.saves);
-                if (twin === i && (unit & pip.mask) !== 0) more.add(set | (1 << i));
-              });
-            }
+            for (const set of sets) for (const k of kinds) if ((unit & k.mask) !== 0 && paidOf(set, k) < k.n) more.add(set + k.step);
             sets = more;
           }
           for (const set of sets) next.set(set * span + waiting, Math.max(next.get(set * span + waiting) ?? 0, mana + bundle.length));
@@ -125,9 +130,8 @@ function payWithBundles(need: Need, turn: number, lands: readonly Land[]): boole
   }
   return best.some((states) => [...states].some(([state, mana]) => {
     const paid = Math.floor(state / span);
-    if ((paid & required) !== required) return false;
-    const saved = need.either.reduce((sum, e, i) => sum + (paid & (1 << (need.pips.length + i)) ? e.generic - 1 : 0), 0);
-    return mana >= need.lands - saved;
+    if (kinds.some((k) => k.must && paidOf(paid, k) < k.n)) return false;
+    return mana >= need.lands - kinds.reduce((sum, k) => sum + paidOf(paid, k) * k.saves, 0);
   }));
 }
 

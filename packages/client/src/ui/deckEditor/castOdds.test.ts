@@ -119,3 +119,13 @@ describe('two tapped lands of different colors in the opening hand', () => {
     expect(c[1]).toBeGreaterThan(0.98);
   });
 });
+
+describe('an enormous cost in two colors', () => {
+  it('takes each land one way or the other', () => {
+    const eight = (c: string) => ('{' + c + '}').repeat(8);
+    const either = { card: indexCard('Either', 'Land', '', '{T}: Add ' + eight('W') + ' or ' + eight('U') + '.', {}), set: '', num: '', count: 99 };
+    const c = buildCastOdds([either, row('Captain', 'Legendary Creature', '{W}'.repeat(17) + '{U}'.repeat(14), 1, true)]).commanders[0]!.chances;
+    expect(c[3]).toBe(0);
+    expect(c[4]).toBe(1);
+  });
+});
