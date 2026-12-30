@@ -143,3 +143,25 @@ describe('"Do this only once each turn" (CR 603.2h)', () => {
     expect([board(t), countersOf(t, 'Hero'), t.life(0)]).toStrictEqual([['Test Host', 'Hero'], 2, 40]);
   });
 });
+
+describe('an amount asked of a spell that has gone (CR 608.2h)', () => {
+  const host = being('Test Host', 'Cat', '2/2', "Whenever you cast a noncreature spell, you may pay X life, where X is that spell's mana value. If you do, create a 1/1 colorless Hero creature token and put X +1/+1 counters on it. Do this only once each turn.");
+  it('is that of the spell as it last was on the stack: for the life and for the counters', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[host], []], hands: [[spell('Test Slow', 'You gain 1 life.', '{3}')], [spell('Test No', 'Counter target spell.')]] });
+    t.put(0, 'Test Slow');
+    t.d.pass(0);
+    t.cast(1, 'Test No', both(aimAt(['Test Slow']), say(true)));
+    expect([board(t), countersOf(t, 'Hero'), t.life(0)]).toStrictEqual([['Test Host', 'Hero'], 3, 37]);
+    expect(t.asked.some((p) => p.body.k === 'resolveByHand')).toBe(false);
+  });
+  it('one still there, with an X in its cost', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[host], []], hands: [[spell('Test Balm', 'You gain X life.', '{X}{W}')], []] });
+    t.cast(0, 'Test Balm', both(xIs(3), say(true)));
+    expect([countersOf(t, 'Hero'), t.life(0)]).toStrictEqual([4, 39]);
+  });
+  it('X = 0: nothing is paid, and the token has no counters', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[host], []], hands: [[spell('Test Free', 'You gain 1 life.', '{0}')], []] });
+    t.cast(0, 'Test Free', say(true));
+    expect([board(t), countersOf(t, 'Hero'), t.life(0)]).toStrictEqual([['Test Host', 'Hero'], 0, 41]);
+  });
+});

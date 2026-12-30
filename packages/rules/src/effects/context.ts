@@ -381,6 +381,12 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
   const past = ref.t === 'self' ? run.st.sourceLki : ((ref.t === 'it' && !run.memo.aimed) || (ref.t === 'bound' && ref.name === 'itLki')) && itLki && 'lki' in itLki ? itLki.lki : null;
   if (past && (!here || here.zone !== 'battlefield')) return past;
   if (id !== undefined) return chars(run.state, run.lib, id);
+  // What the event was about has gone since ("that spell's mana value", of a spell countered meanwhile): as it last was (CR 608.2h).
+  if (ref.t === 'bound' && ref.name === 'it') {
+    const about = bindingObj(run.st.bindings.it);
+    const was = about === null ? null : leftAs(run.state, about) ?? lastSeen(run.state, about);
+    if (was) { run.blind = null; return was; }
+  }
   // "It" entered and has left again before this resolved: it is spoken of as it last was on the battlefield (CR 113.7a, 608.2h).
   if (ref.t === 'it' && !past) {
     const gone = run.memo.them.find((x) => findObject(run.state, x) === undefined);
