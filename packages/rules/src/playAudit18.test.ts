@@ -179,6 +179,26 @@ describe('"each opponent may ...; for each opponent who doesn\'t ..." asked of a
   });
 });
 
+describe('the exert question says what it costs and what it gives (CR 701.43a, 701.43d)', () => {
+  const brute = being('Test Brute', 'Beast', '3/3', 'You may exert this creature as it attacks. When you do, it gets +2/+0 until end of turn.');
+  const plain = being('Test Zealot', 'Human', '2/2', 'You may exert this creature as it attacks.');
+  it('for each attacker by name, and nothing for one that gains nothing by itself', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[brute, plain], []] });
+    fight(t, [['Test Brute', 1], ['Test Zealot', 1]], [], (p) => (p.title === 'choosing which attackers to exert' && p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from } : undefined));
+    expect(choices(t)[0]).toBe("Exert which of these attackers? Each one doesn't untap during your next untap step. Test Brute: when you do, it gets +2/+0 until end of turn.");
+    expect(lives(t)).toStrictEqual([40, 33]);
+  });
+  it('two of one name are said once', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[brute, brute], []] });
+    const ids = t.sc.state.zones.battlefield.slice();
+    advance(t, (s) => s.pending?.prompts[0]?.body.k === 'attackers');
+    const p = t.sc.state.pending?.prompts[0];
+    t.d.act(0, { t: 'answer', prompt: p?.id ?? '', answer: { k: 'attackers', attacks: ids.map((id) => ({ id, target: { player: 1 } })) } });
+    const q = t.sc.state.pending?.prompts[0]?.body;
+    expect(q?.k === 'chooseObjects' ? q.text.match(/Test Brute:/g)?.length : null).toBe(1);
+  });
+});
+
 describe('the words of an ability a token or another permanent was given name it (CR 201.5)', () => {
   /** Every text any seat or a spectator is sent now, and the log. */
   const raw = (t: PlayTable): string[] => JSON.stringify([
