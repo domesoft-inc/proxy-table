@@ -371,7 +371,7 @@ export interface StackData {
   text: string;
   /** Chosen modes, by index (CR 601.2b). Empty when not modal. */
   modes: number[];
-  /** "Choose up to two" or "any number" was answered with none (CR 700.2): said, so that nobody is asked again as it resolves. */
+  /** "Choose up to two" or "any number" was answered with none (CR 700.2): said, so that nobody is asked again for that list as it resolves. */
   noModes?: true;
   /** The announced value of X (CR 107.3a). */
   x: number | null;

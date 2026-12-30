@@ -133,6 +133,22 @@ describe('more than one mode under a triggered or activated ability (CR 700.2, 6
     expect(play(kind, header, take(0))).toStrictEqual({ asked: [[0, 2]], did: [42, 40, 'battlefield'] });
     expect(play(kind, header, take())).toStrictEqual({ asked: [[0, 2]], did: [40, 40, 'battlefield'] });
   });
+  it('none for the first of two lists leaves the second to be chosen from', () => {
+    const second = '\nChoose one —\n• You gain 5 life.\n• Each opponent loses 7 life.';
+    const card = written('Test Menu', 'Sorcery', '{1}', 'Choose up to two —' + list + second);
+    expect(readings(card)).toStrictEqual(['understood', 'understood']);
+    for (const [k, did] of [[0, [45, 40]], [1, [40, 33]]] as const) {
+      const t = playTable({ life: [40, 40], hands: [[card], []] });
+      t.cast(0, 'Test Menu', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: p.body.min === 0 ? [] : [k] } : undefined));
+      expect([t.asked.flatMap((p) => (p.body.k === 'modes' ? [[p.body.min, p.body.max]] : [])), t.life(0), t.life(1)]).toStrictEqual([[[0, 2], [1, 1]], ...did]);
+    }
+  });
+  it('none for each of two lists is asked once for each', () => {
+    const card = written('Test Menu', 'Sorcery', '{1}', 'Choose up to two —' + list + '\nChoose up to one —\n• You gain 5 life.\n• Each opponent loses 7 life.');
+    const t = playTable({ life: [40, 40], hands: [[card], []] });
+    t.cast(0, 'Test Menu', take());
+    expect([t.asked.flatMap((p) => (p.body.k === 'modes' ? [p.body.max] : [])), t.life(0), t.life(1)]).toStrictEqual([[2, 1], 40, 40]);
+  });
   it('a spell of "any number" of modes answered with none is not asked again either', () => {
     const card = written('Test Menu', 'Sorcery', '{1}', 'Choose any number —' + list);
     const t = playTable({ life: [40, 40], hands: [[card], []] });

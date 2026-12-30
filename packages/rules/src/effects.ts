@@ -95,6 +95,11 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   if (memo.started !== true) {
     memo.started = true;
     memo.q = clone(effectSteps(state, lib, obj));
+    // The modes announced are those of the first list (casting.ts, triggers.ts). Answered with none, that
+    // list has nothing to carry out; another list of the same effect still asks (CR 700.2).
+    const announced = obj.stack.noModes ? memo.q.findIndex((s) => s.op === 'modal') : -1;
+    const list = memo.q[announced];
+    if (list?.op === 'modal') memo.q[announced] = { ...list, modes: [] };
     memo.sub = 0;
     memo.scr = null;
     memo.asked = null;
