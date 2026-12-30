@@ -670,6 +670,12 @@ export function durationOf(run: Run, dur: Duration): EffectDuration {
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;
 }
 
+/** Whether what "until ~ leaves the battlefield" or "for as long as you control ~" speaks of is over already (CR 611.2b). */
+export function sourceOver(run: Run, dur: 'whileSource' | 'whileYouControlSource'): boolean {
+  const source = run.self === null ? undefined : findObject(run.state, run.self);
+  return source === undefined || source.zone !== 'battlefield' || (dur === 'whileYouControlSource' && controllerOf(run.state, run.lib, source) !== run.you);
+}
+
 export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjId[], modify: Modification, dur: Duration): void {
   const { state } = run;
   if (objs.length === 0) return;
@@ -682,9 +688,9 @@ export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjI
   });
 }
 
-export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, whileYouControl?: ObjId): void {
+export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, tied?: { source: ObjId; youControl: boolean }): void {
   if (objs.length === 0) return;
-  state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule, objs: [...objs], controller, duration, createdTurn: state.turn.number, ...(goad ? { goad } : {}), ...(whileYouControl === undefined ? {} : { source: whileYouControl, youControl: true as const }) });
+  state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule, objs: [...objs], controller, duration, createdTurn: state.turn.number, ...(goad ? { goad } : {}), ...(tied === undefined ? {} : { source: tied.source, ...(tied.youControl ? { youControl: true as const } : {}) }) });
 }
 
 /** Moves objects at the same time (CR 608.2c) and returns the new ids of those that arrived. */

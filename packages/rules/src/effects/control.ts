@@ -5,9 +5,9 @@ import { controllerOf } from '../characteristics.js';
 import { giveControl, mayTake } from '../control.js';
 import type { ControlChange } from '../control.js';
 import { emit } from '../events.js';
-import { findObject, getObject, isPlaying } from '../state.js';
+import { getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { durationOf, objectsOf, players } from './context.js';
+import { durationOf, objectsOf, players, sourceOver } from './context.js';
 
 /**
  * "Gain control of target creature [for a while]"; with who, that player gains control instead
@@ -29,9 +29,7 @@ export function control(run: Run, step: StepOf<'control'>): Out {
   // that time is already over as the effect would begin: it neither starts nor lasts forever.
   const tied = step.dur === 'whileSource' || step.dur === 'whileYouControlSource';
   if (tied) {
-    const source = run.self === null ? undefined : findObject(state, run.self);
-    const over = source === undefined || source.zone !== 'battlefield' || (step.dur === 'whileYouControlSource' && controllerOf(state, lib, source) !== run.you);
-    if (over) {
+    if (sourceOver(run, step.dur as 'whileSource' | 'whileYouControlSource')) {
       if (ids.length > 0) emit(state, 'public', { k: 'note', text: 'Control does not change: what the effect lasts for is already gone.' });
       return 'next';
     }

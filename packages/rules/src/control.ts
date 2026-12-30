@@ -25,7 +25,7 @@ import { effectActive } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
 import { controlForbidden } from './playerRules.js';
-import type { ContinuousEffect, EffectDuration, GameObject, GameState, ObjId, Seat, Task } from './state.js';
+import type { ContinuousEffect, EffectDuration, GameObject, GameState, ObjId, RuleEffect, Seat, Task } from './state.js';
 import { dropRing } from './ring.js';
 import { newId } from './rng.js';
 import { findObject, objectsIn, opponentsOf, stamp } from './state.js';
@@ -55,7 +55,9 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
     const left = state.combatRules.filter((e) => !e.youControl || stillControlled(state, lib, { source: e.source ?? null, controller: e.controller }));
     if (left.length > 0) state.combatRules = left; else delete state.combatRules;
   }
-  // And for goad (CR 701.15).
+  // And for goad (CR 701.15), "can't attack or block" and "doesn't untap"; "for as long as ~ remains on the battlefield" ends with the permanent alone.
+  const left = (e: RuleEffect): boolean => e.duration === 'whileSource' && e.source !== undefined && findObject(state, e.source)?.zone !== 'battlefield';
+  if (state.ruleEffects.some(left)) state.ruleEffects = state.ruleEffects.filter((e) => !left(e));
   if (state.ruleEffects.some((e) => e.youControl)) state.ruleEffects = state.ruleEffects.filter((e) => !e.youControl || stillControlled(state, lib, { source: e.source ?? null, controller: e.controller }));
   const stored = state.effects.some((e) => e.layer === '2');
   const held = state.zones.battlefield.some((id) => state.objects[id]?.heldBy !== undefined);

@@ -31,7 +31,7 @@ import type { Answer } from './prompts.js';
 import type { GameState, Json, ObjId, StackData, TaskOf } from './state.js';
 import { findObject, readTurnLog } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
-import { describe, handedOn } from './effects/context.js';
+import { describe, handedOn, objectsOf, sourceOver } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, discardTogether, scry, search, searchTogether, dig } from './effects/cards.js';
@@ -349,7 +349,16 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   cloak, meld,
 };
 
+/** The instructions whose effect may last as long as their source does; "gain control" and goad look for themselves. */
+const TIED: ReadonlySet<string> = new Set(['become', 'grant', 'pump', 'shareKeywords', 'rule', 'combatRule', 'replace', 'playerRule']);
+
 function exec(run: Run, step: QStep, answers: Answer[] | null): Out {
+  // CR 611.2b: an effect "for as long as ~ remains on the battlefield" does nothing at all when that is over before it
+  // begins. What it was about stays "it" for what follows. (A change of control says so itself, effects/control.ts.)
+  if (TIED.has(step.op) && 'dur' in step && (step.dur === 'whileSource' || step.dur === 'whileYouControlSource') && sourceOver(run, step.dur)) {
+    if ('what' in step && step.what) run.memo.them = objectsOf(run, step.what);
+    return 'next';
+  }
   return (EXECUTORS[step.op] as Executor<QStep['op']>)(run, step, answers);
 }
 

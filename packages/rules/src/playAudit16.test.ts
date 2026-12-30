@@ -93,3 +93,56 @@ describe('an Aura put onto the battlefield without being cast: its controller sa
     expect([power(t, 'Test Ant'), power(t, 'Test Bee')]).toStrictEqual([4, 2]);
   });
 });
+
+describe('"for as long as this creature remains on the battlefield" (CR 611.2b)', () => {
+  const wyrm = being('Test Wyrm', 'Dragon', '4/3', "Flying\nWhen this creature enters, choose target Human or artifact an opponent controls. For as long as this creature remains on the battlefield, gain control of that permanent, it loses all abilities, and it can't attack or block.");
+  const guard = being('Test Guard', 'Human', '2/2', 'Vigilance');
+  const words = (t: PlayTable): readonly string[] => chars(t.sc.state, t.sc.lib, t.sc.id('Test Guard')).keywords;
+  /** Whether Test Guard is offered as an attacker in its owner's next turn. */
+  const attacks = (t: PlayTable): boolean => {
+    let offered = false;
+    advance(t, (s) => s.turn.active === 1 && s.turn.step === 'main2', (p) => {
+      if (p.body.k === 'attackers' && p.seat === 1) offered = t.names(p.body.options.map((o) => o.id)).includes('Test Guard');
+      return undefined;
+    });
+    return offered;
+  };
+  const enter = (what: CardSpec, name: string): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[what], [doom]], battlefield: [[], [guard]] });
+    t.d.act(0, { t: 'cast', obj: t.sc.id(name), face: 'front' });
+    announce(t, () => undefined);
+    while (t.sc.state.zones.stack.length > 0 && t.sc.state.objects[t.sc.state.zones.stack[0] as string]?.stack?.kind === 'spell') t.d.pass(t.sc.state.turn.priority as number);
+    announce(t, aimAt(['Test Guard']));
+    return t;
+  };
+  it('ends whole when it leaves: the permanent goes back, has its abilities, and may attack again', () => {
+    const t = enter(wyrm, 'Test Wyrm');
+    t.settle();
+    expect([chars(t.sc.state, t.sc.lib, t.sc.id('Test Guard')).controller, words(t)]).toStrictEqual([0, []]);
+    while (t.sc.state.turn.priority !== 1) t.d.pass(t.sc.state.turn.priority as number);
+    t.cast(1, 'Test Doom', aimAt(['Test Wyrm']));
+    expect([chars(t.sc.state, t.sc.lib, t.sc.id('Test Guard')).controller, words(t)]).toStrictEqual([1, ['vigilance']]);
+    expect(attacks(t)).toBe(true);
+  });
+  const gone = (what: CardSpec, name = 'Test Hex'): PlayTable => {
+    const t = enter(what, name);
+    respond(t, 1, 'Test Doom', aimAt([name]));
+    t.settle();
+    return t;
+  };
+  it('does nothing at all when it is gone before the ability resolves', () => {
+    const t = gone(wyrm, 'Test Wyrm');
+    expect([chars(t.sc.state, t.sc.lib, t.sc.id('Test Guard')).controller, words(t), attacks(t)]).toStrictEqual([1, ['vigilance'], true]);
+  });
+  it('nor do a smaller power, an ability gained, a rule or a new base size', () => {
+    for (const text of ['gets -1/-1', 'gains flying', "can't block", 'becomes a 0/1 Frog']) {
+      const t = gone(being('Test Hex', 'Wizard', '1/1', 'When this creature enters, target creature ' + text + ' for as long as this creature remains on the battlefield.'));
+      const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Guard'));
+      expect([text, d.power, d.toughness, d.subtypes, d.keywords, t.sc.state.effects, t.sc.state.ruleEffects]).toStrictEqual([text, 2, 2, ['Human'], ['vigilance'], [], []]);
+    }
+  });
+  it('what lasts until the end of the turn is there although its source is gone (CR 113.7a)', () => {
+    const t = gone(being('Test Hex', 'Wizard', '1/1', "When this creature enters, target creature gets -1/-1 until end of turn."));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Guard')).power).toBe(1);
+  });
+});

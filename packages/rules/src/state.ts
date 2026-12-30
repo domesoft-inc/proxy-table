@@ -1031,7 +1031,7 @@ export interface RuleEffect {
   /** Instead of objs: whatever fits when it is asked, of this player's only with matchSeat (CR 611.2c, an effect that changes no characteristic). */
   match?: import('./ir.js').ObjectFilter;
   matchSeat?: Seat;
-  /** With duration 'whileSource' and youControl: it ends once controller no longer controls that permanent (control.ts). */
+  /** With duration 'whileSource': the permanent it ends with; youControl: and once controller no longer controls that (control.ts). */
   source?: ObjId;
   youControl?: true;
   /** For 'mustAttack': the creatures are goaded by controller (CR 701.15). */
