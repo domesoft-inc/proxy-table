@@ -66,7 +66,7 @@ import { halvesOf } from './halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 24;
+export const COMPILER_VERSION = 25;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -152,6 +152,13 @@ const strip = (s: string): string => s.replace(/[.;]\s*$/, '').trim();
 // ---------------------------------------------------------------------------------------------
 // Keywords, known and invented
 // ---------------------------------------------------------------------------------------------
+
+/** CR 702.176a: the static part of impending, beside the keyword itself: the layers look at a card's own abilities only (keywordAbilities.ts has the rest). */
+const notYetACreature = (span: AbilityIR['span']): AbilityIR => ({
+  kind: 'static', conf: 'understood', span,
+  cond: { c: 'all', conds: [{ c: 'is', what: { t: 'self' }, filter: { designation: 'impended' } }, { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'time' }, cmp: '>=', b: 1 }] },
+  mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }],
+});
 
 /** A keyword the engine knows, read whole ("Ward {2}"), or null. */
 function readKnownKeyword(text: string, ctx: ParseCtx): KeywordRead | null {
@@ -1200,7 +1207,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   if (/^~ can be your commander\.?$/i.test(piece.text)) return [{ kind: 'deckRule', rule: 'canBeCommander', conf: 'understood', span }];
   // One keyword with its parameter, read whole first: "Partner with Name, Title" has a comma.
   const single = readKnownKeyword(piece.text, c);
-  if (single) return [{ kind: 'keyword', ...single, conf: 'understood', span }];
+  if (single) return [{ kind: 'keyword', ...single, conf: 'understood', span }, ...(single.kw === 'impending' ? [notYetACreature(span)] : [])];
   // Suspend written without its number, and one ability about time counters read whole (grammar/suspend.ts).
   const suspend = readSuspend(piece.text, piece.reminders, c);
   if (suspend) return ['keyword' in suspend ? { kind: 'keyword', ...suspend.keyword, conf: 'understood', span } : finish(suspend.triggered, span)];
@@ -1212,7 +1219,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     const out: AbilityIR[] = [];
     for (const item of items) {
       const known = readKnownKeyword(item, c);
-      if (known) { out.push({ kind: 'keyword', ...known, conf: 'understood', span }); continue; }
+      if (known) { out.push({ kind: 'keyword', ...known, conf: 'understood', span }, ...(known.kw === 'impending' ? [notYetACreature(span)] : [])); continue; }
       const other = otherKeyword(item);
       if (other && !inBook(item)) { out.push(unread(strip(item), span, 'the keyword ' + other + ' is not in the engine yet')); continue; }
       const fuzzy = fuzzyKeyword(item);

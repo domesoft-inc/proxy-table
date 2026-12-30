@@ -660,7 +660,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const min = Math.min(modal.min, modal.modes.length);
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
-            body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i)) },
+            body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i) + (modal.max > 1 ? escalateNote(state, lib, obj) : '')) },
             // A mode whose only targets would cost more than can be paid is not the one suggested (dearTargets).
             default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal, st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : []) },
           });
@@ -813,6 +813,12 @@ function modeCostNote(state: GameState, lib: CardLibrary, obj: GameObject, modal
   return modeCostsWaived(state, lib, obj, modal) ? '' : ' (with its additional cost)';
 }
 
+/** " (each mode beyond the first: {G})" on a spell with escalate (CR 702.120a). */
+function escalateNote(state: GameState, lib: CardLibrary, obj: GameObject): string {
+  const extra = obj.stack?.kind === 'spell' ? escalations(state, lib, obj) : [];
+  return extra.length === 0 ? '' : ' (each mode beyond the first: ' + extra.map((c) => costText(c)).join(' and ') + ')';
+}
+
 function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, modal: Extract<StepIR, { op: 'modal' }>): boolean {
   // A fused card's halves are not additional costs: a free cast waives them (CR 709.4d).
   if (modal.halves && obj.stack?.way?.cost === 'free') return true;
@@ -854,7 +860,23 @@ function withModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, step
 /** The additional costs of the modes chosen, of every list of modes, that have to be paid now. */
 function extraModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, st: StackData, steps: readonly StepIR[]): CostIR[] {
   const lists = modeLists(steps, st);
-  return modalsOf(steps).flatMap((modal, k) => (modal.costs === undefined || modeCostsWaived(state, lib, obj, modal) ? [] : (lists[k] ?? []).flatMap((i) => modal.costs?.[i] ?? [])));
+  return modalsOf(steps).flatMap((modal, k) => {
+    const chosen = lists[k] ?? [];
+    const own = modal.costs === undefined || modeCostsWaived(state, lib, obj, modal) ? [] : chosen.flatMap((i) => modal.costs?.[i] ?? []);
+    const again = chosen.length > 1 && st.kind === 'spell' ? escalations(state, lib, obj).map((c) => timesCost(c, chosen.length - 1)) : [];
+    return [...own, ...again];
+  });
+}
+
+/** CR 702.120a: what each mode chosen beyond the first costs, for each escalate the spell has. */
+function escalations(state: GameState, lib: CardLibrary, obj: GameObject): CostIR[] {
+  return chars(state, lib, obj.id).abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'escalate' && a.ir.cost ? [a.ir.cost] : []));
+}
+
+/** A cost to be paid n times, as one cost: two creatures to tap are two different ones. */
+function timesCost(cost: CostIR, n: number): CostIR {
+  const mana = Array.from({ length: n }, () => clone(cost.mana ?? [])).flat();
+  return { ...clone(cost), ...(cost.mana ? { mana } : {}), parts: cost.parts.flatMap((p) => ('n' in p && typeof p.n === 'number' ? [{ ...clone(p), n: p.n * n }] : Array.from({ length: n }, () => clone(p)))) };
 }
 
 /** The permanents a rule in force makes a spell cost more for targeting ("Spells your opponents cast that target ~ cost an additional 3 life to cast", CR 601.2f). */
@@ -943,7 +965,7 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
     st.x = x;
     const cost = wholeCost(state, lib, obj, steps);
     // CR 702.51a: untapped creatures may pay part of it, X included.
-    const help = helpers(state, lib, seat, chars(state, lib, obj.id).keywords, obj.id);
+    const help = helpers(state, lib, seat, chars(state, lib, obj.id).keywords, obj.id, st.way?.tag);
     const manas = cost.mana && help.length > 0 ? convokeWays(cost.mana, help).map((w) => w.mana) : [cost.mana];
     return manas.some((mana) => costs.couldPayFor(state, lib, seat, mana ? { ...cost, mana } : cost, obj.id, x));
   };
@@ -1398,7 +1420,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // Life and the like that a rule in force adds to every such spell count too.
     const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
-    const help = helpers(at, lib, seat, asCast.keywords, card.id);
+    const help = helpers(at, lib, seat, asCast.keywords, card.id, way?.tag);
     return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
   });
 }

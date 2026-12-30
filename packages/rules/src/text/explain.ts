@@ -1426,8 +1426,8 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   const name = KEYWORDS[a.kw].name;
   if (a.kw === 'partnerWith') return 'Partner with ' + (a.arg ?? '');
   if (a.kw === 'crew') return 'Crew ' + (a.n ?? 0);
-  if (a.kw === 'suspend') return 'Suspend' + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
-  if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway') && a.n !== undefined) return name + ' ' + a.n;
+  if (a.kw === 'suspend' || a.kw === 'impending') return name + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
+  if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway' || a.kw === 'devour' || a.kw === 'dredge') && a.n !== undefined) return name + ' ' + a.n;
   if (a.kw === 'equip' && a.cost && a.filter) return name + ' ' + filterText(a.filter) + (a.cost.parts.length === 0 ? ' ' : '—') + costText(a.cost);
   if (a.cost) {
     const onlyMana = a.cost.parts.length === 0 && !a.cost.tap && !a.cost.untap;

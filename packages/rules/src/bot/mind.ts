@@ -136,12 +136,14 @@ function withinReach(t: Table, text: string): string {
 function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, scores: readonly { i: number; score: number }[], rest: string): number[] {
   const draws = b.texts.map((text) => drawsFor(t, text));
   const usable = b.texts.map((text) => canPoint(t, text));
+  // Escalate: he pays for one mode, and does not reckon what more of them would cost.
+  const most = b.texts.some((text) => /each mode beyond the first/.test(text)) ? Math.max(1, b.min) : b.max;
   // First counting only on modes he has something to point at, then on any: he may be wrong about those.
   for (const sure of [true, false]) {
     let left = libraryOf(t) - drawsFor(t, rest);
     const taken: number[] = [];
     for (const { i, score } of scores) {
-      if (taken.length >= b.max || (taken.length >= b.min && score <= 0.3)) break;
+      if (taken.length >= most || (taken.length >= b.min && score <= 0.3)) break;
       const others = draws.filter((_d, j) => j !== i && (usable[j] || !sure) && !taken.includes(j));
       if ((sure && !usable[i]) || (draws[i] ?? 0) + fewest(others, Math.max(0, b.min - taken.length - 1)) > left) continue;
       taken.push(i);
@@ -663,6 +665,8 @@ const trickWorth = (t: Table, o: ObjectView): number => {
 };
 
 function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObjects' }>): Answer | null {
+  // What helps to pay for a spell: the engine proposes the fewest with which it can be paid (convoke.ts). And he draws his cards rather than dredge.
+  if (/to (?:convoke|improvise|delve|harmonize)\b|\bdredging\b/.test(p.title)) return null;
   const s = plain(askedOf(b.text));
   const seen = b.from.flatMap((id) => find(t, id) ?? []);
   if (b.totalPower !== undefined) {

@@ -118,6 +118,22 @@ const MENTOR: AbilityIR[] = [made('Mentor (when it attacks, a +1/+1 counter on t
 })];
 
 const IT = { t: 'it' as const };
+
+/** CR 702.25a: once for each creature without flanking that blocks it; each instance triggers by itself (CR 702.25b). */
+const FLANKING: AbilityIR[] = [made('Flanking (when a creature without flanking blocks it, that creature gets -1/-1 until end of turn)', {
+  kind: 'triggered', when: { ev: 'becomesBlocked', filter: SELF, opposing: { types: ['creature'], not: { keyword: 'flanking' } } }, optional: false,
+  effect: { steps: [{ op: 'pump', what: IT, p: -1, t: -1, dur: 'untilEOT' }] },
+})];
+
+/** The way a spell cast for its impending cost is marked (StackData.way). */
+export const IMPENDING_TAG = 'impending';
+
+/** CR 702.176a: while its impending cost was paid and it has a time counter; that it is no creature meanwhile is a static ability the reader writes with the keyword (compile.ts), so that the layers see it. */
+const IMPENDING: AbilityIR[] = [made('Impending (at the beginning of your end step, if its impending cost was paid and it has a time counter on it, remove one)', {
+  kind: 'triggered', when: { ev: 'step', step: 'end', whose: 'your' }, optional: false,
+  ifCond: { c: 'all', conds: [{ c: 'is', what: ME, filter: { designation: 'impended' } }, { c: 'compare', a: { countersOn: ME, kind: 'time' }, cmp: '>=', b: 1 }] },
+  effect: { steps: [{ op: 'counters', kind: 'time', n: 1, on: ME, remove: true }] },
+})];
 const bigger = (stat: 'power' | 'toughness'): ConditionIR => ({ c: 'compare', a: { stat, of: IT }, cmp: '>', b: { stat, of: ME } });
 
 /** The way a spell cast for its evoke cost is marked (StackData.way). */
@@ -207,7 +223,7 @@ const BY_N = new Map<string, AbilityIR[]>();
 
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth'];
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'flanking', 'impending'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -216,6 +232,8 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'mentor': return MENTOR;
     case 'evolve': return EVOLVE;
     case 'evoke': return EVOKE;
+    case 'flanking': return FLANKING;
+    case 'impending': return IMPENDING;
     case 'encore': return fromYard(a, { steps: [{ op: 'encore' }] });   // CR 702.141a, effects/encore.ts
     case 'embalm': case 'eternalize': return embalmed(a);
     case 'jobSelect': return JOB_SELECT;

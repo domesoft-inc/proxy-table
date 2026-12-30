@@ -182,11 +182,12 @@ function grantedYardKeywords(state: GameState, obj: GameObject): AbilityIR[] {
 /**
  * What a card's keyword lets it be cast from its owner's graveyard for, or null: flashback (CR
  * 702.34a) and escape (CR 702.138a) for their cost, mayhem (CR 702.187b) likewise but only on the
- * turn it was discarded, retrace (CR 702.81a) for its mana cost and a land card discarded.
+ * turn it was discarded, harmonize (CR 702.180a) likewise with a creature's power taken off it
+ * (convoke.ts), retrace (CR 702.81a) for its mana cost and a land card discarded.
  */
 function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: readonly CostSymbol[] | null): CostIR | null {
   if (a.kind !== 'keyword') return null;
-  if (a.kw === 'flashback' || a.kw === 'escape') return a.cost ?? null;
+  if (a.kw === 'flashback' || a.kw === 'escape' || a.kw === 'harmonize') return a.cost ?? null;
   if (a.kw === 'mayhem') return (readTurnLog(state)?.discardedCards ?? []).includes(obj.id) ? a.cost ?? null : null;
   if (a.kw === 'retrace') return manaCost === null ? null : { mana: [...manaCost], parts: [{ k: 'discard', what: { t: 'choose', filter: { types: ['land'], zone: 'hand' } }, n: 1 }] };
   return null;
@@ -196,7 +197,7 @@ const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly Abil
 
 interface Permission { payLife?: true; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', evoke: 'evoke', life: 'life' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', evoke: 'evoke', impending: 'impending', harmonize: 'harmonize', life: 'life' };
 
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   // ("If you control a commander, you may cast this spell without paying its mana cost": nothing is paid in its place.)
@@ -279,8 +280,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (a.kind === 'keyword' && a.kw === 'spectacle' && a.cost) {
         // CR 702.137a: only if an opponent lost life this turn.
         if (condition(state, lib, { c: 'happened', what: 'lifeLost', who: 'opponent' }, { controller: seat, source: obj.id }) === true) out.push(altWay('spectacle', a.cost, p));
-      } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'evoke') && a.cost) {
-        // CR 702.109a, 702.74a: whenever the card could be cast, for that cost instead (dash.ts and keywordAbilities.ts have what follows).
+      } else if (a.kind === 'keyword' && (a.kw === 'dash' || a.kw === 'evoke' || a.kw === 'impending') && a.cost) {
+        // CR 702.109a, 702.74a, 702.176a: whenever the card could be cast, for that cost instead (dash.ts and keywordAbilities.ts have what follows).
         out.push(altWay(a.kw, a.cost, p));
       } else if (a.kind === 'static') {
         for (const m of a.mods) {

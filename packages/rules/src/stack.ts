@@ -26,10 +26,10 @@ import * as zones from './zones.js';
 import { markGifted, markKicked, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
-import { EVOKE_TAG } from './keywordAbilities.js';
+import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
 import { DASH_TAG, dashedEnters } from './dash.js';
 import { carryToPermanent } from './spellEffects.js';
-import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
+import { impendingCounters, riotAfterEntering, vanishingCounters } from './keywordEnters.js';
 import { putCounters } from './replaceTasks.js';
 import { amountPlan, counterEffects } from './replace.js';
 
@@ -202,7 +202,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
   const there = new Set(state.zones.battlefield);
   // CR 707.10: a copy of a spell has the choices made for it, the dash cost paid among them (copySpellOnStack keeps the way).
   const dashedCopy = obj.kind === 'spellCopy' && obj.stack?.way?.tag === DASH_TAG;
-  const evoked = obj.stack?.way?.tag === EVOKE_TAG;
+  const paidFor = obj.stack?.way?.tag === EVOKE_TAG ? 'evoked' : obj.stack?.way?.tag === IMPENDING_TAG ? 'impended' : null;
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).
     // CR 400.7a: what an effect gave the copy, the token it became keeps (spellEffects.ts).
@@ -211,8 +211,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.109a: the token is the permanent that spell became: haste, and it leaves at the next end step (dash.ts).
     const made = token !== undefined && dashedCopy ? findObject(state, token) : undefined;
     if (made) dashedEnters(state, made);
-    const evokedToken = token !== undefined && evoked ? findObject(state, token) : undefined;
-    if (evokedToken) evokedToken.designations = [...(evokedToken.designations ?? []), 'evoked'];
+    const paidToken = token !== undefined && paidFor !== null ? findObject(state, token) : undefined;
+    if (paidToken && paidFor !== null) paidToken.designations = [...(paidToken.designations ?? []), paidFor];
+    if (paidToken && paidFor === 'impended') putCounters(state, lib, paidToken.id, 'time', impendingCounters(chars(state, lib, paidToken.id).abilities.map((a) => a.ir)));
   } else if (obj.kind === 'ability') {
     noteFinalChapter(state, lib, obj);
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).
@@ -242,8 +243,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.157a: the permanent's squad ability asks how often its cost was paid.
     if (now && times > 0) now.paidTimes = times;
     // CR 702.138c: a permanent "escaped" if the spell it was had been cast for its escape cost.
-    // CR 702.74a: "if its evoke cost was paid", asked by the ability evoke stands for (keywordAbilities.ts).
-    if (now && evoked) now.designations = [...(now.designations ?? []), 'evoked'];
+    // CR 702.74a, 702.176a: "if its evoke cost was paid", asked by the abilities evoke and impending stand for (keywordAbilities.ts).
+    if (now && paidFor !== null) now.designations = [...(now.designations ?? []), paidFor];
     if (now && escaped && !(now.designations ?? []).includes('escaped')) now.designations = [...(now.designations ?? []), 'escaped'];
     // CR 702.62a: a creature cast by suspend's last ability has haste (suspend.ts).
     // CR 400.7a: what an effect gave the spell, the permanent keeps (spellEffects.ts).
@@ -331,7 +332,7 @@ function reboundLater(state: GameState, card: GameObject, caster: Seat): void {
 function flashedBack(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   if (obj.kind !== 'card' || obj.stack?.kind !== 'spell') return false;
   // The way it was cast says (castWays.ts): a card with flashback cast from a graveyard some other way is not exiled.
-  if (obj.stack.way !== undefined) return obj.stack.way.tag === 'flashback';
+  if (obj.stack.way !== undefined) return obj.stack.way.tag === 'flashback' || obj.stack.way.tag === 'harmonize';
   return obj.stack.castFrom === 'graveyard' && chars(state, lib, obj.id).keywords.includes('flashback');
 }
 

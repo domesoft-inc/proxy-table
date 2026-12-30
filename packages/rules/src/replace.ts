@@ -21,12 +21,13 @@ import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
-import { findObject } from './state.js';
+import { findObject, zoneList } from './state.js';
 import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
 import { condition } from './triggers.js';
-import { colorsAmong, sunburstCounters, vanishingCounters } from './keywordEnters.js';
+import { colorsAmong, impendingCounters, sunburstCounters, vanishingCounters } from './keywordEnters.js';
 import { quantityAsEntering } from './statics.js';
+import { IMPENDING_TAG } from './keywordAbilities.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   if (typeof q === 'number') return Math.max(0, Math.floor(q));
@@ -223,6 +224,19 @@ export function untapInstead(state: GameState, lib: CardLibrary, seat: Seat): Ob
   if (offers.length === 0) return [];
   return allChars(state, lib, 'battlefield')
     .filter((d) => d.tapped && offers.some((c) => c.rep.apply.k === 'untapInstead' && matchBody(state, c.rep.apply.filter, d, c.controller, c.source))).map((d) => d.id);
+}
+
+/**
+ * The cards in this player's graveyard they may return to their hand by milling instead of drawing
+ * (CR 702.52a), with how many: only while the library has that many cards (CR 702.52b).
+ */
+export function dredgeable(state: GameState, lib: CardLibrary, seat: Seat): { id: ObjId; n: number }[] {
+  const there = zoneList(state, 'library', seat).length;
+  return zoneList(state, 'graveyard', seat).flatMap((id) => {
+    if (findObject(state, id)?.kind !== 'card') return [];
+    const n = Math.min(...chars(state, lib, id).abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'dredge' && a.ir.n !== undefined ? [a.ir.n] : [])));
+    return n <= there ? [{ id, n }] : [];
+  });
 }
 
 /** Whether this player may reveal for a land or a nonland card instead of drawing (CR 614.11). */
@@ -454,7 +468,8 @@ export function enteringChanges(
   // CR 702.155b: with read ahead the chapter is chosen as it enters, and the counters follow (keywordEnters.ts).
   if (d.subtypes.includes('Saga') && !own.some((a) => a.kind === 'keyword' && a.kw === 'readAhead')) out.counters.lore = 1;
   // CR 702.63a: vanishing N is, among other things, "enters with N time counters".
-  const time = vanishingCounters(own);
+  // CR 702.176a: so is impending N, for a spell cast for that cost.
+  const time = vanishingCounters(own) + (from?.stack?.way?.tag === IMPENDING_TAG ? impendingCounters(own) : 0);
   if (time > 0) out.counters.time = (out.counters.time ?? 0) + time;
   const burst = sunburstCounters(own, from, d.types.includes('creature'));
   if (burst) out.counters[burst.kind] = (out.counters[burst.kind] ?? 0) + burst.n;

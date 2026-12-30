@@ -13,7 +13,7 @@ import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { lifeLocked } from './playerRules.js';
 import type { OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, drawEffects, lifeGainEffects, markUsed, orderPrompt, revealsInstead, untapInstead } from './replace.js';
+import { amountPlan, counterEffects, dredgeable, drawEffects, lifeGainEffects, markUsed, orderPrompt, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
 import * as zones from './zones.js';
@@ -95,12 +95,17 @@ function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { 
   const plain = typeof t.memo.plain === 'number' ? t.memo.plain : 0;
   if (left + plain <= 0) return;
   if (!t.memo.noReveal && revealsInstead(state, lib, seat)) { runRevealInstead(state, lib, t, seat, draw, left, plain); return; }
-  const from = untapInstead(state, lib, seat);
+  const untap = untapInstead(state, lib, seat);
+  const dredge = dredgeable(state, lib, seat);
+  const from = [...untap, ...dredge.map((c) => c.id)];
   const a = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
   if (a === undefined && from.length > 0) {
     ask(state, makePrompt(state, {
-      seat, title: 'drawing a card or untapping a permanent instead',
-      body: { k: 'chooseObjects', from, min: 0, max: 1, text: 'Choose a permanent to untap instead of drawing a card, or none to draw it.' },
+      seat, title: dredge.length > 0 ? 'drawing a card or dredging instead' : 'drawing a card or untapping a permanent instead',
+      body: { k: 'chooseObjects', from, min: 0, max: 1, text: [
+        ...(untap.length > 0 ? ['Choose a permanent to untap instead of drawing a card, or none to draw it.'] : []),
+        ...(dredge.length > 0 ? ['Choose a card with dredge to return to your hand instead of drawing a card, or none to draw it: ' + dredge.map((c) => chars(state, lib, c.id).name + ' mills ' + c.n).join(', ') + '.'] : []),
+      ].join(' ') },
       default: { k: 'chooseObjects', objs: [] },
     }), { ...t, stage: t.stage + 1 });
     return;
@@ -108,8 +113,14 @@ function runUntapInstead(state: GameState, lib: CardLibrary, t: Extract<Task, { 
   const id = a?.k === 'chooseObjects' ? a.objs[0] : undefined;
   const chosen = id === undefined || !from.includes(id) ? undefined : findObject(state, id);
   if (!chosen) { draw(state, lib, seat, left, [], true, plain); return; }
+  const dredged = dredge.find((c) => c.id === chosen.id);
+  if (dredged) {
+    // CR 702.52a: not a draw, so nothing that watches draws sees it.
+    zones.moveObjects(state, lib, zoneList(state, 'library', seat).slice(-dredged.n).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
+    zones.moveObject(state, lib, makeMoveRequest(chosen.id, 'hand', 'effect'));
+  }
   // CR 122.1d: a stun counter goes instead of untapping.
-  if (untapOrUnstun(chosen)) emit(state, 'public', { k: 'untap', obj: chosen.id });
+  else if (untapOrUnstun(chosen)) emit(state, 'public', { k: 'untap', obj: chosen.id });
   else emit(state, 'public', { k: 'counters', on: { obj: chosen.id }, kind: 'stun', delta: -1 });
   if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1); } else if (left > 1) draw(state, lib, seat, left - 1, []);
 }
@@ -120,7 +131,7 @@ function runRevealInstead(state: GameState, lib: CardLibrary, t: Extract<Task, {
   if (a === undefined) {
     ask(state, makePrompt(state, {
       seat, title: 'drawing a card or revealing for one instead',
-      body: { k: 'modes', min: 1, max: 1, texts: ['Draw the card', 'Reveal until a land card', 'Reveal until a nonland card', ...(untapInstead(state, lib, seat).length > 0 ? ['Untap a permanent instead'] : [])] },
+      body: { k: 'modes', min: 1, max: 1, texts: ['Draw the card', 'Reveal until a land card', 'Reveal until a nonland card', ...(untapInstead(state, lib, seat).length > 0 ? ['Untap a permanent instead'] : dredgeable(state, lib, seat).length > 0 ? ['Dredge instead'] : [])] },
       default: { k: 'modes', modes: [0] },
     }), { ...t, stage: t.stage + 1 });
     return;
