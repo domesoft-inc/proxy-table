@@ -1648,6 +1648,32 @@ function reboundLast(text: string): string {
   return m ? (m[1] ?? m[2]) + ' Then this spell rebounds.' : text;
 }
 
+/**
+ * Awaken N (CR 702.113a) is read as a kicker of what the awaken cost has over the mana cost, and
+ * the counters as what a kicked spell does too.
+ */
+function awakened(text: string, manaCost: string): string {
+  return text.replace(/^Awaken (\d+) *[—-] *((?:\{[^}]+\})+)(?: \([^)\n]*\))?$/m, (line, n: string, cost: string) => {
+    const printed = manaCost.toUpperCase().match(/[WUBRGC]|\d+/g) ?? [];
+    const left = [...cost.matchAll(/\{([^}]+)\}/g)].map((m) => (m[1] as string).toUpperCase());
+    let generic = 0;
+    for (const symbol of printed) {
+      const at = left.indexOf(symbol);
+      if (/^\d+$/.test(symbol)) generic += Number(symbol);
+      else if (at >= 0) left.splice(at, 1);
+      else return line;
+    }
+    const extra = left.map((s) => {
+      if (!/^\d+$/.test(s)) return '{' + s + '}';
+      const rest = Math.max(0, Number(s) - generic);
+      return rest > 0 ? '{' + rest + '}' : '';
+    }).join('');
+    const count = ['', 'a', 'two', 'three', 'four', 'five', 'six'][Number(n)];
+    if (!count || extra === '') return line;
+    return 'Kicker ' + extra + '\nIf this spell was kicked, put ' + count + ' +1/+1 counter' + (Number(n) > 1 ? 's' : '') + ' on target land you control and it becomes a 0/0 Elemental creature with haste in addition to its other types.';
+  });
+}
+
 function sameWords(text: string): string {
   return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), text);
 }
@@ -1670,7 +1696,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
     const changed = textChanged(card, file, opts);
     if (changed) return changed;
   }
-  const lines = normalizeText(sameWords(writtenOut(reboundLast(paidModeKeywords(card.text)), card)), { name: card.name, subtypes: tl.subtypes, typos: f.typos });
+  const lines = normalizeText(sameWords(writtenOut(reboundLast(paidModeKeywords(awakened(card.text, card.manaCost))), card)), { name: card.name, subtypes: tl.subtypes, typos: f.typos });
   const ignored = new Set(over?.ignore ?? []);
   // A line that asks for a choice of modes is never left out: without it every mode under it would
   // read as an instruction of its own and all of them would be carried out (CR 700.2).
