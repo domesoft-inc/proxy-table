@@ -57,6 +57,8 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
     return seat !== null && !allChars(state, lib, 'battlefield').some((d) => d.controller === seat && !cantBeSacrificed(state, lib, d.id) && matchesObjectFilter(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
   }
   if (s.op === 'gainLife') return s.who === 'you' && !s.whoRef && (openAmount(s.n) || openStat(run, s.n)) && whole(quantity(run, s.n)) === 0;
+  // The top no cards of a library.
+  if (s.op === 'dig') return s.who === 'you' && (openAmount(s.n) || openStat(run, s.n)) && (whole(quantity(run, s.n)) ?? 1) <= 0;
   // CR 122.5: no counter to move, or nowhere to move it.
   if (s.op === 'moveCounters') {
     const there = (ref: Ref): ObjId[] => (ref.t === 'target' || ref.t === 'self' || ref.t === 'it' ? objectsOf(run, ref).filter((id) => findObject(state, id)?.zone === 'battlefield') : ['?']);

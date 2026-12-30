@@ -130,3 +130,34 @@ describe('"you may sacrifice one of them. If you do" with none of them left to s
     expect(board(t).sort()).toStrictEqual(['Test Chief', 'Test Fury', 'Test Runt']);
   });
 });
+
+describe('"put one of those cards on top of your library and the rest on the bottom in any order" (CR 401.4)', () => {
+  const crop = (tail = ' in any order'): CardSpec => thing('Test Crop', 'Enchantment', 'Whenever a creature you control enters, you may look at the top X cards of your library, where X is that creature\'s power. If you do, put one of those cards on top of your library and the rest on the bottom of your library' + tail + '.');
+  const top = ['Card A', 'Card B', 'Card C', 'Card D', 'Card E'];
+  const enter = (power: number, choose: Chooser, tail?: string): PlayTable => {
+    const t = playTable({ libraries: [top.map((n) => ox(n)), []], hands: [[ox('Test Calf', power, 3)], []], battlefield: [[crop(tail)], []] });
+    t.cast(0, 'Test Calf', both(choose, say(true)));
+    return t;
+  };
+  const inOrder: Chooser = (p, x) => (p.body.k !== 'chooseObjects' ? undefined : p.body.from.length === 3 ? pick('Card B')(p, x) : pick('Card C', 'Card A')(p, x));
+  it('the player says the order of the rest', () => {
+    const t = enter(3, inOrder);
+    const under = library(t, 0);
+    expect([under[0], under.slice(1, 3), under.slice(3).sort(), t.asked.filter((p) => p.body.k === 'chooseObjects').length]).toStrictEqual(['Card B', ['Card D', 'Card E'], ['Card A', 'Card C'], 2]);
+    const other = enter(3, (p, x) => (p.body.k === 'chooseObjects' && p.body.from.length === 2 ? pick('Card A', 'Card C')(p, x) : inOrder(p, x)));
+    expect(library(other, 0).slice(3)).toStrictEqual([...under.slice(3)].reverse());
+  });
+  it('one left over has no order to ask about', () => {
+    const t = enter(2, () => undefined);
+    expect(t.asked.filter((p) => p.body.k === 'chooseObjects').length).toBe(1);
+  });
+  it('the question says how many cards', () => {
+    expect(questions(enter(3, inOrder))[0]).toContain('look at the top three cards of your library');
+  });
+  it('of no power there is nothing to look at, and nothing is asked (CR 608.2d)', () => {
+    for (const p of [0, -1]) {
+      const t = enter(p, () => undefined);
+      expect([questions(t), library(t, 0)]).toStrictEqual([[], top]);
+    }
+  });
+});

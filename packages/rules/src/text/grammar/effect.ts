@@ -598,10 +598,10 @@ const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each d
 const dig: P<Steps> = alt<P<Steps>[]>(
   // "You may look at the top X cards of your library, where X is that creature's power. If you do, put one of those cards on top of your library and the rest on the bottom".
   map(seq(opt(lit('you may')), lit('look at'), topCards, opt(whereX), breakWord, opt(seq(lit('if you do'), opt(punct(',')))), word('put'), word('one'), alt(lit('of those cards'), lit('of them')), opt(word('back')), lit('on top of your library'), theRest, lit('on the bottom of your library'), opt(lit('in any order'))),
-    ([may, , n0, x, , did]) => {
+    ([may, , n0, x, , did, , , , , , , , order]) => {
       const n = x === undefined ? n0 : typeof n0 === 'object' && 'x' in n0 ? x : null;
       if (n === null || (may === undefined) !== (did === undefined)) return null;
-      const step: StepIR = { op: 'dig', who: 'you', n, take: 1, to: 'library', rest: 'bottom' };
+      const step: StepIR = { op: 'dig', who: 'you', n, take: 1, to: 'library', rest: 'bottom', ...(order === undefined ? {} : { order: true as const }) };
       return one(may === undefined ? step : { op: 'may', who: 'you', body: { steps: [step] } });
     }),
   // "Look at the top card of your library. If it's a creature card of the chosen type, you may reveal it and put it into your hand.":

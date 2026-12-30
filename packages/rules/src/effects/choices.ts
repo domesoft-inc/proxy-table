@@ -142,7 +142,7 @@ export const openStat = (run: Run, q: Quantity): boolean => typeof q === 'object
 function numbered(run: Run, e: EffectIR): EffectIR {
   const [s] = e.steps;
   if (e.steps.length !== 1 || !s) return e;
-  const mine = s.op === 'draw' || s.op === 'mill' || s.op === 'gainLife' || s.op === 'loseLife' ? s.who === 'you' && !s.whoRef : s.op === 'counters' ? s.on.t !== 'each' && !s.like && !s.samePut && !s.own : s.op === 'token' && !s.every && !s.eachOpponent;
+  const mine = s.op === 'draw' || s.op === 'mill' || s.op === 'gainLife' || s.op === 'loseLife' ? s.who === 'you' && !s.whoRef : s.op === 'counters' ? s.on.t !== 'each' && !s.like && !s.samePut && !s.own : s.op === 'dig' ? s.who === 'you' : s.op === 'token' && !s.every && !s.eachOpponent;
   if (!mine || !('n' in s) || s.n === undefined || !(openAmount(s.n as Quantity) || openStat(run, s.n as Quantity))) return e;
   const n = whole(quantity(run, s.n as Quantity));
   return n === null ? e : { ...e, steps: [{ ...s, n } as StepIR] };

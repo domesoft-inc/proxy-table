@@ -10,3 +10,10 @@ describe('"another target card from your graveyard" of a trigger on dying', () =
     expect([than('When ~ dies'), than('Whenever a creature you control dies'), than('When ~ enters')]).toStrictEqual(['{"t":"it"}', '{"t":"it"}', undefined]);
   });
 });
+
+describe('the rest on the bottom of the library', () => {
+  const ordered = (order: string): boolean => ir('Whenever a creature you control enters, you may look at the top X cards of your library, where X is that creature\'s power. If you do, put one of those cards on top of your library and the rest on the bottom of your library in ' + order + ' order.').includes('"order":true');
+  it('"in any order" is asked, "in a random order" is not', () => {
+    expect([ordered('any'), ordered('a random')]).toStrictEqual([true, false]);
+  });
+});
