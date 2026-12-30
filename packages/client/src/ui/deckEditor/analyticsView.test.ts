@@ -44,6 +44,74 @@ describe('a deck with cards the card database does not have', () => {
   });
 });
 
+describe('the casting odds of a card with two costs', () => {
+  const said = (name: string) => {
+    const made = makeCtx();
+    lands(made, 10);
+    made.state.add(cardNamed(name), MAIN);
+    return shown(made).el.textContent.includes('judged here by its first half only');
+  };
+  it('says which half is judged when the deck has one, and nothing otherwise', () => {
+    expect(said('Twin Paths // Broken Vow')).toBe(true);
+    // A card that turns over has one cost, in the demand as well.
+    expect(said('Moon Hermit')).toBe(false);
+    expect(said('Dawn Recruit')).toBe(false);
+  });
+});
+
+describe('the table of colors and mana', () => {
+  it('shades each column against its own largest number', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    made.state.apply(addCard(made.state.deck, made.state.toAdd(cardNamed('Island')), MAIN, 5));
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    made.state.add(cardNamed('Tidecaller Adept'), MAIN);
+    const cell = (title: string): string => {
+      const button = shown(made).el.elements().find((x) => x.getAttribute('aria-label')?.startsWith(title))!;
+      return String((button.parentNode as unknown as { style: { background: string } }).style.background);
+    };
+    // One white and one blue card ask: both are the most there is, however many lands there are.
+    expect(cell('Cards asking for White')).toContain(' 75%');
+    expect(cell('Cards asking for Blue')).toContain(' 75%');
+    // The lands are shaded as before where one color has the most of them.
+    expect(cell('Lands making White')).toContain(' 75%');
+    expect(cell('Lands making Blue')).toContain(' 38%');
+  });
+});
+
+describe('the tooltip', () => {
+  it('is under the pointer, and over it at the bottom of the window', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    const { el } = shown(made);
+    const tip = el.find('tooltip', (x) => x.classList.contains('de-tip'));
+    tip.getBoundingClientRect = () => ({ width: 100, height: 60 });
+    const cell = rowsOf(el, 'de-heat-open')[0]!.parentNode as unknown as FakeElement;
+    const top = (clientY: number): string => (cell.dispatch('mousemove', { clientX: 10, clientY }), String((tip as unknown as { style: { top: string } }).style.top));
+    expect(top(100)).toBe('116px');
+    // The window is 800 high: the last place under the pointer, and the first over it.
+    expect(top(724)).toBe('740px');
+    expect(top(725)).toBe('657px');
+  });
+});
+
+describe('a section', () => {
+  it('folds and opens from its heading, which says which it is', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    const { el } = shown(made);
+    const section = el.find('mana', (x) => x.classList.contains('de-an-section') && x.dataset.section === 'mana');
+    const head = section.find('heading', (x) => x.classList.contains('de-an-fold'));
+    const grid = section.find('grid', (x) => x.classList.contains('de-an-grid'));
+    const state = () => [grid.hidden, head.getAttribute('aria-expanded')];
+    expect(state()).toEqual([false, 'true']);
+    head.click();
+    expect(state()).toEqual([true, 'false']);
+    head.click();
+    expect(state()).toEqual([false, 'true']);
+  });
+});
+
 describe('Include Sideboard', () => {
   it('adds the sideboard, and never the token list or the maybeboard', () => {
     const made = makeCtx();

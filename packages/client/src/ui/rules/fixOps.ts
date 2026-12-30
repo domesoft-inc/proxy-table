@@ -1,7 +1,7 @@
 // The fix tool's forms, without the DOM: every kind of FixOp (packages/rules actions.ts), the
 // fields it takes and how the values typed make the op. The panel (fixPanel.ts) draws these forms;
 // the card and player menus open them filled in.
-import { KEYWORD_IDS, STEPS } from '@proxytable/rules';
+import { KEYWORD_IDS, STEPS } from './basics.js';
 import type { FixKind, FixOp, ManaType, Target } from '@proxytable/rules';
 import { tokenDefFor } from './translate.js';
 

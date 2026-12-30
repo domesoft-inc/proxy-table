@@ -5,7 +5,9 @@ import { fakeAudio, fakeWorkers } from '../audio/fakeAudio.js';
 async function load() {
   const { Mix } = await import('./sound/dsp.js');
   const { setVolume } = await import('../audio/volumes.js');
-  return { ...(await import('./audio.js')), setVolume, built: vi.spyOn(Mix.prototype, 'render') };
+  const { render } = await import('./sound/render.js');
+  const audio = await import('./audio.js');
+  return { ...audio, take: (id: string) => render(audio.requestFor(id)), setVolume, built: vi.spyOn(Mix.prototype, 'render') };
 }
 /** A take in a few numbers: thousands of samples make an unreadable failure. */
 const print = (channels: readonly Float32Array[] | null) => channels?.map((c) => [c.length, c.reduce((a, v, i) => a + v * (i % 97), 0)]);
