@@ -121,7 +121,8 @@ export class ChatTab {
       const code = matchLine(line);
       const who = names.find((n) => line.startsWith(`${n}: `)) ?? '';
       this.list.append(h('div.ct-line', null, ...(code ? [logContent(code)] : [h('b.ct-who', null, who), h('span', null, line.slice(who.length + 2))])));
-      if (news && who !== me) this.count += 1;
+      // "Ann: Bob: hi" may be Ann's, or one called "Ann: Bob": it is news unless it can only be the player's own.
+      if (news && names.some((n) => n !== me && line.startsWith(`${n}: `))) this.count += 1;
     }
     while (this.list.childElementCount > KEPT) this.list.firstElementChild?.remove();
     this.empty.hidden = true;

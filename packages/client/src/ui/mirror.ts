@@ -170,7 +170,8 @@ function describeElement(el: HTMLElement, depth: number, left: { nodes: number }
     if (input.type === 'checkbox' || input.type === 'radio') {
       if (input.checked) out.on = true;
     } else {
-      if (!OWN_WORDS.some((c) => input.classList?.contains(c))) out.v = String(input.value ?? '').slice(0, MIRROR_LIMITS.text);
+      // Empty and not left out: a field without a value is drawn as a checkbox.
+      out.v = OWN_WORDS.some((c) => input.classList?.contains(c)) ? '' : String(input.value ?? '').slice(0, MIRROR_LIMITS.text);
       if (input.placeholder) out.x = input.placeholder.slice(0, MIRROR_LIMITS.text);
     }
     return out;

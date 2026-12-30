@@ -73,6 +73,19 @@ describe('the Chat tab\'s count of what has been said', () => {
   });
 });
 
+describe('a name that starts with another player\'s name', () => {
+  it('is not taken for the player themselves: what they say is news', () => {
+    const names = ['Ann', 'Ann: Bob'];
+    const tab = new ChatTab(() => {});
+    tab.update([], names, 'Ann');
+    tab.update(['Ann: Bob: hello'], names, 'Ann');
+    expect(tab.said).toBe(1);
+    tab.update(['Ann: Bob: hello', 'Ann: hi'], names, 'Ann');
+    expect(tab.said).toBe(1);
+    tab.destroy();
+  });
+});
+
 describe('the manual table\'s log', () => {
   it('shows a line repeated in a row once, with how many times', () => {
     const entries = groupLog(['Dan taps Island', 'Dan taps Island', 'Dan taps Island', 'Dan taps Plains', 'Dan taps Island']);

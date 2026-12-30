@@ -1,12 +1,13 @@
 // Behaviour a code review found wrong at the table and in the lobby, one test each.
-import type { MirrorNode } from '@proxytable/shared';
+import type { MirrorNode, MirrorPanel } from '@proxytable/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryStore } from '../data/kvStore.js';
 import { createMyDecks, deckListToStored } from '../data/myDecks.js';
+import { asFake } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
 import { cardInfo } from './cards.js';
 import { nameLinker } from './logNames.js';
-import { capture } from './mirror.js';
+import { MirrorLayer, capture } from './mirror.js';
 
 useFakeDom();
 
@@ -46,7 +47,6 @@ describe('what a player types to say', () => {
     };
     vi.stubGlobal('getComputedStyle', () => ({ overflowY: 'visible', paddingTop: '0px' }));
     const sent = JSON.stringify(capture({ querySelectorAll: () => [panel] } as unknown as Document, { width: 800, height: 600 }));
-    vi.unstubAllGlobals();
     return sent;
   };
 
@@ -56,6 +56,13 @@ describe('what a player types to say', () => {
     // The box itself is still drawn for the watcher, empty.
     expect(sent).toContain('chat-input');
     expect(sent).toContain('Say something');
+  });
+
+  it('leaves an empty text box with its hint on the watcher’s copy, not a checkbox', () => {
+    const layer = new MirrorLayer();
+    layer.show(JSON.parse(copyOf(input('chat-input', 'zz secret plan', 'Say something…'))) as MirrorPanel[], 'Ann', () => document.createElement('div'));
+    const box = asFake(layer.element).find('the chat box', (el) => el.className === 'chat-input') as unknown as HTMLInputElement;
+    expect([box.type, box.value, box.placeholder]).toEqual(['text', '', 'Say something…']);
   });
 
   it('while what they search or choose in a window still is', () => {
