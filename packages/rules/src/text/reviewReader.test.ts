@@ -296,3 +296,29 @@ describe('what the words can and cannot mean (CR 608.2c)', () => {
     expect(JSON.stringify(understood('Whenever ' + event + ', ' + copy.replace('For', 'for')))).toContain('"copyOf":{"t":"each"');
   });
 });
+
+describe('"Until end of turn, A gets ... and can\'t ...": the time said first and a time said again (CR 611.2a)', () => {
+  const said = (text: string): unknown[] => {
+    const a = one(text, { isSpell: true });
+    return a.conf === 'understood' && a.kind === 'spell' ? a.effect.steps.map((s) => [s.op, 'dur' in s ? s.dur : null]) : [a.conf];
+  };
+  it.each<[string, unknown[]]>([
+    // The second instruction says its own time.
+    ["Until end of turn, target creature gets +2/+0 and can't be blocked this turn.", [['pump', 'untilEOT'], ['rule', 'untilEOT']]],
+    ["Until end of turn, target creature gets +2/+0 and can't block until your next turn.", [['pump', 'untilEOT'], ['rule', 'untilYourNextTurn']]],
+    ["Until end of turn, creatures you control get +2/+2 and can't be blocked by Walls this turn.", [['pump', 'untilEOT'], ['combatRule', 'untilEOT']]],
+    // The reader goes on right after it, not some words later.
+    ["Until end of turn, target creature gets +2/+0 and can't block this turn, then draw a card.", [['pump', 'untilEOT'], ['rule', 'untilEOT'], ['draw', null]]],
+    ["Until end of turn, target creature gets +2/+0 and can't block this turn, then you gain 2 life and draw a card.", [['pump', 'untilEOT'], ['rule', 'untilEOT'], ['gainLife', null], ['draw', null]]],
+    // Only the time at the start: it is said of both, as before.
+    ["Until end of turn, creatures you control get +2/+2 and can't be blocked by Walls.", [['pump', 'untilEOT'], ['combatRule', 'untilEOT']]],
+    ["Until your next turn, target creature gets +1/+1 and can't be blocked by more than one creature.", [['pump', 'untilYourNextTurn'], ['combatRule', 'untilYourNextTurn']]],
+    ["Target creature gets +2/+0 until end of turn and can't be blocked this turn.", [['pump', 'untilEOT'], ['rule', 'untilEOT']]],
+    // No time that reads for the second instruction: never one without an end.
+    ["Until your next turn, target creature gets +2/+0 and can't attack or block.", ['none']],
+    ["Until end of turn, target creature gets +2/+0 and can't be countered.", ['none']],
+    ["Until end of turn, target creature gets +2/+0 and can't block this turn and frobnicates.", ['none']],
+  ])('%s', (text, expected) => {
+    expect(said(text)).toStrictEqual(expected);
+  });
+});
