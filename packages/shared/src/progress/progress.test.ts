@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CHESTS } from './catalog.js';
-import { BOARD_SIZE, capFor, TEMPLATES, advance, deal, fits, templateOf, textOf, type Challenge, type DeckProfile } from './challenges.js';
+import { BOARD_SIZE, boardSize, capFor, TEMPLATES, advance, deal, fits, templateOf, textOf, type Challenge, type DeckProfile } from './challenges.js';
 import { costOf, dividerStep, dividers } from './levels.js';
 import { applyAction, freshProfile, normalizeProfile, type Profile, type ProfileAction } from './profile.js';
-import { REFRESH_WINDOW_MS, draft, finishGame, grantXp, hasStoreKey, refreshChallenge, refreshesLeft, setDeck } from './state.js';
+import { CASINO_LEVEL, REFRESH_WINDOW_MS, draft, finishGame, freshProgress, grantXp, hasCasino, hasSportsbook, hasStoreKey, refreshChallenge, refreshesLeft, setDeck, type LevelUp } from './state.js';
 import { baseXpFor, noStats, placementOf, rollsFor, scoreOf, type MatchStats } from './stats.js';
 
 const DECK: DeckProfile = { name: 'Test', cards: ['Llanowar Elves', 'Shock'], colors: ['R', 'G'], types: { creature: 20, instant: 6 } };
@@ -93,6 +93,7 @@ describe('challenges', () => {
   it('has over twenty-two thousand, worth up to 1,000,000 XP, each with words', () => {
     expect(TEMPLATES.length).toBeGreaterThanOrEqual(22_303);
     expect(BOARD_SIZE).toBe(3);
+    expect([2, 9, 10, 19, 20, 100].map(boardSize)).toEqual([3, 3, 4, 4, 5, 13]);
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
     expect(Math.max(...TEMPLATES.map((t) => t.xp))).toBe(1_000_000);
     expect(Math.min(...TEMPLATES.map((t) => t.xp))).toBeGreaterThanOrEqual(50);
@@ -117,8 +118,9 @@ describe('challenges', () => {
     const before = p.board.map((c) => c.key);
     const receipt = finishGame(p, stats, { won: true }, seeded(5));
     const after = p.board;
-    expect(after).toHaveLength(BOARD_SIZE);
-    expect(after.filter((c) => !before.includes(c.key))).toHaveLength(receipt.challenges.length);
+    // That much XP passes several levels of ten, each with a new entry.
+    expect(after).toHaveLength(boardSize(p.level));
+    expect(after.filter((c) => !before.includes(c.key))).toHaveLength(receipt.challenges.length + after.length - before.length);
   });
 
   it('adds up over games, or keeps the best single game', () => {
@@ -237,5 +239,53 @@ describe('a stored profile', () => {
     // A hand edit that repeats an id, or drops some, is put right.
     expect(new Set(normalizeProfile({ drafts: [same, same, same], draftIds: ['x', 'x'] }).draftIds).size).toBe(3);
     expect(normalizeProfile({ level: 4 })).not.toHaveProperty('draftIds');
+  });
+});
+
+describe('a board that grows with the level', () => {
+  it('gains an entry every ten levels, keeps them when saved, and never runs dry', () => {
+    const p = freshProfile();
+    const reach = (level: number): void => {
+      while (p.level < level) grantXp(p, costOf(p.level + 1) - p.xp);
+    };
+    reach(9);
+    expect(p.board).toHaveLength(3);
+    reach(10);
+    expect(p.board).toHaveLength(4);
+    reach(20);
+    expect(p.board).toHaveLength(5);
+    expect(normalizeProfile(JSON.parse(JSON.stringify(p))).board).toHaveLength(5);
+    reach(600);
+    expect(p.board).toHaveLength(63);
+  });
+});
+
+describe('the casino', () => {
+  it('opens at level 10, which drops a casino chip once', () => {
+    const p = freshProgress();
+    const below: LevelUp[] = [];
+    while (p.level < CASINO_LEVEL - 1) below.push(...grantXp(p, costOf(p.level + 1) - p.xp, () => 0.5));
+    expect(hasCasino(p)).toBe(false);
+    expect(grantXp(p, costOf(CASINO_LEVEL), () => 0.5)[0]).toMatchObject({ level: CASINO_LEVEL });
+    expect(hasCasino(p)).toBe(true);
+  });
+});
+
+describe('unlocks', () => {
+  it('come with the next game to someone already past their level, and only once', () => {
+    const p = { ...freshProgress(), rolls: 0, level: 15 };
+    expect([hasSportsbook(p), hasCasino(p)]).toEqual([false, false]);
+    expect(finishGame(p, noStats(), { won: false }).unlocks).toEqual(['sportsbook', 'casino']);
+    expect([hasSportsbook(p), hasCasino(p)]).toEqual([true, true]);
+    expect(finishGame(p, noStats(), { won: false }).unlocks).toBeUndefined();
+  });
+});
+
+describe('a level that adds to the challenge board', () => {
+  it('says so, every ten levels', () => {
+    const p = freshProgress();
+    const ups: LevelUp[] = [];
+    while (p.level < 20) ups.push(...grantXp(p, costOf(p.level + 1) - p.xp, () => 0.5));
+    expect(ups.filter((up) => up.newChallenge).map((up) => up.level)).toEqual([10, 20]);
   });
 });

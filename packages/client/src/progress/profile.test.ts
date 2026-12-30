@@ -90,6 +90,13 @@ describe('the profile on this computer', () => {
     expect(profile().games).toBe(1);
   });
 
+  it('hands over the unlocks again with the result that replaces the one that brought them', async () => {
+    await openProfile(disk().backing);
+    expect(payGame(result('a'))!.unlocks).toEqual(['sportsbook']);
+    expect(payGame({ ...result('b'), supersedes: 'a' })!.unlocks).toEqual(['sportsbook']);
+    expect(profile().unlocked).toEqual(['sportsbook']);
+  });
+
   it('pays a superseding result as a new game when the one it names was never paid here', async () => {
     await openProfile(disk().backing);
     expect(payGame({ ...result('b'), supersedes: 'a' })).not.toBeNull();
