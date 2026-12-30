@@ -219,6 +219,8 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(alt(lit("for each card you've discarded this turn"), lit('for each card you discarded this turn')), () => ({ happened: 'cardDiscarded' as const, who: 'you' as const })),
   // "for each tapped creature its controller controls": of the player whose the thing spoken of is.
   map(seq(lit('for each'), filterPhrase, lit('its controller controls')), ([, f]) => (f.f.controller !== undefined || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null : { count: f.f, of: { t: 'it' as const } })),
+  // "for each Aura you controlled that was attached to it" (settleCounterMoves.ts keeps it to what the ability saw leave).
+  map(seq(lit('for each'), word('aura', 'equipment'), opt(lit('you controlled')), lit('that was attached to it')), ([, w, mine]) => ({ wore: w === 'aura' ? 'Aura' : 'Equipment', ...(mine !== undefined ? { by: 'you' as const } : {}) })),
   map(seq(lit('for each'), filterPhrase), ([, f]) => ({ count: f.f })),
   // "for each equipped creature you control", "for each enchanted permanent" (CR 301.5, 303.4): any of them, not the one the source is on.
   map(seq(lit('for each'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),

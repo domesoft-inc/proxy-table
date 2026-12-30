@@ -18,7 +18,7 @@ import { findObject, isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
-import { damagedObjects, mostDealtTo, resultItems } from './results.js';
+import { damagedObjects, mostDealtTo, resultItems, resultObjects } from './results.js';
 import { resolvedTimes, turnFact } from '../turnFacts.js';
 
 export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): Out {
@@ -110,6 +110,8 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
+  // Of several that are watched, "it" is the one the event will be about, not the others with it.
+  if (step.watch === 'object' || step.watch === 'damaged') for (const name of Object.keys(bindings)) if (/^also\d+$/.test(name)) delete bindings[name];
   // "... for each of those cards that are still exiled": the cards the instruction before exiled, each by its id there (CR 603.7c, 400.7).
   // A delayed trigger that was handed those cards and sets up another one (it exiled none itself)
   // hands the same cards on, all of them: "it" alone would be one card.
@@ -117,6 +119,11 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   if (JSON.stringify(step.body).includes('"stillExiled"') && (memo.impulsed === true || handed.length === 0)) {
     for (const name of handed) delete bindings[name];
     memo.them.forEach((id, i) => { bindings['those' + i] = { obj: id }; });
+  }
+  // "Whenever ... this turn, copy the exiled card": the cards this effect exiled, by their ids there (CR 603.7c).
+  if (/"what":\{"t":"result","of":"exiled"\}/.test(JSON.stringify(step.body)) && JSON.stringify(step.body).includes('"copy":true')) {
+    for (const name of handed) delete bindings[name];
+    resultObjects(run, 'exiled').forEach((id, i) => { bindings['those' + i] = { obj: id }; });
   }
   if (when.of !== undefined) {
     // "At the beginning of its controller's next end step": who that is, is settled now (CR 603.7c),

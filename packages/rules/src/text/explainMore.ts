@@ -43,7 +43,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   const out: string[] = [];
   if (f.owner === 'you') out.push('you own');
   if (f.not?.attached) out.push((many ? "that aren't " : "that isn't ") + f.not.attached);
-  if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
+  if (f.attachedKind) out.push('with ' + (/^[AEIOU]/.test(f.attachedKind) ? 'an ' : 'a ') + f.attachedKind + ' attached to ' + (many ? 'them' : 'it'));
+  else if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
   if (f.attachedTo) out.push('attached to ' + (f.attachedTo === 'self' ? '~' : f.attachedTo === 'it' ? 'it' : many ? 'creatures' : 'a creature'));
   if (f.counters) out.push(countersText(f.counters));
   if (f.colorCount && !moreAdjectives({ colorCount: f.colorCount }).length) {
@@ -51,6 +52,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   }
   if (f.inCombatWith) out.push('blocking or blocked by ' + refText(f.inCombatWith));
   if (f.basePower !== undefined) out.push('with base power ' + f.basePower);
+  if (f.parity) out.push('with ' + (f.parity.stat === 'manaValue' ? 'mana value' : f.parity.stat) + ' of the chosen quality');
   if (f.powerIs) out.push('with power ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
   if (f.namedAsSelf) out.push('named ~');

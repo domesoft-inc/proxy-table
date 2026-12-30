@@ -39,7 +39,7 @@ function eachToLinked<T>(v: T): T {
 function ownExile<T>(v: T): T {
   if (Array.isArray(v)) return v.map(ownExile) as T;
   if (!isRec(v)) return v;
-  if (v.t === 'linked' && v.key === 'exiled' && v.mvX === undefined) return { t: 'result', of: 'exiled', ...(v.only !== undefined ? { only: v.only } : {}) } as T;
+  if (v.t === 'linked' && v.key === 'exiled' && v.mvX === undefined && !v.all) return { t: 'result', of: 'exiled', ...(v.only !== undefined ? { only: v.only } : {}) } as T;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ownExile(x)])) as T;
 }
 

@@ -20,7 +20,8 @@ type Copy = Extract<StepIR, { op: 'becomeCopy' }>;
 
 /** One exception: a Modification, or 'name' for "its name is ~". */
 const oneException: P<Modification | 'name' | 'ability'> = alt<P<Modification | 'name' | 'ability'>[]>(
-  map(lit('it has this ability'), () => 'ability' as const),
+  // "It has vigilance and this ability": the verb said once.
+  map(alt(lit('it has this ability'), lit('this ability')), () => 'ability' as const),
   map(alt(lit('its name is ~'), lit("it's named ~"), lit('it is named ~')), () => 'name' as const),
   map(alt(lit("it's legendary in addition to its other types"), lit('it is legendary in addition to its other types')),
     (): Modification => ({ k: 'addTypes', supertypes: ['legendary'], types: [], subtypes: [] })),

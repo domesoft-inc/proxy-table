@@ -27,6 +27,8 @@ const spentWord = opt(word('spent', 'used', 'use'));
 /** "for each {R} spent to activate this ability", "for each mana spent to cast it". */
 export const forEachSpent: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), manaType, opt(word('mana')), spentWord, paidFor), ([, type, , , of]): Quantity => ({ spent: type, of })),
+  // "For each mana from Treasures spent to activate this ability": what made the mana (CR 106.3).
+  map(seq(lit('for each mana from'), filterPhrase, lit('spent to activate this ability')), ([, f]): Quantity | null => (f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { spent: 'any', of: 'this', from: f.f })),
   map(seq(lit('for each mana'), word('spent', 'used'), paidFor), ([, , of]): Quantity => ({ spent: 'any', of })),
   // Converge and sunburst count colors (CR 105.2, 702.44a).
   map(seq(lit('for each color of mana'), word('spent', 'used'), paidFor), ([, , of]): Quantity => ({ spent: 'colors', of })),

@@ -1300,7 +1300,8 @@ Chance, chosen values and divided amounts (`effects/chance.ts`, `division.ts`, `
 
 - Every random number is `rng.nextInt` on the state, and every roll, flip and random pick is a
   public event with a log line (`roll`, `coin`, `random`), so the same seed plays the same game.
-- `roll` (CR 706) rolls one die and binds `rolled`; what the card does with the result is the
+- `roll` (CR 706) rolls one die, or `n` of them, and binds `rolled` (of several also how many were even
+  or odd and how many showed each number); what the card does with the result is the
   instructions after it. A results table (CR 706.3) has no op of its own: `split.ts` joins the
   rows to the line that rolls and each row becomes an `if` that compares `rolled`; rows that
   leave the die, meet another row, or are not read leave the whole table unread or by hand.
@@ -1324,11 +1325,24 @@ Chance, chosen values and divided amounts (`effects/chance.ts`, `division.ts`, `
 
 Simplified on purpose: a keyword counter's ability is added as layer 6 begins, so an effect
 that removes all abilities always removes it, also when the counter came later (by timestamp it
-would stay). A roll with a modifier ("roll a d20 and add ..."), several dice at once, rerolls,
+would stay). A roll with a modifier ("roll a d20 and add ..."), rerolls,
 and "a card at random" from a zone other than a hand or your own graveyard are by hand.
 
 **Wordings of preconstructed decks.**
 
+- Clash (CR 701.30) and "repeat this process" (CR 608.2c, bounded so that it ends) are in `effects/clash.ts`, read by
+  `text/grammar/clash.ts`; leave to play cards from a graveyard by permanent type, or by a card that gains an ability,
+  is read by `text/grammar/yardPlay.ts`.
+- A card exiled face down (CR 406.3) is known only to the seats in `GameObject.onlyFor`: those that could see it as it was
+  exiled, when the cards are not all the controller's own. Its owner is told nothing. "Until end of turn, you may play cards
+  exiled with ~" is one permission (`cast.linked`) that also covers what is exiled later (CR 611.2c).
+- "Copy it. You may cast the copy" (CR 707.12) is `castNow` with `copy`: `castDuringResolution` makes the copy only as it
+  is cast, so one that is not cast never exists. It is an ordinary spell its controller cast (`StackData.castCopy`).
+- `redirect` (CR 614.9) moves damage to another permanent, `ownerTucks` (CR 401.4) lets an owner choose the top or bottom of
+  their library, and `prevent.after` (CR 615.5) does something with the amount prevented.
+- `Derived.wore`, on last known information only, is what was attached to a permanent as it left (CR 603.10a), also what
+  left with it: "whenever an enchanted creature dies", "a modified creature died this turn".
+- `TargetReq.byChance`: the generator chooses the target as a triggered ability is put on the stack (CR 603.3d).
 - `convoke.ts` asks for what helps to pay a spell: creatures for convoke (CR 702.51), artifacts for
   improvise (CR 702.126), cards in the graveyard for delve (CR 702.66). The answer proposed is the
   fewest that make the cost payable; taking the cast back undoes it.

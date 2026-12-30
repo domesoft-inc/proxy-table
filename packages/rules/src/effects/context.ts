@@ -26,7 +26,7 @@ import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
-import { manaSpent } from '../spent.js';
+import { countFrom, manaSpent } from '../spent.js';
 import { colorsAmong } from '../keywordEnters.js';
 import type { ResultLog } from './results.js';
 import { resultAmount, resultObjects } from './results.js';
@@ -94,6 +94,8 @@ export interface Memo {
   /** The last "choose an opponent" found nobody to choose: "that player" is nobody (CR 609.3). */
   nobody?: true;
   hits?: ObjId[];
+  /** The process "repeat this process" speaks of, and how often it was repeated (effects/clash.ts). */
+  process?: { body: EffectIR; times: number };
   /** What got the most votes (effects/vote.ts). */
   voted?: ObjId[];
   /** How many cards a reveal goes on until (effects/looks.ts). */
@@ -342,7 +344,10 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       // The owner of what was just shuffled into a library, where it is a new object (effects/shuffleInto.ts).
       const owner = run.st.bindings[IT_OWNER];
       if (who === 'ownerOfIt' && owner && 'player' in owner) return alive([owner.player]);
-      return lki && 'lki' in lki ? alive([who === 'ownerOfIt' ? lki.lki.owner : lki.lki.controller]) : [];
+      if (lki && 'lki' in lki) return alive([who === 'ownerOfIt' ? lki.lki.owner : lki.lki.controller]);
+      // What the event was about has left since (CR 608.2h): "... counters are put on a creature, ... its controller loses 1 life".
+      const was = derivedOf(run, { t: 'it' });
+      return was ? alive([who === 'ownerOfIt' ? was.owner : was.controller]) : [];
     }
   }
 }
@@ -522,6 +527,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seat = players(run, q.of)[0];
     return seat === undefined ? null : zoneList(run.state, q.cards, seat).length;
   }
+  if ('wore' in q) return (derivedOf(run, { t: 'it' })?.wore ?? []).filter((x) => (q.by === undefined || x.controller === run.you) && x.subtypes.some((s) => s.toLowerCase() === q.wore.toLowerCase())).length;
   if ('stat' in q) {
     // What linked abilities exiled may be several cards, or none any more: the sum of what each says (CR 607.3).
     if (q.of.t === 'linked' && q.of.key === 'exiled') {
@@ -592,6 +598,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const spell = q.of === 'spell' ? objectsOf(run, { t: 'it' })[0] : undefined;
     const units = q.of === 'spell' ? (spell === undefined ? null : findObject(run.state, spell)?.stack?.paid.mana ?? null) : manaSpent(run.state, run.obj, q.of);
     if (q.spent === 'colors') return units === null ? null : colorsAmong(units);
+    if (q.from) return units === null ? null : countFrom(run.state, run.lib, units, q.from, run.you);
     return units === null ? null : units.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   }
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
@@ -660,7 +667,7 @@ export function describe(e: EffectIR): string {
     draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life',
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
-    grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', exchangeLife: 'exchange life totals', behold: 'behold something', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
+    redirect: 'damage is dealt to that creature instead', ownerTucks: 'put it on the top or bottom of its owner\'s library', grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', exchangeLife: 'exchange life totals', behold: 'behold something', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
     modal: 'choose a mode', choosePlayer: 'choose a player', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',

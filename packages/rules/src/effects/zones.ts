@@ -215,6 +215,12 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     const first = ids[0];
     const fits = only === undefined || (first !== undefined && matchBody(state, { ...only, controller: 'any' }, chars(state, run.lib, first), run.you, run.self, filterEnv(run)));
     if (step.counters && fits) over.counters = { [step.counters.kind]: step.counters.n };
+    for (const x of step.entersWith ?? []) {
+      const n = whole(quantity(run, x.n));
+      if (n === null) return MANUAL('Put it onto the battlefield (the engine could not work out with how many counters).');
+      if (n <= 0 || first === undefined || (x.if && !matchBody(state, { ...x.if, controller: 'any' }, chars(state, run.lib, first), run.you, run.self, filterEnv(run)))) continue;
+      over.counters = { ...over.counters, [x.kind]: (over.counters?.[x.kind] ?? 0) + n };
+    }
   }
   // CR 303.4f-g: an Aura that is not told what it goes on enchants what its controller chooses, or stays where it is.
   const next = memo.q[1];

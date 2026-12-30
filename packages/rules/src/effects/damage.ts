@@ -10,7 +10,7 @@ import { newId } from '../rng.js';
 import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
 import { lifeLocked } from '../playerRules.js';
-import type { Derived, ObjId, Seat } from '../state.js';
+import type { Derived, ObjId, PreventionShield, Seat } from '../state.js';
 import { hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { makePrompt } from '../agenda.js';
@@ -288,10 +288,20 @@ export function prevent(run: Run, step: StepOf<'prevent'>): Out {
     ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.player && step.andPermanents ? { withPermanents: true as const } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
     ...(step.thisCombat ? { thisCombat: true as const } : {}), ...(open ? { ...open, you: run.you } : {}),
   }];
+  if (step.after) (state.shields[state.shields.length - 1] as PreventionShield).after = { ...clone(step.after), you: run.you, source: run.self };
   // After "creatures other than target creature", "it" is that creature.
   const left = step.what?.t === 'each' ? step.what.filter.notRef : undefined;
   if (left) memo.them = objectsOf(run, left);
   else if (now) memo.them = now;
+  return 'next';
+}
+
+/** "All damage that would be dealt to you and creatures you control is dealt to that creature instead" (CR 614.9), until the turn ends. */
+export function redirect(run: Run, step: StepOf<'redirect'>): Out {
+  const { state } = run;
+  const to = objectsOf(run, step.to);
+  for (const id of to) if (findObject(state, id)?.zone === 'battlefield') state.redirects = [...(state.redirects ?? []).filter((r) => r.turn === state.turn.number), { turn: state.turn.number, seat: run.you, to: id }];
+  run.memo.them = to;
   return 'next';
 }
 

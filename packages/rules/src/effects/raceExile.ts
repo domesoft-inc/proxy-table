@@ -36,17 +36,32 @@ export function revealSwap(run: Run, step: StepOf<'revealSwap'>, answers: Answer
   return [...loses(value(theirs), { who: 'you' }), ...loses(value(mine), { who: step.who, ...(step.whoRef ? { whoRef: step.whoRef } : {}) }), { op: 'move', what: { t: 'it' }, to: 'hand' }];
 }
 
-export function exileEach(run: Run, step: StepOf<'exileEach'>): Out {
+export function exileEach(run: Run, step: StepOf<'exileEach'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const wanted = new Set<string | null>();
   const out: ObjId[] = [];
-  for (const seat of apnapOrder(state)) {
+  if (answers) return 'next';
+  const seats = step.who === undefined ? null : players(run, step.who);
+  for (const seat of apnapOrder(state).filter((x) => seats === null || seats.includes(x))) {
     const fits = new Set(allChars(state, lib, 'library').filter((d) => d.owner === seat && matchBody(state, { ...step.until, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
     // From the top down, to the first card that fits; with none, the whole library.
     for (const id of [...zoneList(state, 'library', seat)].reverse()) {
       out.push(id);
       if (fits.has(id)) { wanted.add(getObject(state, id).card); break; }
     }
+  }
+  if (step.reveals) {
+    // CR 701.20a: shown where they are, to everybody, until what follows moves them.
+    const hits = out.filter((id) => wanted.has(getObject(state, id).card));
+    setAside(run, out, hits);
+    memo.them = hits;
+    if (out.length === 0) return 'next';
+    showTo(state, out, 'all');
+    return askFor(run, makePrompt(state, {
+      seat: run.you, title: 'revealing cards from the top of a library',
+      body: { k: 'chooseObjects', from: out, min: 0, max: 0, text: 'These cards are revealed. Go on when everyone has seen them.' },
+      default: { k: 'chooseObjects', objs: [] },
+    }));
   }
   const all = moveNoted(run, 'exiled', out, 'exile', 'effect');
   memo.them = all.filter((id) => wanted.has(getObject(state, id).card));

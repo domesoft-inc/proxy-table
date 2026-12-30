@@ -14,7 +14,7 @@ import type { Step, ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P, Res } from './kit.js';
-import { alt, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lit, longest, map, not, number, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { ORDINAL_WORDS } from './vocab.js';
 import { attackYou } from './shields.js';
@@ -37,6 +37,7 @@ const permanent = (f: ObjectFilter): ObjectFilter | null => (f.zone !== undefine
 const cardKind = (f: ObjectFilter): ObjectFilter | null => (f.zone !== undefined ? null : kindOf(f));
 
 const atLeast: P<[Comparison, number]> = alt(
+  map(seq(word('exactly'), number), ([, n]): [Comparison, number] => ['=', n]),
   map(seq(number, lit('or more')), ([n]): [Comparison, number] => ['>=', n]),
   map(seq(lit('at least'), number), ([, n]): [Comparison, number] => ['>=', n]),
 );
@@ -160,6 +161,11 @@ const lifeEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const activateEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(lit('an opponent activates an ability of'), onePermanent, lit('they control')), ([, f]) => (f.controller === undefined ? { ev: 'activates' as const, whose: 'opponent' as const, filter: sortFilter({ ...f, controller: 'opponent' }) } : null)),
   map(seq(whoseWord, word('activate', 'activates'), lit('an ability of'), onePermanent), ([w, , , f]) => ({ ev: 'activates' as const, whose: w, filter: f })),
+  // "You roll a 4 or higher", "you roll a die": once for each die (CR 706.2).
+  map(seq(whoseWord, word('roll', 'rolls'), word('a', 'an'), alt(map(word('die'), () => undefined), map(seq(number, opt(alt(map(lit('or (higher|greater|more)'), () => '>=' as const), map(lit('or (lower|less)'), () => '<=' as const)))), ([n, cmp]): [Comparison, number] => [cmp ?? '=', n]))), ([w, , , result]) =>
+    ({ ev: 'rolls' as const, whose: w, ...(result ? { result } : {}) })),
+  // "An opponent taps an artifact for mana" (CR 106.12). One that adds mana is a mana ability itself (CR 605.1b; RuleModIR tapBonus).
+  map(seq(whoseWord, word('tap', 'taps'), onePermanent, lit('for mana'), not(seq(punct(','), alt(word('add'), lit('you add'), lit('that player adds'))))), ([w, , f]) => ({ ev: 'tapsForMana' as const, whose: w, filter: f })),
   map(seq(whoseWord, word('activate', 'activates'), lit('an ability')), ([w]) => ({ ev: 'activates' as const, whose: w })),
 );
 
@@ -259,6 +265,8 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
     if (tk.k !== 'word' || !OF_THE_GROUP.has(tk.w)) return false;
     // Creatures declared together are all known ("those creatures", "each of them"; triggers.ts), but not one of them.
     if (r.v.ev === 'attacks' && !r.v.or && (tk.w === 'them' || (tk.w === 'those' && rest[k + 1]?.k === 'word' && (rest[k + 1] as { w: string }).w === 'creatures'))) return false;
+    // "Whenever either of those creatures deals combat damage ..., put a counter on it": the one that did.
+    if (r.v.ev === 'attacks' && tk.w === 'it' && rest.slice(0, k).some((_, j) => lit('whenever (any|either|one) of those creatures')(rest, j, c) !== null)) return false;
     const next = rest[k + 1];
     // "One or more opponents lose life, you may cast target ... card ...; if that spell ..., exile it": players are no "it"; it is the target.
     // "An opponent attacks you, choose target creature attacking you. Put a stun counter on that creature": the target as well.
@@ -411,6 +419,9 @@ export const watchedThisTurn: P<{ when: TriggerIR; on: Ref; dur?: 'endOfCombat' 
   seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent', 'planeswalker', 'artifact', 'land', 'token'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))),
     alt(map(word('dies'), () => 'dies' as const), map(lit('becomes tapped'), () => 'tapped' as const)), lit('this turn')),
   ([, on, ev]) => ({ when: { ev }, on })),
+  // "Whenever either of those creatures deals combat damage to a player this combat": of a group, whichever did.
+  map(seq(word('whenever'), lit('(any|either|one) of those creatures deals combat damage to a player this'), word('turn', 'combat')),
+    ([, , span]) => ({ when: { ev: 'dealsDamage' as const, whose: 'each' as const, combat: true as const }, on: { t: 'it' as const }, ...(span === 'combat' ? { dur: 'endOfCombat' as const } : {}) })),
   // "Whenever that creature deals combat damage to a player this combat", "... this turn" (CR 510.2).
   map(seq(word('whenever'), alt(thatRef('creature'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))), lit('deals combat damage to a player this'), word('turn', 'combat')),
     ([, on, , span]) => ({ when: { ev: 'dealsDamage' as const, whose: 'each' as const, combat: true as const }, on, ...(span === 'combat' ? { dur: 'endOfCombat' as const } : {}) })),
@@ -449,5 +460,5 @@ export const watchedFor: P<{ when: TriggerIR; on: Ref; dur: 'untilEOT' | 'untilY
 const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', 'notYou'];
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
-  return ['sacrificed', 'discards', 'losesLife', 'activates', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
+  return ['sacrificed', 'discards', 'losesLife', 'activates', 'tapsForMana', 'rolls', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
 }

@@ -43,7 +43,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 export function hasMore(f: ObjectFilter): boolean {
   return f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
-    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.powerIs !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined
+    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined
     || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.namedAsSelf !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
@@ -82,8 +82,8 @@ function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter
 }
 
 /** Whether an Equipment (or an Aura) is attached to the permanent (CR 301.5, 303.4), by the attachment's subtypes. */
-export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enchanted', env: FilterEnv | undefined, by?: Seat): boolean {
-  const subtype = what === 'equipped' ? 'equipment' : 'aura';
+export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enchanted', env: FilterEnv | undefined, by?: Seat, kind?: string): boolean {
+  const subtype = kind !== undefined ? kind.toLowerCase() : what === 'equipped' ? 'equipment' : 'aura';
   const fits = (subs: readonly string[]): boolean => subs.some((s) => s.toLowerCase() === subtype);
   if (env?.all) return env.all.some((x) => x.zone === 'battlefield' && x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === id && (by === undefined || x.controller === by) && fits(x.subtypes));
   const lib = env?.lib;
@@ -139,6 +139,11 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const n = env?.amount?.(f.manaValueVs.n) ?? null;
     if (n === null || !compare(d.manaValue, f.manaValueVs.cmp, n)) return false;
   }
+  if (f.parity) {
+    const chosen = env?.amount?.({ bound: 'chosenValue' }) ?? null;
+    const n = d[f.parity.stat];
+    if (chosen === null || n === null || (n % 2 === 0 ? 1 : 0) !== chosen) return false;
+  }
   if (f.powerIs) {
     const n = env?.amount?.(f.powerIs.n) ?? null;
     if (n === null || d.power === null || !compare(d.power, f.powerIs.cmp, n)) return false;
@@ -150,7 +155,12 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (!(by !== null && (readTurnLog(state)?.combatDamagedPlayers?.[by]?.includes(d.controller) ?? false))) return false;
   }
   if (f.colorCount && !compare(d.colors.length, f.colorCount[0], f.colorCount[1])) return false;
-  if (f.attached && !hasAttached(state, d.id, f.attached, env, f.attachedBy === 'itsController' ? d.controller : f.attachedBy ? you : undefined)) return false;
+  if (f.attached) {
+    const by = f.attachedBy === 'itsController' ? d.controller : f.attachedBy ? you : undefined;
+    // A permanent that has left: what was attached to it as it did (CR 603.10a).
+    const kind = (f.attachedKind ?? (f.attached === 'equipped' ? 'equipment' : 'aura')).toLowerCase();
+    if (d.wore ? !d.wore.some((x) => (by === undefined || x.controller === by) && x.subtypes.some((s) => s.toLowerCase() === kind)) : !hasAttached(state, d.id, f.attached, env, by, f.attachedKind)) return false;
+  }
   if (f.attachedBy === 'you' && you === undefined) return false;
   if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env)) return false;
   if (f.namedAsSelf) {

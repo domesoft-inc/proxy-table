@@ -91,7 +91,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.designation && !(p.obj.designations ?? []).includes(f.designation)) return false;
   if (f.colorCount && !cmp(v.colors.length, f.colorCount[0], f.colorCount[1])) return false;
   if (f.attached) {
-    const subtype = f.attached === 'equipped' ? 'equipment' : 'aura';
+    const subtype = f.attachedKind !== undefined ? f.attachedKind.toLowerCase() : f.attached === 'equipped' ? 'equipment' : 'aura';
     if (!all || !all.some((x) => x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo && x.obj.attachedTo.obj === p.obj.id && (f.attachedBy === undefined || x.controller === (f.attachedBy === 'you' ? you : p.controller)) && x.v.subtypes.some((s) => s.toLowerCase() === subtype))) return false;
   }
   if (f.attachedTo) {

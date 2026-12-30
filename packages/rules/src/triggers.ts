@@ -45,7 +45,7 @@ import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
 } from './state.js';
 import { ownedTogether } from './meld.js';
-import { newId } from './rng.js';
+import { newId, nextInt } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { wasGifted, wasKicked } from './kicker.js';
@@ -482,6 +482,8 @@ interface Fact {
   bindings: Record<string, Binding>;
   /** For damage: the object it was dealt to. */
   victim?: Derived | null;
+  /** For a die: what it showed. */
+  result?: number;
   /** For a cast: which of that player's spells this turn it is (1 for the first). */
   nth?: number;
   /** For a spell cast: the modes chosen for it, and how many words their names have (StepIR modal.names). */
@@ -793,9 +795,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     }
     case 'mana': {
       // CR 605.1a, 605.3b: activating a mana ability is activating an ability, though nothing goes on the stack.
-      if (!b.activated || b.source === null) return [];
+      if (b.source === null) return [];
       const subject = find(b.source);
-      return [{ ...base, ev: 'activates', subject, player: b.seat, bindings: { player: { player: b.seat }, ...(subject ? { it: { obj: b.source } } : {}) } }];
+      const by = { ...base, subject, player: b.seat, bindings: { player: { player: b.seat }, ...(subject ? { it: { obj: b.source } } : {}) } };
+      return [...(b.activated ? [{ ...by, ev: 'activates' as const }] : []), ...(b.tapped ? [{ ...by, ev: 'tapsForMana' as const }] : [])];
     }
     case 'prevented':
       // A shield that is used up prevented damage (CR 615.13): only the delayed trigger made for that shield listens (when.objs).
@@ -830,6 +833,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         : [];
     case 'coin':
       return b.won ? [{ ...base, ev: 'winsFlip', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }] : [];
+    case 'roll':
+      return [{ ...base, ev: 'rolls', subject: null, player: b.seat, result: b.result, bindings: { player: { player: b.seat }, amount: { n: b.result }, rolled: { n: b.result } } }];
     case 'designation':
       // CR 726.3: a player became the monarch.
       return b.as === 'monarch' && b.seat !== null ? [{ ...base, ev: 'becomesMonarch', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }] : [];
@@ -978,6 +983,11 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.bySpell) {
     const by = fact.bindings.targeter;
     if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'spell') return false;
+  }
+  if (when.result !== undefined && (fact.result === undefined || !compare(fact.result, when.result[0], when.result[1]))) return false;
+  if (when.byActivated) {
+    const by = fact.bindings.targeter;
+    if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'activated') return false;
   }
   if (when.ev === 'becomesTarget' && when.nth !== undefined) {
     const n = (fact.targetedBy ?? []).reduce((sum, k, seat) => sum + (when.whose === undefined || whoseOk(when.whose, seat, ctx) ? k : 0), 0);
@@ -1343,6 +1353,15 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             }
             [...with_].forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
+          // "The same number and kind of counters": all that this one event put on that permanent (CR 122.6).
+          if (when.oneOrMore && e.e.k === 'counters' && fact.subject && JSON.stringify(ir.effect).includes('"samePut"')) {
+            const run = counterRun.get(e.seq) ?? e.seq;
+            for (const x of events) {
+              if (x.e.k !== 'counters' || !('obj' in x.e.on) || x.e.on.obj !== fact.subject.id || x.e.delta <= 0 || (counterRun.get(x.seq) ?? x.seq) !== run) continue;
+              const had = together['put:' + x.e.kind];
+              together['put:' + x.e.kind] = { n: x.e.delta + (had && 'n' in had ? had.n : 0) };
+            }
+          }
           const times = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined ? 1 : Math.min(fact.times, left);
           if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);
           for (let i = 0; i < times; i++) {
@@ -1510,7 +1529,10 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   }
   const reqs = announcedReqs(state, lib, obj);
   if (reqs.length === 0) return;
-  const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req)));
+  const legal = reqs.map((req) => {
+    const all = req.max === 0 ? [] : targetCandidates(state, lib, obj, req);
+    return req.byChance && all.length > 1 ? [all[nextInt(state, all.length)] as Target] : all;
+  });
   const first = firstTargets(reqs, legal);
   if (first === null) {
     // CR 603.3d (and CR 115.3 for "another target"): no legal choice for a target it requires: the ability is removed from the stack.

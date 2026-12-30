@@ -75,6 +75,9 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const mine = (all[key] ??= zeros());
         mine[b.controller] = (mine[b.controller] ?? 0) + 1;
       }
+      if (findObject(state, b.obj)?.stack?.kind === 'activated') {
+        (turnLog(state).aimedAbilities ??= []).push({ seat: b.controller, at: b.targets.flatMap((t) => { const d = 'obj' in t ? find(t.obj) : null; return d ? [plain(d)] : []; }) });
+      }
       return;
     }
     case 'counters': {

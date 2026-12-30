@@ -40,10 +40,10 @@ import { ifYouDid, joinTokenFollowers, tokenHaving } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
 import { moreClauses } from './others.js';
 import { controlClauses } from './control.js';
-import { castClauses, castPermission, castsAcross, gainsFlashback, ownGraveyardCard } from './casts.js';
+import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
 import { subjectClauses } from './subjects.js';
 import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
-import { preventNext, shieldTrigger, whenPrevented } from './shields.js';
+import { preventNext, preventThen, shieldTrigger, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, groupOffer, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
 import { conditionThisWay, forEachThisWay, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
@@ -71,6 +71,7 @@ import { ownWords } from '../settleCast.js';
 import { voteClauses } from './voting.js';
 import { exiledPlay, playUntilNext } from './exiledPlay.js';
 import { auraToToken, raceExile } from './raceExile.js';
+import { clashes, oddOrEven, processOf } from './clash.js';
 import { sharedKeywords } from './sharedKeywords.js';
 
 type Steps = StepIR[];
@@ -264,7 +265,8 @@ const onWhat: P<Ref> = alt<P<Ref>[]>(
 );
 const onChosen = (f: ObjectFilter, kind: string, n: Quantity): Steps => {
   const { controller: _c, ...filter } = f;
-  return [{ op: 'chooses', who: 'you', filter: sortFilter(filter), n: 1 }, { op: 'counters', kind, n, on: { t: 'it' } }];
+  // "On a creature": anybody's.
+  return [{ op: 'chooses', who: 'you', filter: sortFilter(filter), n: 1, ...(f.controller === undefined ? { any: true as const } : {}) }, { op: 'counters', kind, n, on: { t: 'it' } }];
 };
 const counters: P<Steps> = alt(
   // "Put a +1/+1 counter on that creature and a plan counter on ~": the second on a permanent said by itself, never "it".
@@ -272,7 +274,7 @@ const counters: P<Steps> = alt(
     (on.t === 'it' && too.t === 'self' || on.t === 'self' && (too.t === 'target' || too.t === 'each') || on.t === 'target' && too.t === 'self' ? [{ op: 'counters' as const, kind, n, on }, { op: 'counters' as const, kind: also, n: m, on: too }] : null)),
   // "Put a shield counter on a creature you control": which one is chosen as it is done, no target (CR 608.2d). "Blight 2" (CR 701.68a).
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), alt(word('a', 'an'), word('another')), filterPhrase), ([, n, kind, , , another, f]) =>
-    (f.plural || f.f.controller !== 'you' || f.f.zone !== undefined ? null : onChosen(another === 'another' ? { ...f.f, other: true } : f.f, kind, n))),
+    (f.plural || (f.f.controller !== 'you' && f.f.controller !== undefined) || f.f.zone !== undefined ? null : onChosen(another === 'another' ? { ...f.f, other: true } : f.f, kind, n))),
   // "Put a +1/+1 counter on each of up to two Soldiers you control": which ones is chosen as it is done (CR 608.2d).
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), lit('on each of up to'), number, filterPhrase), ([, n, kind, , , most, f]): Steps | null => {
     if (!f.plural || f.f.controller !== 'you' || f.f.zone !== undefined) return null;
@@ -691,7 +693,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(sharedKeywords, raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(preventThen, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -780,7 +782,9 @@ function perController(steps: Steps, onePer: 'opponent' | 'player', anyNumber = 
 }
 
 /** "For each opponent, ...", "for any number of opponents, ...", "for each player, ...": what the clause after it is said once for. */
-const forEachOf: P<'opponent' | 'some' | 'player'> = map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'some' as const), map(lit('for each player'), () => 'player' as const)), punct(',')), ([who]) => who);
+const forEachOf: P<'opponent' | 'some' | 'player'> = map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'some' as const), map(lit('for each player'), () => 'player' as const),
+  // "For each graveyard with an instant or sorcery card in it, exile target instant or sorcery card from that graveyard": a graveyard with none has no target anyway (CR 601.2c).
+  map(seq(lit('for each graveyard with'), word('a', 'an'), filterPhrase, lit('in it')), ([, , f]) => (!f.plural && f.f.controller === undefined ? 'player' as const : null))), punct(',')), ([who]) => who);
 
 /** "Each opponent loses life equal to the life that player lost this turn": an amount of each one's own, which one instruction for all of them cannot have (inTurn.ts reads it). */
 const ownAmounts = (steps: Steps): boolean => steps.some((s) => ('who' in s && (s.who === 'eachOpponent' || s.who === 'eachPlayer') || (s.op === 'damage' && s.to.t === 'player' && (s.to.p === 'eachOpponent' || s.to.p === 'eachPlayer')))
@@ -879,6 +883,21 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
 const joiner = alt(seq(punct(','), opt(word('then', 'and'))), word('then', 'and', 'also'));
 
 const additional: P<{ kind: string; n: number }> = map(seq(count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on it')), ([n, , kind]) => (typeof n === 'number' ? { kind, n } : null));
+/** "It enters with X additional +1/+1 counters on it if it's a creature and X additional charge counters on it if it's a Vehicle" (CR 614.12), of the one card just put onto the battlefield. */
+type EntersWith = NonNullable<Extract<StepIR, { op: 'move' }>['entersWith']>;
+const entersWithMore: P<EntersWith> = map(seq(lit('it enters with'), many(map(seq(count, word('additional'), counterKind, word('counter', 'counters'), lit('on it'), opt(seq(lit("if it's"), word('a', 'an'), filterPhrase))), ([n, , kind, , , only]) =>
+  (only && (only[2].plural || only[2].f.zone !== undefined || only[2].f.controller !== undefined) ? null : { kind, n, ...(only ? { if: only[2].f } : {}) })), word('and'), 1)), ([, list]) => list);
+function entersSo(steps: readonly StepIR[], entersWith: EntersWith): StepIR[] | null {
+  const last = steps[steps.length - 1];
+  if (last?.op === 'may' && !last.ifYouDo && !last.whenYouDo && !last.ifYouDont) {
+    const body = entersSo(last.body.steps, entersWith);
+    return body && [...steps.slice(0, -1), { ...last, body: { steps: body } }];
+  }
+  if (last?.op !== 'move' || last.to !== 'battlefield' || last.counters || last.entersWith) return null;
+  const chosen = steps[steps.length - 2];
+  const single = (last.what.t === 'target' && last.what.req.max === 1) || (last.what.t === 'it' && chosen?.op === 'chooses' && chosen.n === 1);
+  return single ? [...steps.slice(0, -1), { ...last, entersWith }] : null;
+}
 const entersThisWay: P<{ counters: { kind: string; n: number }; countersIf?: ObjectFilter }> = alt<P<{ counters: { kind: string; n: number }; countersIf?: ObjectFilter }>[]>(
   map(seq(lit('each of them enters with'), additional), ([, counters]) => ({ counters })),
   map(seq(word('if'), word('a', 'an'), filterPhrase, lit('enters this way'), punct(','), lit('it enters with'), additional), ([, , f, , , , counters]) =>
@@ -1382,6 +1401,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "Each of them enters with an additional -1/-1 counter on it", of all of them.
     const extra = lastStep?.op === 'move' && lastStep.to === 'battlefield' && !lastStep.counters ? entersThisWay(t, s, c) : null;
     if (extra && extra.i === e && lastStep?.op === 'move' && (extra.v.countersIf === undefined || (lastStep.what.t === 'target' && lastStep.what.req.max === 1))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, ...extra.v }]; return; }
+    const more = entersWithMore(t, s, c);
+    if (more && more.i === e) { const put = entersSo(out.steps, more.v); if (put) { out.steps = put; return; } }
     if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(lit("(it|they) can't be regenerated"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
     // "Look at ...; or look at ...": one of two things, and nothing here asks which. Both halves stay unread (library.ts).
     const halves = orHalves(all, e, to);
@@ -1505,6 +1526,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps.push({ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'cast' } }, then: body(noCast) });
       return;
     }
+    // "At the beginning of your next upkeep, you may cast that card ... If that spell would be put into your graveyard, exile it instead" (CR 614.1a).
+    const castNext = lastCast?.op === 'delayed' ? lastCast.body.steps[lastCast.body.steps.length - 1] : lastCast;
+    if (castNext?.op === 'castNow' && !castNext.exile && !castNext.copy && whole(ifYardExile) && lastCast) {
+      const kept: StepIR = { ...castNext, exile: true };
+      out.steps[out.steps.length - 1] = lastCast.op === 'delayed' ? { ...lastCast, body: { steps: [...lastCast.body.steps.slice(0, -1), kept] } } : kept;
+      return;
+    }
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win ? { ...l, win: body(won) } : null))) return;
@@ -1557,6 +1585,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         if (folded) out.steps = [...out.steps.slice(0, prevFrom), ...(showDealer(folded) as StepIR[])];
         else out.steps.push({ op: 'if', cond: cnd.v[1], then: { steps: [{ op: 'manual', text: sliceText(text, toks, cnd.i, e) }] } });
         return;
+      }
+      // "Create a ... token. If you rolled 6 or higher, instead create that token and a Treasure token": the one token either way, and the other with it.
+      const besides = seq(lit('instead create that token and'), ahead(word('a', 'an')))(t, cnd.i, c);
+      if (besides && last?.op === 'token' && last.n === 1) {
+        const also = clause([...t.slice(0, cnd.i), { ...(t[cnd.i] as Token), k: 'word', w: 'create', raw: 'create' } as Token, ...t.slice(besides.i, e)], cnd.i, c);
+        if (also && also.i === cnd.i + 1 + e - besides.i && also.v.every((x) => x.op === 'token')) { out.steps.push({ op: 'if', cond: cnd.v[1], then: { steps: also.v } }); return; }
       }
       // "If ..., draw a card at the beginning of the next end step" (CR 603.7): the condition is
       // looked at now, the one instruction waits.
@@ -1660,6 +1694,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (reflex && reflex.i < e && reflex.v[2].c === 'result') { out.steps.push({ op: 'if', cond: reflex.v[2], then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(reflex.i) }] } }); return; }
     // "When you sacrifice a Food this turn, ...": a delayed trigger that lasts the turn (CR 603.7b).
     const soon = seq(delayedThisTurn, opt(punct(',')))(t, s, c);
+    const soonAll = soon && soon.i < e ? acrossSentences(all, soon.i, c) : null;
+    if (soon && soonAll && soonAll.i > e && boundary(soonAll.i)) { out.steps.push({ op: 'delayed', when: soon.v[0], body: { steps: soonAll.v }, dur: 'untilEOT' }); skipTo = soonAll.i; return; }
     if (soon && soon.i < e) { out.steps.push({ op: 'delayed', when: soon.v[0], body: body(soon.i), dur: 'untilEOT' }); return; }
     // "Until end of turn, whenever a player casts a spell, ..." (CR 603.7b).
     const forTurn = seq(untilEotWhenever, opt(punct(',')))(t, s, c);
@@ -1815,6 +1851,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps = whole;
     }
   }
+  out.steps = processOf(out.steps);
   out.steps = foldCopies(saidOfReflexive(joinTokenFollowers(drawnForDiscarded(out.steps))), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
   // "Choose target card in an opponent's graveyard. You may cast that card this turn": the leave to cast is only for a card of your own (grammar/casts.ts).
   if (out.steps[0]?.op === 'aim' && !ownGraveyardCard(out.steps[0].what) && !(out.steps[0].what.t === 'target' && out.steps[0].what.req.filter?.linkedTo === 'exiled') && out.steps.some((s) => s.op === 'mayCast')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };

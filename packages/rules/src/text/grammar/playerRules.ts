@@ -318,6 +318,10 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(lit("damage can't be prevented"), thisTurn), () => [ruleStep('eachPlayer', { k: 'damageUnpreventable', who: 'eachPlayer' }, 'untilEOT')]),
   // "Until end of turn, creatures your opponents control can't enter from ..."
   map(seq(thisTurn, punct(','), cantEnter), ([, , mods]) => mods.flatMap((m) => ('rule' in m && m.rule.k === 'objectCant' ? [ruleStep('you', m.rule, 'untilEOT')] : []))),
+  // "The next artifact creature spell and the next Vehicle spell you cast this turn have undaunted" (CR 702.125a), "... costs {2} less to cast" (CR 601.2f).
+  map(seq(many(map(seq(lit('the next'), filterPhrase), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : withoutZone(f.f))), word('and'), 1), lit('you cast this turn'),
+    alt(map(lit('(has|have) undaunted'), (): Pick<Change, 'delta' | 'reduce' | 'per' | 'life'> => ({ delta: [{ kind: 'generic', n: 1 }], reduce: true, per: { players: 'opponents' } })), map(seq(word('cost', 'costs'), change), ([, ch]) => ch))), ([list, , ch]): StepIR[] | null =>
+    (ch.life !== undefined ? null : list.map((spells) => ruleStep('you', { k: 'costChange', spells, who: 'you', ...ch, next: true }, 'untilEOT')))),
   map(seq(theirSpells, thisTurn, word('cost', 'costs'), change), ([s, , , ch]) => costStep(s, ch)),
   map(seq(theirSpells, word('cost', 'costs'), change, thisTurn), ([s, , ch]) => costStep(s, ch)),
   map(seq(thisTurn, punct(','), theirSpells, word('cost', 'costs'), change), ([, , s, , ch]) => costStep(s, ch)),

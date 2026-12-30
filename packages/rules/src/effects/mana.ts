@@ -45,7 +45,9 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   const add = (made: ManaType[]): Out => {
     // CR 106.4.
     addMana(state, run.you, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));
-    emit(state, 'public', { k: 'mana', seat: run.you, source: run.self, added: made });
+    emit(state, 'public', { k: 'mana', seat: run.you, source: run.self, added: made,
+      // A mana ability carried out step by step (mana.ts slowMana), with {T} in its cost (CR 106.12).
+      ...(run.st.ability?.kind === 'activated' && run.st.ability.mana && run.st.ability.cost.tap ? { tapped: true as const } : {}) });
     return 'next';
   };
   if (step.combination && options.length > 1) {

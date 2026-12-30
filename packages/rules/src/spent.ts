@@ -54,6 +54,12 @@ function producerOf(state: GameState, lib: CardLibrary, unit: ManaUnit): Derived
   return null;
 }
 
+/** How much of the mana came from a permanent that fits; null when the source of some is no longer known. */
+export function countFrom(state: GameState, lib: CardLibrary, units: readonly ManaUnit[], filter: ObjectFilter, controller: number): number | null {
+  const each = units.map((u) => (u.source === null ? false : spentFrom(state, lib, [u], filter, controller)));
+  return each.includes(null) ? null : each.filter((x) => x === true).length;
+}
+
 /**
  * Whether any of the mana came from a permanent that fits ("mana from a Treasure"). null when a
  * unit's source is no longer known and none of the known ones fits.

@@ -21,7 +21,7 @@ function fromText(w: TriggerIR): string {
   return ' from ' + (w.fromWhose === 'your' || (w.ev === 'putIntoGraveyard' && w.whose === 'your' && z === 'library') ? 'your ' : 'a ') + (ZONE[z] ?? z) + (w.from[1] === 'graveyard' ? ' or your graveyard' : '') + (w.orCast ? ', or after being cast from there' : '') + way;
 }
 
-const count = (n: [string, number]): string => n[1] + (n[0] === '<=' ? ' or fewer' : ' or more');
+const count = (n: [string, number]): string => (n[0] === '=' ? 'exactly ' + n[1] : n[1] + (n[0] === '<=' ? ' or fewer' : ' or more'));
 
 /** One event in words, or null when explain.ts has the words itself. */
 function eventText(w: TriggerIR, h: Words): string | null {
@@ -45,6 +45,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
     case 'sacrificed': return 'Whenever ' + who + ' sacrifice' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true).replace(/\bcards$/, 'permanents') : thing.replace(/\bcard$/, 'permanent'));
     case 'discards': if (w.cycled) return 'When you cycle ~';
       return 'Whenever ' + who + ' discard' + s + ' ' + card(w.oneOrMore === true);
+    case 'rolls': return 'Whenever ' + who + ' roll' + s + ' a ' + (w.result ? w.result[1] + (w.result[0] === '>=' ? ' or higher' : w.result[0] === '<=' ? ' or lower' : '') : 'die');
     case 'winsFlip': return 'Whenever ' + who + ' win' + s + ' a coin flip';
     case 'countersPut':
       if (w.reaches !== undefined) return 'When the ' + ordinalWord(w.reaches) + ' ' + (w.counter ?? '') + ' counter is put on ' + thing;
@@ -66,6 +67,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
     case 'createsToken': return 'Whenever ' + who + ' create' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText({ ...f, token: true }, true) : h.article(h.filterText({ ...f, token: true })));
     case 'crime': return 'Whenever ' + who + ' commit' + s + ' a crime';
     case 'losesLife': return 'Whenever ' + (w.oneOrMore ? 'one or more ' + (w.whose === 'opponent' ? 'opponents' : 'players') + ' lose life' : who + ' lose' + s + ' life');
+    case 'tapsForMana': return 'Whenever ' + who + ' tap' + s + ' ' + thing + ' for mana';
     case 'activates': return 'Whenever ' + who + ' activate' + s + ' an ability' + (f ? ' of ' + thing : '');
     case 'playsLand': return 'Whenever ' + who + ' play' + s + ' a land' + fromText(w);
     case 'attacks': {

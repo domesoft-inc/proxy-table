@@ -213,6 +213,8 @@ export interface Derived {
    * information taken as an object moves has it (zones.ts).
    */
   copied?: true;
+  /** What was attached to a permanent as it left the battlefield (CR 603.10a, 608.2h), also what left with it; absent when nothing was. */
+  wore?: { id: ObjId; controller: Seat; subtypes: string[] }[];
   /**
    * Whether a permanent is every creature type (changeling, CR 702.73a), as the layers worked it
    * out, and kept only when that is not what its keywords say: true for one whose changeling was
@@ -304,6 +306,8 @@ export interface GameObject {
   attachedTo: Target | null;
   /** Seats that may see the object where it would be hidden (CR 701.20 reveal, look). */
   revealedTo: Seat[] | 'all';
+  /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
+  onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */
   stack: StackData | null;
   /**
@@ -482,6 +486,7 @@ export interface CastWay {
   /** What the permission has its caster pay on top (CR 118.8), and what becomes of the permanent the spell is (RuleModIR castFrom extra, then). */
   extra?: CostIR['parts'];
   then?: 'tapped' | 'haste';
+  gains?: AbilityIR[];
   /** The permission is good for one spell a turn ("once during each of your turns"): casting by it uses it up (castWays.usePermission). */
   once?: true;
   /** With once: which permission of that object it is (castWays.permissionKey), when the object has more than one. */
@@ -789,6 +794,8 @@ export interface TurnLog {
   combatDealtToPlayers?: Record<ObjId, Seat[]>;
   /** How often each permanent (its id) and player ("p" and the seat) became a target this turn, by the seat that controls the spell or ability (CR 115.1). */
   targeted?: Record<string, number[]>;
+  /** The activated abilities with targets, in order: who activated each, and the objects it targeted as they were then (CR 602.2b, 115.1). */
+  aimedAbilities?: { seat: Seat; at: Derived[] }[];
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];
@@ -1050,7 +1057,9 @@ export interface RuleEffect {
     after?: 'exile' | 'bottom';
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
     untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
-    /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true };
+    /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
+    /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
+    linked?: true };
 }
 
 /**
@@ -1144,7 +1153,12 @@ export interface PreventionShield {
   sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
+  /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */
+  after?: ({ counters: string } | { tokens: import('./ir.js').TokenSpec }) & { you: Seat; source: ObjId | null };
 }
+
+/** Damage to a player and the creatures they control that is dealt to one creature instead (CR 614.9), for one turn. */
+export interface DamageRedirect { turn: number; seat: Seat; to: ObjId }
 
 /** A delayed triggered ability (CR 603.7). */
 export interface DelayedTrigger {
@@ -1215,6 +1229,8 @@ export interface MoveRequest {
   controller: Seat | null;
   tapped: boolean;
   faceDown: boolean;
+  /** With faceDown, to exile: who may look at it there (GameObject.onlyFor). */
+  onlyFor?: Seat[];
   /** On the battlefield: the spell it was had been cast bestowed (CR 702.103b, bestow.ts). */
   bestowed?: true;
   /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
@@ -1410,6 +1426,7 @@ export interface GameState {
   ruleEffects: RuleEffect[];
   /** "Prevent all damage that would be dealt this turn ..." from resolved effects (CR 615.1); absent until one is made. */
   shields?: PreventionShield[];
+  redirects?: DamageRedirect[];
   /** Rules about players from resolved effects ("you may play an additional land this turn"); absent until one is made. */
   playerRules?: PlayerRuleEffect[];
   /** The last "wins the game" or "loses the game" effect the table was asked about, kept so that a fix can take it back; absent when none. */

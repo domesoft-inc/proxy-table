@@ -37,8 +37,9 @@ export function putRest(run: Run, step: StepOf<'putRest'>): Out {
     return 'next';
   }
   const moved: ObjId[] = [];
-  for (const seat of [...new Set(ids.map((id) => getObject(state, id).owner))]) {
-    const under = moveAll(run, ids.filter((id) => getObject(state, id).owner === seat), 'library', 'effect', { pos: 'bottom' });
+  const owners = new Map(ids.map((id) => [id, getObject(state, id).owner]));
+  for (const seat of new Set(owners.values())) {
+    const under = moveAll(run, ids.filter((id) => owners.get(id) === seat), 'library', 'effect', { pos: 'bottom' });
     if (step.to === 'bottomRandom') randomizeBottom(state, seat, under);
     moved.push(...under);
   }

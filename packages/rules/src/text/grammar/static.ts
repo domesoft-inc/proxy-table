@@ -7,6 +7,7 @@ import type { AbilityIR, ConditionIR, KeywordId, ObjectFilter, Quantity, Replace
 import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
 import { castSpellRules, castStatics, thenThisWay } from './casts.js';
+import { yardPlays } from './yardPlay.js';
 import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
@@ -118,6 +119,8 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     [{ layer: '5' as const, affected: who, modify: { k: 'addColors' as const, colors: [color] } }]),
   map(lit("can't be blocked"), () => [rule({ k: 'cantBeBlocked', affected: who })]),
   map(lit('(attacks|attack) each combat if able'), () => [rule({ k: 'mustAttack', affected: who })]),
+  // "Attacks an opponent with the most life among your opponents each combat if able" (CR 508.1d).
+  map(seq(lit('(attacks|attack) an opponent with the most life'), opt(lit('among your opponents')), lit('each combat if able')), () => [rule({ k: 'mustAttackMost', affected: who })]),
   map(lit('(blocks|block) each combat if able'), () => [rule({ k: 'mustBlock', affected: who })]),
   map(lit("doesn't untap during its controller's untap step unless that player is the monarch"), () => [rule({ k: 'doesntUntap', affected: who, unlessMonarch: true })]),
   map(seq(alt(lit("doesn't untap during"), lit("don't untap during"), lit('does not untap during')),
@@ -243,6 +246,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
     if (!f.plural || (zone !== undefined && zone !== 'stack') || cards.controller !== undefined) return null;
     return { mods: [rule({ k: 'castFrom', zone: 'library', cards: sortFilter(cards), who: 'you', ...(then ? { then } : {}) })], ...(cond ? { cond } : {}) };
   }),
+  ...yardPlays,   // "you may play a land and cast a permanent spell of each permanent type from your graveyard" (grammar/yardPlay.ts)
   ...castStatics,   // "as though they had flash", "look at the top card of your library any time" (grammar/casts.ts)
 );
 

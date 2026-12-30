@@ -4,7 +4,7 @@
 import type { ConditionIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
-import { CHOSEN_VALUE, FLIPS_WON, ROLLED } from './grammar/chanceWords.js';
+import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, ROLLED } from './grammar/chanceWords.js';
 
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const orList = (items: readonly string[]): string =>
@@ -14,7 +14,7 @@ const orList = (items: readonly string[]): string =>
 export function chanceQuantity(q: Quantity): string | null {
   if (typeof q !== 'object' || !('bound' in q)) return null;
   if (q.bound.startsWith(VOTES)) return 'the number of ' + q.bound.slice(VOTES.length) + ' votes';
-  return q.bound === ROLLED ? 'the result' : q.bound === CHOSEN_VALUE ? 'the chosen number' : q.bound === FLIPS_WON ? 'the number of flips you won' : null;
+  return q.bound === ROLLED ? 'the result' : q.bound === CHOSEN_VALUE ? 'the chosen number' : q.bound === FLIPS_WON ? 'the number of flips you won' : q.bound === 'rolledEven' ? 'the number of even results' : q.bound === 'rolledOdd' ? 'the number of odd results' : null;
 }
 
 /** "2 ... for each flip you won": the amount said before the thing counted, and the words after it. */
@@ -22,6 +22,7 @@ export function chanceEach(q: Quantity): { n: string; tail: string } | null {
   if (typeof q !== 'object') return null;
   if ('bound' in q && q.bound.startsWith(VOTES)) return { n: '1', tail: ' for each ' + q.bound.slice(VOTES.length) + ' vote' };
   if ('times' in q && typeof q.of === 'object' && 'bound' in q.of && q.of.bound.startsWith(VOTES) && q.times > 0) return { n: String(q.times), tail: ' for each ' + q.of.bound.slice(VOTES.length) + ' vote' };
+  if ('bound' in q && (q.bound === 'rolledEven' || q.bound === 'rolledOdd')) return { n: '1', tail: ' for each ' + (q.bound === 'rolledEven' ? 'even' : 'odd') + ' result' };
   if ('bound' in q && q.bound === FLIPS_WON) return { n: '1', tail: ' for each flip you won' };
   if ('times' in q && typeof q.of === 'object' && 'bound' in q.of && q.of.bound === FLIPS_WON && q.times > 0) return { n: String(q.times), tail: ' for each flip you won' };
   return null;
@@ -32,6 +33,9 @@ export function chanceCondition(c: ConditionIR): string | null {
   if (c.c !== 'compare' || typeof c.a !== 'object' || !('bound' in c.a)) return null;
   if (c.a.bound === VOTES_CAST) return 'nothing got votes';
   if (c.a.bound.startsWith(VOTES) && typeof c.b === 'object' && 'bound' in c.b && c.b.bound.startsWith(AGAINST)) return c.a.bound.slice(VOTES.length) + ' gets more votes' + (c.cmp === '>=' ? ' or the vote is tied' : '');
+  if (c.a.bound === CLASH_WON) return 'you win';
+  const face = /^rolled:(\d+)$/.exec(c.a.bound);
+  if (face) return 'you rolled ' + face[1] + ' ' + (c.cmp === '=' ? 'exactly ' + String(c.b) + ' times' : String(c.b) + ' times or more');
   const tail = c.cmp === '=' ? '' : c.cmp === '<=' ? ' or less' : c.cmp === '>=' ? ' or greater' : null;
   if (c.a.bound === ROLLED) {
     if (typeof c.b === 'number') return tail !== null ? 'the result is ' + c.b + tail : 'the result is ' + (c.cmp === '>' ? 'greater than ' : c.cmp === '<' ? 'less than ' : 'not ') + c.b;
@@ -46,6 +50,8 @@ export interface ChanceWords {
   ref: (r: Ref) => string;
   filter: (f: ObjectFilter) => string;
   amount: (q: Quantity) => string;
+  /** What follows an amount: " for each Soldier you control". */
+  each: (q: Quantity) => string;
   dur: (d: Duration) => string;
   who: (p: PlayerRef, verb: string, third: string) => string;
 }
@@ -53,7 +59,8 @@ export interface ChanceWords {
 /** The instruction in words, or null when it is none of this file's. */
 export function chanceStep(s: StepIR, w: ChanceWords): string | null {
   switch (s.op) {
-    case 'roll': return 'roll a d' + s.sides;
+    case 'roll': if (s.more !== undefined) return 'roll a d' + s.sides + ' plus an additional d' + s.sides + w.each(s.more);
+      return s.n === undefined ? 'roll a d' + s.sides : 'roll ' + w.amount(s.n) + ' d' + s.sides;
     case 'vote': return (s.secret ? 'each player secretly votes for ' : 'starting with you, each player votes for ') + (s.options ? orList(s.options) : (s.upTo ? 'up to one ' : 'a ') + w.filter(s.filter ?? {})) + (s.secret ? ', then those votes are revealed' : '');
     case 'chooseValue':
       if (s.of === 'creatureType') return 'choose a creature type';

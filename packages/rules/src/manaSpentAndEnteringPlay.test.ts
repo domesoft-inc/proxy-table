@@ -98,6 +98,8 @@ describe('copies by the number of times a commander was cast', () => {
 
 describe('words that are not read', () => {
   it('counters it enters with, said of something that is there already; a trigger said as no trigger', () => {
-    for (const text of ['When Test Words enters, return target creature card from your graveyard to the battlefield. It enters with an additional +1/+1 counter on it.', 'Whenever Test Words attacks, it enters with an additional +1/+1 counter on it.', '{T}: Add {R}. If that mana is spent on a Dragon creature spell, draw a card.']) expect(read(text), text).not.toContain('understood');
+    // Of a card the sentence before puts onto the battlefield it is true (CR 614.12; nextSpellPlay.test.ts).
+    expect(read('When Test Words enters, return target creature card from your graveyard to the battlefield. It enters with an additional +1/+1 counter on it.')).toStrictEqual(['understood']);
+    for (const text of ['Whenever Test Words attacks, it enters with an additional +1/+1 counter on it.', '{T}: Add {R}. If that mana is spent on a Dragon creature spell, draw a card.']) expect(read(text), text).not.toContain('understood');
   });
 });

@@ -18,12 +18,12 @@ import { clone } from './clone.js';
 import type { GameEvent } from './events.js';
 import { emit } from './events.js';
 import type { CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
-import { applyFaceDown, matchesObjectFilter } from './layers.js';
+import { applyFaceDown, matchBody, matchesObjectFilter } from './layers.js';
 import { mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { findObject, happened, hasKeyword, objectsIn, readTurnLog } from './state.js';
+import { findObject, happened, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { condition, matchesFilter } from './triggers.js';
 import * as zones from './zones.js';
 
@@ -106,7 +106,7 @@ const says = (f: InForce): string => (f.name === '' ? 'An effect' : f.name);
 // ---------------------------------------------------------------------------------------------
 
 /** Spells the seat cast this turn that a limit counts: all of them, or creature or noncreature ones; null when the log cannot tell. */
-function castThisTurn(state: GameState, seat: Seat, filter: ObjectFilter | undefined): number | null {
+export function castThisTurn(state: GameState, seat: Seat, filter: ObjectFilter | undefined): number | null {
   const log = readTurnLog(state);
   const all = log?.spells[seat] ?? 0;
   const non = log?.noncreatureSpells[seat] ?? 0;
@@ -114,7 +114,8 @@ function castThisTurn(state: GameState, seat: Seat, filter: ObjectFilter | undef
   const key = JSON.stringify(filter);
   if (key === '{"types":["creature"]}') return all - non;
   if (key === '{"not":{"types":["creature"]}}') return non;
-  return null;
+  // Any other description: of the spells as they were cast.
+  return (log?.asCast ?? []).filter((d) => d.controller === seat && matchBody(state, { ...filter, controller: 'any' }, d, seat, null)).length;
 }
 
 /**
@@ -376,6 +377,8 @@ export function cantWin(state: GameState, lib: CardLibrary, seat: Seat): boolean
 export function counted(state: GameState, lib: CardLibrary, q: Quantity, controller: Seat, source: ObjId | null, targets: number): number | null {
   if (typeof q === 'number') return q;
   if ('targets' in q) return Math.max(0, targets - 1);
+  // CR 702.125a-b: the opponents still in the game.
+  if ('players' in q) return q.players === 'opponents' ? opponentsOf(state, controller).length : null;
   const ctx = { controller, source };
   if ('count' in q) {
     const zone = q.count.zone ?? 'battlefield';

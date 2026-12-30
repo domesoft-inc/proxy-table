@@ -14,6 +14,7 @@ export interface Words {
 const POSSESSIVE: Readonly<Partial<Record<PlayerRef, string>>> = {
   targetOpponent: "target opponent's", targetPlayer: "target player's", thatPlayer: "that player's",
   defendingPlayer: "defending player's", controllerOfIt: "its controller's", ownerOfIt: "its owner's", ownersOfExiled: "the exiled card's owner's",
+  eachPlayer: "each player's", eachOpponent: "each opponent's",
 };
 
 export function lookText(s: Extract<StepIR, { op: 'look' }>, w: Words): string {

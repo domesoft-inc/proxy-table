@@ -273,6 +273,8 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('(in|from) all graveyards'), () => ({ zone: 'graveyard' as const })),
   map(lit('(in|from) graveyards'), () => ({ zone: 'graveyard' as const })),
   map(lit("(in|from) your opponents' graveyards"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
+  map(lit("(in|from) defending player's graveyard"), () => ({ zone: 'graveyard' as const, controller: 'defendingPlayer' as const })),
+  map(lit('from that graveyard'), () => ({ zone: 'graveyard' as const, controller: 'thatPlayer' as const })),
   map(lit("(in|from) that player's graveyard"), () => ({ zone: 'graveyard' as const, controller: 'thatPlayer' as const })),
   map(lit("(in|from) an opponent's graveyard"), () => ({ zone: 'graveyard' as const, controller: 'opponent' as const })),
   // Your cards in exile, where nobody controls them: the owner stands for the controller (CR 108.4).
@@ -325,6 +327,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
   map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
   adjectiveWord,
+  // "Whenever an enchanted creature dies": any of them. Without the article it is the one the source is on (Ref enchanted).
+  (t, i, c) => (i > 0 && word('an')(t, i - 1, c) ? map(word('enchanted', 'equipped'), (w): Adj => ({ more: { attached: w as 'enchanted' | 'equipped' } }))(t, i, c) : null),
 );
 
 /** The comma of "non-Saga, nonland permanent": only between two exclusions. */
@@ -403,7 +407,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'name',
-    'attached', 'attachedBy', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.
   if (f.sharesTypeWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesTypeWith }); }

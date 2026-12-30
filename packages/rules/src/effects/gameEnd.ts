@@ -13,14 +13,15 @@ import { clone } from '../clone.js';
 import { emit } from '../events.js';
 import type { CardLibrary } from '../library.js';
 import { eliminatePlayers } from '../multiplayer.js';
-import { cantLose, cantWin } from '../playerRules.js';
+import { cantLose, cantWin, castThisTurn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { GameState, Seat } from '../state.js';
 import { isPlaying } from '../state.js';
 import { refuseState } from '../stateTriggers.js';
+import { syncTurnLog } from '../triggers.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, durationOf, players, sourceDerived } from './context.js';
+import { MANUAL, askFor, describe, durationOf, players, sourceDerived } from './context.js';
 
 const seatName = (seat: Seat): string => 'Seat ' + (seat + 1);
 const list = (seats: readonly Seat[]): string => seats.map(seatName).join(' and ');
@@ -82,9 +83,18 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
   const seats = players(run, step.who, step.whoRef);
   if (seats.length === 0) return 'next';
   const list = state.playerRules ?? [];
+  let rule = clone(step.rule);
+  if (rule.k === 'costChange' && rule.next) {
+    // "The next artifact spell you cast this turn": the one after those already cast.
+    syncTurnLog(state, run.lib);
+    const before = seats.length === 1 ? castThisTurn(state, seats[0] as Seat, rule.spells) : null;
+    if (before === null) return MANUAL(describe({ steps: [step] }));
+    const { next: _next, ...rest } = rule;
+    rule = { ...rest, nth: before + 1 };
+  }
   list.push({
     id: newId(state, 'u', (id) => list.some((e) => e.id === id)),
-    rule: clone(step.rule), seats: [...seats], controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '',
+    rule, seats: [...seats], controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '',
     duration: durationOf(run, step.dur), createdTurn: state.turn.number,
   });
   state.playerRules = list;

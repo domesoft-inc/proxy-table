@@ -91,6 +91,9 @@ export const LATER: { quantity?: P<Quantity>; filter?: P<{ f: ObjectFilter; plur
 
 /** A suffix after the noun. */
 export const moreSuffix: P<Part> = alt<P<Part>[]>(
+  // "with a Communicator attached to them": the subtype of what is attached (CR 301.5, 303.4).
+  map(seq(word('with'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null, lit('attached to (it|them)')), ([, , g]): Part | null =>
+    (Object.keys(g.f).join() === 'subtypes' && g.f.subtypes?.length === 1 && !g.plural ? { attached: 'equipped', attachedKind: g.f.subtypes[0] as string } : null)),
   // "attached to it", "that are attached to ~", "that's attached to a creature" (CR 301.5, 303.4).
   map(seq(opt(alt(word("that's"), lit('that is'), lit('that are'))), lit('attached to'), alt<P<NonNullable<ObjectFilter['attachedTo']>>[]>(
     map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),
@@ -114,6 +117,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "with mana value less than or equal to ~'s power", "equal to that spell's mana value"; an amount with a target of its own is not read here.
   map(seq(lit('with mana value'), alt<P<Comparison>[]>(than, map(alt(lit('equal to or less than')), (): Comparison => '<='), map(lit('equal to'), (): Comparison => '=')), alt<P<Quantity>[]>(map(lit('that damage'), (): Quantity => ({ bound: 'amount' })), map((t, i, c) => LATER.quantity?.(t, i, c) ?? null, (n: Quantity) => (JSON.stringify(n).includes('"bound"') ? null : n)))), ([, cmp, n]): Part | null => (JSON.stringify(n).includes('"t":"target"') || JSON.stringify(n).includes('"x":true') ? null : { manaValueVs: { cmp, n } })),
   // "with power greater than or equal to the chosen number": a number chosen in the same effect.
+  // "with power of the chosen quality": after "choose odd or even" (clash.ts).
+  map(seq(word('with'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), lit('of the chosen quality')), ([, stat]): Part => ({ parity: { stat } })),
   map(seq(lit('with power'), alt<P<Comparison>[]>(than, map(lit('equal to'), (): Comparison => '=')), lazy(() => chanceAmount)), ([, cmp, n]): Part => ({ powerIs: { cmp, n } })),
   map(lit('with lesser mana value'), (): Part => ({ manaValueVs: { cmp: '<', n: { stat: 'manaValue', of: { t: 'it' } } } })),
   map(seq(lit('with mana value x'), opt(seq(word('or'), word('less', 'greater')))), ([, more]): Part => ({ manaValueX: more === undefined ? '=' : more[1] === 'less' ? '<=' : '>=' })),

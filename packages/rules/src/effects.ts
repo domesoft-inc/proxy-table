@@ -35,12 +35,13 @@ import { describe, handedOn } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, scry, search, searchTogether, dig } from './effects/cards.js';
-import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
+import { ownerTucks, shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
 import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
 import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
 import { exileEach, keepOut, revealSwap } from './effects/raceExile.js';
+import { again, clash, process } from './effects/clash.js';
 import { tapOrUntap, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { behold } from './effects/behold.js';
@@ -50,7 +51,7 @@ import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } f
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
-import { life, damage, fight, prevent } from './effects/damage.js';
+import { life, damage, fight, prevent, redirect } from './effects/damage.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
 import { ifStep, flip, reflexive, delayed } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
@@ -291,12 +292,17 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   goad,
   shareKeywords,
   revealSwap,
+  clash,
+  process,
+  again,
   exileEach,
   keepOut,
   phaseOut: phaseOutStep,
   search, _searchTogether: searchTogether,
   shuffle,
   shuffleInto,
+  ownerTucks,
+  redirect,
   _shuffleLibraries: shuffleLibraries,
   becomeCopy,
   encore, _encoreToken: encoreToken,

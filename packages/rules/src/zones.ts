@@ -248,6 +248,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     if (to === 'exile') created.counters = cleanCounters(req.counters);
     // Face down is a status of permanents and spells, and the way of exiling face down (CR 406.3, 708).
     if (req.faceDown && (to === 'battlefield' || to === 'stack' || to === 'exile')) created.status.faceDown = true;
+    if (req.faceDown && req.onlyFor && to === 'exile') created.onlyFor = [...req.onlyFor];
     // Casting fills the stack data (casting.ts); until then the object is a spell nobody has read.
     if (to === 'stack') created.stack = makeStackData({ kind: 'spell', text: '', confidence: 'none', castFrom: from });
     state.objects[created.id] = created;
@@ -291,7 +292,21 @@ function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   // The engine keeps no copiable values of an object that is gone; that they were another's is kept (CR 707.2).
   const obj = findObject(state, id);
   if (obj && isCopying(state, obj)) lki.copied = true;
+  if (obj?.zone === 'battlefield') {
+    const on = objectsIn(state, 'battlefield').filter((o) => o.attachedTo !== null && 'obj' in o.attachedTo && o.attachedTo.obj === id);
+    if (on.length > 0) lki.wore = on.map((o) => { const d = chars(state, lib, o.id); return { id: o.id, controller: d.controller, subtypes: [...d.subtypes] }; });
+  }
   return lki;
+}
+
+/** Creates that many of a token for a player in the middle of a move or of damage, where nothing can be asked (CR 614.6, 615.5). */
+export function tokensAtOnce(state: GameState, lib: CardLibrary, seat: Seat, spec: TokenSpec, n: number): void {
+  const defOf = (s: TokenSpec): TokenDef => statedToken(lib, s, { seats: [seat] }, (k) => (typeof k === 'number' ? { n: k, star: false } : null));
+  // CR 614.1a: "twice that many" and the like meet it too; two or more apply in the order listed.
+  const plan = tokenPlan(state, lib, seat, [{ def: defOf(spec), n }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' && s.types.length > 0 ? { def: defOf(s), n: q } : null));
+  for (const c of plan.applied) markUsed(state, c);
+  for (const g of plan.groups) createToken(state, lib, g.def, seat, { n: Math.min(g.n, 100), tapped: false, attacking: null });
+  for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });
 }
 
 function moveOne(
@@ -326,14 +341,7 @@ function moveOne(
   const entering = copier ? { req: leaving.req, later: [], reveal: [] } : replaceEntering(state, lib, obj, leaving.req, leaving.returned);
   // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
   const instead = leaving.token;
-  if (instead) {
-    const defOf = (s: TokenSpec): TokenDef => statedToken(lib, s, { seats: [instead.seat] }, (n) => (typeof n === 'number' ? { n, star: false } : null));
-    // CR 614.1a: "twice that many" and the like meet it too; two or more apply in the order listed (nothing can be asked mid-move).
-    const plan = tokenPlan(state, lib, instead.seat, [{ def: defOf(instead.spec), n: 1 }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' && s.types.length > 0 ? { def: defOf(s), n: q } : null));
-    for (const c of plan.applied) markUsed(state, c);
-    for (const g of plan.groups) createToken(state, lib, g.def, instead.seat, { n: g.n, tapped: false, attacking: null });
-    for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });
-  }
+  if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, 1);
   req = entering.req;
   const enters = req.to === 'battlefield' && (obj.zone !== 'battlefield' || leaving.returned);
   // CR 306.5b: a planeswalker enters with loyalty counters equal to its printed loyalty. This is

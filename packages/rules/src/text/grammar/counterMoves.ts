@@ -13,7 +13,10 @@ type Steps = StepIR[];
  * "Put its counters on target creature", "put those counters on ...": as many of each kind as the
  * permanent that left had (CR 122.8; text/settleMore.ts keeps it to an ability about one that left).
  */
-const putThose: P<Steps> = alt<P<Steps>[]>(map(seq(word('put'), lit("~ 's counters on"), alt(target, itRef)), ([, , on]) =>
+const putThose: P<Steps> = alt<P<Steps>[]>(
+  // "Put the same number and kind of counters on ~", after an event of counters being put (CR 122.6).
+  map(seq(word('put'), lit('the same number and kind of counters on'), alt(target, map(lit('~'), (): Ref => ({ t: 'self' })))), ([, , on]) => (on.t === 'self' || (on.t === 'target' && on.req.what === 'object' && on.req.max === 1) ? [{ op: 'counters', kind: '*', n: 0, on, samePut: true }] : null)),
+  map(seq(word('put'), lit("~ 's counters on"), alt(target, itRef)), ([, , on]) =>
   (on.t === 'it' || (on.t === 'target' && on.req.what === 'object' && on.req.max === 1) ? [{ op: 'counters', kind: '*', n: 0, on, like: { t: 'self' } }] : null)), map(seq(word('put'), alt(lit('those counters'), lit('its counters')), word('on'), target), ([, , , on]) =>
   (on.t === 'target' && on.req.what === 'object' && on.req.max === 1 ? [{ op: 'counters', kind: '*', n: 0, on, like: { t: 'it' } }] : null)));
 

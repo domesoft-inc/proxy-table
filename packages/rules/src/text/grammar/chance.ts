@@ -28,7 +28,7 @@ import { duration } from './duration.js';
 import { clause, granted, kwAbility } from './effect.js';
 import { filterPhrase } from './filter.js';
 import { player } from './player.js';
-import { amount, count } from './quantity.js';
+import { amount, count, forEach } from './quantity.js';
 import { objectRef, target, ANY_NUMBER } from './target.js';
 import { PREDEFINED_TOKENS } from './token.js';
 import { PLAIN_KEYWORDS, RULES_WORDS, keywordName, singular, titleCase } from './vocab.js';
@@ -70,6 +70,9 @@ const byResult: P<Steps> = map(seq(word('destroy', 'exile'), target, lit('with m
 
 /** "roll a d6", and "roll a d6: <what the result decides>" written as one sentence. */
 const roll: P<Steps> = alt<P<Steps>[]>(
+  // "Roll X six-sided dice", "roll a six-sided die plus an additional six-sided die for each mana from Treasures spent to activate this ability".
+  map(seq(rollHead, lit('plus an additional'), die, forEach), ([sides, , again, more]): Steps | null => (again !== sides ? null : [{ op: 'roll', sides, n: 1, more }])),
+  map(seq(opt(word('you')), word('roll'), amount, die), ([, , n, sides]): Steps | null => (n === 1 || sides < 2 ? null : [{ op: 'roll', sides, n }])),
   map(seq(rollHead, punct(':'), alt(byResult, lazy(() => clause))), ([sides, , then]): Steps => [rollStep(sides), ...then]),
   map(rollHead, (sides): Steps => [rollStep(sides)]),
 );

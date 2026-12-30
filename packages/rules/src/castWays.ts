@@ -31,9 +31,10 @@ import { keywordAbility } from './ir.js';
 import { foretoldBefore } from './foretell.js';
 import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
+import { linkedIds } from './linked.js';
 import { newId } from './rng.js';
 import { ruleBoard } from './rules.js';
-import type { CastWay, Derived, GameObject, GameState, ObjId, RuleEffect, Seat, Task, ZoneName } from './state.js';
+import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, RuleEffect, Seat, Task, ZoneName } from './state.js';
 import { findObject, isCommander, objectsIn, readTurnLog, turnLog, zoneList } from './state.js';
 import { costText } from './text/explain.js';
 import { condition } from './triggers.js';
@@ -42,6 +43,9 @@ import { condition } from './triggers.js';
 export interface WayOption { way: CastWay | null; text: string }
 
 type CastFrom = Extract<RuleModIR, { k: 'castFrom' }>;
+/** A permission for this card now; as: the permanent type it uses up (RuleModIR castFrom eachType). */
+interface Allowed { rule: CastFrom; src: ObjId; key: string; as?: string }
+const PERMANENT_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 'enchantment', 'planeswalker'];
 
 function playerMatches(who: string, controller: Seat, seat: Seat): boolean {
   if (who === 'you') return controller === seat;
@@ -89,7 +93,7 @@ function seesHidden(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObj
 
 /** The effects in force that let seat play this very object (RuleEffect 'mayPlay'). */
 function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
-  return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && e.objs.includes(id)
+  return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && (e.objs.includes(id) || (e.cast?.linked === true && linkedIds(state, e.cast.source ?? null, 'exiled').includes(id)))
     && (!e.cast?.commanderTurns || (readTurnLog(state)?.commanderAttacked?.includes(seat) ?? false)));
 }
 
@@ -119,7 +123,7 @@ export function payableWith(way: CastWay | null | undefined, mana: readonly Cost
 /** "Once during each of your turns, you may cast ...": whether the permission can be used now. */
 function inForceNow(state: GameState, rule: CastFrom, controller: Seat, key: string): boolean {
   if (rule.yourTurn && state.turn.active !== controller) return false;
-  if (rule.oncePerTurn && (readTurnLog(state)?.castPermissionsUsed ?? []).includes(key)) return false;
+  if ((rule.oncePerTurn || rule.eachType) && (readTurnLog(state)?.castPermissionsUsed ?? []).includes(key)) return false;
   return true;
 }
 
@@ -144,18 +148,24 @@ export function usePermission(state: GameState, way: CastWay | undefined): void 
 }
 
 /** The static abilities on the battlefield that let seat cast or play this card from where it is. */
-function staticsFor(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived): { rule: CastFrom; src: ObjId; key: string }[] {
+function staticsFor(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived): Allowed[] {
   const zone = obj.zone;
   if (zone !== 'graveyard' && zone !== 'library' && zone !== 'exile' && zone !== 'hand') return [];
   if (obj.owner !== seat) return [];
   // CR 401.5: of a library only its top card, and only for a player who may see it.
   if (zone === 'library' && (topCard(state, seat) !== obj.id || !seesHidden(state, lib, seat, obj))) return [];
-  const out: { rule: CastFrom; src: ObjId; key: string }[] = [];
+  const out: Allowed[] = [];
   for (const m of ruleBoard(state, lib).mods) {
     if (m.rule.k !== 'castFrom' || m.rule.zone !== zone || !playerMatches(m.rule.who, m.src.controller, seat)) continue;
     const key = permissionKey(m.src, m.rule);
     if (!inForceNow(state, m.rule, m.src.controller, key)) continue;
-    if (fits(state, m.rule.cards, d, seat, m.src.id)) out.push({ rule: m.rule, src: m.src.id, key });
+    if (!(m.rule.orLand && d.types.includes('land')) && !fits(state, m.rule.cards, d, seat, m.src.id)) continue;
+    if (!m.rule.eachType) { out.push({ rule: m.rule, src: m.src.id, key }); continue; }
+    // A land is played, whatever else it is; a spell uses up one of its permanent types (CR 110.4), its caster's choice.
+    for (const type of d.types.includes('land') ? ['land'] : PERMANENT_TYPES.filter((x) => d.types.includes(x))) {
+      const own = key + ':' + type;
+      if (inForceNow(state, m.rule, m.src.controller, own)) out.push({ rule: m.rule, src: m.src.id, key: own, as: type });
+    }
   }
   return out;
 }
@@ -213,7 +223,7 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null);
 
-interface Permission { after?: 'exile' | 'bottom'; payLife?: true; instead?: CostIR; extra?: CostPart[]; then?: 'tapped' | 'haste'; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
+interface Permission { after?: 'exile' | 'bottom'; payLife?: true; instead?: CostIR; extra?: CostPart[]; then?: 'tapped' | 'haste'; gains?: AbilityIR[]; as?: string; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
 
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
@@ -221,17 +231,19 @@ export const OVERLOAD_TAG = 'overload';
 const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', blitz: 'blitz', foretell: 'foretell', evoke: 'evoke', overload: 'overload', impending: 'impending', harmonize: 'harmonize', life: 'life' };
 
 /** What a static ability's permission carries over to the way: whose it is, whether it is good for one spell a turn, what it adds. */
-const said = (s: { rule: CastFrom; src: ObjId; key: string }): Permission => ({
-  via: s.src, ...(s.rule.oncePerTurn ? { once: true as const, key: s.key } : {}), ...(s.rule.extra ? { extra: s.rule.extra } : {}), ...(s.rule.then ? { then: s.rule.then } : {}),
+const said = (s: Allowed): Permission => ({
+  via: s.src, ...(s.rule.oncePerTurn || s.rule.eachType ? { once: true as const, key: s.key } : {}), ...(s.rule.extra ? { extra: s.rule.extra } : {}), ...(s.rule.then ? { then: s.rule.then } : {}),
+  ...(s.rule.gains ? { gains: s.rule.gains } : {}), ...(s.as === undefined ? {} : { as: s.as }),
 });
 /** The same, onto the way. */
 function carry(way: CastWay, p: Permission): void {
   if (p.extra) way.extra = clone(p.extra);
   if (p.then) way.then = p.then;
+  if (p.gains) way.gains = clone(p.gains);
   if (p.after === 'exile') way.exile = true;
   if (p.after === 'bottom') way.bottom = true;
 }
-const andPay = (p: Permission): string => (p.extra ? ' and ' + costText({ parts: p.extra }).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
+const andPay = (p: Permission): string => (p.extra ? ' and ' + costText({ parts: p.extra }).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '') + (p.as === undefined ? '' : ' (as your ' + p.as + ' spell of this turn)');
 
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   // ("If you control a commander, you may cast this spell without paying its mana cost": nothing is paid in its place.)
@@ -314,7 +326,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (p.plain) out.push({ way: null, text });
       else {
         // Said on the spell even with nothing more to say: a card with flashback cast from the graveyard by another permission is not exiled (CR 702.34a).
-        const way: CastWay = { cost: 'normal', label: p.less ? 'cast this way: ' + costText({ mana: p.less, parts: [] }) + ' less' : p.anyMana ? 'mana of any type can be spent' : '' };
+        const way: CastWay = { cost: 'normal', label: p.less ? 'cast this way: ' + costText({ mana: p.less, parts: [] }) + ' less' : p.anyMana ? 'mana of any type can be spent' : p.as !== undefined ? 'as the ' + p.as + ' spell of this turn' : '' };
         if (p.via !== undefined) way.via = p.via;
         if (p.less) way.less = clone(p.less);
         if (p.anyMana) way.anyMana = true;
@@ -383,6 +395,20 @@ export function mayPlayLandFrom(state: GameState, lib: CardLibrary, seat: Seat, 
   if (given.some((e) => !e.cast?.spellsOnly)) return true;
   // "You may cast that card" is no leave to play a land, whoever owns it: only a static ability can still allow it.
   return staticsFor(state, lib, seat, obj, d).some((s) => s.rule.play === true || (s.rule.cards.types ?? []).includes('land'));
+}
+
+/**
+ * What playing this land from where it is uses up, and gives it: the permission of a static ability good
+ * for one a turn, when nothing else allows it; null when something does. One that asks and gives nothing comes first.
+ */
+export function landPermission(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived): CastWay | null {
+  if (obj.zone === 'hand' || grants(state, seat, obj.id).some((e) => !e.cast?.spellsOnly)) return null;
+  const all = staticsFor(state, lib, seat, obj, d).filter((s) => s.rule.play === true || (s.rule.cards.types ?? []).includes('land'));
+  if (all.length === 0 || all.some((s) => !s.rule.oncePerTurn && !s.rule.eachType)) return null;
+  const s = all.find((x) => x.rule.eachType) ?? all[0] as Allowed;
+  const way: CastWay = { cost: 'normal', label: '', via: s.src, once: true, perm: s.key };
+  if (s.rule.gains) way.gains = clone(s.rule.gains);
+  return way;
 }
 
 /** CR 601.3b: a static ability lets seat cast this spell as though it had flash. */
@@ -545,7 +571,7 @@ export function wayNotes(state: GameState, lib: CardLibrary, obj: GameObject | u
  * objects': a card that changes zones is a new object without it (CR 400.7).
  */
 export function grantCast(state: GameState, objs: readonly ObjId[], seat: Seat, duration: RuleEffect['duration'], cast: NonNullable<RuleEffect['cast']> = {}): void {
-  if (objs.length === 0) return;
+  if (objs.length === 0 && !cast.linked) return;
   const e: RuleEffect = { id: newId(state, 'r', (id) => state.ruleEffects.some((x) => x.id === id)), rule: 'mayPlay', objs: [...objs], controller: seat, duration, createdTurn: state.turn.number };
   if (Object.keys(cast).length > 0) e.cast = clone(cast);
   state.ruleEffects.push(e);

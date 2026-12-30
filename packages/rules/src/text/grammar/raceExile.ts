@@ -2,6 +2,7 @@
 // what the others revealed or exiled (effects/raceExile.ts).
 import type { Ref, StepIR } from '../../ir.js';
 import { filterPhrase } from './filter.js';
+import { assimilated } from './keywordsMore.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 
@@ -18,6 +19,17 @@ export const raceExile: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(lit('you and target opponent each reveal the top card of your library'), punct('.'), lit('you each lose life equal to the mana value of the card revealed by the other player'), punct('.'),
     opt(word('then')), lit('you each put the card you revealed into your hand')), (): StepIR[] =>
     [{ op: 'revealSwap', who: 'targetOpponent', whoRef: { t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'target opponent' } } }]),
+  // "Each opponent reveals cards from the top of their library until they reveal a creature card. Assimilate one of the creature cards
+  // revealed this way. Then each opponent puts the other cards they revealed this way on the bottom of their library in a random order."
+  map(seq(lit('each opponent reveals cards from the top of their library until they reveal a'), filterPhrase, punct('.'),
+    alt(map(seq(lit('assimilate one of the'), filterPhrase, lit('revealed this way')), ([, f]) => ({ f, then: assimilated({ t: 'it' }) })),
+      map(seq(lit('put one of the'), filterPhrase, lit('revealed this way onto the battlefield under your control')), ([, f]) => ({ f, then: [{ op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'you' }] as StepIR[] }))), punct('.'),
+    opt(word('then')), lit('each opponent puts the other cards they revealed this way on the bottom of their library in a random order')), ([, until, , one]): StepIR[] | null => {
+    const { zone: _zone, ...kind } = until.f;
+    const { zone: _z, ...said } = one.f.f;
+    if (until.plural || !one.f.plural || kind.controller !== undefined || JSON.stringify(kind) !== JSON.stringify(said)) return null;
+    return [{ op: 'exileEach', until: kind, who: 'eachOpponent', reveals: true }, { op: 'chooses', who: 'you', filter: kind, n: 1, aside: true }, ...one.then, { op: 'putRest', to: 'bottomRandom' }];
+  }),
   // "Each player exiles cards from the top of their library until they exile a nonland card. An opponent
   // chooses a nonland card exiled this way. You may cast up to two spells from among the other cards exiled
   // this way without paying their mana costs."

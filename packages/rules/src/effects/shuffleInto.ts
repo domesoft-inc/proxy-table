@@ -4,7 +4,9 @@ import type { Seat } from '../state.js';
 import { chars } from '../characteristics.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { IT_OWNER, moveAll, objectsOf } from './context.js';
+import { IT_OWNER, askFor, moveAll, objectsOf } from './context.js';
+import { makePrompt } from '../agenda.js';
+import type { Answer } from '../prompts.js';
 
 export function shuffleInto(run: Run, step: Extract<StepIR, { op: 'shuffleInto' }>): Out {
   const { state, lib, memo } = run;
@@ -26,6 +28,22 @@ export function shuffleInto(run: Run, step: Extract<StepIR, { op: 'shuffleInto' 
   // there is shuffled in with the rest. The instructions after this one wait with it.
   if (state.pending) return [{ op: '_shuffleLibraries', seats: owners }];
   return shuffleLibraries(run, { op: '_shuffleLibraries', seats: owners });
+}
+
+/** "Its owner puts it on their choice of the top or bottom of their library" (CR 401.4, 608.2d): asked in front of everyone, then moved. */
+export function ownerTucks(run: Run, step: StepOf<'ownerTucks'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const id = objectsOf(run, step.what)[0];
+  if (id === undefined) return 'next';
+  const { owner } = chars(state, lib, id);
+  if (!answers) return askFor(run, makePrompt(state, {
+    seat: owner, for: run.obj.id, title: 'putting a card into your library',
+    body: { k: 'modes', min: 1, max: 1, texts: ['Put it on the top of your library.', 'Put it on the bottom of your library.'] }, default: { k: 'modes', modes: [0] },
+  }));
+  run.st.bindings[IT_OWNER] = { player: owner };
+  const a = answers[0];
+  memo.them = moveAll(run, [id], 'library', 'effect', { pos: a?.k === 'modes' && a.modes[0] === 1 ? 'bottom' : 'top' });
+  return 'next';
 }
 
 /** CR 701.24c: each library is shuffled even if nothing reached it. */

@@ -23,6 +23,7 @@ import { flashPermitted } from './castWays.js';
 import { endCast } from './casting.js';
 import { changeCounters } from './effects/counters.js';
 import { emit } from './events.js';
+import type { AbilityIR } from './ir.js';
 import { keywordAbility } from './ir.js';
 import { SUSPENDED } from './keywordCrewSuspend.js';
 import type { CardLibrary } from './library.js';
@@ -131,6 +132,17 @@ export function gainedSuspend(state: GameState, d: Derived): void {
   d.keywords = [...d.keywords, 'suspend'];
 }
 
+/** "If you do, it gains ..." of a card played by a permission: for as long as it stays (CR 611.2c). */
+export function gainsFrom(state: GameState, now: GameObject, abilities: readonly AbilityIR[], duration: EffectDuration = 'permanent'): void {
+  if (now.zone !== 'battlefield') return;
+  state.effects.push({
+    id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)),
+    layer: '6', timestamp: stamp(state), source: now.id, controller: now.controller,
+    affected: { locked: [now.id] }, modify: { k: 'addAbilities', abilities: [...abilities] },
+    cda: false, duration, createdTurn: state.turn.number, origin: 'resolved',
+  });
+}
+
 /**
  * CR 702.62a: a creature spell cast by suspend's last ability has haste, and so has the permanent
  * it becomes, until its caster loses control of it. stack.ts calls this as that spell becomes a
@@ -138,11 +150,5 @@ export function gainedSuspend(state: GameState, d: Derived): void {
  * permanent stays; ending it when another player takes control is left to the table.)
  */
 export function hasteFromSuspend(state: GameState, now: GameObject, duration: EffectDuration = 'permanent'): void {
-  if (now.zone !== 'battlefield') return;
-  state.effects.push({
-    id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)),
-    layer: '6', timestamp: stamp(state), source: now.id, controller: now.controller,
-    affected: { locked: [now.id] }, modify: { k: 'addAbilities', abilities: [keywordAbility('haste')] },
-    cda: false, duration, createdTurn: state.turn.number, origin: 'resolved',
-  });
+  gainsFrom(state, now, [keywordAbility('haste')], duration);
 }

@@ -223,6 +223,12 @@ export function replaceSelf(s: string, names: SelfNames): string {
   // "... token named Kobolds of Ember Keep" on Ember Keep: the token's whole name, the card's name in it too (CR 111.4).
   const own = s.split(/(?<=\btoken named )((?:[A-Z][\w'-]* )+of (?:the )?(?:[A-Z][\w'-]*(?: |\b))+)/);
   if (own.length > 1) return own.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
+  // "a creature named Orrin Vale, Mara's Herald" on Mara, the Quiet: the other card's name, with this card's name in it as an owner (CR 201.2).
+  const named = /(?<=\bnamed )((?:[A-Z][\w'-]*)(?:,? (?:[A-Z][\w'-]*|of|the))*)/.exec(s);
+  if (named && names.exact.some((n) => (named[1] as string).indexOf(n + "'s ") > 0) && !names.exact.some((n) => (named[1] as string).startsWith(n))) {
+    const at = named.index + (named[1] as string).length;
+    return replaceSelf(s.slice(0, named.index), names) + named[1] + replaceSelf(s.slice(at), names);
+  }
   let out = s;
   for (const n of names.exact) {
     // "Each Garruk you control" on a card named Garruk: the planeswalker type, not the card (CR 205.3j).

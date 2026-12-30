@@ -478,8 +478,10 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'revealSwap': case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': return who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
-      case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': return { ...s, what: ref(s.what) };
+      case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': case 'ownerTucks': return { ...s, what: ref(s.what) };
+      case 'redirect': return { ...s, to: ref(s.to) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
+      case 'process': return { ...s, body: steps(s.body) };
       // Each mode is a text of its own: a phrase in one is no phrase of another, and "target player" said in two modes is two targets (CR 700.2, 601.2c).
       case 'modal': {
         const faced = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) };
@@ -544,6 +546,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
     let out: StepIR = s;
     switch (s.op) {
       case 'may': out = { ...s, body: eff(s.body) as EffectIR, ...(s.ifYouDo ? { ifYouDo: eff(s.ifYouDo) as EffectIR } : {}), ...(s.whenYouDo ? { whenYouDo: eff(s.whenYouDo) as EffectIR } : {}), ...(s.ifYouDont ? { ifYouDont: eff(s.ifYouDont) as EffectIR } : {}) }; break;
+      case 'process': out = { ...s, body: eff(s.body) as EffectIR }; break;
       case 'flip': out = { ...s, ...(s.win ? { win: eff(s.win) as EffectIR } : {}), ...(s.lose ? { lose: eff(s.lose) as EffectIR } : {}) }; break;
       case 'if': case 'pay':
         if (s.op === 'if' && s.cond.c === 'forPlayer' && s.cond.who === 'thatPlayer' && !st.named && !(theirs && st.prev === undefined)) { out = { op: 'manual', text: cap(effectText({ steps: [s] })) }; break; }
@@ -668,6 +671,7 @@ function settleResults(body: AbilityBody): AbilityBody {
   const fix = (steps: readonly StepIR[]): StepIR[] => steps.map((s, i): StepIR => {
     switch (s.op) {
       case 'may': return { ...s, body: eff(s.body) as EffectIR, ...(s.ifYouDo ? { ifYouDo: eff(s.ifYouDo) as EffectIR } : {}), ...(s.whenYouDo ? { whenYouDo: eff(s.whenYouDo) as EffectIR } : {}), ...(s.ifYouDont ? { ifYouDont: eff(s.ifYouDont) as EffectIR } : {}) };
+      case 'process': return { ...s, body: eff(s.body) as EffectIR };
       case 'flip': return { ...s, ...(s.win ? { win: eff(s.win) as EffectIR } : {}), ...(s.lose ? { lose: eff(s.lose) as EffectIR } : {}) };
       case 'pay': return { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
       case 'if': return { ...s, cond: settle(s.cond, steps[i - 1]), then: eff(s.then) as EffectIR, ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) };
@@ -1318,7 +1322,7 @@ function staticVariants(text: string, toks: readonly Token[], c: ParseCtx): Abil
     if (!cond || !end(toks, cond.i, c)) continue;
     const left = whole(staticAbility)(toks.slice(0, u), 0, c);
     if (!left || left.v.cond) continue;
-    if (!left.v.mods.every((m) => 'rule' in m && (m.rule.k === 'cantAttack' || m.rule.k === 'cantBlock'))) continue;
+    if (!left.v.mods.every((m) => 'rule' in m && ['cantAttack', 'cantBlock', 'mustAttack', 'mustAttackMost'].includes(m.rule.k))) continue;
     return [{ kind: 'static', mods: left.v.mods, cond: cond.v }];
   }
   const first = ifAttached(toks, 0, c);
