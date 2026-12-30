@@ -222,6 +222,12 @@ function costOf(mana: CostSymbol[] | null, tap: boolean, untap: boolean, parts: 
   return cost;
 }
 
+/** Whether seat could cast a sorcery now, not counting the spell being cast (CR 307.1). */
+export function sorceryNow(state: GameState, seat: Seat, except: ObjId): boolean {
+  const t = state.turn;
+  return t.active === seat && (t.step === 'main1' || t.step === 'main2') && state.zones.stack.every((id) => id === except);
+}
+
 export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) => {
   const obj = getObject(state, id);
   const sd = obj.stack;
@@ -244,6 +250,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
         if (a.ir.kind !== 'static') continue;
         for (const m of a.ir.mods) {
           if (!('rule' in m) || m.rule.k !== 'additionalCost') continue;
+          if (m.rule.forFlash && sorceryNow(state, obj.controller, id)) continue;
           if (m.rule.optional && !(sd.extras ?? []).includes(optional++)) continue;
           const extra = m.rule.or && sd.either === 1 ? m.rule.or : m.rule.cost;
           base = { ...base, mana: [...(base.mana ?? []), ...(extra.mana ?? [])], parts: [...base.parts, ...clone(extra.parts)], ...(extra.waterbend ? { waterbend: [...(base.waterbend ?? []), ...clone(extra.waterbend)] } : {}) };

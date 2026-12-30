@@ -174,9 +174,12 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const only = castOnlyProblem(state, lib, seat, obj, info.name, abilities);
   if (only !== null) return only;
   // CR 117.1a: an instant any time with priority; CR 702.8a: flash the same; CR 601.3b: "as though it had flash".
-  if (info.types.includes('instant') || info.keywords.includes('flash') || flashPermitted(state, lib, seat, d)) return null;
+  if (info.types.includes('instant') || info.keywords.includes('flash') || flashPermitted(state, lib, seat, d) || paysForFlash(abilities)) return null;
   return sorcerySpeedProblem(state, seat, 'cast ' + info.name);
 }
+
+/** "You may cast this spell as though it had flash if you pay more" (CR 601.3c). */
+const paysForFlash = (abilities: readonly AbilityIR[]): boolean => abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && m.rule.forFlash === true));
 
 /** The values and abilities of the face a card would be cast as: as it is when that face is up, else as printed. */
 function faceChars(state: GameState, lib: CardLibrary, obj: GameObject, face: 'front' | 'back', info: FaceInfo): { d: Derived; abilities: AbilityIR[] } {
@@ -319,6 +322,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
     for (const m of a.ir.mods) {
       // (An optional one is asked about, and may be declined: castWays.ts.)
       if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
+      if (m.rule.forFlash && costs.sorceryNow(state, seat, id)) continue;
       for (const part of m.rule.cost.parts) {
         if (part.k === 'life' || part.k === 'mill' || part.k === 'removeCounters' || part.k === 'unread' || part.what.t === 'self') continue;
         const n = typeof part.n === 'number' ? part.n : 1;
@@ -1195,7 +1199,7 @@ export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameOb
  * may be declined is left out, and so is one the engine does not read or whose amount is not a
  * number yet: those are settled as the spell is paid for (costs.totalCost has all of them).
  */
-function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[]; waterbend: CostSymbol[] } {
+function ownAdditional(d: Derived, early = false): { mana: CostSymbol[]; parts: CostPart[]; waterbend: CostSymbol[] } {
   const mana: CostSymbol[] = [];
   const parts: CostPart[] = [];
   const waterbend: CostSymbol[] = [];
@@ -1203,6 +1207,7 @@ function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[]; wat
     if (a.ir.kind !== 'static') continue;
     for (const m of a.ir.mods) {
       if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
+      if (m.rule.forFlash && !early) continue;
       mana.push(...clone(m.rule.cost.mana ?? []));
       waterbend.push(...clone(m.rule.cost.waterbend ?? []));
       for (const part of m.rule.cost.parts) {
@@ -1245,7 +1250,7 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
  */
 function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, asCast: Derived, tax: number, at: GameState = state): boolean {
   // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
-  const own = ownAdditional(asCast);
+  const own = ownAdditional(asCast, !costs.sorceryNow(state, seat, card.id));
   return waysOf(state, lib, seat, card, face, info).some(({ way }) => {
     const base = wayCost(way, info.manaCost);
     // One cost, or each cost a colored-only reduction on hybrid symbols may leave (costs.changedMana): any of them will do.
@@ -1430,13 +1435,13 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   else {
     add(castForbidden(state, lib, seat, d, card.zone));
     add(castOnlyProblem(state, lib, seat, card, info.name, abilities));
-    const quick = info.types.includes('instant') || info.keywords.includes('flash') || flashPermitted(state, lib, seat, d);
+    const quick = info.types.includes('instant') || info.keywords.includes('flash') || flashPermitted(state, lib, seat, d) || paysForFlash(abilities);
     if (!quick) add(sorcerySpeedProblem(state, seat, 'cast ' + info.name));
   }
   const def = cardOf(state, card);
   const tax = def && card.zone === 'command' ? commanderTax(state, def.key) : 0;
   const ways = waysOf(state, lib, seat, card, 'front', info);
-  const own = ownAdditional(d);
+  const own = ownAdditional(d, !costs.sorceryNow(state, seat, id));
   const costsOf = ways.flatMap(({ way }) => {
     const base = wayCost(way, info.manaCost);
     const halves = way?.cost === 'free' ? null : halfCosts(d.abilities.map((x) => x.ir));

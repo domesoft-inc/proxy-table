@@ -1471,7 +1471,9 @@ export type RuleModIR =
   | { k: 'cantBeCountered' }
   /** On the spell itself: "As an additional cost to cast this spell, ..." (CR 601.2b, 601.2f). optional: "you may ..." (CR 118.8), asked as the spell is cast. */
   /** or: "discard a card or pay 3 life": the caster pays one of the two (CR 601.2b, 601.2h). */
-  | { k: 'additionalCost'; cost: CostIR; optional?: true; or?: CostIR }
+  | { k: 'additionalCost'; cost: CostIR; optional?: true; or?: CostIR;
+      /** "As though it had flash if you pay ... more": owed only when a sorcery could not be cast now (CR 601.3c). */
+      forFlash?: true }
   /**
    * On the spell itself: "Cast this spell only if ...", "only during combat" (CR 601.3, 101.2). It
    * can't be cast while cond does not hold, or outside the steps of during (in your own turn with yourTurn).
