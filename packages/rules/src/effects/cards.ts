@@ -216,17 +216,21 @@ type SearchZone = 'library' | 'hand' | 'graveyard';
 
 export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answers: Answer[] | null): Out {
   const seats = players(run, step.who);
-  if (seats.length <= 1) return searchBy(run, step, seats[0], answers);
+  // Read before the first search: what is found takes the place of what "each" spoke of.
+  if (seats.length <= 1 && !step.shuffle) return searchBy(run, step, seats[0], answers);
   // "Each player searches their library": one after another in turn order (CR 101.4), what was found by all of them kept as "them".
-  const kept = typeof run.memo.scr === 'object' && run.memo.scr !== null && !Array.isArray(run.memo.scr) ? (run.memo.scr as { at?: number; all?: ObjId[] }) : {};
+  const kept = typeof run.memo.scr === 'object' && run.memo.scr !== null && !Array.isArray(run.memo.scr) ? (run.memo.scr as { at?: number; all?: ObjId[]; seats?: Seat[] }) : {};
+  const turns = kept.seats ?? seats;
   let at = kept.at ?? 0;
   const all = kept.all ?? [];
-  for (; at < seats.length; at++) {
-    const out = searchBy(run, step, seats[at], answers);
-    Object.assign(run.memo.scr as object, { at, all });
+  for (; at < turns.length; at++) {
+    const out = searchBy(run, step, turns[at], answers);
+    Object.assign(run.memo.scr as object, { at, all, seats: turns });
     if (out !== 'next') return out;
     all.push(...run.memo.them);
-    run.memo.scr = { at: at + 1, all };
+    const seat = turns[at];
+    if (step.shuffle && seat !== undefined) zones.shuffleLibrary(run.state, run.lib, seat);
+    run.memo.scr = { at: at + 1, all, seats: turns };
     answers = null;
   }
   run.memo.them = all;

@@ -481,6 +481,7 @@ const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each d
 
 /** "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom." */
 const digRead: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('for each creature exiled this way'), punct(','), lit('its controller searches their library for a basic land card'), breakWord, lit('those players put those cards onto the battlefield tapped'), breakWord, word('shuffle')), (): Steps => [{ op: 'search', who: 'controllerOfEach', filter: { types: ['land'], supertypes: ['basic'] }, to: 'battlefield', n: 1, tapped: true, shuffle: true }]),
   map(seq(lit('choose up to one target artifact'), punct(','), lit('up to one target creature'), punct(','), lit('and up to one target land'), breakWord, lit('untap the chosen permanents you control'), breakWord, lit("tap the chosen permanents you don't control")),
     () => one({ op: 'tapByControl', each: [{ t: 'target' as const, i: 0, req: { what: 'object' as const, filter: { types: ['artifact' as const] }, min: 0, max: 1, text: 'up to one target artifact' } }, { t: 'target' as const, i: 1, req: { what: 'object' as const, filter: { types: ['creature' as const] }, min: 0, max: 1, text: 'up to one target creature' } }, { t: 'target' as const, i: 2, req: { what: 'object' as const, filter: { types: ['land' as const] }, min: 0, max: 1, text: 'up to one target land' } }] })),
   // "Look at the top card of your library. If it's a creature card of the chosen type, you may reveal it and put it into your hand.":

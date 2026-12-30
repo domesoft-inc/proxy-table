@@ -540,6 +540,8 @@ export type StepIR =
       /** "... until ~ leaves the battlefield. Tap that creature as it phases in this way": held by the source, not by the untap step (CR 610.3). */
       until?: 'sourceLeaves' }                                                        // CR 702.26                                                             // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
+      /** Each searcher shuffles as part of this step. */
+      shuffle?: true;
       /**
        * "Search your hand, graveyard, and/or library": the zones searched, the library alone when
        * absent. With more than one, the player says whether the library is among them, and it is
@@ -793,6 +795,8 @@ export type Designation = 'renowned' | 'level2' | 'level3' | 'paidExtra';
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
   | 'thatPlayer'
+  /** The controller of each object the last instruction acted on, once for each of them. */
+  | 'controllerOfEach'
   /** A player target restricted to opponents; the step's whoRef carries the requirement. */
   | 'targetOpponent'
   /** "the chosen player": the player chosen for the source as it entered (CR 614.12, 607.2d); nobody when none was. */

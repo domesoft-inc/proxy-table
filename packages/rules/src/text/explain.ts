@@ -629,6 +629,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     case 'fight': return one(refText(s.a) + ' fights ' + refText(s.b));
     case 'search': {
+      if (s.who === 'controllerOfEach') return one('for each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle');
       const wide = wideSearchText(s, { filterText, amountText, article });
       if (wide !== null) return one(wide);
       const many = s.n !== 1;
