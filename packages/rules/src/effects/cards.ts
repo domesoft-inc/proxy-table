@@ -378,7 +378,7 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
         showTo(state, [...zoneList(state, 'library', seat)], [seat]);
         const from = fits(seat);
         return makePrompt(state, {
-          seat, title: 'searching their library', private: true,
+          seat, for: run.obj.id, title: 'searching their library', private: true,
           body: { k: 'chooseObjects', from, min: 0, max: Math.min(n, from.length), text: 'Choose ' + (s.anyNumber ? 'any number' : 'up to ' + n) + ' of these from your library.' },
           default: { k: 'chooseObjects', objs: [] },
         });

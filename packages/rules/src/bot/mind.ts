@@ -550,7 +550,10 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       // The engine proposes the pile with more in it (effects/piles.ts).
       if (p.title === PILE_TITLE) return null;
       const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).sort((x, y) => y.score - x.score);
-      return { k: 'modes', modes: chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y) };
+      const taken = chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y);
+      // "You may choose two": none, when what he would have to take together does him no good, or draws him out of the game.
+      if (b.orNone && (taken.reduce((n, i) => n + (scores.find((x) => x.i === i)?.score ?? 0), 0) <= 0 || taken.reduce((n, i) => n + drawsFor(t, b.texts[i] ?? ''), 0) > libraryOf(t))) return { k: 'modes', modes: [] };
+      return { k: 'modes', modes: taken };
     }
     // All he can pay (the engine says how much that is). An X of nothing is not worth the card: think again.
     case 'x': return b.max !== null && b.max > 0 ? { k: 'x', x: b.max } : 'back';
@@ -711,9 +714,12 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   }
   // Hideaway: the card that costs the most is the one to get for free; a land saves nothing.
   const hiding = /hide away/.test(plain(p.title));
+  // Put onto the battlefield, a card costs nothing: what it does there counts, not whether he could cast it.
+  const placing = !hiding && /onto the battlefield/.test(s + ' ' + plain(subject(t, p)));
   const worth = (id: ObjId): number => {
     const o = find(t, id);
     if (!o) return 0;
+    if (placing && o.owner === t.me && (o.zone === 'hand' || o.zone === 'library') && !is(o, 'land') && o.rules) return 1 + worthOf({ ...o, zone: 'battlefield' });
     if (hiding) return is(o, 'land') ? 0 : 1 + manaValue((o.def && t.own(o.def.name)?.manaCost) ?? '');
     if (o.zone === 'hand' && o.owner === t.me) return keepWorth(t, o);
     if (o.zone === 'battlefield') return worthOf(o) + (o.tapped ? -0.1 : 0);
