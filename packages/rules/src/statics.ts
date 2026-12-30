@@ -89,9 +89,10 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.colorCount && !cmp(v.colors.length, f.colorCount[0], f.colorCount[1])) return false;
   if (f.attached) {
     const subtype = f.attached === 'equipped' ? 'equipment' : 'aura';
-    if (!all || !all.some((x) => x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo && x.obj.attachedTo.obj === p.obj.id && (f.attachedBy !== 'you' || x.controller === you) && x.v.subtypes.some((s) => s.toLowerCase() === subtype))) return false;
+    if (!all || !all.some((x) => x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo && x.obj.attachedTo.obj === p.obj.id && (f.attachedBy === undefined || x.controller === (f.attachedBy === 'you' ? you : p.controller)) && x.v.subtypes.some((s) => s.toLowerCase() === subtype))) return false;
   }
-  if (f.inCombatWith || f.powerVs || f.notRef) return false;
+  if (f.inCombatWith || f.powerVs || f.notRef || f.goaded) return false;
+  if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
   return true;
 }

@@ -138,6 +138,7 @@ export function filterText(f: ObjectFilter, many = false): string {
 
 /** "a creature", "another Soldier you control", "an artifact". */
 function aFilter(f: ObjectFilter): string {
+  if (f.commander && f.owner === 'you' && Object.keys(f).every((k) => k === 'commander' || k === 'owner')) return 'your commander';
   const t = filterText(f, false);
   return f.other || f.nameIsSelf ? t : article(t);
 }
@@ -946,6 +947,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'attacks':
       // "Whenever you attack with ~ and/or your commander" (grammar/trigger.ts).
       if (w.oneOrMore && f?.anyOf?.length === 2 && f.anyOf[0]?.nameIsSelf && f.anyOf[1]?.commander) return 'Whenever you attack with ~ and/or your commander';
+      if (w.oneOrMore && f?.commander && f.owner === 'you') return 'Whenever you attack with your commander';
       return 'Whenever ' + subject + (w.oneOrMore ? ' attack' : ' attacks') + (w.alone ? ' alone' : '') + (w.defender ? ' ' + ATTACKED[w.defender] : '');
     case 'blocks': return 'Whenever ' + subject + ' blocks' + (w.opposing ? ' ' + aFilter(w.opposing) : '') + (w.alone ? ' alone' : '');
     case 'dealsDamage':
@@ -965,7 +967,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'tapped': return 'Whenever ' + subject + ' becomes tapped';
     case 'cast':
       if (f?.nameIsSelf) return 'When you cast ~' + (w.mode === undefined ? '' : ' with its ' + (['first', 'second', 'third', 'fourth'][w.mode] ?? w.mode + 1 + 'th') + ' mode');
-      if (w.nth !== undefined) return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast your ' : 'casts their ') + (['first', 'second', 'third', 'fourth'][w.nth - 1] ?? 'first') + ' spell each turn';
+      if (w.nth !== undefined) return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast your ' : 'casts their ') + (['first', 'second', 'third', 'fourth'][w.nth - 1] ?? 'first') + ' ' + filterText({ ...(f ?? {}), zone: 'stack' }) + ' each turn';
       return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast' : 'casts') + ' ' + (f ? article(filterText({ ...f, zone: 'stack' })) : 'a spell');
     case 'mills': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'mill' : 'mills') + (w.oneOrMore ? ' one or more ' + filterText({ ...(f ?? {}), zone: 'library' }, true) : ' ' + article(filterText({ ...(f ?? {}), zone: 'library' })));
     case 'draws': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'draw' : 'draws') + ' a card';

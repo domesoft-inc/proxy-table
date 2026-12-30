@@ -789,8 +789,12 @@ export interface ObjectFilter {
   name?: string;
   /** "that are equipped", "that's enchanted": an Equipment, or an Aura, is attached to it (CR 301.5, 303.4). */
   attached?: 'equipped' | 'enchanted';
-  /** With attached: "by an Aura you control". */
-  attachedBy?: 'you';
+  /** With attached: "by an Aura you control", or by one its own controller controls ("modified", CR 700.9). */
+  attachedBy?: 'you' | 'itsController';
+  /** "goaded": some player has goaded it (CR 701.15). Never in a static ability. */
+  goaded?: true;
+  /** "with {X} in its mana cost" (CR 107.3). */
+  xCost?: true;
   /** "with a bounty counter on it", "with three or more +1/+1 counters on it" (CR 122.1); kind '*' is a counter of any kind; at least one when n is absent. */
   counters?: { kind: string; n?: [Comparison, number] };
   /** "damaged": damage is marked on it (CR 120.3). */
@@ -1017,7 +1021,14 @@ export interface TriggerIR {
      * holds, and not again while it is waiting or on the stack (stateTriggers.ts).
      * becomesMonarch: a player became the monarch (CR 726.3); whose narrows who.
      */
-    | 'state' | 'becomesMonarch';
+    | 'state' | 'becomesMonarch'
+    /**
+     * copies: a player put a copy of a spell onto the stack (CR 707.10), for "cast or copy".
+     * createsToken: a player created a token (CR 111.2); a copy of a permanent spell that became one was
+     * not created (CR 707.10f). crime: a player cast a spell, activated an ability or put a triggered
+     * ability on the stack that targets an opponent, something one controls or a card in one's graveyard (CR 700.13).
+     */
+    | 'copies' | 'createsToken' | 'crime';
   /** "Your second main phase": the first postcombat main phase of the turn only (CR 505.1a). */
   firstPostcombat?: true;
   /** For a state trigger: the state it watches for (CR 603.8). */

@@ -101,6 +101,8 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
 /** "~ has first strike as long as it has a +1/+1 counter on it": in a static ability "it" is the card. */
 const aboutSelfAsIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('it'), doesntHave, word('a', 'an', 'any'), counterKind, onIt), ([, , , kind]) => noCounter(SELF, kind)),
+  map(alt(lit("it's untapped"), lit('it is untapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: false } })),
+  map(alt(lit("it's tapped"), lit('it is tapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: true } })),
   map(seq(lit('it has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
   map(seq(lit('it has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('it has'), word('a', 'an'), counterKind, onIt), ([, , kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '>=' as const, b: 1 })),
@@ -243,7 +245,9 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you control'), word('a', 'an'), filterPhrase), ([, , f]) => ({ c: 'controls' as const, filter: f.f })),
   map(seq(lit('you control another'), filterPhrase), ([, f]) => ({ c: 'controls' as const, filter: sortFilter({ ...f.f, other: true }) })),
   map(seq(lit('you control'), filterPhrase), ([, f]) => (f.plural ? null : { c: 'controls' as const, filter: f.f })),
-  map(seq(lit('an opponent controls'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'controls' as const, filter: theirs(f.f), n })),
+  // Your opponents together ("your opponents control eight or more lands"); "an opponent controls two or more" is one of them by themselves.
+  map(seq(lit('your opponents control'), atLeast, filterPhrase), ([, n, f]) => (f.f.controller !== undefined ? null : { c: 'controls' as const, filter: theirs(f.f), n })),
+  map(seq(lit('an opponent controls'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'forPlayer' as const, who: 'anOpponent' as const, cond: { c: 'controls' as const, filter: sortFilter({ ...f.f, controller: 'thatPlayer' }), n } })),
   map(seq(lit('an opponent controls'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural ? null : { c: 'controls' as const, filter: theirs(f.f) })),
   map(lit("it's your turn"), () => ({ c: 'yourTurn' as const })),
   map(lit("it's your main phase"), () => ({ c: 'mainPhase' as const, whose: 'your' as const })),

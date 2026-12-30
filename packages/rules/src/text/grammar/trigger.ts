@@ -20,6 +20,10 @@ export const subject: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   linkedSubject,
   // "When Brass Warden enters": any object with that name, whoever controls it (named.ts).
   map(bareCardName, (name): ObjectFilter => ({ name })),
+  // "your commander": one you own; "a commander you control": anybody's (CR 903.3d).
+  map(lit('your commander'), (): ObjectFilter => ({ commander: true, owner: 'you' })),
+  map(lit('a commander you control'), (): ObjectFilter => ({ controller: 'you', commander: true })),
+  map(lit('a commander an opponent controls'), (): ObjectFilter => ({ controller: 'opponent', commander: true })),
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : f.f)),
   map(seq(word('another'), filterPhrase), ([, f]) => (f.plural ? null : sortFilter({ ...f.f, other: true }))),
 );
@@ -145,6 +149,7 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "Whenever you attack": one or more creatures you control attack (CR 508.1).
   // "Whenever you attack a player": once for each player attacked (triggers.ts).
   map(seq(lit('you attack'), alt(map(lit('a player'), () => 'player' as const), map(alt(lit('an opponent'), lit('one of your opponents')), () => 'notYou' as const))), ([, d]) => ({ ev: 'attacks' as const, filter: { types: ['creature' as const], controller: 'you' as const }, oneOrMore: true as const, defender: d })),
+  map(lit('you attack with your commander'), () => ({ ev: 'attacks' as const, filter: { controller: 'you' as const, commander: true, owner: 'you' as const }, oneOrMore: true as const })),
   map(alt(lit('you attack with one or more creatures'), lit('you attack')), () => ({ ev: 'attacks' as const, filter: { types: ['creature' as const], controller: 'you' as const }, oneOrMore: true as const })),
 );
 
@@ -211,6 +216,29 @@ export const whoseWord: P<'your' | 'opponent' | 'each'> = alt(
 /** "you cast an instant or sorcery spell", "an opponent draws a card", "you gain life". */
 const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('you cast ~'), () => ({ ev: 'cast' as const, filter: SELF, whose: 'your' as const })),
+  // Magecraft: "you cast or copy an instant or sorcery spell" (CR 707.10: a copy is not cast).
+  map(seq(whoseWord, alt(lit('cast or copy'), lit('casts or copies')), word('a', 'an'), filterPhrase), ([w, , , f]) => {
+    const { zone, ...rest } = f.f;
+    if (zone !== 'stack' || f.plural) return null;
+    const what = Object.keys(rest).length === 0 ? {} : { filter: sortFilter(rest) };
+    return { ev: 'cast' as const, ...what, whose: w, or: [{ ev: 'copies' as const, ...what, whose: w }] };
+  }),
+  // "your first noncreature spell each turn", "their first instant, sorcery, or Villain spell each turn".
+  map(seq(whoseWord, word('cast', 'casts'), word('your', 'their'), ordinal, filterPhrase, lit('each turn')), ([w, , , nth, f]) => {
+    const { zone, ...rest } = f.f;
+    return zone !== 'stack' || f.plural || Object.keys(rest).length === 0 ? null : { ev: 'cast' as const, filter: sortFilter(rest), whose: w, nth };
+  }),
+  // "a player casts a spell from a graveyard" (CR 601.2a): any graveyard.
+  map(seq(whoseWord, word('cast', 'casts'), word('a', 'an'), filterPhrase), ([w, , , f]) => {
+    const { zone, ...rest } = f.f;
+    return zone !== 'graveyard' || f.plural || rest.controller !== undefined ? null : { ev: 'cast' as const, ...(Object.keys(rest).length === 0 ? {} : { filter: sortFilter(rest) }), whose: w, from: ['graveyard' as const] };
+  }),
+  map(seq(whoseWord, word('create', 'creates'), alt(map(lit('one or more'), () => true), map(word('a', 'an'), () => false)), filterPhrase), ([w, , many, f]) => {
+    if (f.f.token !== true || f.plural !== many || f.f.controller !== undefined || f.f.zone !== undefined) return null;
+    const { token: _token, ...rest } = f.f;
+    return { ev: 'createsToken' as const, whose: w, ...(many ? { oneOrMore: true as const } : {}), ...(Object.keys(rest).length === 0 ? {} : { filter: rest }) };
+  }),
+  map(seq(whoseWord, alt(lit('commit a crime'), lit('commits a crime'))), ([w]) => ({ ev: 'crime' as const, whose: w })),
   map(seq(whoseWord, word('cast', 'casts'), word('a', 'an'), filterPhrase), ([w, , , f]) => {
     const filter: ObjectFilter = { ...f.f };
     // ("an instant or sorcery" without "spell": what is cast is a spell, and only a spell is either, CR 304.1, 307.1.)

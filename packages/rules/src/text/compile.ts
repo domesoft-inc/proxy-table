@@ -986,7 +986,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const limited = takeTriggerLimit(steps);
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;
     steps = either ?? limited.steps;
-    const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you';
+    const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;
     const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps } };
     const body: AbilityBody = eff.oncePerTurn ? { ...plain, limit: 'oncePerTurn' } : limited.limit ? { ...plain, limit: limited.limit } : plain;
     // The comma that ends the event, or its condition (CR 603.1). Without it the words that follow

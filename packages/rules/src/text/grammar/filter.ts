@@ -9,7 +9,7 @@ import type { Color } from '@proxytable/shared';
 import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtypeWord } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { linkedSuffix } from './linked.js';
@@ -252,9 +252,18 @@ function addNot(f: ObjectFilter, part: ObjectFilter): ObjectFilter | null {
   return { ...f, not: next };
 }
 
+const nonTypeWord: P<CardType> = map(adjectiveWord, (a) => ('nonType' in a ? a.nonType : null));
+const oneSubtype: P<string> = (t, i, c) => map(subtypeWord(c.ownSubtypes), (s) => (s.plural ? null : s.subtype))(t, i, c);
+const cardNoun = word('spell', 'spells', 'card', 'cards', 'permanent', 'permanents');
+
 /** "Attacking or blocking" is either; any other adjective is one word. */
 const adjective: P<Adj> = alt<P<Adj>[]>(
   map(lit('attacking or blocking'), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }] } })),
+  // "a noncreature or Dragon spell", "a Hero or noncreature spell": either half.
+  map(seq(nonTypeWord, word('or'), oneSubtype, ahead(cardNoun)), ([type, , sub]) => ({ more: { anyOf: [{ not: { types: [type] } }, { subtypes: [sub] }] } })),
+  map(seq(oneSubtype, word('or'), nonTypeWord, ahead(cardNoun)), ([sub, , type]) => ({ more: { anyOf: [{ subtypes: [sub] }, { not: { types: [type] } }] } })),
+  // "an instant, sorcery, or Villain spell", "an instant or sorcery or Villain spell".
+  map(seq(lit('instant , sorcery ,'), word('or'), oneSubtype, ahead(cardNoun)), ([, , sub]) => ({ more: { anyOf: [{ types: ['instant' as const, 'sorcery' as const] }, { subtypes: [sub] }] } })),
   adjectiveWord,
 );
 
@@ -287,7 +296,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
     else if ('nonSuper' in a) next = addNot(f, { supertypes: [a.nonSuper] });
     else if ('nonColor' in a) next = addNot(f, { colors: [a.nonColor] });
     else if ('nonSub' in a) next = addNot(f, { subtypes: [a.nonSub] });
-    else if ('more' in a) next = { ...f, ...a.more };
+    else if ('more' in a) next = a.more.anyOf && f.anyOf ? null : { ...f, ...a.more };
     if (next === null) return null;
     f = next;
   }
@@ -333,7 +342,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'nameIsSelf', 'name',
-    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];
   return out as ObjectFilter;

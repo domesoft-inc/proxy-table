@@ -4,9 +4,23 @@
 import type { ObjectFilter, Ref } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 
+/** The alternatives grammar/filterMore.ts and filter.ts read from one word or from two joined by "or": "historic", "modified", "noncreature or Dragon". */
+export function eitherWord(f: ObjectFilter): string | null {
+  if (!f.anyOf) return null;
+  const said = JSON.stringify(f.anyOf);
+  if (said.includes('"Saga"') && said.includes('"legendary"') && f.anyOf.length === 3) return 'historic';
+  if (said.includes('"itsController"')) return 'modified';
+  const half = (g: ObjectFilter): string | null => (g.not?.types?.length === 1 && Object.keys(g).length === 1 ? 'non' + g.not.types[0] : g.subtypes?.length === 1 && Object.keys(g).length === 1 ? g.subtypes[0] ?? null : null);
+  const halves = f.anyOf.map(half);
+  return halves.every((h) => h !== null) && halves.some((h) => h?.startsWith('non')) ? halves.join(' or ') : null;
+}
+
 export function moreAdjectives(f: ObjectFilter): string[] {
   const out: string[] = [];
   if (f.damaged) out.push('damaged');
+  if (f.goaded) out.push('goaded');
+  const either = eitherWord(f);
+  if (either !== null) out.push(either);
   if (f.designation) out.push(f.designation);
   if (f.linkedTo === 'chosen') out.push('chosen');
   if (f.colorCount && f.colorCount[0] === '>=' && f.colorCount[1] === 2) out.push('multicolored');
@@ -32,6 +46,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   }
   if (f.inCombatWith) out.push('blocking or blocked by ' + refText(f.inCombatWith));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
+  if (f.xCost) out.push('with {X} in its mana cost');
   if (f.wasDealtDamage) out.push('that was dealt damage this turn');
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');
   if (f.diedThisTurn) out.push('that was put there from the battlefield this turn');
@@ -56,6 +71,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.attackedThisTurn) out.push('that attacked this turn');
   // "a token that's a Food or an artifact" (grammar/eachPlayer.ts).
   const nounOf = (g: ObjectFilter): string => (Object.keys(g).every((k) => k === 'subtypes' || k === 'types') ? [...(g.subtypes ?? []), ...(g.types ?? [])].join(' ') : '');
+  if (eitherWord(f) !== null) return out;   // said by its adjective (moreAdjectives)
   if (f.anyOf && f.anyOf.every((g) => nounOf(g) !== '')) {
     out.push((many ? 'that are ' : "that's ") + f.anyOf.map((g) => (many ? nounOf(g) + 's' : (/^[aeiou]/i.test(nounOf(g)) ? 'an ' : 'a ') + nounOf(g))).join(' or '));
   } else if (f.anyOf) {

@@ -6,6 +6,7 @@
 //
 // A field that cannot be judged with what the caller knows never matches: nothing is guessed. The
 // reader keeps such filters out of the places that could not judge them (text/settleMore.ts).
+import { goadedBy, ruleBoard } from './rules.js';
 import type { Comparison, ObjectFilter, Ref } from './ir.js';
 import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
@@ -36,7 +37,7 @@ export function hasMore(f: ObjectFilter): boolean {
   return f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.controllerDamagedBy !== undefined
-    || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+    || f.goaded !== undefined || f.xCost !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
 /** The counters of a kind on an object; '*' is every kind together (CR 122.1). */
@@ -101,8 +102,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (!(by !== null && (readTurnLog(state)?.combatDamagedPlayers?.[by]?.includes(d.controller) ?? false))) return false;
   }
   if (f.colorCount && !compare(d.colors.length, f.colorCount[0], f.colorCount[1])) return false;
-  if (f.attached && !hasAttached(state, d.id, f.attached, env, f.attachedBy ? you : undefined)) return false;
-  if (f.attachedBy && you === undefined) return false;
+  if (f.attached && !hasAttached(state, d.id, f.attached, env, f.attachedBy === 'itsController' ? d.controller : f.attachedBy ? you : undefined)) return false;
+  if (f.attachedBy === 'you' && you === undefined) return false;
+  if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
+  if (f.goaded && !(env?.lib && d.zone === 'battlefield' && state.objects[d.id] !== undefined && goadedBy(state, ruleBoard(state, env.lib), d).size > 0)) return false;
   const look = (ref: Ref): Derived | null | undefined => (env?.look ? env.look(ref) : undefined);
   if (f.inCombatWith) {
     const other = f.inCombatWith.t === 'self' && !env?.look ? source : look(f.inCombatWith)?.id ?? null;
