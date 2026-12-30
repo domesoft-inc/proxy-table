@@ -184,7 +184,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
 }
 
 /** "You may cast this spell as though it had flash if you pay more" (CR 601.3c). */
-const paysForFlash = (abilities: readonly AbilityIR[]): boolean => abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && m.rule.forFlash === true));
+const paysForFlash = (abilities: readonly AbilityIR[]): boolean => abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && ((m.rule.k === 'additionalCost' && m.rule.forFlash === true) || m.rule.k === 'flashIfTargets')));
 
 /** The values and abilities of the face a card would be cast as: as it is when that face is up, else as printed. */
 function faceChars(state: GameState, lib: CardLibrary, obj: GameObject, face: 'front' | 'back', info: FaceInfo): { d: Derived; abilities: AbilityIR[] } {

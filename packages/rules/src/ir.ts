@@ -1485,6 +1485,10 @@ export type RuleModIR =
   | { k: 'additionalCost'; cost: CostIR; optional?: true; or?: CostIR;
       /** "As though it had flash if you pay ... more": owed only when a sorcery could not be cast now (CR 601.3c). */
       forFlash?: true }
+  /** "As though it had flash if it targets a commander": cast early, it may target only those (CR 601.3c). */
+  | { k: 'flashIfTargets'; filter: ObjectFilter }
+  /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
+  | { k: 'companion'; text: string }
   /**
    * On the spell itself: "Cast this spell only if ...", "only during combat" (CR 601.3, 101.2). It
    * can't be cast while cond does not hold, or outside the steps of during (in your own turn with yourTurn).

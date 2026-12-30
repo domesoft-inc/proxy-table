@@ -1563,6 +1563,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bwas bargained\b/g, 'was kicked'],
   // The counter goes on as the card is exiled.
   [/\bexile it with a stash counter on it\b/gi, 'exile it and put a stash counter on it'],
+  // Companion (CR 702.139a) only says which decks may offer the card from outside the game.
+  [/^Companion \u2014 [^\n]*$/gm, 'This card has a companion condition.'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

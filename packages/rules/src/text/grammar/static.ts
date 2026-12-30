@@ -270,6 +270,8 @@ export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, n
  * countered" (CR 101.2) and an additional cost (CR 601.2b, 601.2f). The cost is read whole or not at all.
  */
 export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
+  map(lit('~ has a companion condition'), () => ({ mods: [rule({ k: 'companion', text: 'This card has a companion condition' })] })),
+  map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if it targets a commander')), () => ({ mods: [rule({ k: 'flashIfTargets', filter: { commander: true } })] })),
   map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), opt(lit('by spells or abilities'))), () => ({ mods: [rule({ k: 'cantBeCountered' })] })),
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if you pay'), manaRun, word('more'), lit('to cast it')), ([, , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, forFlash: true })] })),
   map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), cost, word('or'), cost), ([, , , c, , other]) => ({ mods: [rule({ k: 'additionalCost', cost: c, or: other })] })),
