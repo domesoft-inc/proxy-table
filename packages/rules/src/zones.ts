@@ -16,7 +16,7 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replaceLeaving, stripCounters, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
@@ -517,13 +517,14 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
   // CR 614.12: replacement effects on how it enters, its own and other permanents'.
   const v = def.values;
   const entering = enteringChanges(state, lib, { id: '', types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors, name: v.name, abilities: [], kind: 'token', owner: controller }, v.abilities, controller, null);
+  if (entering.strip) stripCounters(state);
   for (let i = 0; i < opts.n; i++) {
     // CR 111.2: the player who creates a token is its owner; it enters under their control.
     const obj = makeObject({
       id: freshId(state, taken), kind: 'token', owner: controller, controller, zone: 'battlefield',
       timestamp: stamp(state), tokenDef: clone(def), controlSinceTurn: state.turn.number,
     });
-    obj.status.tapped = opts.tapped || entering.tapped;
+    obj.status.tapped = !entering.untapped && (opts.tapped || entering.tapped);
     obj.counters = { ...entering.counters };
     // CR 306.5b: a planeswalker token enters with its loyalty too.
     const kind = startingCounter(v.types);

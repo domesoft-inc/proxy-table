@@ -59,6 +59,8 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
     if (!p || gets <= 0) continue;
     // CR 119.3.
     const up = step.op === 'gainLife' && !gainTurnedToLoss(state, run.lib, seat);
+    // A gain turned into a loss is a loss, which may be forbidden too (CR 119.8).
+    if (step.op === 'gainLife' && !up && lifeLocked(state, run.lib, seat, 'lose')) continue;
     p.life += up ? gets : -gets;
     emit(state, 'public', { k: 'life', seat, delta: up ? gets : -gets, cause: up ? 'gain' : 'loss' });
     if (up) resultLog(run).lifeGained += gets; else resultLog(run).lifeLost += gets;

@@ -8,6 +8,7 @@
 //
 // Covered: CR 704.5a-d, f-j, m, n, p, q and 704.6c-d. Not covered: 704.5e (spell copies; zones
 // makes them cease to exist as they leave the stack), k (world rule), r-aa.
+import { cantWin } from './playerRules.js';
 import { ask, makePrompt, pushTasks, takeAnswers } from './agenda.js';
 import { checkAscend } from './blessing.js';
 import { useRegeneration } from './replace.js';
@@ -79,8 +80,8 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     const lose = (why: Leaving['why'], rule: SbaRule): void => { if (!cantLose(state, lib, p.seat)) found.losers.push({ seat: p.seat, why, rule }); };
     if (p.life <= 0 && !cantLoseToLife(state, lib, p.seat)) lose('life', '704.5a');
     else if (p.drewFromEmpty && winsOnEmptyDraw(state, lib, p.seat)) {
-      // The others lose to the effect (CR 104.2a), unless a rule stops them.
-      for (const o of opponentsOf(state, p.seat)) if (!cantLose(state, lib, o)) found.losers.push({ seat: o, why: 'effect', rule: '704.5b' });
+      // They win, so the others lose (CR 104.2b): "can't lose" does not stop a win, "can't win" does.
+      if (!cantWin(state, lib, p.seat)) for (const o of opponentsOf(state, p.seat)) found.losers.push({ seat: o, why: 'effect', rule: '704.5b' });
     } else if (p.drewFromEmpty) lose('drewFromEmpty', '704.5b');
     else if (p.poison >= 10) lose('poison', '704.5c');
     else if (Object.values(p.commanderDamage).some((n) => n >= state.settings.commanderDamageLoss)) lose('commanderDamage', '704.6c');

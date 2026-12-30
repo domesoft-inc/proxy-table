@@ -1048,11 +1048,12 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   const board = [...live.values()].filter((d) => d.zone === 'battlefield' || d.kind === 'emblem');
   // What entered or died in the event being looked at, for the effects that speak of that.
   let cause: TriggerCause | undefined;
+    let stopBoard: readonly Derived[] = board;
   const add = (t: Omit<PendingTrigger, 'id'>): void => {
     // "If a triggered ability of a creature you control triggers, that ability triggers an
     // additional time" (CR 603.2d): once more for each such effect, for an ability of a permanent.
     const src = t.delayed === null && t.source !== null ? t.sourceLki ?? find(t.source) : null;
-    if (cause && t.delayed === null && triggerStopped(state, lib, src, board, cause)) return;
+    if (cause && triggerStopped(state, lib, src, stopBoard, cause)) return;
     const times = 1 + (src && src.zone === 'battlefield' ? extraTriggers(state, lib, src, board, t.ability?.kind === 'triggered' && t.ability.when.ev === 'draws', cause) : 0);
     for (let k = 0; k < times; k++) state.pendingTriggers.push({ id: newTriggerId(state), ...(k === 0 ? t : clone(t)) });
     added += times;
@@ -1083,6 +1084,10 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     const facts = factsOf(e, find, around);
     const moved = facts.find((f) => (f.ev === 'enters' || f.ev === 'dies') && f.subject !== null);
     cause = moved?.subject ? { ev: moved.ev as 'enters' | 'dies', object: moved.subject } : undefined;
+    // A death is looked back at (CR 603.10a): what left together with it still says what triggers.
+    stopBoard = cause?.ev === 'dies'
+      ? [...board, ...pool.filter((c) => c.left !== null && c.left.run >= runOf(e.seq) && c.entered < e.seq && c.d.zone === 'battlefield').map((c) => c.d)]
+      : board;
     for (const fact of facts) {
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.nth = readTurnLog(state)?.spells[e.e.controller] ?? 1;
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.before = Math.max(0, (readTurnLog(state)?.spells ?? []).reduce((a, b) => a + b, 0) - 1);
@@ -1123,6 +1128,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             if (once.has(key)) return;
             once.add(key);
           }
+          // A trigger that is stopped spends no "once each turn" (CR 603.2g).
+          if (cause && triggerStopped(state, lib, c.d, stopBoard, cause)) return;
           const limited = ir.limit === 'oncePerTurn' ? findObject(state, c.d.id) : undefined;
           if (limited && limited.usedAbilities.includes(index)) return;
           // "triggers only twice each turn", "For each opponent, ... only once each turn" (CR 603.2h; turnFacts.ts).

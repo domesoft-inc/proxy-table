@@ -35,7 +35,7 @@ export function control(run: Run, step: StepOf<'control'>): Out {
   for (const id of ids) {
     const o = getObject(state, id);
     const seat = step.toOwner ? o.owner : to as Seat;
-    if (controllerOf(state, lib, o) === seat) continue;
+    if (!step.toOwner && controllerOf(state, lib, o) === seat) continue;   // "owners gain control" lasts past a temporary effect
     if (!mayTake(state, lib, o, seat)) continue;   // CR 101.2: "opponents can't gain control of permanents you own"
     changes.push({ obj: id, to: seat });
   }

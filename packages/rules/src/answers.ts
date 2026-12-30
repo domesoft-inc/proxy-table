@@ -4,6 +4,7 @@
 // settles by itself (chosen items were offered, counts and amounts fit, an order is a
 // permutation), then, for the kinds in PROMPT_OWNER, asks the module that knows the game rules.
 // Kinds nobody owns are fully decided here. Pure: nothing is changed.
+import { isCreatureType } from './creatureTypes.js';
 import * as casting from './casting.js';
 import * as combat from './combat.js';
 import type { AnswerChecker, AnswersModule, ModuleName } from './contracts.js';
@@ -155,7 +156,7 @@ function sameNameProblem(state: GameState, lib: CardLibrary, prompt: Prompt, ans
 /** Why a choice of cards that must share a land type (CR 205.3i) is no answer, or null. */
 function landTypeProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
   if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.shareLandType) return null;
-  const types = answer.objs.filter((id) => findObject(state, id) !== undefined).map((id) => chars(state, lib, id).subtypes);
+  const types = answer.objs.filter((id) => findObject(state, id) !== undefined).map((id) => chars(state, lib, id).subtypes.filter((s) => !isCreatureType(s)));
   return sharesOne(types) ? null : 'Those share no land type: choose cards that do.';
 }
 

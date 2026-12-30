@@ -13,7 +13,7 @@ import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { lifeLocked } from './playerRules.js';
 import type { OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, drawEffects, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt, revealsInstead, untapInstead } from './replace.js';
+import { amountPlan, counterEffects, drawCandidates, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
 import * as zones from './zones.js';
@@ -51,7 +51,7 @@ export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind:
 /** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. */
 export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: number): void {
   if (n <= 0) return;
-  if (gainTurnedToLoss(state, lib, seat)) { lost(state, seat, n); return; }
+  if (gainTurnedToLoss(state, lib, seat)) { if (!lifeLocked(state, lib, seat, 'lose')) lost(state, seat, n); return; }
   const plan = amountPlan(lifeGainEffects(state, lib, seat), n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
@@ -80,8 +80,7 @@ function gained(state: GameState, seat: Seat, n: number): void {
  * the question about the order of the effects on it.
  */
 export function drawCount(state: GameState, lib: CardLibrary, seat: Seat, picks: readonly number[]): { n: number } | { ask: OrderAsk } {
-  const first = state.turn.step === 'draw' && state.turn.active === seat && state.players[seat]?.drawStepDraw === undefined;
-  const cands = drawEffects(state, lib, seat).filter((c) => !(first && c.rep.match.notFirstOfDrawStep));
+  const cands = drawCandidates(state, lib, seat);
   if (cands.length === 0) return { n: 1 };
   const plan = amountPlan(cands, 1, { picks, used: 0 });
   if (plan.ask) return { ask: { seat, options: plan.ask } };
@@ -191,7 +190,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     const left = typeof t.memo.left === 'number' ? t.memo.left : 0;
     if (left <= 0) return;
     // (Not drawCount: the draw itself counts a "once each turn" effect as used.)
-    const first = amountPlan(drawEffects(state, lib, seat), 1, p);
+    const first = amountPlan(drawCandidates(state, lib, seat), 1, p);
     if (first.ask) { again({ seat, options: first.ask.map((o) => o + ' (a card you would draw)') }, null); return; }
     // Whether to untap instead was settled before the order was asked.
     draw(state, lib, seat, left, picks, true);

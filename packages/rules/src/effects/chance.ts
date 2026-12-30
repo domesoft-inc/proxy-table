@@ -1,6 +1,7 @@
 // Dice and values chosen as an effect resolves (CR 706, 608.2d). Every roll comes from the seeded
 // generator in the state (rng.ts) and is an event everyone sees; what the card does with the
 // result or with the choice is the "if" instructions that follow (the 'rolled' and 'chosenValue' bindings).
+import { isCreatureType } from '../creatureTypes.js';
 import { allChars } from '../characteristics.js';
 import { writeChosen } from '../chosen.js';
 import { makePrompt } from '../agenda.js';
@@ -38,7 +39,7 @@ export function chooseValue(run: Run, step: StepOf<'chooseValue'>, answers: Answ
     // Kept on the spell, where "of the chosen type" looks. A permanent may already hold a choice made as it entered: by hand there.
     if (run.self !== run.obj.id) return MANUAL('Choose a creature type.');
     if (!answers) {
-      const seen = [...new Set(allChars(state, run.lib, 'battlefield').filter((d) => !d.faceDown && d.types.includes('creature')).flatMap((d) => d.subtypes))].sort((a, b) => a.localeCompare(b));
+      const seen = [...new Set(allChars(state, run.lib, 'battlefield').filter((d) => !d.faceDown && d.types.includes('creature')).flatMap((d) => d.subtypes.filter(isCreatureType)))].sort((a, b) => a.localeCompare(b));
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a creature type',
         body: { k: 'chooseType', options: seen.slice(0, 60), free: true, text: 'Choose a creature type (one shown, or type any other).' }, default: { k: 'chooseType', type: seen[0] ?? 'Human' },

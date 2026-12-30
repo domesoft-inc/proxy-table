@@ -212,8 +212,10 @@ export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, 
 export function playerCounterAmount(state: GameState, lib: CardLibrary, kind: string, n: number, by: Seat): number {
   const cands = effectsOn(state, lib, 'counters').filter((c) => c.rep.apply.k === 'change' && c.rep.match.by !== undefined && c.rep.match.what === undefined
     && (c.rep.match.counter === undefined || c.rep.match.counter === kind) && (c.rep.match.by === 'you') === (by === c.controller));
-  // Doubling first, then halving: the order the affected player would take (CR 616.1).
-  const order = [...cands].sort((a, b) => ((b.rep.apply.k === 'change' ? b.rep.apply.times ?? 1 : 1) - (a.rep.apply.k === 'change' ? a.rep.apply.times ?? 1 : 1)));
+  // The order the affected player would take (CR 616.1): for poison and rad, halving first; else doubling first.
+  const times = (c: Applicable): number => (c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1);
+  const sign = kind === 'poison' || kind === 'rad' ? 1 : -1;
+  const order = [...cands].sort((a, b) => sign * (times(a) - times(b)));
   return order.reduce((total, c) => (c.rep.apply.k === 'change' ? Math.floor(total * (c.rep.apply.times ?? 1)) : total), n);
 }
 
@@ -243,6 +245,24 @@ export function millCount(state: GameState, lib: CardLibrary, seat: Seat, n: num
 }
 
 /** The effects on one card this player would draw (CR 121.6, 614.11). */
+export function drawCandidates(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
+  const first = state.turn.step === 'draw' && state.turn.active === seat && state.players[seat]?.drawStepDraw === undefined;
+  return drawEffects(state, lib, seat).filter((c) => !(first && c.rep.match.notFirstOfDrawStep));
+}
+
+/** Every counter leaves every permanent, for what takes them as it enters. */
+export function stripCounters(state: GameState): void {
+  for (const id of state.zones.battlefield) {
+    const o = state.objects[id];
+    if (!o) continue;
+    for (const [kind, n] of Object.entries(o.counters)) {
+      if (n <= 0) continue;
+      delete o.counters[kind];
+      emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: -n });
+    }
+  }
+}
+
 export function drawEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
   return effectsOn(state, lib, 'draw').filter((c) => c.rep.apply.k === 'change' && seatFits(state, lib, c, seat));
 }
@@ -578,17 +598,7 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj);
   if (changes.untapped) req = { ...req, tapped: false };
   if (changes.prepared) req = { ...req, prepared: true };
-  if (changes.strip) {
-    for (const id of state.zones.battlefield) {
-      const o = state.objects[id];
-      if (!o) continue;
-      for (const [kind, n] of Object.entries(o.counters)) {
-        if (n <= 0) continue;
-        delete o.counters[kind];
-        emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: -n });
-      }
-    }
-  }
+  if (changes.strip) stripCounters(state);
   if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal, payLife: changes.payLife };
   const counters = { ...req.counters };
   for (const [kind, n] of Object.entries(changes.counters)) counters[kind] = (counters[kind] ?? 0) + n;

@@ -79,7 +79,7 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       }
       // CR 603.4: an intervening "if" is checked again; when it is false the ability does nothing.
       if (st.ability?.kind === 'triggered' && st.ability.ifCond
-        && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it: itOf(state, lib, st.bindings), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}) }) === false) return go('finish');
+        && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it: itOf(state, lib, st.bindings), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}), ...(st.bindings.player && 'player' in st.bindings.player ? { that: st.bindings.player.player } : {}) }) === false) return go('finish');
       // "..., if ~ is in the command zone or on the battlefield, ..." is read as where the ability
       // works (alsoIn, set by nothing else on a trigger), and it is an intervening "if" too: looked
       // at again here. Its source moved is a new object (CR 400.7), so the source must still be there.

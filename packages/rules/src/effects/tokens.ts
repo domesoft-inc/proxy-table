@@ -174,7 +174,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // "If one or more tokens would be created under your control, twice that many ..." (CR 614.1a):
   // what each player really creates, in the order that player chose when two or more effects apply
   // (CR 616.1; the picks so far are in memo.scr). Nothing is created before every order is known.
-  const kept = Array.isArray(memo.scr) ? { picks: memo.scr as number[] } : (memo.scr as { picks?: number[]; copyOf?: ObjId | null } | null) ?? {};
+  const kept = Array.isArray(memo.scr) ? { picks: memo.scr as number[] } : (memo.scr as { picks?: number[]; copyOf?: ObjId | null; copySeat?: Seat } | null) ?? {};
   const picks = [...(kept.picks ?? [])];
   if (answers && answers[0]?.k === 'replacement') picks.push(answers[0].choice);
   const picker = { picks, used: 0 };
@@ -182,6 +182,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // "The first time you would create one or more tokens each turn, you may instead ..." (CR 614.1a):
   // the first time passes whether or not it is taken up.
   let crowned = kept.copyOf;
+  let crownSeat = kept.copySeat;
   if (crowned === undefined && n > 0) {
     const crown = crownFor(run, seats);
     if (crown) {
@@ -194,14 +195,14 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       }
       crowned = answers[0]?.k === 'yesNo' && answers[0].yes ? crown.host : null;
       (turnLog(state).counts ??= {})['crown:' + crown.equipment] = 1;
+      crownSeat = crown.seat;
       answers = null;
     }
   }
   const copies = crowned ? tokenDefOf(run, { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } }, crowned) : null;
-  if (copies) defs.splice(0, defs.length, ...defs.map(() => copies));
   const plans: ReturnType<typeof tokenPlan>[] = [];
   for (const seat of seats) {
-    const plan = tokenPlan(state, lib, seat, (defs as TokenDef[]).map((def) => ({ def, n })), picker, (spec, q) => {
+    const plan = tokenPlan(state, lib, seat, (copies && seat === crownSeat ? defs.map(() => copies) : defs as TokenDef[]).map((def) => ({ def, n })), picker, (spec, q) => {
       const d = tokenDefOf(run, spec);
       const k = whole(quantity(run, q));
       const blind = run.blind;
@@ -209,7 +210,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       return d && k !== null && !blind ? { def: d, n: k } : null;
     });
     if (plan.ask) {
-      memo.scr = { picks, copyOf: crowned ?? null };
+      memo.scr = { picks, copyOf: crowned ?? null, ...(crownSeat !== undefined ? { copySeat: crownSeat } : {}) };
       return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (tokens you would create)') }));
     }
     plans.push(plan);

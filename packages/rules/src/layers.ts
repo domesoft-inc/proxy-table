@@ -659,7 +659,7 @@ function runLayers(
     if (layer === '6') {
       for (const p of list) {
         const m = p.e.modify;
-        if (m.k !== 'removeAbilities' || !m.never || m.which === 'all') continue;
+        if (m.k !== 'removeAbilities' || !m.never || m.which === 'all' || !stillExists(pass, p)) continue;
         for (const d of affectedBy(pass, p, index)) applyMod(p.e, d, pass.retype, held);
       }
     }

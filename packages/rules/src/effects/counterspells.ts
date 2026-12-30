@@ -130,10 +130,9 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   const lki = clone(chars(state, lib, id));
   removeFromStack(state, lib, id, 'countered', step.to ?? 'graveyard');
   // Only a spell or ability that really left the stack was countered (CR 701.6a, 608.2c).
-  if (!findObject(state, id)) {
-    noteCountered(run, id, lki, target.card);
-    run.st.bindings.itLki = { lki };   // "its controller", also in an ability made now for later (CR 603.7c, 608.2h)
-  }
+  // A commander whose owner is still being asked is on the stack yet, and countered all the same (CR 903.9b).
+  noteCountered(run, id, lki, target.card);
+  run.st.bindings.itLki = { lki };   // "its controller", also in an ability made now for later (CR 603.7c, 608.2h)
   memo.them = [];
   return 'next';
 }

@@ -218,6 +218,12 @@ export function playersOfRef(run: Run, ref: Ref): Seat[] {
 }
 
 /** The players a who names, in APNAP order; only players still in the game (CR 800.4a). */
+/** The controller of each object spoken of, once for each object. */
+export function controllersOfEach(run: Run): Seat[] {
+  const { state } = run;
+  return run.memo.them.flatMap((id) => { const o = findObject(state, id); const was = leftAs(state, id)?.controller ?? o?.controller; return was === undefined || !isPlaying(state, was) ? [] : [was]; });
+}
+
 export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
   const { state } = run;
   if (whoRef) return playersOfRef(run, whoRef);
@@ -280,7 +286,7 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return b && 'player' in b ? alive([b.player]) : [];
     }
     case 'controllerOfEach':
-      return alive(run.memo.them.flatMap((id) => { const o = findObject(state, id); const was = leftAs(state, id)?.controller ?? o?.controller; return was === undefined ? [] : [was]; }));
+      return [...new Set(alive(controllersOfEach(run)))];
     case 'controllerOfIt': case 'ownerOfIt': {
       const id = run.memo.them.find((x) => findObject(state, x) !== undefined);
       if (id !== undefined) {
@@ -460,7 +466,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seat = players(run, q.lifeOf)[0];
     return seat === undefined ? null : run.state.players[seat]?.life ?? null;
   }
-  if ('distinctNames' in q) return new Set(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name)).size;
+  if ('distinctNames' in q) return new Set(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name).filter((n) => n !== '')).size;
   if ('sameName' in q) return mostOfOneName(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.sameName, d, run.you, run.self, filterEnv(run))).map((d) => d.name));
   if ('cardTypesIn' in q) return new Set(allChars(run.state, run.lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === run.you) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
   if ('countersAmong' in q) return allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).reduce((n, d) => n + countersOf(d.counters, q.kind), 0);

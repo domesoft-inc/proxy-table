@@ -1,5 +1,7 @@
 // Instructions that are one sentence long each but ask several players in turn, so each is a step of
 // its own: what was answered so far is kept in the step's memo between questions.
+import { leftAs } from './context.js';
+import { lifeLocked } from '../playerRules.js';
 import { stamp } from '../state.js';
 import { partnerOf } from '../filterMore.js';
 import { emit } from '../events.js';
@@ -46,7 +48,7 @@ export function vault(run: Run, _step: StepOf<'vault'>, answers: Answer[] | null
     if (top.length === 0) return 'next';
     if (!kept.last) {
       // CR 119.4: life can only be paid while there is that much.
-      const again = playerOf(state, run.you).life >= 1;
+      const again = playerOf(state, run.you).life >= 1 && !lifeLocked(state, lib, run.you, 'lose', 'payment');
       if (!answers) {
         showTo(state, top, [run.you]);
         return pick(run, run.you, top, 0, again ? top.length : 0, again ? 'To pay 1 life and look at the next cards, choose all of these in the order they go to the bottom. To keep these, choose none.' : 'These are the cards you keep.', []);
@@ -169,7 +171,7 @@ export function pair(run: Run, step: StepOf<'pair'>, answers: Answer[] | null): 
 export function stationCharge(run: Run, _step: StepOf<'stationCharge'>): Out {
   const { state, lib } = run;
   // The creature as it is, or as it last was if it has left (CR 608.2h).
-  const power = run.st.paid.tapped.filter((id) => id !== run.st.source).reduce((sum, id) => sum + Number((findObject(state, id) ? chars(state, lib, id).power : state.leftValues?.[id]?.values.power) ?? 0), 0);
+  const power = run.st.paid.tapped.filter((id) => id !== run.st.source).reduce((sum, id) => sum + ((findObject(state, id) ? chars(state, lib, id).power : leftAs(state, id)?.power) ?? 0), 0);
   return power > 0 ? [{ op: 'counters', kind: 'charge', n: power, on: { t: 'self' } }] : 'next';
 }
 
@@ -221,7 +223,8 @@ export function exiledToGrave(run: Run, _step: StepOf<'exiledToGrave'>, answers:
   const whom = run.st.targets.flat().find((t) => 'player' in t);
   if (!whom || !('player' in whom)) return 'next';
   if (!answers) {
-    const from = zoneList(state, 'exile', whom.player).filter((id) => !state.objects[id]?.status.faceDown);
+    // Exile is one zone for everybody: only the cards that player owns.
+    const from = zoneList(state, 'exile', whom.player).filter((id) => state.objects[id]?.owner === whom.player && !state.objects[id]?.status.faceDown);
     return from.length === 0 ? 'next' : pick(run, run.you, from, 0, 1, 'You may put one of these exiled cards into their graveyard.', []);
   }
   run.memo.them = moveAll(run, chosenOf(answers, 0).slice(0, 1), 'graveyard', 'effect');
@@ -357,7 +360,8 @@ export function temptingLands(run: Run, _step: StepOf<'temptingLands'>, answers:
     if (!answers) return search(you, more);
     put(you, chosenOf(answers, 0).slice(0, more));
   }
-  for (const seat of [you, ...memo.searched]) zones.shuffleLibrary(state, lib, seat);
+  // Only a player who searched shuffles.
+  for (const seat of [...(searchForbidden(state, lib, you) ? [] : [you]), ...memo.searched]) zones.shuffleLibrary(state, lib, seat);
   return 'next';
 }
 

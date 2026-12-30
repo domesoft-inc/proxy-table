@@ -145,7 +145,7 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
 export function proliferate(run: Run, _step: Extract<StepIR, { op: 'proliferate' }>, answers: readonly Answer[] | null): Out {
   const { state, memo } = run;
   const extra = (): Out => {
-    const times = _step.again ? 1 : proliferateTimes(state, run.lib, run.you);
+    const times = _step.again ? 1 : Math.min(64, proliferateTimes(state, run.lib, run.you));
     return times > 1 ? Array.from({ length: times - 1 }, () => ({ op: 'proliferate' as const, again: true as const })) : 'next';
   };
   const kinds = (c: Record<string, number>): string[] => Object.keys(c).filter((k) => (c[k] ?? 0) > 0);

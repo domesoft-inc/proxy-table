@@ -315,5 +315,6 @@ function selfOf(state: GameState, st: NonNullable<GameObject['stack']>): ObjId |
   if (st.source !== null && findObject(state, st.source)) return st.source;
   const card = st.ability?.kind === 'triggered' && st.ability.when.ev === 'dies' && st.ability.when.subject === 'attached' ? st.sourceLki?.card : null;
   if (!card) return null;
-  return Object.values(state.objects).find((o) => o.card === card && o.zone === 'graveyard')?.id ?? null;
+  for (const { e } of state.events) if (e.k === 'zone' && e.old === st.source && e.to === 'graveyard') return e.new !== null && findObject(state, e.new) ? e.new : null;
+  return null;
 }
