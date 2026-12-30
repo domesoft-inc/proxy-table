@@ -77,10 +77,15 @@ type ReportMsg = Extract<RulesServerMsg, { t: 'rulesReport' }>;
 const tokenBase = (name: string): string => name.trim().replace(/ token$/i, '').trim().toLowerCase();
 
 /** The owner's chosen art for a token: the entry it was made from, else one of its name. */
-function tokenPrint(chosen: readonly CardRef[], def: { name: string; entry?: string } | undefined, id: string): CardRef | undefined {
+export function tokenPrint(chosen: readonly CardRef[], def: { name: string; entry?: string } | undefined, id: string): CardRef | undefined {
   if (!def) return undefined;
-  let found = chosen.filter((c) => c.name === def.entry);
-  if (found.length === 0) found = chosen.filter((c) => tokenBase(c.name) === tokenBase(def.name));
+  const exact = def.entry ?? def.name;
+  let found = chosen.filter((c) => c.name === exact);
+  if (found.length === 0) {
+    // By the looser name: one entry is taken, so that two entries' printings are not one pool.
+    const near = chosen.find((c) => tokenBase(c.name) === tokenBase(def.name));
+    found = near ? chosen.filter((c) => c.name === near.name) : [];
+  }
   // Several printings sent for one name is a choice of random art: the token's id picks, so that
   // each token keeps its own from view to view.
   let pick = 0;
