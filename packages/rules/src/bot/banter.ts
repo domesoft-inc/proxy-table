@@ -15,6 +15,8 @@ export interface TalkMemory {
   said: string[];
   /** Lines used, so that none is heard twice in a game while another is left. */
   used: string[];
+  /** The opener and the sign-off of the last line that had any. */
+  around?: string[];
 }
 export const newTalk = (): TalkMemory => ({ spoke: -10, said: [], used: [] });
 
@@ -109,7 +111,10 @@ function pick(built: readonly string[], key: string, talk: TalkMemory, o: TalkOp
   const from = fresh.length > 0 ? fresh : all;
   const line = from[Math.min(from.length - 1, Math.floor(o.dice() * from.length))]!;
   talk.used.push(line);
-  return dress && o.persona !== undefined && !own.includes(line) ? riff(o.persona, line, () => o.dice()) : line;
+  if (!dress || o.persona === undefined || own.includes(line)) return line;
+  const said = riff(o.persona, line, () => o.dice(), talk.around);
+  talk.around = said.around;
+  return said.line;
 }
 
 function say(talk: TalkMemory, turn: number, what: Occasion, o: TalkOptions, words: { you?: Seat; card?: string } = {}): string | null {
