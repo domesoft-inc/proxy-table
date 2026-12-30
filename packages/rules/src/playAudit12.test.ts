@@ -142,3 +142,17 @@ describe('"you may have the chosen creatures fight each other" (CR 701.14b, 608.
     expect([asked(false), asked(true)]).toStrictEqual([[1, 3], [0, 0]]);
   });
 });
+
+describe('a mode with an additional cost says what it costs (CR 700.2h, 601.2b)', () => {
+  const breaker = spell('Test Breaker', 'Tiered\n• Slash — {0} — Destroy target tapped creature.\n• Beam — {1} — Destroy any number of target tapped creatures with different controllers.\n• Storm — {3}{W} — Destroy all tapped creatures.');
+  it('the mana of it, and nothing for {0}', () => {
+    const t = playTable({ libraries: lands(2), hands: [[breaker], []], battlefield: [[], [placed(ox('Test Elk'), { tapped: true }), placed(ox('Test Ram'), { tapped: true })]] });
+    t.cast(0, 'Test Breaker', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [2] } : undefined));
+    expect(t.asked.flatMap((p) => (p.body.k === 'modes' ? [p.body.texts] : []))).toStrictEqual([[
+      'Destroy target tapped creature.',
+      'Destroy any number of target tapped creatures with different controllers. (additional cost: {1})',
+      'Destroy all tapped creatures. (additional cost: {3}{W})',
+    ]]);
+    expect(yard(t, 1)).toStrictEqual(['Test Elk', 'Test Ram']);
+  });
+});
