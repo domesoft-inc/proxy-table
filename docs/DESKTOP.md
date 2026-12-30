@@ -156,11 +156,14 @@ the player on the next start; and a server turns away clients older than itself,
 to take it. Make one after a batch of changes that have been tried from a branch build, not for
 each change.
 
-1. On the branch, raise the version in the one place it is written, the `version` of the top
+1. On the branch that carries the last change of the batch, as its last commit before the pull
+   request merges, raise the version in the one place it is written, the `version` of the top
    `package.json`: `npm version 0.2.0 --no-git-tag-version` does it and updates the lockfile. The
    desktop app (`tauri.conf.json` points at that file) and `APP_VERSION` in
    `packages/shared/src/version.ts` (what clients and servers tell each other) both read it.
-2. Open a pull request into `main` and merge it. Never push to `main` directly.
+2. Merge that pull request into `main` as usual. If the batch is already on `main`, open a pull
+   request that raises only the version, with `[skip review]` in its title (`docs/REVIEWS.md`).
+   Never push to `main` directly.
 3. The `desktop` workflow sees a version on `main` that has no release yet, builds the installer,
    signs the update, and publishes a GitHub release tagged `desktop-v<version>` with the setup exe
    and `latest.json`. Installed copies read `releases/latest/download/latest.json`.

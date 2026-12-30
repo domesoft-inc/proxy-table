@@ -26,6 +26,15 @@ Documentation is the exception: CodeRabbit does not read `docs/` or the Markdown
 of the repository, so a pull request that changes nothing else needs no review and may be merged
 once its checks pass. Put `[skip review]` in its title so no review is spent on it.
 
+A pull request that only raises the version (the top `package.json` and `package-lock.json`, nothing
+else) is the other exception: it gets `[skip review]` in its title too and may be merged once `test`
+passes. It should be rare. The version belongs in the pull request that carries the change being
+released, as its last commit, where it is reviewed along with the rest; a version-only pull request
+is for work that is already on `main`.
+
+Nothing else skips review. A one-line code fix, a settings file or a workflow is reviewed like any
+other change.
+
 When a finding is left, say so in a reply on the thread, with the reason, and resolve the thread. If the finding
 is real but put off, open an issue for it and link the issue in the reply. Never leave a thread
 unanswered, and never resolve one without a reply.
