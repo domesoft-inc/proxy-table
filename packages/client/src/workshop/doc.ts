@@ -93,9 +93,11 @@ export function fromFormer(doc: SetDoc): SetDoc | null {
   }
   const unlisted = new Set(base.keys());
   for (const at of there) unlisted.delete(at);
+  // One it did list and called new is new, whatever its name.
+  const listed = new Set(here);
   for (const same of ['xml', 'name'] as const) {
     current.forEach((block, i) => {
-      const found = origins[i] === null ? [...unlisted].find((at) => base[at]![same] === block[same]) : undefined;
+      const found = origins[i] === null && !listed.has(i) ? [...unlisted].find((at) => base[at]![same] === block[same]) : undefined;
       if (found === undefined) return;
       origins[i] = found;
       unlisted.delete(found);

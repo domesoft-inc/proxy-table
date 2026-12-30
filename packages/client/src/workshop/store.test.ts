@@ -220,6 +220,23 @@ describe('a record of version 0.1.21 or older, which did not list a card with an
     expect([other.doc.origins, other.doc.deleted, other.damaged]).toEqual([[0, null, 1], { 2: edited }, undefined]);
   });
 
+  it('keeps a card it calls new so, though the original has an unlisted one of that name', async () => {
+    const mine = card('Zed Elk', { text: 'Mine' });
+    const base = setFile(card('Alpha Ox'), ODD);
+    for (const block of [mine, card('Zed Elk')]) {
+      const { doc, damaged } = await left(setFile(card('Alpha Ox'), block), { origins: [0, null] }, base).workshop.open('Test.xml');
+      expect([doc.origins, damaged]).toEqual([[0, null], undefined]);
+      const added = cardList(doc).find((e) => e.state === 'new')!;
+      expect(undoCard(doc, added).xml).not.toContain('Zed Elk');
+    }
+    // Beside the unlisted card itself, each keeps its own place.
+    const both = await left(setFile(card('Alpha Ox'), mine, ODD), { origins: [0, null] }, base).workshop.open('Test.xml');
+    expect(both.doc.origins).toEqual([0, null, 1]);
+    // An unlisted card whose text differs from the original's is still known by its name.
+    const other = await left(setFile(card('Alpha Ox'), ODD.replace('Vigilance', 'Reach')), { origins: [0] }, base).workshop.open('Test.xml');
+    expect(other.doc.origins).toEqual([0, 1]);
+  });
+
   it('is carried over from the save before the last, whichever version made the last', async () => {
     const { origins, deleted } = OLD;
     const cut = left(COPIED, { origins: [9], copy: 'never written', previous: { origins, deleted, copy: sum(COPIED), from: sum(BASE) } });
