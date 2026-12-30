@@ -62,6 +62,8 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
       ([n, , , f]) => req('object', n.min, n.max, { filter: sortFilter({ ...f.f, other: true }) })),
     // "a second target permanent", "a third target creature": one more, different from those before it (CR 115.3).
     map(seq(word('a'), word('second', 'third'), word('target'), filterPhrase), ([, , , f]) => req('object', 1, 1, { filter: sortFilter({ ...f.f, other: true }) })),
+    // "each of up to three targets", "up to X targets": anything damage can be dealt to (CR 115.4).
+    map(seq(howMany, word('targets')), ([n]) => (n.max < 2 ? null : req('any', n.min, n.max, { ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) }))),
     // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).
     map(seq(fixed, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
   );

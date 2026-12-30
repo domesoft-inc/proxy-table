@@ -27,12 +27,15 @@ import { emit } from './events.js';
 import { condition } from './triggers.js';
 import { colorsAmong, sunburstCounters, vanishingCounters } from './keywordEnters.js';
 import { quantityAsEntering } from './statics.js';
+import { TIMES_PAID } from './copyKeywords.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   if (typeof q === 'number') return Math.max(0, Math.floor(q));
   if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
   // The mana the spell that is entering was cast with (CR 601.2h); none for one that was not cast.
   if ('spent' in q) return obj?.stack?.kind !== 'spell' ? 0 : q.spent === 'colors' ? colorsAmong(obj.stack.paid.mana) : obj.stack.paid.mana.filter((u) => q.spent === 'any' || u.type === q.spent).length;
+  // "for each time it was kicked" (CR 702.33c-e): asked of the spell it was.
+  if ('bound' in q && q.bound === TIMES_PAID) return obj?.stack?.times ?? 0;
   // CR 107.3m: X is the value chosen as the spell was cast.
   if ('x' in q) return obj?.stack?.x ?? 0;
   // Counted as the permanent is about to enter, so without it (CR 614.12).

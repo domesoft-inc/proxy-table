@@ -3,7 +3,7 @@
 // is read whole or not at all: a restriction half read would refuse plays the card allows.
 import type { CombatRuleIR, Comparison, CostIR, Duration, KeywordId, ObjectFilter, Ref, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { manaRun } from './cost.js';
 import { duration } from './duration.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -79,6 +79,7 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(seq(lit("can't block"), paid), ([, cost]) => [rule({ k: 'blockCost', affected: who, cost })]),
     // CR 509.1b.
     map(lit("can't be blocked by more than one creature"), () => [rule({ k: 'maxBlockers', affected: who, n: 1 })]),
+    map(seq(lit("can't be blocked except by"), number, lit('or more creatures')), ([, n]) => (n >= 2 ? [rule({ k: 'minBlockers', affected: who, n })] : null)),
     // CR 509.1a.
     map(lit('can block an additional creature each combat'), () => [rule({ k: 'extraBlocks', affected: who, n: 1 })]),
     map(lit('can block any number of creatures'), () => [rule({ k: 'extraBlocks', affected: who, n: null })]),
@@ -135,6 +136,10 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
     map(seq(lit("can't be blocked by more than one creature"), opt(duration)), ([, d]) => {
       const dur = one(d);
       return dur === null ? null : [step(what, { k: 'maxBlockers', n: 1 }, dur)];
+    }),
+    map(seq(lit("can't be blocked"), opt(duration), lit('except by'), number, lit('or more creatures'), opt(duration)), ([, d1, , n, , d2]) => {
+      const dur = one(d1, d2);
+      return dur === null || n < 2 ? null : [step(what, { k: 'minBlockers', n }, dur)];
     }),
     // CR 508.1d: "attack you this turn if able", or with the duration said first "attack you each combat if able".
     map(seq(word('attacks', 'attack'), word('you'), turnOrCombat, lit('if able')), ([, , combat]) =>

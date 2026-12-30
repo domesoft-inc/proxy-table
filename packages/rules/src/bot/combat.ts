@@ -167,6 +167,8 @@ export function chooseBlocks(t: Table, body: PromptBodyOf<'blockers'>, nerve: Ne
     return it ? [[o.id, { it, can: o.canBlock, must: o.must === true, cost: o.cost !== undefined }] as const] : [];
   }));
   const blocks = new Map<ObjId, ObjId>();
+  /** How many blockers an attacker takes (CR 509.1b): the prompt says when it is more than one. */
+  const need = (a: ObjectView): number => body.needs?.[a.id] ?? (has(a, 'menace') ? 2 : 1);
   const on = (a: ObjId): ObjectView[] => [...blocks].filter(([, x]) => x === a).flatMap(([b]) => find(t, b) ?? []);
   const put = (b: ObjId, a: ObjId): void => {
     blocks.set(b, a);
@@ -182,19 +184,19 @@ export function chooseBlocks(t: Table, body: PromptBodyOf<'blockers'>, nerve: Ne
 
   // 1. Fights worth having, the most dangerous attacker first.
   for (const { it: a, atMe } of [...coming].sort((x, y) => worthOf(y.it) + swing(y.it) - worthOf(x.it) - swing(x.it))) {
-    const need = has(a, 'menace') ? 2 : 1;
+    const takes = need(a);
     const saved = atMe ? swing(a) * (0.12 + 2.2 / Math.max(3, life)) : 1;
     const each = able(a).map((f) => {
       const r = fight(a, f.it);
       return { f, kills: r.a, dies: r.b, score: (r.a ? worthOf(a) : 0) - (r.b ? worthOf(f.it) : 0) + saved + (f.must ? 5 : 0) };
     }).sort((x, y) => y.score - x.score || worthOf(x.f.it) - worthOf(y.f.it));
-    if (need === 1 && each[0] && each[0].score > 0.35 * (each[0].dies && !each[0].kills ? 6 : 1)) {
+    if (takes === 1 && each[0] && each[0].score > 0.35 * (each[0].dies && !each[0].kills ? 6 : 1)) {
       put(each[0].f.it.id, a.id);
       continue;
     }
-    // Two on one, when together they bring it down and at most the smaller is lost.
-    if (need === 2 && each.length >= 2 && !tough(a)) {
-      const pair = each.slice().sort((x, y) => power(y.f.it) - power(x.f.it)).slice(0, 2).map((x) => x.f.it);
+    // Two on one (or as many as it takes), when together they bring it down and little is lost.
+    if (takes >= 2 && each.length >= takes && !tough(a)) {
+      const pair = each.slice().sort((x, y) => power(y.f.it) - power(x.f.it)).slice(0, takes).map((x) => x.f.it);
       const kills = pair.reduce((n, b) => n + swing(b), 0) >= left(a) || pair.some((b) => has(b, 'deathtouch') && power(b) > 0);
       const lost = pair.filter((b) => lethal(a, b)).map(worthOf).sort((x, y) => y - x)[0] ?? 0;
       if (kills && worthOf(a) + saved > lost + 0.5) for (const b of pair) put(b.id, a.id);
@@ -206,11 +208,11 @@ export function chooseBlocks(t: Table, body: PromptBodyOf<'blockers'>, nerve: Ne
   const deadly = (a: ObjectView): boolean => a.rules?.commander === true && a.card !== null && (taken[a.card] ?? 0) + swing(a) >= 21;
   for (const { it: a, atMe } of [...coming].sort((x, y) => Number(deadly(y.it)) - Number(deadly(x.it)) || swing(y.it) - swing(x.it))) {
     if (!atMe || on(a.id).length > 0 || (danger() < life && !deadly(a))) continue;
-    const by = [...free.values()].filter((f) => f.can.includes(a.id)).sort((x, y) => worthOf(x.it) - worthOf(y.it)).slice(0, has(a, 'menace') ? 2 : 1);
-    if (by.length === (has(a, 'menace') ? 2 : 1)) for (const f of by) put(f.it.id, a.id);
+    const by = [...free.values()].filter((f) => f.can.includes(a.id)).sort((x, y) => worthOf(x.it) - worthOf(y.it)).slice(0, need(a));
+    if (by.length === need(a)) for (const f of by) put(f.it.id, a.id);
   }
 
   // 3. Whoever has to block does (CR 509.1c).
-  for (const f of [...free.values()]) if (f.must && f.can[0]) put(f.it.id, f.can.find((a) => coming.some((c) => c.it.id === a && !has(c.it, 'menace'))) ?? f.can[0]);
+  for (const f of [...free.values()]) if (f.must && f.can[0]) put(f.it.id, f.can.find((a) => coming.some((c) => c.it.id === a && need(c.it) === 1)) ?? f.can[0]);
   return { k: 'blockers', blocks: [...blocks].map(([id, a]) => ({ id, attackers: [a] })) };
 }

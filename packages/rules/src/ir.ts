@@ -83,6 +83,8 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'mentor', 'evolve', 'fabricate',
   // A cost paid any number of times: squad copies the permanent (CR 702.157), replicate the spell (CR 702.56). Both take a cost.
   'squad', 'replicate',
+  // Kicker paid any number of times (CR 702.33c); the permanent or spell counts them.
+  'multikicker',
   // Exiled as it resolves and cast again at the next upkeep (stack.ts, CR 702.88); cast again from the graveyard for a land card (castWays.ts, CR 702.81).
   'rebound', 'retrace',
   // Cast from the graveyard for its cost on the turn it was discarded (castWays.ts, CR 702.187): takes a cost.
@@ -1228,6 +1230,8 @@ export type RuleModIR =
   | { k: 'extraBlocks'; affected: { filter: ObjectFilter } | Ref; n: number | null }
   /** "can't be blocked by more than one creature" (CR 509.1b): at most n creatures block it. */
   | { k: 'maxBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
+  /** "can't be blocked except by three or more creatures" (CR 509.1b): menace with another number. */
+  | { k: 'minBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
   /** "~ can't be put into the command zone from exile": its owner is not offered the move of CR 903.9a from there. Works in exile (CR 113.6b). */
   | { k: 'staysExiled'; affected: Ref }
   /** "Untap all artifacts you control during each other player's untap step" (CR 502.3): with that player's own permanents, all at once. */
@@ -1369,6 +1373,7 @@ export type CombatRuleIR =
   | { k: 'extraBlocks'; n: number | null }
   /** "can't be blocked by more than one creature this turn" (CR 509.1b). */
   | { k: 'maxBlockers'; n: number }
+  | { k: 'minBlockers'; n: number }
   /** "attack you this turn if able" (CR 508.1d): a requirement to attack the player who made the effect. */
   | { k: 'mustAttackYou' }
   | { k: 'cantAttackYou' };

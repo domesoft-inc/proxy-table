@@ -1249,6 +1249,7 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'ignoresDefender': return many ? "can attack as though they didn't have defender" : "can attack as though it didn't have defender";
       case 'damageByToughness': return many ? 'assign combat damage equal to their toughness rather than their power' : 'assigns combat damage equal to its toughness rather than its power';
       case 'maxBlockers': return "can't be blocked by more than " + (r.n === 1 ? 'one creature' : r.n + ' creatures');
+      case 'minBlockers': return "can't be blocked except by " + (NUMBER_NAMES[r.n] ?? r.n) + ' or more creatures';
       case 'staysExiled': return "can't be put into the command zone from exile";
       case 'extraBlocks': return r.n === null ? 'can block any number of creatures' : 'can block an additional creature each combat';
       case 'cantAttackUnless': return "can't attack unless " + (r.cond.c === 'controls' ? article(filterText({ ...r.cond.filter, attacking: undefined } as ObjectFilter)) + ' is also attacking' : conditionText(r.cond));
@@ -1296,6 +1297,7 @@ function combatRuleText(s: Extract<StepIR, { op: 'combatRule' }>): string {
     case 'extraBlocks': return who + (r.n === null ? ' can block any number of creatures' : ' can block an additional creature') + when;
     case 'cantAttackYou': return who + " can't attack you" + when;
     case 'maxBlockers': return who + " can't be blocked by more than " + (r.n === 1 ? 'one creature' : r.n + ' creatures') + when;
+    case 'minBlockers': return who + " can't be blocked" + when + ' except by ' + (NUMBER_NAMES[r.n] ?? r.n) + ' or more creatures';
     case 'mustAttackYou': return who + ' attacks you' + when + ' if able';
     case 'lure': return 'all creatures able to block ' + who + when + ' do so';
     default: {

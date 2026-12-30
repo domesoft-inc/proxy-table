@@ -55,6 +55,10 @@ const counterHolder: P<Ref> = alt<P<Ref>[]>(
   thatRef('creature', 'permanent'),
 );
 
+/** The binding of how often multikicker was paid (copyKeywords.ts TIMES_PAID). */
+const TIMES_KICKED = 'timesPaid';
+const kickedOne = alt(lit('~'), lit('this spell'), word('it'));
+
 /** A number worked out from the game: "the number of Soldiers you control", "its power", "your life total". */
 const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   amountThisWay,
@@ -79,6 +83,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(opt(word('the')), word('total', 'combined'), stat, word('of'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f })),
   map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f, greatest: true as const })),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
+  // CR 702.33c-e; settleMore.ts keeps it to the card with multikicker itself.
+  map(seq(lit('the number of times'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
   map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
   // What happened this turn (state.ts TurnLog).
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
@@ -121,6 +127,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   (t, i, c) => LATER.forEachOpponentWho?.(t, i, c) ?? null,
   map(seq(lit('for each opponent'), opt(lit('you have'))), () => ({ players: 'opponents' as const })),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
+  map(seq(lit('for each time'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).
   forEachCounter,
   forEachThisWay,

@@ -66,7 +66,7 @@ import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 25;
+export const COMPILER_VERSION = 26;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -685,6 +685,8 @@ function finish(unsettled: AbilityBody, span: Span, extraWhy?: string, loose = f
   // An extra turn or phase in a sentence of its own after "If you do, ..." (settleTurns.ts).
   // "If you've cast another spell this turn" counts the spell that says it; of a permanent that was not cast nobody could say.
   if (unsettled.kind !== 'spell' && /\bcast another spell this turn\b/i.test(span.text)) return unread(span.text, span, '"another spell" is read only on an instant or sorcery');
+  // "The number of times it was kicked" (CR 702.33c-e): of the spell itself or as the permanent it became enters; "it" of any other event is something else.
+  if (unsettled.kind === 'triggered' && JSON.stringify(unsettled).includes('"bound":"timesPaid"') && !((unsettled.when.ev === 'enters' || unsettled.when.ev === 'cast') && unsettled.when.filter?.nameIsSelf === true)) return unread(span.text, span, 'how often what was kicked');
   const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
@@ -945,6 +947,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (two) {
     const a = readAbility(two[1] + ' ' + two[2] + two[4], modes, f, c);
     const b = readAbility(two[1] + ' ' + two[3] + two[4], modes, f, c);
+    if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
+  }
+  // "When ~ enters and whenever you cast a noncreature spell, ...", "... and at the beginning of ...": two abilities with one effect (CR 603.2).
+  const joined = /^(when(?:ever)? ~ (?:enters|dies|attacks)) and ((?:whenever|when|at the beginning of) [^,.]+?)(,.*)$/is.exec(text);
+  if (joined) {
+    const a = readAbility((joined[1] as string) + joined[3], modes, f, c);
+    const b = readAbility(cap(joined[2] as string) + joined[3], modes, f, c);
     if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
   }
   // "Whenever ~ attacks for the first time each turn, ...": the event, and the ability triggers only

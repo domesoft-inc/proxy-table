@@ -311,7 +311,7 @@ export interface GameObject {
   designations?: string[];
   /** The turn whose upkeep is the first of its controller's since it came under their control; kept only for a permanent with echo (CR 702.30a). */
   echoTurn?: number;
-  /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
+  /** How often the squad or multikicker cost of the spell that became it was paid (CR 702.157a, 702.33c). */
   paidTimes?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
   melded?: ObjId[];
@@ -397,7 +397,7 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
-  /** How often squad or replicate was paid (CR 702.157a, 702.56a); absent for never. */
+  /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
   times?: number;
   /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
   either?: number;

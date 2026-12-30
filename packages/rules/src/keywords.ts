@@ -83,6 +83,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   echo: info('echo', 'Echo', '702.30', 4, 'cost'),
   improvise: info('improvise', 'Improvise', '702.126', 4),
   delve: info('delve', 'Delve', '702.66', 4),
+  multikicker: info('multikicker', 'Multikicker', '702.33', 4, 'cost'),
   squad: info('squad', 'Squad', '702.157', 4, 'cost'),
   replicate: info('replicate', 'Replicate', '702.56', 4, 'cost'),
   rebound: info('rebound', 'Rebound', '702.88', 4),

@@ -71,13 +71,15 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
   ask(state, prompt, { ...t, stage: 1 });
 }
 
-/** The cost of squad or replicate, which may be paid any number of times (CR 702.157a, 702.56a); the first, where a card has two. */
+/** The cost of squad, replicate or multikicker, which may be paid any number of times (CR 702.157a, 702.56a, 702.33c); the first, where a card has two. */
 function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; name: string } | null {
   for (const a of chars(state, lib, id).abilities) {
-    if (a.ir.kind === 'keyword' && (a.ir.kw === 'squad' || a.ir.kw === 'replicate') && a.ir.cost && readable(a.ir.cost)) return { cost: a.ir.cost, name: a.ir.kw === 'squad' ? 'Squad' : 'Replicate' };
+    if (a.ir.kind === 'keyword' && (a.ir.kw === 'squad' || a.ir.kw === 'replicate' || a.ir.kw === 'multikicker') && a.ir.cost && readable(a.ir.cost)) return { cost: a.ir.cost, name: a.ir.kw === 'squad' ? 'Squad' : a.ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER };
   }
   return null;
 }
+
+const MULTIKICKER = 'Multikicker';
 
 /** The most times offered: what cannot be paid is refused when the cost is paid. */
 const MOST_TIMES = 20;
@@ -100,6 +102,8 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
     const n = answer?.k === 'chooseNumber' ? Math.min(MOST_TIMES, Math.max(0, Math.trunc(answer.n))) : 0;
     if (n > 0) st.times = n;
     else delete st.times;
+    // CR 702.33c-d: a spell whose multikicker cost was paid at least once was kicked.
+    if (repeatable(state, lib, id)?.name === MULTIKICKER) st.kicked = n > 0 ? [0] : [];
     return;
   }
   const way = repeatable(state, lib, id);

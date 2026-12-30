@@ -23,13 +23,13 @@ import { condition } from './triggers.js';
 import { dealDamage, shieldPick, shieldQuestion } from './damage.js';
 import { emit } from './events.js';
 import {
-  cantAttack, damageSteps, hasDeathtouch, hasTrample, ignoresSummoningSickness, minBlockers, tapsToAttack,
+  cantAttack, damageSteps, hasDeathtouch, hasTrample, ignoresSummoningSickness, tapsToAttack,
 } from './keywords.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
 import {
-  attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, goadedBy, hasRule, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
+  attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
@@ -436,7 +436,7 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
   // CR 702.111b: an attacker that too few of these creatures could block can't be blocked by them at all.
   for (const a of attackers) {
     const could = options.filter((o) => o.canBlock.includes(a.id)).length;
-    const need = minBlockers((at(b, a.id) as Derived).keywords);
+    const need = fewestBlockers(state, rb, at(b, a.id) as Derived);
     // (Menace on a creature that no more than one may block: nothing can block it, CR 509.1b.)
     if (could < need || mostBlockers(state, rb, at(b, a.id) as Derived) < need) {
       for (const o of options) o.canBlock = o.canBlock.filter((x) => x !== a.id);
@@ -506,7 +506,7 @@ function bestBlocks(state: GameState, lib: CardLibrary, b: Board, options: reado
   const most: Record<ObjId, number> = {};
   const rb = ruleBoard(state, lib, Object.values(b));
   for (const o of options) for (const a of o.canBlock) {
-    need[a] ??= minBlockers(at(b, a)?.keywords ?? []);
+    need[a] ??= fewestBlockers(state, rb, at(b, a) as Derived);
     most[a] ??= mostBlockers(state, rb, at(b, a) as Derived);
   }
   const menace = Object.values(need).some((n) => n > 1);
@@ -582,8 +582,8 @@ function blockersProblem(state: GameState, lib: CardLibrary, seat: Seat, body: P
   const rules = ruleBoard(state, lib, Object.values(b));
   // CR 702.111b, 802.4b: counted among this player's blockers only.
   for (const [a, n] of Object.entries(count)) {
-    const need = minBlockers(at(b, a)?.keywords ?? []);
-    if (n < need) return nameOf(b, a) + " has menace: it can't be blocked except by " + need + ' or more creatures.';
+    const need = fewestBlockers(state, rules, at(b, a) as Derived);
+    if (n < need) return nameOf(b, a) + (need === 2 && at(b, a)?.keywords.includes('menace') ? ' has menace: it' : '') + " can't be blocked except by " + need + ' or more creatures.';
     // CR 509.1b.
     const most = mostBlockers(state, rules, at(b, a) as Derived);
     if (n > most) return nameOf(b, a) + " can't be blocked by more than " + (most === 1 ? 'one creature.' : most + ' creatures.');
@@ -599,6 +599,18 @@ function blockersProblem(state: GameState, lib: CardLibrary, seat: Seat, body: P
     }
   }
   return null;
+}
+
+/** For the prompt: the attackers that take more than one blocker (CR 509.1b). */
+function needsOf(state: GameState, lib: CardLibrary, options: readonly BlockOption[]): { needs?: Record<ObjId, number> } {
+  const b = board(state, lib);
+  const rb = ruleBoard(state, lib, Object.values(b));
+  const needs: Record<ObjId, number> = {};
+  for (const o of options) for (const a of o.canBlock) {
+    const n = fewestBlockers(state, rb, at(b, a) as Derived);
+    if (n > 1) needs[a] = n;
+  }
+  return Object.keys(needs).length > 0 ? { needs } : {};
 }
 
 /** The blocks suggested to a player: none, or what obeys the most requirements (always a legal answer). */
@@ -710,7 +722,7 @@ export const declareBlockers: CombatModule['declareBlockers'] = (state, lib, tas
     const prompt = makePrompt(state, {
       seat,
       title: 'declaring blockers',
-      body: { k: 'blockers', options },
+      body: { k: 'blockers', options, ...needsOf(state, lib, options) },
       default: { k: 'blockers', blocks: defaultBlocks(state, lib, options) },
     });
     ask(state, prompt, { k: 'declareBlockers', defenders: remaining, stage: stage + 1, memo: {} });
