@@ -315,9 +315,11 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'castFromZone': return ctx.source === null ? null : findObject(state, ctx.source)?.stack?.castFrom === c.zone;
     case 'escaped': return ctx.source === null ? null : (findObject(state, ctx.source)?.designations ?? []).includes('escaped');
     case 'youCast': {
-      if (ctx.source === null) return null;
-      const by = castBy(state, ctx.source);
-      return by === null ? null : by === ctx.controller && (!c.fromHand || castFromHand(state, ctx.source));
+      const of = c.ofIt ? ctx.it?.id ?? null : ctx.source;
+      if (of === null) return null;
+      const by = castBy(state, of);
+      // Of the event's permanent, not having been cast is an answer; of the source it is not known here.
+      return by === null ? (c.ofIt ? false : null) : by === ctx.controller && (!c.fromHand || castFromHand(state, of));
     }
     // CR 726.1, 702.131c: designations of the controller.
     case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a

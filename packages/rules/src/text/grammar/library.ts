@@ -145,11 +145,12 @@ const and = opt(word('and', 'then'));
 /** "reveal it", "reveal them", and "reveal" with its object left out before "and put it ...". */
 const reveals = seq(comma, and, word('reveal', 'reveals'), opt(them));
 
-interface Tail { to: Search['to']; tapped?: true; reveal?: true; split?: NonNullable<Search['split']> }
+interface Tail { attached?: true; to: Search['to']; tapped?: true; reveal?: true; split?: NonNullable<Search['split']> }
 const tail: P<Tail> = alt<P<Tail>[]>(
   // "put one of them into your hand and the other onto the battlefield tapped".
   map(seq(opt(reveals), comma, and, word('put', 'puts'), word('one'), opt(lit('of them')), where, opt(punct(',')), word('and'), opt(word('put')), opt(word('the')), word('other'), where),
     ([rv, , , , , , first, , , , , , second]): Tail => ({ to: second.to, ...(second.tapped ? { tapped: true as const } : {}), ...(rv ? { reveal: true as const } : {}), split: [{ to: first.to, n: 1, ...(first.tapped ? { tapped: true as const } : {}) }] })),
+  map(seq(opt(reveals), comma, and, word('put', 'puts'), them, lit('onto the battlefield attached to ~')), (): Tail => ({ to: 'battlefield', attached: true })),
   map(seq(opt(reveals), comma, and, word('put', 'puts'), them, where),
     ([rv, , , , , w]): Tail => ({ to: w.to, ...(w.tapped ? { tapped: true as const } : {}), ...(rv ? { reveal: true as const } : {}) })),
   // "and put it into your graveyard": there for everyone to see (CR 404.2).
@@ -202,6 +203,7 @@ const searches: P<Steps> = map(
     return [{
       op: 'search', who, filter: sortFilter(filter), to: t.to, n: n.n, ...(t.reveal ? { reveal: true as const } : {}), ...(t.tapped ? { tapped: true as const } : {}),
       ...(zones ? { zones } : {}), ...(n.anyNumber ? { anyNumber: true as const } : {}), ...(t.split ? { split: t.split } : {}),
+      ...(t.attached ? { attachTo: { t: 'self' as const } } : {}),
       ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ === 'names' ? { differentNames: true as const } : differ === 'landType' ? { shareLandType: true as const } : {}),
     }];
   },

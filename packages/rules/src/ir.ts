@@ -540,6 +540,8 @@ export type StepIR =
       /** "... until ~ leaves the battlefield. Tap that creature as it phases in this way": held by the source, not by the untap step (CR 610.3). */
       until?: 'sourceLeaves' }                                                        // CR 702.26                                                             // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
+      /** "Put that card onto the battlefield attached to ~". */
+      attachTo?: Ref;
       /** Each searcher shuffles as part of this step. */
       shuffle?: true;
       /**
@@ -872,6 +874,10 @@ export interface ObjectFilter {
   power?: [Comparison, number];
   toughness?: [Comparison, number];
   manaValue?: [Comparison, number];
+  /** "with mana value less than or equal to that Aura's": no more than that of what the event was about. */
+  mvWithinIt?: true;
+  /** "with a different name than each Aura you control". */
+  unlikeYourAuras?: true;
   /** "with mana value X or less, where X is ~'s power": no more than the source's power. */
   mvWithinSourcePower?: true;
   /** "with mana value X": compared with the X of the spell or ability that says it (CR 107.3); judged only as an effect resolves. */
@@ -1119,7 +1125,9 @@ export type ConditionIR =
   /** "When ~ enters, if you cast it" (CR 603.4): said of the permanent itself; its controller cast the spell it was (castRecord.ts). */
   | { c: 'youCast';
       /** "If you cast it from your hand". */
-      fromHand?: true }
+      fromHand?: true;
+      /** "Whenever an Aura you control enters, if you cast it": said of what the event was about. */
+      ofIt?: true }
   /** "unless it escaped" (CR 702.138c): said of the permanent itself; it was cast from a graveyard for its escape cost. */
   | { c: 'escaped' }
   /** "If this spell was cast from a graveyard": where the spell on the stack was cast from (CR 601.2a). */

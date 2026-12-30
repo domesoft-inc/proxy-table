@@ -650,7 +650,8 @@ function finish(unsettled: AbilityBody, span: Span, extraWhy?: string, loose = f
   if (aimed === null) return unread(span.text, span, 'which spell or ability is meant');
   const more = settleDesignations(settleMore(settleThatPlayer(aimed), span.text));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
-  const chance = more === null ? null : settleAmount(more) === null || settleCast(more) === null || settleExiled(more) === null ? null : settleChance(more);
+  const cast = more === null ? null : settleCast(more);
+  const chance = more === null || cast === null || settleAmount(more) === null || settleExiled(more) === null ? null : settleChance(cast);
   // "Spent to cast it" only where "it" is surely the ability's own source (grammar/spent.ts).
   // And "it becomes" right after the ability spoke of its own source is that source (grammar/become.ts).
   // An extra turn or phase in a sentence of its own after "If you do, ..." (settleTurns.ts).
@@ -1548,6 +1549,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bwith mana value X or less( from your graveyard to the battlefield), where X is (?:this creature|~)'s power\./g, "with mana value no more than its own power$1."],
   // The graveyard of the player just dealt damage.
   [/(combat damage to a player, exile up to that many target cards from) their graveyard/g, "$1 that player's graveyard"],
+  [/\b(search your library for an Aura card with) mana value less than or equal to that Aura and with a different name than (each Aura you control, put that card onto the battlefield attached to)/g, '$1 mana value no more than the entering permanent with a name unlike $2'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

@@ -130,6 +130,8 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') out.push('that player controls');
   if (f.power) out.push('with power ' + f.power[1] + (CMP_WORDS[f.power[0]] ?? ''));
   if (f.toughness) out.push('with toughness ' + f.toughness[1] + (CMP_WORDS[f.toughness[0]] ?? ''));
+  if (f.mvWithinIt) out.push('with mana value no more than the entering permanent');
+  if (f.unlikeYourAuras) out.push('with a name unlike each Aura you control');
   if (f.mvWithinSourcePower) out.push("with mana value no more than its own power");
   if (f.manaValue) out.push('with mana value ' + f.manaValue[1] + (CMP_WORDS[f.manaValue[0]] ?? ''));
   if (f.keyword) out.push('with ' + KEYWORDS[f.keyword].name.toLowerCase());
@@ -632,6 +634,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'fight': return one(refText(s.a) + ' fights ' + refText(s.b));
     case 'search': {
       if (s.who === 'controllerOfEach') return one('for each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle');
+      if (s.attachTo) return one('search your library for ' + article(filterText(s.filter).replace(/ card$/, '').replace(/^(.*?)( with .*)?$/, '$1 card$2')) + ', put it onto the battlefield attached to ~');
       const wide = wideSearchText(s, { filterText, amountText, article });
       if (wide !== null) return one(wide);
       const many = s.n !== 1;

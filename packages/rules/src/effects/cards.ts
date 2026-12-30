@@ -361,7 +361,10 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   }
   const placed = scr.placed;
   const rest = found.filter((id) => !placed.flat().includes(id));
-  const arrive = (to: ZoneName, tapped: boolean | undefined): Partial<MoveRequest> => (to === 'battlefield' ? { tapped: tapped === true, controller: seat } : {});
+  const host = step.attachTo ? objectsOf(run, step.attachTo)[0] : undefined;
+  // With nothing left to attach it to, it stays where it is (CR 303.4g).
+  if (step.attachTo && host === undefined) { if (scr.lib) shuffles(); memo.them = []; return 'next'; }
+  const arrive = (to: ZoneName, tapped: boolean | undefined): Partial<MoveRequest> => (to === 'battlefield' ? { tapped: tapped === true, controller: seat, ...(host !== undefined ? { attachTo: { obj: host } } : {}) } : {});
   if (step.to === 'library') {
     // "Search, then shuffle and put that card on top" (CR 701.23, 701.24): the card goes back
     // after the shuffle. A shuffle gives every card a new id, so the card is followed by its key.
