@@ -3,6 +3,7 @@
 // instruction speaks of: objects, players, numbers, conditions.
 import { ask } from '../agenda.js';
 import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../casting.js';
+import { ENLISTED } from '../enlist.js';
 import type { Modal } from '../modes.js';
 import { modeLists } from '../modes.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
@@ -235,6 +236,8 @@ export function playersOfRef(run: Run, ref: Ref): Seat[] {
       return b && 'player' in b && isPlaying(run.state, b.player) ? [b.player] : [];
     }
     case 'player': return players(run, ref.p);
+    // "For each creature its controller controls": the controller of what is spoken of, as it is or last was (CR 608.2h).
+    case 'it': { const d = derivedOf(run, ref); return d && isPlaying(run.state, d.controller) ? [d.controller] : []; }
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'player' in to ? [to.player] : []; }
     default: return [];
   }
@@ -322,6 +325,8 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
 export function derivedOf(run: Run, ref: Ref): Derived | null {
   // "the sacrificed creature": what was sacrificed to pay for the ability, as it last was (CR 608.2h).
   if (ref.t === 'bound' && ref.name === SACRIFICED) {
+    const handed = run.st.bindings[SACRIFICED];
+    if (handed && 'lki' in handed) return handed.lki;
     const paid = run.st.paid.sacrificed[0];
     const was = paid === undefined ? lastSacrificed(run.state, run.you) : leftAs(run.state, paid);
     if (!was) run.blind = 'what was sacrificed';
@@ -334,6 +339,12 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
     const was = paid === undefined ? null : now && now.zone === 'battlefield' ? chars(run.state, run.lib, paid) : leftAs(run.state, paid);
     if (!was) run.blind = 'what was tapped';
     return was;
+  }
+  if (ref.t === 'bound' && ref.name === ENLISTED) {
+    const was = run.st.bindings[ENLISTED];
+    const id = was && 'obj' in was ? was.obj : null;
+    if (id === null) return null;
+    return findObject(run.state, id)?.zone === 'battlefield' ? chars(run.state, run.lib, id) : leftAs(run.state, id);
   }
   const id = objectsOf(run, ref)[0];
   const here = id === undefined ? undefined : findObject(run.state, id);
@@ -363,7 +374,6 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
 export const SACRIFICED = 'sacrificed';
 /** The permanent tapped as a cost of the ability, besides its source. */
 export const TAPPED_FOR_COST = 'tappedForCost';
-
 /** The bindings of what "it" or "them" means beyond the first object: also1, also2, ... */
 const ALSO = /^also\d+$/;
 
@@ -444,6 +454,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const zone = seen.filter.zone ?? 'battlefield';
     const theirs = q.of ? playersOfRef(run, q.of) : null;
     const found = allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
+    if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
     return q.distinct ? new Set(found.map((d) => d.name)).size : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
   }
   if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }
@@ -534,7 +545,9 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('targets' in q) return Math.max(0, run.st.targets.reduce((n, ts) => n + ts.length, 0) - 1);
   if ('spent' in q) {
     // CR 106.4, 601.2h: the mana this spell or ability, or the spell its source was, was paid with.
-    const units = manaSpent(run.state, run.obj, q.of);
+    // "It enters with ... for each color of mana spent to cast it", of a spell just cast.
+    const spell = q.of === 'spell' ? objectsOf(run, { t: 'it' })[0] : undefined;
+    const units = q.of === 'spell' ? (spell === undefined ? null : findObject(run.state, spell)?.stack?.paid.mana ?? null) : manaSpent(run.state, run.obj, q.of);
     if (q.spent === 'colors') return units === null ? null : colorsAmong(units);
     return units === null ? null : units.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   }
@@ -568,9 +581,9 @@ export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjI
   });
 }
 
-export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true): void {
+export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, whileYouControl?: ObjId): void {
   if (objs.length === 0) return;
-  state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule, objs: [...objs], controller, duration, createdTurn: state.turn.number, ...(goad ? { goad } : {}) });
+  state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule, objs: [...objs], controller, duration, createdTurn: state.turn.number, ...(goad ? { goad } : {}), ...(whileYouControl === undefined ? {} : { source: whileYouControl, youControl: true as const }) });
 }
 
 /** Moves objects at the same time (CR 608.2c) and returns the new ids of those that arrived. */
@@ -604,7 +617,7 @@ export function describe(e: EffectIR): string {
     draw: 'draw', discard: 'discard', mill: 'mill', scry: 'scry', surveil: 'surveil', gainLife: 'gain life', loseLife: 'lose life',
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
-    grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
+    grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', exchangeLife: 'exchange life totals', behold: 'behold something', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
     modal: 'choose a mode', choosePlayer: 'choose a player', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',

@@ -49,8 +49,8 @@ export type PromptBody =
   | { k: 'modes'; min: number; max: number; texts: string[]; orNone?: true }
   /** CR 107.3a: announce X. max is the most the player could pay; null when unbounded. */
   | { k: 'x'; max: number | null }
-  /** CR 601.2d: divide total among the targets, at least min each. */
-  | { k: 'divide'; total: number; among: Target[]; min: number }
+  /** CR 601.2d: divide total among the targets, at least min each; most[i], when given, is all that among[i] can take. */
+  | { k: 'divide'; total: number; among: Target[]; min: number; most?: number[] }
   /**
    * CR 601.2g-h: pay a cost. plan is the engine's proposal, null when it found none. While this
    * prompt is up the player may activate mana abilities (CR 605.3a) or cancel (CR 734.1).

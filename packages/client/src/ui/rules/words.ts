@@ -109,7 +109,7 @@ export function costText(cost: CostIR | null | undefined): string {
   for (const p of cost.parts ?? []) {
     if (p.k === 'unread') parts.push(p.text);
     else if (p.k === 'life') parts.push('pay life');
-    else if (p.k === 'removeCounters') parts.push('remove ' + p.kind + ' counters');
+    else if (p.k === 'removeCounters') parts.push('remove ' + p.kind + ' counters' + (p.among ? ' from among your permanents' : ''));
     else parts.push(p.k.replace(/([A-Z])/g, ' $1').toLowerCase());
   }
   return parts.join(', ') || 'nothing';

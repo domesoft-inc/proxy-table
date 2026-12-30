@@ -10,6 +10,7 @@ import type { ConditionIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
+import { filterPhrase } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { amount } from './quantity.js';
 import { objectRef, target } from './target.js';
@@ -146,24 +147,34 @@ const populate: P<Steps> = map(word('populate'), (): Steps => [POPULATE]);
 /** "Discover 4" (CR 701.57a). */
 const discover: P<Steps> = map(seq(word('discover'), amount), ([, n]): Steps => [{ op: 'discover', n }]);
 
+/** "A creature card exiled with ~" (CR 607.2a): one of them, chosen as it is done (CR 608.2d). */
+const exiledWithIt: P<Ref> = map(seq(word('a', 'an'), filterPhrase), ([, f]): Ref | null => {
+  const { zone: _z, linkedTo, ...only } = f.f;
+  return f.plural || linkedTo !== 'exiled' ? null : { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) };
+});
+
+const IT_IS: Ref = { t: 'it' };
+/** What an assimilated permanent becomes, and that it is remembered as assimilated. */
+const BORG: Steps = [
+  { op: 'become', what: IT_IS, dur: 'permanent', mods: [
+    { layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: ['Borg'], creatureTypes: true } },
+    { layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['artifact', 'creature'], subtypes: [] } }] },
+  { op: 'link', what: IT_IS, as: 'chosen' },
+];
+/** "Assimilate that card", of a card just found (grammar/aside.ts). */
+export const assimilated = (what: Ref): Steps => [{ op: 'move', what, to: 'battlefield', under: 'you', counters: { kind: '+1/+1', n: 1 }, ...(what.t === 'linked' ? { pick: { n: 1 } } : {}) }, ...BORG];
+
 /**
  * "Assimilate target creature an opponent controls" (CR 701.72a): gain control of it, a +1/+1 counter
  * on it, and it is a Borg artifact creature, with no other creature type. A card in another zone is put
  * onto the battlefield under your control so (CR 701.72b). What was assimilated is remembered for
  * "assimilated with ~" (CR 701.72c, 607.2).
  */
-const assimilate: P<Steps> = map(seq(word('assimilate'), objectRef), ([, what]): Steps | null => {
-  const zone = what.t === 'target' && what.req.what === 'object' ? what.req.filter?.zone ?? 'battlefield' : null;
+const assimilate: P<Steps> = map(seq(word('assimilate'), alt(objectRef, exiledWithIt)), ([, what]): Steps | null => {
+  const card = what.t === 'linked' || (what.t === 'it' && what.noun === 'card');
+  const zone = card ? 'graveyard' : what.t === 'target' && what.req.what === 'object' ? what.req.filter?.zone ?? 'battlefield' : null;
   if (zone !== 'battlefield' && zone !== 'graveyard') return null;
-  const it: Ref = { t: 'it' };
-  const borg: Steps = [
-    { op: 'become', what: it, dur: 'permanent', mods: [
-      { layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: ['Borg'], creatureTypes: true } },
-      { layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['artifact', 'creature'], subtypes: [] } }] },
-    { op: 'link', what: it, as: 'chosen' },
-  ];
-  return zone === 'graveyard' ? [{ op: 'move', what, to: 'battlefield', under: 'you', counters: { kind: '+1/+1', n: 1 } }, ...borg]
-    : [{ op: 'control', what, dur: 'permanent' }, { op: 'counters', kind: '+1/+1', n: 1, on: it }, ...borg];
+  return zone === 'graveyard' ? assimilated(what) : [{ op: 'control', what, dur: 'permanent' }, { op: 'counters', kind: '+1/+1', n: 1, on: IT_IS }, ...BORG];
 });
 
 export const keywordActions: P<Steps>[] = [assimilate, connive, explore, detain, grows, populate, discover];

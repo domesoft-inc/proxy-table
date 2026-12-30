@@ -91,7 +91,7 @@ function askModes(run: Run, step: Modal, open: number | undefined, answers: Answ
 export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.steps;
 
 /** What an optional instruction must really have done for "if you do" to hold (effects/results.ts). */
-const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed' };
+const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
 
 /**
  * What a "you may" offers, in the words the card is explained with. In a few words only when another
@@ -128,7 +128,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (step.must) {
     const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
-    const of = lone === undefined ? undefined : DONE_AS[lone.op];
+    const [choice, act] = step.body.steps;
+    const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
+    const of = last === undefined ? undefined : DONE_AS[last.op];
     return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];
   }
   if (step.said !== undefined) answers = [{ k: 'yesNo', yes: step.said }];
@@ -222,7 +224,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   // "A nonland card from it" (CR 608.2d): among the cards the reveal before showed, whoever's they are.
   const { zone: _shown, ...said } = step.filter;
   let from = step.aside ? objectsOf(run, { t: 'aside' }).filter((id) => matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
-    : step.among ? memo.them.filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
+    : step.among ? memo.them.filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)) && (step.filter.controller !== 'you' || chars(state, lib, id).controller === run.you))
     : step.any && !hand ? wide()
     : allChars(state, lib, hand ? 'hand' : 'battlefield')
       .filter((d) => (hand ? d.owner === seat && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)) : d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id);

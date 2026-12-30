@@ -390,10 +390,13 @@ export const nextCastThisTurn: P<TriggerIR> = (t, i, c) => {
  * "When that creature dies this turn, ...", "When it becomes tapped this turn, ...": one permanent the
  * instructions before spoke of is watched until the turn ends (CR 603.7b-c). on: what is meant.
  */
-export const watchedThisTurn: P<{ when: TriggerIR; on: Ref }> = map(
+export const watchedThisTurn: P<{ when: TriggerIR; on: Ref; dur?: 'endOfCombat' }> = alt(map(
   seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent', 'planeswalker', 'artifact', 'land', 'token'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))),
     alt(map(word('dies'), () => 'dies' as const), map(lit('becomes tapped'), () => 'tapped' as const)), lit('this turn')),
-  ([, on, ev]) => ({ when: { ev }, on }),
+  ([, on, ev]) => ({ when: { ev }, on })),
+  // "Whenever that creature deals combat damage to a player this combat", "... this turn" (CR 510.2).
+  map(seq(word('whenever'), alt(thatRef('creature'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))), lit('deals combat damage to a player this'), word('turn', 'combat')),
+    ([, on, , span]) => ({ when: { ev: 'dealsDamage' as const, whose: 'each' as const, combat: true as const }, on, ...(span === 'combat' ? { dur: 'endOfCombat' as const } : {}) })),
 );
 
 /** "that creature", "any of those creatures", "a creature that fought this way": what the instructions before spoke of. */
@@ -429,5 +432,5 @@ export const watchedFor: P<{ when: TriggerIR; on: Ref; dur: 'untilEOT' | 'untilY
 const ONE_ATTACKED: readonly NonNullable<TriggerIR['defender']>[] = ['player', 'notYou'];
 /** Events that say who "that player" is in the effect (triggers.ts binds 'player'): the player who did it. */
 export function namesPlayer(w: TriggerIR): boolean {
-  return ['sacrificed', 'discards', 'losesLife', 'activates', 'playsLand'].includes(w.ev) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
+  return ['sacrificed', 'discards', 'losesLife', 'activates', 'playsLand'].includes(w.ev) || (w.ev === 'unblocked' && w.whose !== undefined) || (w.ev === 'attacks' && (w.whose !== undefined || (!w.oneOrMore && w.defender !== undefined && ONE_ATTACKED.includes(w.defender))));
 }

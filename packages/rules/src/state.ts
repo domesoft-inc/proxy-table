@@ -659,6 +659,8 @@ export interface CombatState {
    * 506.4) and a permanent a fix put there, creature or not, is left alone. Absent when there is none.
    */
   animated?: ObjId[];
+  /** Attackers that enlisted a creature as they were declared (CR 702.154). Absent when none did. */
+  enlisted?: ObjId[];
 }
 
 export interface TurnState {
@@ -762,6 +764,8 @@ export interface TurnLog {
   tokensCreated?: number[];
   /** Permanents of each seat put into a graveyard from the battlefield, tokens included (CR 702.69a). */
   permanentsDied?: number[];
+  /** What was put into graveyards from other zones (CR 404.1), in order: the event, whose graveyard, its card types then, whether a token. */
+  intoGraveyard?: { seq: number; seat: Seat; types: CardType[]; token: boolean }[];
   /** Cards that left each seat's graveyard (CR 400.7). */
   leftGraveyard?: number[];
   /** How often each seat put counters on a creature (CR 122.6). */
@@ -790,6 +794,9 @@ export interface TurnLog {
   buriedUnplayed?: number[];
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
+  /** How many cards each seat discarded this turn, and how often each permanent became tapped. */
+  discards?: number[];
+  tappedTimes?: Record<ObjId, number>;
   /** Cards discarded into a graveyard this turn, by the ids they have there (CR 701.9, 400.7). */
   discardedCards?: ObjId[];
   /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
@@ -846,6 +853,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
+  if (what === 'cardDiscarded') return seats.reduce((n, s) => n + (log.discards?.[s] ?? 0), 0);
   if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
   if (what === 'buriedUnplayed') return seats.reduce((n, s) => n + (log.buriedUnplayed?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
@@ -1002,6 +1010,9 @@ export interface RuleEffect {
   id: string;
   rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender';
   objs: ObjId[];
+  /** With duration 'whileSource' and youControl: it ends once controller no longer controls that permanent (control.ts). */
+  source?: ObjId;
+  youControl?: true;
   /** For 'mustAttack': the creatures are goaded by controller (CR 701.15). */
   goad?: true;
   /** Who made it; for 'mayPlay', who may play the cards. */
@@ -1374,6 +1385,8 @@ export interface GameState {
   verdict?: GameVerdict;
   /** The monarch (CR 726.1): at most one player; absent while there is none (monarch.ts). */
   monarch?: Seat;
+  /** What was exiled "until an opponent becomes the monarch", an opponent of controller, and where each goes back to (CR 610.3; monarch.ts). Absent with none. */
+  untilMonarch?: { controller: Seat; held: { id: ObjId; to: ZoneName }[] }[];
   /** Combat rules from resolved effects (CR 611.2): blocking restrictions and requirements, attack and block costs; absent until one is made. */
   combatRules?: CombatRuleEffect[];
   /**

@@ -272,8 +272,8 @@ function body(c: Ctx): (HTMLElement | null)[] {
     case 'divide': {
       const left = b.total - draft.amounts.reduce((a, n) => a + n, 0);
       return [
-        h('p', null, 'Divide ' + b.total + ' among them (at least ' + b.min + ' each).'),
-        ...b.among.map((t, i) => h('label.r-field.r-amount', null, h('span.r-amount-name', null, targetName(names, t)), stepper(c, draft.amounts[i] ?? 0, b.min, b.total, (n) => (draft.amounts[i] = n)))),
+        h('p', null, 'Divide ' + b.total + ' among them' + (b.min > 0 ? ' (at least ' + b.min + ' each).' : '.')),
+        ...b.among.map((t, i) => h('label.r-field.r-amount', null, h('span.r-amount-name', null, targetName(names, t)), stepper(c, draft.amounts[i] ?? 0, b.min, Math.min(b.total, b.most?.[i] ?? b.total), (n) => (draft.amounts[i] = n)))),
         left === 0 ? null : h('p.r-left', null, left > 0 ? left + ' left to give out' : -left + ' too many'),
         foot(c),
       ];

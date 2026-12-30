@@ -295,6 +295,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       return who(e.seat) + ' adds ' + symbols.join('') + (colors.length > 0 ? ' (' + colors.join(', ') + ')' : '') + (source === null || source === 'a card' ? '' : ' from ' + source) + '.';
     }
     case 'attack': return capital(obj(e.obj)) + ' attacks ' + target(e.target) + '.';
+    case 'unblocked': return null;
     case 'block': return capital(obj(e.obj)) + ' blocks ' + obj(e.attacker) + '.';
     case 'prevented': return e.n + ' damage to ' + target(e.to) + ' is prevented.';
     case 'attach': return e.to === null ? capital(obj(e.obj)) + ' becomes unattached.' : because(capital(obj(e.obj)) + ' is attached to ' + target(e.to) + '.', e.obj);
@@ -330,7 +331,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'transform': return capital(obj(e.obj)) + ' transforms.';
     case 'reselected': return capital(obj(e.obj)) + ' now attacks ' + target(e.target) + '.';
     case 'ringTempts': return 'The Ring tempts ' + who(e.seat) + (e.bearer === null ? '.' : '; ' + obj(e.bearer, e.seat) + ' is their Ring-bearer.');
-    case 'acted': return capital(obj(e.obj)) + ' ' + (e.act === 'turnedFaceUp' ? 'is turned face up' : e.act) + '.';
+    case 'acted': return e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act) + '.';
     case 'monstrous': return capital(obj(e.obj)) + ' becomes monstrous.';
     case 'loop': return 'The engine stopped a loop: fix the board by hand, or end the game.';
     // A note written by the engine knows a player only as "Seat 2": the table reads the name.

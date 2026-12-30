@@ -3,7 +3,7 @@
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
 import { clone } from '../../clone.js';
 import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, EffectIR, ResultOf, StepIR, TriggerIR, TargetReq } from '../../ir.js';
-import { keywordAbility, SAME_PLAYERS } from '../../ir.js';
+import { keywordAbility, SAID_BEFORE, SAME_PLAYERS } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex, sliceText } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
@@ -12,7 +12,14 @@ import { landPermission, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
 import { condition, effectIf } from './condition.js';
-import { cost } from './cost.js';
+import { behold } from './behold.js';
+import { commanderBack, commanderIn, goadedWhile } from './commandZone.js';
+import { cost, manaSymbol } from './cost.js';
+import { counterMoves } from './counterMoves.js';
+import { excessSentence, spillsOver } from './excess.js';
+import { durationFirst } from './durationFirst.js';
+import { forEachFirst } from './forEachFirst.js';
+import { targetsIn } from './saidBefore.js';
 import { duration } from './duration.js';
 import { sortFilter, filterPhrase } from './filter.js';
 import type { KeywordRead } from './keyword.js';
@@ -55,7 +62,7 @@ import { designationClauses } from './designations.js';
 import { asideAcross, castThisWay, whenTurnedUp } from './aside.js';
 import { suspendClauses, suspendSentences } from './suspend.js';
 import { replacementClauses } from './replacement.js';
-import { copyClauses, copyOrElse, foldCopies } from './copies.js';
+import { copiesAcross, copyClauses, copyOrElse, foldCopies } from './copies.js';
 import { chosenAmong, chosenHowMany } from './library.js';
 import { how } from './zoneMove.js';
 import { linkClauses } from './linked.js';
@@ -206,6 +213,8 @@ const create: P<Steps> = alt(
     return n === null ? null : one({ op: 'token', spec: r.spec, n, ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}) });
   }),
   lazy(() => aimAtTwo),
+  // Any other instruction with its count said first.
+  (t, i, c) => forEachFirst(clause)(t, i, c),
   lazy(() => aimAtTarget),
   map(seq(opt(who), word('create', 'creates'), alt(tokenPhrase, poolToken)), ([p, , r]) => {
     const s: StepIR = { op: 'token', spec: r.spec, n: r.n, ...(p !== undefined && p !== 'you' ? { under: p } : {}), ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}),
@@ -558,6 +567,14 @@ const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each d
 
 /** "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom." */
 const dig: P<Steps> = alt<P<Steps>[]>(
+  // "You may look at the top X cards of your library, where X is that creature's power. If you do, put one of those cards on top of your library and the rest on the bottom".
+  map(seq(opt(lit('you may')), lit('look at'), topCards, opt(whereX), breakWord, opt(seq(lit('if you do'), opt(punct(',')))), word('put'), word('one'), alt(lit('of those cards'), lit('of them')), opt(word('back')), lit('on top of your library'), theRest, lit('on the bottom of your library'), opt(lit('in any order'))),
+    ([may, , n0, x, , did]) => {
+      const n = x === undefined ? n0 : typeof n0 === 'object' && 'x' in n0 ? x : null;
+      if (n === null || (may === undefined) !== (did === undefined)) return null;
+      const step: StepIR = { op: 'dig', who: 'you', n, take: 1, to: 'library', rest: 'bottom' };
+      return one(may === undefined ? step : { op: 'may', who: 'you', body: { steps: [step] } });
+    }),
   // "Look at the top card of your library. If it's a creature card of the chosen type, you may reveal it and put it into your hand.":
   // one card looked at, taken only when it fits and shown only when taken; otherwise it stays where it is (CR 701.20).
   map(seq(lit('look at the top card of your library'), punct('.'), alt(lit("if it's"), lit('if it is')), word('a', 'an'), filterPhrase, punct(','), lit('you may reveal it and put it into your hand')),
@@ -647,7 +664,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -782,6 +799,11 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   ...moreClauses,
   ...controlClauses,
   ...castClauses,
+  behold,
+  // "Sacrifice one of them": of those the event was about (CR 608.2d).
+  map(lit('sacrifice one of them'), (): Steps => [{ op: 'chooses', who: 'you', filter: {}, n: 1, among: true }, { op: 'sacrifice', what: { t: 'it' } }]),
+  counterMoves,
+  commanderIn, commanderBack, goadedWhile,
   ...copyClauses,   // "copy that spell", a token copy "except ..." (copies.ts)
   ...eachWhoseClauses,   // "destroy each nonland permanent with mana value X whose controller was dealt combat damage by ~ this turn" (eachWhose.ts)
   ...laterClauses,
@@ -903,6 +925,9 @@ const unlessPays: P<{ who: PlayerRef; cost: CostIR; they?: true; together?: true
 );
 const lifeCost: P<CostIR> = map(seq(alt<P<Quantity>[]>(number, thatMany), word('life')), ([n]): CostIR => ({ parts: [{ k: 'life', n }] }));
 const mayPay: P<{ who: PlayerRef; cost: CostIR }> = map(seq(opt(who), lit('may pay'), alt(cost, lifeCost)), ([p, , c]) => (PAYERS.includes(p ?? 'you') ? { who: p ?? 'you', cost: c } : null));
+/** "You may pay any amount of {R}", "... any amount of mana": how much is chosen as it is paid (CR 107.3f). */
+const whichAmount: P<Extract<StepIR, { op: 'pay' }>> = map(seq(opt(word('you')), lit('may pay any amount of'), alt(manaSymbol, map(word('mana'), () => null))), ([, , s]) =>
+  (s === null ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] } } : s.kind === 'color' ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] }, xIn: s.c } : null));
 const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that player does'), lit('if the player does')), opt(punct(',')));
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));
@@ -942,6 +967,8 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     if (then !== null && i === from) { i = then; continue; }
     // "you may pay {2}": a payment inside the effect (CR 118.12); "If you do" follows in the next sentence.
     const paying = mayPay(t, i, c);
+    const amountOfColor = whichAmount(t, i, c);
+    if (amountOfColor && amountOfColor.i === to) { steps.push(amountOfColor.v); return steps; }
     if (paying && paying.i === to) {
       steps.push({ op: 'pay', who: paying.v.who, cost: paying.v.cost });
       return steps;
@@ -1247,6 +1274,17 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "This damage can't be prevented" (CR 615.12): said of the damage just before.
     const fixed = whole(noPrevention) ? unpreventable(out.steps) : null;
     if (fixed) { out.steps = fixed; return; }
+    // "If that spell is countered this way, exile it instead of putting it into its owner's graveyard, then you may cast it ..." (CR 614.1a).
+    const lastOne = out.steps[out.steps.length - 1];
+    const outOfGame = lastOne?.op === 'counter' && !lastOne.exiles ? seq(lit('if that spell is countered this way'), opt(punct(',')), lit("exile it instead of putting it into its owner's graveyard"), opt(seq(opt(punct(',')), word('then'))))(t, s, c) : null;
+    if (outOfGame && lastOne?.op === 'counter' && (outOfGame.i === e) === (outOfGame.v[3] === undefined)) {
+      const after = outOfGame.i === e ? [] : chain(text, toks, outOfGame.i, e, c);
+      if (!after.some((x) => x.op === 'manual')) { out.steps = [...out.steps.slice(0, -1), { ...lastOne, exiles: true }, ...(after.length > 0 ? [{ op: 'if' as const, cond: { c: 'result' as const, of: 'countered' as const }, then: { steps: after } }] : [])]; return; }
+    }
+    // "Excess damage is dealt to that creature's controller instead" (CR 120.4a; grammar/excess.ts).
+    const over = excessSentence(t, s, c);
+    const spilled = over && over.i === e ? spillsOver(out.steps, over.v) : null;
+    if (spilled) { out.steps = spilled; return; }
     // "It can't be regenerated" (CR 701.19c): said of the destruction just before.
     const lastStep = out.steps[out.steps.length - 1];
     if (lastStep?.op === 'playerSacrifices' && lastStep.elseDiscard === undefined && whole(lit("each (player|opponent) who can't discards a card"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, elseDiscard: 1 }]; return; }
@@ -1323,7 +1361,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       if (from !== null && from < e && continues((l) => (l.op === 'pay' ? afterGroupPay(l, which, body(from)) : null))) return;
     }
     // What follows a payment or a "may" (CR 118.12, 603.12). The X of "pay {X}, where X is ..." is the same X after it (CR 107.3i).
-    const paidBody = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => (l.x !== undefined ? { steps: defineX(body(i).steps, l.x) } : body(i));
+    const paidBody = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => {
+      if (l.x !== undefined) return { steps: defineX(body(i).steps, l.x) };
+      // "Pay any amount of {R}. When you do, it deals that much damage": the amount paid.
+      return !(l.cost.mana ?? []).some((s) => s.kind === 'x') ? body(i) : JSON.parse(JSON.stringify(body(i)).split('{"bound":"amount"}').join('{"x":true}')) as { steps: StepIR[] };
+    };
+    /** "When you do" after a payment is an ability of its own, its targets chosen when it triggers (CR 603.12a). */
+    const paidWhen = (l: Extract<StepIR, { op: 'pay' }>, i: number): { steps: StepIR[] } => ({ steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: paidBody(l, i) }] });
     const did = at(t, s, ifTheyDo, c);
     if (did !== null && continues((l) => (l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, did) } : null))) return;
     // "If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand": whether it was no land or was not wanted there.
@@ -1336,7 +1380,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const didNot = at(t, s, ifTheyDont, c);
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);
-    if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
+    if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: l.who === 'you' ? paidWhen(l, reflexive) : paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
     const theyDid = at(t, s, whenTheyDo, c);
     if (theyDid !== null && continues((l) => reflexiveOfTheirs(l, body(theyDid)))) return;
     // "You may cast that card. If you do, ..." (CR 608.2g): whether it was cast.
@@ -1353,15 +1397,6 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (noCast !== null && lastCast?.op === 'castNow' && lastCast.optional && !lastCast.any && !lastCast.play && !lastCast.by) {
       out.steps.push({ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'cast' } }, then: body(noCast) });
       return;
-    }
-    // "If that spell is countered this way, exile it instead of putting it into its owner's graveyard[, then you may cast it ...]" (CR 614.1a).
-    const spellGone = lastCast?.op === 'counter' && !lastCast.exile ? at(t, s, seq(lit('if that spell is countered this way'), punct(','), lit("exile it instead of putting it into its owner's graveyard")), c) : null;
-    if (spellGone !== null && lastCast?.op === 'counter') {
-      const then = spellGone === e ? null : at(t, spellGone, seq(opt(punct(',')), word('then')), c);
-      if (spellGone === e || then !== null) {
-        out.steps = [...out.steps.slice(0, -1), { ...lastCast, exile: true }, ...(then === null ? [] : [{ op: 'if' as const, cond: { c: 'result' as const, of: 'countered' as const }, then: body(then) }])];
-        return;
-      }
     }
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
@@ -1474,9 +1509,19 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const stopped = at(t, s, whenPrevented, c);
     const waits = stopped !== null && stopped < e ? shieldTrigger(last, body(stopped)) : null;
     if (waits) { out.steps.push(waits); return; }
+    // "When the creature an opponent controls dies this turn, ...": the one target of that description (CR 603.7c).
+    const theirs1 = seq(word('when', 'whenever'), lit('the creature an opponent controls dies this turn'), opt(punct(',')))(t, s, c);
+    const foes = theirs1 ? targetsIn(out.steps).filter((r) => r.req.filter?.controller === 'opponent') : [];
+    if (theirs1 && theirs1.i < e && foes.length === 1 && foes[0]?.req.max === 1) {
+      // "... this turn, if you control your commander, ...": asked as it triggers and again as it resolves (CR 603.4).
+      const also = seq(effectIf, punct(','))(t, theirs1.i, c);
+      const then = body(also ? also.i : theirs1.i);
+      out.steps.push({ op: 'delayed', when: { ev: 'dies', ...(also ? { while: also.v[0] } : {}) }, on: { ...foes[0], i: SAID_BEFORE }, watch: 'object', body: also ? { steps: [{ op: 'if', cond: also.v[0], then }] } : then, dur: 'untilEOT' });
+      return;
+    }
     // "When that creature dies this turn, ...": said of what an instruction before named (CR 603.7c).
     const watched = out.steps.length > 0 ? seq(watchedThisTurn, opt(punct(',')))(t, s, c) : null;
-    if (watched && watched.i < e) { out.steps.push({ op: 'delayed', when: watched.v[0].when, on: watched.v[0].on, watch: 'object', body: body(watched.i), dur: 'untilEOT' }); return; }
+    if (watched && watched.i < e) { out.steps.push({ op: 'delayed', when: watched.v[0].when, on: watched.v[0].on, watch: 'object', body: body(watched.i), dur: watched.v[0].dur ?? 'untilEOT' }); return; }
     const those = out.steps.length > 0 ? seq(watchedFor, opt(punct(',')))(t, s, c) : null;
     if (those && those.i < e) {
       const { when, on, dur, fought } = those.v[0];
@@ -1573,7 +1618,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (theirs) { out.steps.push({ op: 'eachDoes', who: 'attackingOpponent', body: { steps: [theirs] } }); return; }
     const ifYouDo = at(t, s, seq(lit('if you do'), opt(punct(','))), c);
     // "Sacrifice it. If you do, exile the top four cards of your library. You may cast ...": what hangs on it runs over several sentences.
-    const wideDo = ifYouDo === null ? null : asideAcross(all, ifYouDo, c);
+    const wideDo = ifYouDo === null ? null : asideAcross(all, ifYouDo, c) ?? acrossSentences(all, ifYouDo, c);
     if (wideDo && wideDo.i > e && boundary(wideDo.i)) {
       const did = continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, ifYouDo: { steps: wideDo.v } } : null));
       const cond = did ? null : ifYouDid(last);
@@ -1599,7 +1644,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps.push(...first, { op: 'if', cond: r2.v[1], then: { steps: then } });
       return;
     }
-    out.steps.push(...chain(text, toks, s, e, c));
+    const plain = chain(text, toks, s, e, c);
+    out.steps.push(...(plain.some((x) => x.op === 'manual') ? durationFirst(clause, toks, s, e, c) ?? plain : plain));
   };
   for (const [s0, e0] of sentences(all)) {
     if (e0 <= skipTo) continue;
@@ -1619,7 +1665,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     thisFrom = before;
     sentence(s, e);
     // A reveal until X cards turn up, read past this sentence, has the ", where X is ..." of it in it already (library.ts).
-    const own = skipTo > e0 && out.steps.slice(before).some((st) => (st.op === 'revealUntil' || st.op === 'impulse' || st.op === 'look') && typeof st.n === 'object' && !('x' in st.n));
+    const own = skipTo > e0 && out.steps.slice(before).flatMap((st) => (st.op === 'may' ? [st, ...st.body.steps] : [st])).some((st) => (st.op === 'dig' || st.op === 'revealUntil' || st.op === 'impulse' || st.op === 'look') && typeof st.n === 'object' && !('x' in st.n));
     if (x !== null && !own) {
       const start = out.steps.length > before ? before : Math.max(0, out.steps.length - 1);
       const defined = defineX(out.steps.slice(start), x);

@@ -60,6 +60,7 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
     // "... until target enchantment you control leaves the battlefield": another permanent is waited for.
     map(seq(word('exile'), t.objectRef, word('until'), t.objectRef, lit('leaves the battlefield')), ([, what, , holder]): Steps | null =>
       (holder.t !== 'target' || mayTakeSource(what) ? null : [{ op: 'exile', what, until: 'sourceLeaves', holder }])),
+    map(seq(word('exile'), t.objectRef, lit('until an opponent becomes the monarch')), ([, what]): Steps => [{ op: 'exile', what, until: 'opponentMonarch' }]),
     // "exile target creature an opponent controls until ~ leaves the battlefield", "exile it face down".
     map(seq(word('exile'), t.objectRef, opt(faceDown), opt(untilLeaves)), ([, what, down, until]): Steps | null => {
       if (down === undefined && until === undefined) return null;

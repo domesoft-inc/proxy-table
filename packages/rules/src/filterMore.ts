@@ -42,7 +42,7 @@ export function hasMore(f: ObjectFilter): boolean {
   return f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.powerIs !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined
-    || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.xCost !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+    || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.xCost !== undefined || f.namedAsSelf !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
 /** A spell, or the ability a filter asks for (CR 112.1, 113.7). An item put there by hand may be either kind of ability: the players know. */
@@ -147,6 +147,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.attached && !hasAttached(state, d.id, f.attached, env, f.attachedBy === 'itsController' ? d.controller : f.attachedBy ? you : undefined)) return false;
   if (f.attachedBy === 'you' && you === undefined) return false;
   if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env)) return false;
+  if (f.namedAsSelf) {
+    const self = env?.look?.({ t: 'self' });
+    if (!self || self.name === '' || self.name !== d.name) return false;
+  }
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.goaded && !(env?.lib && d.zone === 'battlefield' && state.objects[d.id] !== undefined && goadedBy(state, ruleBoard(state, env.lib), d).size > 0)) return false;
   const look = (ref: Ref): Derived | null | undefined => (env?.look ? env.look(ref) : undefined);

@@ -21,6 +21,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, longest, many, map, not, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount } from './quantity.js';
+import { forEachFirst } from './forEachFirst.js';
 import { objectRef, target } from './target.js';
 import { besidesTypes, colorWord, subtypeWord } from './vocab.js';
 import { clause, granted } from './effect.js';
@@ -263,11 +264,20 @@ const copyMoreIf: P<Steps> = map(
   },
 );
 
+/** The same with the sentence after it: "The tokens enter tapped and attacking.", and with a count said first (forEachFirst.ts). */
+const entersLater: P<Steps> = map(lazy(() => tokenCopy), (s) => (s[0]?.op === 'token' && s[0].tapped ? s : null));
+export const copiesAcross: P<Steps> = alt(entersLater, lazy(() => forEachFirst(entersLater)));
+
 /** "create a token that's a copy of target creature, except it isn't legendary and it's a 1/1". */
+const entersHow: P<{ tapped: true; attacking?: true }> = map(seq(word('tapped'), opt(lit('and attacking'))), ([, a]) => ({ tapped: true as const, ...(a ? { attacking: true as const } : {}) }));
 const tokenCopy: P<Steps> = map(
-  seq(word('create', 'creates'), copyHead, objectRef, opt(seq(opt(punct(',')), word('except'), exceptions))),
-  ([, n, of, except]): Steps => [{
-    op: 'token', n,
+  seq(word('create', 'creates'), alt(
+    map(copyHead, (n) => ({ n, how: {} })),
+    // "a tapped and attacking token that's a copy of another target creature" (CR 508.4).
+    map(seq(word('a'), entersHow, lit("token that's a copy of")), ([, how]) => ({ n: 1 as Quantity, how })),
+  ), objectRef, opt(seq(opt(punct(',')), word('except'), exceptions)), opt(seq(punct('.'), lit('the (token|tokens) (enters|enter)'), entersHow))),
+  ([, { n, how }, of, except, after]): Steps => [{
+    op: 'token', n, ...how, ...(after ? after[2] : {}),
     spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: of, ...(except ? { except: { mods: except[2] } } : {}) },
   }],
 );

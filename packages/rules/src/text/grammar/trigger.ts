@@ -134,6 +134,8 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(attachedSubject, groupSubject), word('dies', 'die')), ([a]) => ({ ev: 'dies' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(attacks|attack) alone')), ([a]) => (a.oneOrMore ? null : { ev: 'attacks' as const, ...a, alone: true as const })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), lazy(() => which)), ([a, , as]) => ({ ev: 'attacks' as const, ...a, defender: 'player' as const, defenderIs: as })),
+  // "Attacks (you) and isn't blocked", "attack you and aren't blocked" (CR 509.3g).
+  map(seq(alt(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f }))), word('attacks', 'attack'), opt(attacked), word('and'), word("isn't", "aren't"), word('blocked')), ([a, , d]) => ({ ev: 'unblocked' as const, ...a, ...(d === undefined ? {} : { defender: d }), ...('oneOrMore' in a && a.oneOrMore && a.filter?.controller === 'opponent' ? { whose: 'opponent' as const } : {}) })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), attacked), ([a, , d]) => ({ ev: 'attacks' as const, ...a, defender: d })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack')), ([a]) => ({ ev: 'attacks' as const, ...a })),
   // "blocks alone": the only creature declared as a blocker (CR 506.5).
@@ -171,6 +173,9 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "untaps" is "becomes untapped" (CR 701.26b, 603.2e).
   map(seq(subject, alt(lit('becomes untapped'), word('untaps'))), ([f]) => ({ ev: 'untapped' as const, filter: f })),
   map(seq(subject, word('explores', 'connives')), ([f, ev]) => ({ ev: ev as 'explores' | 'connives', filter: f })),   // CR 701.44, 701.50
+  // "Whenever you exert a creature" (CR 701.43): only its controller exerts a permanent.
+  map(seq(lit('you exert'), subject), ([, f]) => ({ ev: 'exerted' as const, filter: f.nameIsSelf ? f : withController(f, 'you') })),
+  map(seq(subject, lit('enlists a creature')), ([f]) => ({ ev: 'enlists' as const, filter: f })),   // CR 702.154
   map(seq(subject, lit('becomes monstrous')), ([f]) => ({ ev: 'becomesMonstrous' as const, filter: f })),   // CR 701.37b
   map(seq(subject, lit('is turned face up')), ([f]) => ({ ev: 'turnedFaceUp' as const, filter: f })),   // CR 708.8
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),

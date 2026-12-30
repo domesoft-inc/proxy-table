@@ -124,6 +124,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "that dealt damage to it this turn" (CR 120.3).
   map(seq(lit('that dealt damage to'), other, lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
   map(lit('with {X} in (its|their) mana (cost|costs)'), (): Part => ({ xCost: true })),
+  // "creatures you control named ~"; "a card named ~" is a search's own (library.ts).
+  (t, i, c) => { const b = t[i - 1]; return b?.k === 'word' && /^cards?$/.test(b.w) ? null : map(lit('named ~'), (): Part => ({ namedAsSelf: true }))(t, i, c); },
   map(lit("(that's|that is|that are) attacking one of your opponents"), (): Part => ({ attackingFoe: true })),
   map(lit('attacking (one of your|your) opponents'), (): Part => ({ attackingFoe: true })),
   map(lit('attacking you'), (): Part => ({ attackingYou: true })),
@@ -136,7 +138,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('blocking'), alt<P<Ref>[]>(map(lit('~'), (): Ref => ({ t: 'self' })), map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })))), ([, ref]): Part => ({ blocking: true, inCombatWith: ref })),
   // "with power greater than ~'s power", "with toughness less than its power".
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
-  map(seq(lit('that (share|shares) a creature type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref })),
+  // ("The sacrificed creature": as it last was, quantity.ts SACRIFICED; settleMore.ts says where that is known.)
+  map(seq(lit('that (share|shares) a creature type with'), alt(other, map(lit('the sacrificed (creature|permanent)'), (): Ref => ({ t: 'bound', name: 'sacrificed' })))), ([, ref]): Part => ({ sharesTypeWith: ref })),
   map(seq(lit('that (share|shares) a card type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref, cardTypes: true })),
   // "with greater power than its own", "with higher toughness than it": the same stat of both.
   map(seq(word('with'), more, stat, word('than'), other), ([, cmp, s, , of]): Part => ({ powerVs: versus(s, cmp, of, s) })),

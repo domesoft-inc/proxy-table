@@ -41,8 +41,11 @@ import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
 import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
 import { tapOrUntap, pump, grant, goad, phaseOutStep, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
+import { behold } from './effects/behold.js';
+import { exchangeLife } from './effects/exchangeLife.js';
 import { become } from './effects/become.js';
 import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
+import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
 import { life, damage, fight, prevent } from './effects/damage.js';
@@ -235,6 +238,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   damage,
   doubleCounters,
   moveCounters,
+  takeCounters,
   spreadCounters,
   destroy,
   regenerate,
@@ -256,6 +260,8 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   grant,
   control,
   exchangeControl,
+  exchangeLife,
+  behold,
   become,
   fight,
   goad,

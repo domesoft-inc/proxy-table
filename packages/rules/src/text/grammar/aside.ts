@@ -10,6 +10,7 @@ import type { P } from './kit.js';
 import { alt, ahead, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
 import { cardOnly, untilWhat } from './library.js';
 import { counterKind } from './counterWords.js';
+import { assimilated } from './keywordsMore.js';
 import { player } from './player.js';
 import { amount, quantityPhrase, whereX } from './quantity.js';
 import { suspendsThat } from './suspend.js';
@@ -107,6 +108,8 @@ const puts: P<Part> = alt<P<Part>[]>(
   // "You put that card onto the battlefield under your control and lose life equal to that permanent's mana value."
   map(seq(opt(word('you')), word('put'), thatCard, lit('onto the battlefield under your control'), opt(seq(word('and'), opt(word('you')), lit('lose life equal to'), alt(word('its'), lit("that permanent's"), lit("that card's")), lit('mana value')))), ([, , , , lose]): Part =>
     ({ steps: [{ op: 'move', what: IT, to: 'battlefield', under: 'you' }, ...(lose ? [{ op: 'loseLife', who: 'you', n: { stat: 'manaValue', of: IT } } as StepIR] : [])], one: true, done: 'put' })),
+  // "Assimilate that card." (CR 701.72b)
+  map(seq(word('assimilate'), thatCard), () => ({ steps: assimilated(IT), one: true as const, done: 'put' as const })),
   // "If an Equipment is put onto the battlefield this way, you may attach it to a creature you control."
   map(seq(word('if'), word('a', 'an'), filterPhrase, lit('is put onto the battlefield this way'), punct(','), lit('you may attach it to'), word('a', 'an'), filterPhrase), ([, , f, , , , , g]): Part | null =>
     (f.plural || g.plural || (g.f.zone ?? 'battlefield') !== 'battlefield' ? null : { steps: [{ op: 'if', cond: { c: 'is', what: IT, filter: f.f }, then: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'attach', what: IT, to: { t: 'each', filter: g.f }, pick: 'to' }] } }] } }], after: 'put' })),

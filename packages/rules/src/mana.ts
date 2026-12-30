@@ -23,10 +23,10 @@ import type { ManaSource, Outcome, Refusal } from './contracts.js';
 import { emit } from './events.js';
 import type { AbilityOf, AmongMana, EachColorMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
-import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task } from './state.js';
+import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task, ZoneName } from './state.js';
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
-import { activateForbidden, cantBeSacrificed, countersForbidden, lifeLocked } from './playerRules.js';
+import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, rulesInForce } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
 import { activationLimitProblem } from './restrictions.js';
 import { assignUnits, requirementsOf } from './payment.js';
@@ -137,7 +137,8 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   }
   if (ir.who !== undefined) bad('other players may activate it');
   for (const part of ir.cost.parts) {
-    if (part.k === 'sacrifice' && part.what.t === 'self') info.sacrificeSelf = true;
+    if (part.k === 'removeCounters' && part.among) bad('its counters come from among several permanents');
+    else if (part.k === 'sacrifice' && part.what.t === 'self') info.sacrificeSelf = true;
     else if (part.k === 'life' && num(part.n) !== null) info.life += num(part.n) as number;
     else if (part.k === 'removeCounters' && num(part.n) !== null) info.removeCounters.push({ kind: part.kind, n: num(part.n) as number });
     else if (part.k === 'removeCounters' && isX(part.n) && part.kind !== '*') (info.x ??= { counters: [], made: null }).counters.push(part.kind);
@@ -321,7 +322,7 @@ function spendUnderstood(f: ObjectFilter): boolean {
  * such choice the field stays, and maySpend then lets the mana pay for nothing it describes.
  */
 export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrictionIR {
-  if (r.k === 'manual' || r.filter === undefined) return r;
+  if (r.k === 'manual' || r.k === 'xCosts' || r.filter === undefined) return r;
   const fill = (f: ObjectFilter): ObjectFilter => {
     const out: ObjectFilter = { ...f };
     if (out.chosenType && out.subtypes === undefined && c.types !== undefined && c.types.length > 0) { delete out.chosenType; out.subtypes = [...c.types]; }
@@ -334,15 +335,18 @@ export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrict
 }
 
 /** What a payment is for: the object on the stack and the thing it counts as for a restriction. */
-export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null }
+export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null }
 
 /** The target for forObj: a spell is itself, an ability is its source as it was (CR 113.7a). null: not known. */
 export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | null): PayTarget | null {
   if (forObj === null) return null;
   const obj = findObject(state, forObj);
   if (!obj) return null;
-  if (obj.stack && obj.stack.kind !== 'spell') return { kind: 'ability', d: obj.stack.sourceLki };
-  return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj) };
+  if (obj.stack && obj.stack.kind !== 'spell') {
+    const ir = obj.stack.ability;
+    return { kind: 'ability', d: obj.stack.sourceLki, xCost: ir?.kind === 'activated' && (ir.cost.mana ?? []).some((s) => s.kind === 'x') };
+  }
+  return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj), from: obj.stack?.castFrom ?? null };
 }
 
 /**
@@ -357,7 +361,8 @@ export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
   // A description with a part that cannot be told here fits nothing: what the engine cannot check must
   // not let the mana pay for more than its text allows (CR 106.6). The players can add mana with a fix.
   const fits = (filter: ObjectFilter | undefined): boolean => filter === undefined || (target.d !== null && spendUnderstood(filter) && matchesFilter(filter, target.d));
-  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter);
+  if (r.k === 'xCosts') return target.kind === 'ability' ? target.xCost === true : target.d !== null && target.d.manaCost.some((s) => s.kind === 'x');
+  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (r.from === undefined || target.from === r.from);
   if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter);
   // "to cast artifact spells or activate abilities": the abilities may be anything's.
   if (r.anyAbility && target.kind === 'ability') return true;
@@ -687,7 +692,9 @@ export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]
   for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: true as const } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
-export function emptyPools(state: GameState, all = true): void {
-  for (const p of state.players) p.pool = all ? [] : p.pool.filter((u) => u.keep === true);
+/** Mana empties as a step or phase ends (CR 500.5); all: also what an effect lets a player keep until the turn ends. lib: with it, the rules that keep mana are asked. */
+export function emptyPools(state: GameState, all = true, lib: CardLibrary | null = null): void {
+  const force = lib !== null && state.players.some((p) => p.pool.length > 0) ? rulesInForce(state, lib) : [];
+  for (const p of state.players) p.pool = p.pool.filter((u) => (!all && u.keep === true) || keepsMana(force, p.seat, u.type));
 }
 

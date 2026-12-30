@@ -5,6 +5,7 @@
 // condition.ts and quantity.ts each list this file's parser once.
 import type { CardType } from '../../state.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref, TurnFactIR } from '../../ir.js';
+import { enlistedCondition } from './enlist.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
@@ -160,7 +161,7 @@ const excess: P<ConditionIR> = map(
   });
 
 /** Every condition of this file; condition.ts tries it before its own "this turn" conditions. */
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess);
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, entered, itsStat, excess, enlistedCondition);
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */
 export const turnFactAmount: P<Quantity> = map(seq(lit('the number of cards'), youHave, word('drew', 'drawn'), thisTurn), () => ({ happened: 'cardDrawn' as const, who: 'you' as const }));

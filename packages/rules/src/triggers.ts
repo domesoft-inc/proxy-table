@@ -24,6 +24,7 @@ import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
 import { announceTargets, effectSteps, modalMax, modeTexts, suggestedModes, targetCandidates, targetReqs } from './casting.js';
 import * as characteristics from './characteristics.js';
+import { ENLISTED } from './enlist.js';
 import { clone } from './clone.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
 import type { Modal } from './modes.js';
@@ -48,7 +49,7 @@ import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { wasGifted, wasKicked } from './kicker.js';
-import { isPrime, factPlayers, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
+import { isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 
 // ---------------------------------------------------------------------------------------------
 // Matching
@@ -445,6 +446,8 @@ interface Fact {
   ev: TriggerIR['ev'];
   /** The object concerned, if any, as it is (or last was). */
   subject: Derived | null;
+  /** The number of the event, where the log is asked what came before it. */
+  seq?: number;
   /** The player concerned: the one drawing, casting, gaining life, whose step it is, damaged. */
   player: Seat | null;
   /** For leaves-the-battlefield events, which look back (CR 603.10a). */
@@ -676,8 +679,9 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const made: Fact[] = f && !b.copied ? [{ ...f, ev: 'createsToken', player: b.controller, bindings: { ...f.bindings, player: { player: b.controller } } }] : [];
       return f ? [f, ...made, ...enteredWith(f, e.seq, around)] : [];
     }
+    case 'unblocked':
     case 'attack': {
-      const f = objFact('attacks', b.obj);
+      const f = objFact(b.k === 'attack' ? 'attacks' : 'unblocked', b.obj);
       if (f && 'player' in b.target) f.bindings.defender = { player: b.target.player };
       if (f) f.attacked = 'player' in b.target ? b.target.player : null;
       // CR 508.1b: a planeswalker attacked; whose it is, for "attacks you or a planeswalker you control".
@@ -722,7 +726,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'ringTempts': return [{ ...base, ev: 'ringTempts', subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.bearer === null ? {} : { it: { obj: b.bearer } }) } }];
     case 'acted': {
       const f = objFact(b.act, b.obj);
-      return f ? [f] : [];
+      return f ? [b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : f] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
       const f = objFact(b.k === 'monstrous' ? 'becomesMonstrous' : b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
@@ -956,6 +960,9 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   } else if (when.nth !== undefined && when.ev === 'cast' && when.filter) {
     // "Your first noncreature spell each turn": only the spells that fit are counted (CR 603.2h).
     if (!lib || nthThatFits(state, lib, when.filter, fact, ctx) !== when.nth) return false;
+  } else if (when.nth !== undefined && when.ev === 'putIntoGraveyard') {
+    // "Whenever one or more land cards are put into your graveyard ... for the first time each turn": earlier ones of that kind count, also from before the ability was there.
+    if (when.nth !== 1 || fact.player === null || fact.seq === undefined || !firstIntoGraveyard(state, fact.player, when.filter?.types ?? [], fact.seq)) return false;
   } else if (when.nth !== undefined && !(fact.nthRange ? when.nth > fact.nthRange[0] && when.nth <= fact.nthRange[1] : fact.nth === when.nth)) return false;
   // A delayed trigger about particular permanents ("if that creature dies this way", CR 603.7c).
   // What only happens to a permanent that stays ("becomes tapped") has no "was": its own id.
@@ -1196,7 +1203,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     for (const fact of factsOf(e, find, around)) {
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.nth = readTurnLog(state)?.spells[e.e.controller] ?? 1;
       if (fact.ev === 'attacks' && e.e.k === 'attack') fact.nth = readTurnLog(state)?.attackedAgain?.[e.e.obj] ?? 1;
+      if (fact.ev === 'tapped' && e.e.k === 'tap') fact.nth = readTurnLog(state)?.tappedTimes?.[e.e.obj] ?? 1;
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.before = Math.max(0, (readTurnLog(state)?.spells ?? []).reduce((a, b) => a + b, 0) - 1);
+      if (fact.ev === 'putIntoGraveyard') fact.seq = e.seq;
       if (fact.target) fact.targetedBy = timesTargeted(state, fact.target, later);
       if (range && (fact.ev === 'draws' || fact.ev === 'losesLife' || fact.ev === 'gainsLife')) fact.nthRange = range;
       // Triggered abilities of objects (CR 603.2, 603.6, 603.10).
@@ -1304,7 +1313,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               // "that creature" after "blocks a creature" / "becomes blocked by a creature" is the other one.
               bindings: {
                 // "Whenever an opponent attacks ..., they ...": that player is the one attacking.
-                ...(when.ev === 'attacks' && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
+                ...((when.ev === 'attacks' || when.ev === 'unblocked') && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
                 // "Whenever equipped creature attacks a player, ... that player ...": the one it attacks.
                 ...(when.ev === 'attacks' && when.whose === undefined && !when.oneOrMore && when.defender !== undefined && typeof fact.attacked === 'number' ? { player: { player: fact.attacked } } : {}),
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were

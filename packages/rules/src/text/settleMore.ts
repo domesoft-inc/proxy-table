@@ -5,6 +5,7 @@
 // instruction by hand. compile.ts calls settleMore as an ability is finished.
 import type { ConditionIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../ir.js';
 import { effectText } from './explain.js';
+import { counterMovesFit } from './settleCounterMoves.js';
 import { DIFFERENCE, SACRIFICED, TAPPED } from './grammar/quantity.js';
 
 type Rec = Record<string, unknown>;
@@ -130,6 +131,8 @@ const byHand = (s: StepIR): StepIR => ({ op: 'manual', text: cap(effectText({ st
 
 /** One sacrifice of one permanent by the controller ("sacrifice an artifact"). */
 function oneSacrifice(e: EffectIR | undefined): boolean {
+  // "Sacrifice one of them": chosen, then sacrificed.
+  if (e?.steps.length === 2 && e.steps[0]?.op === 'chooses' && e.steps[0].n === 1 && e.steps[1]?.op === 'sacrifice' && e.steps[1].what.t === 'it') return true;
   const s = e?.steps.length === 1 ? e.steps[0] : undefined;
   return s !== undefined && s.op === 'playerSacrifices' && s.who === 'you' && s.n === 1 && !s.all;
 }
@@ -197,7 +200,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
       const e = next[k];
       if (!isRec(e) || !Array.isArray(e.steps)) continue;
       const after = k === 'ifYouDo' && step.op === 'may' && oneSacrifice(step.body);
-      next[k] = { ...e, steps: settleSteps(e.steps as StepIR[], k === 'whenYouDo' ? { sacrificed: false } : { ...around, sacrificed: around.sacrificed || after, ...(k === 'then' && step.op === 'if' ? { compared: comparedIn(step.cond) } : {}) }) };
+      next[k] = { ...e, steps: settleSteps(e.steps as StepIR[], k === 'whenYouDo' ? { sacrificed: step.op === 'may' && oneSacrifice(step.body) } : { ...around, sacrificed: around.sacrificed || after, ...(k === 'then' && step.op === 'if' ? { compared: comparedIn(step.cond) } : {}) }) };
     }
     if (Array.isArray(next.modes)) next.modes = (next.modes as EffectIR[]).map((m) => ({ ...m, steps: settleSteps(m.steps, around) }));
     return next as unknown as StepIR;
@@ -216,6 +219,7 @@ const WORDS = /"a":\{"stat":"power"|"act":"connives"|"k":"inCombat"|"(?:manaValu
  * stands, and the whole ability is then left unread.
  */
 export function settleMore<T extends { kind: string }>(body: T, text = ''): T | null {
+  if (!counterMovesFit(body)) return null;
   if (!WORDS.test(JSON.stringify(body))) return body;
   // "for each Aura attached to it": the source, where the sentence is about nothing else.
   if (JSON.stringify(body).includes('"attachedTo":"it"')) {

@@ -6,7 +6,7 @@ import type { GameState, ObjId } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { derivedOf } from './context.js';
 
-export function noteActed(state: GameState, obj: ObjId, act: KeywordAct): void { emit(state, 'public', { k: 'acted', obj, act }); }
+export function noteActed(state: GameState, obj: ObjId, act: Exclude<KeywordAct, 'enlists'>): void { emit(state, 'public', { k: 'acted', obj, act }); }
 
 export function acted(run: Run, step: StepOf<'acted'>): Out {
   const it = derivedOf(run, step.what);

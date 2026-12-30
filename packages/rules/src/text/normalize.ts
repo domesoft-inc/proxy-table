@@ -162,6 +162,8 @@ export function selfNames(rawName: string, subtypes: readonly string[] = []): Se
   // Leading words of a long name: "Darth Vader" for "Darth Vader Sith Lord".
   const bw = base.split(/\s+/);
   for (let k = 2; k < bw.length; k++) add(bw.slice(0, k).join(' '));
+  // A rank and a surname: "Ensign Vale" for "Ensign Mira Vale".
+  if (bw.length > 2 && /^[A-Z]/.test(bw[0] as string) && !RULES_WORDS.has((bw[0] as string).toLowerCase()) && /^[A-Z]/.test(bw[bw.length - 1] as string)) add(bw[0] + ' ' + bw[bw.length - 1]);
   const words = base.split(/\s+/).filter((x) => /^[A-Z][A-Za-z'-]+$/.test(x));
   const own = new Set(subtypes.map((s) => s.toLowerCase()));
   const short = new Set<string>();
@@ -268,6 +270,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
     .replace(/\b(?:his|her)\b/gi, 'its').replace(/\b(?:he|she)(?='s\b)/gi, 'it').replace(/\b(?:he|she)\b/gi, 'it').replace(/\bon him\b/gi, 'on it'));
   // Pronouns in a self-reference position (the group writes "him" and "her" for the card).
   out = out.replace(/\bher(?= (?:power|toughness|mana value)\b)/gi, "~'s");
+  out = out.replace(/\b(in addition to )(?:his|her)(?= other\b)/gi, '$1its');
   out = out.replace(/\b(?:him|her)self\b/gi, 'itself').replace(/\bhis\b/gi, "~'s").replace(/\b(?:he|she)\b/gi, '~').replace(/\b(?:him|her)\b/gi, '~');
   return out;
 }

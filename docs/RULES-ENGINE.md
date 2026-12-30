@@ -125,6 +125,9 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `control.ts` | control, exchangeControl |
 | `become.ts` | become: "becomes a 3/3 Elk creature", "loses all abilities", base power and toughness, switching them: one continuous effect per layer it changes (CR 613.1d-f, 613.4b, 613.4d) |
 | `counters.ts` | counters, proliferate |
+| `behold.ts` | behold (CR 701.4) |
+| `takeCounters.ts` | takeCounters: counters of any kind taken off (CR 122.1) |
+| `exchangeLife.ts` | life totals exchanged (CR 701.12) |
 | `tokens.ts` | token |
 | `mana.ts` | addMana |
 | `damage.ts` | gainLife, loseLife, damage, fight, prevent (all damage for the turn, or a shield that is used up) |
@@ -1136,6 +1139,30 @@ Rules knowingly simplified in this batch:
   of X (not yet acted on when C is looked at). Short forms take the rest from X: "it deals 4
   damage instead", "create two instead", "it gains double strike instead". Anywhere else the
   sentence is one by-hand step inside the "if", so Y is never done on top of X.
+- Payments, counters and damage told apart by what was done: "you may pay {X}" and "you may pay any
+  amount of {R}" ask yes or no and then for the number (`effects/counterspells.ts` payChosen; `xIn`
+  is the only colour that counts), which the rest of the effect has as X. "When you do" after a
+  payment is a reflexive ability whose targets are chosen once it is paid (CR 603.12a); "If you do"
+  has its targets from the start. "Excess damage is dealt to that creature's controller instead"
+  (`damage.spill`, CR 120.4a) splits the hit before anything is prevented. "Put its counters on"
+  (`counters.like`) copies what a permanent had as it left (CR 122.8), "choose any number of ...
+  that had a counter put on them this way" (`chooses.among` with `controller: 'you'`) is read only
+  right after the counters were put.
+- "Attacks and isn't blocked" is the event `unblocked`, told once blockers are declared (CR 509.3g).
+  "For as long as ~ remains on the battlefield, A, B, and C" gives every part the duration
+  (`text/grammar/durationFirst.ts`), "For each X this way, ..." is a count said first
+  (`text/grammar/forEachFirst.ts`). What is exiled "until an opponent becomes the monarch" waits in
+  `GameState.untilMonarch`, whatever becomes of the source (CR 610.3; `monarch.ts`). "Goaded for as
+  long as you control ~" is a goad with a source that ends as control of it does (`control.ts`). A
+  spell "countered this way" may be exiled (`counter.exiles`) and is then "it", to be cast.
+- `takeCounters` (`effects/takeCounters.ts`) asks how many counters of each kind come off: one kind after
+  the other where the text gives a number to keep to, all at once for "any number". "Lands you control
+  enter untapped" is applied after everything that says tapped (CR 616.1). What an attack was is kept as
+  it was declared (`attackedPower`, CR 608.2i).
+- Exert (`exert.ts`, CR 701.43) is a question asked as attackers are declared; the permanent then
+  stays tapped through its controller's next untap step. Enlist (`enlist.ts`, CR 702.154) is asked right
+  after it, one attacker at a time, and before a cost of attacking is paid. An exchange of life totals, or of one with
+  a toughness (`effects/exchangeLife.ts`, CR 701.12), happens whole or not at all.
 - Later times, graveyard abilities and restrictions (`later.ts`, `restrictions.ts`,
   `text/grammar/laterTimes.ts`, `text/grammar/activateOnly.ts`): a delayed trigger may name whose
   step it waits for (`TriggerIR.of`, settled to a seat when it is made: the controller of the

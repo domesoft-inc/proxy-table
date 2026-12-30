@@ -16,7 +16,7 @@ type Spent = Extract<Quantity, { spent: unknown }>;
 const manaType: P<Color | 'C'> = tok((tk) => (tk.k === 'sym' && ['W', 'U', 'B', 'R', 'G', 'C'].includes(tk.s) ? (tk.s as Color | 'C') : null));
 
 /** What the mana paid for: the spell this object is or was, or this very ability. */
-const paidFor: P<Spent['of']> = alt<P<Spent['of']>[]>(
+const paidFor: P<'this' | 'source'> = alt<P<'this' | 'source'>[]>(
   map(seq(lit('to cast'), alt(word('it'), lit('~'), lit('this (spell|creature|permanent|artifact|enchantment|card)'))), () => 'source' as const),
   map(lit('to activate this ability'), () => 'this' as const),
 );

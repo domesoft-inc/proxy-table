@@ -133,6 +133,8 @@ export const itRef: P<Ref> = alt<P<Ref>[]>(
   map(alt(
     word('it', 'itself', 'them'),
     seq(word('that', 'those'), word('creatures', 'permanents', 'cards', 'tokens', 'player')),
+    // The ones just created (compile.ts keeps "it" to what there is).
+    lit('the tokens'),
   ), () => ({ t: 'it' as const })),
 );
 

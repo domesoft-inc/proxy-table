@@ -10,7 +10,7 @@ import { clone } from '../clone.js';
 import type { ObjectFilter, ResultAmount, ResultOf } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } from '../state.js';
-import { findObject, makeMoveRequest, turnLog } from '../state.js';
+import { findObject, getObject, makeMoveRequest, turnLog } from '../state.js';
 import * as zones from '../zones.js';
 import type { Run } from './context.js';
 import { filterEnv, spokenOf } from './context.js';
@@ -81,7 +81,7 @@ export function began(run: Run, ...kinds: (Recorded | ResultAmount)[]): void {
 export function noteHere(run: Run, of: Recorded, id: ObjId): void {
   const log = resultLog(run);
   if (of === 'cast') { log.objs.push({ of, was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: 'stack', at: log.seq }); return; }
-  log.objs.push({ of, was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: 'battlefield', at: log.seq });
+  log.objs.push({ of, was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: of === 'beheld' || of === 'revealed' ? getObject(run.state, id).zone : 'battlefield', at: log.seq });
 }
 
 /** Notes an object taken off the stack by a counterspell (CR 701.6a); now: the card it became, if it is one. */
@@ -119,7 +119,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
 
 /** Where an instruction of each kind must have put the object for the word to be true; null: anywhere (a replaced move still was one, CR 614.6). */
 const MUST_ARRIVE: Readonly<Record<Recorded, ZoneName | null>> = {
-  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null,
+  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null, beheld: null, revealed: null,
 };
 
 /** An item as it is now: a commander that was waiting for its owner is where its card is. */

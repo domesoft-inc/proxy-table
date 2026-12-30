@@ -10,7 +10,7 @@ import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
 import type { ManaType } from '../state.js';
-import { minConfidence, SAME_AIM, SAME_PLAYERS } from '../ir.js';
+import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
 import { parseTypeLine } from '../typeLine.js';
@@ -30,6 +30,9 @@ import { cost as wholeCost, costPart, buildCost } from './grammar/cost.js';
 import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditions.js';
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
 import { effectBody } from './grammar/effect.js';
+import { clone } from '../clone.js';
+import { ENLIST, enlistLine } from './grammar/enlist.js';
+import { exertLine, NOT_EXERTED } from './grammar/exert.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
 import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
@@ -70,7 +73,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 29;
+export const COMPILER_VERSION = 30;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -368,7 +371,9 @@ function numberEffect(effect: EffectIR): EffectIR {
     return { ...req, filter, apart: true };
   };
   let aimed: Ref | null = null;
-  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' ? { ...r, req: apart(r.req), i: next++ } : numberOthers(r, () => next++));
+  const given: Extract<Ref, { t: 'target' }>[] = [];
+  const numbered = (r: Extract<Ref, { t: 'target' }>): Ref => { const g = { ...r, req: apart(r.req), i: next++ }; given.push(g); return g; };
+  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => next++));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -427,6 +432,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       }
       case 'doubleCounters': return { ...s, on: ref(s.on) };
       case 'spreadCounters': return { ...s, from: ref(s.from) };
+      case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
       case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': return { ...s, what: ref(s.what) };
@@ -440,6 +446,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         return { ...s, what: ref(s.what) };
       // "Target opponent gains control of target creature": the player first, as the words go.
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }
+      case 'exchangeLife': { const w = who(s); return { ...w, with: 'stat' in w.with ? { ...w.with, of: ref(w.with.of) } : who(w.with) }; }
       case 'exchangeControl': { const a = ref(s.a); return s.b === undefined ? { ...s, a } : { ...s, a, b: ref(s.b) }; }
       case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
       case 'counters': return { ...s, on: ref(s.on) };
@@ -737,6 +744,11 @@ function otherThanAttached(body: AbilityBody, text: string): AbilityBody {
   return { ...body, effect: visit(body.effect) as EffectIR };
 }
 
+const enlistAbilities = (span: Span): AbilityIR[] => [
+  { kind: 'static', mods: [clone(ENLIST.may)], conf: 'understood', span },
+  { kind: 'triggered', when: clone(ENLIST.when), optional: false, effect: clone(ENLIST.effect), conf: 'understood', span },
+];
+
 function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
   const unsettled = otherThanAttached(asRead, span.text);
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
@@ -1005,7 +1017,11 @@ const groupTrigger: P<Extract<AbilityIR, { kind: 'triggered' }>['when']> = (t, i
   }
   return null;
 };
-const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([when, during, comma, said]) => {
+/** "Whenever a creature becomes tapped, if it's the first time that creature has become tapped this turn": which of the events it is (CR 603.2h), true for good once it is. */
+const firstTapped = seq(punct(','), lit("if it's the first time"), alt(word('it'), lit('that (creature|permanent|artifact|land)')), lit('has become tapped this turn'));
+const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(firstTapped), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([event, during, first, comma, said]) => {
+  if (first && (event.ev !== 'tapped' || event.or || event.oneOrMore)) return null;
+  const when = first ? { ...event, nth: 1 } : event;
   // What only the event can answer is asked only of an event that does (eventConditions.ts).
   if (said?.[2] && !eventAnswers(when, said[0])) return null;
   const cond = said ? [said[0], undefined] as [ConditionIR, undefined] : undefined;
@@ -1078,6 +1094,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
     if (r && b && b.kind === 'triggered' && !r.loose && !b.ifCond && b.limit === undefined && !b.when.or && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, limit: 'oncePerTurn' }] };
+    // Cards of one kind, or any, put into your graveyard: the log of the turn has them (turnFacts.firstIntoGraveyard).
+    if (r && b && b.kind === 'triggered' && !r.loose && b.limit === undefined && !b.when.or && b.when.nth === undefined && b.when.ev === 'putIntoGraveyard' && b.when.whose === 'your' && b.when.from === undefined
+      && Object.keys(b.when.filter ?? {}).every((k) => k === 'token' || k === 'types')) return { bodies: [{ ...b, when: { ...b.when, nth: 1 } }] };
     // With a condition the event itself is counted: its first attack this turn, whether or not the condition held then.
     if (r && b && b.kind === 'triggered' && !r.loose && b.ifCond && b.limit === undefined && b.when.ev === 'attacks' && !b.when.or && !b.when.oneOrMore && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, when: { ...b.when, nth: 1 } }] };
@@ -1095,6 +1114,17 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const r = readAbility((secondMain[1] as string) + 'postcombat main phase' + text.slice(secondMain[0].length), modes, f, c);
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
     if (r && b && b.kind === 'triggered' && b.limit === undefined) return { ...r, bodies: [{ ...b, when: { ...b.when, firstPostcombat: true } }] };
+  }
+  // "That creature" after "enlists a creature" is the one tapped, which only enlist's own trigger speaks of.
+  if (/^when(?:ever)? [^,]* enlists a creature,.*\b(?:that|enlisted) creature\b/i.test(text)) return null;
+  // "Whenever a creature you control attacks, ... the creature that attacked ...": that creature.
+  if (/^whenever an? [^,]*\battacks,.*\bthe creature that attacked\b/i.test(text)) return readAbility(text.replace(/\bthe creature that attacked\b/gi, 'that creature'), modes, f, c);
+  // "You may exert ~ as it attacks. When you do, ..." (CR 701.43d; grammar/exert.ts).
+  const exerting = f.isSpell ? null : exertLine(text);
+  if (exerting) {
+    const linked = exerting.then === '' ? null : readAbility('Whenever you exert ~, ' + exerting.then, modes, f, c);
+    if (exerting.then !== '' && (linked?.bodies.length !== 1 || linked.bodies[0]?.kind !== 'triggered')) return null;
+    return { bodies: [{ kind: 'static', mods: [{ rule: { k: 'mayExert', affected: { t: 'self' } } }], ...(exerting.once ? { cond: NOT_EXERTED } : {}) }, ...(linked?.bodies ?? [])], ...(linked?.loose ? { loose: true } : {}) };
   }
   // Fixed idioms first.
   for (const tpl of COMPILED_TEMPLATES) {
@@ -1405,6 +1435,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // Suspend written without its number, and one ability about time counters read whole (grammar/suspend.ts).
   const suspend = readSuspend(piece.text, piece.reminders, c);
   if (suspend) return ['keyword' in suspend ? { kind: 'keyword', ...suspend.keyword, conf: 'understood', span } : finish(suspend.triggered, span)];
+  if (enlistLine(piece.text)) return enlistAbilities(span);
   // A keyword line, or a list of them (CR 702.1).
   const inBook = (item: string): boolean => { const k = inventedKeywordName(item); return k !== null && Object.hasOwn(f.book, k.name); };
   const listed = piece.reminders.length === 0 || splitKeywordList(piece.text, (item) => readKnownKeyword(item, c) !== null) !== null;
@@ -1415,6 +1446,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
       const known = readKnownKeyword(item, c);
       if (known) { out.push({ kind: 'keyword', ...known, conf: 'understood', span }, ...(known.kw === 'impending' ? [notYetACreature(span)] : [])); continue; }
       const other = otherKeyword(item);
+      if (enlistLine(item)) { out.push(...enlistAbilities(span)); continue; }
       if (other && !inBook(item)) { out.push(unread(strip(item), span, 'the keyword ' + other + ' is not in the engine yet')); continue; }
       const fuzzy = fuzzyKeyword(item);
       if (fuzzy) {

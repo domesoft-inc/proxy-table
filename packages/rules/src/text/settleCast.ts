@@ -18,6 +18,8 @@ export const ownWords = (x: unknown): string => JSON.stringify(x, (key, value: u
 function enterWithFits(body: AbilityBody): boolean {
   const all = (JSON.stringify(body).match(/"op":"enterWith"/g) ?? []).length;
   if (all === 0) return true;
+  // "It gains sunburst": +1/+1 counters only on what enters as a creature (CR 702.44a), so of creature spells only.
+  if (JSON.stringify(body).includes('"of":"spell"') && !(body.kind === 'triggered' && [...(body.when.filter?.types ?? []), ...(body.when.filter?.allTypes ?? [])].includes('creature'))) return false;
   const first = (steps: readonly StepIR[]): number => (steps[0]?.op === 'enterWith' ? 1 : steps[0]?.op === 'if' ? first(steps[0].then.steps) : 0);
   let fit = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or ? first(body.effect.steps) : 0;
   for (const s of 'effect' in body ? body.effect.steps : []) {

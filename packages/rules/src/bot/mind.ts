@@ -14,6 +14,7 @@ import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
 import { VILLAINOUS_TITLE } from '../effects/choices.js';
+import { ENLIST_TITLE } from '../enlist.js';
 import { PILE_TITLE, SEPARATE_TITLE } from '../effects/piles.js';
 import { RESELECT_TITLE } from '../effects/reselect.js';
 import { halvesOf } from '../halves.js';
@@ -594,6 +595,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       // A payment the players share (effects/counterspells.ts): all he can when what is at stake is his own,
       // nothing for somebody else's. Nobody pays anything unless it is paid in full.
       if (/between them/.test(s) && /how much of it do you pay/.test(s)) return { k: 'chooseNumber', n: stakeIsMine(t, p) ? b.max : b.min };
+      // Counters taken off permanents (effects/takeCounters.ts): the answer proposed looks at whose they are and what they do.
+      if (/^remove how many/.test(s) && p.default?.k === 'chooseNumber') return p.default;
       // Life to gain is taken, before the bare word "life" is read as a price.
       if (/\byou gain\b|life to gain/.test(s) && !/\bpay|\blose/.test(s)) return { k: 'chooseNumber', n: b.max };
       return { k: 'chooseNumber', n: /pay|lose|life|damage to you/.test(s) ? b.min : b.max > b.min + 20 ? b.min : b.max };
@@ -701,6 +704,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   }
   const s = plain(askedOf(b.text));
   const seen = b.from.flatMap((id) => find(t, id) ?? []);
+  // Enlist: the strongest of those that stayed home, when it adds anything.
+  if (p.title === ENLIST_TITLE) return { k: 'chooseObjects', objs: top(seen.filter((c) => power(c) > 0), 1, power).map((c) => c.id) };
   if (b.totalPower !== undefined) {
     // Crew with whoever would do the least in this fight (CR 702.122a).
     const crew: ObjId[] = [];

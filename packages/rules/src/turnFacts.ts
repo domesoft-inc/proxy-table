@@ -9,7 +9,7 @@
 // what the log knows by its old id is no longer about it.
 import type { GameEvent } from './events.js';
 import type { AbilityIR, ObjectFilter, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
-import type { Derived, GameState, ObjId, Seat, StackData, Target } from './state.js';
+import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target } from './state.js';
 import { clone } from './clone.js';
 import { findObject, readTurnLog, turnLog } from './state.js';
 
@@ -49,6 +49,11 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       list[b.seat] = (list[b.seat] ?? 0) + 1;
       return;
     }
+    case 'tap': {
+      const times = (turnLog(state).tappedTimes ??= {});
+      times[b.obj] = (times[b.obj] ?? 0) + 1;
+      return;
+    }
     case 'target': {
       if (!inRange(b.controller)) return;
       const all = (turnLog(state).targeted ??= {});
@@ -84,6 +89,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const list = (turnLog(state).leftGraveyard ??= zeros());
         list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
+      if (b.from !== 'graveyard' && b.to === 'graveyard') (turnLog(state).intoGraveyard ??= []).push({ seq: e.seq, seat: b.seat, types: [...b.lki.types], token: b.lki.kind === 'token' });
       if (b.from === 'battlefield' && b.to === 'graveyard') (turnLog(state).asDied ??= []).push(plain(b.lki));
       if (b.to === 'battlefield' && b.new !== null) {
         const d = find(b.new);
@@ -100,6 +106,10 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       if (b.from === 'battlefield' && b.to === 'graveyard' && inRange(b.lki.controller)) {
         const gone = (turnLog(state).permanentsDied ??= zeros());
         gone[b.lki.controller] = (gone[b.lki.controller] ?? 0) + 1;
+      }
+      if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle') && inRange(b.seat)) {
+        const list = (turnLog(state).discards ??= zeros());
+        list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
       if (b.from === 'hand' && b.to === 'graveyard' && (b.cause === 'discard' || b.cause === 'cycle') && b.new !== null) (turnLog(state).discardedCards ??= []).push(b.new);
       if (b.from === 'battlefield' && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);
@@ -228,6 +238,13 @@ function bump(state: GameState, id: ObjId, key: string, by = 1): void {
   const counts = (turnLog(state).counts ??= {});
   counts[id + ':' + key] = (counts[id + ':' + key] ?? 0) + by;
 }
+
+/** Whether no card of these types was put into the seat's graveyard this turn before the event seq ("for the first time each turn"). */
+export const firstIntoGraveyard = (state: GameState, seat: Seat, types: readonly CardType[], seq: number): boolean =>
+  !(readTurnLog(state)?.intoGraveyard ?? []).some((x) => x.seq < seq && x.seat === seat && !x.token && types.every((t) => x.types.includes(t)));
+
+/** Exert (CR 701.43): "if this creature hasn't been exerted this turn" looks back at it. */
+export const noteExerted = (state: GameState, id: ObjId): void => bump(state, id, 'exerted');
 
 const limitKey = (index: number, limit: TriggerLimitIR, player: Seat | null): string => 't' + index + (limit.perOpponent ? '/' + (player ?? 'x') : '');
 
@@ -391,6 +408,14 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const blocked = blocks[id] !== undefined;
       const blocker = Object.values(blocks).some((by) => by.includes(id));
       return fact.as === 'blocked' ? blocked : fact.as === 'blocker' ? blocker : blocked || blocker;
+    }
+    case 'exerted': {
+      const id = env.idOf(fact.what);
+      return id === undefined ? null : id !== null && countOf(state, id, 'exerted') > 0;
+    }
+    case 'enlisted': {
+      const id = env.idOf(fact.what);
+      return id === undefined ? null : id !== null && (state.turn.combat?.enlisted ?? []).includes(id);
     }
     case 'damagedIt': {
       const [by, what] = [env.idOf(fact.by), env.idOf(fact.what)];

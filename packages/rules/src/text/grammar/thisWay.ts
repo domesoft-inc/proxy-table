@@ -17,6 +17,7 @@ const done: P<ResultOf> = alt<P<ResultOf>[]>(
   map(word('destroyed'), () => 'destroyed' as const), map(word('sacrificed'), () => 'sacrificed' as const),
   map(word('discarded'), () => 'discarded' as const), map(word('countered'), () => 'countered' as const),
   map(word('exiled'), () => 'exiled' as const), map(word('milled'), () => 'milled' as const),
+  map(word('revealed'), () => 'revealed' as const),
   // Of permanents: from the battlefield (CR 700.4); a card milled or discarded is said so.
   map(lit('put into a graveyard'), () => 'died' as const),
   map(word('untapped'), () => 'untapped' as const), map(word('tapped'), () => 'tapped' as const),
@@ -198,8 +199,10 @@ function leaves(s: StepIR): Kind[] {
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
     case 'castNow': return ['cast'];
+    case 'look': return s.reveal ? ['revealed'] : [];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
+    case 'takeCounters': return ['countersRemoved'];
     case 'counters': return s.remove ? ['countersRemoved'] : s.divide ? [] : ['countersPut'];
     case 'draw': return ['drew'];
     case 'damage': return ['damage', 'excess', 'dealt', 'damaged'];

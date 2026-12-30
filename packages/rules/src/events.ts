@@ -125,6 +125,8 @@ export type EventBody =
       activated?: true }
   | { k: 'attack'; obj: ObjId; target: Target }
   | { k: 'block'; obj: ObjId; attacker: ObjId }
+  /** No creature was declared as a blocker for this attacker (CR 509.3g); said only while an ability on the battlefield asks. */
+  | { k: 'unblocked'; obj: ObjId; target: Target }
   | { k: 'attach'; obj: ObjId; to: Target | null }
   /** A shield that is used up prevented n damage to something (CR 615.7, 615.13); shield is PreventionShield.id. */
   | { k: 'prevented'; shield: string; to: Target; n: number }
@@ -172,7 +174,9 @@ export type EventBody =
   /** A permanent turned to its other face (CR 701.27). */
   | { k: 'transform'; obj: ObjId }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
-  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'turnedFaceUp' }
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exerted' | 'turnedFaceUp' }
+  /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */
+  | { k: 'acted'; obj: ObjId; act: 'enlists'; tapped: ObjId }
   /** What an attacking creature attacks was chosen again (CR 508.7); it did not attack a second time. */
   | { k: 'reselected'; obj: ObjId; target: Target }
   /** The Ring tempted a player, whose Ring-bearer is now that creature; null: they had none to choose (CR 701.54). */
