@@ -33,7 +33,15 @@ import type { EnterAsk } from './enterReveal.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
-  if (typeof q === 'number') return Math.max(0, Math.floor(q));
+  return Math.max(0, Math.floor(anyAmount(state, lib, q, obj, you, self)));
+}
+
+/** The same before it is held to a count: "twice X", "half X" and "X minus one" are worked out from what the X in them is (CR 107.3m). */
+function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
+  if (typeof q === 'number') return q;
+  if ('times' in q) return q.times * anyAmount(state, lib, q.of, obj, you, self);
+  if ('half' in q) { const n = anyAmount(state, lib, q.half, obj, you, self) / 2; return q.up ? Math.ceil(n) : Math.floor(n); }
+  if ('minus' in q) { const n = anyAmount(state, lib, q.minus[0], obj, you, self) - anyAmount(state, lib, q.minus[1], obj, you, self); return q.abs ? Math.abs(n) : n; }
   if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
   // The mana the spell that is entering was cast with (CR 601.2h); none for one that was not cast.
   if ('spent' in q) return obj?.stack?.kind !== 'spell' ? 0 : q.spent === 'colors' ? colorsAmong(obj.stack.paid.mana) : obj.stack.paid.mana.filter((u) => q.spent === 'any' || u.type === q.spent).length;
@@ -48,7 +56,7 @@ function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject
     return Math.max(0, q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0));
   }
   // Counted as the permanent is about to enter, so without it (CR 614.12).
-  return Math.max(0, quantityAsEntering(state, lib, q, you, self) ?? 0);
+  return quantityAsEntering(state, lib, q, you, self) ?? 0;
 }
 
 /** Whether "unless ..." lets the replacement off (CR 614.1c). Unknown: it applies, and the table corrects. */
