@@ -895,6 +895,15 @@ const theirWalker = (state: GameState, lib: CardLibrary, id: ObjId, seat: Seat):
   return d !== null && hasType(d, 'planeswalker') && d.controller === seat;
 };
 
+/** "If two or more of those creatures are attacking you", asked again as the ability resolves (CR 603.4): of the ones it triggered for, those still attacking (CR 506.4). */
+export function stillAttacking(state: GameState, lib: CardLibrary, when: TriggerIR, bindings: Readonly<Record<string, Binding>>, you: Seat): boolean {
+  if (!when.recheck || !when.attackers) return true;
+  const those = Object.entries(bindings).flatMap(([name, b]) => ((name === 'it' || /^also\d+$/.test(name)) && 'obj' in b ? [b.obj] : []));
+  const left = (state.turn.combat?.attackers ?? []).filter((a) => those.includes(a.id) && findObject(state, a.id) !== undefined && a.target !== null
+    && ('player' in a.target ? a.target.player === you : theirWalker(state, lib, a.target.obj, you)));
+  return compare(left.length, when.attackers[0], when.attackers[1]);
+}
+
 /** The creatures a player attacks or blocks with, for "attacks with three or more" (CR 508.1, 509.1). */
 function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact: Fact, ctx: Ctx): number {
   const combat = state.turn.combat;
@@ -1368,7 +1377,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             dealt.forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
           // "Whenever you attack with eight or more creatures, those creatures ...": every one of them declared (CR 508.1, 603.2c).
-          if (when.oneOrMore && fact.ev === 'attacks' && fact.subject && /"t":"it"/.test(JSON.stringify(ir.effect))) {
+          if (when.oneOrMore && fact.ev === 'attacks' && fact.subject && (when.recheck || /"t":"it"/.test(JSON.stringify(ir.effect)))) {
             const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours';
             const with_ = new Set<ObjId>();
             for (const x of events) if (x.e.k === 'attack') for (const f of factsOf(x, find, around)) {

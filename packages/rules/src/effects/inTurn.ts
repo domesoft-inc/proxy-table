@@ -33,15 +33,14 @@ function noted(steps: readonly StepIR[]): QStep[] {
   return [first, ...(of === undefined ? [DID] : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: [DID as unknown as StepIR] } }]), ...rest];
 }
 
-/** Whether doing this could only do nothing for this player, as the one the instructions call "that player". */
-function idleFor(run: Run, body: EffectIR, seat: Seat): boolean {
+/** What f finds while "that player" is this one. */
+function speakingOf<T>(run: Run, seat: Seat, f: () => T): T {
   const { bindings } = run.st;
-  const before = bindings.player;
+  const had = bindings.player;
   bindings.player = { player: seat };
-  const idle = doesNothing(run, body);
-  if (before === undefined) delete bindings.player;
-  else bindings.player = before;
-  return idle;
+  const out = f();
+  if (had === undefined) delete bindings.player; else bindings.player = had;
+  return out;
 }
 
 /**
@@ -63,14 +62,17 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   const first = offer?.op === 'may' && offer.who === 'thatPlayer' && !offer.must && !offer.once && offer.again === undefined && seats.length > 1 ? offer : null;
   if (first) {
     if (answers) said.push(answers[0]?.k === 'yesNo' && answers[0].yes);
-    // Who could only do nothing (an empty hand) is not asked (CR 608.2d).
-    for (let s = seats[said.length]; s !== undefined && idleFor(run, first.body, s); s = seats[said.length]) said.push(false);
+    // Who could only do nothing (an empty hand, no creature to sacrifice) cannot choose it and is not asked (CR 608.2d, 609.3).
+    for (let s = seats[said.length]; s !== undefined && speakingOf(run, s, () => doesNothing(run, first.body)); s = seats[said.length]) said.push(false);
     const seat = seats[said.length];
     if (seat !== undefined) {
       memo.scr = said;
+      // "Each opponent who doesn't loses 2 life": what a no leads to belongs to the question.
+      const next = memo.q[1];
+      const after = next?.op === 'eachDoes' && next.did !== undefined && !next.cond && players(run, next.who).includes(seat) ? { did: next.did, body: next.body } : null;
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: 'deciding whether to do something optional',
-        body: { k: 'yesNo', text: offerText(run, first) }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: speakingOf(run, seat, () => offerText(run, first, after)) }, default: { k: 'yesNo', yes: false },
       }));
     }
     memo.scr = null;

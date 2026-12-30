@@ -509,6 +509,10 @@ function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true
 /** The instruction that creates it: "create two 1/1 white Soldier tokens", "target opponent creates a Treasure token". */
 function createText(s: Extract<StepIR, { op: 'token' }>): string {
   const made = tokenText(s.spec, s.n, s.tapped, s.attacking);
+  if (s.enters) {
+    const { kind, n } = s.enters;
+    return 'create ' + made + ' that enters with ' + (n === 1 ? 'a ' + kind + ' counter' : (isNum(n) ? n : 'X') + ' ' + kind + ' counters') + ' on it' + (isNum(n) || 'x' in n ? '' : ', where X is ' + quantityText(n));
+  }
   if (s.eachOpponent) {
     const whom = ' that player' + (s.attackingPlayer ? '' : ' or a planeswalker they control');
     const lead = 'for each ' + (s.otherOpponents ? 'other ' : '') + 'opponent, create ';
@@ -919,6 +923,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const plain = (t: StepIR | undefined): string | null => (t?.op === 'token' && t.n === 1 && Object.keys(t).every((k) => k === 'op' || k === 'spec' || k === 'n') ? t.spec.predefined ?? null : null);
         const [a, b] = [s.body, s.ifYouDont].map((e) => (e.steps.length === 1 ? plain(e.steps[0]) : null));
         if (a && b) return one('create ' + article(a + ' token') + ' or ' + article(b + ' token'));
+        // "You may put that card onto the battlefield. If you don't, put it into your hand": a card of the library, that does not return.
+        const [put, back] = [s.body.steps[0], s.ifYouDont.steps[0]];
+        if (s.body.steps.length === 1 && put?.op === 'move' && put.to === 'battlefield' && put.what.t === 'it' && back?.op === 'putRest' && back.hits) return one('you may put it onto the battlefield' + (put.tapped ? ' tapped' : '') + ". If you don't, " + chainText(s.ifYouDont.steps));
       }
       if (s.who !== 'you' && s.body.steps.every((b) => 'who' in b && b.who === s.who) && !s.ifYouDo && !s.whenYouDo && !s.ifYouDont) {
         const asYou = s.body.steps.map((b) => ({ ...b, who: 'you' }) as StepIR);

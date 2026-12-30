@@ -1,6 +1,6 @@
 // Keyword actions that ask somebody something, and what goes with them:
 //  - "the Ring tempts you", "your Ring-bearer" (CR 701.54; ring.ts);
-//  - "incubate 3", "incubate X" (CR 701.53): an Incubator token and that many +1/+1 counters on it;
+//  - "incubate 3", "incubate X" (CR 701.53): an Incubator token that enters with that many +1/+1 counters;
 //  - "you may reselect which player or permanent ... is attacking" (CR 508.7; effects/reselect.ts);
 //  - "that creature's controller sacrifices it" (CR 701.21a).
 // "Faces a villainous choice" (CR 701.55) is read by effect.ts, which reads its two options.
@@ -18,8 +18,7 @@ export const RING_BEARER_YOURS: ObjectFilter = { controller: 'you', designation:
 const ringTempts: P<Steps> = map(lit('the ring tempts you'), (): Steps => [{ op: 'ringTempts' }]);
 
 const incubate: P<Steps> = map(seq(word('incubate'), amount), ([, n]): Steps => [
-  { op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Incubator'], abilities: [], predefined: 'Incubator' }, n: 1 },
-  { op: 'counters', kind: '+1/+1', n, on: { t: 'it' } },
+  { op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Incubator'], abilities: [], predefined: 'Incubator' }, n: 1, enters: { kind: '+1/+1', n } },
 ]);
 
 /** "Its controller sacrifices it", "that creature's controller sacrifices it": its controller, whoever that is (CR 701.21a). */

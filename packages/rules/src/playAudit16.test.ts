@@ -48,7 +48,7 @@ describe('"each player may X": they decide, choose, and then all of it is done a
   it('says what would be sacrificed', () => {
     const t = table();
     t.cast(0, 'Test Plan');
-    expect(questions(t)).toStrictEqual(['You may: sacrifice a creature', 'You may: sacrifice a creature']);
+    expect(questions(t)).toStrictEqual(Array.from({ length: 2 }, () => 'You may: sacrifice a creature. If you do not: lose 2 life.'));
   });
   it('a card discarded before something else is done stays unseen until all have chosen theirs (CR 101.4a)', () => {
     const swap = spell('Test Swap', 'Each player may discard a card and draw a card.');

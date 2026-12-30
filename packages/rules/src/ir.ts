@@ -609,6 +609,8 @@ export type StepIR =
       attackingWho?: PlayerRef;
       /** "create a ... token attached to target creature": the token enters attached to it (CR 303.4f, 301.5). */
       attachTo?: Ref;
+      /** Incubate: each enters with that many counters (CR 701.53a, 122.6). */
+      enters?: { kind: string; n: Quantity };
       /** The targeted player of under ("target player creates ..."), like whoRef. */
       underRef?: Ref;
       /** "For each opponent, create ... tapped and attacking that player": n for each, each attacking its own; attackingPlayer: never a planeswalker. */
@@ -1629,6 +1631,8 @@ export interface TriggerIR {
    * filter are counted, and with defender only those attacking that player.
    */
   attackers?: [Comparison, number];
+  /** With attackers, said after an "if": still so many of them attacking as the ability resolves (CR 603.4, 506.4). */
+  recheck?: true;
   /** "~ and at least two other creatures attack": how many other creatures attack with the subject (CR 508.1). */
   alongside?: [Comparison, number];
   /** At least one other creature with greater power than the subject attacks with it (training, CR 702.149a): looked at as they are declared, never again. */

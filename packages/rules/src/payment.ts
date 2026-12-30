@@ -5,7 +5,8 @@
 // of the pool to spend. It is EXACT: it returns a plan whenever one exists (for the model below)
 // and null only when none does. Preference order: pool mana, then sources with one type of mana,
 // then lands before other permanents before creatures; sources that cost something besides
-// tapping (sacrifice, life, counters) and Phyrexian life only when nothing else works.
+// tapping (sacrifice, life, counters) and Phyrexian life only when nothing else works. Of the plan found,
+// a tap that makes more than is left to pay gives way to one that makes less, where there is one (finish).
 //
 // The model. A cost becomes a handful of Requirements (CR 107.4): hybrid and Phyrexian symbols
 // each offer a choice, so a cost has one Requirement per distinct way to pay it: how many mana
@@ -481,6 +482,20 @@ function finish(
       const rest = picks.filter((p) => p !== victim);
       if (payable(rest)) { picks = rest; changed = true; break; }
     }
+  }
+  // Nothing floats that need not: a tap that makes more than is left to pay is left for one that makes less, of the same
+  // permanent or of one that is free, and takes nothing dearer (CR 106.4: what is not spent is lost).
+  for (const victim of picks.slice()) {
+    const src = srcs[victim.src] as Src;
+    const mode = src.modes[victim.mode] as Mode;
+    if (src.obj === null || mode.produce.length < 2) continue;
+    const rest = picks.filter((p) => p !== victim);
+    const busy = new Set(rest.map((p) => (srcs[p.src] as Src).obj));
+    const less = srcs.flatMap((s, i) => (s.obj === null || busy.has(s.obj) || (s.obj !== src.obj && s.rank[1] > src.rank[1] && mode.level < 2) ? [] : s.modes.flatMap((m, k): Pick[] =>
+      (m.produce.length < mode.produce.length && m.level <= mode.level && m.toll <= mode.toll ? [{ src: i, mode: k, used: [] }] : []))));
+    const size = (p: Pick): number => modeOf(srcs, p).produce.length;
+    const better = less.sort((a, b) => size(a) - size(b)).find((p) => payable([...rest, p]) !== null);
+    if (better) picks = [...rest, better];
   }
   const spend = payable(picks) as { used: number[]; life: number };
   return { taps: build(picks).taps, fromPool: spend.used, life: spend.life, x: announced };

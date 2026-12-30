@@ -446,6 +446,7 @@ Specific procedures:
 **`payment.ts`: a concrete planner.**
 - It is a small backtracking search over the pool plus the untapped, legally activatable mana abilities, and it returns `PaymentPlan { taps: {source, ability, choice}[]; fromPool: number[]; life: number; x?: number }`.
 - Preference order: pool mana first; sources with a single colour before flexible ones; lands before creatures; avoid sacrifice sources (Treasure) and Phyrexian life unless they are the only way.
+- It makes no more mana than is needed where it can: a source of two for one leftover symbol gives way to a source of one that costs no more to use (106.4).
 - A mana ability that takes nothing but counters, or nothing but life, is planned as often as there are counters or life for it, never the last life (118.3); every other source is used once.
 - For a spell that counts the colors of mana spent on it (sunburst 702.44a, converge), the plan with the most colors is proposed among those that tap no more and cost no more.
 - It handles hybrid, two-generic hybrid, Phyrexian (keeping the bare `{P}` meaning from `manaCost.ts`), snow, X and commander tax (903.8), and the cost changes coming from rule mods (601.2f).

@@ -109,7 +109,7 @@ export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.ste
 const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
 
 /** What a player does alone, said in full by a verb and a number. */
-const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil']);
+const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil', 'playerSacrifices', 'search', 'shuffle']);
 
 /**
  * What a "you may" offers, in the words the card is explained with. In a few words only when another
@@ -120,12 +120,8 @@ function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
   return ownDoing(run, e, step.who) ?? describe(e);
 }
 
-/** What a player picks for themself, said by what it is: "sacrifice a creature", "search your library for a basic land card". */
-const ownPick = (s: StepIR, who: PlayerRef): boolean => (s.op === 'shuffle' && s.who === who)
-  || ((s.op === 'search' || (s.op === 'playerSacrifices' && !s.rest && !s.exploits)) && s.who === who && !('whoRef' in s && s.whoRef) && typeof s.n === 'number' && !/"thatPlayer"|"bound"/.test(JSON.stringify({ ...s, who: 'you' })));
-
 /** A number of cards or of life that can be said as it stands: a plain one, or a player's whole hand. */
-const plainly = (s: StepIR, who: PlayerRef): boolean => ownPick(s, who) || OWN_DOING.has(s.op) && 'who' in s && s.who === who
+const plainly = (s: StepIR, who: PlayerRef): boolean => OWN_DOING.has(s.op) && 'who' in s && s.who === who
   && (!('n' in s) || typeof s.n === 'number' || (s.op === 'discard' && typeof s.n === 'object' && 'cards' in s.n && s.n.cards === 'hand' && s.n.of === who));
 const asYours = (s: StepIR): StepIR => {
   const { whoRef: _w, ...own } = s as StepIR & { whoRef?: unknown };
@@ -165,6 +161,19 @@ function asideInPrivate(run: Run): boolean {
   return only !== undefined && only.revealedTo !== 'all';
 }
 
+/** "Return it to the battlefield under your control", of a card a library was revealed for: it never was there, and it has a name (CR 608.2d). */
+function putThere(run: Run, e: EffectIR, words: string, asked?: Seat): string {
+  const [s] = e.steps;
+  if (s?.op !== 'move' || s.to !== 'battlefield' || s.what.t !== 'it') return words;
+  const blind = run.blind ?? null;
+  const [id, ...more] = objectsOf(run, s.what);
+  run.blind = blind;
+  const card = id === undefined || more.length > 0 ? undefined : findObject(run.state, id);
+  if (card?.zone !== 'library') return words;
+  const seen = card.revealedTo === 'all' || (asked !== undefined && card.revealedTo.includes(asked));
+  return words.replace(/^return it to the battlefield( under your control)?/, () => 'put ' + (seen ? chars(run.state, run.lib, card.id).name : 'that card') + ' onto the battlefield');
+}
+
 /** Instructions of an effect in the words of the card, for the player who carries them out. asked: who alone reads them, and so may be told a card only they see. */
 export function inWords(run: Run, e: EffectIR, asked?: Seat): string {
   if (e.steps.length === 0) return describe(e);
@@ -173,7 +182,7 @@ export function inWords(run: Run, e: EffectIR, asked?: Seat): string {
   const only = aside.length === 1 ? findObject(run.state, aside[0] as ObjId) : undefined;
   const named = only && (only.revealedTo === 'all' || (asked !== undefined && only.revealedTo.includes(asked))) && !only.status.faceDown ? chars(run.state, run.lib, only.id).name : only ? 'that card' : null;
   const words = chainText(e.steps);
-  const said = named === null ? words : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
+  const said = named === null ? putThere(run, e, words, asked) : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
   // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
   let quotes = 0;
   return bareVerb(said).replace(/^you /, '').replace(/^it connives\b/, 'have it connive').replace(/ ?"|~/g, (m) => {
@@ -214,6 +223,13 @@ function numbered(run: Run, offer: EffectIR): EffectIR {
   return n === null ? e : { ...e, steps: [{ ...s, n } as StepIR] };
 }
 
+/** An instruction with its number worked out, where everybody could do so; as it stands otherwise. */
+function amountKnown(run: Run, s: StepIR): StepIR {
+  if (!('n' in s) || typeof s.n !== 'object' || !openAmount(s.n)) return s;
+  const n = whole(quantity(run, s.n));
+  return n === null ? s : ({ ...s, n } as StepIR);
+}
+
 /** The name of an object an instruction speaks of, when everybody can see what it is; else nothing. */
 export function openName(run: Run, id: ObjId): string {
   const o = findObject(run.state, id);
@@ -252,14 +268,19 @@ function whichIt(run: Run, e: EffectIR): string {
   return name === '' ? '' : ' (' + name + ')';
 }
 
+/** "Lose 2 life." after a colon; what the controller does begins with their name. */
+const led = (text: string, you: Seat): string => (text.startsWith(seatWord(you)) ? text : text.replace(/^[A-Z]/, (c) => c.toLowerCase()));
+
 /** What the player is asked. */
-export function offerText(run: Run, step: StepOf<'may'>): string {
+export function offerText(run: Run, step: StepOf<'may'>, after: { did: boolean; body: EffectIR } | null = null): string {
   const body = numbered(run, step.body);
   // What comes of a yes belongs to the decision (CR 608.2d): "You may: discard a card. If you do: draw a card."
   const seat = players(run, step.who, step.whoRef)[0];
   const gains = step.ifYouDo ?? step.whenYouDo;
   const yes = gains && gains.steps.length > 0 && seat !== undefined ? '. If you do: ' + comesOfIt(run, gains, seat, step.who).replace(/\.*\n•/g, ' •').replace(/\.+$/, '') : '';
   const no = step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) : '';
+  // "Each opponent who doesn't loses 2 life": said in the next sentence of the card, of the players who chose so.
+  if (after && yes + no === '') return 'You may: ' + offered(run, step, body) + whichIt(run, body) + (after.did ? '. If you do: ' : '. If you do not: ') + led(facedWords(run, { steps: after.body.steps.map((s) => amountKnown(run, s)) }), run.you);
   return 'You may: ' + offered(run, step, body) + whichIt(run, body) + yes + no + (yes + no === '' ? '' : '.');
 }
 
@@ -356,7 +377,10 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
   if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}) });
-  return [...step.body.steps, ...gate(step.again === undefined ? then : [...then, step])];
+  // "You may put that card onto the battlefield. If you don't, put it into your hand": an Aura with nothing to enchant
+  // was not put there, whatever its player wished (CR 303.4g, 608.2c).
+  const put = step.ifYouDont && act?.op === 'move' && act.to === 'battlefield' ? [{ op: 'if' as const, cond: { c: 'couldNot' as const }, then: step.ifYouDont }] : [];
+  return [...step.body.steps, ...put, ...gate(step.again === undefined ? then : [...then, step])];
 }
 
 /**
@@ -388,6 +412,12 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   }
   return 'next';
 }
+
+/** Whether an effect has this player looking at cards of a library that not everybody sees (Memo.aside). */
+export const lookingAt = (run: Run, seat: Seat): boolean => (run.memo.aside ?? []).some((id) => {
+  const o = findObject(run.state, id);
+  return o?.zone === 'library' && o.revealedTo !== 'all' && o.revealedTo.includes(seat);
+});
 
 /** What a player who is told to choose may choose among, in the zone the instruction names (CR 608.2d). */
 export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat, next?: QStep): ObjId[] {
@@ -509,6 +539,14 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
       seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
       body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, keeps && !limit && !step.differentNames ? max : min) },
+    }));
+  }
+  // Asked also when none of them fits: the player is looking at the cards (CR 701.20e), and the others are not told that none did (CR 400.2).
+  if (!answers && n > 0 && from.length === 0 && step.aside && lookingAt(run, seat)) {
+    return askFor(run, makePrompt(state, {
+      seat, for: run.obj.id, title: 'choosing for an effect', private: true,
+      body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: 'You are looking at these cards. None of them can be chosen' + purpose(run, true) + '.' },
+      default: { k: 'chooseObjects', objs: [] },
     }));
   }
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id));

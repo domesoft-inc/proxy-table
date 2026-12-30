@@ -253,6 +253,9 @@ const andPay = (p: Permission): string => (p.extra ? ' and ' + costText({ parts:
 /** The cost of a way as it stands in a sentence: mana alone as it is, anything else in brackets ("(exile a red card in your hand)"). */
 const inSentence = (cost: CostIR): string => (cost.parts.length === 0 ? costText(cost) : '(' + costText(cost).replace(/^[A-Z](?=[a-z])/, (ch) => ch.toLowerCase()) + ')');
 
+/** Whether a way is "without paying its mana cost" (CR 118.9). */
+export const freeWay = (way: CastWay | null): boolean => way !== null && (way.cost === 'free' || (way.cost === 'alt' && way.alt !== undefined && way.alt.mana === undefined && way.alt.parts.length === 0));
+
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   // ("If you control a commander, you may cast this spell without paying its mana cost": nothing is paid in its place.)
   const free = cost.mana === undefined && cost.parts.length === 0;

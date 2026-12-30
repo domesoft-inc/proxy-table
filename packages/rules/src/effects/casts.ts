@@ -12,6 +12,7 @@ import type { Answer } from '../prompts.js';
 import type { Json, ObjId } from '../state.js';
 import { findObject } from '../state.js';
 import { canSee } from '../view.js';
+import { lookingAt } from './choices.js';
 import { began as startsCasting, noteHere } from './results.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
 import { MANUAL, THOSE, askFor, filterEnv, objectsOf, players, quantity } from './context.js';
@@ -124,6 +125,14 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     const o = findObject(state, id);
     return (o && step.transformed ? printedValues(state, lib, { ...o, face: 'back' })?.name : undefined) ?? chars(state, lib, id).name;
   };
+  // Of cards looked at, also with none that can be cast: see lookingAt.
+  if (cands.length === 0 && !answers && step.what.t === 'aside' && !again && lookingAt(run, run.you)) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'choosing a card to ' + (step.play ? 'play' : 'cast'), private: true,
+      body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: 'You are looking at these cards. None of them can be ' + (step.play ? 'played' : 'cast') + '.' },
+      default: { k: 'chooseObjects', objs: [] },
+    }));
+  }
   if (cands.length === 0) { memo.them = []; return 'next'; }
   let chosen: ObjId | undefined;
   let asLand: boolean | undefined;
