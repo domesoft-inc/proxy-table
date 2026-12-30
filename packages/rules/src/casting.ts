@@ -50,7 +50,7 @@ import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke } from
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
-import { BESTOW_TAG, asBestowed, bestowWays } from './bestow.js';
+import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { foretellProblem, isForetold, noteAsCast } from './foretell.js';
 import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
@@ -203,10 +203,13 @@ function auraWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   if (castForbidden(state, lib, seat, aura, obj.zone) !== null || castOnlyProblem(state, lib, seat, obj, d.name, abilities) !== null) return [];
   if (!aura.keywords.includes('flash') && !flashPermitted(state, lib, seat, aura) && sorcerySpeedProblem(state, seat, 'cast this') !== null) return [];
   const ways = bestowWays(state, lib, seat, obj, abilities, aura);
-  if (ways.length === 0) return [];
-  // CR 601.2c: with nothing it could enchant it cannot be cast this way.
+  return ways.length > 0 && couldEnchant(state, lib, seat, obj) ? ways : [];
+}
+
+/** CR 601.2c, 702.103b: with nothing it could enchant a card cannot be cast bestowed. */
+function couldEnchant(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): boolean {
   const asSpell: GameObject = { ...obj, zone: 'stack', controller: seat, stack: { ...makeStackData({ kind: 'spell', text: '', confidence: 'understood', castFrom: obj.zone }), way: { cost: 'alt', tag: BESTOW_TAG, label: '' } } };
-  return targetsThere({ ...state, objects: { ...state.objects, [obj.id]: asSpell } }, lib, seat, asSpell) ? ways : [];
+  return targetsThere({ ...state, objects: { ...state.objects, [obj.id]: asSpell } }, lib, seat, asSpell);
 }
 
 /** Why the seat cannot begin casting the card face up now, or null (CR 601.2a, 117.1a, 307.1, 903.8). */
@@ -592,6 +595,8 @@ export function partPrompt(state: GameState, lib: CardLibrary, seat: Seat, id: O
  *  - free: without paying its mana cost: an alternative cost of nothing (CR 118.9), so no other
  *    alternative cost can be chosen, X is 0 (CR 107.3b), and additional costs, cost increases and
  *    the commander tax are still paid (CR 118.9d, 601.2f, 903.8). Not free: its mana cost.
+ *    Bestow is such another cost: free, it cannot be chosen; for its mana cost it can, when what the
+ *    effect asks for (fits) is true of the Aura spell too (CR 702.103a, 702.103d, 601.2b).
  *  - via: the object that lets it be cast, for "a spell cast this way" (StackData.way.via).
  *  - declined: the task to run when the cast is taken back (the player cancels, or it turns out
  *    illegal, CR 601.2e, 734.1): the state is put back to how it was at this call, with declined
@@ -603,7 +608,7 @@ export function partPrompt(state: GameState, lib: CardLibrary, seat: Seat, id: O
  * the caller has asked.
  */
 export function castDuringResolution(
-  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean },
+  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean },
   resume: (spell: ObjId) => Task, declined: Task,
 ): Refusal | { ok: true; spell: ObjId } {
   const problem = castNowProblem(state, lib, seat, id, opts);
@@ -613,6 +618,10 @@ export function castDuringResolution(
   const info = faceInfo(state, lib, card, face) as FaceInfo;
   const from = card.zone;
   const foretold = isForetold(card);
+  const printed = chars(state, lib, id);
+  const aura = asBestowed(printed);
+  const bestowed = opts.free || face !== 'front' || castForbidden(state, lib, seat, aura, from) !== null || !(opts.fits?.(aura) ?? true) || !couldEnchant(state, lib, seat, card) ? []
+    : printed.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'bestow' && a.ir.cost ? [a.ir.cost] : []));
   // What has happened in this resolution so far is looked at for triggers now (CR 603.2): taking
   // the cast back skips the trigger cursor past the undone events (endCast), and must not skip these.
   collect(state, lib);
@@ -635,7 +644,8 @@ export function castDuringResolution(
   if (opts.exile && spell.stack.way) spell.stack.way.exile = true;
   state.casting = { obj: spell.id, seat, checkpoint, nested: true };
   pushTask(state, resume(spell.id));
-  queueCast(state, lib, spell.id, []);
+  const usual = spell.stack.way ?? null;
+  queueCast(state, lib, spell.id, bestowed.length === 0 ? [] : [{ way: usual, text: 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost))]);
   return { ok: true, spell: spell.id };
 }
 

@@ -115,3 +115,27 @@ describe('sizes of two counts, for the permanent and what it enchants (CR 613.4c
     expect(readings(written('Test A', 'Creature — Bird', '{2}', 'Test A and enchanted creature each get +1/+1 for each creature you control and +1/+1.', { pt: '2/2' }))).not.toStrictEqual(['understood']);
   });
 });
+
+describe('bestow when an effect casts the card (CR 118.9a, 601.2b, 702.103a, 702.103d)', () => {
+  const cast = (text: string, how: Chooser): PlayTable => {
+    const t = playTable({ hands: [[readCard('Test Call', 'Sorcery', '{0}', text), spirit], []], battlefield: [[bear], []] });
+    t.cast(0, 'Test Call', (p, x) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : how(p, x)));
+    return t;
+  };
+  const ways = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'modes' ? p.body.texts : []));
+  it('for its mana cost: the bestow cost may be paid rather than it', () => {
+    const text = 'You may cast an enchantment spell from your hand.';
+    const t = cast(text, bestow('Test Bear'));
+    expect(ways(t)).toHaveLength(2);
+    expect([see(t, 'Test Bear').power, see(t, 'Test Spirit').types]).toStrictEqual([4, ['enchantment']]);
+    expect(see(cast(text, way('mana cost')), 'Test Spirit').types).toStrictEqual(['enchantment', 'creature']);
+  });
+  it('not when a creature spell is asked for, which the Aura spell is not', () => {
+    const t = cast('You may cast a creature spell from your hand.', () => undefined);
+    expect([ways(t), see(t, 'Test Spirit').types]).toStrictEqual([[], ['enchantment', 'creature']]);
+  });
+  it('without paying its mana cost: that is the one alternative cost, so it is a creature', () => {
+    const t = cast('You may cast an enchantment spell from your hand without paying its mana cost.', () => undefined);
+    expect([ways(t), see(t, 'Test Spirit').types, see(t, 'Test Bear').power]).toStrictEqual([[], ['enchantment', 'creature'], 2]);
+  });
+});
