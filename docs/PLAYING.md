@@ -1038,9 +1038,23 @@ game then misbehaves, close the window and start again.
 
 ## Wagers on your games
 
-In an online game with other people, a **Wagers** window sits at the left (press **Hide** to tuck it
-away). Bet Pizza Rolls on who wins, on your own life at the end (a range, or the exact number), or on
-how many cards a player draws. It shows the odds and what a win pays; the odds lean on the games your
-profile remembers. Bets close after everyone's second turn. A rules game settles them by itself; at
-the free table, once betting has closed, press **The game is over** and say who won. A bet on a game you walked away from
-comes back when you sit down in another.
+In an online game, a **Wagers** icon sits at the left of the waiting room. Click it to open the
+**Sportsbook**, and click it again to put it away; it stays the way you left it. Bet your own Pizza Rolls
+before the game starts; nobody else's are touched.
+
+1. Type how many Pizza Rolls to stake: any amount you have, or **All in** for the lot.
+2. Click any outcome. You can place as many as 20 bets, of as many kinds as you like.
+3. Take any bet back with **✕** and place another, as often as you like, until the game starts.
+4. When the game starts, your bets are locked. Leaving a game before it is decided loses them.
+
+- **The match:** who wins, who ends with the most life, how many rounds and how long it takes.
+- **Players:** a player's life at the end (a range or the exact number) and how many cards they draw.
+- **Battle stats** (rules tables only): spells, lands, damage, biggest hit, attacks, creatures lost,
+  tokens and life gained.
+
+Each outcome shows its chance, what it multiplies your stake by and what you would win. The odds come
+from the games your profile remembers, so early on they are mostly a plain guess. A bet nobody can
+judge (for example the figures of a computer player) gives your stake back.
+
+A rules game settles your bets by itself. At the free table, click the **wagers locked** button at
+the bottom left after everyone's second turn, press **The game is over** and say who won.

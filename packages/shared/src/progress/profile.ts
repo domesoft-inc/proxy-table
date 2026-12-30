@@ -254,7 +254,7 @@ export function normalizeProfile(raw: unknown): Profile {
     const w = record(raw);
     const kind = WAGER_KINDS.find((k) => k === w.kind);
     if (!kind || typeof w.room !== 'string' || typeof w.times !== 'number') return [];
-    return [{ id: count(w.id), room: w.room, kind, seat: count(w.seat), name: typeof w.name === 'string' ? w.name : '', pick: count(w.pick), amount: count(w.amount), times: w.times, startingLife: count(w.startingLife) }];
+    return [{ id: count(w.id), room: w.room, kind, seat: count(w.seat), name: typeof w.name === 'string' ? w.name : '', pick: count(w.pick), amount: count(w.amount), times: w.times, startingLife: count(w.startingLife), ...(count(w.locked) ? { locked: count(w.locked) } : {}) }];
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
   const marbles = record(r.marbleRace);
@@ -318,9 +318,15 @@ export type ProfileAction =
   | { k: 'ttt'; beat: NoughtsFoe }
   | ({ k: 'wagerPlace'; room: string; amount: number } & OddsAsk)
   | { k: 'wagerCancel'; id: number }
-  | { k: 'wagerSettle'; room: string; facts: GameFacts }
-  /** Gives back the bets on any other room's game. */
-  | { k: 'wagerRefund'; room: string }
+  /** The game has started: its bets can no longer be taken back. */
+  | { k: 'wagerLock'; room: string }
+  /** `final`: nothing more will be learned, so a bet nobody can judge gets its stake back. */
+  | { k: 'wagerSettle'; room: string; facts: GameFacts; final: boolean }
+  /**
+   * Back in a waiting room. A locked bet belongs to a game that was walked away from, and is lost;
+   * an open bet on another room's game is given back.
+   */
+  | { k: 'wagerSweep'; room: string }
   | { k: 'marbleStart'; bet: number; marbles: number; length: MarbleLength }
   | { k: 'marbleEnd'; race: number; won: boolean }
   | { k: 'hilodeal'; bet: number }
@@ -418,12 +424,15 @@ export function dropCards(p: Profile, id: string, score: number, won: boolean, r
 
 function wagerPlace(p: Profile, action: Extract<ProfileAction, { k: 'wagerPlace' }>): ActionResult {
   const open = p.wagers ?? [];
+  if (open.some((w) => w.room === action.room && w.locked)) return no('The game has started: betting is closed.');
   if (open.length >= WAGERS_OPEN) return no('That is as many wagers as can be open at once.');
   const odd = chance(action, p.matches);
   if (!odd) return no('That wager cannot be made.');
-  const refused = stake(p, action.amount);
-  if (refused) return refused;
   const { room, kind, seat, pick, amount, names, startingLife } = action;
+  // Any whole number of Pizza Rolls, up to all of them.
+  if (!Number.isInteger(amount) || amount < 1) return no('That is not a bet.');
+  if (p.rolls < amount) return no('Not enough Pizza Rolls for that bet.');
+  p.rolls -= amount;
   const id = Math.max(0, ...open.map((w) => w.id)) + 1;
   p.wagers = [...open, { id, room, kind, seat, name: names[seat] ?? '', pick, amount, times: timesFor(odd), startingLife }];
   return { ok: true };
@@ -580,15 +589,19 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
     case 'wagerPlace':
       return wagerPlace(p, action);
     case 'wagerCancel':
+      if (p.wagers?.some((w) => w.id === action.id && w.locked)) return no('The game has started: that wager is locked in.');
       return wagerEnd(p, (w) => (w.id === action.id ? w.amount : null));
-    case 'wagerRefund':
-      return wagerEnd(p, (w) => (w.room === action.room ? null : w.amount));
+    case 'wagerLock':
+      for (const w of p.wagers ?? []) if (w.room === action.room) w.locked ??= now;
+      return { ok: true };
+    case 'wagerSweep':
+      return wagerEnd(p, (w) => (w.locked ? 0 : w.room === action.room ? null : w.amount));
     case 'wagerSettle':
       return wagerEnd(p, (w) => {
         if (w.room !== action.room) return null;
         const came = wagerWon(w, action.facts);
-        // What nobody can judge gives the stake back.
-        return came === null ? w.amount : came ? Math.floor(w.amount * w.times) : 0;
+        // What nobody can judge waits for more, and at the last gives the stake back.
+        return came === null ? (action.final ? w.amount : null) : came ? Math.floor(w.amount * w.times) : 0;
       });
     case 'ttt':
       if (!Object.hasOwn(NOUGHTS_PAYS, action.beat)) return no('That is not a game.');

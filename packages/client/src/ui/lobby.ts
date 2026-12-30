@@ -29,7 +29,7 @@ import type { Ghost } from './ghosts.js';
 import type { MirrorPanel } from '@proxytable/shared';
 import { createSpectatorPanel } from './spectatorPanel.js';
 import { showGameOver } from './gameOver.js';
-import { hideWagers, showWagers } from '../progress/wagers.js';
+import { hideWagers, showGameWagers, showLobbyWagers } from '../progress/wagers.js';
 import { askConfirm, closeConfirm } from './confirm.js';
 import { h } from './dom.js';
 import { brand } from './lobbyKit.js';
@@ -512,16 +512,10 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       const watchers = info && info.spectators > 0 ? ` · ${watchingText(info.spectators)}` : '';
       const looking = client.rules.view;
       if (panel) spectatorPanel.update({ names: view.players.map((p) => p.name), out: view.players.map((_, i) => looking !== null && !looking.result && looking.players[i]?.status !== 'playing'), chosen: isOut && seat === null ? own : seat, whole: !rules, allCursors: getPref(ALL_CURSORS, false), autoFollow: getPref(AUTO_FOLLOW, false), windows: getPref(WINDOWS, true), bigPreview: getPref(BIG_PREVIEW, true) });
-      // Wagers: for a player seated in a game with other people.
-      const own_ = view.seat;
-      const people = view.players.length - (info?.bots?.length ?? 0);
-      // The test page lets one person try them, against the computer.
-      const alone = offline || people < 2;
-      showWagers(client.spectator || (alone && !profileState().test) ? null : {
+      // The bets placed in the waiting room lock here. A watcher has none.
+      showGameWagers(client.spectator ? null : {
         room,
         names: view.players.map((p) => p.name),
-        mine: own_,
-        startingLife: view.settings.startingLife,
         turn: (view.settings.mode === 'rules' ? rulesView?.turn.number : view.turn?.number) ?? 1,
         rules: view.settings.mode === 'rules',
         life: view.players.map((p) => p.life),
@@ -560,6 +554,20 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     // Still before the start.
     if (!waiting) showWaitingRoom(enteringText);
     waiting!.update(view, status.state === 'joined', client.rules, info);
+    // Wagers: before the start, for a seated player. The test page lets one person try them against
+    // the computer.
+    if (view && !view.started) {
+      const people = view.players.length - (info?.bots?.length ?? 0);
+      const test = profileState().test;
+      showLobbyWagers(waiting!.wagers, client.spectator || (offline && !test) ? null : {
+        room,
+        // Alone, the board waits for company.
+        names: people < 2 && !test ? [] : view.players.map((p) => p.name),
+        mine: view.seat,
+        startingLife: view.settings.startingLife,
+        rules: view.settings.mode === 'rules',
+      });
+    }
     if (client.notice !== null) waiting!.showNotice(client.notice);
     if (versus && view && info) {
       versus = false;
