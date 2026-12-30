@@ -193,3 +193,12 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-mine.flag::before { content: ''; position: absolute; left: 6px; top: 4px; width: 2px; height: 15px; background: #16181d; }
 .cs-mine.mine::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9aa4b5, #16181d 60%); box-shadow: 0 0 0 2px #16181d; }
 .cs-mine.boom { background: #ff5a3c; }
+/* Marble Race */
+.cs-marbles-room .cs-stage { flex-basis: 680px; }
+.cs-marbles-room .cs-board { max-width: 680px; }
+.cs-marbles { display: block; width: min(100%, 640px, 52vh); height: auto; aspect-ratio: 4 / 3; border: 3px solid #e8b64a; border-radius: 10px; background: #10202c; }
+.cs-field { display: flex; align-items: center; gap: 6px; }
+.cs-field input { width: 108px; padding: 7px 9px; border-radius: 8px; border: 2px solid #e8b64a; background: #fff8e8; color: #2a1c00; font: 700 15px system-ui, sans-serif; }
+.cs-length { padding: 0 10px; }
+.cs-prize { color: #ffd75e; }
+.cs-standing { margin: 0; min-height: 1.4em; }

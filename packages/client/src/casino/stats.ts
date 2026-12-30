@@ -5,7 +5,7 @@ import { make } from '../progress/ui.js';
 
 const n = (x: number): string => x.toLocaleString('en-US');
 
-const PLAYED: Record<CasinoGame, string> = { slots: 'Times spun', blackjack: 'Hands played', plinko: 'Rolls dropped', scratch: 'Cards scratched', hilo: 'Runs played', wheel: 'Wheel spins', mines: 'Games played' };
+const PLAYED: Record<CasinoGame, string> = { slots: 'Times spun', blackjack: 'Hands played', plinko: 'Rolls dropped', scratch: 'Cards scratched', hilo: 'Runs played', wheel: 'Wheel spins', mines: 'Games played', marbles: 'Races run' };
 
 export function statsPanel(game: CasinoGame): { element: HTMLElement; draw(): void } {
   const element = make('section', 'pg-card cs-stats');

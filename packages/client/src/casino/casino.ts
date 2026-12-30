@@ -4,6 +4,7 @@ import { button, make } from '../progress/ui.js';
 import { openBilliards } from './billiards.js';
 import { openBlackjack } from './blackjack.js';
 import { openHiLo } from './hilo.js';
+import { openMarbles } from './marbles.js';
 import { openMinesweeper } from './minesweeper.js';
 import { openPlinko } from './plinko.js';
 import { openScratch } from './scratch.js';
@@ -13,6 +14,7 @@ import billiardsArt from './art/billiards.svg';
 import blackjackArt from './art/blackjack-table.svg';
 import slotsArt from './art/slot-machine.svg';
 import hiloArt from './art/hilo.svg';
+import marblesArt from './art/marbles.svg';
 import minesArt from './art/mines.svg';
 import plinkoArt from './art/plinko.svg';
 import scratchArt from './art/scratch.svg';
@@ -26,6 +28,7 @@ const GAMES = [
   { name: 'Higher or lower', kind: 'hilo', art: hiloArt, about: 'Keep going or cash out.', open: openHiLo },
   { name: 'Wheel of Fortune', kind: 'wheel', art: wheelArt, about: 'At least 50 a spin.', open: openWheel },
   { name: 'Minesweeper', kind: 'mines', art: minesArt, about: 'Clear the field.', open: openMinesweeper },
+  { name: 'Marble Race', kind: 'marbles', art: marblesArt, about: 'Back a marble.', open: openMarbles },
   { name: 'Billiards', kind: 'billiards', art: billiardsArt, about: '8-ball for 2 to 4.', open: openBilliards },
 ] as const;
 

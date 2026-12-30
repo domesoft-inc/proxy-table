@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { MOST_SHOWN, STEP, makeRace, step, type Race } from './marbleSim.js';
+
+const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+function run(race: Race): Race {
+  for (let i = 0; i < (race.seconds * 3) / STEP && race.winner === null; i++) step(race);
+  return race;
+}
+
+describe('marble race physics', () => {
+  it('finishes in about the time the race says, at every length', () => {
+    for (const [seconds, seed] of [[15, 5], [30, 11], [60, 23]] as const) {
+      const race = run(makeRace(10, seconds, seeded(seed)));
+      expect(race.winner).not.toBeNull();
+      expect(race.time).toBeGreaterThan(seconds * 0.7);
+      expect(race.time).toBeLessThan(seconds * 1.4);
+    }
+  });
+  it('runs differently each time', () => {
+    const times = [1, 2, 3].map((seed) => run(makeRace(5, 15, seeded(seed * 97))).time);
+    expect(new Set(times).size).toBe(3);
+  });
+  it('keeps marbles on the course and apart', () => {
+    const race = makeRace(80, 15, seeded(9));
+    for (let i = 0; i < 4 / STEP; i++) step(race);
+    let worst = Infinity;
+    for (let i = 0; i < race.count; i++) {
+      expect(race.x[i]).toBeGreaterThanOrEqual(race.r - 0.01);
+      expect(race.x[i]).toBeLessThanOrEqual(race.width - race.r + 0.01);
+      for (let j = 0; j < i; j++) worst = Math.min(worst, Math.hypot(race.x[i]! - race.x[j]!, race.y[i]! - race.y[j]!));
+    }
+    expect(worst).toBeGreaterThan(race.r);
+  });
+  it('widens the course for a crowd and races no more than it can', () => {
+    expect(makeRace(2, 15, seeded(1)).width).toBe(600);
+    const crowd = makeRace(1_000_000, 15, seeded(1));
+    expect(crowd.count).toBe(MOST_SHOWN);
+    expect(crowd.width).toBe(1600);
+  });
+});

@@ -5,6 +5,7 @@ import { deal, handOf, hit, stand, type Hand } from './blackjack.js';
 import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Spin } from './casino.js';
 import { dropBall, type Drop } from './plinko.js';
 import { mineSize } from './mines.js';
+import { MOST_MARBLES, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
 import { WHEEL_BETS, WHEEL_PRIZES, guessHiLo, hiloOf, startHiLo, turnWheel, type Guess, type HiLo } from './games.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
@@ -47,6 +48,8 @@ export interface Profile extends Progress {
   scratchCards?: ScratchCard[];
   /** The run of higher or lower being played, or the last one. */
   hilo?: HiLo;
+  /** The marble race being run, or the last one. */
+  marbleRace?: MarbleRace;
   /** What was saved that this version does not know; absent when there is nothing. */
   kept?: Kept;
 }
@@ -243,6 +246,9 @@ export function normalizeProfile(raw: unknown): Profile {
     const s = record(saved);
     out.casinoStats = { ...out.casinoStats, [game]: { plays: count(s.plays), spent: count(s.spent), gained: count(s.gained), ...(count(s.money) ? { money: count(s.money) } : {}), ...(count(s.items) ? { items: count(s.items) } : {}) } };
   }
+  const marbles = record(r.marbleRace);
+  const length = marbleLength(marbles.length);
+  if (length && count(marbles.marbles) >= 2) out.marbleRace = { bet: count(marbles.bet), marbles: count(marbles.marbles), length: length.id, over: marbles.over === true };
   const hand = handOf(r.blackjack);
   if (hand) out.blackjack = hand;
   const same = Object.entries(record(r.same)).filter((e): e is [string, string] => typeof e[1] === 'string');
@@ -298,6 +304,8 @@ export type ProfileAction =
   | { k: 'plinko'; bet: number }
   | { k: 'scratch'; card: string }
   | { k: 'mines'; size: string; won: boolean }
+  | { k: 'marbleStart'; bet: number; marbles: number; length: MarbleLength }
+  | { k: 'marbleEnd'; race: number; won: boolean }
   | { k: 'hilodeal'; bet: number }
   /** `run` and `step`: which run and how far into it, as for blackjack. */
   | { k: 'hilo'; move: Guess | 'cash'; run: number; step: number }
@@ -389,6 +397,27 @@ export function dropCards(p: Profile, id: string, score: number, won: boolean, r
   const cards = Array.from({ length: count }, (_, i) => dropCard(`${id}-${i}`, random));
   p.scratchCards = [...(p.scratchCards ?? []), ...cards].slice(-CARDS_KEPT);
   return count;
+}
+
+/** A race begins: the stake is taken here, so leaving part way loses it. */
+function marbleStart(p: Profile, { bet, marbles, length }: Extract<ProfileAction, { k: 'marbleStart' }>): ActionResult {
+  if (!marbleLength(length) || !Number.isInteger(marbles) || marbles < 2 || marbles > MOST_MARBLES) return no('That is not a race.');
+  const refused = stake(p, bet);
+  if (refused) return refused;
+  p.marbleRace = { bet, marbles, length, over: false };
+  tally(p, 'marbles', 1, bet, 0);
+  return { ok: true };
+}
+
+function marbleEnd(p: Profile, action: Extract<ProfileAction, { k: 'marbleEnd' }>): ActionResult {
+  const race = p.marbleRace;
+  if (!race || race.over || action.race !== (p.casinoStats?.marbles?.plays ?? 0)) return no('That race is over.');
+  p.marbleRace = { ...race, over: true };
+  if (!action.won) return { ok: true };
+  const win = marblePays(race.bet, race.marbles, race.length);
+  p.rolls += win;
+  tally(p, 'marbles', 0, 0, win);
+  return { ok: true };
 }
 
 /** A game of Minesweeper, over. */
@@ -501,6 +530,10 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return playHand(p, action);
     case 'plinko':
       return plinko(p, action.bet, random);
+    case 'marbleStart':
+      return marbleStart(p, action);
+    case 'marbleEnd':
+      return marbleEnd(p, action);
     case 'mines':
       return mines(p, action.size, action.won);
     case 'scratch':
