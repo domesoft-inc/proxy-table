@@ -492,7 +492,10 @@ export class CardElements {
         const m = this.meta.get(el);
         if (!m) return;
         if (this.ui().spectating) watcherMenu(this.ui(), m.card, e);
-        else openMenu(e.clientX, e.clientY, rulesCardMenu(this.ui(), m.card, m.zone));
+        else {
+          const here = m.zone === 'battlefield';
+          openMenu(e.clientX, e.clientY, withStack(withSplit(rulesCardMenu(this.ui(), m.card, m.zone), here ? piles.get(el) : undefined), here ? stacks.get(el) : undefined));
+        }
       }, LONG_PRESS_MS);
     });
     el.addEventListener('pointerup', cancel);
