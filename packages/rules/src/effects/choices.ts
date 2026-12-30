@@ -126,7 +126,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const none = lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
-    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo) }] : [];
+    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const of = lone === undefined ? undefined : DONE_AS[lone.op];
     return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];

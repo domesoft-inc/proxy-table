@@ -395,7 +395,11 @@ const tokensFight: P<Steps> = map(
     return by === null || by.controller !== 'opponent' || JSON.stringify(by.types) !== '["creature"]' ? null : [...made, { op: 'fight', a: { t: 'it' }, b: { t: 'each', filter: by }, each: true }];
   },
 );
-const fight: P<Steps> = map(seq(objectRef, word('fights', 'fight'), objectRef), ([a, , b]) => one({ op: 'fight', a, b }));
+const fight: P<Steps> = alt<P<Steps>[]>(
+  // "~ and target creature fight each other", "target creature you control and target creature an opponent controls fight each other" (CR 701.14a).
+  map(seq(alt(severalTargets, objectRef), lit('fight each other')), ([both]) => (both.t === 'several' && both.of.length === 2 ? one({ op: 'fight', a: both.of[0] as Ref, b: both.of[1] as Ref }) : null)),
+  map(seq(objectRef, word('fights', 'fight'), objectRef), ([a, , b]) => one({ op: 'fight', a, b })),
+);
 
 /** "Each player gains control of all creatures they own" (CR 108.3, 613.1b): everything of the kind goes to its owner. */
 const toOwners: P<Steps> = map(seq(lit('each player gains control of all'), filterPhrase, lit('they own')), ([, f]) =>
@@ -886,7 +890,10 @@ const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that playe
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));
 /** A reflexive "when you do" after an instruction that was no choice (CR 603.12): done without asking. */
-const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
+const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || (l.op === 'token' && l.under === undefined && !l.eachOpponent) || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
+/** "Target opponent gains control of ~. When they do, ..." (CR 603.12): said of what the other player did. */
+const whenTheyDo = seq(alt(lit('when they do'), lit('when that player does')), opt(punct(',')));
+const reflexiveOfTheirs = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'control' && l.who !== undefined ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
 const otherwise = seq(word('otherwise'), opt(punct(',')));
 
 /** "at the beginning of the next end step", "at the beginning of your next upkeep" (CR 603.7). */
@@ -1006,7 +1013,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       }
     }
     // "... can't be blocked this turn and gains flying": the object of the clause before goes on ("it").
-    if (before && ['rule', 'pump', 'grant', 'tap', 'untap', 'counters'].includes(before.op) && verb && verb.k === 'word' && ['gains', 'gets', 'gain', 'get', 'loses', 'becomes', 'attacks'].includes(verb.w)) {
+    if (before && ['rule', 'pump', 'grant', 'tap', 'untap', 'counters'].includes(before.op) && verb && verb.k === 'word' && ['gains', 'gets', 'gain', 'get', 'loses', 'becomes', 'attacks', 'attack'].includes(verb.w)) {
       const it: Token = { k: 'word', w: 'it', raw: 'it', from: verb.from, to: verb.from };
       const t2 = [...t.slice(0, i), it, ...t.slice(i)];
       const r2 = clause(t2, i, c);
@@ -1309,6 +1316,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);
     if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
+    const theyDid = at(t, s, whenTheyDo, c);
+    if (theyDid !== null && continues((l) => reflexiveOfTheirs(l, body(theyDid)))) return;
     // "You may cast that card. If you do, ..." (CR 608.2g): whether it was cast.
     const ifCast = at(t, s, seq(lit('if you do'), opt(punct(','))), c);
     const lastCast = out.steps[out.steps.length - 1];

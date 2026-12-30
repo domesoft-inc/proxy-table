@@ -54,6 +54,11 @@ function hostsFor(run: Run, id: ObjId, seat: Seat): Target[] | null {
     .filter((h) => matchesObjectFilter(state, f, h, seat, id, filterEnv(run)) && !protectedFrom(state, h, d)).map((h) => ({ obj: h.id }));
 }
 
+/** Whether an Aura about to be put onto the battlefield attached to that permanent can enchant it (CR 303.4i); true of anything that is no Aura. */
+export function auraMayGoOn(run: Run, id: ObjId, seat: Seat, host: ObjId): boolean {
+  return hostsFor(run, id, seat)?.some((h) => 'obj' in h && h.obj === host) ?? true;
+}
+
 /**
  * Where the Auras among cards about to be put onto the battlefield go (CR 303.4f): their controller
  * chooses what each enchants, one after the other; one with nothing to enchant stays where it is

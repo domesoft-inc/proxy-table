@@ -62,6 +62,7 @@ export function flip(run: Run, step: StepOf<'flip'>): Out {
 
 export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
   const { state, lib, memo } = run;
+  if (step.ifThem && memo.them.length === 0) return 'next';
   // CR 603.12: the reflexive triggered ability goes on the stack, with targets chosen then.
   const ability: AbilityOf<'triggered'> = {
     kind: 'triggered', conf: run.st.confidence, span: dataSpan(step.text), when: { ev: 'step' }, optional: false, effect: clone(step.effect),

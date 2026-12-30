@@ -124,6 +124,8 @@ export function settleThat(body: Body): Settled {
     if (typeof x !== 'object' || x === null || isEffect(x) || isAbility(x)) return x;
     if (Array.isArray(x)) return x.map((y) => own(y, st, later));
     const rec = x as Rec;
+    // "~ and that creature": the other one is never ~ itself.
+    if (rec.t === 'several' && Array.isArray(rec.of) && (rec.of as Rec[])[0]?.t === 'self') return { ...rec, of: own(rec.of, { ...st, cur: { ref: null, kinds: null, self: true } }, later) };
     if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later, rec.each === true);
     // "That creature's controller": the engine knows the controller of "it" only.
     if (rec.t === 'player' && typeof rec.noun === 'string') {
@@ -188,6 +190,8 @@ export function settleThat(body: Body): Settled {
       st.cur = t;
       if (!t.unknown) st.seen.push(t);
     }
+    // "~ becomes a copy of another target creature": that creature was named too.
+    if (out.op === 'becomeCopy' && out.what.t === 'self' && out.of.t === 'target') st.seen.push({ ref: out.of, kinds: kindsOfRef(out.of) ?? null });
     return out;
   };
 

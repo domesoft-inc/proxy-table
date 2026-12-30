@@ -7,7 +7,7 @@ import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { duration } from './duration.js';
 import { player } from './player.js';
-import { objectRef, target } from './target.js';
+import { objectRef, oneRef, target } from './target.js';
 
 type Steps = StepIR[];
 
@@ -24,7 +24,7 @@ const theyGain: P<Steps> = map(seq(player, word('gains', 'gain'), lit('control o
  * target creature" (CR 701.12). Two single permanents; anything else is not read.
  */
 const exchange: P<Steps> = alt<P<Steps>[]>(
-  map(seq(lit('exchange control of'), objectRef, word('and', 'with'), objectRef), ([, a, , b]) => {
+  map(seq(lit('exchange control of'), oneRef, word('and', 'with'), oneRef), ([, a, , b]) => {
     const single = (r: typeof a): boolean => r.t === 'self' || r.t === 'it' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.what === 'object' && r.req.min === 1 && r.req.max === 1);
     return single(a) && single(b) && !(a.t !== 'target' && a.t === b.t) ? [{ op: 'exchangeControl', a, b }] : null;
   }),

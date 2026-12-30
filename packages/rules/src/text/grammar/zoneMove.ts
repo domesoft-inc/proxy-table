@@ -11,7 +11,7 @@ import { objectRef, target } from './target.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
-type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'under' | 'counters'>;
+type How = Pick<Move, 'tapped' | 'transformed' | 'attacking' | 'under' | 'counters' | 'attachTo'>;
 
 const howPart: P<How> = alt<P<How>[]>(
   // CR 508.4: put onto the battlefield attacking, it was never declared as an attacker.
@@ -23,6 +23,8 @@ const howPart: P<How> = alt<P<How>[]>(
   map(alt(lit("under its owner's control"), lit("under their owner's control"), lit("under their owners' control")), () => ({ under: 'owner' as const })),
   // After "choose an opponent": the player chosen (CR 110.2a; settle keeps "that player" to effects that name one).
   map(alt(lit('under their control'), lit("under that player's control"), lit("under that opponent's control")), () => ({ under: 'thatPlayer' as const })),
+  // "attached to that creature" (CR 303.4i, 301.5).
+  map(seq(lit('attached to'), objectRef), ([, r]) => (r.t === 'each' || r.t === 'several' ? null : { attachTo: r })),
   // "with a +1/+1 counter on it", "with two charge counters on it" (CR 122.6).
   map(seq(word('with'), count, counterKind, word('counter', 'counters'), lit('on (it|them)')), ([, n, kind]) => (typeof n === 'number' ? { counters: { kind, n } } : null)),
 );
@@ -44,6 +46,7 @@ export const arrive = (what: Move['what'], h: How): Move => ({
   op: 'move', what, to: 'battlefield',
   ...(h.tapped ? { tapped: true as const } : {}), ...(h.transformed ? { transformed: true as const } : {}),
   ...(h.under ? { under: h.under } : {}), ...(h.counters ? { counters: h.counters } : {}), ...(h.attacking ? { attacking: true as const } : {}),
+  ...(h.attachTo ? { attachTo: h.attachTo } : {}),
 });
 
 const ownersHand = alt(lit("to its owner's hand"), lit("to their owner's hand"), lit("to their owners' hands"), lit('to its owners hand'), lit("to their owner's hands"), lit('to your hand'));

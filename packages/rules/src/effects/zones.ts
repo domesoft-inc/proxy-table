@@ -16,7 +16,7 @@ import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
 import { useRegeneration } from '../replace.js';
 import { moveNoted } from './results.js';
-import { auraHosts } from './aside.js';
+import { auraHosts, auraMayGoOn } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
 
@@ -204,7 +204,13 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   // CR 303.4f-g: an Aura that is not told what it goes on enchants what its controller chooses, or stays where it is.
   const next = memo.q[1];
   let hosts: Map<ObjId, Target | null> | null = null;
-  if (step.to === 'battlefield' && step.pick === undefined && next?.op !== 'attach' && next?.op !== 'delayed') {
+  if (step.attachTo) {
+    // CR 303.4i: an Aura that can't enchant what it would be attached to stays where it is; with nothing there, so does any Aura.
+    const host = objectsOf(run, step.attachTo).find((id) => getObject(state, id).zone === 'battlefield');
+    const seatOf = (id: ObjId): Seat => over.controller ?? getObject(state, id).owner;
+    hosts = new Map(ids.map((id): [ObjId, Target | null] => (host !== undefined && auraMayGoOn(run, id, seatOf(id), host) ? [id, { obj: host }] : [id, null])));
+    ids = ids.filter((id) => hosts?.get(id) !== null || !chars(state, run.lib, id).subtypes.includes('Aura'));
+  } else if (step.to === 'battlefield' && step.pick === undefined && next?.op !== 'attach' && next?.op !== 'delayed') {
     const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers);
     if (said === 'asked') return said;
     if (said.size > 0) { hosts = said; ids = ids.filter((id) => said.get(id) !== null); }

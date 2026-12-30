@@ -44,6 +44,8 @@ export function control(run: Run, step: StepOf<'control'>): Out {
     changes.push({ obj: id, to });
   }
   if (changes.length > 0) giveControl(state, lib, changes, { source: run.self, controller: run.you, duration: durationOf(run, step.dur), youControl: step.dur === 'whileYouControlSource' });
+  // "When they do": only of what really changed hands (CR 603.12).
+  if (memo.q[1]?.op === '_reflexive') memo.them = changes.map((x) => x.obj);
   return 'next';
 }
 
