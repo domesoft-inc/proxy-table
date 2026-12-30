@@ -8,7 +8,7 @@ import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
-import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
+import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import type { ManaType } from '../state.js';
 import { minConfidence, SAID_BEFORE, SAME_AIM, SAME_PLAYERS } from '../ir.js';
 import { defKey } from '../library.js';
@@ -749,6 +749,19 @@ const enlistAbilities = (span: Span): AbilityIR[] => [
   { kind: 'triggered', when: clone(ENLIST.when), optional: false, effect: clone(ENLIST.effect), conf: 'understood', span },
 ];
 
+/**
+ * An X in a triggered ability that no sentence defines, no {X} is paid for and no spell the event is
+ * about was cast with (triggers.ts castBindings): the one announced for a monstrosity, a cycling or a
+ * morph cost (CR 107.3), which the engine does not hand on. It would be 0.
+ */
+function strayX(body: Extract<AbilityBody, { kind: 'triggered' }>): boolean {
+  const known = (w: TriggerIR): boolean => ((w.ev === 'cast' || w.ev === 'enters') && w.filter?.nameIsSelf === true) || (w.ev === 'cast' && w.filter?.xCost === true);
+  if ([body.when, ...(body.when.or ?? [])].every(known)) return false;
+  const text = JSON.stringify(body.effect, (k, v: unknown) => (k === 'abilities' || k === 'ability' ? undefined
+    : typeof v === 'object' && v !== null && (v as { op?: unknown }).op === 'delayed' && known((v as { when: TriggerIR }).when) ? undefined : v));
+  return /\{"x":true\}|"manaValueX"/.test(text) && !text.includes('"kind":"x"');
+}
+
 function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
   const unsettled = otherThanAttached(asRead, span.text);
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
@@ -757,6 +770,7 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (aimed === null) return unread(span.text, span, 'which spell or ability is meant');
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
+  if (aimed.kind === 'triggered' && strayX(aimed)) return unread(span.text, span, 'which X is meant');
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   if ((aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');

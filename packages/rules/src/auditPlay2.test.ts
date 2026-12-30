@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { maySpend } from './mana.js';
+import { compileText } from './text/compile.js';
 import { advance } from './testing/advance.js';
 import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
@@ -271,4 +272,20 @@ describe('the X of a spell that made an ability trigger (CR 107.3e)', () => {
     t.cast(0, 'Blaze A', xIs(5));
     expect([t.hand(0).length, t.life(0)]).toStrictEqual([1, 47]);
   });
+});
+
+describe('an X that nothing the engine knows sets is left to the players (CR 107.3)', () => {
+  const read = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood');
+  it.each([
+    'When ~ becomes monstrous, create X 1/1 green Hydra creature tokens.',
+    'When you cycle this card, create an X/X blue Shark creature token with flying.',
+    'When ~ is turned face up, create X 1/1 red Goblin creature tokens.',
+  ])('left by hand: %s', (text) => expect(read(text)).toBe(false));
+  it.each([
+    'When ~ becomes monstrous, create X 1/1 green Hydra creature tokens, where X is the number of lands you control.',
+    'When you cycle this card, you may pay {X}. If you do, create X 1/1 white Soldier creature tokens.',
+    'When ~ enters, create X 1/1 red Goblin creature tokens.',
+    'Whenever you cast a spell with {X} in its mana cost, put X +1/+1 counters on ~.',
+    'When ~ enters, it gains "{X}, {T}: This creature deals X damage to any target."',
+  ])('read: %s', (text) => expect(read(text)).toBe(true));
 });
