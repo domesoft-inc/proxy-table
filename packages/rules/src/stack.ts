@@ -234,10 +234,11 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = hastyWay(obj.stack?.way?.tag);
     const how = castMarks(obj.stack?.castFrom, obj.stack?.foretold, JSON.stringify(d.abilities).includes('"castHow","from":"hand"'));
+    const then = obj.stack?.way?.then;
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
     const text = d.name + ': the promised gift';
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target, ...(obj.stack?.enterWith ? { counters: { ...obj.stack.enterWith } } : {}) }));
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target, ...(then === 'tapped' ? { tapped: true } : {}), ...(obj.stack?.enterWith ? { counters: { ...obj.stack.enterWith } } : {}) }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 712.10: it enters with the face up that was up on the stack.
     if (now && face === 'back') now.face = face;
@@ -256,6 +257,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 400.7a: what an effect gave the spell, the permanent keeps (spellEffects.ts).
     if (now) carryWithRiot(state, lib, id, now.id);
     if (now && suspended) hasteFromSuspend(state, now);
+    // "If you cast a creature spell this way, it gains haste until end of turn" (CR 400.7a, 611.2c).
+    if (now && then === 'haste') hasteFromSuspend(state, now, 'untilEOT');
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed !== null) dashedEnters(state, now, dashed);
     // "If it was cast from exile", "if it was foretold", asked by the permanent's own abilities (CR 607.2, 702.143c).

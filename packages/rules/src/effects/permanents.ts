@@ -142,6 +142,13 @@ export function attachStep(run: Run, step: StepOf<'attach'>): Out {
 /** CR 701.27: turns a two-faced permanent over; anything else stays as it is. */
 export function turnOver(run: Run, id: ObjId): void {
   const o = findObject(run.state, id);
+  if (o?.tokenDef?.back) {
+    // A double-faced token (CR 111.10i): its faces are kept with it, no card stands behind it.
+    o.tokenDef = { ...o.tokenDef, values: o.tokenDef.back, back: o.tokenDef.values };
+    o.face = o.face === 'front' ? 'back' : 'front';
+    emit(run.state, 'public', { k: 'transform', obj: id });
+    return;
+  }
   if (!o || o.card === null) return;
   const card = run.state.cards[o.card];
   if (!card || !hasBack(getDef(run.lib, card.def))) return;

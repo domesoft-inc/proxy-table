@@ -344,6 +344,24 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   return ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
 }
 
+/** Different objects for every part that has to be chosen for, or null when there are not enough of them: one permanent never pays for two parts (CR 118.3). Kuhn's matching, over a handful of candidates. */
+export function apart(wants: readonly { from: readonly ObjId[]; n: number }[]): ObjId[][] | null {
+  const slots = wants.flatMap((w, k) => Array.from({ length: w.n }, () => k));
+  const held = new Map<ObjId, number>();
+  const place = (slot: number, seen: Set<ObjId>): boolean => (wants[slots[slot] as number]?.from ?? []).some((id) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    const now = held.get(id);
+    if (now !== undefined && !place(now, seen)) return false;
+    held.set(id, slot);
+    return true;
+  });
+  if (!slots.every((_k, slot) => place(slot, new Set()))) return null;
+  const out: ObjId[][] = wants.map(() => []);
+  for (const [id, slot] of held) out[slots[slot] as number]?.push(id);
+  return out;
+}
+
 interface Resolved { part: ObjectPart; objs: ObjId[] }
 /** Whether counters of a kind can be put on the source as a cost: it is on the battlefield and no rule in force forbids it (CR 118.3, 614.17b). */
 export function canPutOn(state: GameState, lib: CardLibrary, source: ObjId | null, kind: string): boolean {
@@ -590,6 +608,8 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower) === null) return false;
     } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'self' ? 1 : n)) return false;
   }
+  const several = choosingParts(cost, x ?? 0).filter((c) => c.part.k !== 'tapOther' || c.part.totalPower === undefined);
+  if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
   if (life > 0 && life > playerOf(state, seat).life) return false;
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
   const extra: PlanExtra = { exclude: cost.tap && source !== null ? [source] : [], reserveLife: life };
@@ -718,7 +738,8 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       return need === undefined ? from.length >= c.n : suggestCrew(state, lib, from, need) !== null;
     });
     if (choose.length > 0 && doable) {
-      const prompts: Prompt[] = choose.map((c) => {
+      const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
+      const prompts: Prompt[] = choose.map((c, k) => {
         const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
         const need = crewOf(c);
         // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
@@ -732,7 +753,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
         return makePrompt(state, {
           seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard',
           body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] },
-          default: { k: 'chooseObjects', objs: from.slice(0, c.n) },
+          default: { k: 'chooseObjects', objs: each?.[k] ?? from.slice(0, c.n) },
         });
       });
       ask(state, prompts, { ...t, stage: 1, memo: { choose: choose.map((c) => c.i) } });

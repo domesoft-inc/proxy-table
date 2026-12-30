@@ -4,9 +4,10 @@
 // tapped", "~ enters with two +1/+1 counters on it", CR 614.1c-d).
 import { enchantedRef } from './referents.js';
 import type { AbilityIR, ConditionIR, KeywordId, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
+import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
-import { castSpellRules, castStatics } from './casts.js';
-import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { castSpellRules, castStatics, thenThisWay } from './casts.js';
+import { alt, lazy, lit, longest, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
@@ -14,7 +15,7 @@ import { asLongAs, condition, unless, whileFirst } from './condition.js';
 import { cost } from './cost.js';
 import { granted } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { count, equalTo, forEach } from './quantity.js';
+import { count, equalTo, forEach, whereX } from './quantity.js';
 import { staticAmount, xPump } from './staticMore.js';
 import { controlStatic, entersUnder } from './control.js';
 import { castOnly } from './activateOnly.js';
@@ -192,6 +193,9 @@ const spellsYouCast: P<{ spells: ObjectFilter; who: 'you' | 'eachOpponent' }> = 
  * control without flying or reach can't block creatures with power 2 or less" (CR 509.1b): the blockers named first.
  */
 const cantBlockThem: P<StaticRead> = (t, i, c) => {
+  // "~ can block only creatures with flying": it is kept from every other creature.
+  const only = seq(lit('~ can block only creatures with'), keywordName)(t, i, c);
+  if (only) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: { types: ['creature'], not: { keyword: only.v[1] as KeywordId } } }, by: { nameIsSelf: true } })] }, i: only.i };
   const weak = seq(lit("creatures with power less than ~ 's power can't block"), alt<P<Affected>[]>(map(word('it'), () => ({ t: 'self' as const })), map(lit('~'), () => ({ t: 'self' as const })), map(filterPhrase, (f) => (f.plural ? { filter: f.f } : null))))(t, i, c);
   if (weak) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: weak.v[1], by: {}, byPower: '<', ...('filter' in weak.v[1] ? { ofSource: true as const } : {}) })] }, i: weak.i };
   // "without flying or reach": the description takes "without flying" with it.
@@ -215,10 +219,10 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(lit('you have no maximum hand size'), () => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n: null })] })),
   map(seq(lit('your maximum hand size is'), number), ([, n]) => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n })] })),
   // "As long as ~ is attached to a creature, you may cast creature spells from the top of your library" (CR 601.2a, 611.3a).
-  map(seq(opt(whileFirst), lit('you may cast'), filterPhrase, lit('from the top of your library')), ([cond, , f]) => {
+  map(seq(opt(whileFirst), lit('you may cast'), filterPhrase, lit('from the top of your library'), opt(lazy(() => thenThisWay))), ([cond, , f, , then]) => {
     const { zone, ...cards } = f.f;
     if (!f.plural || (zone !== undefined && zone !== 'stack') || cards.controller !== undefined) return null;
-    return { mods: [rule({ k: 'castFrom', zone: 'library', cards: sortFilter(cards), who: 'you' })], ...(cond ? { cond } : {}) };
+    return { mods: [rule({ k: 'castFrom', zone: 'library', cards: sortFilter(cards), who: 'you', ...(then ? { then } : {}) })], ...(cond ? { cond } : {}) };
   }),
   ...castStatics,   // "as though they had flash", "look at the top card of your library any time" (grammar/casts.ts)
 );
@@ -250,7 +254,14 @@ const everyTypeEverywhere: P<StaticRead> = map(
 /** Who has goaded what is itself asked of the static abilities (rules.ts), so none of them can ask it back. */
 const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.stringify(r).includes('"goaded":true') ? null : r));
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(cantBlockThem, affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
+/** "You, planeswalkers you control, and other creatures you control have hexproof" (CR 702.11b, 702.11d): the player and each of the groups. */
+const youAndYours: P<StaticRead> = (t, i, c) => {
+  const who = seq(word('you'), many(seq(alt(seq(punct(','), word('and')), punct(','), word('and')), filterPhrase), undefined, 1), lit('have hexproof'))(t, i, c);
+  if (!who || !who.v[1].every(([, f]) => f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield'))) return null;
+  return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
+};
+
+export const staticAbility: P<StaticRead> = noGoaded(longest(youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(cantBlockThem, affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
@@ -271,7 +282,7 @@ const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : 
 
 const onItself = alt(lit('counter on it'), lit('counter on ~'));
 /** What replace.ts can count for a permanent that is entering: also the mana its spell was cast with (CR 601.2h). */
-const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
+const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'total' in q && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
 
 /** "~ enters tapped", "~ enters with N <kind> counters on it" (CR 614.1c). */
 export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
@@ -294,6 +305,9 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(lit('~ enters with a'), counterKind, onItself, forEach), ([, kind, , n]) =>
     (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   map(seq(lit('~ enters with a number of'), counterKind, lit('counters on it'), equalTo), ([, kind, , n]) =>
+    (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
+  // "~ enters with X +1/+1 counters on it, where X is the total toughness of other creatures you control": counted as the battlefield is then (CR 614.12).
+  map(seq(lit('~ enters with x'), opt(word('additional')), counterKind, lit('counters on it'), punct(','), whereX), ([, , kind, , , n]) =>
     (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   map(seq(lit('~ enters with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on it')), ([, n, , kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n } }]),

@@ -133,6 +133,7 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     (a.subject ? null : { ev: 'enters' as const, ...a, ...(y === undefined || !a.filter ? {} : { filter: withController(a.filter, y) }), ...how })),
   map(seq(alt(attachedSubject, groupSubject), word('dies', 'die')), ([a]) => ({ ev: 'dies' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(attacks|attack) alone')), ([a]) => (a.oneOrMore ? null : { ev: 'attacks' as const, ...a, alone: true as const })),
+  map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), lazy(() => which)), ([a, , as]) => ({ ev: 'attacks' as const, ...a, defender: 'player' as const, defenderIs: as })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), attacked), ([a, , d]) => ({ ev: 'attacks' as const, ...a, defender: d })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack')), ([a]) => ({ ev: 'attacks' as const, ...a })),
   // "blocks alone": the only creature declared as a blocker (CR 506.5).
@@ -208,6 +209,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "... of a spell or ability an opponent controls": whose is who controls what targets it.
   map(seq(subject, lit('becomes the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([f, , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, filter: f, ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
+  map(seq(subject, lit('becomes the target of a spell'), opt(controlledBy)), ([f, , by]) => ({ ev: 'becomesTarget' as const, filter: f, bySpell: true as const, ...(by ? { whose: by } : {}) })),
   // "You become the target", "you or a creature you control becomes the target" (CR 115.1).
   map(seq(word('you'), opt(seq(word('or'), subject)), word('become', 'becomes'), lit('the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([, or, , , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, you: or ? 'also' as const : 'only' as const, ...(or ? { filter: or[1] } : {}), ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),

@@ -214,6 +214,9 @@ const AS_A_KIND_AFTER = new Set(['creature', 'creatures', 'token', 'tokens', 'ca
 
 /** Replaces self-references with "~" (CR 201.5): names, "this creature" and the like, pronouns. */
 export function replaceSelf(s: string, names: SelfNames): string {
+  // "Create Ember Bright, a legendary ... token" on a card named Ash Bright: the token's own name, whatever word of it the card has too (CR 111.4).
+  const parts = s.split(/(?<=\bcreate )((?:[A-Z][\w'-]* ?)+)(?=, a legendary\b)/);
+  if (parts.length > 1) return parts.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
   let out = s;
   for (const n of names.exact) {
     // "Each Garruk you control" on a card named Garruk: the planeswalker type, not the card (CR 205.3j).
@@ -255,6 +258,8 @@ export function replaceSelf(s: string, names: SelfNames): string {
   out = out.replace(TITLE_AFTER_SELF, '~');
   // "the ~" and "~ ~" from a name used with its article or twice over.
   out = out.replace(/\bthe ~/gi, '~').replace(/~(?:\s*,?\s+~)+/g, '~');
+  // A card of two ("Ash and Ember deal combat damage"): one object all the same (CR 201.5).
+  out = out.replace(/\b(when(?:ever)? ~) (deal|attack|enter|die|block|become)\b(?=[ ,])/gi, '$1 $2s');
   // In the exceptions of a copy "he" and "her" are what "it" and "its" are on other cards: "except his name is ~" (CR 707.9b).
   out = out.replace(/(\benter as a copy of\b[^.]*?\bexcept\b)([^.]*)/i, (_, a: string, b: string) => a + b
     .replace(/\b(?:his|her)\b/gi, 'its').replace(/\b(?:he|she)(?='s\b)/gi, 'it').replace(/\b(?:he|she)\b/gi, 'it').replace(/\bon him\b/gi, 'on it'));
@@ -359,7 +364,8 @@ export function stripLabel(s: string): { text: string; label?: string } {
   // Words before a dash that the rules give a meaning (unlike an ability word, CR 207.2c): a Case
   // that is solved (CR 719.3), max speed (CR 702.179), boast (CR 702.142), exhaust (CR 702.177),
   // forecast (CR 702.57). Kept, so the line is not read as though it always applied.
-  if (RULES_LABEL.test(label)) return { text: s };
+  // Nor who faces a villainous choice (CR 701.55a): that is the beginning of the sentence.
+  if (RULES_LABEL.test(label) || /\bfaces? a villainous choice$/i.test(label)) return { text: s };
   if (/^(?:[+-]?\d+|~)$/.test(label)) return { text: s };
   return { text: m[2] as string, label };
 }

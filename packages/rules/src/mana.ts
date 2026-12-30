@@ -21,7 +21,7 @@ import { clone } from './clone.js';
 import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
 import { emit } from './events.js';
-import type { AbilityOf, AmongMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR } from './ir.js';
+import type { AbilityOf, AmongMana, EachColorMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task } from './state.js';
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
@@ -92,7 +92,11 @@ function identityColors(state: GameState, lib: CardLibrary, seat: Seat): Color[]
 }
 
 /** The ways one addMana step can come out. Any color means one color, n times (CR 106.8 aside). */
-function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | LandsMana | AmongMana, n: number, combination = false): ManaType[][] {
+function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | LandsMana | AmongMana | EachColorMana, n: number, combination = false): ManaType[][] {
+  if (typeof said === 'object' && 'eachColorAmong' in said) {
+    const seen = new Set(allChars(state, lib, 'battlefield').filter((o) => matchesFilter(said.eachColorAmong, o, { controller: seat })).flatMap((o) => o.colors));
+    return [Array.from({ length: n }, () => COLORS.filter((c) => seen.has(c))).flat()];
+  }
   // What the lands could produce is a list of single mana like any other (CR 106.7); none is no mana (CR 106.5).
   const choices: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' = isAmongMana(said) ? colorsOf(state, lib, seat, said).map((m) => [m]) : isLandsMana(said) ? landsCouldProduce(state, lib, seat, said).map((m) => [m]) : said;
   if (combination) {
@@ -180,7 +184,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (steps === 0) bad('it adds no mana');
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
-  if (info.tap && d.types.includes('land') && hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
+  if (info.tap && hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
   return info;
 }
 
@@ -214,14 +218,22 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
         const rule = m.rule;
         const host = findObject(state, src.id)?.attachedTo;
         if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : src.controller !== d.controller) continue;
+        if (rule.on !== 'yoursForC' && !d.types.includes('land')) continue;
+        if (rule.on === 'yoursForC') {
+          const made = info.options.filter((o) => o.length > 0);
+          const inX = info.x?.made ? !Array.isArray(info.x.made.choices) || JSON.stringify(info.x.made.choices).includes('"C"') : false;
+          if (!inX && !made.some((o) => o.includes('C'))) continue;
+          // One ability that makes {C} in some of the ways it offers only: the mana added would have no one place among them.
+          if (inX || !made.every((o) => o.includes('C'))) { info.unsupported ??= 'only some of its mana has more added to it'; continue; }
+        }
         const next = new Map<string, ManaType[]>();
         for (const o of info.options) {
           if (o.length === 0) continue;
-          const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : [rule.add];
+          const extras = rule.add === 'produced' ? [...new Set(o.slice(0, o.length - (info.bonus ?? 0)))].map((t) => [t]) : rule.add === 'anyColor' ? COLORS.map((t) => [t]) : [rule.add];
           for (const x of extras) next.set([...o, ...x].join(','), [...o, ...x]);
         }
         if (next.size === 0) continue;
-        const added = rule.add === 'produced' ? 1 : rule.add.length;
+        const added = typeof rule.add === 'string' ? 1 : rule.add.length;
         info.bonus = (info.bonus ?? 0) + added;
         const producer = { source: src.id, snow: src.supertypes.includes('snow'), artifact: src.types.includes('artifact') };
         info.bonusFrom = [...(info.bonusFrom ?? []), ...Array.from({ length: added }, () => producer)];

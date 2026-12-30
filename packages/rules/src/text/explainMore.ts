@@ -62,7 +62,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
     const owner = of.t === 'self' ? "~'s" : of.t === 'enchanted' ? "enchanted creature's" : of.t === 'equipped' ? "equipped creature's" : 'its';
     out.push('with ' + stat + ' ' + (THAN[f.powerVs.cmp] ?? '') + ' ' + owner + ' ' + (f.powerVs.ofStat ?? stat));
   }
-  if (f.notRef) out.push('other than ' + refText(f.notRef));
+  if (f.sharesTypeWith) out.push('that shares a creature type with ' + refText(f.sharesTypeWith));
+  if (f.notRef && !(f.sharesTypeWith && JSON.stringify(f.notRef) === JSON.stringify(f.sharesTypeWith))) out.push('other than ' + refText(f.notRef));
   if (f.enteredThisTurn) out.push('that entered this turn');
   if (f.not?.enteredThisTurn) out.push("that didn't enter this turn");
   // (grammar/eachWhose.ts reads these two back.)
@@ -77,6 +78,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.chosenColor) out.push('of the chosen color');
   if (f.chosenName) out.push('with the chosen name');
   if (f.attackingYou) out.push('attacking you');
+  if (f.attackingFoe) out.push('attacking one of your opponents');
   if (f.attackedThisTurn) out.push('that attacked this turn');
   // "a token that's a Food or an artifact" (grammar/eachPlayer.ts).
   const nounOf = (g: ObjectFilter): string => (Object.keys(g).every((k) => k === 'subtypes' || k === 'types') ? [...(g.subtypes ?? []), ...(g.types ?? [])].join(' ') : '');

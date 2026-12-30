@@ -13,7 +13,7 @@ import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantit
 import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtypeWord, titleCase } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
-export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen'];
+export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen', 'Incubator'];
 
 export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attachTo?: Ref }
 
@@ -110,6 +110,16 @@ const described: P<TokenSpec> = map(
   },
 );
 
+/** 'A green and white Elemental creature token with "This token's power and toughness are each equal to ..."': the quoted ability says its size (CR 604.3, 111.3). */
+const sizedByItself: P<TokenSpec> = map(
+  seq(opt(supertype), opt(colorList), (t, i, c) => many(subtypeWord(c.ownSubtypes), undefined, 1)(t, i, c), many(tokenType, undefined, 1), tokenWord, nameAndAbilities),
+  ([sup, said, subs, types, , { name, abilities }]) => {
+    const sized = (abilities ?? []).some((a) => a.kind === 'static' && a.conf === 'understood' && !a.cond && a.mods.some((m) => !('rule' in m) && m.layer === '7a' && 't' in m.affected && m.affected.t === 'self' && m.modify.k === 'setPT'));
+    if (!sized || !types.includes('creature')) return null;
+    return { ...(name !== undefined ? { name } : {}), colors: said ?? [], supertypes: sup ? [sup] : [], types, subtypes: subs.map((s) => s.subtype), power: 0, toughness: 0, abilities: abilities ?? [] };
+  },
+);
+
 const permanentType: P<CardType> = tok((tk) => (tk.k === 'word' && (tk.w === 'artifact' || tk.w === 'enchantment') ? (tk.w as CardType) : null));
 
 /**
@@ -202,7 +212,7 @@ const nameFirst: P<TokenRead> = (t, i, c) => {
 const halfOf: P<TokenRead> = map(seq(lit('half x'), opt(word('tapped')), alt(named, described, plain), punct(','), word('rounded'), word('up', 'down')), ([, tapped, spec, , , way]) => ({ spec, n: { half: { x: true as const }, ...(way === 'up' ? { up: true as const } : {}) }, ...(tapped !== undefined ? { tapped: true as const } : {}) }));
 
 export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
-  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
+  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, sizedByItself, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);
     if (q === null) return null;

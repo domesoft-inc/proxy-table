@@ -8,7 +8,7 @@ import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
 import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
-import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
+import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
 import type { ManaType } from '../state.js';
 import { minConfidence, SAME_AIM, SAME_PLAYERS } from '../ir.js';
 import { defKey } from '../library.js';
@@ -27,7 +27,7 @@ import type { TypoRule } from './typos.js';
 import type { P, ParseCtx } from './grammar/kit.js';
 import { alt, end, lit, many, map, opt, punct, seq, whole, word } from './grammar/kit.js';
 import { cost as wholeCost, costPart, buildCost } from './grammar/cost.js';
-import { eventAnswers, eventIf } from './grammar/eventConditions.js';
+import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditions.js';
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
 import { effectBody } from './grammar/effect.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
@@ -60,7 +60,7 @@ import { KEYWORD_IDS } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { AbilityBody } from './templates/table.js';
 import { COMPILED_TEMPLATES } from './templates/table.js';
-import { betweenNon } from './grammar/filter.js';
+import { sortFilter, betweenNon } from './grammar/filter.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 import { halvesOf } from '../halves.js';
@@ -459,10 +459,10 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'chooses': case 'loseGame': case 'winGame': case 'playerRule': case 'look': case 'revealUntil': case 'skip': case 'becomeMonarch': case 'cloak': return who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
-      case 'removeFromCombat': case 'suspend': case 'shuffleInto': return { ...s, what: ref(s.what) };
+      case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': return { ...s, what: ref(s.what) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
       // Each mode is a text of its own: a phrase in one is no phrase of another.
-      case 'modal': return { ...s, modes: s.modes.map((m) => { phrases = new Map(); return steps(m); }) };
+      case 'modal': { const faced = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...faced, modes: s.modes.map((m) => { phrases = new Map(); return steps(m); }) }); }
       case 'eachDoes': return { ...s, body: steps(s.body) };
       case 'eachOne': return { ...s, what: ref(s.what), body: steps(s.body) };
       case 'delayed': return { ...s, ...(s.on ? { on: ref(s.on) } : {}), body: later(s.body) as EffectIR };
@@ -532,7 +532,14 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           break;
         }
         out = { ...s, ...(s.then ? { then: eff(s.then) as EffectIR } : {}), ...(s.otherwise ? { otherwise: eff(s.otherwise) as EffectIR } : {}) } as StepIR; break;
-      case 'modal': out = { ...s, modes: s.modes.map((m) => eff(m) as EffectIR) }; break;
+      case 'modal': {
+        // "That player" in an option is the one who faces the choice (CR 701.55a).
+        const was = st.named;
+        if (s.who !== undefined) st.named = true;
+        out = { ...s, modes: s.modes.map((m) => eff(m) as EffectIR) };
+        st.named = was;
+        break;
+      }
       // Each of the players is "that player" in their turn (effects/inTurn.ts).
       case 'eachOne': out = { ...s, body: eff(s.body) as EffectIR }; break;
       case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was; break; }
@@ -569,6 +576,7 @@ const aboutTheirs = (s: StepIR): boolean => 'what' in s && typeof s.what === 'ob
  * where no event has one.
  */
 function settleTargeter(body: AbilityBody): AbilityBody | null {
+  if (JSON.stringify(body).includes('"c":"sparedYou"') && !(body.kind === 'triggered' && body.when.ev === 'attacks' && body.when.oneOrMore && !body.when.or)) return null;
   if (!('effect' in body) || !JSON.stringify(body.effect).includes('"op":"counter"')) return body;
   const known = body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].every((w) => w.ev === 'becomesTarget');
   // (A quoted ability is settled by itself.)
@@ -702,7 +710,29 @@ export function readWholeOrByHand(a: AbilityIR): boolean {
   }
 }
 
-function finish(unsettled: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
+/**
+ * "Whenever equipped creature attacks, each other attacking creature gets +1/+1": other than the creature
+ * that attacks, not than the Equipment, which is none of them anyway (CR 608.2c). Of groups; not in an ability handed on.
+ */
+function otherThanAttached(body: AbilityBody, text: string): AbilityBody {
+  if (body.kind !== 'triggered' || body.when.subject !== 'attached' || body.when.or) return body;
+  const holder: Ref = { t: /\bequipped\b/i.test(text) ? 'equipped' : 'enchanted' };
+  const visit = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(visit);
+    if (typeof v !== 'object' || v === null) return v;
+    const r = v as Record<string, unknown>;
+    const f = r.filter as ObjectFilter | undefined;
+    if (r.t === 'each' && f && f.other && !f.notRef && (f.types ?? []).includes('creature')) {
+      const { other: _other, ...rest } = f;
+      return { ...r, filter: sortFilter({ ...rest, notRef: holder }) };
+    }
+    return Object.fromEntries(Object.entries(r).map(([k, x]) => [k, k === 'abilities' ? x : visit(x)]));
+  };
+  return { ...body, effect: visit(body.effect) as EffectIR };
+}
+
+function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
+  const unsettled = otherThanAttached(asRead, span.text);
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const aimed0 = settleTargeter(unsettled);
   const aimed = aimed0 === null ? null : settleOtherThanTokens(settleThatMany(aimed0));
@@ -948,7 +978,20 @@ const duringTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('during your turn'), () => ({ c: 'yourTurn' as const })),
   map(alt(lit("during an opponent's turn"), lit("during each opponent's turn"), lit("during your opponents' turns")), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),
 );
-const triggerHead = map(seq(alt(thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([when, during, comma, said]) => {
+/** "Whenever an opponent attacks with creatures, if two or more of those creatures are attacking you ...,": the condition says which of them the event is about (eventConditions.ts). What follows may not speak of them again. */
+const groupTrigger: P<Extract<AbilityIR, { kind: 'triggered' }>['when']> = (t, i, c) => {
+  for (let j = i + 1; j < t.length; j++) {
+    const tk = t[j];
+    if (tk?.k !== 'punct' || tk.p !== ',') continue;
+    const by = groupIf(t, j + 1, c);
+    if (!by) continue;
+    const when = trigger(t.slice(0, j), i, c);
+    const v = when && when.i === j ? narrowed(when.v, by.v) : null;
+    return v === null || t.slice(by.i).some((x) => x.k === 'word' && ['it', 'its', 'they', 'them', 'their', 'those'].includes(x.w)) ? null : { v, i: by.i };
+  }
+  return null;
+};
+const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([when, during, comma, said]) => {
   // What only the event can answer is asked only of an event that does (eventConditions.ts).
   if (said?.[2] && !eventAnswers(when, said[0])) return null;
   const cond = said ? [said[0], undefined] as [ConditionIR, undefined] : undefined;
@@ -979,7 +1022,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (/^(?:as an additional cost to cast|~ can't be countered|this spell can't be countered)/i.test(text)) return null;
   // "Whenever ~ enters or attacks", "attacks or blocks", "blocks or becomes blocked": two events, so
   // two abilities with the same effect (CR 603.2).
-  const two = /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (attacks|blocks|dies|becomes blocked|leaves the battlefield)\b(.*)$/is.exec(text);
+  const two = /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (attacks|blocks|dies|becomes blocked|becomes monstrous|leaves the battlefield|becomes the target of a spell(?: or ability)?(?: an opponent controls)?)\b(.*)$/is.exec(text);
   if (two) {
     const a = readAbility(two[1] + ' ' + two[2] + two[4], modes, f, c);
     const b = readAbility(two[1] + ' ' + two[3] + two[4], modes, f, c);
@@ -1007,6 +1050,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     // With a condition the event itself is counted: its first attack this turn, whether or not the condition held then.
     if (r && b && b.kind === 'triggered' && !r.loose && b.ifCond && b.limit === undefined && b.when.ev === 'attacks' && !b.when.or && !b.when.oneOrMore && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, when: { ...b.when, nth: 1 } }] };
+  }
+  // "Whenever another player attacks with ..., they draw a card if none of those creatures attacked you": a fact of the declaration, the same as it triggers and as it resolves.
+  const spared = /^(whenever [^,.]+), they ([a-z]+)([^,.]*) if none of those creatures attacked you\.?$/i.exec(text);
+  if (spared) {
+    const r = readAbility(spared[1] + ', that player ' + spared[2] + 's' + spared[3] + '.', modes, f, c);
+    const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
+    if (r && b && b.kind === 'triggered' && !b.ifCond && b.when.ev === 'attacks') return { ...r, bodies: [{ ...b, ifCond: { c: 'sparedYou' } }] };
   }
   // "At the beginning of your second main phase": a postcombat main phase (CR 505.1a), and the first of them only.
   const secondMain = /^(at the beginning of (?:your|each player's) )second main phase(?=,)/i.exec(text);
@@ -1118,6 +1168,8 @@ function temptingOffer(text: string, c: ParseCtx): StepIR[] | null {
 function tapBonus(text: string): Extract<RuleModIR, { k: 'tapBonus' }> | null {
   const aura = /^Whenever enchanted land is tapped for mana, its controller adds an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (aura) return { k: 'tapBonus', on: 'enchanted', add: [...(aura[1] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
+  if (/^Whenever enchanted land is tapped for mana, its controller adds an additional one mana of any color\.?$/i.test(text)) return { k: 'tapBonus', on: 'enchanted', add: 'anyColor' };
+  if (/^Whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(text)) return { k: 'tapBonus', on: 'yoursForC', add: ['C'] };
   return /^Whenever you tap a land for mana, add one mana of any type that land produced\.?$/i.test(text) ? { k: 'tapBonus', on: 'yours', add: 'produced' } : null;
 }
 

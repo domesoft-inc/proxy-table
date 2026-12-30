@@ -10,7 +10,7 @@
 // effect.ts asks these at the start of a sentence; "you may pay {X}, where X is ..." is settled there too.
 import type { CostIR, PlayerRef, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, number, lit, map, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { clause } from './effect.js';
 
@@ -36,8 +36,15 @@ const groupMayHave: P<Pay> = (t, i, c) => {
   return { v: { op: 'pay', who: head.v[0], cost: { parts: [] }, each: true, then: { steps: body.v } }, i: body.i };
 };
 
-/** A sentence that offers a payment or a choice to each of several players. */
-export const groupOffer: P<Pay> = alt(groupMayPay, groupMayHave);
+/** "Target opponent may have you draw three cards": that player's choice, with nothing to pay; "If the player doesn't, ..." follows. */
+const oneMayHave: P<Pay> = (t, i, c) => {
+  const head = lit('target opponent may have you')(t, i, c);
+  const body = head ? clause(t, head.i, c) : null;
+  return !body || body.v.length === 0 || /"op":"manual"|"t":"target"|targetPlayer|targetOpponent/.test(JSON.stringify(body.v)) ? null : { v: { op: 'pay', who: 'targetOpponent', cost: { parts: [] }, then: { steps: body.v } }, i: body.i };
+};
+
+/** A sentence that offers a payment or a choice to each of several players, or a choice to one opponent. */
+export const groupOffer: P<Pay> = alt(groupMayPay, groupMayHave, oneMayHave);
 
 const someone = alt(lit('each opponent'), lit('each player'), lit('each of them'), lit('each one'));
 /** "For each opponent who doesn't, ...": what follows is done once for each such player (pay each, otherwise). */

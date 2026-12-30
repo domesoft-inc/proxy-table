@@ -68,7 +68,7 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     // "except it isn't legendary", "except it's a 1/1" (CR 707.9): part of what the token is (copies.ts).
     const made = spec.except ? withExceptions(values, spec.except.mods) : (clone(values) as CopiableValues);
     if (made === null) return null;
-    return { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null };
+    return { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null, ...(o.tokenDef?.back && !o.copyOf ? { back: clone(o.tokenDef.back) as CopiableValues } : {}) };   // CR 707.8a: both faces are copied
   }
   const given = spec.def !== undefined ? findDef(lib, spec.def) : undefined;
   // The card-database entries the creating card is linked to come first, then its owner's and its controller's.

@@ -72,6 +72,8 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
 /** Keywords a static ability or an effect can grant: plain ones, ward and protection. */
 const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
+  // "Equipment you control have equip {0}": one more ability beside its own (CR 702.6e).
+  map(seq(word('equip'), dash, cost), ([, , c]) => ({ kw: 'equip' as const, cost: c })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   ...moreGrantable,
   map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) ? { kw } : null)),

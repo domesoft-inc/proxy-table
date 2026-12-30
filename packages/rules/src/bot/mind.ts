@@ -13,6 +13,8 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
+import { VILLAINOUS_TITLE } from '../effects/choices.js';
+import { RESELECT_TITLE } from '../effects/reselect.js';
 import { halvesOf } from '../halves.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
@@ -535,6 +537,13 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     case 'targets': return aimAt(t, p, b);
     case 'modes': {
+      // Another player's words, in which "they" is the computer player: the option that gives that player least (CR 701.55).
+      if (p.title === VILLAINOUS_TITLE) {
+        const cost = (s: string): number => gainIn(s) + (/sacrifices? /.test(s) && /creature/.test(s) && creaturesOf(t, t.me).length === 0 ? -3 : 0);
+        return { k: 'modes', modes: [top(b.texts.map((s, i) => ({ s, i })), 1, (x) => -cost(plain(x.s)))[0]?.i ?? 0] };
+      }
+      // Creatures go on attacking what they attack, unless that is the computer player (CR 508.7).
+      if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
       const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).sort((x, y) => y.score - x.score);
       return { k: 'modes', modes: chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y) };
     }

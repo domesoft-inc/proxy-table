@@ -13,7 +13,7 @@
 //  - "Whenever you cast a spell from exile this way": the trigger of the permission before it.
 // keyword.ts, static.ts, effect.ts, condition.ts and compile.ts each list theirs with one line.
 import type { CostSymbol } from '@proxytable/shared';
-import type { ConditionIR, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
+import type { ConditionIR, CostIR, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, opt, punct, seq, word } from './kit.js';
@@ -50,12 +50,36 @@ const spells: P<ObjectFilter> = map(filterPhrase, (f) => {
   return sortFilter(out);
 });
 
+/** "sorcery spells and Dragon spells": either kind. */
+const eitherSpells: P<ObjectFilter> = (t, i, c) => {
+  const one = spells(t, i, c);
+  if (one) return one;
+  const at = t.findIndex((tk, k) => k > i && tk.k === 'word' && tk.w === 'and');
+  const a = at < 0 ? null : spells(t.slice(0, at), i, c);
+  const b = a && a.i === at ? spells(t, at + 1, c) : null;
+  return a && b ? { v: { anyOf: [a.v, b.v] }, i: b.i } : null;
+};
+
 /** "Dragon creature spells from your graveyard": what the spells are, or null when the words name no spells of your own graveyard. */
 function spellsFromYard(f: ObjectFilter): ObjectFilter | null {
   if (f.zone !== 'graveyard' || f.controller !== 'you') return null;
   const { zone: _zone, controller: _controller, ...cards } = f;
   return Object.keys(cards).length === 0 ? null : sortFilter(cards);
 }
+
+const GERUNDS: Readonly<Record<string, string>> = { sacrificing: 'sacrifice', exiling: 'exile', discarding: 'discard', tapping: 'tap', returning: 'return' };
+/** "Sacrificing a land", "exiling three other cards from your graveyard": the cost it names. */
+const gerundCost: P<CostIR> = (t, i, c) => {
+  const tk = t[i];
+  const verb = tk?.k === 'word' ? GERUNDS[tk.w] : undefined;
+  if (tk?.k !== 'word' || verb === undefined) return null;
+  return cost([...t.slice(0, i), { ...tk, w: verb, raw: verb }, ...t.slice(i + 1)], i, c);
+};
+/** ". If you cast a spell this way, that artifact enters tapped", "..., it gains haste until end of turn". */
+export const thenThisWay: P<'tapped' | 'haste'> = map(seq(punct('.'), lit('if you cast'), word('a', 'an'), filterPhrase, lit('this way'), punct(','), alt(
+  map(seq(alt(lit('that (artifact|creature|permanent|enchantment)'), word('it')), lit('enters tapped')), () => 'tapped' as const),
+  map(alt(lit('it gains haste until end of turn'), lit('that creature gains haste until end of turn')), () => 'haste' as const),
+)), ([, , , f, , , then]) => (f.plural || f.f.zone !== 'stack' ? null : then));
 
 /** Static abilities about what their controller may cast and see. */
 const ownFlashbackCost = seq(punct('.'), lit('the flashback cost is equal to'), alt(word('its'), lit("that card's"), lit("the card's")), lit('mana cost'));
@@ -70,12 +94,14 @@ export const castStatics: P<StaticRead>[] = [
   }),
   // CR 601.3b. ("as though it had flash" of several spells is a slip the group makes.)
   map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash'), lazy(() => asLongAs)), ([, f, , , , cond]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })], cond })),
-  map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })] })),
+  map(seq(lit('you may cast'), eitherSpells, lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })] })),
   // "As long as ~ is tapped, you may cast spells as though they had flash": the permission while the condition holds (CR 611.3a).
   map(seq(lazy(() => whileFirst), lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash')), ([cond, , f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })], cond })),
   // "You may cast ~ from your graveyard as long as you control a Zombie" (CR 601.2a, 113.6).
   map(seq(lit('you may cast ~ from your graveyard as long as'), lazy(() => condition)), ([, cond]) =>
     ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you' })], cond, zone: 'graveyard' as const })),
+  // "Nonartifact spells you cast have improvise" (CR 702.126a).
+  map(seq(spells, lit('you cast have'), word('convoke', 'improvise', 'delve')), ([f, , by]) => ({ mods: [rule({ k: 'spellsHelped', spells: f, by: by as 'convoke' })] })),
   // "You may cast ~ from your graveyard using its blitz ability" (CR 702.152a, 118.9a).
   map(lit('you may cast ~ from your graveyard using its blitz ability'), () => ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', using: 'blitz' })], zone: 'graveyard' as const })),
   // CR 401.5.
@@ -88,6 +114,16 @@ export const castStatics: P<StaticRead>[] = [
     const { zone: _zone, ...cards } = f.f;
     return { mods: [rule({ k: 'castFrom', zone: 'hand', cards: sortFilter(cards), who: 'you', oncePerTurn: true, yourTurn: true, payLife: true })] };
   }),
+  // "Once during each of your turns, you may cast ..." with a cost on top ("by sacrificing a land in addition to paying its other costs", CR 118.8), or with what becomes of the permanent.
+  map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, word('by'), gerundCost, lit('in addition to paying its other costs')), ([, , , , f, , c]) => {
+    const cards = f.plural ? null : spellsFromYard(f.f);
+    return cards === null || c.mana || c.tap || c.untap || c.parts.some((p) => p.k === 'unread') ? null : { mods: [rule({ k: 'castFrom', zone: 'graveyard', cards, who: 'you', oncePerTurn: true, yourTurn: true, extra: c.parts })] };
+  }),
+  map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, thenThisWay), ([, , , , f, then]) => {
+    const cards = f.plural ? null : spellsFromYard(f.f);
+    return cards === null ? null : { mods: [rule({ k: 'castFrom', zone: 'graveyard', cards, who: 'you', oncePerTurn: true, yourTurn: true, then })] };
+  }),
+  map(seq(lit('you may cast'), spells, lit('from the top of your library'), thenThisWay), ([, cards, , then]) => ({ mods: [rule({ k: 'castFrom', zone: 'library', cards, who: 'you', then })] })),
   // "Once during each of your turns, you may cast a Dragon creature spell from your graveyard" (CR 601.2a): one spell a turn by this permission.
   // (The description takes "from your graveyard" with it, as the zone of your own cards.)
   map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase), ([, , , , f]) => {
@@ -117,6 +153,9 @@ const altCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 /** What a card says of its own casting (static.ts spellRule lists them). */
 export const castSpellRules: P<StaticRead>[] = [
+  // "You may cast this card from your graveyard by paying {2}{W} rather than paying its mana cost" (CR 118.9, 113.6b).
+  map(seq(lit('you may cast'), thisSpell, lit('from your graveyard by paying'), manaRun, lit('rather than paying its mana cost')), ([, , , mana]) =>
+    ({ mods: [rule({ k: 'castFrom', zone: 'graveyard', cards: { nameIsSelf: true }, who: 'you', instead: { mana, parts: [] } })], zone: 'graveyard' as const })),
   // CR 118.8: an additional cost its caster may leave unpaid. The cost is read whole or not at all.
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) => ({ mods: [rule({ k: 'additionalCost', cost: c, optional: true })] })),
   // CR 118.9: another cost of mana for the card, on a condition; the condition is read or the line is not.

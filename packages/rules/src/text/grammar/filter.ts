@@ -214,6 +214,7 @@ const thatIs: P<Suffix> = (t, i, c) => alt<P<Suffix>[]>(
   map(seq(many(map(seq(opt(word('a', 'an')), subtypeWord(c.ownSubtypes)), ([, s]) => s.subtype), eitherJoin, 1), not(word('and'))), ([subs]): Suffix => ({ subtypes: subs })),
   map(seq(opt(word('a')), word('token', 'tokens')), (): Suffix => ({ token: true })),
   map(seq(many(colorWord, eitherJoin, 1), not(word('and'))), ([colors]): Suffix => ({ colors })),
+  map(lit('attacking one of your opponents'), (): Suffix => ({ attackingFoe: true })),
   map(word('attacking'), (): Suffix => ({ attacking: true })),
   map(word('blocking'), (): Suffix => ({ blocking: true })),
   map(word('tapped'), (): Suffix => ({ tapped: true })),
@@ -388,8 +389,12 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) =
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'name',
-    'attached', 'attachedBy', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
+    'attached', 'attachedBy', 'attachedTo', 'counters', 'damaged', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'powerVs', 'sharesTypeWith', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'xCost', 'enteredThisTurn', 'baseEither', 'diedThisTurn', 'manaValueAmong', 'attackingYou', 'attackingFoe', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo'];
   const out: Record<string, unknown> = {};
+  // "Each other creature that shares a creature type with it": other than it, which need not be the source.
+  if (f.sharesTypeWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesTypeWith }); }
   for (const key of order) if (f[key] !== undefined) out[key] = key === 'not' ? sortFilter(f.not as ObjectFilter) : f[key];
+  // Never lose a field this list has not heard of: a description without it would fit too much.
+  for (const [key, v] of Object.entries(f)) if (v !== undefined && !(key in out)) out[key] = v;
   return out as ObjectFilter;
 }

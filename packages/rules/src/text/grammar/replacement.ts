@@ -189,8 +189,16 @@ const causedAgain: P<Rep> = map(
   seq(word('if'), alt(aThing, map(seq(word('a', 'an'), filterPhrase, word('or'), filterPhrase), ([, a, , b]) => (a.plural || b.plural ? null : { anyOf: [a.f, b.f] }))), word('entering', 'attacking', 'dying'), lit('causes a triggered ability of'), selfOr(aThing), lit('to trigger'), comma, lit('that ability triggers an additional time')),
   ([, what, verb, , source]): Rep => ({ event: 'triggerFires', match: { source, cause: { ev: verb === 'entering' ? 'enters' : verb === 'attacking' ? 'attacks' : 'dies', what } }, apply: { k: 'change', by: 1 } }));
 
+/** "If you casting or copying an instant or sorcery spell causes a triggered ability of a permanent you control to trigger ..." (CR 603.2d, 707.10). */
+const castAgain: P<Rep> = map(
+  seq(lit('if you casting or copying'), word('a', 'an'), filterPhrase, lit('causes a triggered ability of'), selfOr(aThing), lit('to trigger'), comma, lit('that ability triggers an additional time')),
+  ([, , f, , source]): Rep | null => {
+    const { zone, ...what } = f.f;
+    return f.plural || zone !== 'stack' || what.controller !== undefined ? null : { event: 'triggerFires', match: { source, cause: { ev: 'cast', what: { ...what, controller: 'you' } } }, apply: { k: 'change', by: 1 } };
+  });
+
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, preventSome, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, preventSome, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, castAgain, causedAgain), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

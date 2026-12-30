@@ -11,8 +11,10 @@ import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { emit } from './events.js';
+import { matchBody } from './layers.js';
+import { ruleBoard } from './rules.js';
 import type { CardLibrary } from './library.js';
-import type { GameObject, GameState, ObjId, Seat, Task } from './state.js';
+import type { Derived, GameObject, GameState, ObjId, Seat, Task } from './state.js';
 import { findObject, makeMoveRequest, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
 
@@ -135,6 +137,12 @@ type HelpKind = 'convoke' | 'improvise' | 'delve' | 'harmonize';
 const HELP: readonly HelpKind[] = ['convoke', 'improvise', 'delve', 'harmonize'];
 /** The way a spell cast for its harmonize cost is marked (StackData.way): only then does harmonize help to pay (CR 702.180a). */
 const HARMONIZE_TAG = 'harmonize';
+/** The keywords a spell is cast with: its own, and those a static ability says spells like it have ("nonartifact spells you cast have improvise", CR 611.3a). */
+export function helpWords(state: GameState, lib: CardLibrary, seat: Seat, spell: Derived): string[] {
+  const more = ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'spellsHelped' && m.src.controller === seat && matchBody(state, m.rule.spells, spell, seat, m.src.id) ? [m.rule.by] : []));
+  return more.length === 0 ? [...spell.keywords] : [...new Set([...spell.keywords, ...more])];
+}
+
 const helps = (kind: HelpKind, keywords: readonly string[], tag: string | undefined): boolean => (kind === 'harmonize' ? tag === HARMONIZE_TAG : keywords.includes(kind));
 
 /** What each of them has the caster do, for the question. */
@@ -188,7 +196,7 @@ export function convokeTask(state: GameState, lib: CardLibrary, spell: ObjId): T
   const obj = findObject(state, spell);
   if (!obj?.stack || obj.stack.kind !== 'spell') return null;
   const asked = obj.stack.helpAsked ?? [];
-  const words = chars(state, lib, spell).keywords;
+  const words = helpWords(state, lib, obj.controller, chars(state, lib, spell));
   const kind = HELP.find((k) => helps(k, words, obj.stack?.way?.tag) && !asked.includes(k) && helpersOf(state, lib, obj.controller, k, spell).length > 0);
   if (!kind) return null;
   return { k: 'custom', module: 'casting', name: 'convoke', stage: 0, memo: { obj: spell, kind } };

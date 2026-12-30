@@ -160,6 +160,9 @@ export const becomesMonarchEvent: P<TriggerIR> = map(seq(whose, word('become', '
 /** "you win a coin flip", "a player wins a coin flip" (CR 705.2). */
 export const winsFlipEvent: P<TriggerIR> = map(seq(whose, word('win', 'wins'), lit('a coin flip')), ([w]) => ({ ev: 'winsFlip' as const, whose: w }));
 
+/** "The Ring tempts you" as an event (CR 701.54d). */
+export const ringTemptsEvent: P<TriggerIR> = map(lit('the ring tempts you'), () => ({ ev: 'ringTempts' as const, whose: 'your' as const }));
+
 /** What a state trigger may watch: only what the engine can tell at any moment from the board. */
 function watchable(cond: ConditionIR): boolean {
   switch (cond.c) {

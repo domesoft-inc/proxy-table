@@ -5,7 +5,7 @@
 // def null and is drawn from its values. A match never changes what an effect's token is, only
 // names it. For a token the players make by hand (fix.ts) the entry, or the rules' own definition
 // of a predefined token, also supplies the abilities the hand-made values left out.
-import { PREDEFINED_TOKENS } from './builtin.js';
+import { PREDEFINED_TOKENS, TOKEN_BACKS } from './builtin.js';
 import { clone } from './clone.js';
 import type { AbilityIR, Quantity, TokenSpec } from './ir.js';
 import type { CardDef, CardLibrary, DefKey, FaceDef } from './library.js';
@@ -87,7 +87,8 @@ export function statedToken(lib: CardLibrary, spec: TokenSpec, how: Omit<TokenMa
   if (spec.predefined !== undefined && Object.hasOwn(PREDEFINED_TOKENS, spec.predefined)) {
     // An entry of the same name and types only lends its picture.
     const values = clone(PREDEFINED_TOKENS[spec.predefined]) as CopiableValues;
-    return { values, def: tokenEntryFor(lib, values, { ...how, abilities: false })?.key ?? null };
+    const back = Object.hasOwn(TOKEN_BACKS, spec.predefined) ? (clone(TOKEN_BACKS[spec.predefined]) as CopiableValues) : null;
+    return { values, def: tokenEntryFor(lib, values, { ...how, abilities: false })?.key ?? null, ...(back ? { back } : {}) };
   }
   const values: CopiableValues = {
     // Its name is its subtypes unless the effect names it.
