@@ -446,7 +446,7 @@ Specific procedures:
 **`payment.ts`: a concrete planner.**
 - It is a small backtracking search over the pool plus the untapped, legally activatable mana abilities, and it returns `PaymentPlan { taps: {source, ability, choice}[]; fromPool: number[]; life: number; x?: number }`.
 - Preference order: pool mana first; sources with a single colour before flexible ones; lands before creatures; avoid sacrifice sources (Treasure) and Phyrexian life unless they are the only way.
-- A mana ability that takes nothing but counters is planned as often as there are counters for it (118.3); every other source is used once.
+- A mana ability that takes nothing but counters, or nothing but life, is planned as often as there are counters or life for it, never the last life (118.3); every other source is used once.
 - For a spell that counts the colors of mana spent on it (sunburst 702.44a, converge), the plan with the most colors is proposed among those that tap no more and cost no more.
 - It handles hybrid, two-generic hybrid, Phyrexian (keeping the bare `{P}` meaning from `manaCost.ts`), snow, X and commander tax (903.8), and the cost changes coming from rule mods (601.2f).
 - **Reuse:** `packages/shared/src/affordability.ts` `evaluateCast()` stays the quick feasibility check behind legal-action highlights. The engine builds `SourceProfile`s from its own mana abilities, so highlights and payment use one model. Its `Requirement` expansion (`resolveCost`) can be exported and reused by the planner.
@@ -1132,7 +1132,8 @@ Rules knowingly simplified in this batch:
   and is no card to return afterwards (CR 111.8). The IR reads it as a condition (`result`,
   `dealtThisWay`), an amount (`{ result }`: "for each creature sacrificed this way", "the life
   gained this way", "the excess damage dealt this way") and an object reference (`{ t: 'result' }`:
-  "return up to two creatures sacrificed this way to the battlefield", chosen with `move.pick`).
+  "return up to two creatures sacrificed this way to the battlefield", chosen with `move.pick`; with `card`,
+  "a creature card put into a graveyard this way", judged by what the card is there).
   `settleThisWay` keeps a phrase only where one earlier instruction of the effect can be meant;
   with none, a discard or sacrifice in the ability's own cost is meant (`paid`); anything else
   stays by hand.
@@ -1244,11 +1245,11 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   doesn't". The whole body is done for one player after another in turn order, each being "that player";
   who they are is settled before the first. "Who does" is read only after such an instruction. When the
   body begins with "may", all of them decide first, in turn order, before anybody does anything (CR
-  101.4), and who could only do nothing is not asked; what they choose while doing it (which creature to
-  sacrifice) is still chosen in each one's own turn, so a later player sees what an earlier one did. A
-  search of the library and a discard are the exceptions: those who do it are asked at the same time and
-  in private, then all the cards move together (`_searchTogether`, `_discardTogether`, CR 101.4a). Only
-  a plain one is; a search that divides what it finds, or a discard at random or of a hand, is not.
+  101.4), and who could only do nothing is not asked. A search of the library, a discard and a sacrifice
+  are chosen by all who do it before any of it happens, the hidden ones at the same time and in private,
+  and then done together (`_searchTogether`, `_discardTogether`, `_sacrificeTogether`, CR 101.4a); what
+  follows ("discard a card, then draw a card") is done one player after the other. A search that divides
+  what it finds, and a discard at random, are still done in each one's own turn.
 - "Choose target ..." as a sentence of its own (StepIR `aim`, CR 115.1): "that creature", "it" and "the
   chosen creature" after it are that target, not a new one. Only one such sentence in a text.
 - Votes (CR 701.38, `effects/vote.ts`; the question says what comes of the vote) are taken in turn order from the player named; assimilate (CR
