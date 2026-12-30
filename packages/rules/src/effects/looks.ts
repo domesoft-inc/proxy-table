@@ -23,6 +23,9 @@ import type { Memo, Out, Run, StepOf } from './context.js';
 import { began, moveNoted, noteHere, setAside } from './results.js';
 import { filterEnv, MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
 
+/** The question in which order the rest of the cards go under a library (CR 401.4). */
+export const UNDER_IN_ORDER = 'These cards go on the bottom of your library. Choose them in the order they go there: the first is the highest, and those you do not choose go under the others as they lie.';
+
 /**
  * Shows cards for the time of this resolution only: as showTo, and the memo keeps who could see
  * each card before, so that endLooks can put that back (CR 701.20a: a revealed card stays revealed
@@ -163,9 +166,23 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     }));
   }
   // The cards that were shown and are still there (a fix may have moved one meanwhile).
-  const revealed = (Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : []).filter((id) => top.includes(id));
+  const said = memo.scr !== null && typeof memo.scr === 'object' && !Array.isArray(memo.scr) && Array.isArray(memo.scr.under) ? (memo.scr.under as ObjId[]) : null;
+  const revealed = (said ?? (Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : [])).filter((id) => top.includes(id));
   const hit = revealed.filter((id) => fits.has(id)).slice(0, memo.want ?? 1);
-  const rest = revealed.filter((id) => !hit.includes(id));
+  let rest = revealed.filter((id) => !hit.includes(id));
+  // CR 401.4: the player whose library it is puts them there in the order they like. Asked before anything moves.
+  if (step.rest === 'bottom' && step.to !== 'aside' && !step.exiles && rest.length > 1) {
+    if (said === null) {
+      memo.scr = { under: revealed };
+      return askFor(run, makePrompt(state, {
+        seat, title: 'putting cards on the bottom of their library',
+        body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: UNDER_IN_ORDER },
+        default: { k: 'chooseObjects', objs: [] },
+      }));
+    }
+    const order = [...new Set(chosenOf(answers, 0))].filter((id) => rest.includes(id));
+    rest = [...order, ...rest.filter((id) => !order.includes(id))];
+  }
   if (step.exiles || step.to === 'aside') {
     // Set aside for what follows: exiled face up, or left on the library as shown (Ref aside).
     const wanted = new Set(hit.map((id) => getObject(state, id).card));

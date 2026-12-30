@@ -1,7 +1,7 @@
 // Readings that played as if right and were not, found by playing forty more cards of the precons one by
 // one, each with an invented card of the same wording: the thirteenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
-import { playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { both, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, commander, creature, placed, token, type CardSpec, type Placed } from './testing/scenario.js';
 
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 9 }, () => basic('Plains')));
@@ -28,5 +28,32 @@ describe('"its controller", of a permanent put into a hand or a library that is 
     for (const move of [true, false]) expect(after(way, commander('Test Lord', '{3}', 3, 3), move)).toStrictEqual(theirs);
     // One that seat 0 had taken: who last controlled it, and who owns it.
     expect(after(way, placed(creature('Test Ox', '{1}', 2, 2), { controller: 0 }))).toStrictEqual([[37, 40], [40, 41]]);
+  });
+});
+
+describe('"the rest on the bottom of their library in any order" is a choice of the player whose library it is (CR 401.4)', () => {
+  const rod = readCard('Test Rod', 'Artifact', '{3}', "{2}{U}, {T}: Put target creature on the bottom of its owner's library. That creature's controller reveals cards from the top of their library until they reveal a creature card. The player puts that card onto the battlefield and the rest on the bottom of their library in any order. Activate only as a sorcery.");
+  const card = (name: string): CardSpec => (name.startsWith('Ox') ? creature('Test ' + name, '{1}', 2, 2) : basic('Plains', 'Test ' + name));
+  /** seat 1's library from the top down. answer: the order chosen, by name. */
+  const poke = (library: string[], what: CardSpec, answer: string[] = []): PlayTable => {
+    const t = playTable({ libraries: [[], library.map(card)], battlefield: [[rod], [what]] });
+    t.activate(0, 'Test Rod', 0, both(toCommand(true), (p) => (p.body.k === 'chooseObjects' && p.body.max > 0 ? { k: 'chooseObjects', objs: answer.map((n) => t.sc.id('Test ' + n)) } : undefined)));
+    return t;
+  };
+  const library = (t: PlayTable): string[] => t.names([...(t.sc.state.zones.library[1] ?? [])].reverse()).map((n) => n.slice(5));
+  const orders = (t: PlayTable): unknown[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' && p.body.max > 0 ? [[p.seat, p.body.from.length, p.private === true]] : []));
+  it('asked with two or more, of cards that everyone has seen', () => {
+    const t = poke(['One', 'Two', 'Three', 'Ox', 'Deep'], creature('Test Old', '{1}', 1, 1), ['Three', 'One']);
+    expect(orders(t)).toStrictEqual([[1, 3, false]]);
+    expect(library(t)).toStrictEqual(['Deep', 'Old', 'Three', 'One', 'Two']);
+    expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(['Test Rod', 'Test Ox']);
+  });
+  it('not asked for one card, and as they lie when nothing is said', () => {
+    expect(orders(poke(['One', 'Ox', 'Deep'], creature('Test Old', '{1}', 1, 1)))).toStrictEqual([]);
+    expect(library(poke(['One', 'Two', 'Ox', 'Deep'], creature('Test Old', '{1}', 1, 1)))).toStrictEqual(['Deep', 'Old', 'One', 'Two']);
+  });
+  it('a token or a commander has a controller too, who reveals', () => {
+    expect(library(poke(['One', 'Ox', 'Deep'], token('Test Bug', 1, 1)))).toStrictEqual(['Deep', 'One']);
+    expect(library(poke(['One', 'Ox', 'Deep'], commander('Test Lord', '{3}', 3, 3)))).toStrictEqual(['Deep', 'One']);
   });
 });

@@ -19,7 +19,7 @@ import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, setAside } from './results.js';
-import { randomizeBottom } from './looks.js';
+import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 
 export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = null): Out {
@@ -515,7 +515,7 @@ function digRest(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top
   run.memo.scr = { taken: chosen };
   return askFor(run, makePrompt(run.state, {
     seat, title: 'putting cards on the bottom of their library', private: !step.reveal,
-    body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: 'These cards go on the bottom of your library. Choose them in the order they go there: the first is the highest, and those you do not choose go under the others as they lie.' },
+    body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: UNDER_IN_ORDER },
     default: { k: 'chooseObjects', objs: [] },
   }));
 }
