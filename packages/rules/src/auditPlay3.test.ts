@@ -210,3 +210,28 @@ describe('"each other player" after a player other than you (CR 608.2c)', () => 
     expect(conf('At the beginning of your upkeep, each other player loses 1 life.')).toBe('understood');
   });
 });
+
+describe('a payment never takes a rider that would kill its player (CR 605.1a, 614.1a)', () => {
+  const pay = (life: number, more: CardSpec[]): string => {
+    const spring = readCard('Test Spring', 'Land', '', '{T}: Add {R} or {W}. This land deals 1 damage to you.');
+    const t = playTable({ pools: ['', ''], libraries: lands(2), battlefield: [[spring, ...more], [ox()]], hands: [[readCard('Test Spark', 'Instant', '{R}', 'You gain 5 life.')], []] });
+    t.sc.state.players[0]!.life = life;
+    try { t.cast(0, 'Test Spark'); } catch { return 'not paid for'; }
+    return t.sc.state.players[0]!.status + ' ' + t.life(0);
+  };
+  const double = ench('Test Furnace', 'If a source would deal damage to a permanent or player, it deals double that damage to that permanent or player instead.');
+  it('with the damage as it will be dealt, doubled', () => {
+    expect(pay(3, [double])).toBe('playing 6');
+    expect(pay(2, [double])).toBe('not paid for');
+    expect(pay(2, [])).toBe('playing 6');
+    expect(pay(1, [])).toBe('not paid for');
+  });
+  it('an ability the rider triggers goes on the stack above the spell (CR 603.3)', () => {
+    const t = playTable({ pools: ['', ''], libraries: lands(2), battlefield: [[readCard('Test Spring', 'Land', '', '{T}: Add {R} or {W}. This land deals 1 damage to you.'), ench('Test Watch', 'Whenever you lose life, draw a card.')], []], hands: [[readCard('Test Spark', 'Instant', '{R}', 'You gain 5 life.')], []] });
+    const from = t.sc.state.events.length;
+    t.cast(0, 'Test Spark');
+    const order = t.sc.state.events.slice(from).map((e) => e.e.k).filter((k) => k === 'damage' || k === 'cast' || k === 'trigger' || k === 'draw' || (k === 'life'));
+    expect(order.filter((k) => k !== 'life')).toStrictEqual(['damage', 'cast', 'trigger', ...order.filter((k) => k === 'draw')]);
+    expect([t.hand(0).length, t.life(0)]).toStrictEqual([1, 44]);
+  });
+});
