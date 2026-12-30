@@ -24,7 +24,16 @@ export interface TokenArt {
 /** The set and number a random choice is saved with: no printing has them. */
 export const RANDOM_ART = { set: '*', num: '*' } as const;
 
-let chosen: Record<string, TokenArt> = {};
+/** Where the deck editor keeps its settings, the choices of token art among them (ui/deckEditor/state.ts). */
+export const EDITOR_PREFS_KEY = 'deckeditor:prefs';
+
+/** The part of those settings read here. */
+export interface TokenArtPrefs {
+  /** The printing chosen for a token's name: games use it when the token is made. */
+  tokenArt: Record<string, TokenArt>;
+}
+
+let chosen: TokenArtPrefs['tokenArt'] = {};
 
 export function setTokenArt(next: Record<string, TokenArt>): void {
   chosen = next;
@@ -50,6 +59,6 @@ export function tokenArtRefs(): CardRef[] {
 
 /** Reads the choices the deck editor saved, so that a game has them before the editor is opened. */
 export async function loadTokenArt(store: KeyValueStore): Promise<void> {
-  const prefs = (await store.get('deckeditor:prefs')) as { tokenArt?: typeof chosen } | undefined;
+  const prefs = (await store.get(EDITOR_PREFS_KEY)) as Partial<TokenArtPrefs> | undefined;
   if (prefs?.tokenArt) setTokenArt(prefs.tokenArt);
 }

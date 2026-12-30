@@ -7,6 +7,7 @@ import { byClass, useFakeDom } from '../testing/tableKit.js';
 import { ChatPanel, groupLog, logText } from './chat.js';
 import { ChatTab } from './chatTab.js';
 import type { Ui } from './uiTypes.js';
+import { followWhispers } from './whispers.js';
 
 useFakeDom();
 
@@ -60,6 +61,23 @@ describe('the Chat tab\'s count of what has been said', () => {
     expect(tab.said).toBe(1);
     whisper('zz now');
     expect(tab.said).toBe(2);
+    tab.destroy();
+  });
+
+  it('hands a new tab the last 200 whispers, and none of another room', () => {
+    emitServerMessage({ t: 'room', id: 'ZZZB', name: 'A room', mode: 'manual', spectators: 0 }, () => true);
+    for (let i = 0; i < 205; i++) whisper(`zz ${i}`);
+    const got: string[] = [];
+    const stop = followWhispers((w) => got.push(w.text));
+    expect([got.length, got[0], got.at(-1)]).toEqual([200, 'zz 5', 'zz 204']);
+    // One already listening is still told of each.
+    whisper('zz last');
+    expect(got.at(-1)).toBe('zz last');
+    stop();
+    const tab = new ChatTab(() => {});
+    tab.update(['Ann: hi', 'Bob: yo'], names, 'Ann');
+    const shown = byClass(asFake(tab.element), 'ct-lines').childNodes.map((n) => (n as ReturnType<typeof asFake>).textContent);
+    expect([shown.length, shown.at(-1)]).toEqual([200, 'Bobyo']);
     tab.destroy();
   });
 

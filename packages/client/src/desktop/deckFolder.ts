@@ -28,13 +28,36 @@ interface Known {
   made: string;
   /** The player's own file: read, and never written or removed. */
   theirs?: boolean;
+  /** The player gave the file its name: kept until the deck is renamed here. */
+  named?: boolean;
 }
 
 const FILES_KEY = 'mydecks:files';
 const textOf = (deck: StoredDeck): string => writeCod(storedToDeckList(deck));
 
 export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(deck: StoredDeck): Promise<void>; remove(id: string): Promise<void>; scan(): Promise<void>; fill(): Promise<void> } {
-  const known = async (): Promise<Record<string, Known>> => (await store.get<Record<string, Known>>(FILES_KEY)) ?? {};
+  const cods = (names: readonly string[]): string[] => names.filter((name) => /\.cod$/i.test(name));
+
+  /**
+   * What is known of each file. A file that was renamed by hand is followed: one is gone and a new one
+   * says exactly the same. It would be read as a second deck otherwise.
+   */
+  const known = async (): Promise<Record<string, Known>> => {
+    const files = (await store.get<Record<string, Known>>(FILES_KEY)) ?? {};
+    const there = await folder.list();
+    const gone = Object.keys(files).filter((file) => files[file]!.id !== '' && !there.includes(file));
+    if (gone.length === 0) return files;
+    for (const file of cods(there)) {
+      if (files[file]) continue;
+      const text = await folder.read(file).catch(() => null);
+      const at = gone.findIndex((old) => files[old]!.disk === text);
+      if (at < 0) continue;
+      const [old] = gone.splice(at, 1) as [string];
+      files[file] = { ...files[old]!, named: true };
+      delete files[old];
+    }
+    return files;
+  };
 
   const save = async (deck: StoredDeck): Promise<void> => {
     const files = await known();
@@ -52,7 +75,9 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
     // Windows takes two names that differ only in case for one file.
     const same = (a: string, b: string | undefined): boolean => a.toLowerCase() === b?.toLowerCase();
     const taken = async (file: string): Promise<boolean> => !same(file, old) && (Object.keys(files).some((f) => same(f, file)) || (await folder.exists(file)));
-    let file = codFileName(name);
+    // The name the player gave the file stays while the deck keeps its own.
+    const named = old !== undefined && files[old]!.named === true && parseCod(files[old]!.made).name === parseCod(made).name;
+    let file = named ? old! : codFileName(name);
     const stem = file.slice(0, -'.cod'.length);
     // codFileName cuts at 80 characters, which would take the number off again.
     for (let n = 2; await taken(file); n++) {
@@ -66,7 +91,7 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
       if (!same(old, file)) await folder.remove(old);
       delete files[old];
     }
-    await store.set(FILES_KEY, { ...files, [file]: { id: deck.id, disk: made, made } });
+    await store.set(FILES_KEY, { ...files, [file]: { id: deck.id, disk: made, made, ...(named ? { named } : {}) } });
   };
 
   const remove = async (id: string): Promise<void> => {
@@ -88,8 +113,7 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
     const files = await known();
     // A file that is gone is forgotten, so that putting it back reads it again.
     for (const file of Object.keys(files)) if (!there.includes(file)) delete files[file];
-    for (const file of there) {
-      if (!/\.cod$/i.test(file)) continue;
+    for (const file of cods(there)) {
       try {
         const text = await folder.read(file);
         const about = files[file];
@@ -113,7 +137,7 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
         if (!same) await decks.save(deck);
         else deckReplaced(deck);
         // Recorded only once the deck is kept. The save's own request for a file is queued behind this look.
-        files[file] = { id: deck.id, disk: text, made: textOf(deck), theirs: same ? about!.theirs === true : true };
+        files[file] = { id: deck.id, disk: text, made: textOf(deck), theirs: same ? about!.theirs === true : true, ...(same && about!.named ? { named: true } : {}) };
         await store.set(FILES_KEY, files);
       } catch (error) {
         // Half-copied or not a deck: looked at again next time.

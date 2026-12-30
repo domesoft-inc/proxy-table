@@ -13,7 +13,7 @@ import { h, manaCostEl, setChildren, setText } from '../dom.js';
 import { relatedTokenNames } from '../viewModel.js';
 import { DB_COLUMNS, type DbCard, type DbColumn, type DbSort } from './cardDb.js';
 import { facetCount, noFacets, refine, type Refined } from './dbFacets.js';
-import { ROLES, TYPE_KEYS, deckNumbers, goalsOf, type Role, type TypeKey } from './deckReport.js';
+import { CURVE_TOP, ROLES, TYPE_KEYS, deckNumbers, goalsOf, type Role, type TypeKey } from './deckReport.js';
 import { parseFilterString } from './filterString.js';
 import { COLOR_MODES, COLOR_MODE_HELP, FILTER_ATTRS, FILTER_TYPES, FilterTree, applyColorFilter, type ColorMode, type FilterAttr, type FilterType } from './filterTree.js';
 import { MANA_NAME, cardBox, closePopover, colorPips, draggable, menu, plural, popover, select, slider, type EditorCtx, type MenuItem } from './kit.js';
@@ -467,7 +467,7 @@ export class DbView {
       [this.notInDeck, 'Not in deck', () => (this.notInDeck = false)],
     ];
     for (const [on, label, off] of switches) if (on) chips.push([label, () => (off(), this.filtersChanged())]);
-    for (const value of this.facets.manaValues) chips.push(['Mana value ' + value + (value === 7 ? '+' : ''), () => (this.facets.manaValues.delete(value), this.filtersChanged())]);
+    for (const value of this.facets.manaValues) chips.push(['Mana value ' + value + (value === CURVE_TOP ? '+' : ''), () => (this.facets.manaValues.delete(value), this.filtersChanged())]);
     for (const type of this.facets.types) chips.push([type, () => (this.facets.types.delete(type), this.filtersChanged())]);
     for (const job of this.facets.jobs) chips.push([job, () => (this.facets.jobs.delete(job), this.filtersChanged())]);
     this.chipRow.hidden = chips.length === 0;

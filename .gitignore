@@ -10,4 +10,5 @@ MagicCompRules*.txt
 packages/client/playground-art/
 
 # Made by tools/bot-lines/generate.mjs; far too big for git.
-/bot-lines.txt
+bot-lines*.txt
+!docs/bot-lines.example.txt

@@ -314,6 +314,27 @@ describe('a game against it', () => {
     expect(t.ann.log.filter((l) => /ran out of time|is away/.test(l))).toEqual([]);
   });
 
+  it('is counted once when it ends, not again at every line of chat, and again when it ends anew', () => {
+    const t = started(1, 'gentle');
+    const count = vi.spyOn(t.room.game, 'count');
+    drift(t, () => t.ann.view.waiting.some((w) => w.seat === t.ann.seat) && t.ann.view.turn.number > 0);
+    const life = (set: number) => t.ann.do({ t: 'rules', action: { t: 'fix', op: { op: 'life', seat: 1, set } }, v: t.ann.view.v });
+    life(0);
+    expect(t.room.game.over).toBe(true);
+    const once = count.mock.calls.length;
+    expect(once).toBeGreaterThan(0);
+    for (let i = 0; i < 5; i++) t.ann.do({ t: 'chat', text: 'gg' });
+    expect(count).toHaveBeenCalledTimes(once);
+    expect(t.ann.of('botResult')).toHaveLength(1);
+    // The players take the ending back, and the game ends that way again: a new ending, told again.
+    const verdict = vi.spyOn(t.room.game, 'verdict', 'get').mockReturnValue(null);
+    t.ann.do({ t: 'chat', text: 'no, wait' });
+    verdict.mockRestore();
+    t.ann.do({ t: 'chat', text: 'gg' });
+    expect(count.mock.calls.length).toBeGreaterThan(once);
+    expect(t.ann.of('botResult')).toHaveLength(2);
+  });
+
   it('is sent its own seat\'s view and no more than that seat may see', () => {
     const seen: { seat: number; view: SeatView; open: string }[] = [];
     const real = BotSeat.prototype.send;
@@ -446,7 +467,52 @@ describe('a game against it', () => {
   });
 });
 
+describe('a computer player who leaves', () => {
+  it('takes with it everything it was about to say or do', () => {
+    const t = started();
+    // Between a remark it has thought of and the moment it says it, after chat it may answer.
+    for (let i = 0; i < 10; i++) t.ann.do({ t: 'chat', text: 'hello J.A.R.V.I.S.' });
+    expect(t.clock.pending).toBeGreaterThan(0);
+    t.reg.discard(t.room);
+    expect(t.clock.pending).toBe(0);
+  });
+
+  it('and one who stays has nothing left to say of what it has said', () => {
+    const { bot, clock, sent } = talker();
+    const say = (n: number) => bot.send({ t: 'state', view: { seat: 1, players: [{ name: 'Ann' }, { name: 'Bot' }], log: Array.from({ length: n }, (_, i) => 'Ann: hello Bot ' + i) } } as never);
+    say(0);
+    say(3);
+    expect(clock.pending).toBe(3);
+    clock.advance(10_000);
+    expect(sent.filter((m) => m.t === 'chat')).toHaveLength(3);
+    expect(clock.pending).toBe(0);
+    say(4);
+    bot.options = { ...bot.options, chat: false };
+    clock.advance(10_000);
+    // Bot chat was turned off before the line was said.
+    expect(sent.filter((m) => m.t === 'chat')).toHaveLength(3);
+  });
+
+  function talker(): { bot: BotSeat; clock: ManualClock; sent: AnyClientMsg[] } {
+    const clock = new ManualClock();
+    const sent: AnyClientMsg[] = [];
+    const bot = new BotSeat({ level: 'steady', timers: clock, rng: () => 0.5, chatter: () => 0.1, act: (m) => sent.push(m), giveUp: () => undefined, company: () => true });
+    return { bot, clock, sent };
+  }
+});
+
 describe('the personality of a computer player', () => {
+  it('and all it says come from the room\'s own chance, so the same seed plays the same game', () => {
+    const game = () => {
+      const t = started(3);
+      drift(t, () => t.ann.view.turn.number >= 12);
+      return { bots: t.ann.of('room').at(-1)!.bots, said: t.ann.of('log').map((m) => m.text).filter((l) => l.startsWith(BOT_NAME + ': ')) };
+    };
+    const first = game();
+    expect(first.said.length).toBeGreaterThan(1);
+    expect(game()).toEqual(first);
+  });
+
   it('is the one the host chooses, or drawn again', () => {
     const { ann } = table();
     expect(ann.bot({ op: 'add' })).toBeNull();

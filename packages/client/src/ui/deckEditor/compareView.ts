@@ -6,7 +6,7 @@ import type { MyDeckInfo, StoredDeck } from '../../data/myDecks.js';
 import { h, setChildren } from '../dom.js';
 import { CURVE_TOP, deckNumbers, sizeOf, type Report } from './deckReport.js';
 import type { EditorCtx } from './kit.js';
-import { MAIN, MAX_COMMANDERS, addCard, addCommander, changeCount, commandersOf, entryKey, type Change } from './model.js';
+import { MAIN, MAX_COMMANDERS, addCard, addCommander, changeCount, commandersOf, entryKey, isPlayed, type Change } from './model.js';
 
 export interface Difference {
   name: string;
@@ -15,12 +15,10 @@ export interface Difference {
   there: number;
 }
 
-const playing = (e: DeckEntry): boolean => e.zone === 'main' || e.zone === 'commander';
-
 export function compareDecks(here: readonly DeckEntry[], there: readonly DeckEntry[]): Difference[] {
   const found = new Map<string, Difference>();
   const count = (entries: readonly DeckEntry[], side: 'here' | 'there'): void => {
-    for (const e of entries.filter(playing)) {
+    for (const e of entries.filter(isPlayed)) {
       const d = found.get(e.name) ?? { name: e.name, here: 0, there: 0 };
       d[side] += e.count;
       found.set(e.name, d);
@@ -204,7 +202,7 @@ export class CompareView {
       { role: 'img', 'aria-label': 'Nonland cards by mana value, this deck beside the other' },
       ...mine.curve.map((column, i) => {
         const there = theirs.curve[i]?.total ?? 0;
-        const bar = (n: number, side: string): HTMLElement => h('div.de-cmp-bar.' + side as 'div.de-cmp-bar', { title: n + (side === 'here' ? ' in this deck' : ' in the other'), style: { height: (n / tallest) * 100 + '%' } });
+        const bar = (n: number, side: 'here' | 'there'): HTMLElement => h('div.de-cmp-bar', { class: side, title: n + (side === 'here' ? ' in this deck' : ' in the other'), style: { height: (n / tallest) * 100 + '%' } });
         return h('div.de-cmp-col', null, h('div.de-cmp-bars', null, bar(column.total, 'here'), bar(there, 'there')), h('span.de-curve-mv', null, i === CURVE_TOP ? CURVE_TOP + '+' : String(i)));
       }),
     );
@@ -252,7 +250,7 @@ export class CompareView {
             let over = wanted;
             let deck = state.deck;
             // The very rows that were counted, the main deck before the command zone; all in one change.
-            const rows = state.deck.entries.filter((e) => e.name === d.name && playing(e)).sort((a, b) => Number(a.zone === 'commander') - Number(b.zone === 'commander'));
+            const rows = state.deck.entries.filter((e) => e.name === d.name && isPlayed(e)).sort((a, b) => Number(a.zone === 'commander') - Number(b.zone === 'commander'));
             for (const entry of rows) {
               const change = over > 0 ? changeCount(deck, entryKey(entry), -Math.min(entry.count, over)) : null;
               if (!change) continue;

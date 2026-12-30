@@ -301,16 +301,6 @@ export interface PlayerView {
   settings: GameSettings;
 }
 
-/**
- * Server to client. A `join` or `create` is answered with `seat` (store the seatKey; it is the only way back
- * into the seat) and then `state`, or with `error`. After every later message from anyone, each
- * connected seat gets the `log` / `error` messages queued for it, then a `state` holding its own
- * view. `view.log` already contains every `log` line, so `log` messages are for notifications only.
- */
-/**
- * What one seat did in a finished rules game, sent to that seat only. The player's own app turns it
- * into XP and Pizza Rolls, once per gameId: it may arrive again after a reconnect.
- */
 /** One player of a finished game, as everyone at the table saw it. */
 export interface ResultPlayer {
   name: string;
@@ -336,6 +326,10 @@ export interface ReceiptRow {
   seconds?: number;
 }
 
+/**
+ * What one seat did in a finished rules game, sent to that seat only. The player's own app turns it
+ * into XP and Pizza Rolls, once per gameId: it may arrive again after a reconnect.
+ */
 export interface GameResultMsg {
   t: 'gameResult';
   /** Everyone at the table, in seat order, for the match history. */
@@ -417,6 +411,12 @@ export interface CursorsMsg {
   cursors: { seat: number; aim: Aim }[];
 }
 
+/**
+ * Server to client. A `join` or `create` is answered with `seat` (store the seatKey; it is the only way back
+ * into the seat) and then `state`, or with `error`. After every later message from anyone, each
+ * connected seat gets the `log` / `error` messages queued for it, then a `state` holding its own
+ * view. `view.log` already contains every `log` line, so `log` messages are for notifications only.
+ */
 export type ServerMsg =
   | GameResultMsg
   | PovMsg
@@ -440,10 +440,11 @@ export type ServerMsg =
   | { t: 'roomList'; rooms: RoomSummary[]; now: number }
   /**
    * About the room you are in, for seats and spectators alike: sent after you join and again when
-   * it changes. spectators: how many are watching without a seat. bots: the computer players, in a
+   * it changes. spectators: how many are watching without a seat. watching: how many may follow a
+   * player's mouse, when that is another number: players who are out of a running game may too. bots: the computer players, in a
    * rules room (empty: none, but one may be added); an older server leaves it out.
    */
-  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions }
+  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions }
   /** A momentary event for sounds and effects, such as an attack declaration. */
   | { t: 'cue'; cue: 'attack'; from: number; to: number; iid?: string }
   /** A library was just shuffled (a rules room says so in its events instead). */

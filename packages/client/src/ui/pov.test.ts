@@ -337,6 +337,21 @@ describe('being watched', () => {
     share.destroy();
   });
 
+  it('counts a player who is out of the game and may follow, who is no spectator', () => {
+    const share = createWatchShare();
+    share.onServerMessage({ t: 'seat', seatKey: 'k', seat: 0, room: 'QWER' }, send);
+    share.onServerMessage(room(0), send);
+    expect(share.watched()).toBe(false);
+    share.onServerMessage({ ...room(0), watching: 1 }, send);
+    expect(share.watched()).toBe(true);
+    // Back in the game: nobody follows any more. A spectator alone counts too.
+    share.onServerMessage(room(0), send);
+    expect(share.watched()).toBe(false);
+    share.onServerMessage(room(1), send);
+    expect(share.watched()).toBe(true);
+    share.destroy();
+  });
+
   it('goes on saying the hand is seen while the server could not be told to stop', () => {
     const shown: boolean[] = [];
     let open = true;

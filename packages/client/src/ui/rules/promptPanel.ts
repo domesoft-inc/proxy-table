@@ -247,11 +247,12 @@ function body(c: Ctx): (HTMLElement | null)[] {
               null,
               ...(b.legal[i] ?? []).map((t) => {
                 const on = (draft.chosen[i] ?? []).some((x) => sameTarget(x, t));
-                const el = chip(targetName(names, t), on, () => {
-                  draft.activeReq = i;
-                  draft.toggleTarget(t);
-                  c.redraw();
-                });
+                const el = chip(targetName(names, t), on, () => (draft.toggleFor(i, t), c.redraw()));
+                if (draft.barred(i, t)) {
+                  el.disabled = true;
+                  el.title = 'Chosen already, and this one must be another target';
+                  return el;
+                }
                 return i === draft.activeReq ? numbered(c, el) : el;
               }),
               (b.legal[i] ?? []).length === 0 ? h('span.muted', null, 'Nothing can be chosen.') : null,

@@ -220,7 +220,7 @@ export class RulesController {
   /** The last refusal, also once it is gone: what a card report looks back on. */
   lastRefusal: { reason: string; turn: number } | null = null;
   private fixes: MadeFix[] = [];
-  /** The fix sent and not answered yet: a refused one is forgotten. */
+  /** The fix sent and not answered yet: a refused one is forgotten. It was made once its own event says so. */
   private sentFix: MadeFix | null = null;
   /**
    * Whether the server will take an undo now. A server that says so with each view (rulesView.undo)
@@ -707,6 +707,7 @@ export class RulesController {
       if (b.k === 'zone' && typeof b.new === 'string') {
         for (const f of this.fixes) if (f.ids.includes(String(b.old))) f.ids.push(b.new);
       }
+      if (b.k === 'fix' && b.seat === this.seat) this.sentFix = null;
       if (b.k === 'cancelled') {
         // CR 734.1: the cast was taken back; what was shown for it no longer holds.
         const obj = String(b.obj);

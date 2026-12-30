@@ -119,6 +119,21 @@ describe('what a report contains', () => {
     ]);
   });
 
+  it('keeps a fix the game has made when something else is refused after it', () => {
+    const f = game();
+    f.controller.fix({ op: 'tap', obj: 'a1', tapped: true });
+    const made = (seat: number) => ({ t: 'rulesEvents' as const, events: [{ seq: 1, vis: 'public', e: { k: 'fix', seat, op: { op: 'tap', obj: 'a1', tapped: true } } } as never], lines: [] });
+    f.receive(made(0));
+    // Not an answer to anything sent with act(), such as answering for an away player.
+    f.receive({ t: 'rulesRefused', v: 5, reason: 'They are not away.' });
+    expect(make(f).fixes).toHaveLength(1);
+    // Another player's fix is no sign that this player's own was made.
+    f.controller.fix({ op: 'tap', obj: 'a1', tapped: false });
+    f.receive(made(1));
+    f.receive({ t: 'rulesRefused', v: 5, reason: 'The table has changed.', stale: true });
+    expect(make(f).fixes).toHaveLength(1);
+  });
+
   it('leaves out a fix the game refused', () => {
     const f = game();
     f.controller.fix({ op: 'tap', obj: 'a1', tapped: true });

@@ -51,14 +51,14 @@ export function aimAt(target: Element | null, clientX: number, clientY: number):
   };
 }
 
-/** Whether this seat is drawn across the table from a side that is drawn as one's own (not so over the whole table). */
-export function isAcross(root: HTMLElement, seat: number): boolean {
+/** The seats drawn across the table from a side that is drawn as one's own (none over the whole table). */
+export function seatsAcross(root: HTMLElement): ReadonlySet<number> {
   const all = elementsIn(root);
   // Over the whole table the bottom seat is still in the page, hidden: the table says so with 'watching'.
-  if ([root, ...all].some((el) => el.dataset.aim === 'table' && has(el, 'watching'))) return false;
+  if ([root, ...all].some((el) => el.dataset.aim === 'table' && has(el, 'watching'))) return new Set();
   const areas = all.filter((el) => has(el, 'seat-area'));
-  const theirs = areas.find((el) => el.dataset.seat === String(seat));
-  return theirs !== undefined && !has(theirs, 'me') && areas.some((el) => has(el, 'me'));
+  if (!areas.some((el) => has(el, 'me'))) return new Set();
+  return new Set(areas.filter((el) => !has(el, 'me') && el.dataset.seat !== undefined).map((el) => Number(el.dataset.seat)));
 }
 
 export function placeOf(root: HTMLElement, aim: Aim): Place | null {

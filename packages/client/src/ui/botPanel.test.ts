@@ -80,6 +80,19 @@ describe('the computer player box', () => {
     expect(given(sent)).toHaveLength(first * 2);
   });
 
+  it('tells the room the choices saved here, and nothing else that was written with them', () => {
+    const saved = (text: string): BotMsg[] => {
+      vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'proxytable.botOptions' ? text : null), setItem: () => {} });
+      const { p, sent } = panel();
+      p.update(view(['Ann']), [], true, { personalities: true, chat: true, cosmetics: true });
+      return sent;
+    };
+    expect(saved('{"chat":false}')).toEqual([{ t: 'bot', op: 'options', chat: false }]);
+    expect(saved('{"chat":false,"cosmetics":"no","op":"remove","t":"leave","seat":1}')).toEqual([{ t: 'bot', op: 'options', chat: false }]);
+    // Nothing of use saved: nothing to say.
+    for (const text of ['{}', 'null', '7', '{"chat":"off"}', '{"chat":true}', 'not json']) expect(saved(text)).toEqual([]);
+  });
+
   it('remembers as played only the deck he keeps', async () => {
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });

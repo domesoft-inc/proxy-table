@@ -1,10 +1,15 @@
 // Input checks for client messages. Every client field is untrusted: these return null (or false)
 // for anything malformed instead of throwing.
 import type { CardRef, Phase, Zone } from '@proxytable/shared';
-import { PHASES, ZONES } from '@proxytable/shared';
+import { LIMITS, PHASES, ZONES } from '@proxytable/shared';
 
 export function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** A seat number as a client sends it; whether anyone sits there is for the room to say. */
+export function seatIn(v: unknown): number | null {
+  return intIn(v, 0, LIMITS.maxPlayers - 1) ? v : null;
 }
 
 export function intIn(v: unknown, min: number, max: number): v is number {

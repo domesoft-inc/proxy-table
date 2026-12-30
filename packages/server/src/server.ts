@@ -3,15 +3,15 @@
 // and fan-out of per-seat views.
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { LIMITS, parseMirror, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { LIMITS, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
 import { compareVersions, outdatedText, versionFromProtocols } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import { Game } from './game.js';
 import { RulesRoom } from './game/rules/host.js';
-import { parseAim } from './pov.js';
 import { PlaymatBudget, PlaymatSocket } from './playmats.js';
 import { SlidingWindowLimit, TokenBucket } from './rateLimit.js';
 import { Room, RoomRegistry, type Peer } from './rooms.js';
+import { follow, handleSeated, type Tell } from './seated.js';
 import { createAssetHandler, createStaticHandler } from './staticFiles.js';
 import * as v from './validate.js';
 
@@ -213,13 +213,13 @@ class Conn implements Peer {
     readonly playmat: PlaymatSocket,
   ) {}
 
-  send(msg: AnyServerMsg): boolean {
+  send(msg: AnyServerMsg, text?: string): boolean {
     if (this.ws.readyState !== WebSocket.OPEN) return false;
     if (this.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
       this.ws.terminate();
       return false;
     }
-    this.ws.send(JSON.stringify(msg));
+    this.ws.send(text ?? JSON.stringify(msg));
     return true;
   }
 
@@ -336,9 +336,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         return;
       }
       if (type === 'pov') {
-        const { seat } = msg as { seat?: unknown };
-        if (seat !== null && !(Number.isInteger(seat) && (seat as number) >= 0 && (seat as number) < LIMITS.maxPlayers)) return abuse(conn, 'Malformed message.');
-        return room.pov.follow(conn, seat as number | null);
+        return follow(room, conn, (msg as { seat?: unknown }).seat, telling(conn));
       }
       if (type === 'whisper') {
         const refused = room.whisper(null, `${conn.watcherName || 'Someone'} (watching)`, conn, msg as Record<string, unknown>);
@@ -348,63 +346,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       return type === 'back' || type === 'share' || type === 'point' || type === 'mirror' || type === 'ding' ? undefined : reply(conn, 'Spectators can only watch.');
     }
     if (type === 'leave') return leave(conn, room);
-    if (type === 'pov') {
-      // Only a watcher follows a player: one whose own game is over may (RoomPov.follow asks).
-      const { seat } = msg as { seat?: unknown };
-      if (seat !== null && !(Number.isInteger(seat) && (seat as number) >= 0 && (seat as number) < LIMITS.maxPlayers)) return abuse(conn, 'Malformed message.');
-      return room.pov.follow(conn, seat as number | null);
-    }
-    if (type === 'whisper') {
-      const seat = room.seatOf(conn);
-      const refused = room.whisper(seat, room.seatName(seat), conn, msg as Record<string, unknown>);
-      return refused ? reply(conn, refused) : undefined;
-    }
-    if (type === 'share') {
-      const { on } = msg as { on?: unknown };
-      if (typeof on !== 'boolean') return abuse(conn, 'Malformed message.');
-      // A change is written in the log for the table to see.
-      if (room.pov.share(room.seatOf(conn), on)) room.broadcast();
-      return;
-    }
-    if (type === 'mirror') {
-      const panels = parseMirror((msg as { panels?: unknown }).panels);
-      return panels === undefined ? abuse(conn, 'Malformed message.') : room.pov.mirror(room.seatOf(conn), panels);
-    }
-    if (type === 'point') {
-      const aim = parseAim((msg as { aim?: unknown }).aim);
-      return aim === undefined ? abuse(conn, 'Malformed message.') : room.pov.point(room.seatOf(conn), aim);
-    }
-    if (type === 'ding') return room.ding(room.seatOf(conn), (msg as { seat?: unknown }).seat as number);
-    if (type === 'back') return room.backs.receive(room.seatOf(conn), conn, msg as Record<string, unknown>);
-    if (type === 'playmat') {
-      const m = msg as Record<string, unknown>;
-      const refused = m.seat === undefined ? room.playmats.receive(room.seatOf(conn), conn, m) : room.layBotMat(conn, room.seatOf(conn), m);
-      if (refused) (refused.abuse ? abuse : reply)(conn, refused.error);
-      return;
-    }
-    // Start is a vote too: the game begins when every seat has given one.
-    if (type === 'ready' || type === 'start') {
-      room.voteReady(room.seatOf(conn), type === 'start' || (msg as { on?: unknown }).on !== false);
-      return room.broadcast();
-    }
-    if (type === 'matchReceipt') return room.takeReceipt(room.seatOf(conn), msg as Record<string, unknown>);
-    if (type === 'myLevel') return room.setLevel(room.seatOf(conn), (msg as { level?: unknown }).level);
-    if (type === 'deck') room.unready(room.seatOf(conn));
-    if (type === 'settings' || type === 'rulesOverrides') room.unready(null);
-    if (type === 'bot') {
-      const refused = room.commandBot(room.seatOf(conn), msg as Record<string, unknown>);
-      if (refused !== null) reply(conn, refused);
-      return room.broadcast();
-    }
-    if (type === 'shareDeck') {
-      const refused = room.shareRefusal(msg as Record<string, unknown>);
-      if (refused !== null) return reply(conn, refused);
-    }
-    // From here Game validates every field itself; it refuses (and reports) rather than throws.
-    // A refusal queues an error for the sender only, and broadcast sends a view only where it changed.
-    room.game.applyMessage(room.seatOf(conn), msg as AnyClientMsg);
-    room.broadcast();
+    handleSeated(room, conn, msg as Record<string, unknown> & { t: string }, telling(conn));
   }
+
+  const telling = (conn: Conn): Tell => ({ reply: (text) => reply(conn, text), abuse: (text) => abuse(conn, text) });
 
   /**
    * In a lobby the seat is freed. In a started game the seat is kept, and in a rules game the player

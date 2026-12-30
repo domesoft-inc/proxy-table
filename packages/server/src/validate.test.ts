@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CardRef, ClientMsg } from '@proxytable/shared';
 import { Game } from './game.js';
-import { cardRef } from './validate.js';
+import { cardRef, seatIn } from './validate.js';
+import { rulesRegistry } from './game/rules/testkit.js';
+import { sit } from './testkit.js';
 
 /** One seated player whose game has started with the given deck. */
 function solo(deck: CardRef[] = [], commanders: CardRef[] = []): Game {
@@ -14,6 +16,37 @@ function solo(deck: CardRef[] = [], commanders: CardRef[] = []): Game {
 
 /** The message as the server receives it: through JSON, like the websocket. */
 const wire = (m: ClientMsg): ClientMsg => JSON.parse(JSON.stringify(m)) as ClientMsg;
+
+describe('a seat number from a client', () => {
+  it('is one a table can have, or none at all', () => {
+    expect([0, 1, 3].map(seatIn)).toEqual([0, 1, 3]);
+    expect([4, -1, 1.5, NaN, '0', null, undefined, {}, [0], true].map(seatIn)).toEqual(Array(10).fill(null));
+  });
+
+  it('anything else rings, whispers to, changes and lays a mat for nobody', () => {
+    const { reg } = rulesRegistry();
+    const room = reg.create('JUNK', 'rules')!;
+    const [ann, bob] = [sit(room, 'Ann'), sit(room, 'Bob')];
+    expect(room.commandBot(0, { t: 'bot', op: 'add' })).toBeNull();
+    const host = Object.assign(ann, { playmat: { wants: true, bucket: { take: () => true } } });
+    for (const seat of [7, -1, 1.5, '1', '2', null, undefined, {}, [2]]) {
+      room.ding(0, seat);
+      expect(room.whisper(0, 'Ann', ann, { to: seat, text: 'psst' })).toBe('That player is not here to whisper to.');
+      expect(room.commandBot(0, { t: 'bot', op: 'remove', seat })).toBe('There is no computer player in that seat.');
+      expect(room.layBotMat(host as never, 0, { seat, mat: null })).not.toBeNull();
+    }
+    expect(bob.of('cue')).toEqual([]);
+    expect(bob.of('whisper')).toEqual([]);
+    // The seats themselves still work: Bob is in 1, the computer player in 2.
+    room.ding(0, 1);
+    expect(bob.of('cue')).toHaveLength(1);
+    expect(room.whisper(0, 'Ann', ann, { to: 1, text: 'psst' })).toBeNull();
+    expect(room.whisper(0, 'Ann', ann, { to: 2, text: 'psst' })).not.toBeNull();
+    expect(room.layBotMat(host as never, 0, { seat: 2, mat: null })).toBeNull();
+    expect(room.commandBot(0, { t: 'bot', op: 'remove', seat: 2 })).toBeNull();
+    reg.dispose();
+  });
+});
 
 describe('card names are kept as written', () => {
   // Cockatrice tells same-named tokens apart only by trailing spaces.
