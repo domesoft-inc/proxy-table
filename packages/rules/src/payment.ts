@@ -28,7 +28,9 @@
 //    30-source test visits well under 100,000. If the cap is hit the planner answers null, which
 //    is the one case where it may miss a plan; nothing in a real game comes near it.
 //  - A permanent is used at most once per plan (so a permanent with a tap ability AND a
-//    sacrifice ability is never both tapped and sacrificed), and an ability at most once.
+//    sacrifice ability is never both tapped and sacrificed), and an ability at most once. The one
+//    exception is an ability that takes nothing but counters (CR 118.3): each further use of it is a
+//    source of its own, up to MAX_AGAIN of them.
 //  - A spell that counts the colors of mana spent on it (converge, sunburst: PlanExtra.colors) gets,
 //    among the plans that tap no more and cost no more, one that spends the most colors.
 import type { CostSymbol } from '@proxytable/shared';
@@ -42,6 +44,8 @@ import { playerOf } from './state.js';
 
 export const MAX_REQUIREMENTS = 4096;
 export const MAX_NODES = 1_500_000;
+/** How many further uses of one ability that takes only counters are planned. */
+export const MAX_AGAIN = 20;
 /** Life paid for one Phyrexian symbol (CR 107.4f). */
 export const PHYREXIAN_LIFE = 2;
 
@@ -302,7 +306,10 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
     entry.details.push(detail);
     for (const produce of detail.produces) entry.src.modes.push({ ability: detail.ability, produce, level: detail.dear ? 2 : detail.rider ? 1 : 0, life: detail.life, hurt: detail.riderLife, toll: detail.life + Math.max(detail.riderLife, detail.rider ? 1 : 0), snow: detail.snow });
   }
-  const perms = [...byObj.values()].map((e) => e.src);
+  const perms = [...byObj.values()].flatMap((e) => {
+    const further = e.details.flatMap((x) => Array.from({ length: Math.min(MAX_AGAIN, x.times - 1) }, (): Src => ({ ...e.src, rank: [...e.src.rank], modes: e.src.modes.filter((m) => m.ability === x.ability) })));
+    return [e.src, ...further];
+  });
   for (const s of perms) {
     s.modes.sort((a, b) => a.level - b.level || a.toll - b.toll || new Set(a.produce).size - new Set(b.produce).size);
     s.rank[0] = new Set(s.modes.flatMap((m) => m.produce)).size;
@@ -472,7 +479,7 @@ export function maxAffordableX(state: GameState, lib: CardLibrary, seat: Seat, c
   const symbols = cost.mana ?? [];
   if (!symbols.some((s) => s.kind === 'x')) return null;
   const p = playerOf(state, seat);
-  let hi = p.pool.length + manaSourcesDetailed(state, lib, seat).reduce((n, s) => n + Math.max(0, ...s.produces.map((o) => o.length)), 0);
+  let hi = p.pool.length + manaSourcesDetailed(state, lib, seat).reduce((n, s) => n + Math.min(MAX_AGAIN + 1, s.times) * Math.max(0, ...s.produces.map((o) => o.length)), 0);
   const ok = (x: number): boolean => plan(state, lib, seat, symbols, { x, forObj }, {}) !== null;
   if (!ok(0)) return 0;
   let lo = 0;

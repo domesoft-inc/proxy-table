@@ -196,3 +196,36 @@ describe('the payment proposed for a spell that counts the colors of mana spent 
     expect(tapped(cast(artifact('Test Rock', '{3}'), many)).length).toBe(3);
   });
 });
+
+describe('a mana ability paid with a counter can be used more than once for one payment (CR 605.3a, 118.3)', () => {
+  const lens = thing('Test Lens', 'Artifact', 'Remove a charge counter from ~: Add one mana of any color.');
+  const pays = (counters: number, card: CardSpec, more: CardSpec[] = [], source: CardSpec = lens): { board: boolean; left: number; takes: string[] | undefined } => {
+    const t = playTable({ libraries: lands(2), pools: ['', ''], hands: [[card], []], battlefield: [[placed(source, { counters: { charge: counters } }), ...more], []] });
+    t.d.act(0, { t: 'cast', obj: t.sc.id(card.card.name), face: 'front' });
+    const prompt = t.sc.state.pending?.prompts[0];
+    const takes = prompt?.body.k === 'pay' ? prompt.body.takes : undefined;
+    if (prompt?.body.k === 'pay' && prompt.body.plan === null) return { board: false, left: counters, takes };
+    t.settle();
+    return { board: board(t).includes(card.card.name), left: t.sc.find(source.card.name).counters.charge ?? 0, takes };
+  };
+  it('two counters pay {G}{U}, and the question says that it takes both', () => {
+    expect(pays(3, artifact('Test Moss', '{G}{U}'))).toStrictEqual({ board: true, left: 1, takes: ['Test Lens: remove a charge counter from it', 'Test Lens: remove a charge counter from it'] });
+  });
+  it('not more often than there are counters; a land is used first', () => {
+    expect(pays(1, artifact('Test Moss', '{G}{U}')).board).toBe(false);
+    expect(pays(3, artifact('Test Moss', '{2}'), [basic('Forest')])).toMatchObject({ board: true, left: 2 });
+  });
+  it('one that also taps, or is used once each turn, is used once', () => {
+    const tap = thing('Test Lamp', 'Artifact', '{T}, Remove a charge counter from ~: Add one mana of any color.');
+    const once = thing('Test Lamp', 'Artifact', 'Remove a charge counter from ~: Add one mana of any color. Activate only once each turn.');
+    for (const source of [tap, once]) {
+      expect(pays(3, artifact('Test Moss', '{G}{U}'), [], source).board).toBe(false);
+      expect(pays(3, artifact('Test Moss', '{G}'), [], source)).toMatchObject({ board: true, left: 2 });
+    }
+  });
+  it('X can be as much as the counters pay for', () => {
+    const t = playTable({ libraries: lands(2), pools: ['', ''], hands: [[thing('Test Draught', 'Sorcery', 'You gain X life.', '{X}')], []], battlefield: [[placed(lens, { counters: { charge: 3 } })], []] });
+    t.cast(0, 'Test Draught', (p) => (p.body.k === 'x' ? { k: 'x', x: p.body.max ?? 0 } : undefined));
+    expect(t.life(0)).toBe(43);
+  });
+});
