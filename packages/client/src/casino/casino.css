@@ -1,0 +1,9 @@
+/* The casino: the slot machine and its pay table, in one column. */
+.cs-machine, .cs-pays { width: 100%; max-width: 560px; margin: 0 auto; box-sizing: border-box; }
+.cs-reels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.cs-reel { display: flex; align-items: center; justify-content: center; height: 130px; font-size: 64px; line-height: 1; border-radius: 14px; border: 2px solid var(--pt-border); background: var(--pt-surface-2); }
+.cs-reel.hit { border-color: var(--pt-gold, #ffd23f); box-shadow: 0 0 18px var(--pt-gold, #ffd23f); }
+.cs-said { min-height: 1.4em; text-align: center; font-weight: 700; }
+.cs-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.cs-bet[aria-pressed='true'] { border-color: var(--pt-accent); box-shadow: inset 0 0 0 1px var(--pt-accent); }
+.cs-spin { min-width: 140px; font-weight: 800; }

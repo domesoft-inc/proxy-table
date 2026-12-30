@@ -461,6 +461,18 @@ answering during it. A free table has no end and no rules to count with, so it h
   each web address. Clearing the browser's data erases it.
 - Progress from before this was added is not carried over.
 
+## The casino
+
+**Casino** on the main screen has a slot machine played with Pizza Rolls. There is no real money in
+it, and it works with nobody hosting.
+
+- **5 free spins a day**, worth 25 each. What they win is yours to keep. They are used first.
+- After that, pick a bet of 10, 25, 50 or 100 and press **Spin**.
+- Three alike pay the most, three pizza rolls most of all (250 times your bet). Any two alike give your
+  bet back. The screen shows the whole pay table.
+- Over many spins you get back a bit less than you put in, so games stay the best way to earn.
+- The spin is decided and saved as soon as you press it; closing the app does not undo it.
+
 ## Your inventory and card cosmetics
 
 **Inventory** on the main screen holds everything you have bought or won from chests. It works with

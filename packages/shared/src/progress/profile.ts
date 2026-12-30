@@ -1,6 +1,7 @@
 // The whole of what is saved for one player, and everything a player may ask to have done to it.
 // Pure: the player's own app keeps the profile and applies these to it.
 import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, isCardKind, isWheelKind, itemEntry, rollChest, type LookKind, type Category, type Look, type WheelKind } from './catalog.js';
+import { BETS, FREE_BET, freeSpinsLeft, payout, spinReels, usedFreeSpin, type CasinoDay, type Spin } from './casino.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
 import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
@@ -33,6 +34,8 @@ export interface Profile extends Progress {
   matches: MatchRecord[];
   /** Games with a computer player in them, kept apart: they count for a deck's record and nothing else. */
   botMatches: MatchRecord[];
+  /** The casino's free spins used; absent before the first. */
+  casino?: CasinoDay;
   /** What was saved that this version does not know; absent when there is nothing. */
   kept?: Kept;
 }
@@ -220,6 +223,8 @@ export function normalizeProfile(raw: unknown): Profile {
     keys: keysOf(r.keys),
   };
   if (isPlayerId(r.id)) out.id = r.id;
+  const casino = record(r.casino);
+  if (typeof casino.day === 'string') out.casino = { day: casino.day, used: count(casino.used) };
   const same = Object.entries(record(r.same)).filter((e): e is [string, string] => typeof e[1] === 'string');
   if (same.length) out.same = Object.fromEntries(same);
   for (const [id, extra] of Object.entries(record(r.copies))) {
@@ -265,7 +270,8 @@ export type ProfileAction =
   | { k: 'pickDraft'; index: number; chest: string }
   | { k: 'refresh'; key: string }
   | { k: 'merge'; from: string; into: string }
-  | { k: 'unmerge'; from: string[] };
+  | { k: 'unmerge'; from: string[] }
+  | { k: 'spin'; bet: number };
 
 export interface ActionResult {
   ok: boolean;
@@ -276,9 +282,25 @@ export interface ActionResult {
   on?: string[];
   /** What came out of a chest. */
   pull?: { item: string; duplicate: boolean };
+  /** How the slot machine came out. */
+  spin?: Spin;
 }
 
 const no = (reason: string): ActionResult => ({ ok: false, reason });
+
+/** A free spin while there is one, whatever the bet chosen; else the bet is paid. */
+function spin(p: Profile, bet: number, now: number, random: () => number): ActionResult {
+  if (!(BETS as readonly number[]).includes(bet)) return no('That is not a bet.');
+  const free = freeSpinsLeft(p, now) > 0;
+  const stake = free ? FREE_BET : bet;
+  if (!free && p.rolls < stake) return no('Not enough Pizza Rolls for that bet.');
+  if (free) p.casino = usedFreeSpin(p, now);
+  else p.rolls -= stake;
+  const reels = spinReels(random);
+  const win = payout(reels, stake);
+  p.rolls += win;
+  return { ok: true, spin: { reels, stake, win, free } };
+}
 
 function setSame(p: Profile, entries: [string, string][]): void {
   if (entries.length) p.same = Object.fromEntries(entries);
@@ -317,6 +339,8 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return pickDraft(p, action.index, action.chest) ? { ok: true } : no('That chest is not on offer.');
     case 'refresh':
       return refreshChallenge(p, action.key, now, random) ? { ok: true } : no('No refresh left for that.');
+    case 'spin':
+      return spin(p, action.bet, now, random);
     case 'merge':
       if (action.from === action.into) return no('That is the same player.');
       setSame(p, [...Object.entries(p.same ?? {}).filter(([from]) => from !== action.into && from !== action.from), [action.from, action.into]]);
