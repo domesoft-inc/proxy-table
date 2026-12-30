@@ -40,3 +40,16 @@ describe('the casino', () => {
     vi.restoreAllMocks();
   });
 });
+
+describe('billiards', () => {
+  it('sets up a practice table and comes back to the floor', () => {
+    const root = document.createElement('div');
+    openCasino(root, () => {});
+    const el = asFake(root);
+    el.find('billiards', (x) => x.classList.contains('cs-game-billiards')).click();
+    el.find('practice', (x) => x.classList.contains('cs-practice')).click();
+    expect(el.textContent).toContain('Player 1 to break. Player 1: point and click.');
+    el.find('back', (x) => x.textContent === '← Back').click();
+    expect(el.textContent).toContain('Billiards');
+  });
+});

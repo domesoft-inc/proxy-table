@@ -127,3 +127,16 @@ body.pt-motion-off .cs-ball, body.pt-motion-minimal .cs-ball { transition: none;
 .cs-hilo-room { background-image: url('./art/hilo-room.svg'); }
 .cs-wheel-room { background-image: url('./art/wheel-room.svg'); }
 .cs-billiards-room { background-image: url('./art/billiards-room.svg'); }
+/* Billiards. */
+.cs-pool { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.cs-pool-menu { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.cs-pool-board { max-width: min(1000px, calc((100vh - 300px) * 1.9)); min-width: min(100%, 560px); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.cs-table { width: 100%; height: auto; border-radius: 26px; border: 3px solid #e8b64a; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6); cursor: crosshair; touch-action: none; }
+.cs-pool-players { display: flex; justify-content: space-between; gap: 12px; width: 100%; }
+.cs-player { display: flex; flex-direction: column; padding: 6px 18px; border: 2px solid #5a3f16; border-radius: 30px; background: #12070a; text-align: center; }
+.cs-player.turn { border-color: #fff1a8; box-shadow: 0 0 16px 3px #ffb000; }
+.cs-player .pg-dim { margin: 0; }
+.cs-power { width: min(320px, 50vw); accent-color: #ffb000; }
+.cs-name-box { padding: 10px 14px; border: 2px solid #e8b64a; border-radius: 10px; background: #12070a; color: #fff4d6; font: inherit; text-align: center; }
+.cs-tables { width: 100%; }
+.cs-tables .cs-all { height: 34px; padding: 0 14px; }

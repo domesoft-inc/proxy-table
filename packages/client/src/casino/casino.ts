@@ -1,12 +1,14 @@
 // The casino, opened from the main menu: a choice of games, each taking the screen until Back.
 import './casino.css';
 import { button, make } from '../progress/ui.js';
+import { openBilliards } from './billiards.js';
 import { openBlackjack } from './blackjack.js';
 import { openHiLo } from './hilo.js';
 import { openPlinko } from './plinko.js';
 import { openScratch } from './scratch.js';
 import { openSlots } from './slots.js';
 import { openWheel } from './wheel.js';
+import billiardsArt from './art/billiards.svg';
 import blackjackArt from './art/blackjack-table.svg';
 import slotsArt from './art/slot-machine.svg';
 import hiloArt from './art/hilo.svg';
@@ -21,6 +23,7 @@ const GAMES = [
   { name: 'Scratch cards', kind: 'scratch', art: scratchArt, about: 'Match three to win.', open: openScratch },
   { name: 'Higher or lower', kind: 'hilo', art: hiloArt, about: 'Keep going or cash out.', open: openHiLo },
   { name: 'Wheel of Fortune', kind: 'wheel', art: wheelArt, about: 'One free spin a day.', open: openWheel },
+  { name: 'Billiards', kind: 'billiards', art: billiardsArt, about: '8-ball against a friend.', open: openBilliards },
 ] as const;
 
 export function openCasino(root: HTMLElement, onClose: () => void): void {

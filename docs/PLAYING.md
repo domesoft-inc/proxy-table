@@ -463,10 +463,20 @@ answering during it. A free table has no end and no rules to count with, so it h
 
 ## The casino
 
-**Casino** on the main screen opens the casino floor: click the slot machine or the blackjack table to
-play it. Both are played with Pizza Rolls. There is
-no real money in it, and it works with nobody hosting. Under each game are your own stats: how often
-you have played, and the Pizza Rolls spent and gained.
+**Casino** on the main screen opens the casino floor: click a game to play it. There is no real money
+in it. Everything except billiards against a friend works with nobody hosting. Beside each game played
+with Pizza Rolls are your own stats: how often you have played, and the rolls spent and gained.
+
+- **Plinko:** pick a bet and drop a roll down the pegs. The slot it lands in multiplies your bet.
+- **Scratch cards:** the bet is the price of a card. Scratch the nine places; three alike win.
+- **Higher or lower:** guess whether the next card is higher or lower. Each right guess grows the pot.
+  Cash out whenever you like; one wrong guess (an equal card too) loses it.
+- **Wheel of Fortune:** one free spin a day, for Pizza Rolls or a chest.
+- **Billiards:** 8-ball, not played for rolls. Choose **Play a friend**, then one of you opens a table
+  and the other sits down at it; you both need to be on the same game server. **Practice on this
+  screen** lets two people take turns on one computer. Point where you want the cue ball to go, set the
+  strength and click. After a foul the other player puts the cue ball where they like. Sink your own
+  group, then the black.
 
 ### Slot machine
 

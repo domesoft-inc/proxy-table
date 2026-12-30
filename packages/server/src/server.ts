@@ -4,6 +4,7 @@
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { isPlayerId, LIMITS, parseMirror, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { PoolHall, type PoolSocket } from './pool.js';
 import { compareVersions, outdatedText, versionFromProtocols } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import { Game } from './game.js';
@@ -275,6 +276,14 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const wss = new WebSocketServer({ server: httpServer, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, PLAYMAT_LIMITS.maxMessageBytes) });
   wss.on('error', () => {}); // listen failures reach the caller through httpServer below
   const conns = new Set<Conn>();
+  const pool = new PoolHall<TimerId>(timers);
+  /** A connection as the pool hall knows it: one object for as long as it lasts. */
+  const poolSockets = new WeakMap<Conn, PoolSocket>();
+  const poolSocket = (conn: Conn): PoolSocket => {
+    let socket = poolSockets.get(conn);
+    if (!socket) poolSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
 
   // ---- messages --------------------------------------------------------------------------------
 
@@ -308,6 +317,13 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     }
     if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return abuse(conn, 'Malformed message.');
     const type = (msg as { t?: unknown }).t;
+    // Billiards has its own connection, apart from the card rooms.
+    if (type === 'pool' && !oversize && !conn.room && !conn.listening) {
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!pool.handle(poolSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
     if (typeof type !== 'string' || !Object.hasOwn(CLIENT_TYPES, type)) return abuse(conn, 'Unknown message type.');
     if (oversize && type !== 'playmat') return abuse(conn, tooLarge); // a second `t` key later in the text
 
@@ -560,6 +576,8 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   function onClose(conn: Conn): void {
     conns.delete(conn);
+    const sat = poolSockets.get(conn);
+    if (sat) pool.close(sat);
     timers.clearTimeout(conn.joinTimer);
     const open = (socketsByAddress.get(conn.address) ?? 1) - 1;
     if (open > 0) socketsByAddress.set(conn.address, open);
