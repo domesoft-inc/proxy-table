@@ -2,14 +2,21 @@
 // invented cards: the tenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { pick, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, pick, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, creature, token, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{0}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec => readCard(name, type, cost, text);
 const spell = (name: string, text: string): CardSpec => readCard(name, 'Instant', '{0}', text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
+const doom = spell('Test Doom', 'Destroy target permanent.');
+const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
+const yard = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
+const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
+const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
+/** What stands on the battlefield, each with who controls it and its size. */
+const sizes = (t: PlayTable): string[] => t.sc.state.zones.battlefield.map((id) => { const d = chars(t.sc.state, t.sc.lib, id); return d.controller + ' ' + d.name + (d.power === null ? '' : ' ' + d.power + '/' + d.toughness); }).sort();
 const counters = (t: PlayTable, name: string): number[] => t.sc.all(name).map((o) => o.counters['+1/+1'] ?? 0);
 
 describe('permanents entering at the same moment do not see each other as already there (CR 614.12, 603.6a)', () => {
@@ -60,5 +67,53 @@ describe('permanents entering at the same moment do not see each other as alread
     const t = playTable({ libraries: lands(2), hands: [[many], []], battlefield: [[ox('Ox A'), ox('Ox B'), herd('other creature')], []] });
     t.cast(0, 'Test Echoes');
     expect(counters(t, 'Test Herder')).toStrictEqual([0, 3]);
+  });
+});
+
+describe('"it", exiled or destroyed by the same effect, is copied as it last was on the battlefield (CR 608.2h, 707.2, 111.7)', () => {
+  const split = spell('Test Schism', "Exile target nonland permanent. Each player other than its controller creates a token that's a copy of it.");
+  const table = (theirs: CardSpec[], aim: string, choose: Chooser = () => undefined): PlayTable => {
+    const t = playTable({ players: 3, libraries: lands(3), hands: [[split], [], []], battlefield: [[ox('Test Ram', 5, 5)], theirs, []] });
+    t.cast(0, 'Test Schism', both(aimAt([aim]), choose));
+    return t;
+  };
+  it('a token that has ceased to exist', () => {
+    const t = table([token('Test Calf', 3, 1)], 'Test Calf');
+    expect(sizes(t)).toStrictEqual(['0 Test Calf 3/1', '0 Test Ram 5/5', '2 Test Calf 3/1']);
+    expect(t.sc.state.pending).toBeNull();
+  });
+  it('a card, and a card that was a copy of another: what it was a copy of', () => {
+    expect(sizes(table([ox()], 'Test Ox'))).toStrictEqual(['0 Test Ox 2/2', '0 Test Ram 5/5', '2 Test Ox 2/2']);
+    const mimic = being('Test Mimic', 'Shapeshifter', '0/0', 'You may have Test Mimic enter as a copy of any creature on the battlefield.');
+    const t = playTable({ players: 3, libraries: lands(3), hands: [[mimic, split], [], []], battlefield: [[], [ox('Test Ram', 5, 5)], []] });
+    t.cast(0, 'Test Mimic', (p, x) => (p.body.k === 'chooseObjects' ? pick('Test Ram')(p, x) : undefined));
+    const was = t.sc.state.zones.battlefield.find((id) => t.sc.state.objects[id]?.controller === 0) as string;
+    t.cast(0, 'Test Schism', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: was }]] } : undefined));
+    expect([sizes(t), exiled(t)]).toStrictEqual([['1 Test Ram 5/5', '1 Test Ram 5/5', '2 Test Ram 5/5'], ['Test Mimic']]);
+    // The tokens are the creature: nobody is asked again what they enter as a copy of.
+    expect(choices(t).length).toBe(1);
+  });
+  it('"whenever a creature you control dies, create a token that\'s a copy of it": the token, and what was a copy', () => {
+    const bier = thing('Test Bier', 'Artifact', "Whenever a nontoken creature you control dies, create a token that's a copy of it.");
+    const mimic = being('Test Mimic', 'Shapeshifter', '0/0', 'You may have Test Mimic enter as a copy of any creature on the battlefield.');
+    const t = playTable({ libraries: lands(2), hands: [[mimic, doom], []], battlefield: [[bier], [ox('Test Ram', 5, 5)]] });
+    t.cast(0, 'Test Mimic', (p, x) => (p.body.k === 'chooseObjects' ? pick('Test Ram')(p, x) : undefined));
+    const was = t.sc.state.zones.battlefield.find((id) => t.sc.state.objects[id]?.controller === 0 && t.names([id])[0] === 'Test Ram') as string;
+    t.cast(0, 'Test Doom', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: was }]] } : undefined));
+    expect([sizes(t), yard(t, 0)]).toStrictEqual([['0 Test Bier', '0 Test Ram 5/5', '1 Test Ram 5/5'], ['Test Mimic', 'Test Doom']]);
+    expect(choices(t).length).toBe(1);
+  });
+  it('what it was face down is not known: the token is left to the players, and is never the card shown', () => {
+    const t = playTable({ libraries: lands(2), hands: [[split], []], battlefield: [[], [ox('Test Elk', 4, 4)]] });
+    const id = t.sc.state.zones.battlefield[0] as string;
+    t.sc.find('Test Elk').status.faceDown = true;
+    t.cast(0, 'Test Schism', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: id }]] } : undefined));
+    expect([board(t), exiled(t)]).toStrictEqual([[], ['Test Elk']]);
+  });
+  it('a card that was no permanent is copied as the card it is', () => {
+    const wake = spell('Test Wake', "Exile target creature card from your graveyard. Create a token that's a copy of it.");
+    const t = playTable({ libraries: lands(2), hands: [[wake], []], graveyards: [[ox('Test Elk', 4, 4)], []] });
+    t.cast(0, 'Test Wake', aimAt(['Test Elk']));
+    expect(sizes(t)).toStrictEqual(['0 Test Elk 4/4']);
   });
 });

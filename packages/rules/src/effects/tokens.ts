@@ -3,7 +3,7 @@ import { chooseAttacked } from './attackWhat.js';
 import { PREDEFINED_TOKENS } from '../builtin.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
-import type { Quantity, StepIR, TokenSpec } from '../ir.js';
+import type { Quantity, Ref, StepIR, TokenSpec } from '../ir.js';
 import type { CardDef } from '../library.js';
 import { defByName, faceValues, findDef, printedValues } from '../library.js';
 import { statedToken, tokenBaseName } from '../tokenDefs.js';
@@ -16,7 +16,7 @@ import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
 import { attach } from './permanents.js';
 import type { Out, Run, StepOf } from './context.js';
-import { announcedTargets, MANUAL, askFor, objectsOf, players, quantity, whole } from './context.js';
+import { announcedTargets, MANUAL, askFor, derivedOf, objectsOf, players, quantity, whole } from './context.js';
 import type { Answer } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
 
@@ -37,6 +37,21 @@ function statOf(run: Run, q: Quantity | undefined): StatValue | null {
 /** "Except it has no mana cost" (CR 707.9b, 702.129a). */
 const costless = (spec: TokenSpec, v: CopiableValues): CopiableValues => (spec.except?.noManaCost ? { ...v, manaCost: [] } : v);
 
+/**
+ * The id "it" had on the battlefield, when it is what has left there since this spell or ability was made
+ * (CR 608.2h, 707.2); undefined for anything else, null when what it was there is not known (it was face down).
+ */
+function asItLeft(run: Run, ref: Ref): ObjId | null | undefined {
+  const id = objectsOf(run, ref)[0];
+  const here = id === undefined ? undefined : findObject(run.state, id);
+  if (here?.zone === 'battlefield' || here?.zone === 'stack') return undefined;
+  const blind = run.blind;
+  const was = derivedOf(run, ref);
+  run.blind = blind;
+  if (!was || was.zone !== 'battlefield' || was.id === id) return undefined;
+  return run.state.leftValues?.[was.id] ? was.id : was.faceDown ? null : undefined;
+}
+
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
 function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
@@ -46,7 +61,10 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     const chosen = spec.copyOf.t === 'target' ? announcedTargets(run, spec.copyOf.i)[0] : undefined;
     // One that is still there under the same id was not moved: it is an illegal target and nothing copies it (CR 608.2b).
     const gone = chosen && 'obj' in chosen && !findObject(state, chosen.obj) && !run.st.lostTargets?.includes(chosen.obj) ? chosen.obj : undefined;
-    const id = of ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
+    // "Exile target permanent. ... a token that's a copy of it": as it last was there, be it a token that is no more or a card that was a copy of something.
+    const left = of === undefined && spec.copyOf.t === 'it' ? asItLeft(run, spec.copyOf) : undefined;
+    if (left === null) return null;
+    const id = of ?? left ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
     const o = id === undefined ? undefined : findObject(state, id);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
     const values = o ? copiableValuesOf(state, lib, o) : null;
