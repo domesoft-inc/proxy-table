@@ -1454,8 +1454,8 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   if (req.what === 'player') return false;
   // "target spell or creature": whichever filter is about the zone it is in (CR 115.2).
   if (req.or) {
-    const { or, ...plain } = req;
-    return isLegalTarget(state, lib, obj, plain, target) || isLegalTarget(state, lib, obj, { ...plain, filter: or }, target);
+    const { or, orToo, ...plain } = req;
+    return isLegalTarget(state, lib, obj, plain, target) || (orToo !== undefined && isLegalTarget(state, lib, obj, { ...plain, filter: orToo }, target)) || isLegalTarget(state, lib, obj, { ...plain, filter: or }, target);
   }
   const filter = req.filter ?? {};
   // Targets are chosen among public objects only (CR 115.1).
@@ -1478,7 +1478,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
 export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] {
   const out: Target[] = [];
   if (req.what !== 'player') {
-    const zones_ = new Set([req.filter?.zone ?? 'battlefield', ...(req.or ? [req.or.zone ?? 'battlefield'] : [])]);
+    const zones_ = new Set([req.filter?.zone ?? 'battlefield', ...(req.or ? [req.or.zone ?? 'battlefield'] : []), ...(req.orToo ? [req.orToo.zone ?? 'battlefield'] : [])]);
     for (const zone of zones_) {
       if (zone === 'hand' || zone === 'library') continue;
       for (const it of objectsIn(state, zone)) {

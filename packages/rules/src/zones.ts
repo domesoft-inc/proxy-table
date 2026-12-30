@@ -294,6 +294,16 @@ function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   return lki;
 }
 
+/** Creates that many of a token for a player in the middle of a move or of damage, where nothing can be asked (CR 614.6, 615.5). */
+export function tokensAtOnce(state: GameState, lib: CardLibrary, seat: Seat, spec: TokenSpec, n: number): void {
+  const defOf = (s: TokenSpec): TokenDef => statedToken(lib, s, { seats: [seat] }, (k) => (typeof k === 'number' ? { n: k, star: false } : null));
+  // CR 614.1a: "twice that many" and the like meet it too; two or more apply in the order listed.
+  const plan = tokenPlan(state, lib, seat, [{ def: defOf(spec), n }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' && s.types.length > 0 ? { def: defOf(s), n: q } : null));
+  for (const c of plan.applied) markUsed(state, c);
+  for (const g of plan.groups) createToken(state, lib, g.def, seat, { n: Math.min(g.n, 100), tapped: false, attacking: null });
+  for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });
+}
+
 function moveOne(
   state: GameState, lib: CardLibrary, req: MoveRequest, lki: Derived | null, batch: ReadonlySet<ObjId>,
   memo: MoveMemo | null, queueAt: { index: number } | null, batchNo: number = state.eventSeq,
@@ -326,14 +336,7 @@ function moveOne(
   const entering = copier ? { req: leaving.req, later: [], reveal: [] } : replaceEntering(state, lib, obj, leaving.req, leaving.returned);
   // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
   const instead = leaving.token;
-  if (instead) {
-    const defOf = (s: TokenSpec): TokenDef => statedToken(lib, s, { seats: [instead.seat] }, (n) => (typeof n === 'number' ? { n, star: false } : null));
-    // CR 614.1a: "twice that many" and the like meet it too; two or more apply in the order listed (nothing can be asked mid-move).
-    const plan = tokenPlan(state, lib, instead.seat, [{ def: defOf(instead.spec), n: 1 }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' && s.types.length > 0 ? { def: defOf(s), n: q } : null));
-    for (const c of plan.applied) markUsed(state, c);
-    for (const g of plan.groups) createToken(state, lib, g.def, instead.seat, { n: g.n, tapped: false, attacking: null });
-    for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });
-  }
+  if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, 1);
   req = entering.req;
   const enters = req.to === 'battlefield' && (obj.zone !== 'battlefield' || leaving.returned);
   // CR 306.5b: a planeswalker enters with loyalty counters equal to its printed loyalty. This is

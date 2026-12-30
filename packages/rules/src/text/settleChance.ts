@@ -59,8 +59,8 @@ const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then
  * order, branches included), and every divided amount is one the engine asks to be divided: an
  * instruction of the ability itself, on a target, with a number or X to divide.
  */
-function wellFounded(effect: EffectIR): boolean {
-  const have = new Set<string>();
+function wellFounded(effect: EffectIR, given: readonly string[] = []): boolean {
+  const have = new Set<string>(given);
   let ok = true;
   const visit = (steps: readonly StepIR[], top: boolean): void => {
     for (const s of steps) {
@@ -69,6 +69,8 @@ function wellFounded(effect: EffectIR): boolean {
       for (const name of [ROLLED, CHOSEN_VALUE, FLIPS_WON, CLASH_WON]) if (own.includes('"bound":"' + name + '"') && !have.has(name)) ok = false;
       // Votes are counted only after the vote, for the options it had; what got the most only after a vote for objects.
       for (const m of own.matchAll(/"bound":"((?:votes:|against:)[^"]*|votesCast)"/g)) if (!have.has(m[1] as string)) ok = false;
+      // "For each even result", "if you rolled 6 exactly seven times": of several dice.
+      if (/"bound":"rolled(?:Even|Odd|:\d+)"/.test(own) && !have.has('dice')) ok = false;
       // "Of the chosen quality": only of the choice between odd and even.
       if (own.includes('"parity":') && !have.has('odd')) ok = false;
       if (own.includes('"t":"voted"') && !have.has('voted')) ok = false;
@@ -78,7 +80,7 @@ function wellFounded(effect: EffectIR): boolean {
         if (!top || ref.t !== 'target' || !known) ok = false;
       }
       if (s.op === 'vote') { for (const n of [...have]) if (n.startsWith(VOTES) || n.startsWith(AGAINST) || n === 'voted') have.delete(n); have.add(VOTES_CAST); if (!s.options) have.add('voted'); for (const o of s.options ?? []) { have.add(VOTES + o); have.add(AGAINST + o); } }
-      if (s.op === 'roll') have.add(ROLLED);
+      if (s.op === 'roll') { if (s.n === undefined) { have.add(ROLLED); have.delete('dice'); } else { have.delete(ROLLED); have.add('dice'); } }
       if (s.op === 'chooseValue') { have.add(CHOSEN_VALUE); if (s.options?.join() === 'odd,even') have.add('odd'); else have.delete('odd'); }
       if (s.op === 'clash') have.add(CLASH_WON);
       if (s.op === 'flip') have.add(FLIPS_WON);
@@ -100,7 +102,8 @@ function wellFounded(effect: EffectIR): boolean {
 export function settleChance(body: AbilityBody): AbilityBody | null {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const effect: EffectIR = { steps: randomModal(body.effect.steps) };
-  if (!wellFounded(effect)) return null;
+  // "Whenever you roll a 4 or higher, ... the result": the die the event was about.
+  if (!wellFounded(effect, body.kind === 'triggered' && body.when.ev === 'rolls' && !body.when.or ? [ROLLED] : [])) return null;
   const out = { ...body, effect } as AbilityBody;
   return out.kind === 'activated' ? { ...out, cost: listedSacrifice(out.cost) } : out;
 }

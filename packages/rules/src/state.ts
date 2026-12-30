@@ -1145,7 +1145,12 @@ export interface PreventionShield {
   sources?: { filter: import('./ir.js').ObjectFilter; you: Seat };
   /** "this combat": gone when the combat phase ends. */
   thisCombat?: true;
+  /** What follows the damage it prevents, at once (CR 615.5): counters on what was protected, or a token for each 1 damage, for this player. */
+  after?: ({ counters: string } | { tokens: import('./ir.js').TokenSpec }) & { you: Seat; source: ObjId | null };
 }
+
+/** Damage to a player and the creatures they control that is dealt to one creature instead (CR 614.9), for one turn. */
+export interface DamageRedirect { turn: number; seat: Seat; to: ObjId }
 
 /** A delayed triggered ability (CR 603.7). */
 export interface DelayedTrigger {
@@ -1411,6 +1416,7 @@ export interface GameState {
   ruleEffects: RuleEffect[];
   /** "Prevent all damage that would be dealt this turn ..." from resolved effects (CR 615.1); absent until one is made. */
   shields?: PreventionShield[];
+  redirects?: DamageRedirect[];
   /** Rules about players from resolved effects ("you may play an additional land this turn"); absent until one is made. */
   playerRules?: PlayerRuleEffect[];
   /** The last "wins the game" or "loses the game" effect the table was asked about, kept so that a fix can take it back; absent when none. */

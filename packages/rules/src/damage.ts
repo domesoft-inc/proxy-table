@@ -16,7 +16,8 @@ import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { countersForbidden, damageUnpreventable, damagedAsWither, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
 import { protectedFrom } from './rules.js';
-import type { Derived, GameObject, GameState, ObjId, Seat, Target } from './state.js';
+import type { Derived, GameObject, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
+import { tokensAtOnce } from './zones.js';
 import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from './state.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
@@ -88,23 +89,23 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
     stop += p.n;
   }
   // Effects that prevent all damage this turn (CR 615.1); a shield of another turn is over.
-  for (const s of state.shields ?? []) {
-    if (s.turn !== state.turn.number || (s.combat && !combat)) continue;
-    if (s.left !== undefined) continue;   // a shield that is used up: shields.ts
-    if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) continue;
+  if ((state.shields ?? []).some((s) => shieldCovers(state, board, s, hit, target, combat))) return ALL;
+  return { all: false, stop };
+}
+
+/** Whether a shield that prevents all damage this turn (CR 615.1) prevents this hit. */
+function shieldCovers(state: GameState, board: readonly Derived[], s: PreventionShield, hit: Hit, target: Derived | null, combat: boolean): boolean {
+    if (s.turn !== state.turn.number || (s.combat && !combat)) return false;
+    if (s.left !== undefined) return false;   // a shield that is used up: shields.ts
+    if (s.sources && !matchBody(state, s.sources.filter, hit.src, s.sources.you, null, { all: board })) return false;
     if (s.seats) {
-      if ('player' in hit.to && s.seats.includes(hit.to.player)) return ALL;
+      if ('player' in hit.to && s.seats.includes(hit.to.player)) return true;
       // "to you and permanents you control": whoever controls it as the damage would be dealt (CR 615.1; shields.ts covers).
-      if (s.withPermanents && target && s.seats.includes(target.controller)) return ALL;
-      continue;
+      return s.withPermanents === true && target !== null && s.seats.includes(target.controller);
     }
     const of = (d: Derived): boolean => s.objs === null || s.objs.includes(d.id) || (s.match !== undefined && s.you !== undefined && !s.except?.includes(d.id)
       && (s.matchSeat === undefined || s.matchSeat === d.controller) && matchBody(state, s.match, d, s.you, null, { all: board }));
-    if (s.objs === null) return ALL;
-    if (s.side !== 'by' && target && of(target)) return ALL;
-    if (s.side !== 'to' && of(hit.src)) return ALL;
-  }
-  return { all: false, stop };
+    return s.objs === null || (s.side !== 'by' && target !== null && of(target)) || (s.side !== 'to' && of(hit.src));
 }
 
 /**
@@ -136,13 +137,30 @@ function shieldPlan(state: GameState, board: readonly Derived[], byId: ReadonlyM
 }
 
 /**
+ * "All damage that would be dealt to you and creatures you control is dealt to that creature instead"
+ * (CR 614.9): the hit with the creature it goes to. Nothing changes when that is no longer a creature
+ * on the battlefield, or when the damage would be prevented where it was (its player would have that applied first, CR 616.1).
+ */
+function redirected(state: GameState, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hit: Hit, combat: boolean): Hit {
+  const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
+  for (const r of state.redirects ?? []) {
+    const to = byId.get(r.to);
+    if (r.turn !== state.turn.number || !to || !hasType(to, 'creature') || target?.id === r.to) continue;
+    if (!('player' in hit.to ? hit.to.player === r.seat : target !== null && hasType(target, 'creature') && target.controller === r.seat)) continue;
+    if (!hit.unpreventable && prevention(state, board, hit, target, combat).all) return hit;
+    return { ...hit, to: { obj: r.to } };
+  }
+  return hit;
+}
+
+/**
  * What the effects that change damage make of the hits ("that much damage plus 1", "double that
  * damage"; CR 614.1a), with what the affected players decided about their order (CR 616.1): the
  * hits with their new amounts, and the plan, whose 'after' is applied to what prevention leaves.
  */
 function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; plan: DamagePlan } {
   // CR 615.12: "damage can't be prevented".
-  const hits = damageUnpreventable(state, lib) ? given.map((h): Hit => ({ ...h, unpreventable: true })) : given;
+  const hits = (damageUnpreventable(state, lib) ? given.map((h): Hit => ({ ...h, unpreventable: true })) : given).map((h) => redirected(state, board, byId, h, combat));
   const p = damagePlan(state, lib, board, byId, hits, combat, picks, (i) => {
     const hit = hits[i] as Hit;
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
@@ -252,9 +270,15 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (!hit.unpreventable) n -= shielded ? shielded.stop[dealt.length] ?? 0 : prevented(state, board, hit, target, combat);
     // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
     const byShields = (shielded?.used ?? []).reduce((sum, u) => (u.hit === dealt.length ? sum + u.n : sum), 0);
-    for (const rider of target && n < whole ? preventionCounters(state, board, hit, target, combat, whole - Math.max(0, n) - byShields) : []) {
+    let rest = whole - Math.max(0, n) - byShields;
+    for (const rider of target && n < whole ? preventionCounters(state, board, hit, target, combat, rest) : []) {
+      rest -= rider.n;
       if (target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, rider.n, undefined, 0, rider.src);
     }
+    // What a shield of this turn has follow the damage it prevented (CR 615.5); where another could have prevented it too, the affected player would take this one.
+    const follows = rest > 0 && !hit.unpreventable ? (state.shields ?? []).find((s) => s.after !== undefined && shieldCovers(state, board, s, hit, target, combat))?.after : undefined;
+    if (follows && 'tokens' in follows) tokensAtOnce(state, lib, follows.you, follows.tokens, rest);
+    else if (follows && target && !countersForbidden(state, lib, { obj: target.id }, follows.counters, force)) putCounters(state, lib, target.id, follows.counters, rest, follows.you, 0, follows.source ?? undefined);
     if (n <= 0) { dealt.push(0); continue; }
     // The changes its affected player put after prevention apply to what is left (CR 616.1e).
     for (const c of changes.after[dealt.length] ?? []) n = Math.max(0, Math.floor(n * c.times) + c.by);

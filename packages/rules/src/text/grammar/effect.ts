@@ -43,7 +43,7 @@ import { controlClauses } from './control.js';
 import { castClauses, castPermission, castsAcross, gainsFlashback, ownGraveyardCard } from './casts.js';
 import { subjectClauses } from './subjects.js';
 import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
-import { preventNext, shieldTrigger, whenPrevented } from './shields.js';
+import { preventNext, preventThen, shieldTrigger, whenPrevented } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, groupOffer, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, unpreventable } from './combatRules.js';
 import { conditionThisWay, forEachThisWay, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
@@ -693,7 +693,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(preventThen, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1576,6 +1576,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         if (folded) out.steps = [...out.steps.slice(0, prevFrom), ...(showDealer(folded) as StepIR[])];
         else out.steps.push({ op: 'if', cond: cnd.v[1], then: { steps: [{ op: 'manual', text: sliceText(text, toks, cnd.i, e) }] } });
         return;
+      }
+      // "Create a ... token. If you rolled 6 or higher, instead create that token and a Treasure token": the one token either way, and the other with it.
+      const besides = seq(lit('instead create that token and'), ahead(word('a', 'an')))(t, cnd.i, c);
+      if (besides && last?.op === 'token' && last.n === 1) {
+        const also = clause([...t.slice(0, cnd.i), { ...(t[cnd.i] as Token), k: 'word', w: 'create', raw: 'create' } as Token, ...t.slice(besides.i, e)], cnd.i, c);
+        if (also && also.i === cnd.i + 1 + e - besides.i && also.v.every((x) => x.op === 'token')) { out.steps.push({ op: 'if', cond: cnd.v[1], then: { steps: also.v } }); return; }
       }
       // "If ..., draw a card at the beginning of the next end step" (CR 603.7): the condition is
       // looked at now, the one instruction waits.

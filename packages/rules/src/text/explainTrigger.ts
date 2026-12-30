@@ -20,7 +20,7 @@ function fromText(w: TriggerIR): string {
   return ' from ' + (w.fromWhose === 'your' ? 'your ' : 'a ') + (ZONE[z] ?? z) + (w.from[1] === 'graveyard' ? ' or your graveyard' : '') + (w.orCast ? ', or after being cast from there' : '') + way;
 }
 
-const count = (n: [string, number]): string => n[1] + (n[0] === '<=' ? ' or fewer' : ' or more');
+const count = (n: [string, number]): string => (n[0] === '=' ? 'exactly ' + n[1] : n[1] + (n[0] === '<=' ? ' or fewer' : ' or more'));
 
 /** One event in words, or null when explain.ts has the words itself. */
 function eventText(w: TriggerIR, h: Words): string | null {
@@ -43,6 +43,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
     case 'sacrificed': return 'Whenever ' + who + ' sacrifice' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true) : thing);
     case 'discards': if (w.cycled) return 'When you cycle ~';
       return 'Whenever ' + who + ' discard' + s + ' ' + card(w.oneOrMore === true);
+    case 'rolls': return 'Whenever ' + who + ' roll' + s + ' a ' + (w.result ? w.result[1] + (w.result[0] === '>=' ? ' or higher' : w.result[0] === '<=' ? ' or lower' : '') : 'die');
     case 'winsFlip': return 'Whenever ' + who + ' win' + s + ' a coin flip';
     case 'countersPut':
       if (w.reaches !== undefined) return 'When the ' + ordinalWord(w.reaches) + ' ' + (w.counter ?? '') + ' counter is put on ' + thing;

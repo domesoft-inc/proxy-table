@@ -35,7 +35,7 @@ import { describe, handedOn } from './effects/context.js';
 import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, scry, search, searchTogether, dig } from './effects/cards.js';
-import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
+import { ownerTucks, shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
 import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
@@ -51,7 +51,7 @@ import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } f
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
-import { life, damage, fight, prevent } from './effects/damage.js';
+import { life, damage, fight, prevent, redirect } from './effects/damage.js';
 import { chosenModal, modal, ownList, may, choosePlayer, playerChooses } from './effects/choices.js';
 import { ifStep, flip, reflexive, delayed } from './effects/flow.js';
 import { bindPlayer, counter, pay } from './effects/counterspells.js';
@@ -282,6 +282,8 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   search, _searchTogether: searchTogether,
   shuffle,
   shuffleInto,
+  ownerTucks,
+  redirect,
   _shuffleLibraries: shuffleLibraries,
   becomeCopy,
   encore, _encoreToken: encoreToken,

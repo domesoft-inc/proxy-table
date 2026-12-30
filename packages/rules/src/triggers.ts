@@ -475,6 +475,8 @@ interface Fact {
   bindings: Record<string, Binding>;
   /** For damage: the object it was dealt to. */
   victim?: Derived | null;
+  /** For a die: what it showed. */
+  result?: number;
   /** For a cast: which of that player's spells this turn it is (1 for the first). */
   nth?: number;
   /** For a spell cast: the modes chosen for it, and how many words their names have (StepIR modal.names). */
@@ -824,6 +826,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         : [];
     case 'coin':
       return b.won ? [{ ...base, ev: 'winsFlip', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }] : [];
+    case 'roll':
+      return [{ ...base, ev: 'rolls', subject: null, player: b.seat, result: b.result, bindings: { player: { player: b.seat }, amount: { n: b.result }, rolled: { n: b.result } } }];
     case 'designation':
       // CR 726.3: a player became the monarch.
       return b.as === 'monarch' && b.seat !== null ? [{ ...base, ev: 'becomesMonarch', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }] : [];
@@ -973,6 +977,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const by = fact.bindings.targeter;
     if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'spell') return false;
   }
+  if (when.result !== undefined && (fact.result === undefined || !compare(fact.result, when.result[0], when.result[1]))) return false;
   if (when.byActivated) {
     const by = fact.bindings.targeter;
     if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'activated') return false;
@@ -1337,6 +1342,15 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               if (f.ev === 'attacks' && f.subject && f.subject.id !== fact.subject.id && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) with_.add(f.subject.id);
             }
             [...with_].forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
+          }
+          // "The same number and kind of counters": all that this one event put on that permanent (CR 122.6).
+          if (when.oneOrMore && e.e.k === 'counters' && fact.subject && JSON.stringify(ir.effect).includes('"samePut"')) {
+            const run = counterRun.get(e.seq) ?? e.seq;
+            for (const x of events) {
+              if (x.e.k !== 'counters' || !('obj' in x.e.on) || x.e.on.obj !== fact.subject.id || x.e.delta <= 0 || (counterRun.get(x.seq) ?? x.seq) !== run) continue;
+              const had = together['put:' + x.e.kind];
+              together['put:' + x.e.kind] = { n: x.e.delta + (had && 'n' in had ? had.n : 0) };
+            }
           }
           const times = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined ? 1 : Math.min(fact.times, left);
           if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);

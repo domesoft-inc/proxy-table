@@ -86,6 +86,6 @@ export function eventAnswers(when: TriggerIR, cond: ConditionIR): boolean {
     if (said.includes('"kicked"') && !(w.ev === 'enters' && w.filter?.nameIsSelf === true)) return false;
     if (said.includes('"playerIs"')) return w.ev === 'attacks' && !w.oneOrMore && (w.defender === 'player' || w.defender === 'notYou');
     if (said.includes('"who":"thatPlayer"')) return HAS_PLAYER.includes(w.ev) || (w.ev === 'enters' && w.filter?.controller === 'opponent');
-    return !said.includes('"it"') || (HAS_IT.includes(w.ev) && !w.oneOrMore);
+    return !said.includes('"it"') || (HAS_IT.includes(w.ev) && !w.oneOrMore) || w.ev === 'countersPut' || w.ev === 'counterRemoved';   // (Counters: always of one permanent.)
   });
 }

@@ -108,9 +108,11 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
   const run: Run = by === told.you ? told : { ...told, you: by };
   const { state, memo } = run;
   let step = asked;
-  if (asked.like) {
+  if (asked.like || asked.samePut) {
     // The counters the permanent that left had, as it last was (CR 122.8, 603.10a), put on this one.
-    const had = derivedOf(run, asked.like)?.counters ?? {};
+    const had = asked.like ? derivedOf(run, asked.like)?.counters ?? {}
+      // "The same number and kind": what the event put, whatever is on it now.
+      : Object.fromEntries(Object.entries(run.st.bindings).flatMap(([k, b]) => (k.startsWith('put:') && 'n' in b ? [[k.slice(4), b.n]] : [])));
     const on = objectsOf(run, asked.on).filter((id) => findObject(state, id)?.zone === 'battlefield');
     const force = rulesInForce(state, run.lib);
     for (const id of on) for (const [kind, n] of Object.entries(had)) if (n > 0 && !countersForbidden(state, run.lib, { obj: id }, kind, force)) putCounters(state, run.lib, id, kind, n, run.you);

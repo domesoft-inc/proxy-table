@@ -23,8 +23,8 @@ export const chanceAmount: P<Quantity> = alt<P<Quantity>[]>(
   map(alt(lit('the number of flips you won'), lit('the number of coin flips you won')), () => ({ bound: FLIPS_WON })),
 );
 
-/** "for each flip you won". */
-export const forEachFlip: P<Quantity> = map(alt(lit('for each flip you won'), lit('for each coin flip you won'), lit('for each flip won')), () => ({ bound: FLIPS_WON }));
+/** "for each flip you won", "for each even result". */
+export const forEachFlip: P<Quantity> = alt<P<Quantity>[]>(map(seq(lit('for each'), word('even', 'odd'), word('result')), ([, w]) => ({ bound: w === 'even' ? 'rolledEven' : 'rolledOdd' })), map(alt(lit('for each flip you won'), lit('for each coin flip you won'), lit('for each flip won')), () => ({ bound: FLIPS_WON })));
 
 const cmpAfter: P<Comparison> = alt(
   map(alt(lit('or greater'), lit('or more'), lit('or higher')), () => '>=' as const),
@@ -40,5 +40,8 @@ export const chanceCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(chosen, equals, result), ([b, , a]) => ({ c: 'compare' as const, a, cmp: '=' as const, b })),
   map(seq(result, word('is'), number, opt(cmpAfter)), ([a, , n, cmp]) => ({ c: 'compare' as const, a, cmp: cmp ?? ('=' as const), b: n })),
   map(seq(result, word('is'), word('greater', 'less'), word('than'), number), ([a, , how, , n]) => ({ c: 'compare' as const, a, cmp: how === 'greater' ? '>' as const : '<' as const, b: n })),
+  // "You rolled 6 exactly seven times": of several dice.
+  map(seq(lit('you rolled'), opt(word('a', 'an')), number, opt(word('exactly')), number, word('times'), opt(word('or')), opt(word('more'))), ([, , face, exactly, n, , or, more]): ConditionIR | null =>
+    ((or === undefined) !== (more === undefined) || (exactly !== undefined && or !== undefined) || (exactly === undefined && or === undefined) || face > 20 ? null : { c: 'compare', a: { bound: 'rolled:' + face }, cmp: exactly !== undefined ? '=' : '>=', b: n })),
   map(seq(lit('you rolled'), opt(word('a', 'an')), number, opt(cmpAfter)), ([, , n, cmp]) => ({ c: 'compare' as const, a: { bound: ROLLED }, cmp: cmp ?? ('=' as const), b: n })),
 );

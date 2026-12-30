@@ -110,6 +110,8 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
+  // Of several that are watched, "it" is the one the event will be about, not the others with it.
+  if (step.watch === 'object' || step.watch === 'damaged') for (const name of Object.keys(bindings)) if (/^also\d+$/.test(name)) delete bindings[name];
   // "... for each of those cards that are still exiled": the cards the instruction before exiled, each by its id there (CR 603.7c, 400.7).
   // A delayed trigger that was handed those cards and sets up another one (it exiled none itself)
   // hands the same cards on, all of them: "it" alone would be one card.

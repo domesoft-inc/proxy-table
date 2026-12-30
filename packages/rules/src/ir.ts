@@ -579,6 +579,8 @@ export type StepIR =
       divide?: true;
       /** "Put its counters on ...": as many of each kind as this one had as it left (CR 122.8); kind and n are then not used. */
       like?: Ref;
+      /** "The same number and kind of counters": as many of each kind as the event put on its subject ('put:<kind>' bindings, triggers.ts); kind and n are then not used. */
+      samePut?: true;
       /** "on each other creature you control equal to that creature's toughness": for each of them its own power or toughness as the instruction begins; n is then 0. */
       own?: 'power' | 'toughness';
       /** "Target player puts a +1/+1 counter on each creature they control": the player on.of names puts them, for what asks who did (CR 122.6). */
@@ -660,7 +662,16 @@ export type StepIR =
       /** "by sources you don't control", "by creatures with power 3 or less": only damage from such a source, judged as it is dealt (CR 609.7b). */
       sources?: ObjectFilter;
       /** "this combat": it ends with the combat phase, not with the turn (CR 611.2a). */
-      thisCombat?: true }
+      thisCombat?: true;
+      /** "... and put that many +1/+1 counters on it", "for each 1 damage prevented this way, create a ... token": right after the damage is prevented (CR 615.5). */
+      after?: { counters: string } | { tokens: TokenSpec } }
+  /**
+   * "All damage that would be dealt to you and creatures you control is dealt to that creature instead"
+   * this turn (CR 614.9): damage to its controller, and to creatures that player controls as it would be dealt.
+   */
+  | { op: 'redirect'; to: Ref }
+  /** "Its owner puts it on their choice of the top or bottom of their library" (CR 401.4): that player chooses as it is carried out. */
+  | { op: 'ownerTucks'; what: Ref }
   /**
    * "Flip a coin. If you win the flip, ... If you lose the flip, ...": the controller flips (CR 705).
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding
@@ -672,7 +683,11 @@ export type StepIR =
    * 'rolled' binding ("the result") for the rest of the effect; a results table (CR 706.3) is read
    * as "if" instructions about it that follow the roll.
    */
-  | { op: 'roll'; sides: number }
+  | { op: 'roll'; sides: number;
+      /** "Roll X six-sided dice": that many, each a result of its own (CR 706.2): how many were even and odd, and how many showed each number, are the 'rolledEven', 'rolledOdd' and 'rolled:N' bindings. */
+      n?: Quantity;
+      /** With n: "a die plus an additional die for each ...": this many more. */
+      more?: Quantity }
   /**
    * A value the controller chooses as the effect resolves (CR 608.2d), the 'chosenValue' binding for
    * the rest of the effect. number: one from min to max, or one of values ("choose 8 or 24"), and
@@ -1292,7 +1307,7 @@ export type Quantity =
    * activate this ability; 'source': to cast the permanent that is the source ("the amount of
    * mana spent to cast it" in an enters ability), which is nothing when it was not cast.
    */
-  | { spent: Color | 'C' | 'any' | 'colors'; /** spell: the spell "it" is, on the stack or resolved since. */ of: 'this' | 'source' | 'spell' };
+  | { spent: Color | 'C' | 'any' | 'colors'; /** spell: the spell "it" is, on the stack or resolved since. */ of: 'this' | 'source' | 'spell'; /** Of 'this': only mana that a permanent like this made ("mana from Treasures"). */ from?: ObjectFilter };
 
 /** A condition: an intervening "if" (CR 603.4) or "as long as" (CR 611.3a). */
 /** What the turn's log counts (state.ts TurnLog). */
@@ -1489,6 +1504,8 @@ export interface TriggerIR {
     | 'state' | 'becomesMonarch' | 'ringTempts'
     /** winsFlip: a player won a coin flip (CR 705.2). */
     | 'winsFlip'
+    /** rolls: a player rolled a die, once for each die (CR 706.2); result: only one that shows this. */
+    | 'rolls'
     /**
      * copies: a player put a copy of a spell onto the stack (CR 707.10), for "cast or copy".
      * createsToken: a player created a token (CR 111.2); a copy of a permanent spell that became one was
@@ -1511,6 +1528,7 @@ export interface TriggerIR {
   combat?: true;
   /** "When you cycle ~" (CR 702.29c): the discard that paid for the card's own cycling. */
   cycled?: true;
+  result?: [Comparison, number];
   /** "Whenever one or more ...": once for everything that happened at the same time (CR 603.2c). */
   oneOrMore?: true;
   /** "attacks alone", "blocks alone": no other creature was declared as an attacker, or as a blocker, with it (CR 506.5). */
@@ -2038,6 +2056,8 @@ export interface TargetReq {
   filter?: ObjectFilter;
   /** "target spell or creature": what fits this filter will do as well, in the zone this one names (CR 115.1a, 115.2). */
   or?: ObjectFilter;
+  /** With or: and what fits this one ("target spell, nonland permanent, or card in a graveyard"). */
+  orToo?: ObjectFilter;
   players?: 'any' | 'opponent' | 'you';
   /** "Target opponent whose turn it is": only the active player (CR 102.1). */
   onTurn?: true;

@@ -72,10 +72,20 @@ const kindsOfTarget: P<TargetReq> = (t, i, c) => {
   return { v: req('object', n.min, n.max, { filter: sortFilter({ anyOf: [...before.map((x) => x.f), last], ...(controller ? { controller } : {}) }) }), i: r.i };
 };
 
+/** A description that ends at the next comma, whatever could go on after it. */
+const beforeComma: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
+  const to = t.findIndex((tk, k) => k >= i && tk.k === 'punct' && tk.p === ',');
+  const r = to < 0 ? null : filterPhrase(t.slice(0, to), i, c);
+  return r && r.i === to ? r : null;
+};
+
 /** The requirement of one "target ..." phrase, with its index left at 0 (compile.ts numbers them). */
 export const targetReq: P<TargetReq> = (t, i, c) => {
   const start = i;
   const body: P<TargetReq> = alt<P<TargetReq>[]>(
+    // "Target spell, nonland permanent, or card in a graveyard": three zones, one target (CR 115.2).
+    map(seq(lit('target spell'), punct(','), beforeComma, punct(','), lit('or card in a graveyard')), ([, , b]) =>
+      ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? req('object', 1, 1, { filter: { zone: 'stack' }, or: b.f, orToo: { zone: 'graveyard' } }) : null)),
     map(lit('any target'), () => req('any', 1, 1)),
     map(lit('one or two targets'), () => req('any', 1, 2)),
     map(lit('one, two, or three targets'), () => req('any', 1, 3)),
