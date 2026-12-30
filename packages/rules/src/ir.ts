@@ -255,7 +255,9 @@ export type CostPart =
   | { k: 'life'; n: Quantity }
   | { k: 'removeCounters'; kind: string; n: Quantity;
       /** "from among creatures you control": the payer spreads the removal over these; not from the source itself (CR 118.3). */
-      among?: ObjectFilter }
+      among?: ObjectFilter;
+      /** With among: all of them from one such permanent ("remove X counters from a creature you control"); once the payer has said which, that permanent. */
+      one?: true | string }
   /** "Put a -1/-1 counter on ~": paid by putting them on the source (CR 118.1, 122.1). */
   | { k: 'putCounters'; kind: string; n: Quantity }
   /** "Mill a card" as a cost (CR 701.17): not payable with fewer cards in the library (CR 118.3, 701.17b). */
@@ -652,7 +654,7 @@ export type StepIR =
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** Any number of permanents and players with counters get one more of each kind they have. */
-  | { op: 'proliferate'; /** "Proliferate X times". */ n?: Quantity }                                                                 // CR 701.34
+  | { op: 'proliferate'; /** "Proliferate X times". */ n?: Quantity; /** What "proliferate twice instead" did to it is settled (CR 614.5). Never in a text. */ settled?: true }                                                                 // CR 701.34
   | { op: 'phaseOut'; what: Ref }                                                         // CR 702.26
   | { op: 'goad'; what: Ref; /** "Goaded for as long as you control ~"; until your next turn without it. */ dur?: 'whileYouControlSource' }   // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
@@ -1811,7 +1813,9 @@ export type SpendRestrictionIR =
 /** The kinds of event a replacement effect can watch. */
 export type ReplacedEvent = 'zoneChange' | 'damage' | 'enter' | 'draw' | 'counters' | 'token' | 'life' | 'skip'
   /** "would scry" (CR 701.22), and "a triggered ability ... triggers" (CR 603.2d: not a replacement by the rules, kept here because it is read and applied the same way). */
-  | 'scry' | 'triggerFires';
+  | 'scry' | 'triggerFires'
+  /** "If you would proliferate, proliferate twice instead" (CR 701.34, 614.1a): change with times. */
+  | 'proliferate';
 
 /** Which events of that kind it applies to. Every field given must hold. */
 export interface EventFilter {
@@ -1889,7 +1893,7 @@ export type ReplacementOutcome =
   /** Draws: "instead that player skips that draw and you draw a card": the controller of the effect draws in their place (CR 614.11). */
   | { k: 'drawInstead' }
   /** "You may instead choose land or nonland and reveal cards until you reveal a card of the chosen kind": asked for each draw. */
-  | { k: 'revealKindInstead' }
+  | { k: 'revealKindInstead'; /** The others go to the bottom in a random order, not in any order. */ random?: true }
   /** Tokens: "those tokens plus an additional 1/1 Soldier token" (CR 111.1, 614.1a). */
   | { k: 'also'; token: TokenSpec; n: Quantity }
   /** Tokens: "that many ... tokens are created instead", "instead create one of each": each of these, as many as the group had. */

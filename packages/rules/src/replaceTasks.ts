@@ -11,9 +11,10 @@ import { chars } from './characteristics.js';
 import { changeCounters } from './effects/counters.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
+import { randomizeBottom } from './bottom.js';
 import { lifeLocked } from './playerRules.js';
 import type { OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainEffects, markUsed, orderPrompt, revealsInstead, untapInstead } from './replace.js';
+import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainEffects, markUsed, orderPrompt, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
 import * as zones from './zones.js';
@@ -152,7 +153,8 @@ function runRevealInstead(state: GameState, lib: CardLibrary, t: Extract<Task, {
   if (seen.length > 0) emit(state, 'public', { k: 'note', text: 'Revealed: ' + seen.map((id) => chars(state, lib, id).name).join(', ') + '.' });
   const rest = seen.filter((_, i) => i !== at);
   if (at >= 0) zones.moveObject(state, lib, makeMoveRequest(top[at] as ObjId, 'hand', 'effect'));
-  for (const id of rest) zones.moveObject(state, lib, makeMoveRequest(id, 'library', 'effect', { pos: 'bottom' }));
+  const under = rest.map((id) => { const m = zones.moveObject(state, lib, makeMoveRequest(id, 'library', 'effect', { pos: 'bottom' })); return m.k === 'moved' && m.obj !== null ? m.obj : id; });
+  if (revealsAtRandom(state, lib, seat)) randomizeBottom(state, seat, under);
   if (plain > 0) { if (left + plain > 1) draw(state, lib, seat, left, [], false, plain - 1, usedOf(t)); } else if (left > 1) draw(state, lib, seat, left - 1, [], false, 0, usedOf(t));
 }
 

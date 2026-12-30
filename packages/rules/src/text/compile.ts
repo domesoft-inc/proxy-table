@@ -967,9 +967,12 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     const read: Parameters<typeof buildCost>[0][number][] = [];
     const unreadParts: CostPart[] = [];
     let any = false;
-    for (const [s, e] of parts) {
-      const slice = before.slice(s, e);
-      const r = whole(seq(opt(word('and')), many(costPart, opt(word('and')), 1)))(slice, 0, c);
+    for (let k = 0; k < parts.length; k++) {
+      const [s, e] = parts[k] as [number, number];
+      const upTo = (end: number) => whole(seq(opt(word('and')), many(costPart, opt(word('and')), 1)))(before.slice(s, end), 0, c);
+      let r = upTo(e);
+      // "... from among other artifacts, creatures, and planeswalkers you control": the commas are of the list, not of the cost.
+      for (let j = k + 1; !r && j < parts.length; j++) { r = upTo((parts[j] as [number, number])[1]); if (r) k = j; }
       if (r) { read.push(...r.v[1]); any = true; } else unreadParts.push({ k: 'unread', text: sliceText(text, toks, s, e) });
     }
     if (!any && !before.some((tk) => tk.k === 'sym')) return null;
