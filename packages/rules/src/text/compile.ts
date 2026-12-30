@@ -76,7 +76,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 40;
+export const COMPILER_VERSION = 42;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -1353,11 +1353,12 @@ function spanOf(p: Piece): Span {
 }
 
 /** All the abilities of one piece of text. */
-/** An ability under a Class's level line: it has it only from that level on (CR 716.2). One this cannot say that of is left by hand. */
+/** An ability under a Class's level line: the Class has it only from that level on (CR 717.2a). One this cannot say that of is left by hand. */
 function atLevel(a: AbilityIR, level: number): AbilityIR {
   const has: ConditionIR = { c: 'is', what: { t: 'self' }, filter: { designation: ('level' + level) as Designation } };
   if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [has, a.cond] } : has };
-  if (a.kind === 'triggered') return { ...a, ifCond: a.ifCond ? { c: 'all', conds: [has, a.ifCond] } : has };
+  // Not an "if" of the trigger, which would be asked again as it resolves (CR 603.4): once triggered it no longer needs the Class (CR 113.7a).
+  if (a.kind === 'triggered') return a.conf === 'understood' ? { kind: 'static', cond: has, mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
   return a.kind === 'unread' ? a : unread(a.span.text, a.span, 'a Class level ability the engine cannot hold back until that level');
 }
 
