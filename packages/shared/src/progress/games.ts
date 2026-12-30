@@ -51,7 +51,8 @@ export function hiloOf(raw: unknown): HiLo | null {
 
 /** The Wheel of Fortune's places, in order round the wheel: times the bet, or a chest. Over many spins
  * it pays back about 85% in rolls, with a chest about once in twenty-four on top. */
-export const WHEEL_PRIZES = [0, 1, 0.5, 2, 0, 1, 0, 0.5, 5, 0, 1, 0.5, 0, 2, 0, 1, 0.5, 'chest', 0, 2, 0.5, 1, 0, 2] as const;
+export const WHEEL_PRIZES = [0, 1, 0.5, 2, 0, 1, 0, 0.5, 5, 0, 1, 0.5, 0, 2, 0, 1, 0.5, 'chest', 0, 2, 0.5, 1, 0, 2, 'featured'] as const;
 export const WHEEL_BETS = [50, 100, 250, 500] as const;
 
-export const turnWheel = (random: () => number): number => Math.floor(random() * WHEEL_PRIZES.length);
+/** The last place, the featured item's, is left out: only its own luck stops the wheel there. */
+export const turnWheel = (random: () => number): number => Math.floor(random() * (WHEEL_PRIZES.length - 1));

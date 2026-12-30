@@ -10,6 +10,7 @@ import { mineSize } from './mines.js';
 import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
 import { MOST_MARBLES, marbleBet, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
+import { FEATURED_ODDS, featuredItem } from './featured.js';
 import { WHEEL_BETS, WHEEL_PRIZES, guessHiLo, hiloOf, startHiLo, turnWheel, type Guess, type HiLo } from './games.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
 import { isPlayerId } from './people.js';
@@ -376,6 +377,8 @@ export interface ActionResult {
   scratched?: { cells: string[]; prize: Prize; win: number; item?: string };
   /** The place the Wheel of Fortune stopped at (an index of WHEEL_PRIZES). */
   wheel?: number;
+  /** The featured item, when the spin won it. */
+  featured?: string;
 }
 
 const no = (reason: string): ActionResult => ({ ok: false, reason });
@@ -600,17 +603,23 @@ function playHiLo(p: Profile, action: Extract<ProfileAction, { k: 'hilo' }>, ran
   return { ok: true };
 }
 
-function wheel(p: Profile, bet: number, random: () => number): ActionResult {
+/** Whether the featured item is still worth winning: a card item can be had again. */
+export const canWin = (p: Profile, item: { id: string; category: Category }): boolean => isCardKind(item.category) || !ownsItem(p, item.id);
+
+function wheel(p: Profile, bet: number, now: number, random: () => number): ActionResult {
   if (!(WHEEL_BETS as readonly number[]).includes(bet)) return no('That is not a bet.');
   if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
   p.rolls -= bet;
-  const at = turnWheel(random);
+  const item = featuredItem(now);
+  const lucky = canWin(p, item) && random() < 1 / FEATURED_ODDS[item.rarity];
+  const at = lucky ? WHEEL_PRIZES.indexOf('featured') : turnWheel(random);
   const prize = WHEEL_PRIZES[at]!;
-  const win = prize === 'chest' ? 0 : bet * prize;
+  const win = typeof prize === 'number' ? bet * prize : 0;
+  if (lucky) grantItem(p, item.id);
   if (prize === 'chest') p.chests = [...p.chests, 'chest-universal'];
   p.rolls += win;
-  tally(p, 'wheel', 1, bet, win);
-  return { ok: true, wheel: at };
+  tally(p, 'wheel', 1, bet, win, lucky ? { items: 1 } : {});
+  return { ok: true, wheel: at, ...(lucky ? { featured: item.id } : {}) };
 }
 
 function setSame(p: Profile, entries: [string, string][]): void {
@@ -702,7 +711,7 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
     case 'hilo':
       return playHiLo(p, action, random);
     case 'wheel':
-      return wheel(p, action.bet, random);
+      return wheel(p, action.bet, now, random);
     case 'merge':
       if (action.from === action.into) return no('That is the same player.');
       setSame(p, [...Object.entries(p.same ?? {}).filter(([from]) => from !== action.into && from !== action.from), [action.from, action.into]]);
