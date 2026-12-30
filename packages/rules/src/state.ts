@@ -415,6 +415,8 @@ export interface StackData {
   castFrom: ZoneName | null;
   /** It was cast during its caster's main phase; noted only for a card that asks (ConditionIR castHow yourMain). */
   castInMain?: true;
+  /** A mana ability carrying out what it says: it is never on the stack for the players, and its controller has priority again after it (CR 605.3b; manaRider.ts). */
+  atOnce?: true;
   /** Decides at resolution: automatic, confirm the reading first, or resolve by hand. */
   confidence: Confidence;
   bindings: Record<string, Binding>;

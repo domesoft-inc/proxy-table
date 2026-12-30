@@ -32,6 +32,7 @@ import type { GameState, Json, ObjId, TaskOf } from './state.js';
 import { findObject } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { describe, handedOn } from './effects/context.js';
+import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, scry, search, searchTogether, dig } from './effects/cards.js';
 import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
@@ -196,6 +197,8 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   if (typeof memo.mark === 'number' && memo.mark === fingerprint(state, obj.id)) emit(state, 'public', { k: 'noEffect', obj: obj.id });
   pushTask(state, { ...t, phase: 'finish', stage: 0, memo: { obj: obj.id } });
 }
+
+setEffectsRunner(runEffects);
 
 /**
  * A number that changes when the game does: every object but the resolving one, the zones, the

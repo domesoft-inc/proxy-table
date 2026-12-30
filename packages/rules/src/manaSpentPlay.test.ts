@@ -99,13 +99,15 @@ describe('a commander that is no creature', () => {
 });
 
 describe('an ability of which only part of the mana carries it', () => {
-  it('is not activated by the engine, so that no mana gets the rider that should not have it: the players add the mana', () => {
+  it('is never tapped by a payment; activated on its own, only the mana it is said of carries it', () => {
     const twin = written('Twin Road', 'Land', '', '{T}: Add {R}. Add {G}. When that mana is spent to cast a creature spell, scry 1.');
     const t = table([ogre], [twin]);
     const info = readManaAbility(t.sc.state, t.sc.lib, chars(t.sc.state, t.sc.lib, t.sc.id('Twin Road')), 0);
     expect(info?.unsupported).toMatch(/only part of its mana/);
-    expect(t.d.refuse(0, { t: 'manaAbility', obj: t.sc.id('Twin Road'), ability: 0, choice: null } as never)).toMatch(/Use a fix to add the mana/);
-    expect(t.sc.state.players[0]!.pool).toStrictEqual([]);
+    expect(t.d.refuse(0, { t: 'manaAbility', obj: t.sc.id('Twin Road'), ability: 0, choice: null } as never)).toMatch(/before you pay/);
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Twin Road'), ability: 0 });
+    t.settle();
+    expect(t.sc.state.players[0]!.pool.map((u) => [u.type, u.whenSpent !== undefined])).toStrictEqual([['R', false], ['G', true]]);
   });
 });
 

@@ -171,8 +171,8 @@
 // exile until another permanent leaves; playing exiled cards only on turns a commander attacked;
 // revealing for a land or nonland card instead of drawing; counters for mana from artifacts; a copy
 // that keeps its ability; the activated abilities of exiled cards; a Saga's final chapter as a trigger.
-// Known limits of those: "tap X untapped tokens: add X mana" is carried out on the stack, which by the
-// rules a mana ability would not be (CR 605.3b); cards a draw replacement reveals go to the bottom in
+// Known limits of those: "tap X untapped tokens: add X mana" is activated with priority only, not in
+// the middle of a payment (CR 605.3a); cards a draw replacement reveals go to the bottom in
 // the order revealed; Class levels are read up to level 3.
 // Closed after those: morph, megamorph and disguise; a card type chosen as a permanent enters and protection from the
 // chosen color; a creature or a card of your graveyard chosen at random; "with the greatest mana value among"; a copy of

@@ -159,8 +159,14 @@ export function exactlyPays(symbols: readonly CostSymbol[], x: number, units: re
 interface Mode {
   ability: number;
   produce: ManaType[];
-  costly: boolean;
+  /** What using it takes beyond tapping: 0 nothing, 1 only what its mana comes with (manaRider.ts), 2 a cost of its own (a sacrifice, life, a counter). */
+  level: 0 | 1 | 2;
+  /** The life its cost takes. */
   life: number;
+  /** The life its rider takes. */
+  hurt: number;
+  /** What a search weighs it at: that life, or 1 for a rider that takes none. */
+  toll: number;
   snow: boolean;
 }
 interface Src {
@@ -235,8 +241,8 @@ function search(srcs: readonly Src[], req: Requirement, life: number, failed: Se
     const src = srcs[i] as Src;
     for (let mi = 0; mi < src.modes.length; mi++) {
       const mode = src.modes[mi] as Mode;
-      if (mode.life > lifeLeft) continue;
-      if (place(i, mi, 0, mode.produce, mode.snow, [], lifeLeft - mode.life)) return true;
+      if (mode.toll > lifeLeft) continue;
+      if (place(i, mi, 0, mode.produce, mode.snow, [], lifeLeft - mode.toll)) return true;
       if (budget.overflow) return false;
     }
     if (go(i + 1, lifeLeft)) return true;
@@ -271,7 +277,7 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
   const poolSrcs: Src[] = [];
   pool.forEach((u, i) => {
     if (!maySpend(u, target)) return;
-    poolSrcs.push({ obj: null, pool: i, modes: [{ ability: -1, produce: [u.type], costly: false, life: 0, snow: u.snow }], rank: [-1, u.restriction === null ? 1 : 0] });
+    poolSrcs.push({ obj: null, pool: i, modes: [{ ability: -1, produce: [u.type], level: 0, life: 0, hurt: 0, toll: 0, snow: u.snow }], rank: [-1, u.restriction === null ? 1 : 0] });
   });
   // Restricted mana first (use it or lose it), then in pool order.
   poolSrcs.sort((a, b) => a.rank[1] - b.rank[1] || a.pool - b.pool);
@@ -280,6 +286,8 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
   const byObj = new Map<ObjId, { details: ManaSourceDetail[]; src: Src }>();
   for (const detail of manaSourcesDetailed(state, lib, seat)) {
     if (extra.exclude?.includes(detail.source)) continue;
+    // A card drawn, scry, a die: a payment does not set that off by itself; the player may (CR 605.3a).
+    if (!detail.plain) continue;
     const eligible = maySpend({ type: 'C', snow: detail.snow, source: detail.source, restriction: detail.restriction }, target);
     if (!eligible) continue;
     let entry = byObj.get(detail.source);
@@ -288,16 +296,44 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
       byObj.set(detail.source, entry);
     }
     entry.details.push(detail);
-    for (const produce of detail.produces) entry.src.modes.push({ ability: detail.ability, produce, costly: detail.costly, life: detail.life, snow: detail.snow });
+    for (const produce of detail.produces) entry.src.modes.push({ ability: detail.ability, produce, level: detail.dear ? 2 : detail.rider ? 1 : 0, life: detail.life, hurt: detail.riderLife, toll: detail.life + Math.max(detail.riderLife, detail.rider ? 1 : 0), snow: detail.snow });
   }
   const perms = [...byObj.values()].map((e) => e.src);
   for (const s of perms) {
-    s.modes.sort((a, b) => Number(a.costly) - Number(b.costly) || new Set(a.produce).size - new Set(b.produce).size);
+    s.modes.sort((a, b) => a.level - b.level || a.toll - b.toll || new Set(a.produce).size - new Set(b.produce).size);
     s.rank[0] = new Set(s.modes.flatMap((m) => m.produce)).size;
   }
   perms.sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || String(a.obj).localeCompare(String(b.obj)));
   srcs.push(...perms);
   return srcs;
+}
+
+const modeOf = (srcs: readonly Src[], p: Pick): Mode => (srcs[p.src] as Src).modes[p.mode] as Mode;
+
+/**
+ * The search, for the picks that hurt least: once some picks fill the requirement, it is asked again with
+ * less and less room for what they take from the player. A payment never plans the player's own death:
+ * mana that deals its damage has to leave them alive (paying the last life as a cost is another matter, CR 119.4).
+ */
+function leastToll(srcs: readonly Src[], req: Requirement, life: number, failed: Set<string>, budget: { nodes: number; overflow: boolean }): Pick[] | null {
+  const sum = (picks: readonly Pick[], of: (m: Mode) => number): number => picks.reduce((n, p) => n + of(modeOf(srcs, p)), 0);
+  const bearable = (picks: readonly Pick[]): boolean => {
+    const hurt = sum(picks, (m) => m.hurt);
+    const paid = sum(picks, (m) => m.life);
+    return hurt === 0 ? paid <= life : paid + hurt < life;
+  };
+  // Riders that take no life weigh 1 each and are not held against a low life total.
+  const most = srcs.reduce((n, s) => n + Math.max(0, ...s.modes.map((m) => m.toll)), 0);
+  let best = search(srcs, req, most, failed, budget);
+  if (best === null || most === 0) return best;
+  const top = sum(best, (m) => m.toll);
+  for (let room = 0; room < top; room++) {
+    const less = search(srcs, req, room, failed, budget);
+    // Too many ways to look through: what was found stands.
+    if (budget.overflow) { budget.overflow = false; break; }
+    if (less !== null && bearable(less)) { best = less; break; }
+  }
+  return bearable(best) ? best : null;
 }
 
 /** What one try of planning returns. */
@@ -312,15 +348,17 @@ function plan(
   const pool = playerOf(state, seat).pool;
   const poolOrder = all.filter((s) => s.pool >= 0).map((s) => s.pool);
 
-  const tiers: { costly: boolean; life: boolean }[] = [
-    { costly: false, life: false }, { costly: false, life: true }, { costly: true, life: false }, { costly: true, life: true },
+  // Free sources first; then those whose mana comes with something (1 damage from a painland is less
+  // than the 2 life of a Phyrexian symbol, CR 107.4f); then that life; then what costs a permanent, counters or life.
+  const tiers: { level: 0 | 1 | 2; life: boolean }[] = [
+    { level: 0, life: false }, { level: 1, life: false }, { level: 0, life: true }, { level: 1, life: true }, { level: 2, life: false }, { level: 2, life: true },
   ];
   for (const tier of tiers) {
     if (tier.life && !reqs.some((r) => r.life > 0)) continue;
     const srcs: Src[] = all
-      .map((s) => ({ ...s, modes: s.modes.filter((m) => tier.costly || !m.costly) }))
+      .map((s) => ({ ...s, modes: s.modes.filter((m) => m.level <= tier.level) }))
       .filter((s) => s.modes.length > 0);
-    if (tier.costly && !all.some((s) => s.modes.some((m) => m.costly))) continue;
+    if (tier.level > 0 && !all.some((s) => s.modes.some((m) => m.level === tier.level))) continue;
     const failed = new Set<string>();
     const budget = { nodes: 0, overflow: false };
     let best: { picks: Pick[]; srcs: Src[]; req: Requirement } | null = null;
@@ -330,7 +368,7 @@ function plan(
       if (req.life > 0 && !tier.life) continue;
       if (req.life > life) continue;
       if (best && req.life > best.req.life) break;
-      const picks = search(srcs, req, life - req.life, failed, budget);
+      const picks = leastToll(srcs, req, life - req.life, failed, budget);
       if (extra.stats) extra.stats.nodes += budget.nodes;
       budget.nodes = 0;
       if (budget.overflow) return null;

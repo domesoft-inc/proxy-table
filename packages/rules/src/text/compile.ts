@@ -31,6 +31,7 @@ import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditi
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
 import { effectBody } from './grammar/effect.js';
 import { clone } from '../clone.js';
+import { addsMana, notItsOwn } from './grammar/addsMana.js';
 import { ENLIST, enlistLine } from './grammar/enlist.js';
 import { exertLine, NOT_EXERTED } from './grammar/exert.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
@@ -73,7 +74,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 32;
+export const COMPILER_VERSION = 33;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -498,9 +499,9 @@ function ownWords(s: StepIR): string {
   return text(s);
 }
 
-/** True when an effect names a target anywhere (a mana ability has none, CR 605.1a). */
-function hasTarget(e: EffectIR): boolean {
-  return JSON.stringify(e).includes('"t":"target"');
+/** True when the ability itself names a target (a mana ability has none, CR 605.1a): what it gives to something else, or sets up for later (CR 603.7), chooses its own targets then. */
+function hasOwnTarget(e: EffectIR): boolean {
+  return e.steps.length > 0 && JSON.stringify(e, (k, v: unknown) => (notItsOwn(k, v) ? undefined : v)).search(/"t":"target"|"target(?:Player|Opponent)"/) >= 0;
 }
 
 /** Trigger events that say which player "that player" is (triggers.ts binds it). */
@@ -978,12 +979,9 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   const eff = effectBody(text, toks, c, colon + 1);
   const steps = modes.length > 0 ? underHeader(eff.steps, modes, c) : eff.steps;
   const effect: EffectIR = { steps };
-  // "Tap X untapped tokens you control: Add X mana": mana.ts cannot ask which to tap, so it is carried out as any other ability is
-  // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
-  const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
-  // "Add {C}. If you control ..., add {C}{C} instead" could add mana whichever way it goes (CR 605.1a).
-  const adds = (s: StepIR): boolean => s.op === 'addMana' || (s.op === 'if' && (s.cond.c === 'controls' || s.cond.c === 'compare') && s.otherwise !== undefined && [s.then, s.otherwise].every((e) => e.steps.length === 1 && e.steps[0]?.op === 'addMana'));
-  const mana = loyalty === undefined && steps.length > 0 && steps.every(adds) && !hasTarget(effect) && !tapsAnyNumber;
+  // CR 605.1a: no target, it could add mana as it resolves, and it is no loyalty ability. Whatever else
+  // it does happens with it (manaRider.ts). A line with words nobody read is not one the engine runs by itself.
+  const mana = loyalty === undefined && steps.some(addsMana) && !hasOwnTarget(effect) && !JSON.stringify(effect).includes('"op":"manual"');
   const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}) };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).

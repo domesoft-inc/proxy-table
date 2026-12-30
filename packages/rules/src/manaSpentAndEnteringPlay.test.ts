@@ -70,7 +70,7 @@ describe('counters the permanent enters with', () => {
   it('the next creature spell only, and nothing for one that is countered', () => {
     const summoner = readCard('Test Caller', 'Artifact', '{3}', '{T}: Add {C}. When you next cast a creature spell this turn, that creature enters with two additional +1/+1 counters on it.');
     const t = playTable({ battlefield: [[summoner], []], hands: [[dragon(), creature('Test Bear', '{1}', 2, 2)], []] });
-    t.activate(0, 'Test Caller', 0);
+    tapFor(t, 'Test Caller', 0);
     t.cast(0, 'Test Drake');
     t.cast(0, 'Test Bear');
     expect([countersOf(t, 'Test Drake'), countersOf(t, 'Test Bear')]).toStrictEqual([2, 0]);

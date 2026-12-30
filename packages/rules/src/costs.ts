@@ -462,7 +462,7 @@ function checkParts(
 // Checking a payment plan
 // ---------------------------------------------------------------------------------------------
 
-interface PlanCheck { ok: true; virtual: ManaUnit[]; spend: number[]; life: number; tapLife: number }
+interface PlanCheck { ok: true; virtual: ManaUnit[]; spend: number[]; life: number; tapLife: number; hurt: number }
 
 /**
  * Whether the plan really pays the mana of the cost, and what it would do (CR 601.2g-h, 605.3a):
@@ -479,6 +479,7 @@ function checkPlan(
   const tapped = new Set<ObjId>();
   const sacrificed = new Set<ObjId>();
   let tapLife = 0;
+  let hurt = 0;
   for (const tap of plan.taps) {
     const checked = checkActivation(state, lib, seat, tap.source, tap.ability);
     if (!checked.ok) return checked;
@@ -495,10 +496,13 @@ function checkPlan(
     const picked = pickOption(info, option < 0 ? -1 : option);
     if (typeof picked !== 'number') return refuse(d.name + ' cannot add that mana.');
     tapLife += info.life;
+    hurt += info.riderLife ?? 0;
     virtual.push(...unitsOf(d, info, picked));
   }
   // (CR 119.4: a cost of no life can be paid at any life total, 0 or less included.)
   if (plan.life + tapLife > 0 && plan.life + tapLife > playerOf(state, seat).life) return refuse('You do not have enough life.');
+  // What the mana's own ability takes is gone before life is paid as a cost (CR 601.2g-h, 605.3b).
+  if (plan.life > 0 && plan.life + tapLife + hurt > playerOf(state, seat).life) return refuse('You do not have enough life.');
   if (plan.life + tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
   const seen = new Set<number>();
   const target = payTargetOf(state, lib, forObj);
@@ -512,7 +516,7 @@ function checkPlan(
   if (!exactlyPays(symbols, x ?? 0, spent, plan.life)) {
     return refuse(plan.fromPool.length === 0 && symbols.length > 0 ? 'The plan does not pay the cost.' : 'The mana in the plan does not exactly pay the cost.');
   }
-  return { ok: true, virtual, spend: [...plan.fromPool], life: plan.life, tapLife };
+  return { ok: true, virtual, spend: [...plan.fromPool], life: plan.life, tapLife, hurt };
 }
 
 /** The ability's source for a stack object, or null for a spell. */
@@ -553,7 +557,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   const checked = checkPlan(state, lib, seat, symbols, plan, x, forObj, cost.tap ? source : null);
   if (!checked.ok) return checked;
   const lifeTotal = checked.life + parts.life;
-  if (lifeTotal + checked.tapLife > 0 && lifeTotal + checked.tapLife > playerOf(state, seat).life) return refuse('You do not have enough life.');
+  if (lifeTotal + checked.tapLife > 0 && lifeTotal + checked.tapLife + (lifeTotal > 0 ? checked.hurt : 0) > playerOf(state, seat).life) return refuse('You do not have enough life.');
   if (lifeTotal + checked.tapLife > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse(LIFE_LOCKED);
 
   // 2. Doing it.

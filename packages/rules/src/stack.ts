@@ -12,6 +12,7 @@ import { fingerprint, fullyAutomatic, runEffects } from './effects.js';
 import { condition, itOf, playerOfEvent } from './triggers.js';
 import { noteResolving } from './turnFacts.js';
 import { dataSpan, worksIn } from './ir.js';
+import { dropAtOnce } from './manaRider.js';
 import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
@@ -132,6 +133,13 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       return;
     }
     case 'finish':
+      if (st.atOnce) {
+        // CR 605.3b, 605.3c: a mana ability is over, and whoever activated it goes on as before.
+        const seat = obj.controller;
+        dropAtOnce(state, obj.id);
+        givePriority(state, seat);
+        return;
+      }
       leaveStackResolved(state, lib, obj);
       // CR 117.3b: the active player receives priority after a spell or ability resolves.
       givePriority(state, state.turn.active);

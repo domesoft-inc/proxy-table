@@ -73,6 +73,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `casting.ts` | 601.2a-i as a resumable sequence; 602 activation; play land (116.2a); cancel (734) | 601, 602, 116, 305, 734 |
 | `costs.ts` | Cost model and payment: mana, {T}/{Q}, sacrifice, discard, life, counters, exile | 118, 107.3 (X) |
 | `mana.ts` | Mana pool with restrictions, mana abilities outside the stack, emptying between steps | 106, 605 |
+| `manaRider.ts` | What a mana ability does besides adding mana, carried out at once (through `effectsRunner.ts`, the door to `effects.ts`) | 605.1a, 605.3b |
 | `payment.ts` | Concrete auto-pay planner (which sources to tap for what) plus manual pay from pool | 601.2g-h, 118.3 |
 | `combat.ts` | Declare attackers (multiple players), blockers APNAP, requirements and restrictions, damage assignment, first-strike step, commander damage. Blocking requirements (509.1c) are obeyed as far as a search of the possible blocks can tell; past `MAX_BLOCK_SEARCH` any legal declaration stands and a `requirement` event names who was left out. A cost to attack or block (508.1g-j, 509.1d-g) is asked through the pay prompt (`declaring`) after the declaration is chosen and before it is made; "back" takes the declaration back | 506-511, 802 |
 | `keywords.ts` | Data table of keyword abilities: evasion, combat damage, static rule hooks | 702 |
@@ -438,6 +439,8 @@ Specific procedures:
 **Mana abilities as data.** Basic land types give intrinsic abilities (305.6), with no text reading needed. Other mana abilities come from the IR, read from card text or given as data in tests.
 
 **A mana ability with X in its cost** ("{T}, Remove X storage counters from ~: Add X mana in any combination of colors", 107.3, 605.3): the `manaAbility` action queues the `xMana` task of `mana.ts`, which asks for X (0 to the counters there are) and then for the mana, pays and adds it at once. It is offered with priority only, never tapped by a payment plan, and refused while a payment is open (cancel, activate it, pay from the pool).
+
+**A mana ability that does more** ("{T}: Add {B} or {G}. ~ deals 1 damage to you", 605.1a: no target, it could add mana, no loyalty ability) carries out everything it says at once, without the stack, also while a cost is being paid (605.3a-b; `manaRider.ts`). A payment plan uses such a source only after the free ones, takes as little life as it can, never deals the player their last damage, and leaves a rider that draws, looks or rolls to the player. One that would ask a question is refused while a payment is open. What the quick path cannot do (a creature to sacrifice, X tokens to tap, mana in the cost together with a rider) is activated step by step like any ability (`slowMana`, the `activate` action, with priority only) and still resolves at once.
 
 **`payment.ts`: a concrete planner.**
 - It is a small backtracking search over the pool plus the untapped, legally activatable mana abilities, and it returns `PaymentPlan { taps: {source, ability, choice}[]; fromPool: number[]; life: number; x?: number }`.
