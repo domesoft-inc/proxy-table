@@ -15,6 +15,7 @@ import { matchesObjectFilter } from '../layers.js';
 import type { FilterEnv } from '../filterMore.js';
 import { countersOf } from '../filterMore.js';
 import type { CardLibrary } from '../library.js';
+import { faceOf, faceValues, getDef, manaValueOf } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
@@ -408,6 +409,10 @@ export function quantity(run: Run, q: Quantity): number | null {
   // What this very effect has done so far counts (CR 608.2h): the log is brought up to date first.
   if ('happened' in q) { syncTurnLog(run.state, run.lib); return happened(run.state, q.happened, q.who, run.you); }
   if ('result' in q) return resultAmount(run, q);
+  if ('commanderValue' in q) {
+    const mine = Object.values(run.state.cards).filter((c) => c.commander && c.owner === run.you);
+    return mine.reduce((top, c) => Math.max(top, manaValueOf(faceValues(faceOf(getDef(run.lib, c.def), 'front')).manaCost)), 0);
+  }
   if ('total' in q) {
     const seen = spokenOf(run, q.of);
     if (seen === null) return null;

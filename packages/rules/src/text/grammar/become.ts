@@ -68,7 +68,7 @@ interface Spec {
   subtypes: string[];
   types: CardType[];
   /** What the text says is kept: the types, the colours and the types, or nothing said. */
-  keeps: 'types' | 'colorsAndTypes' | null;
+  keeps: 'types' | 'colorsAndTypes' | 'still' | null;
   /** "with haste": keywords it has for as long (CR 613.1f). */
   keywords: KeywordRead[];
   /** "with all creature types" (CR 205.3, 702.73). */
@@ -76,7 +76,9 @@ interface Spec {
   legendary: boolean;
 }
 
-const inAddition: P<'types' | 'colorsAndTypes'> = alt(
+const inAddition: P<'types' | 'colorsAndTypes' | 'still'> = alt(
+  // compile.ts's words for "It's still a land": the types are kept, and a colour said with it is the new colour (CR 105.3, 205.1b).
+  map(lit('in addition to its other card types'), () => 'still' as const),
   map(lit('in addition to (its|their) other colors and types'), () => 'colorsAndTypes' as const),
   map(alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types')), () => 'types' as const),
 );
@@ -129,7 +131,7 @@ const spec: P<Spec> = (t, i, c) => {
     const has = keywords.length === 0 ? withKeywords(t, at, c) : null;
     if (has) { keywords = has.v; at = has.i; continue; }
     if (keeps !== null) continue;
-    const kept: { v: 'types' | 'colorsAndTypes'; i: number } | null = inAddition(t, at, c);
+    const kept: { v: 'types' | 'colorsAndTypes' | 'still'; i: number } | null = inAddition(t, at, c);
     if (kept) { keeps = kept.v; at = kept.i; }
   }
   // A capitalised word with no article, no card type and nothing else that says a type is meant

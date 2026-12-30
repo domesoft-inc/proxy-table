@@ -215,6 +215,7 @@ function quantityText(q: Quantity): string {
       : q.of.t === 'target' && q.of.req.what === 'object' && q.of.req.filter?.types?.length === 1 ? 'that ' + q.of.req.filter.types[0] + "'s" : 'its';
     return owner + ' ' + (q.stat === 'manaValue' ? 'mana value' : q.stat);
   }
+  if ('commanderValue' in q) return 'the greatest mana value among your commanders';
   if ('total' in q) return (q.greatest ? 'the greatest ' : 'the total ') + (q.total === 'manaValue' ? 'mana value' : q.total) + (q.greatest ? ' among ' : ' of ') + filterText(q.of, true);
   if ('lifeOf' in q) return q.lifeOf === 'you' ? 'your life total' : "that player's life total";
   if ('colorsOf' in q) return 'the number of ' + (q.colorsOf.t === 'self' ? "~'s" : 'its') + ' colors';
