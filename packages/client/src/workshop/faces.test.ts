@@ -20,3 +20,12 @@ describe('the two faces of a card', () => {
     expect(unlinkFaces(linkFaces(file, 0, 1, 'Test'), 1, 'Test')).toBe(file);
   });
 });
+
+it('unlinks a link that has a comment inside the name, and leaves commented-out ones', () => {
+  const old = '<!-- <related attach="transform">Ox</related> -->';
+  const xml = setFile(card('Day', { extra: `${old}\r\n      <related attach="transform">Ni<!-- note -->ght</related>` }), card('Night'), card('Ox'));
+  expect(otherFaces(xml, 0)).toEqual(['Night']);
+  const after = unlinkFaces(xml, 0, 'Test');
+  expect(otherFaces(after, 0)).toEqual([]);
+  expect(after).toContain(old);
+});
