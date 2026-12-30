@@ -248,7 +248,9 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
     }
     case 'spell': {
       const effect = b.effect as EffectIR;
-      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: false }) } } as unknown as T;
+      // A spell that speaks of "the sacrificed creature" with no instruction to sacrifice one means
+      // the one given up as an additional cost to cast it (CR 601.2b, 608.2h).
+      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: true }) } } as unknown as T;
     }
     case 'replacement': {
       // The source of damage is matched against the permanent as it is (replace.ts, matchBody), counters included.
