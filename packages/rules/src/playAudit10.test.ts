@@ -15,6 +15,7 @@ const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
 const yard = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
 const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
 const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
+const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
 /** What stands on the battlefield, each with who controls it and its size. */
 const sizes = (t: PlayTable): string[] => t.sc.state.zones.battlefield.map((id) => { const d = chars(t.sc.state, t.sc.lib, id); return d.controller + ' ' + d.name + (d.power === null ? '' : ' ' + d.power + '/' + d.toughness); }).sort();
 const counters = (t: PlayTable, name: string): number[] => t.sc.all(name).map((o) => o.counters['+1/+1'] ?? 0);
@@ -172,5 +173,38 @@ describe('squad and replicate do not trigger when their cost was not paid (CR 60
       return [t.life(0), triggered(t)];
     };
     expect([run(0), run(2)]).toStrictEqual([[41, 0], [43, 1]]);
+  });
+});
+
+describe('squad, replicate and kicker with a cost that is not mana (CR 601.2b, 118.3)', () => {
+  const crew = (cost: string): CardSpec => being('Test Crew', 'Human Soldier', '2/2', 'Squad—' + cost);
+  const most = (t: PlayTable): number[] => t.asked.flatMap((p) => (p.body.k === 'chooseNumber' ? [p.body.max] : []));
+  const paying = (n: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined);
+  const graves = (n: number): CardSpec[] => Array.from({ length: n }, (_, i) => ox('Ox ' + i));
+  it('squad is offered as often as the cards for it are there', () => {
+    const cast = (n: number, times: number): PlayTable => {
+      const t = playTable({ libraries: lands(2), hands: [[crew('Exile four cards from your graveyard.')], []], graveyards: [graves(n), []] });
+      t.cast(0, 'Test Crew', paying(times));
+      return t;
+    };
+    const t = cast(9, 2);
+    expect([most(t), board(t).length, exiled(t).length]).toStrictEqual([[2], 3, 8]);
+    expect(most(cast(7, 1))).toStrictEqual([1]);
+  });
+  it('and not asked about at all when it could not be paid once', () => {
+    for (const [cost, hand] of [['Exile four cards from your graveyard.', []], ['{1}, Discard a card.', []], ['{1}, Discard a card.', [ox()]]] as [string, CardSpec[]][]) {
+      const t = playTable({ libraries: lands(2), pools: ['CC', ''], hands: [[crew(cost), ...hand], []], graveyards: [graves(3), []] });
+      t.cast(0, 'Test Crew', paying(0));
+      expect([most(t), board(t)]).toStrictEqual([hand.length === 0 ? [] : [1], ['Test Crew']]);
+    }
+  });
+  it('a kicker that could not be paid is not asked about either; one that is mana is, since mana can still be made', () => {
+    const asks = (cost: string, own: CardSpec[]): number => {
+      const t = playTable({ libraries: lands(2), hands: [[spell('Test Spark', 'Kicker' + cost + '\nYou gain 1 life. If this spell was kicked, you gain 2 life instead.')], []], battlefield: [own, []] });
+      t.cast(0, 'Test Spark');
+      expect(t.life(0)).toBe(41);
+      return questions(t).length;
+    };
+    expect([asks('—Sacrifice a creature.', []), asks('—Sacrifice a creature.', [ox()]), asks(' {3}', [])]).toStrictEqual([0, 1, 1]);
   });
 });

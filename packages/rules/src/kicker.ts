@@ -15,7 +15,7 @@ import { namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { GameObject, GameState, ObjId, Seat, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
-import { canPay } from './costs.js';
+import { canPay, partsProblem } from './costs.js';
 import { costText } from './text/explain.js';
 
 /** The kicker costs of a spell, in the order its abilities list them (CR 702.33b: each is a kicker cost of its own). */
@@ -58,6 +58,8 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
   if (all.length === 0) return;
   const name = chars(state, lib, id).name;
   const first = all[0] as CostIR;
+  // "Kicker—Sacrifice a creature" with none: there is nothing to say yes to (CR 118.3).
+  if (all.length === 1 && partsProblem(state, lib, obj.controller, first, id) !== null) return;
   const prompt = all.length === 1
     ? makePrompt(state, {
       seat: obj.controller, for: obj.id, title: 'deciding whether to pay the kicker',
@@ -82,8 +84,19 @@ function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: Cost
 
 const MULTIKICKER = 'Multikicker';
 
-/** The most times offered: what cannot be paid is refused when the cost is paid. */
+/** The most times offered; mana that is not there is refused when the cost is paid, since it can still be made (CR 601.2g). */
 const MOST_TIMES = 20;
+
+/** How often what is not mana in such a cost could be paid (CR 118.3, 601.2b): "exile four cards from your graveyard" twice takes eight. */
+function timesPayable(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, spell: ObjId): number {
+  if (cost.parts.length === 0) return MOST_TIMES;
+  const parts: CostPart[] = [];
+  for (let n = 0; n < MOST_TIMES; n++) {
+    for (const part of clone(cost.parts)) addPart(parts, part);
+    if (partsProblem(state, lib, seat, { parts: [...parts] }, spell) !== null) return n;
+  }
+  return MOST_TIMES;
+}
 
 /** The task that asks how often squad or replicate is paid (CR 601.2b). */
 export function timesTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
@@ -98,20 +111,23 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
     if (state.pending !== null && t.stage > 0) state.pending = null;
     return;
   }
+  const way = repeatable(state, lib, id);
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
-    const n = answer?.k === 'chooseNumber' ? Math.min(MOST_TIMES, Math.max(0, Math.trunc(answer.n))) : 0;
+    const most = way ? timesPayable(state, lib, obj.controller, way.cost, id) : 0;
+    const n = answer?.k === 'chooseNumber' ? Math.min(most, Math.max(0, Math.trunc(answer.n))) : 0;
     if (n > 0) st.times = n;
     else delete st.times;
     // CR 702.33c-d: a spell whose multikicker cost was paid at least once was kicked.
-    if (repeatable(state, lib, id)?.name === MULTIKICKER) st.kicked = n > 0 ? [0] : [];
+    if (way?.name === MULTIKICKER) st.kicked = n > 0 ? [0] : [];
     return;
   }
-  const way = repeatable(state, lib, id);
   if (!way) return;
+  const max = timesPayable(state, lib, obj.controller, way.cost, id);
+  if (max === 0) return;
   ask(state, makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'choosing how often to pay a cost',
-    body: { k: 'chooseNumber', min: 0, max: MOST_TIMES, text: way.name + ': how many times do you pay an additional ' + costText(way.cost) + ' for ' + chars(state, lib, id).name + '?' },
+    body: { k: 'chooseNumber', min: 0, max, text: way.name + ': how many times do you pay an additional ' + costText(way.cost) + ' for ' + chars(state, lib, id).name + '?' },
     default: { k: 'chooseNumber', n: 0 },
   }), { ...t, stage: 1 });
 }
