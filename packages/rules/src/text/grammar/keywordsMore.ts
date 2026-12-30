@@ -36,6 +36,13 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   // Sacrificing any number and copying the spell for each is replicate by another name (CR 702.56a).
   map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), lit('you may sacrifice one or more creatures'), punct('.'), lit('when you do'), punct(','), lit('copy'), alt(lit('~'), lit('this spell')), lit('for each creature sacrificed this way')),
     () => ({ kw: 'replicate' as const, cost: { parts: [{ k: 'sacrifice' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const] } }, n: 1 }] } })),
+  map(word('rebound'), () => ({ kw: 'rebound' as const })),
+  map(word('retrace'), () => ({ kw: 'retrace' as const })),
+  map(word('sunburst'), () => ({ kw: 'sunburst' as const })),
+  map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
+  // (Mayhem with no cost, CR 702.187c, is for lands and is not read.)
+  map(seq(word('mayhem'), dash, cost), ([, , c]) => ({ kw: 'mayhem' as const, cost: c })),
+  map(seq(word('unearth'), dash, cost), ([, , c]) => ({ kw: 'unearth' as const, cost: c })),
   map(lit('read ahead'), () => ({ kw: 'readAhead' as const })),
   // Only a card can be promised here; other gifts are not read.
   map(seq(word('gift'), lit('a card')), () => ({ kw: 'gift' as const })),

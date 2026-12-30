@@ -14,7 +14,7 @@ import type { AbilityIR } from './ir.js';
 import { keywordAbility } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { newId } from './rng.js';
-import type { GameState, ObjId, Task } from './state.js';
+import type { GameObject, GameState, ObjId, Task } from './state.js';
 import { findObject, stamp } from './state.js';
 
 /** CR 702.63a: the time counters a permanent with these abilities enters with; each instance adds its own (CR 702.63c). */
@@ -22,6 +22,19 @@ export function vanishingCounters(own: readonly AbilityIR[]): number {
   let n = 0;
   for (const a of own) if (a.kind === 'keyword' && a.kw === 'vanishing' && a.n !== undefined && a.n > 0) n += a.n;
   return n;
+}
+
+/** The colors among units of mana (CR 105.2, 106.1a): colorless is no color. */
+export const colorsAmong = (mana: readonly { type: string }[]): number => new Set(mana.map((u) => u.type).filter((c) => c !== 'C')).size;
+
+/**
+ * CR 702.44a: the counters of sunburst, one for each color of mana spent to cast the spell that is
+ * entering (none for a permanent that was not cast, CR 702.44b); each instance adds its own (CR 702.44d).
+ */
+export function sunburstCounters(own: readonly AbilityIR[], from: GameObject | null, creature: boolean): { kind: string; n: number } | null {
+  const times = own.filter((a) => a.kind === 'keyword' && a.kw === 'sunburst').length;
+  const n = times === 0 || from?.stack?.kind !== 'spell' ? 0 : times * colorsAmong(from.stack.paid.mana);
+  return n > 0 ? { kind: creature ? '+1/+1' : 'charge', n } : null;
 }
 
 /**

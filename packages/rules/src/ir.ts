@@ -73,6 +73,14 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'mentor', 'evolve', 'fabricate',
   // A cost paid any number of times: squad copies the permanent (CR 702.157), replicate the spell (CR 702.56). Both take a cost.
   'squad', 'replicate',
+  // Exiled as it resolves and cast again at the next upkeep (stack.ts, CR 702.88); cast again from the graveyard for a land card (castWays.ts, CR 702.81).
+  'rebound', 'retrace',
+  // Cast from the graveyard for its cost on the turn it was discarded (castWays.ts, CR 702.187): takes a cost.
+  'mayhem',
+  // Returned from the graveyard for a turn (keywordAbilities.ts, CR 702.84): takes a cost. A Germ for an Equipment (CR 702.92).
+  'unearth', 'livingWeapon',
+  // Counters for the colors of mana spent (keywordEnters.ts, CR 702.44).
+  'sunburst',
   // Creatures tapped to help pay (convoke.ts, CR 702.51).
   'convoke',
   // A card promised to an opponent as the spell is cast (kicker.ts, CR 702.174).
@@ -873,11 +881,11 @@ export type Quantity =
   /** In a cost change on the spell itself: its targets beyond the first ("for each target beyond the first", CR 601.2f). */
   | { targets: 'beyondFirst' }
   /**
-   * Mana spent (CR 106.4, 601.2h): of that type, or of any. of 'this': to cast this spell or to
+   * Mana spent (CR 106.4, 601.2h): of that type, or of any; 'colors': how many colors were among it. of 'this': to cast this spell or to
    * activate this ability; 'source': to cast the permanent that is the source ("the amount of
    * mana spent to cast it" in an enters ability), which is nothing when it was not cast.
    */
-  | { spent: Color | 'C' | 'any'; of: 'this' | 'source' };
+  | { spent: Color | 'C' | 'any' | 'colors'; of: 'this' | 'source' };
 
 /** A condition: an intervening "if" (CR 603.4) or "as long as" (CR 611.3a). */
 /** What the turn's log counts (state.ts TurnLog). */

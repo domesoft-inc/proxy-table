@@ -17,8 +17,9 @@ import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { givePriority } from './priority.js';
-import type { GameObject, GameState, MoveCause, ObjId, TaskOf } from './state.js';
+import type { GameObject, GameState, MoveCause, ObjId, Seat, TaskOf } from './state.js';
 import { findObject, getObject, makeMoveRequest, stackTop } from './state.js';
+import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { markGifted, markKicked, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
@@ -255,8 +256,12 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     }
   } else {
     // CR 608.2n: an instant or sorcery is put into its owner's graveyard; CR 702.34a: one cast
-    // with flashback is exiled instead.
-    zones.moveObject(state, lib, makeMoveRequest(id, flashedBack(state, lib, obj) ? 'exile' : 'graveyard', 'resolve'));
+    // with flashback is exiled instead; CR 702.88a: so is one with rebound cast from the hand.
+    const again = rebounds(state, lib, obj);
+    const caster = obj.controller;
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, again || flashedBack(state, lib, obj) ? 'exile' : 'graveyard', 'resolve'));
+    const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+    if (now && now.zone === 'exile') reboundLater(state, now, caster);
   }
   emit(state, 'public', { k: 'resolve', obj: id });
 }
@@ -272,6 +277,22 @@ export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, 
   zones.moveObject(state, lib, makeMoveRequest(id, how !== 'fix' && flashedBack(state, lib, obj) ? 'exile' : to, cause));
   if (how !== 'fix') emit(state, 'public', { k: how, obj: id });
 };
+
+/** CR 702.88a: a card with rebound, cast from the hand. A copy was not cast from anywhere (CR 707.10). */
+function rebounds(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
+  return obj.kind === 'card' && obj.stack?.kind === 'spell' && obj.stack.castFrom === 'hand' && chars(state, lib, obj.id).keywords.includes('rebound');
+}
+
+/** CR 702.88a, 603.7: the delayed trigger that lets its caster cast the exiled card at their next upkeep. */
+function reboundLater(state: GameState, card: GameObject, caster: Seat): void {
+  card.revealedTo = 'all';
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: caster, source: card.id,
+    when: { ev: 'step', step: 'upkeep', whose: 'your' }, effect: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true }] },
+    bindings: { it: { obj: card.id } }, once: true, duration: 'permanent', confidence: 'understood',
+    text: 'you may cast it from exile without paying its mana cost (rebound)',
+  });
+}
 
 /** CR 702.34a: the spell was cast from a graveyard by its flashback ability. */
 function flashedBack(state: GameState, lib: CardLibrary, obj: GameObject): boolean {

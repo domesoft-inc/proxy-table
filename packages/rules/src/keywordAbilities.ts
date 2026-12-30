@@ -7,7 +7,7 @@
 // kicker is a cost (kicker.ts). Connive and detain are keyword actions: the reader writes them as
 // instructions (text/grammar/keywordsMore.ts).
 import type { AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter } from './ir.js';
-import { dataSpan } from './ir.js';
+import { dataSpan, keywordAbility } from './ir.js';
 import { CASCADE, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, suspendAbilities } from './keywordCrewSuspend.js';
 
@@ -136,13 +136,36 @@ function fabricate(n: number): AbilityIR[] {
   })];
 }
 
+/** CR 702.92a. */
+const LIVING_WEAPON: AbilityIR[] = [made('Living weapon (when it enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it)', {
+  kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+  effect: { steps: [
+    { op: 'token', spec: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: ['Phyrexian', 'Germ'], power: 0, toughness: 0, abilities: [] }, n: 1 },
+    { op: 'attach', what: ME, to: IT },
+  ] },
+})];
+
+/** CR 702.84a: back from the graveyard with haste, for this turn; whatever would take it from the battlefield exiles it. */
+function unearth(a: AbilityOf<'keyword'>): AbilityIR[] {
+  if (!a.cost) return NONE;
+  return [{
+    kind: 'activated', conf: 'understood', span: dataSpan(a.span.text), cost: a.cost, mana: false, timing: 'sorcery', zone: 'graveyard',
+    effect: { steps: [
+      { op: 'move', what: ME, to: 'battlefield', from: 'graveyard' },
+      { op: 'grant', what: IT, abilities: [keywordAbility('haste')], dur: 'permanent' },
+      { op: 'replace', rep: { event: 'zoneChange', match: {}, apply: { k: 'moveInstead', to: 'exile' } }, dur: 'permanent', what: IT },
+      { op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [{ op: 'exile', what: IT }] } },
+    ] },
+  }];
+}
+
 const NUMBERED = { rampage, renown, mobilize, hideaway, fabricate } as const;
 
 const BY_N = new Map<string, AbilityIR[]>();
 const NONE: AbilityIR[] = [];
 
 /** Keywords moreKeywordAbilities makes abilities for. */
-export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate'];
+export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'livingWeapon', 'unearth'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -157,6 +180,8 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'squad': return SQUAD;
     case 'replicate': return REPLICATE;
     case 'vanishing': return VANISHING;
+    case 'livingWeapon': return LIVING_WEAPON;
+    case 'unearth': return unearth(a);
     case 'crew': return crewAbilities(a);
     case 'suspend': return suspendAbilities(a);
     case 'rampage': case 'renown': case 'mobilize': case 'hideaway': case 'fabricate': {

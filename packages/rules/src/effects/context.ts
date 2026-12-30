@@ -24,6 +24,7 @@ import { commanderCasts, devotion } from '../statics.js';
 import { syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import { manaSpent } from '../spent.js';
+import { colorsAmong } from '../keywordEnters.js';
 import type { ResultLog } from './results.js';
 import { resultAmount, resultObjects } from './results.js';
 import { linkedObjects } from './linked.js';
@@ -462,6 +463,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('spent' in q) {
     // CR 106.4, 601.2h: the mana this spell or ability, or the spell its source was, was paid with.
     const units = manaSpent(run.state, run.obj, q.of);
+    if (q.spent === 'colors') return units === null ? null : colorsAmong(units);
     return units === null ? null : units.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   }
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;

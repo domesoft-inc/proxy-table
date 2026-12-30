@@ -25,12 +25,14 @@ import { findObject } from './state.js';
 import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
 import { condition } from './triggers.js';
-import { vanishingCounters } from './keywordEnters.js';
+import { colorsAmong, sunburstCounters, vanishingCounters } from './keywordEnters.js';
 import { quantityAsEntering } from './statics.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   if (typeof q === 'number') return Math.max(0, Math.floor(q));
   if ('artifactManaSpent' in q) return obj?.stack?.paid.mana.filter((u) => u.artifact).length ?? 0;
+  // The mana the spell that is entering was cast with (CR 601.2h); none for one that was not cast.
+  if ('spent' in q) return obj?.stack?.kind !== 'spell' ? 0 : q.spent === 'colors' ? colorsAmong(obj.stack.paid.mana) : obj.stack.paid.mana.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   // CR 107.3m: X is the value chosen as the spell was cast.
   if ('x' in q) return obj?.stack?.x ?? 0;
   // Counted as the permanent is about to enter, so without it (CR 614.12).
@@ -452,6 +454,8 @@ export function enteringChanges(
   // CR 702.63a: vanishing N is, among other things, "enters with N time counters".
   const time = vanishingCounters(own);
   if (time > 0) out.counters.time = (out.counters.time ?? 0) + time;
+  const burst = sunburstCounters(own, from, d.types.includes('creature'));
+  if (burst) out.counters[burst.kind] = (out.counters[burst.kind] ?? 0) + burst.n;
   // Its own "enters tapped", "enters with N counters".
   for (const a of own) {
     if (a.kind !== 'replacement' || a.rep.event !== 'enter') continue;
