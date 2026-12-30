@@ -35,7 +35,7 @@ function wonWords({ reels, win, stake }: Spin): string {
 }
 
 export function openSlots(root: HTMLElement, onClose: () => void): void {
-  const page = make('div', 'pg-page');
+  const page = make('div', 'pg-page cs-scene cs-slots-room');
   const head = make('div', 'pg-head');
   const timers: ReturnType<typeof setTimeout>[] = [];
   let bet: number = BETS[1];
@@ -198,7 +198,7 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
       page.remove();
       onClose();
     }),
-    make('h1', '', 'Slot machine'),
+    make('h1', 'cs-neon', 'Slot machine'),
     make('span'),
   );
 
@@ -236,9 +236,14 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   pays.append(make('p', 'pg-dim', 'Any two alike give your bet back.'));
 
   draw();
-  page.append(head, machine, note);
+  // The machine in the middle of the room, its pay table to one side and your stats to the other.
+  const stage = make('div', 'cs-stage');
+  stage.append(machine, note);
+  const floor = make('div', 'cs-floor');
+  page.append(head, floor);
   // Never true of a player's own profile, so never in the app.
-  if (profileState().test) page.append(button('st-btn cs-test', 'Test: show a win', showWin));
-  page.append(...testRefill(), pays, stats.element);
+  if (profileState().test) stage.append(button('st-btn cs-test', 'Test: show a win', showWin));
+  stage.append(...testRefill());
+  floor.append(pays, stage, stats.element);
   root.append(page);
 }

@@ -37,7 +37,7 @@ function wonWords({ outcome, paid = 0, bet }: Hand): string {
 }
 
 export function openBlackjack(root: HTMLElement, onClose: () => void): void {
-  const page = make('div', 'pg-page');
+  const page = make('div', 'pg-page cs-scene cs-blackjack-room');
   const head = make('div', 'pg-head');
   let bet: number = BETS[1];
   /** A move is on its way. */
@@ -118,7 +118,7 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
       page.remove();
       onClose();
     }),
-    make('h1', '', 'Blackjack'),
+    make('h1', 'cs-neon', 'Blackjack'),
     make('span'),
   );
 
@@ -143,6 +143,10 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
   rules.append(make('p', 'pg-dim', 'The dealer draws to 16 and stands on any 17. Each hand is dealt from a fresh deck. No splitting or insurance yet.'));
 
   draw();
-  page.append(head, felt, note, ...testRefill(), rules, stats.element);
+  const stage = make('div', 'cs-stage');
+  stage.append(felt, note, ...testRefill());
+  const floor = make('div', 'cs-floor');
+  floor.append(rules, stage, stats.element);
+  page.append(head, floor);
   root.append(page);
 }

@@ -463,7 +463,8 @@ answering during it. A free table has no end and no rules to count with, so it h
 
 ## The casino
 
-**Casino** on the main screen has a slot machine and blackjack, both played with Pizza Rolls. There is
+**Casino** on the main screen opens the casino floor: click the slot machine or the blackjack table to
+play it. Both are played with Pizza Rolls. There is
 no real money in it, and it works with nobody hosting. Under each game are your own stats: how often
 you have played, and the Pizza Rolls spent and gained.
 
