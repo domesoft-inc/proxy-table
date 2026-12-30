@@ -166,12 +166,16 @@ function castBindings(fact: { ev: TriggerIR['ev']; aimedAt?: number; nth?: numbe
   if (fact.ev === 'cast' && reads.has('castWords')) out.castWords = { n: fact.words ?? 0 };
   // "The amount of mana spent to cast that spell" (CR 601.2h), fixed as it triggers.
   if (fact.ev === 'cast' && reads.has(CAST_MANA)) out[CAST_MANA] = { n: fact.mana ?? 0 };
-  // CR 107.3k, 107.3m: X in "when you cast this spell" and "when ~ enters" is the X announced for that spell.
-  if (fact.x !== undefined && ir.when.filter?.nameIsSelf && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x };
+  // CR 107.3k, 107.3m: X in "when you cast this spell" and "when ~ enters" is the X announced for that spell;
+  // so it is in "whenever you cast a spell with {X} in its mana cost" (CR 107.3e).
+  if (fact.x !== undefined && (ir.when.filter?.nameIsSelf || ofXSpell(fact, ir.when)) && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x };
   // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
   if (reads.has('timesPaid')) out.timesPaid = { n: fact.paid ?? 0 };
   return out;
 }
+
+/** Whether the event is the cast of a spell the ability describes as one with {X} in its mana cost: its X is then that spell's (CR 107.3e). */
+const ofXSpell = (fact: { ev: TriggerIR['ev'] }, when: TriggerIR): boolean => fact.ev === 'cast' && when.filter?.xCost === true;
 
 /** Who "that player" is for an ability on the stack: the player its event was about, else who controls (or last controlled) "it". */
 export function playerOfEvent(bindings: Readonly<Record<string, Binding>>, it: Derived | undefined): Seat | undefined {
@@ -1341,7 +1345,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         const src = dt.source === null ? null : find(dt.source);
         add({
           controller: dt.controller, source: dt.source, sourceLki: src ? clone(src) : null, ability, abilityIndex: null,
-          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...clone(fact.bindings) },
+          delayed: dt.id, builtin: null, event: e.seq, bindings: { ...clone(dt.bindings), ...clone(fact.bindings), ...(fact.x !== undefined && ofXSpell(fact, dt.when) ? { [ANNOUNCED_X]: { n: fact.x } } : {}) },
           confidence: dt.confidence, text: dt.text,
         });
         if (dt.once) state.delayed = state.delayed.filter((x) => x.id !== dt.id);

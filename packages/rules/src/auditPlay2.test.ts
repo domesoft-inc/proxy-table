@@ -254,3 +254,21 @@ describe('"one or more creatures deal combat damage to a player" (CR 603.2c)', (
     expect([lost.life(1), lost.life(2)]).toStrictEqual([37, 36]);
   });
 });
+
+describe('the X of a spell that made an ability trigger (CR 107.3e)', () => {
+  const blaze = (name: string): CardSpec => readCard(name, 'Sorcery', '{X}', 'You gain X life.');
+  const xIs = (x: number, rest?: Chooser): Chooser => (p, t) => (p.body.k === 'x' ? { k: 'x', x } : rest?.(p, t));
+  it('"whenever you cast a spell with {X} in its mana cost, ... X": what was announced for that spell', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[being('Test Dean', 'Elf', '1/1', 'Whenever you cast your first spell with {X} in its mana cost each turn, put X +1/+1 counters on Test Dean.')], []], hands: [[blaze('Blaze A'), blaze('Blaze B')], []] });
+    t.cast(0, 'Blaze A', xIs(3));
+    expect([countersOf(t, 'Test Dean'), t.life(0)]).toStrictEqual([3, 43]);
+    t.cast(0, 'Blaze B', xIs(2));
+    expect(countersOf(t, 'Test Dean')).toBe(3);
+  });
+  it('and "when you next cast" one', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[readCard('Test Lens', 'Artifact', '{1}', '{T}: Add {C}{C}. When you next cast a spell with {X} in its mana cost this turn, you draw a card and gain half X life, rounded down.')], []], hands: [[blaze('Blaze A')], []] });
+    t.activate(0, 'Test Lens', 0);
+    t.cast(0, 'Blaze A', xIs(5));
+    expect([t.hand(0).length, t.life(0)]).toStrictEqual([1, 47]);
+  });
+});
