@@ -30,6 +30,9 @@
 .pg-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 10px; background: #10141d; border: 2px solid var(--tier); border-radius: 12px; color: #eef1f8; font: inherit; cursor: pointer; max-width: 200px; box-shadow: 0 0 14px color-mix(in srgb, var(--tier) 45%, transparent); }
 .pg-pick:hover { translate: 0 -3px; }
 .pg-pick small { color: var(--tier); font-weight: 700; }
+.pg-view-all { margin-top: 10px; width: 100%; }
+.pg-all { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0, 0, 0, 0.7); color: var(--pt-text); }
+.pg-all > .pg-card { width: min(900px, 100%); max-height: 100%; overflow-y: auto; }
 .pg-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .pg-challenge { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--pt-surface-2); border-left: 5px solid #5fd07a; }
 .pg-challenge.mid { border-left-color: #4a9dff; }

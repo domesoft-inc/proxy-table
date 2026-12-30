@@ -236,9 +236,31 @@ export function rewards(): HTMLElement {
   return root;
 }
 
+/** From this many entries the board shows only some, with the rest behind View All. */
+const LONG_BOARD = 5;
+
 /** `hideLocked`: not there at all until it is unlocked, as on the main menu. */
 export function challengeBoard(hideLocked = false): HTMLElement {
   const root = make('section', 'pg-card');
+  /** The View All screen, while it is open. */
+  let all: HTMLElement | null = null;
+  const escape = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') close();
+  };
+  const close = (): void => {
+    all?.remove();
+    all = null;
+    document.removeEventListener('keydown', escape);
+  };
+  const viewAll = (): void => {
+    all = make('div', 'pg-all');
+    all.addEventListener('click', (e) => {
+      if (e.target === all) close();
+    });
+    document.addEventListener('keydown', escape);
+    document.body.append(all);
+    draw();
+  };
   const draw = (): void => {
     const p = profile();
     root.hidden = hideLocked && p.level < BOARD_LEVEL;
@@ -251,9 +273,10 @@ export function challengeBoard(hideLocked = false): HTMLElement {
     }
     const hours = resetsAt ? Math.max(1, Math.ceil((resetsAt - Date.now()) / 3_600_000)) : 0;
     head.append(make('span', 'pg-dim', `${left} of 3 refreshes${resetsAt ? ` · reset in ${hours} h` : ''}`));
-    const list = make('div', 'pg-board');
-    list.append(
-      ...p.board.map((c) => {
+    const listOf = (challenges: typeof p.board): HTMLElement => {
+      const list = make('div', 'pg-board');
+      list.append(
+      ...challenges.map((c) => {
         const t = templateOf(c)!;
         const card = make('div', `pg-challenge ${t.xp > 100_000 ? 'brutal' : t.xp > 25_000 ? 'hard' : t.xp > 1000 ? 'mid' : 'quick'}`);
         const bar = make('div', 'pg-mini');
@@ -269,11 +292,31 @@ export function challengeBoard(hideLocked = false): HTMLElement {
         card.append(make('span', 'pg-text', textOf(c)), bar, foot);
         return card;
       }),
-    );
-    root.replaceChildren(head, make('p', 'pg-dim', p.deck ? `Dealt for your deck: ${p.deck.name}` : 'Finish a game to get challenges about the cards in your deck.'), list);
+      );
+      return list;
+    };
+    const long = p.board.length >= LONG_BOARD;
+    // A long board shows what is under way, or its first three when nothing is.
+    const started = p.board.filter((c) => c.progress > 0 || (c.progress2 ?? 0) > 0);
+    const shown = !long ? p.board : started.length ? started : p.board.slice(0, 3);
+    root.replaceChildren(head, make('p', 'pg-dim', p.deck ? `Dealt for your deck: ${p.deck.name}` : 'Finish a game to get challenges about the cards in your deck.'), listOf(shown));
+    if (long) root.append(button('st-btn pg-view-all', `View All (${p.board.length})`, viewAll));
+    if (all) {
+      const top = all.querySelector('.pg-card')?.scrollTop ?? 0;
+      const card = make('section', 'pg-card');
+      const title = make('div', 'pg-head');
+      title.append(make('h2', '', 'All challenges'), make('span', 'pg-dim', `${left} of 3 refreshes`), button('st-btn', 'Close', close));
+      card.append(title, listOf(p.board));
+      all.replaceChildren(card);
+      card.scrollTop = top;
+    }
   };
   draw();
-  const off = onProfile(() => (root.isConnected ? draw() : off()));
+  const off = onProfile(() => {
+    if (root.isConnected) return draw();
+    close();
+    off();
+  });
   return root;
 }
 

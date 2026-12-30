@@ -203,10 +203,28 @@ export const explosion = (): void => {
 
 // Scratch cards.
 
-/** Silver coming away under a coin. */
-export const rasp = sparingly(70, (): void => noise([{ at: 0, seconds: 0.09, hz: 3500 + Math.random() * 2500, loud: 0.22, q: 1.4 }]));
+/**
+ * A coin dragged over silver: the scrape's body, the grit on top of it and flakes crackling off.
+ * `speed`, 0 to 1: a quick drag is louder and brighter. The strokes overlap, so it is one sound.
+ */
+export const rasp = sparingly(45, (speed: number = 0.5): void => {
+  const loud = 0.35 + 0.65 * speed;
+  noise([
+    { at: 0, seconds: 0.11, hz: 850 + 700 * speed + Math.random() * 200, loud: 0.75 * loud, q: 1.1 },
+    { at: 0, seconds: 0.08, hz: 2600 + 1800 * speed + Math.random() * 600, loud: 0.4 * loud, q: 2 },
+    ...Array.from({ length: 3 }, () => ({ at: Math.random() * 0.045, seconds: 0.008, hz: 3000 + Math.random() * 4000, loud: 0.9 * loud, q: 6 })),
+  ]);
+});
+/** A place rubbed clean. */
+const cleared = (): void => {
+  noise([{ at: 0, seconds: 0.05, hz: 1500, loud: 0.6, q: 2 }]);
+  play([{ at: 0, hz: 260, to: 620, seconds: 0.07, wave: 'sine', loud: 0.3 }]);
+};
 /** A picture uncovered, a step higher for each one. */
-export const uncover = (nth: number): void => play([{ at: 0, hz: 600 * 1.08 ** nth, seconds: 0.14, wave: 'sine', loud: 0.18 }]);
+export const uncover = (nth: number): void => {
+  cleared();
+  play([{ at: 0.05, hz: 600 * 1.08 ** nth, seconds: 0.2, wave: 'sine', loud: 0.18 }]);
+};
 
 // Marble race.
 

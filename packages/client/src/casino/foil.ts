@@ -77,13 +77,13 @@ export function foil(begun: () => void, opened: (place: number) => void): Foil {
     canvas.setPointerCapture?.(p.pointerId);
     last = null;
     begun();
-    rasp();
+    rasp(0.6);
     rub(at(p));
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = e as PointerEvent;
     if (p.buttons & 1) {
-      rasp();
+      rasp(Math.min(1, Math.hypot(p.movementX ?? 0, p.movementY ?? 0) / 30));
       rub(at(p));
     }
     else last = null;
