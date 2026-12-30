@@ -1,7 +1,7 @@
 // Readings that played as if right and were not, found by playing forty more cards of the precons one by
 // one, each with an invented card of the same wording: the thirteenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
-import { both, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
 import type { Answer, Prompt } from './prompts.js';
 import { basic, commander, creature, placed, token, type CardSpec, type Placed } from './testing/scenario.js';
 
@@ -104,5 +104,37 @@ describe('a triggered ability none of whose modes has a legal target is removed 
   it('"choose two" needs two that can be chosen', () => {
     expect(enter(smith('choose two'), [rock])).toStrictEqual([[], [], 0]);
     expect(enter(smith('choose two'), [rock, creature('Test Ox', '{1}', 1, 1)], [0, 1])).toStrictEqual([[[false, false]], ['Test Rock'], 0]);
+  });
+});
+
+describe('"Creatures you control can\'t have -1/-1 counters put on them" (CR 614.17, 122.6)', () => {
+  const angel = readCard('Test Angel', 'Artifact Creature — Angel', '{3}', "Creatures you control can't have -1/-1 counters put on them.", '3/3');
+  const kill = (name = 'Test Kill'): CardSpec => readCard(name, 'Instant', '{B}', 'Destroy target creature.');
+  /** The counters on the creature of that name, null when it is not on the battlefield. */
+  const on = (t: PlayTable, name: string): Record<string, number> | null => t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]).flatMap((o) => (o && t.names([o.id])[0] === name ? [o.counters] : []))[0] ?? null;
+  const dies = (rules: CardSpec[], what: CardSpec): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[kill(), kill('Test Slay')], []], battlefield: [[what, ...rules], []] });
+    t.cast(0, 'Test Kill', aimAt([what.card.name]));
+    return t;
+  };
+  it('a creature that persists comes back without one, and so persists again', () => {
+    const imp = readCard('Test Imp', 'Creature — Imp', '{1}', 'Persist', '2/2');
+    expect(on(dies([], imp), 'Test Imp')).toStrictEqual({ '-1/-1': 1 });
+    const t = dies([angel], imp);
+    expect(on(t, 'Test Imp')).toStrictEqual({});
+    t.cast(0, 'Test Slay', aimAt(['Test Imp']));
+    expect(on(t, 'Test Imp')).toStrictEqual({});
+  });
+  it('another kind of counter still comes with it, and it speaks of creatures only', () => {
+    expect(on(dies([angel], readCard('Test Elf', 'Creature — Elf', '{1}', 'Undying', '2/2')), 'Test Elf')).toStrictEqual({ '+1/+1': 1 });
+    const cast = (rules: CardSpec[], card: CardSpec): Record<string, number> | null => {
+      const t = playTable({ libraries: lands(2), hands: [[card], []], battlefield: [rules, []] });
+      t.cast(0, card.card.name);
+      return on(t, card.card.name);
+    };
+    const enters = (type: string, pt?: string): CardSpec => readCard('Test Husk', type, '{2}', 'This permanent enters with two -1/-1 counters on it.', pt);
+    expect(cast([], enters('Creature — Horror', '5/5'))).toStrictEqual({ '-1/-1': 2 });
+    expect(cast([angel], enters('Creature — Horror', '5/5'))).toStrictEqual({});
+    expect(cast([angel], enters('Artifact'))).toStrictEqual({ '-1/-1': 2 });
   });
 });

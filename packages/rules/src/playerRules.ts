@@ -17,7 +17,7 @@ import { chosenFor } from './chosen.js';
 import { clone } from './clone.js';
 import type { GameEvent } from './events.js';
 import { emit } from './events.js';
-import type { CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
+import type { AbilityIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { applyFaceDown, matchBody, matchesObjectFilter } from './layers.js';
 import { mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
@@ -275,6 +275,19 @@ export function countersForbidden(state: GameState, lib: CardLibrary, on: Target
   const d = chars(state, lib, on.obj);
   return force.some((f) => f.rule.k === 'objectCant' && f.rule.what === 'getCounters'
     && (f.rule.counterKind === undefined || f.rule.counterKind === kind) && affects(state, f, f.rule, d));
+}
+
+/**
+ * The same of a permanent that is about to enter with such a counter (CR 122.6, 614.12): as it will be on the
+ * battlefield. state: without it and what enters beside it; own: what it says itself counts only where it speaks
+ * of itself alone (CR 614.17d).
+ */
+export function enteringCountersForbidden(state: GameState, lib: CardLibrary, as: () => Derived, own: readonly AbilityIR[]): (kind: string) => boolean {
+  const of = (rule: RuleModIR): rule is Rule<'objectCant'> => rule.k === 'objectCant' && rule.what === 'getCounters';
+  const itself = own.flatMap((a) => (a.kind === 'static' && !a.cond ? a.mods.flatMap((m) => ('rule' in m && of(m.rule) && 't' in m.rule.affected && m.rule.affected.t === 'self' ? [m.rule] : [])) : []));
+  const force = rulesInForce(state, lib).filter((f) => of(f.rule));
+  const there = force.length === 0 ? [] : force.filter((f) => of(f.rule) && affects(state, f, f.rule, as()));
+  return (kind) => [...itself, ...there.map((f) => f.rule as Rule<'objectCant'>)].some((r) => r.counterKind === undefined || r.counterKind === kind);
 }
 
 // ---------------------------------------------------------------------------------------------
