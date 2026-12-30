@@ -543,6 +543,8 @@ export type StepIR =
       notSelfName?: true;
       /** "that each have different names": no two of the cards found may have the same name (CR 201.2a). */
       differentNames?: true;
+      /** "that share a land type": one land type all the cards found have (CR 205.3i). */
+      shareLandType?: true;
       /** "put one of them into your hand and the other onto the battlefield": n of the cards found go to each of these places, the rest to to. */
       split?: { to: 'hand' | 'battlefield'; n: number; tapped?: true }[]; oneOf?: ObjectFilter[] }
   | { op: 'shuffle'; who: PlayerRef }                                                     // CR 701.24

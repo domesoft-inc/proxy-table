@@ -152,6 +152,13 @@ function sameNameProblem(state: GameState, lib: CardLibrary, prompt: Prompt, ans
   return new Set(names).size === names.length ? null : 'Two of those have the same name: choose cards that each have a different name.';
 }
 
+/** Why a choice of cards that must share a land type (CR 205.3i) is no answer, or null. */
+function landTypeProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
+  if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.shareLandType) return null;
+  const types = answer.objs.filter((id) => findObject(state, id) !== undefined).map((id) => chars(state, lib, id).subtypes);
+  return sharesOne(types) ? null : 'Those share no land type: choose cards that do.';
+}
+
 /** The longest free text a player may answer with (a creature type, a name). */
 export const MAX_FREE_TEXT = 200;
 
@@ -163,6 +170,8 @@ export const validateAnswer: AnswersModule['validateAnswer'] = (state: GameState
   const crew = crewAnswerProblem(state, lib, prompt, answer);
   if (crew !== null) return crew;
   // "that each have different names" (CR 201.2a) needs the game to know the names.
+  const lands = landTypeProblem(state, lib, prompt, answer);
+  if (lands !== null) return lands;
   const names = sameNameProblem(state, lib, prompt, answer);
   if (names !== null) return names;
   const owner = PROMPT_OWNER[prompt.body.k];
@@ -171,3 +180,9 @@ export const validateAnswer: AnswersModule['validateAnswer'] = (state: GameState
   if (!check) throw new Error('validateAnswer: no checkAnswer for module ' + owner);
   return check(state, lib, prompt, answer);
 };
+
+/** Whether all of these lists have one entry in common (fewer than two lists always do). */
+export function sharesOne(lists: readonly (readonly string[])[]): boolean {
+  const [first, ...rest] = lists;
+  return first === undefined || rest.length === 0 || first.some((x) => rest.every((l) => l.includes(x)));
+}

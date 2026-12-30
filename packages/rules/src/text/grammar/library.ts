@@ -155,7 +155,7 @@ const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 
 /** "cards named ~": other cards with the name of the card itself (ObjectFilter name '~'; CR 201.2). */
 const namedSelf = opt(alt(map(lit('named ~'), () => 'same' as const), map(lit('not named ~'), () => 'other' as const)));
 /** "that each have different names", "with different names" (CR 201.2a). */
-const differentNames = opt(alt(lit('that each have different names'), lit('with different names')));
+const differentNames = opt(alt<P<'names' | 'landType'>[]>(map(alt(lit('that each have different names'), lit('with different names')), () => 'names' as const), map(lit('that share a land type'), () => 'landType' as const)));
 
 /** "Search your library for a Forest card and a Plains card, ...": one card of each, onto the battlefield (CR 701.23a). */
 const searchBoth: P<Steps> = map(
@@ -192,7 +192,7 @@ const searches: P<Steps> = map(
     return [{
       op: 'search', who, filter: sortFilter(filter), to: t.to, n: n.n, ...(t.reveal ? { reveal: true as const } : {}), ...(t.tapped ? { tapped: true as const } : {}),
       ...(zones ? { zones } : {}), ...(n.anyNumber ? { anyNumber: true as const } : {}), ...(t.split ? { split: t.split } : {}),
-      ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}),
+      ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ === 'names' ? { differentNames: true as const } : differ === 'landType' ? { shareLandType: true as const } : {}),
     }];
   },
 );

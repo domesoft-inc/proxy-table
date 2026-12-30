@@ -1,5 +1,6 @@
 // Drawing, discarding, milling, looking at and searching a library (CR 121, 701.9, 701.13, 701.16,
 // 701.22-701.25).
+import { sharesOne } from '../answers.js';
 import { millCount } from '../replace.js';
 import { insteadOfScry } from './replace.js';
 import { makePrompt } from '../agenda.js';
@@ -321,12 +322,13 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
       const max = Math.min(n, oneOfEach(from).length);
       return askFor(run, makePrompt(state, {
         seat, title: scr.lib ? 'searching their library' : 'searching', private: true,
-        body: { k: 'chooseObjects', from, min: 0, max, text: 'Choose ' + (step.anyNumber ? 'any number' : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + (step.differentNames ? ', each with a different name.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}) },
+        body: { k: 'chooseObjects', from, min: 0, max, text: 'Choose ' + (step.anyNumber ? 'any number' : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
         default: { k: 'chooseObjects', objs: [] },
       }));
     }
     const from = fits();
     scr.found = oneOfEach([...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id))).slice(0, n);
+    if (step.shareLandType && !sharesOne(scr.found.map((id) => chars(state, lib, id).subtypes))) scr.found = scr.found.slice(0, 1);
     answers = null;
   }
   const found = scr.found.filter((id) => findObject(state, id) !== undefined);
