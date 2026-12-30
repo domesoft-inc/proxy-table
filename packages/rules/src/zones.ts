@@ -362,7 +362,7 @@ function moveOne(
   // enter attached to, so whoever puts it there chooses what it enchants.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && obj.zone !== 'stack') {
     const came = findObject(state, result.obj);
-    if (came && came.attachedTo === null && !came.status.faceDown && printedValues(state, lib, came)?.subtypes.includes('Aura')) askAuraHost(state, came.id);
+    if (came && came.attachedTo === null && !came.status.faceDown && printedValues(state, lib, came)?.subtypes.includes('Aura')) askAuraHost(state, came.id, req.creatureHostsOnly === true);
   }
   if (loyalty === 'ask' && result.k === 'moved' && result.obj !== null && result.to === 'battlefield') askLoyalty(state, result.obj, 1);
   // CR 310.9a: a battle gets its protector as it enters, by a fix too.
@@ -419,8 +419,8 @@ export function loyaltyAfterTransform(state: GameState, lib: CardLibrary, id: Ob
 }
 
 /** Queues the choice of what an Aura that just entered enchants (CR 303.4f), ahead of state-based actions. */
-function askAuraHost(state: GameState, id: ObjId): void {
-  const t: Task = { k: 'custom', module: 'zones', name: 'auraHost', stage: 0, memo: { obj: id } };
+function askAuraHost(state: GameState, id: ObjId, creatures: boolean): void {
+  const t: Task = { k: 'custom', module: 'zones', name: 'auraHost', stage: 0, memo: { obj: id, ...(creatures ? { creatures: true } : {}) } };
   if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
   else state.agenda.push(t);
 }
@@ -431,7 +431,7 @@ function runAuraHost(state: GameState, lib: CardLibrary, t: Task): void {
   const obj = findObject(state, id);
   const answer = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
   if (!obj || obj.zone !== 'battlefield' || obj.attachedTo !== null) return;
-  const hosts = auraHosts(state, lib, id);
+  const hosts = auraHosts(state, lib, id).filter((h) => t.memo.creatures !== true || chars(state, lib, h).types.includes('creature'));
   const picked = answer?.k === 'chooseObjects' ? answer.objs.find((o) => hosts.includes(o)) : undefined;
   const host = t.stage >= 1 ? picked ?? hosts[0] : hosts.length === 1 ? hosts[0] : undefined;
   if (host !== undefined) {

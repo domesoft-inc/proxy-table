@@ -183,6 +183,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     ids = chosen;
   }
   const over: Partial<MoveRequest> = { pos: step.pos ?? 'top', tapped: step.tapped === true };
+  if (step.creatureHostsOnly) over.creatureHostsOnly = true;
   if (step.attachTo) {
     const host = objectsOf(run, step.attachTo)[0];
     if (host === undefined || findObject(run.state, host)?.zone !== 'battlefield') return 'next';

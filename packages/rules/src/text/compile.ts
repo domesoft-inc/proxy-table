@@ -1537,6 +1537,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\breveal the top card of your library\. If you do, counter that spell if it has the same mana value as the revealed card\b/g, 'reveal the top card of your library to counter that spell if their mana values match'],
   [/\bChoose any number of target opponents\. (Create X [^.]*?), where X is the number of creatures those opponents control\b/g, '$1, where X is the number of creatures controlled by any number of target opponents'],
   [/^If you would lose the game, instead shuffle your hand, your graveyard, and all permanents you own into your library, then draw seven cards and your life total becomes 20\.$/gm, 'You start over instead of losing the game.'],
+  [/\b(Return each Aura card from your graveyard to the battlefield)\. Only creatures can be enchanted this way\./g, '$1 on creatures only.'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

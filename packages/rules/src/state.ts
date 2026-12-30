@@ -1071,6 +1071,8 @@ export interface MoveRequest {
   /** Counters it enters with. */
   counters: Record<string, number>;
   attachTo: Target | null;
+  /** An Aura entering may only be put on a creature ("Only creatures can be enchanted this way"). */
+  creatureHostsOnly?: true;
   /** The commander zone-change choice was already made (CR 903.9b): do not ask again. */
   commanderChoiceMade: boolean;
   /** Where it was going before its owner chose the command zone: the other cards of a melded permanent still go there (CR 712.21). */
