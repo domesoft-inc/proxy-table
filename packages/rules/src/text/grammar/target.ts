@@ -20,6 +20,7 @@ type HowMany = { min: number; max: number; upTo?: Quantity; exactly?: true };
 const howMany: P<HowMany> = alt<P<HowMany>[]>(
   // "up to X target creatures": X is announced, or said by "where X is ..." (effect.ts defineX puts it here).
   map(lit('up to x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const } })),
+  map(lit('up to that many'), () => ({ min: 0, max: ANY_NUMBER, upTo: { bound: 'amount' as const } })),
   // "X target creatures": exactly that many; both bounds come down to it (division.ts announcedReqs).
   map(word('x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const }, exactly: true as const })),
   map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n })),
