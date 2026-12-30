@@ -4,11 +4,13 @@ import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { searchForbidden } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
+import type { StepIR, TokenSpec } from '../ir.js';
+import { changeCounters } from './counters.js';
 import type { ObjId, Seat } from '../state.js';
 import { COLORS, hasType, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, chosenOf, moveAll, players, showTo } from './context.js';
+import { askFor, chosenOf, moveAll, objectsOf, players, showTo } from './context.js';
 
 const memoOf = <T extends object>(run: Run, start: T): T => {
   const kept = run.memo.scr;
@@ -156,5 +158,61 @@ export function temptingLands(run: Run, _step: StepOf<'temptingLands'>, answers:
     put(you, chosenOf(answers, 0).slice(0, more));
   }
   for (const seat of [you, ...memo.searched]) zones.shuffleLibrary(state, lib, seat);
+  return 'next';
+}
+
+/** Says who "that player" is for the steps that follow. */
+export function setPlayer(run: Run, step: StepOf<'_setPlayer'>): Out {
+  run.st.bindings.player = { player: step.seat };
+  return 'next';
+}
+
+const TREASURE: TokenSpec = { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Treasure'], abilities: [], predefined: 'Treasure' };
+const CITIZEN: TokenSpec = { colors: ['G', 'W'], supertypes: [], types: ['creature'], subtypes: ['Citizen'], power: 1, toughness: 1, abilities: [] };
+const OFFERS = ['money', 'friends', 'secrets'] as const;
+
+/**
+ * "Each opponent chooses money, friends, or secrets", and what you and that player then each get:
+ * a Treasure, a Citizen or a card.
+ */
+export function threeOffers(run: Run, _step: StepOf<'threeOffers'>, answers: Answer[] | null): Out {
+  const { state } = run;
+  const foes = players(run, 'eachOpponent');
+  const memo = memoOf(run, { said: [] as number[] });
+  if (answers) memo.said.push(answers[0]?.k === 'modes' ? answers[0].modes[0] ?? 0 : 0);
+  const seat = foes[memo.said.length];
+  if (seat !== undefined) {
+    return askFor(run, makePrompt(state, {
+      seat, for: run.self ?? run.obj.id, title: 'making a choice',
+      body: { k: 'modes', min: 1, max: 1, texts: ['Money: you both create a Treasure', 'Friends: you both create a Citizen', 'Secrets: you both draw a card'] },
+      default: { k: 'modes', modes: [0] },
+    }));
+  }
+  const steps: StepIR[] = [];
+  memo.said.forEach((pickOf, i) => {
+    const offer = OFFERS[pickOf] ?? 'money';
+    const foe = foes[i] as Seat;
+    steps.push({ op: '_setPlayer', seat: foe });
+    for (const who of ['you', 'thatPlayer'] as const) {
+      steps.push(offer === 'secrets' ? { op: 'draw', who, n: 1 } : { op: 'token', spec: offer === 'money' ? TREASURE : CITIZEN, n: 1, under: who });
+    }
+  });
+  return steps.length > 0 ? steps : 'next';
+}
+
+/** "Distribute three stun counters among any number of ...": the split is asked as the effect resolves. */
+export function spreadCounters(run: Run, step: StepOf<'spreadCounters'>, answers: Answer[] | null): Out {
+  const { state } = run;
+  const among = objectsOf(run, { t: 'each', filter: step.filter });
+  if (among.length === 0) return 'next';
+  if (!answers && among.length > 1) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.self ?? run.obj.id, title: 'sharing out counters',
+      body: { k: 'divide', total: step.n, among: among.map((obj) => ({ obj })), min: 0 },
+      default: { k: 'divide', amounts: among.map((_id, k) => (k === 0 ? step.n : 0)) },
+    }));
+  }
+  const amounts = answers?.[0]?.k === 'divide' ? answers[0].amounts : [step.n];
+  among.forEach((id, k) => { const n = amounts[k] ?? 0; if (n > 0) changeCounters(state, { obj: id }, step.kind, n, run.you, run.self ?? undefined); });
   return 'next';
 }

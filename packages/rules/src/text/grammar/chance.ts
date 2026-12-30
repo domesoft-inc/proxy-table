@@ -260,6 +260,12 @@ const dividedCounters: P<Steps> = map(
   ([, n, kind, , , on]): Steps => [{ op: 'counters', kind, n, on, divide: true }],
 );
 
+/** Among permanents that are not targeted: the split is asked as the effect resolves. */
+const spreadAmongTheirs: P<Steps> = map(
+  seq(word('distribute'), amount, counterKind, word('counters'), word('among'), lit('any number of tapped creatures your opponents control')),
+  ([, n, kind]): Steps | null => (typeof n !== 'number' ? null : [{ op: 'spreadCounters', kind, n, filter: { types: ['creature'], tapped: true, controller: 'opponent' } }]),
+);
+
 // ---------------------------------------------------------------------------------------------
 // A wording the rows of a table use
 // ---------------------------------------------------------------------------------------------
@@ -271,4 +277,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, counterChoice, severalKinds, twoPuts, dividedDamage, dividedCounters, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, chooseCreatureType, gainsChoice, counterChoice, severalKinds, twoPuts, dividedDamage, dividedCounters, spreadAmongTheirs, getsCommaGains];

@@ -713,6 +713,10 @@ export type StepIR =
   | { op: 'opponentSplits' }
   /** The tempting offer of land searches. */
   | { op: 'temptingLands' }
+  /** Each opponent picks money, friends or secrets; you and they each get what it names. */
+  | { op: 'threeOffers' }
+  | { op: 'spreadCounters'; kind: string; n: number; filter: ObjectFilter }
+  | { op: '_setPlayer'; seat: number }
   | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' }
   /**
    * "Take an extra turn after this one" (CR 500.7): each player of who gets n (1 when absent) extra
