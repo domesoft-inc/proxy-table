@@ -89,3 +89,35 @@ describe('a shield counter (CR 122.1c)', () => {
     expect(countersOf(u, 'Test Rook', 'shield')).toBe(1);
   });
 });
+
+describe('an intervening "if" about a creature that has left again (CR 603.4, 608.2h)', () => {
+  const project = ench('Test Project', "Whenever a nontoken creature you control enters, if it doesn't have the same name as another creature you control or a creature card in your graveyard, draw a card.");
+  /** The creature enters, the ability is on the stack, and then this happens to the creature. */
+  const after = (text: string): number => {
+    const t = playTable({ libraries: lands(2), battlefield: [[project], []], hands: [[ox(), spell('Test Reply', text)], []] });
+    t.put(0, 'Test Ox');
+    resolveOne(t);
+    expect(t.sc.state.zones.stack).toHaveLength(1);
+    t.cast(0, 'Test Reply', both(aimAt(['Test Ox']), pick('Test Ox')));
+    return t.names(t.hand(0)).filter((n) => n === 'Plains').length;
+  };
+  it('it died: the card in the graveyard has its name, and nothing is drawn', () => {
+    expect(after('Destroy target creature.')).toBe(0);
+  });
+  it('it is in the hand or in exile: its name is asked as it last was, and nothing shares it', () => {
+    expect(after("Return target creature to its owner's hand.")).toBe(1);
+    expect(after('Exile target creature.')).toBe(1);
+  });
+  it('it came back: the first ability finds another creature of that name, the second does not', () => {
+    expect(after("Return target creature to its owner's hand. Put a creature card from your hand onto the battlefield.")).toBe(1);
+  });
+  it('it is still there: alone of its name, or not', () => {
+    const cast = (more: CardSpec[], dead: CardSpec[]): number => {
+      const t = playTable({ libraries: lands(2), battlefield: [[project, ...more], []], graveyards: [dead, []], hands: [[ox()], []] });
+      t.d.act(0, { t: 'cast', obj: t.hand(0)[0]!, face: 'front' });
+      t.settle();
+      return t.hand(0).length;
+    };
+    expect([cast([], []), cast([ox('Test Elk')], []), cast([ox()], []), cast([token('Test Ox', 1, 1)], []), cast([], [ox()])]).toStrictEqual([1, 1, 0, 0, 0]);
+  });
+});

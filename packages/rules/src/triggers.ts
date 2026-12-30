@@ -79,7 +79,14 @@ interface Ctx {
 export function itOf(state: GameState, lib: CardLibrary, bindings: Readonly<Record<string, Binding>>): Derived | undefined {
   const { it, itLki } = bindings;
   if (itLki && 'lki' in itLki && itLki.lki.zone === 'battlefield') return itLki.lki;
-  return it && 'obj' in it && findObject(state, it.obj) ? characteristics.chars(state, lib, it.obj) : undefined;
+  if (!it || !('obj' in it)) return undefined;
+  if (findObject(state, it.obj)) return characteristics.chars(state, lib, it.obj);
+  // It entered, or was cast, and has gone since: as it last was where the ability found it.
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const b = state.events[i]?.e;
+    if (b?.k === 'zone' && b.old === it.obj) return b.lki;
+  }
+  return undefined;
 }
 
 function compare(a: number, cmp: Comparison, b: number): boolean {
