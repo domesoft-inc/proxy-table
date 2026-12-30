@@ -5,6 +5,7 @@ import type { Disk } from '../desktop/disk.js';
 import { md5 } from '../desktop/md5.js';
 import { changed, freshDoc, fromFormer, rebase, type SetDoc } from './doc.js';
 import { noGroups, type Groups } from './groups.js';
+import { cardBlocks } from './setFile.js';
 
 /** What a sync brought since the copy was made. */
 export type Incoming = 'none' | 'arrived' | 'conflict';
@@ -69,6 +70,23 @@ interface State {
   previous?: Pick<State, 'listing' | 'origins' | 'deleted' | 'copy' | 'from'> & { base?: string };
 }
 
+// Whether a record's entries are what is read from them. A file can be sound JSON and still not be.
+const isText = (x: unknown): x is string => typeof x === 'string';
+const texts = (x: unknown): boolean => Array.isArray(x) && x.every(isText);
+const textMap = (x: unknown): boolean => typeof x === 'object' && x !== null && !Array.isArray(x) && Object.values(x).every(isText);
+const missingOr = (x: unknown, fits: (x: unknown) => boolean): boolean => x === undefined || fits(x);
+const isSaved = (s: Partial<NonNullable<State['previous']>>): boolean =>
+  Array.isArray(s.origins) && s.origins.every((o: unknown) => o === null || (Number.isInteger(o) && (o as number) >= 0))
+  && missingOr(s.deleted, textMap) && missingOr(s.copy, isText) && missingOr(s.from, isText) && missingOr(s.base, isText);
+const isState = (s: Partial<State>): boolean => isSaved(s) && texts(s.offered) && missingOr(s.previous, (p) => p !== null && isSaved(p as Partial<State>));
+const isGroups = (g: Partial<Groups>): boolean => texts(g.names) && textMap(g.of);
+const isRenames = (all: unknown): boolean => Array.isArray(all) && all.every((r: Partial<Rename> | null) => r !== null && isText(r.from) && isText(r.to) && texts(r.files));
+/** Whether a doc's origins are places in its files: one for each card, and none past the original's last. */
+const inPlace = (doc: SetDoc): boolean => {
+  const base = cardBlocks(doc.base).length;
+  return doc.origins.length === cardBlocks(doc.xml).length && doc.origins.every((o) => o === null || o < base);
+};
+
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 // Without ignoreBOM the mark at the start of a set file would be lost on saving.
 const decode = (bytes: Uint8Array): string => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -128,7 +146,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     return 'damaged';
   };
   const readState = async (file: string): Promise<State> => {
-    const found = await readRecord<State>(`state/${file}.json`, (s) => Array.isArray(s.origins) && Array.isArray(s.offered));
+    const found = await readRecord<State>(`state/${file}.json`, isState);
     // Without origins, open() works them out from the files.
     if (found === 'damaged') {
       untold.add(file);
@@ -204,15 +222,15 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     let doc: SetDoc = { file, xml: copy, base, origins: kept.origins, ...(kept.deleted ? { deleted: kept.deleted } : {}) };
     const rebuilt = (): SetDoc => rebase({ file, xml: copy, base, origins: [] }, base);
     if (kept.copy !== sum || kept.from !== md5(encode(base))) doc = rebuilt();
-    else if (kept.listing !== LISTING) {
-      const carried = fromFormer(doc);
-      if (!carried) {
+    else {
+      const placed = kept.listing !== LISTING ? fromFormer(doc) : inPlace(doc) ? doc : null;
+      if (!placed) {
         // As good as damaged: kept, and said.
         const path = `state/${file}.json`;
         await keepAside(path, (await work.read(path)).bytes).catch(() => {});
         untold.add(file);
       }
-      doc = carried ?? rebuilt();
+      doc = placed ?? rebuilt();
     }
     if (theirs === null || theirs === doc.base) return { doc, incoming: 'none', ...damaged() };
     if (state.offered.includes(md5(encode(theirs)))) {
@@ -239,13 +257,13 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     open: (file) => inTurn(() => open(file)),
     shown: (file) => void untold.delete(file),
     groups: (file) => inTurn(async () => {
-      const found = await readRecord<Groups>(`groups/${file}.json`, (g) => Array.isArray(g.names) && typeof g.of === 'object' && g.of !== null);
+      const found = await readRecord<Groups>(`groups/${file}.json`, isGroups);
       return found === null || found === 'damaged' ? noGroups() : found;
     }),
     saveGroups: (file, groups) => inTurn(() => writeRecord(`groups/${file}.json`, groups)),
     save: (doc) => inTurn(() => write(doc)),
     renames: () => inTurn(async () => {
-      const found = await readRecord<Rename[]>('renames/pending.json', Array.isArray);
+      const found = await readRecord<Rename[]>('renames/pending.json', isRenames);
       return found === null || found === 'damaged' ? [] : found;
     }),
     saveRenames: (renames) => inTurn(() => writeRecord('renames/pending.json', renames)),

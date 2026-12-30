@@ -304,6 +304,61 @@ describe('a damaged file beside the copy', () => {
     }
   });
 
+  it('is also one whose entries are not what is read from them', async () => {
+    for (const wrong of [
+      { origins: [] }, { origins: [0] }, { origins: [0, 1, 1] }, { origins: [0, 2] }, { origins: [0, '1'] }, { origins: [0, -1] }, { origins: [0, 0.5] }, { origins: [0, {}] },
+      { deleted: 'x' }, { deleted: [] }, { deleted: null }, { deleted: { 0: null } }, { offered: [null] }, { offered: [1] }, { copy: 1 }, { from: null },
+      { previous: null }, { previous: {} }, { previous: { origins: [null, 'x'] } }, { previous: { origins: [0, 1], deleted: { 0: 1 } } }, { previous: { origins: [0, 1], base: 1 } },
+    ]) {
+      const { library, work, workshop } = disks();
+      const saved = await edit(workshop, 'Gamma Elk');
+      const broken = bytes(JSON.stringify({ ...JSON.parse(text(work.files.get(STATE))!), ...wrong }));
+      await work.write(STATE, broken);
+      const again = createWorkshop(library, work);
+      const { doc, damaged } = await again.open('Test.xml');
+      expect([doc.xml, doc.base, damaged], JSON.stringify(wrong)).toEqual([saved.xml, SYNCED, true]);
+      expect(work.files.get(`${STATE}.damaged`)).toEqual(broken);
+      const next = editCard(doc, 1, card('Delta Yak'));
+      await again.save(next);
+      expect((await again.open('Test.xml')).doc).toEqual(next);
+    }
+  });
+
+  it('is not a record that a released version wrote', async () => {
+    const lib = disks().library;
+    const xml = setFile(card('Alpha Ox'), card('New Eel'));
+    const [copy, from] = [md5(bytes(xml)), md5(bytes(SYNCED))];
+    const gone = card('Beta Imp', { text: 'Edited' });
+    const doc = { file: 'Test.xml', xml, base: SYNCED, origins: [0, null], deleted: { 1: gone } };
+    const full = { origins: [0, null], deleted: { 1: gone }, offered: ['a', 'b'], copy, from };
+    const { offered: _, ...last } = full;
+    for (const [state, origins] of [
+      [full, doc.origins],
+      [{ ...full, previous: { origins: [0, 1], copy: 'c', from } }, doc.origins],
+      // A save that did not reach the copy.
+      [{ origins: [0], offered: [], copy: 'never written', from, previous: { ...last, base: SYNCED } }, doc.origins],
+      // Files to upload with no record there; its cards are worked out, as they were then.
+      [{ origins: [], offered: ['a'] }, [0, null]],
+    ] as const) {
+      const work = memoryDisk({ [COPY]: bytes(xml), 'base/Test.xml': bytes(SYNCED), [STATE]: bytes(JSON.stringify(state)) });
+      const opened = await createWorkshop(lib, work).open('Test.xml');
+      expect(opened.damaged).toBeUndefined();
+      expect(opened.doc.origins).toEqual(origins);
+      if (state.origins.length > 0) expect(opened.doc).toEqual(doc);
+      expect(work.files.has(`${STATE}.damaged`)).toBe(false);
+    }
+    const { work, workshop } = disks();
+    for (const groups of [{ names: [], of: {} }, { names: ['Frogs', 'Empty'], of: { 'alpha ox': 'Frogs', 'soldier ': 'Frogs' } }]) {
+      await work.write('groups/Test.xml.json', bytes(JSON.stringify(groups)));
+      expect(await workshop.groups('Test.xml')).toEqual(groups);
+    }
+    for (const renames of [[], [{ from: 'A', to: 'B', files: ['Test.xml', 'Other.xml'] }, { from: 'B', to: 'C', files: [] }]]) {
+      await work.write('renames/pending.json', bytes(JSON.stringify(renames)));
+      expect(await workshop.renames()).toEqual(renames);
+    }
+    expect([...work.files.keys()].some((path) => path.endsWith('.damaged'))).toBe(false);
+  });
+
   it('is still said when its upload has arrived, but not after the player threw the edits away', async () => {
     const { library, work, workshop } = disks();
     const saved = await edit(workshop, 'Gamma Elk');
@@ -421,13 +476,16 @@ describe('a damaged file beside the copy', () => {
     expect(await workshop.groups('Test.xml')).toEqual(groups);
     await workshop.saveRenames([{ from: 'A', to: 'B', files: ['Test.xml'] }]);
     expect(await workshop.renames()).toHaveLength(1);
-    for (const broken of ['{"names":["Fr', '{}', 'null', '[]']) {
+    for (const broken of ['{"names":["Fr', '{}', 'null', '[]', '{"names":[null],"of":{}}', '{"names":["Frogs"],"of":{"alpha ox":1}}', '{"names":[],"of":[]}', '{"names":[],"of":null}']) {
       await work.write('groups/Test.xml.json', bytes(broken));
       expect(await workshop.groups('Test.xml')).toEqual({ names: [], of: {} });
       expect(text(work.files.get('groups/Test.xml.json.damaged'))).toBe(broken);
     }
-    await work.write('renames/pending.json', bytes('[{"from'));
-    expect(await workshop.renames()).toEqual([]);
+    for (const broken of ['[{"from', '{}', '[null]', '[{}]', '[{"from":"A","to":"B"}]', '[{"from":"A","to":null,"files":[]}]', '[{"from":"A","to":"B","files":[null]}]']) {
+      await work.write('renames/pending.json', bytes(broken));
+      expect(await workshop.renames()).toEqual([]);
+      expect(text(work.files.get('renames/pending.json.damaged'))).toBe(broken);
+    }
   });
 });
 
