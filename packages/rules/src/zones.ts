@@ -6,6 +6,7 @@
 // every move, so nobody can link a card entering a hidden zone with what it was (rng.newObjId).
 // Each move emits one 'zone' event carrying the old object's last known information (CR 603.10)
 // and a visibility that only names seats who could see the object at one end of the move.
+import { BESTOWED, unattach } from './bestow.js';
 import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
@@ -206,7 +207,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     for (const other of objectsIn(state, 'battlefield')) {
       if (other.id === old.id || batch.has(other.id) || other.attachedTo === null) continue;
       if ('obj' in other.attachedTo && other.attachedTo.obj === old.id) {
-        other.attachedTo = null;
+        unattach(other);
         held.push(other.id);
         emit(state, 'public', { k: 'attach', obj: other.id, to: null });
       }
@@ -234,6 +235,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
       created.status.tapped = req.tapped;
       if (req.face) created.face = req.face;
       created.counters = cleanCounters(req.counters);
+      if (req.bestowed) created.designations = [BESTOWED];
       const target = req.attachTo;
       if (target !== null) {
         const ok = 'obj' in target

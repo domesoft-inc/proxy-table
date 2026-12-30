@@ -730,6 +730,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'modal':
       if (s.who !== undefined) return one(PLAYER_WORDS[s.who] + ' faces a villainous choice — ' + s.modes.map((m) => chainText(m.steps)).join(', or '));
       return one(modalHead(s) + '\n' + s.modes.map((m, i) => '• ' + (s.costs ? (s.names?.[i] ? s.names[i] + ' — ' : '') + (s.costs[i] ? costText(s.costs[i] as CostIR) : '{0}') + ' — ' : '') + cap(effectText(m)) + '.').filter((_, i) => i % (s.repeat ?? 1) === 0).join('\n')
+      + (s.modes.length > 1 && s.modes.every((m) => JSON.stringify(m).includes('"apart":true')) ? '\nEach mode must target a different player' : '')
       + (s.repeat ? '\nYou may choose the same mode more than once' : '')
       + (s.maxIf ? '\nIf ' + conditionText(s.maxIf.cond) + ', you may choose ' + (s.maxIf.max === 2 ? 'both' : 'up to ' + s.maxIf.max) : ''));
     case 'delayed':
@@ -929,7 +930,7 @@ function modalHead(s: Extract<StepIR, { op: 'modal' }>): string {
     : s.min === 1 && s.max === 2 && n === 2 ? 'one or both' : s.min === 1 && s.max === n ? 'one or more'
       : s.min === 0 && s.max < n ? 'up to ' + (['one', 'two', 'three'][s.max - 1] ?? s.max) : 'any number';
   if (s.costs) return 'choose ' + how + ' and pay the additional cost.' + (s.freeIf ? ' If ' + conditionText(s.freeIf) + ', cast it without paying the additional cost.' : '');
-  return 'choose ' + how + (s.random ? ' at random' : '') + (s.unchosenEver ? " that hasn't been chosen" : s.unchosenThisTurn ? " that hasn't been chosen this turn" : '') + ' —';
+  return (s.orNone ? 'you may ' : '') + 'choose ' + how + (s.random ? ' at random' : '') + (s.unchosenEver ? " that hasn't been chosen" : s.unchosenThisTurn ? " that hasn't been chosen this turn" : '') + ' —';
 }
 
 /** The rules whose reader (grammar/playerRules.ts) takes "during your turn" after them. */

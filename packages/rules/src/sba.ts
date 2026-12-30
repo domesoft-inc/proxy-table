@@ -8,6 +8,7 @@
 //
 // Covered: CR 704.5a-d, f-j, m, n, p, q and 704.6c-d. Not covered: 704.5e (spell copies; zones
 // makes them cease to exist as they leave the stack), k (world rule), r-aa.
+import { isBestowed, unattach } from './bestow.js';
 import { ask, makePrompt, pushTasks, takeAnswers } from './agenda.js';
 import { checkAscend } from './blessing.js';
 import { useRegeneration } from './replace.js';
@@ -65,10 +66,11 @@ function queuedChoices(state: GameState): Set<ObjId> {
 interface AttachVerdict { legal: boolean; rule: SbaRule; leaves: boolean }
 
 /** Whether a permanent may stay attached to what it is attached to; null when no attachment rule concerns it. */
-function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, Derived>): AttachVerdict | null {
+function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, Derived>, bestowed = false): AttachVerdict | null {
   const to = d.attachedTo;
   if (hasSubtype(d, 'Aura')) {
-    const verdict = (legal: boolean): AttachVerdict => ({ legal, rule: '704.5m', leaves: true });
+    // CR 702.103f: a bestowed Aura on something illegal becomes unattached instead, and with that a creature again (bestow.ts).
+    const verdict = (legal: boolean): AttachVerdict => ({ legal, rule: '704.5m', leaves: !bestowed });
     // CR 704.5m, 303.4c-d: an Aura not attached, attached to itself or to something gone, a
     // creature Aura, or one whose enchant ability does not allow what it enchants.
     if (to === null || hasType(d, 'creature')) return verdict(false);
@@ -171,7 +173,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     // CR 704.5i, 306.9: Derived.loyalty is the loyalty counters on the battlefield.
     if (hasType(d, 'planeswalker') && (d.loyalty ?? 0) <= 0) move(d.id, 'graveyard', 'sba', '704.5i');
 
-    const attach = attachmentLegal(state, d, byId);
+    const attach = attachmentLegal(state, d, byId, isBestowed(obj));
     if (attach && !attach.legal) {
       if (attach.leaves) move(d.id, 'graveyard', 'sba', attach.rule);
       // "~ can't become unattached unless equipped creature leaves the battlefield" (CR 101.2).
@@ -314,7 +316,7 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   for (const { obj: id } of found.unattach) {
     const obj = findObject(state, id);
     if (!obj || obj.attachedTo === null) continue;
-    obj.attachedTo = null;
+    unattach(obj);
     emit(state, 'public', { k: 'attach', obj: id, to: null });
   }
   clearFlags();

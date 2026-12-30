@@ -1153,6 +1153,8 @@ export interface MoveRequest {
   controller: Seat | null;
   tapped: boolean;
   faceDown: boolean;
+  /** On the battlefield: the spell it was had been cast bestowed (CR 702.103b, bestow.ts). */
+  bestowed?: true;
   /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
   face?: 'back';
   /** Counters it enters with. */

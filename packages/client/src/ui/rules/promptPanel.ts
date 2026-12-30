@@ -263,7 +263,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       ];
     case 'modes':
       return [
-        h('p', null, 'Choose ' + rangeText(b.min, b.max) + ':'),
+        h('p', null, 'Choose ' + rangeText(b.min, b.max) + (b.orNone ? ', or none' : '') + ':'),
         h('div.r-list.r-modes', null, ...modeTexts(b.texts, c.rules.view?.stack ?? []).map((text, i) => numbered(c, chip(text, draft.modes.includes(i), () => (draft.toggleMode(i), c.redraw()))))),
         foot(c),
       ];

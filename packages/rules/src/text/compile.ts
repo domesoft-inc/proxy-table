@@ -212,7 +212,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'multikicker', 'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
-  'provoke', 'ninjutsu', 'bestow', 'emerge', 'entwine',
+  'provoke', 'ninjutsu', 'emerge', 'entwine',
   'madness', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
@@ -1312,6 +1312,12 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   if (override && 'ir' in override) return override.ir.map((a) => ({ ...a, span }));
   const different = p.modes.length > 0 ? /^(.*?)\.? Each mode must target a different player\.?$/i.exec(p.text) : null;
   if (different) return compilePiece({ ...p, text: (different[1] as string) + ' —' }, f, override).map((a) => apartByMode(a, p));
+  // "..., you may choose two —": that many of them or none, said as the ability is put on the stack (CR 603.3c).
+  const orNone = p.modes.length > 0 ? /^((?:when|whenever|at) .+?, )you may (choose (?:one|two|three) —)$/i.exec(p.text) : null;
+  if (orNone) return compilePiece({ ...p, text: (orNone[1] as string) + (orNone[2] as string) }, f, override).map((a) => {
+    const modal = a.kind === 'triggered' && !a.optional && a.effect.steps.length === 1 ? a.effect.steps[0] : undefined;
+    return a.kind === 'triggered' && modal?.op === 'modal' ? { ...a, effect: { ...a.effect, steps: [{ ...modal, orNone: true as const }] } } : unread(p.text, span);
+  });
   let piece = p;
   // "Choose one. If you control a commander as you cast this spell, you may choose both instead.": the second sentence of the header says what a line under the modes says.
   const inHeader = p.modes.length > 0 && !p.rider ? /^(.*?choose one)\.\s+(if .+, you may choose both(?: instead)?\.?)$/i.exec(p.text) : null;

@@ -1313,7 +1313,12 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
   is one of its ways to cast it, judged as the 2/2 it would be; it lies face down on the stack until
   its caster has said which way, so the question tells nobody the card. `cloak.ts` turns it up. What
   was face down is revealed as it leaves the battlefield or the stack and as the game ends (CR 708.9).
-- Something from each player's own hand (`chooses` over `each` with a hand; `chooseFromHands` in
+- Bestow (CR 702.103; `bestow.ts`): one more way to cast the card, judged as the Aura it would be and
+  offered only with something to enchant. `characteristics.ts` makes it an Aura while the spell has that
+  way or the permanent has the mark `bestowed` and is attached; `unattach` takes the mark away, so it is
+  a creature again and not put into the graveyard (`sba.ts`).
+- "You may choose two —" (`modal.orNone`): the prompt for the modes accepts none as well (CR 603.3c).
+- Something from each player's own hand (`chooses` with a filter in the zone `hand`; `chooseFromHands` in
   `effects/choices.ts`): every player is asked in private and at the same time, also one who holds
   nothing that fits, and only then is anything moved (CR 101.4a).
 - An extra phase may come after a main phase counted from here (`ExtraPhase.mains`) and untap a group

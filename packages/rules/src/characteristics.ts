@@ -7,6 +7,7 @@
 // as expensive to compute as the result. (statics.ts remembers which permanents have static
 // abilities, nothing more.) The cost is one pass over the effects per call; use allChars to
 // compute many objects with one pass.
+import { applyBestow, isBestowed } from './bestow.js';
 import type { CharacteristicsModule } from './contracts.js';
 import type { AbilityIR, Quantity } from './ir.js';
 import { expandKeywords } from './builtin.js';
@@ -69,6 +70,7 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
   }
   // What was chosen for it as it entered: an anchor word's abilities, and the choice for last known information (chosen.ts).
   applyChosen(d, obj);
+  if (isBestowed(obj)) applyBestow(d);   // CR 702.103b
   // An ability on the stack is named after its source as it was (CR 113.7a).
   if (obj.kind === 'ability' && obj.stack?.sourceLki) d.name = obj.stack.sourceLki.name;
   return d;

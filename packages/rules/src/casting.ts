@@ -50,6 +50,7 @@ import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke } from
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
+import { BESTOW_TAG, asBestowed, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { foretellProblem, isForetold, noteAsCast } from './foretell.js';
 import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
@@ -171,7 +172,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const up = castUpProblem(state, lib, seat, id, face);
   if (up === null || priorityProblem(state, seat) !== null) return up;
   const obj = findObject(state, id);
-  return obj && face === 'front' && downWays(state, lib, seat, obj).length > 0 ? null : up;
+  return obj && face === 'front' && (downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0) ? null : up;
 }
 
 /**
@@ -190,6 +191,22 @@ function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   if (castForbidden(state, lib, seat, down, obj.zone) !== null) return [];
   if (!flashPermitted(state, lib, seat, down) && sorcerySpeedProblem(state, seat, 'cast this') !== null) return [];
   return faceDownWays(state, lib, seat, obj, abilities, down);
+}
+
+/** The ways seat could cast this card bestowed now (CR 702.103): what forbids it, when and at what is asked of the Aura spell it would be (CR 702.103d). */
+function auraWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
+  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj) || !zonePermits(state, lib, seat, obj)) return [];
+  const d = chars(state, lib, obj.id);
+  const abilities = d.abilities.map((a) => a.ir);
+  if (!abilities.some((a) => a.kind === 'keyword' && a.kw === 'bestow')) return [];
+  const aura = asBestowed(d);
+  if (castForbidden(state, lib, seat, aura, obj.zone) !== null || castOnlyProblem(state, lib, seat, obj, d.name, abilities) !== null) return [];
+  if (!aura.keywords.includes('flash') && !flashPermitted(state, lib, seat, aura) && sorcerySpeedProblem(state, seat, 'cast this') !== null) return [];
+  const ways = bestowWays(state, lib, seat, obj, abilities, aura);
+  if (ways.length === 0) return [];
+  // CR 601.2c: with nothing it could enchant it cannot be cast this way.
+  const asSpell: GameObject = { ...obj, zone: 'stack', controller: seat, stack: { ...makeStackData({ kind: 'spell', text: '', confidence: 'understood', castFrom: obj.zone }), way: { cost: 'alt', tag: BESTOW_TAG, label: '' } } };
+  return targetsThere({ ...state, objects: { ...state.objects, [obj.id]: asSpell } }, lib, seat, asSpell) ? ways : [];
 }
 
 /** Why the seat cannot begin casting the card face up now, or null (CR 601.2a, 117.1a, 307.1, 903.8). */
@@ -324,8 +341,9 @@ function waysOf(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject,
   const { d, abilities } = faceChars(state, lib, obj, face, info);
   const up = (): WayOption[] => castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost);
   const down = face === 'front' ? downWays(state, lib, seat, obj) : [];
-  if (down.length === 0) return up();
-  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : []), ...down];
+  const aura = face === 'front' ? auraWays(state, lib, seat, obj) : [];
+  if (down.length + aura.length === 0) return up();
+  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : []), ...down, ...aura];
 }
 
 /** Why the seat cannot play the land now, or null (CR 116.2a, 305.1-305.3). */
@@ -1516,7 +1534,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     if (!only(way)) return false;
     const isDown = turnedDown(way);
     // CR 708.4: cast face down it is a spell with none of the card's own words.
-    const asCast = isDown ? asFaceDown(faceUp) : faceUp;
+    const asCast = isDown ? asFaceDown(faceUp) : way?.tag === BESTOW_TAG ? asBestowed(faceUp) : faceUp;
     // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
     const own = ownAdditional(asCast);
     const base = wayCost(way, info.manaCost);

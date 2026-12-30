@@ -83,10 +83,15 @@ const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   combatChange(who),
   // "gets +1/+1 for each blessing counter on ~": the change, so many times over (CR 613.4c).
-  map(seq(word('get', 'gets'), addPT, forEach), ([, [p, t], n]) => {
-    if (!staticAmount(n) || typeof p !== 'number' || typeof t !== 'number') return null;
-    const times = (k: number): Quantity => (k === 0 ? 0 : k === 1 ? n : { times: k, of: n });
-    return [pumpMod(who, [times(p), times(t)])];
+  // "+1/+1 for each creature you control and +1/+1 for each Aura you control": two changes of the same kind.
+  map(seq(word('get', 'gets'), addPT, forEach, opt(seq(word('and'), addPT, forEach))), ([, pt, n, more]) => {
+    const each = ([p, t]: [Quantity, Quantity], q: Quantity): StaticIR | null => {
+      if (!staticAmount(q) || typeof p !== 'number' || typeof t !== 'number') return null;
+      const times = (k: number): Quantity => (k === 0 ? 0 : k === 1 ? q : { times: k, of: q });
+      return pumpMod(who, [times(p), times(t)]);
+    };
+    const mods = [each(pt, n), ...(more ? [each(more[1], more[2])] : [])];
+    return mods.every((m): m is StaticIR => m !== null) ? mods : null;
   }),
   // "gains +0/+4" is a slip for "gets".
   map(seq(word('get', 'gets', 'gain', 'gains'), addPT), ([, pt]) => [pumpMod(who, pt)]),
@@ -155,6 +160,18 @@ const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
     if (!where || !rest || rest.v.cond || rest.v.zone || rest.v.mods.some((m) => 'rule' in m) || JSON.stringify(rest.v.mods).includes('"t":"self"')) return null;
     const cond = where.v[1]?.[1];
     return { v: { mods: rest.v.mods, zone: 'graveyard', ...(cond ? { cond } : {}) }, i: rest.i };
+  },
+  // "~ and enchanted creature each get +1/+1 ...": the same for both.
+  (t, i, c) => {
+    const both = seq(lit('~ and'), word('enchanted', 'equipped'), word('creature'), opt(word('each')))(t, i, c);
+    if (!both) return null;
+    const other = { t: both.v[1] as 'enchanted' | 'equipped' };
+    const own = changes({ t: 'self' })(t, both.i, c);
+    const its = changes(other)(t, both.i, c);
+    if (!own || !its || own.v.some((m) => 'rule' in m)) return null;
+    const cond = opt(asLongAs)(t, own.i, c) as { v: ConditionIR | undefined; i: number };
+    const mods = [...own.v, ...its.v];
+    return { v: cond.v ? { mods, cond: cond.v } : { mods }, i: cond.i };
   },
   (t, i, c) => {
     const a = affected(t, i, c);

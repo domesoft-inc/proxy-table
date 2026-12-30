@@ -206,6 +206,21 @@ describe('modes', () => {
     t.cast(0, 'Test Spell', both((p) => (p.body.k === 'modes' ? { k: 'modes', modes: [0, 1] } : undefined), aimAt([1], [2])));
     expect([t.hand(1).length, t.life(1), t.life(2)]).toStrictEqual([1, 40, 38]);
   });
+  it('"you may choose two": two for different players, or none (CR 603.3c)', () => {
+    const bard = being("At the beginning of combat on your turn, you may choose two. Each mode must target a different player.\n• Target player creates a 2/1 white and black Inkling creature token with flying.\n• Target player draws a card and loses 1 life.\n• Target player puts a +1/+1 counter on each creature they control.");
+    const board = () => playTable({ battlefield: [[bard], [ogre]], libraries: [lib(3, 'A'), lib(3, 'B')] });
+    const run = (t: PlayTable, modes: number[]): void => {
+      for (let i = 0; i < 20 && t.sc.state.turn.step !== 'beginCombat'; i++) t.d.act(waitingOn(t.sc.state)[0]?.seat as Seat, { t: 'pass' });
+      t.settle(both((p) => (p.body.k === 'modes' ? { k: 'modes', modes } : undefined), aimAt([0], [1])));
+    };
+    const two = board();
+    run(two, [0, 2]);
+    expect([countNamed(two, 'Inkling'), countersOf(two, 'Test Ogre'), countersOf(two, 'Test Being')]).toStrictEqual([1, 1, 0]);
+    const none = board();
+    run(none, []);
+    expect([on(none), none.asked.map((p) => p.body.k)]).toStrictEqual([['Test Being', 'Test Ogre'], ['modes']]);
+    expect(() => run(board(), [1])).toThrow();
+  });
   it('is not read where a mode targets no player', () => {
     unread('Choose one or more. Each mode must target a different player.\n• Target player draws a card.\n• Destroy target creature.');
   });

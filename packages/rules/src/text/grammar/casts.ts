@@ -39,7 +39,7 @@ export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(word('escape'), dash, cost), ([, , c]) => ({ kw: 'escape' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
   map(seq(word('blitz', 'foretell'), dash, cost), ([kw, , c]) => ({ kw: kw as 'blitz' | 'foretell', cost: c })),
-  map(seq(word('morph', 'megamorph', 'disguise'), dash, cost), ([kw, , c]) => ({ kw: kw as 'morph' | 'megamorph' | 'disguise', cost: c })),
+  map(seq(word('morph', 'megamorph', 'disguise', 'bestow'), dash, cost), ([kw, , c]) => ({ kw: kw as 'morph' | 'megamorph' | 'disguise' | 'bestow', cost: c })),
   map(seq(word('evoke', 'overload'), dash, cost), ([kw, , c]) => ({ kw: kw as 'evoke' | 'overload', cost: c })),
 ];
 

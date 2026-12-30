@@ -3,6 +3,7 @@
 // battlefield passes it by without a word about phasing. It keeps its id, its counters, what it is
 // attached to and everything else it remembers, and no zone change happens (CR 702.26d).
 // state.phased keeps who controlled it, and what it phased out along with (CR 702.26g).
+import { unattach } from './bestow.js';
 import { allChars } from './characteristics.js';
 import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
@@ -74,7 +75,7 @@ export function phaseIn(state: GameState, ids: readonly ObjId[]): void {
     if (!obj) continue;
     // CR 702.26i: attached to what it was attached to, if that is still there.
     const host = hostOf(state, id);
-    if (host !== null && findObject(state, host)?.zone !== 'battlefield') obj.attachedTo = null;
+    if (host !== null && findObject(state, host)?.zone !== 'battlefield') unattach(obj);
     emit(state, 'public', { k: 'phase', obj: id, out: false });
   }
 }

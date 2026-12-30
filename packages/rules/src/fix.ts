@@ -7,6 +7,7 @@
 // the zone events fire and triggers, the commander rule (CR 903.9b) and state-based actions see
 // them; characteristic changes become ContinuousEffects with origin 'fix'. Every fix is logged
 // with one public 'fix' event, emitted before its effects so the log reads in order.
+import { unattach } from './bestow.js';
 import { copiableValuesOf, isCopying } from './copyValues.js';
 import type { Action, FixOp, FixOf } from './actions.js';
 import { dropPending, pushTask } from './agenda.js';
@@ -559,7 +560,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     }
     case 'attach': {
       const obj = findObject(state, op.obj) as GameObject;
-      obj.attachedTo = op.to === null ? null : clone(op.to);
+      if (op.to === null) unattach(obj); else obj.attachedTo = clone(op.to);
       emit(state, 'public', { k: 'attach', obj: obj.id, to: op.to === null ? null : clone(op.to) });
       return;
     }

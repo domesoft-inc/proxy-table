@@ -1397,6 +1397,11 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
     const a = answers[0];
     const list = nextList(steps, st);
     if (a?.k === 'modes' && list >= 0) {
+      if (a.modes.length === 0 && (modalsOf(steps)[list] as Modal).orNone) {
+        // CR 603.3c: no mode is chosen, so the ability is removed from the stack.
+        zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
+        return;
+      }
       settleModes(steps, st, list, a.modes);
       if (list === 0) noteModes(state, st);   // the list that says "that hasn't been chosen this turn"
     }
@@ -1423,7 +1428,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
       if (later()) return;
       ask(state, makePrompt(state, {
         seat: obj.controller, for: obj.id, title: 'choosing modes',
-        body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal) },
+        body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal), ...(modal.orNone ? { orNone: true as const } : {}) },
         default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal) },
       }), again('modes'));
       return;
