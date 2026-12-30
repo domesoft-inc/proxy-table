@@ -51,3 +51,24 @@ describe('"cast a spell with mana value 4 or less from your hand" is asked of th
     expect([seen(t), lives(t)]).toStrictEqual([[], [40, 40]]);
   });
 });
+
+describe('"copy that spell if it targets a permanent or player", of a spell that was countered (CR 608.2h)', () => {
+  const words = 'Whenever you cast your second spell each turn, copy that spell if it targets a permanent or player, and you may choose new targets for the copy. If you don\'t copy a spell this way, draw a card.';
+  /** The second spell of the turn is countered before the ability resolves. The cards drawn, and what was left to do by hand. */
+  const countered = (second: CardSpec): unknown[] => {
+    const deny = readCard('Test Deny', 'Instant', '{U}', 'Counter target spell.');
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test First', 'Instant', '{1}', 'You gain 1 life.'), second], [deny]], battlefield: [[being('Test Monk', 'Spirit', '4/4', words)], []] });
+    t.cast(0, 'Test First');
+    t.put(0, second.card.name, aimAt([1]));
+    t.d.pass(0);
+    const at = t.sc.state.zones.stack.find((id) => t.sc.state.objects[id]?.kind === 'card') as string;
+    t.cast(1, 'Test Deny', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: at }]] } : undefined));
+    return [t.hand(0).length, lives(t), t.asked.flatMap((p) => (p.body.k === 'resolveByHand' ? [p.body.text.slice(0, 16)] : []))];
+  };
+  it('one that targeted a player still did: no card is drawn, and the copy is left to the players', () => {
+    expect(countered(readCard('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.'))).toStrictEqual([0, [41, 40], ['Copy that spell:']]);
+  });
+  it('for one that had no target a card is drawn', () => {
+    expect(countered(readCard('Test Balm', 'Instant', '{W}', 'You gain 3 life.'))).toStrictEqual([1, [41, 40], []]);
+  });
+});
