@@ -1,4 +1,5 @@
 // Adding mana (CR 106).
+import { devotion } from '../statics.js';
 import type { Color } from '@proxytable/shared';
 import { makePrompt } from '../agenda.js';
 import { chosenFor } from '../chosen.js';
@@ -27,6 +28,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     const color = chosenFor(state, run.self, run.st.sourceLki).color;
     options = [...(step.or ?? []).map((c) => [...c] as ManaType[]), ...(color === undefined ? [] : [[color] as ManaType[]])];
   }
+  else if (step.choices === 'devotionColor') options = COLORS.map((c) => Array.from({ length: devotion(state, run.lib, run.you, c) }, (): ManaType => c)).filter((m) => m.length > 0);
   else if (step.choices === 'commanderIdentity') {
     const colors = new Set<Color>();
     for (const card of Object.values(state.cards)) if (card.commander && card.owner === run.you) for (const c of findDef(run.lib, card.def)?.colorIdentity ?? []) colors.add(c);

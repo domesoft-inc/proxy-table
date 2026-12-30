@@ -16,6 +16,7 @@ import { amountNow, isLandsMana, landsCouldProduce } from './couldProduce.js';
 import type { Color } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
+import { devotion } from './statics.js';
 import { clone } from './clone.js';
 import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
@@ -85,7 +86,11 @@ export function identityColors(state: GameState, lib: CardLibrary, seat: Seat): 
 }
 
 /** The ways one addMana step can come out. Any color means one color, n times (CR 106.8 aside). */
-function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | LandsMana, n: number, combination = false): ManaType[][] {
+function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | 'devotionColor' | LandsMana, n: number, combination = false): ManaType[][] {
+  if (said === 'devotionColor') {
+    const each = COLORS.map((c) => Array.from({ length: devotion(state, lib, seat, c) }, (): ManaType => c)).filter((m) => m.length > 0);
+    return each.length === 0 ? [[]] : each;
+  }
   // What the lands could produce is a list of single mana like any other (CR 106.7); none is no mana (CR 106.5).
   const choices: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' = isLandsMana(said) ? landsCouldProduce(state, lib, seat, said).map((m) => [m]) : said;
   if (combination) {

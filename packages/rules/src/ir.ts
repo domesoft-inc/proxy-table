@@ -579,7 +579,8 @@ export type StepIR =
       pick?: { n: Quantity; upTo?: true } }   // any other zone change
   | { op: 'addMana';
       /** chosenColor: "one mana of the chosen color", the colour chosen for the source as it entered (CR 614.12); no mana while none was (CR 106.5). */
-      choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana; n: Quantity; restriction?: SpendRestrictionIR;
+      /** 'devotionColor': "choose a color; that color, as much as your devotion to it" (CR 700.5). */
+      choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | 'devotionColor' | LandsMana; n: Quantity; restriction?: SpendRestrictionIR;
       /** With chosenColor: "{G} or one mana of the chosen color", what may be added instead. */
       or?: ManaChoice[];
       /**
