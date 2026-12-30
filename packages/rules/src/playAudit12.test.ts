@@ -53,3 +53,25 @@ describe('the next top card of a library is not seen until the spell or ability 
     expect([t.sc.state.pending?.prompts[0]?.body.k, seen(t, 'First Card')]).toStrictEqual(['pay', [0]]);
   });
 });
+
+describe('"an ability of an artifact" is one of a permanent, not of an artifact card in a hand or a graveyard (CR 109.2, 108.4)', () => {
+  const slide = being('Test Slide', 'Rebel', '3/4', 'Whenever an opponent activates an ability of an artifact they control, Test Slide deals 1 damage to that player.');
+  const hurt = (o: { hands?: CardSpec[]; graveyards?: CardSpec[]; battlefield?: CardSpec[] }, name: string, ability: number): number => {
+    const t = playTable({ libraries: lands(2), turn: { active: 1, priority: 1, number: 4 }, hands: [[], o.hands ?? []], graveyards: [[], o.graveyards ?? []], battlefield: [[slide], o.battlefield ?? []] });
+    t.activate(1, name, ability);
+    return 40 - t.life(1);
+  };
+  it('cycling and unearth do not trigger it', () => {
+    expect(hurt({ hands: [thing('Test Relic', 'Artifact', 'Cycling {0}', '{3}')] }, 'Test Relic', 1)).toBe(0);
+    expect(hurt({ graveyards: [readCard('Test Golem', 'Artifact Creature — Golem', '{3}', 'Unearth {0}', '2/2')] }, 'Test Golem', 1)).toBe(0);
+  });
+  it('an artifact on the battlefield does, also one sacrificed to pay for it', () => {
+    expect(hurt({ battlefield: [thing('Test Bell', 'Artifact', '{T}: Scry 1.')] }, 'Test Bell', 0)).toBe(1);
+    expect(hurt({ battlefield: [thing('Test Gem', 'Artifact', '{T}, Sacrifice Test Gem: Scry 1.')] }, 'Test Gem', 0)).toBe(1);
+  });
+  it('"an ability" of nothing said counts them all', () => {
+    const t = playTable({ libraries: lands(2), hands: [[thing('Test Relic', 'Artifact', 'Cycling {0}', '{3}')], []], battlefield: [[being('Test Clerk', 'Human', '1/1', 'Whenever you activate an ability, you gain 1 life.')], []] });
+    t.activate(0, 'Test Relic', 1);
+    expect(t.life(0)).toBe(41);
+  });
+});
