@@ -376,7 +376,12 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   if (part.k === 'counterOn' && !canPutOn(state, lib, id, part.counter?.kind ?? '')) return false;   // CR 701.68b
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
   if (filter === null) return true;
-  return matchesFilter(filter, chars(state, lib, id), { controller: seat, source, attached: attachedIn(state, lib) });
+  return fitsPart(state, lib, seat, filter, chars(state, lib, id), source);
+}
+
+/** Whether something fits what a cost says is given for it, also where that needs the source or the game ("exiled with ~", CR 607.2a; "of the chosen type", CR 607.2d). */
+function fitsPart(state: GameState, lib: CardLibrary, seat: Seat, filter: ObjectFilter, d: Derived, source: ObjId | null): boolean {
+  return matchesFilter(filter, d, { controller: seat, source, attached: attachedIn(state, lib) }) && matchesObjectFilter(state, { ...filter, zone: d.zone }, d, seat, source, { lib });
 }
 
 /** Every object seat could pay this part with. */
@@ -418,7 +423,7 @@ function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: Re
     .filter(([kind, has]) => has > 0 && (part.kind === '*' || kind === part.kind)).map(([kind, has]) => ({ id, kind, has }));
   if (part.among === undefined) return source !== null && findObject(state, source)?.zone === 'battlefield' ? kinds(source) : [];
   if (typeof part.one === 'string') return findObject(state, part.one)?.zone === 'battlefield' ? kinds(part.one) : [];
-  return allChars(state, lib, 'battlefield').filter((d) => controllerOf(state, lib, getObject(state, d.id)) === seat && matchesFilter(part.among ?? {}, d, { controller: seat, source, attached: attachedIn(state, lib) }))
+  return allChars(state, lib, 'battlefield').filter((d) => controllerOf(state, lib, getObject(state, d.id)) === seat && fitsPart(state, lib, seat, part.among ?? {}, d, source))
     .flatMap((d) => kinds(d.id));
 }
 /** The permanents that hold n of them by themselves. */

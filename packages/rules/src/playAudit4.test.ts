@@ -1,14 +1,20 @@
 // Readings that played as if right and were not, found by playing what real cards print, each with
 // invented cards: the fourth list of the audit by play.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, playTable, readCard, type PlayTable } from './testing/play.js';
-import { basic, creature, token, type CardSpec } from './testing/scenario.js';
+import { chars } from './characteristics.js';
+import { aimAt, both, pick, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text: string): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
 const spell = (name: string, text: string): CardSpec => readCard(name, 'Instant', '{1}', text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
+const yard = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
+const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
+/** The place of the activated ability of that permanent whose text has these words. */
+const abilityOf = (t: PlayTable, name: string, words: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated' && a.ir.span.text.includes(words));
+const use = (t: PlayTable, seat: number, name: string, words: string, choose?: Chooser): void => t.activate(seat, name, abilityOf(t, name, words), choose);
 const lives = (t: PlayTable): number[] => [t.life(0), t.life(1)];
 
 describe('"its controller" and "its power" of a token that has left (CR 111.7, 608.2h)', () => {
@@ -41,5 +47,28 @@ describe('"its controller" and "its power" of a token that has left (CR 111.7, 6
     const t = playTable({ libraries: lands(2), hands: [[spell('Test Fall', 'Destroy target creature. If that creature is destroyed this way, its controller draws a card.')], []], battlefield: [[], [steel]] });
     t.cast(0, 'Test Fall', aimAt(['Test Slab']));
     expect([board(t), t.hand(1).length]).toStrictEqual([['Test Slab'], 0]);
+  });
+});
+
+describe('a cost paid with a card "exiled with" the source (CR 607.2a, 118.3)', () => {
+  const den = being('Test Den', 'Spider', '2/4', "When ~ enters, exile target creature card from a graveyard.\n{1}, Put a creature card exiled with ~ into its owner's graveyard: Draw a card.");
+  const table = (graves: CardSpec[], exile: CardSpec[]): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[den], []], battlefield: [Array.from({ length: 4 }, () => basic('Swamp')), []], graveyards: [[], graves], exile: [exile, []] });
+    t.cast(0, 'Test Den', aimAt(['Test Prey']));
+    return t;
+  };
+  it('only that card is offered and taken, not another creature card in exile', () => {
+    const t = table([ox('Test Prey')], [ox('Test Stray')]);
+    use(t, 0, 'Test Den', 'Draw a card');
+    expect([exiled(t), yard(t, 1), t.hand(0).length]).toStrictEqual([['Test Stray'], ['Test Prey'], 1]);
+  });
+  it('with none of its own left the cost cannot be paid', () => {
+    const t = table([], [ox('Test Stray')]);
+    const at = abilityOf(t, 'Test Den', 'Draw a card');
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Den'), ability: at });
+    const asked = t.sc.state.pending?.prompts[0];
+    expect(asked?.body.k === 'pay' && asked.body.plan === null).toBe(true);
+    expect(t.d.refuse(0, { t: 'answer', prompt: asked?.id ?? '', answer: { k: 'pay', plan: { taps: [], fromPool: [], life: 0, x: null } } })).not.toBe('');
+    expect(exiled(t)).toStrictEqual(['Test Stray']);
   });
 });
