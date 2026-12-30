@@ -165,3 +165,30 @@ describe('an amount asked of a spell that has gone (CR 608.2h)', () => {
     expect([board(t), countersOf(t, 'Hero'), t.life(0)]).toStrictEqual([['Test Host', 'Hero'], 0, 41]);
   });
 });
+
+describe('"other target" after a target of another kind (CR 115.3)', () => {
+  const ooze = being('Test Ooze', 'Ooze', '0/0', 'This creature enters with X +1/+1 counters on it.\nWhen this creature enters, destroy up to one target artifact or enchantment with mana value X or less. If X is 5 or more, you draw a card. If X is 10 or more, double the number of +1/+1 counters on any number of other target creatures.', '{X}{G}');
+  const legal = (t: PlayTable): string[][] => t.asked.flatMap((p) => (p.body.k === 'targets' ? p.body.legal.map((l) => l.map((x) => ('obj' in x ? t.names([x.obj])[0]! : 'player ' + x.player))) : []));
+  const cast = (x: number): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[placed(ox(), { counters: { '+1/+1': 2 } })], [readCard('Test Rock', 'Artifact', '{5}', '')]], hands: [[ooze], []] });
+    t.cast(0, 'Test Ooze', both(xIs(x), (p, tt) => (p.body.k === 'targets' ? { k: 'targets', chosen: [p.body.legal[0]!.slice(0, 1), [{ obj: tt.sc.id('Test Ox') }]] } : undefined)));
+    return t;
+  };
+  it('is other than the permanent that says so, as nothing before it could be a creature', () => {
+    const t = cast(10);
+    expect(legal(t)).toStrictEqual([['(gone)'], ['Test Ox']]);
+    expect([countersOf(t, 'Test Ooze'), countersOf(t, 'Test Ox'), t.hand(0).length, board(t)]).toStrictEqual([10, 4, 1, ['Test Ox', 'Test Ooze']]);
+  });
+  it('X is what was paid: less than 10 doubles nothing, less than 5 draws nothing', () => {
+    expect([5, 3].map((x) => { const t = cast(x); return [countersOf(t, 'Test Ox'), t.hand(0).length, board(t).length]; })).toStrictEqual([[2, 1, 2], [2, 0, 3]]);
+  });
+  it('after a target player too; after a target creature it is other than that one, and may be the source', () => {
+    const targets = (text: string, first: (t: PlayTable) => Chooser): string[] => {
+      const t = playTable({ libraries: lands(2), battlefield: [[ox(), ox('Test Elk')], []], hands: [[being('Test Goose', 'Bird', '1/1', text)], []] });
+      t.cast(0, 'Test Goose', (p, x) => first(t)(p, x));
+      return legal(t)[1] ?? [];
+    };
+    expect(targets('When this creature enters, target opponent loses 1 life and another target creature gets +1/+1 until end of turn.', () => aimAt([1], ['Test Ox']))).toStrictEqual(['Test Ox', 'Test Elk']);
+    expect(targets('When this creature enters, target creature gets +1/+1 until end of turn. Another target creature gets +2/+2 until end of turn.', () => aimAt(['Test Ox'], ['Test Goose']))).toStrictEqual(['Test Ox', 'Test Elk', 'Test Goose']);
+  });
+});
