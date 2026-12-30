@@ -56,9 +56,9 @@ export function askEnterCopy(state: GameState, id: ObjId, stack: StackData | nul
   else state.agenda.push(t);
 }
 
-/** Tokens one instruction made enter together, in however many lots: those that have yet to settle what they are a copy of are told of the others. */
+/** Tokens one instruction made enter together, in however many lots: those that have yet to settle what they are a copy of, or what they devour, are told of the others. */
 export function madeTogether(state: GameState, ids: readonly ObjId[]): void {
-  for (const t of state.agenda) if (t.k === 'custom' && t.name === 'enterCopy' && ids.includes(t.memo.obj as ObjId)) t.memo.beside = [...ids];
+  for (const t of state.agenda) if (t.k === 'custom' && (t.name === 'enterCopy' || t.name === 'devour') && ids.includes(t.memo.obj as ObjId)) t.memo.beside = [...ids];
 }
 
 /** What the default answer copies: the dearest one, but not a legend its own player already has (CR 704.5j). */

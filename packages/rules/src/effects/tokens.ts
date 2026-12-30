@@ -179,6 +179,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // Nothing was chosen as that target, or it was gone or illegal before this began: no token of it (CR 608.2b).
   const copied = step.spec.copyOf;
   if (copied?.t === 'target' && !defs[0] && !run.blind && announcedTargets(run, copied.i).every((x) => 'obj' in x && (findObject(state, x.obj) !== undefined || run.st.lostTargets?.includes(x.obj)))) { memo.them = []; return 'next'; }
+  // "A copy of equipped creature" with nothing equipped: there is none to copy (CR 609.3).
+  if (copied?.t === 'equipped' && !defs[0] && !run.blind) { memo.them = []; return 'next'; }
   // "A copy of a token you control" with none to choose: no token either (CR 609.3).
   if (copied?.t === 'it' && !defs[0] && !run.blind && memo.none === true && memo.them.length === 0) return 'next';
   const withN = step.enters ? whole(quantity(run, step.enters.n)) : 0;

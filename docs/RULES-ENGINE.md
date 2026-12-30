@@ -1170,10 +1170,10 @@ Rules knowingly simplified in this batch:
   the other where the text gives a number to keep to, all at once for "any number". "Lands you control
   enter untapped" is applied after everything that says tapped (CR 616.1). What an attack was is kept as
   it was declared (`attackedPower`, CR 608.2i).
-- Exert (`exert.ts`, CR 701.43) is a question asked as attackers are declared; the permanent then
-  stays tapped through its controller's next untap step. Enlist (`enlist.ts`, CR 702.154) is asked right
-  after it, one attacker at a time, and before a cost of attacking is paid. An exchange of life totals, or of one with
-  a toughness (`effects/exchangeLife.ts`, CR 701.12), happens whole or not at all.
+- Exert (`exert.ts`, CR 701.43) is a question asked as attackers are declared, which says what exerting
+  gives each attacker (`combat.ts`, exertGains); the permanent then stays tapped through its controller's
+  next untap step. Enlist (`enlist.ts`, CR 702.154) is asked right after it, one attacker at a time, and
+  before a cost of attacking is paid. An exchange of life totals, or of one with a toughness (`effects/exchangeLife.ts`, CR 701.12), happens whole or not at all.
 - Later times, graveyard abilities and restrictions (`later.ts`, `restrictions.ts`,
   `text/grammar/laterTimes.ts`, `text/grammar/activateOnly.ts`): a delayed trigger may name whose
   step it waits for (`TriggerIR.of`, settled to a seat when it is made: the controller of the

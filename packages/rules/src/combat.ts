@@ -25,6 +25,8 @@ import { emit } from './events.js';
 import type { Enlisted } from './enlist.js';
 import { enlist, ENLIST_TITLE, nextEnlist } from './enlist.js';
 import { exert } from './exert.js';
+import { namedWords } from './ownWords.js';
+import { effectText } from './text/explain.js';
 import {
   cantAttack, damageSteps, hasDeathtouch, hasTrample, ignoresSummoningSickness, tapsToAttack,
 } from './keywords.js';
@@ -339,6 +341,16 @@ function mayExert(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attacke
   return attacks.map(({ id }) => id).filter((id) => { const d = at(b, id); return d !== undefined && staticRulesOn(state, rb, 'mayExert', d).length > 0; });
 }
 
+/** What exerting gives, for the question (CR 701.43d, 607.2h): the ability linked to it, of each attacker that has one; two of a name with the same words once. */
+function exertGains(state: GameState, lib: CardLibrary, ids: readonly ObjId[]): string {
+  const said = ids.flatMap((id) => {
+    const d = chars(state, lib, id);
+    return d.abilities.flatMap(({ ir }) => (ir.kind === 'triggered' && ir.when.ev === 'exerted' && ir.when.filter?.nameIsSelf === true
+      ? [' ' + d.name + ': when you do, ' + namedWords(effectText(ir.effect).replace(/^[A-Z]/, (x) => x.toLowerCase()), d.name).replace(/\.*$/, '.')] : []));
+  });
+  return [...new Set(said)].join('');
+}
+
 /** The attackers to exert, held with the declaration; null while that was not asked. */
 const heldExerts = (memo: Record<string, Json>): ObjId[] | null => (Array.isArray(memo.exert) ? (memo.exert as ObjId[]) : null);
 /** What the attackers enlist, as far as that was asked. */
@@ -371,7 +383,7 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
     if (able.length > 0) {
       ask(state, makePrompt(state, {
         seat: state.turn.active, title: 'choosing which attackers to exert',
-        body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: "Exert which of these attackers? Each one doesn't untap during your next untap step." },
+        body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: "Exert which of these attackers? Each one doesn't untap during your next untap step." + exertGains(state, lib, able) },
         default: { k: 'chooseObjects', objs: [] },
       }), { k: 'declareAttackers', stage: 2, memo: { attacks: attacks as unknown as Json } });
       return;

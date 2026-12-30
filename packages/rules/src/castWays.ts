@@ -592,6 +592,8 @@ export function wayNotes(state: GameState, lib: CardLibrary, obj: GameObject | u
   if (!obj || !st || st.kind !== 'spell') return [];
   const out: string[] = [];
   if (st.way && st.way.label !== '') out.push(st.way.label);
+  // CR 702.180a: what the creature tapped for the harmonize cost took off the total.
+  if (st.harmonized) out.push('{' + st.harmonized.n + '} less (' + (findObject(state, st.harmonized.obj) ? chars(state, lib, st.harmonized.obj).name || 'a face-down creature' : 'a creature') + ' tapped)');
   const chosen = st.extras ?? [];
   if (chosen.length > 0) {
     const all = optionalCosts(state, lib, obj.id);

@@ -56,7 +56,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   const before = run.st.bindings.player ?? null;
   const offer = step.body.steps[0];
   const said: boolean[] = Array.isArray(memo.scr) ? (memo.scr as boolean[]).slice() : [];
-  const first = offer?.op === 'may' && offer.who === 'thatPlayer' && !offer.must && !offer.once && offer.again === undefined && seats.length > 1 ? offer : null;
+  const first = offer?.op === 'may' && offer.who === 'thatPlayer' && !offer.must && !offer.once && offer.again === undefined ? offer : null;
   if (first) {
     if (answers) said.push(answers[0]?.k === 'yesNo' && answers[0].yes);
     // Who could only do nothing (no card to discard, no creature to sacrifice) cannot choose it and is not asked (CR 608.2d, 609.3).

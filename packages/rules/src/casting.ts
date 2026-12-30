@@ -41,6 +41,7 @@ import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
   permanentsOf, playerOf, sameTarget, task,
 } from './state.js';
+import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
 import { collect, condition, itOf, quantity as amountOf } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
@@ -1773,7 +1774,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
           ...perm, id: '', controller: seat,
           stack: makeStackData({ kind: 'activated', source: perm.id, ability: a.ir, abilityIndex: i, text: a.ir.span.text, confidence: a.ir.conf }),
         };
-        if (targetsThere(state, lib, seat, asAbility)) hints.push({ action: { t: 'activate', obj: perm.id, ability: i }, obj: perm.id, label: a.ir.span.text });
+        if (targetsThere(state, lib, seat, asAbility)) hints.push({ action: { t: 'activate', obj: perm.id, ability: i }, obj: perm.id, label: ownWords(a.ir.span.text, d) });
       });
     }
   }
@@ -1786,12 +1787,13 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
     // (With priority, one that is offered above as it is with its cost still to pay is not offered twice.)
     const paid = paidManaSources(state, lib, seat).filter((src) => !free || !slowMana(state, lib, chars(state, lib, src.source), src.ability));
     for (const src of [...manaSources(state, lib, seat), ...paid]) {
-      const text = findObject(state, src.source) ? chars(state, lib, src.source).abilities[src.ability]?.ir.span.text ?? 'Add mana' : 'Add mana';
+      const maker = findObject(state, src.source) ? chars(state, lib, src.source) : undefined;
+      const text = maker ? ownWords(maker.abilities[src.ability]?.ir.span.text ?? 'Add mana', maker) : 'Add mana';
       if (src.produces.length <= 1) {
         hints.push({ action: { t: 'manaAbility', obj: src.source, ability: src.ability, choice: null }, obj: src.source, label: text });
       } else {
         // What comes with the mana is said on each of its buttons (CR 605.3b).
-        const ir = findObject(state, src.source) ? chars(state, lib, src.source).abilities[src.ability]?.ir : undefined;
+        const ir = maker?.abilities[src.ability]?.ir;
         const rest = ir?.kind === 'activated' && !ir.effect.steps.every(addsMana) && text.includes('. ') ? '. ' + text.slice(text.indexOf('. ') + 2) : '';
         src.produces.forEach((made, choice) => {
           hints.push({ action: { t: 'manaAbility', obj: src.source, ability: src.ability, choice }, obj: src.source, label: 'Add ' + made.map((m) => '{' + m + '}').join('') + rest });

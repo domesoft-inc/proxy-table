@@ -11,6 +11,7 @@
 // asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
 // player makes that mana first (poolFor). Anything else (another creature
 // sacrificed, X tokens tapped) is activated step by step with priority and resolves at once (slowMana).
+import { ownWords } from './ownWords.js';
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { amountNow, branchNow, colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from './couldProduce.js';
@@ -586,7 +587,7 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
   if (x === null) {
     ask(state, makePrompt(state, {
       seat: memo.seat, for: obj.id, title: 'choosing a value for X',
-      body: { k: 'chooseNumber', min: 0, max, text: d.name + ': how much is X? ' + (d.abilities[memo.ability]?.ir.span.text ?? '') },
+      body: { k: 'chooseNumber', min: 0, max, text: d.name + ': how much is X? ' + ownWords(d.abilities[memo.ability]?.ir.span.text ?? '', d) },
       default: { k: 'chooseNumber', n: max },
     }), again());
     return;
@@ -712,7 +713,7 @@ export function xManaSources(state: GameState, lib: CardLibrary, seat: Seat): { 
     d.abilities.forEach((a, index) => {
       if (a.ir.kind !== 'activated' || !a.ir.mana) return;
       const checked = checkActivation(state, lib, seat, d.id, index);
-      if (checked.ok && checked.info.x) found.push({ source: d.id, ability: index, text: a.ir.span.text });
+      if (checked.ok && checked.info.x) found.push({ source: d.id, ability: index, text: ownWords(a.ir.span.text, d) });
     });
   }
   return found;

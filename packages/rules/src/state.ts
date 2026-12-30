@@ -338,6 +338,8 @@ export interface GameObject {
   echoTurn?: number;
   /** How often the squad or multikicker cost of the spell that became it was paid (CR 702.157a, 702.33c). */
   paidTimes?: number;
+  /** The same for each instance of such a keyword, where it had several (StackData.timesEach). */
+  paidEach?: { kw: string; n: number }[];
   /** The X announced for the spell that became it, for its own "when it enters" (CR 107.3m). */
   announcedX?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
@@ -436,6 +438,8 @@ export interface StackData {
   kicked?: number[];
   /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
   times?: number;
+  /** The same for each instance of such a keyword in the order it has them, where it has several (CR 702.56b, 702.157b). */
+  timesEach?: { kw: string; n: number }[];
   /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
   either?: number;
   /** The opponent a gift was promised to (CR 702.174a); null once its caster has declined. */
@@ -448,6 +452,8 @@ export interface StackData {
   asCast?: Record<string, number>;
   /** How many artifacts were tapped to improvise it (CR 702.126) and cards exiled to delve (CR 702.66): each pays for {1}. */
   genericHelp?: number;
+  /** The creature tapped for its harmonize cost, and how much generic mana that took off (CR 702.180a; it is part of genericHelp). */
+  harmonized?: { obj: ObjId; n: number };
   /** Which of convoke, improvise and delve its caster has been asked about, so that each is asked once. */
   helpAsked?: string[];
   /**
@@ -1251,6 +1257,8 @@ export interface MoveRequest {
   linkTo?: ObjId;
   /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */
   x?: number;
+  /** Sacrificed as this permanent enters (devour, CR 702.82a): neither of the two sees what becomes of the other (triggers.ts). */
+  asEnters?: ObjId;
 }
 export type MoveCause =
   | 'draw' | 'play' | 'cast' | 'resolve' | 'countered' | 'destroy' | 'sacrifice' | 'discard' | 'mill'

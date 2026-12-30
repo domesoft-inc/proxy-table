@@ -5,6 +5,7 @@
 // ones into log lines. apply() returns the ones an action produced, for cues and tests.
 //
 // state.events is a bounded ring, not a history: old events fall off once triggers have read them.
+import { namedWords } from './ownWords.js';
 import type { FixOp } from './actions.js';
 import type { CardKey, Derived, GameState, LossReason, MoveCause, ObjId, Seat, Step, Target, ZoneName } from './state.js';
 import { HIDDEN_ZONES } from './state.js';
@@ -57,7 +58,7 @@ function detailOf(state: GameState, body: EventBody): EventDetail | null {
       if (obj.status.faceDown || (lki && (lki.faceDown || HIDDEN_ZONES.includes(lki.zone)))) return null;
       return {
         ...(lki && lki.kind !== 'ability' && lki.name !== '' ? { name: lki.name } : {}),
-        ...(st.text !== '' ? { text: st.text } : {}),
+        ...(st.text !== '' ? { text: namedWords(st.text, lki?.name || 'this permanent') } : {}),
         ...(st.x !== null ? { x: st.x } : {}),
         ...(st.castFrom !== null ? { from: st.castFrom } : {}),
         ...(st.way && st.way.label !== '' ? { way: st.way.label } : {}),
@@ -102,7 +103,9 @@ export type EventBody =
    */
   | { k: 'zone'; from: ZoneName; to: ZoneName; old: ObjId; new: ObjId | null; card: CardKey | null; seat: Seat; cause: MoveCause; lki: Derived; batch: number; held?: ObjId[];
       /** A discard for the card's own cycling: the X announced for it. */
-      x?: number }
+      x?: number;
+      /** Sacrificed as this permanent entered (MoveRequest.asEnters). */
+      asEnters?: ObjId }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
   | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
