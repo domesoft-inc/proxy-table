@@ -89,7 +89,7 @@ export function runReadAhead(state: GameState, lib: CardLibrary, t: Task): void 
   if (t.stage >= 1) {
     const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
     const n = answer?.k === 'chooseNumber' ? Math.min(last, Math.max(1, Math.trunc(answer.n))) : 1;
-    // CR 702.155b, 714.2b: the counters below the chosen chapter are simply there, so that skipped
+    // CR 702.155b, 715.2b: the counters below the chosen chapter are simply there, so that skipped
     // chapters do not trigger; the last one is put, so that the chosen chapter does.
     if (n > 1) obj.counters.lore = n - 1;
     putCounters(state, lib, obj.id, 'lore', 1, d.controller);

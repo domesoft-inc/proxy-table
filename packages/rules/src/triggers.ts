@@ -387,7 +387,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Only the resolving effect knows what its last instruction did (effects/flow.ts).
-    case 'couldNot': case 'castThisWay': case 'stillThere': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
@@ -408,6 +408,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     }
     // CR 726.1, 702.131c: designations of the controller.
     case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
+    case 'opponentOfYou': return ctx.that === undefined ? null : ctx.that !== ctx.controller;
     case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
     case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
@@ -476,7 +477,7 @@ interface Fact {
   was?: ObjId;
   /** For a death: it was sacrificed (CR 701.21a). */
   sacrificed?: true;
-  /** For a chapter: the lore counters went from above the first number up to the second (CR 714.2b). */
+  /** For a chapter: the lore counters went from above the first number up to the second (CR 715.2b). */
   lore?: [number, number];
   /** For a block: the creature on the other side, the attacker for "blocks" and the blocker for "becomes blocked". */
   opposing?: Derived | null;
@@ -627,7 +628,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
         if (f) { f.from = b.from; f.zoneOwner = b.seat; const now = b.new === null ? undefined : findObject(around.state, b.new); if (now?.paidTimes !== undefined) f.paid = now.paidTimes; if (now?.announcedX !== undefined) f.x = now.announcedX; out.push(f); }
         if (f) out.push(...enteredWith(f, e.seq, around));
-        // CR 714.3a: a Saga enters with a lore counter, which is its first chapter.
+        // CR 715.3a: a Saga enters with a lore counter, which is its first chapter.
         const lore = f?.subject?.counters.lore ?? 0;
         // CR 702.155b: with read ahead the counters are put after it enters, and only that event triggers a chapter.
         if (f && lore > 0 && !f.subject?.keywords.includes('readAhead')) out.push({ ...f, ev: 'chapter', lore: [0, lore] });

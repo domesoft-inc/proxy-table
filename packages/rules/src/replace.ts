@@ -478,7 +478,7 @@ export function enteringChanges(
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
   };
-  // CR 714.3a: a Saga enters with a lore counter.
+  // CR 715.3a: a Saga enters with a lore counter.
   // CR 702.155b: with read ahead the chapter is chosen as it enters, and the counters follow (keywordEnters.ts).
   if (d.subtypes.includes('Saga') && !own.some((a) => a.kind === 'keyword' && a.kw === 'readAhead')) out.counters.lore = 1;
   // CR 702.63a: vanishing N is, among other things, "enters with N time counters".

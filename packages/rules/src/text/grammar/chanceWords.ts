@@ -32,6 +32,8 @@ const equals = alt(word('equals', 'matches'), lit('is equal to'), lit('is the sa
 
 /** "the result equals the chosen number", "the result is 10 or greater", "you rolled a 6": inside an effect, after the roll. */
 export const chanceCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  // After "discover N" (CR 701.57a).
+  map(seq(lit("the discovered card's mana value is less than"), number), ([, n]) => ({ c: 'compare' as const, a: { bound: 'discovered' }, cmp: '<' as const, b: n })),
   map(seq(result, equals, chosen), ([a, , b]) => ({ c: 'compare' as const, a, cmp: '=' as const, b })),
   map(seq(chosen, equals, result), ([b, , a]) => ({ c: 'compare' as const, a, cmp: '=' as const, b })),
   map(seq(result, word('is'), number, opt(cmpAfter)), ([a, , n, cmp]) => ({ c: 'compare' as const, a, cmp: cmp ?? ('=' as const), b: n })),

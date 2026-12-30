@@ -1309,6 +1309,12 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
+  // "Exile a card from your graveyard. You may play the exiled card this turn.": the card the sentence before exiled (CR 608.2c).
+  piece = { ...piece, text: piece.text.replace(/\b(exile (?:a|target|the top) [^."]*\. you may (?:play|cast) )the exiled card\b/i, '$1that card') };
+  // "Draw cards equal to the sacrificed creature's toughness, then discard cards equal to its power": the same creature's.
+  piece = { ...piece, text: piece.text.replace(/(\bthe sacrificed creature's (?:power|toughness|mana value), then [a-z ]+ equal to )its (?=power|toughness|mana value)/i, "$1the sacrificed creature's ") };
+  // "Return target nonland permanent card from your graveyard to your hand. If ..., you may return that nonland permanent card ...": the target, in the same words.
+  piece = { ...piece, text: piece.text.replace(/(\btarget ([a-z -]+ card) from your graveyard[^.]*\. If [^.]*\breturn that )\2\b/, '$1card') };
   // "Has mobilize X, where X is its power" (CR 702.181a), written out: the keyword takes only a number.
   piece = { ...piece, text: piece.text.replace(/\b(Equipped creature has menace) and mobilize X, where X is its power\./i, '$1 and "Whenever this creature attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is this creature\'s power. Sacrifice them at the beginning of the next end step."') };
   // "If you do, repeat this process" (CR 608.2c): read as a draw, then given its real instructions below.
@@ -1394,12 +1400,14 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
       return compileDefinition(inv.name, def, span, f, piece.modes);
     }
   }
-  // A Saga's chapter: "I, II — effect" (CR 714.2). The numerals arrive as the line's label.
+  // A Saga's chapter: "I, II — effect" (CR 715.2). The numerals arrive as the line's label.
   const chapters = chapterNumbers(piece.label);
-  if (chapters && piece.modes.length === 0) {
+  if (chapters) {
     // "I — Stampede! — Other creatures ...": the chapter's own name, which means nothing (CR 207.2c).
     const said = piece.text.replace(/^[A-Z][A-Za-z'!?,. -]{0,40} — (?=[A-Z~])/, '');
-    const steps = effectBody(said, lex(said), c).steps;
+    // "I, II, III — Choose one —": the modes under the chapter (CR 700.2).
+    const own = effectBody(said, lex(said), c).steps;
+    const steps = piece.modes.length > 0 ? underHeader(own, piece.modes, c) : own;
     if (steps.length === 0) return [unread(piece.text, span)];
     return [finish({ kind: 'triggered', when: { ev: 'chapter', chapters }, optional: false, effect: { steps } }, span)];
   }
@@ -1468,7 +1476,7 @@ function withModeTexts(body: AbilityBody, written: readonly string[]): AbilityBo
 
 const ROMAN: Readonly<Record<string, number>> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6 };
 
-/** "I", "II, III": the chapter numbers a Saga line starts with (CR 714.2); null for any other label. */
+/** "I", "II, III": the chapter numbers a Saga line starts with (CR 715.2); null for any other label. */
 function chapterNumbers(label: string | undefined): number[] | null {
   if (label === undefined) return null;
   const parts = label.split(/\s*,\s*/);
@@ -1534,7 +1542,9 @@ function parseCtxFor(f: FaceCtx): ParseCtx {
     compileQuoted: (text: string): AbilityIR[] => {
       if (f.depth > 2) return [];
       const inner: FaceCtx = { ...f, depth: f.depth + 1, isSpell: false };
-      const lines = normalizeText(text, { name: f.name, subtypes: f.subtypes, typos: f.typos });
+      // A quotation within the quotation stands in single marks ("a token with flying and '{R}: ...'").
+      const inside = text.replace(/(^|\s)'(?=[A-Z{])([^']*(?:'[a-z][^']*)*)'(?=$|[\s.,])/g, '$1"$2"');
+      const lines = normalizeText(inside, { name: f.name, subtypes: f.subtypes, typos: f.typos });
       return splitAbilities(lines).pieces.flatMap((p) => compilePiece(p, inner)).map((a) => ({ ...a, span: { line: 0, from: 0, to: text.length, text } }));
     },
   };

@@ -163,7 +163,7 @@ describe('graveyard', () => {
     });
 
     describe('a Saga whose last chapter shuffles the graveyard', () => {
-      it('is still on the battlefield while that chapter waits, so it ends in the graveyard (CR 714.4)', () => {
+      it('is still on the battlefield while that chapter waits, so it ends in the graveyard (CR 704.5s)', () => {
         const saga = written('Test Saga', 'Enchantment — Saga', '{G}', 'I, II — You gain 1 life.\nIII — Shuffle your graveyard into your library.');
         const filler = () => Array.from({ length: 12 }, (_, i) => bear('Fill ' + i));
         const t = playTable({ hands: [[saga], []], libraries: [filler(), filler()] });

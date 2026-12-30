@@ -13,7 +13,8 @@ import { lifeLocked } from '../playerRules.js';
 import type { Derived, ObjId, Seat } from '../state.js';
 import { hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, derivedOf, objectsOf, players, playersOfRef, quantity, sourceDerived, whole } from './context.js';
+import { makePrompt } from '../agenda.js';
+import { MANUAL, askFor, chosenOf, derivedOf, objectsOf, players, playersOfRef, quantity, sourceDerived, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { hasDeathtouch } from '../keywords.js';
 import { countersOn, findObject } from '../state.js';
@@ -187,8 +188,51 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   return 'next';
 }
 
+/**
+ * "Each of those tokens fights a different one of those creatures": the controller pairs them off one
+ * by one, and then every fight happens at the same time (CR 701.14a, 608.2d). Whoever is left over fights nothing.
+ */
+function fightEach(run: Run, step: StepOf<'fight'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const able = (id: ObjId): boolean => findObject(state, id)?.zone === 'battlefield' && hasType(chars(state, lib, id), 'creature');
+  const mine = objectsOf(run, step.a).filter(able);
+  const foes = objectsOf(run, step.b).filter((id) => able(id) && !mine.includes(id));
+  const pairs: ObjId[] = Array.isArray(memo.scr) ? [...(memo.scr as ObjId[])] : [];
+  const all = Math.min(mine.length, foes.length);
+  let shields = answers;
+  if (answers && pairs.length < all) {
+    const said = chosenOf(answers, 0)[0];
+    const left = foes.filter((id) => !pairs.includes(id));
+    pairs.push(said !== undefined && left.includes(said) ? said : left[0] as ObjId);
+    shields = null;
+  }
+  while (pairs.length < all) {
+    const left = foes.filter((id) => !pairs.includes(id));
+    if (left.length === 1) { pairs.push(left[0] as ObjId); continue; }
+    memo.scr = pairs;
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'choosing who fights whom',
+      body: { k: 'chooseObjects', from: left, min: 1, max: 1, text: 'Choose what ' + chars(state, lib, mine[pairs.length] as ObjId).name + ' (' + (pairs.length + 1) + ' of ' + all + ') fights.' },
+      default: { k: 'chooseObjects', objs: [left[0] as ObjId] },
+    }));
+  }
+  memo.scr = pairs;
+  const hits = pairs.flatMap((foe, i): Hit[] => {
+    const a = chars(state, lib, mine[i] as ObjId);
+    const b = chars(state, lib, foe);
+    return [{ src: a, to: { obj: b.id }, n: Math.max(0, a.power ?? 0) }, { src: b, to: { obj: a.id }, n: Math.max(0, b.power ?? 0) }];
+  });
+  if (hits.length === 0) return 'next';
+  const picks = shieldPicks(run, shields);
+  const asked = askShields(run, hits, picks);
+  if (asked) return asked;
+  dealDamage(state, lib, hits, false, picks);
+  return 'next';
+}
+
 export function fight(run: Run, step: StepOf<'fight'>, answers: Answer[] | null = null): Out {
   const { state, lib } = run;
+  if (step.each) return fightEach(run, step, answers);
   // CR 701.14a: each deals damage equal to its power to the other.
   const a = objectsOf(run, step.a)[0];
   const b = objectsOf(run, step.b)[0];

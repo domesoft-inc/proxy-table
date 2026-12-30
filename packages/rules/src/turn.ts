@@ -7,7 +7,7 @@
 // priority (CR 117.3a) or, in the untap step, ends the step (CR 502.4). When all players pass
 // with an empty stack, priority.pass queues 'endStep', which runs nextStep.
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
-import { chars, controlledBy } from './characteristics.js';
+import { allChars, chars, controlledBy } from './characteristics.js';
 import * as combat from './combat.js';
 import type { TurnModule } from './contracts.js';
 import { emit } from './events.js';
@@ -21,6 +21,7 @@ import { countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, nextSeat
 import type { ExtraTurnRider } from './state.js';
 import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
+import { matchesObjectFilter } from './layers.js';
 import { dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
 import { laterEnds } from './later.js';
 import { hasRule, hasRuleOfOwn, maxHandSize, ruleBoard } from './rules.js';
@@ -65,7 +66,7 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
       if (active !== null && !(state.settings.skipFirstDraw && t.number === 1)) drawCards(state, lib, active, 1);
       return;
     case 'main1': {
-      // CR 714.3b: as the precombat main phase begins, each Saga the active player controls gets a lore counter.
+      // CR 715.3c: as the precombat main phase begins, each Saga the active player controls gets a lore counter.
       if (active === null) return;
       const rb = ruleBoard(state, lib);
       for (const obj of controlledBy(state, lib, active)) {
@@ -192,7 +193,10 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
 function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step): void {
   const t = state.turn;
   const resume = t.extraPhase ? t.extraPhase.resume : normalNext;
-  const extra = t.extraPhases?.shift();
+  // Those that wait for a main phase to end count this one, when it is one ("after the second main phase").
+  if (t.step === 'main1' || t.step === 'main2') for (const x of t.extraPhases ?? []) if (x.mains !== undefined && x.mains > 0) x.mains--;
+  const next = (t.extraPhases ?? []).findIndex((x) => !x.mains);
+  const extra = next < 0 ? undefined : t.extraPhases?.splice(next, 1)[0];
   if (t.extraPhases && t.extraPhases.length === 0) delete t.extraPhases;
   if (extra === undefined) {
     delete t.extraPhase;
@@ -200,12 +204,13 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step): void 
     return;
   }
   t.extraPhase = { resume };
+  t.hadExtraPhase = true;
   emit(state, 'public', { k: 'note', text: capital(phaseWords([extra])) + ' begins.' });
-  for (const id of extra.untap ?? []) {
+  const group = extra.untapEach;
+  const each = group ? allChars(state, lib, 'battlefield').filter((d) => matchesObjectFilter(state, group.filter, d, group.you, null)).map((d) => d.id) : [];
+  for (const id of [...(extra.untap ?? []), ...each]) {
     const obj = findObject(state, id);
-    if (!obj || obj.zone !== 'battlefield' || !obj.status.tapped) continue;
-    obj.status.tapped = false;
-    emit(state, 'public', { k: 'untap', obj: id });
+    if (obj && obj.zone === 'battlefield' && untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: id });
   }
   goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : 'main2');
 }
@@ -313,6 +318,7 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   const t = state.turn;
   t.number = n;
   delete t.combats;
+  delete t.hadExtraPhase;
   t.active = seat;
   t.combat = null;
   t.extraCleanup = false;

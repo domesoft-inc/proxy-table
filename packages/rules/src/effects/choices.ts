@@ -15,6 +15,8 @@ import type { CardType, ObjId, Seat } from '../state.js';
 import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
+import { nextInt } from '../rng.js';
+import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, sourceDerived, spokenOf, whole } from './context.js';
 import { chainText } from '../text/explain.js';
@@ -241,6 +243,15 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     const yard = scr.yard ?? yards[0];
     from = from.filter((id) => getObject(state, id).owner === yard);
   }
+  // "At random": the generator chooses (rng.ts), and nobody is asked.
+  if (step.random) {
+    const left = [...from];
+    const drawn: ObjId[] = [];
+    while (drawn.length < n && left.length > 0) drawn.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
+    for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is chosen at random.' });
+    memo.them = drawn;
+    return 'next';
+  }
   const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => chars(state, lib, id).name);
   const max = Math.min(n, step.differentNames ? byName(from).length : from.length);
   const min = step.upTo ? 0 : max;
@@ -276,8 +287,8 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   if (step.filter.zone === 'hand') return MANUAL('Each of those players chooses from their hand.');
   const seats = players(run, step.who, step.whoRef);
   const picked: ObjId[][] = Array.isArray(memo.scr) ? (memo.scr as ObjId[][]).map((x) => [...x]) : [];
-  const options = (seat: Seat): ObjId[] => allChars(state, lib, 'battlefield')
-    .filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
+  const options = (seat: Seat): ObjId[] => ofGreatest(allChars(state, lib, 'battlefield')
+    .filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))), step.greatest).map((d) => d.id);
   const min = (from: readonly ObjId[]): number => (step.upTo ? 0 : Math.min(n, from.length));
   if (answers) {
     const seat = seats[picked.length];

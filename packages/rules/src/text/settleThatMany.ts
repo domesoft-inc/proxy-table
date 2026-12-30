@@ -19,6 +19,9 @@ export function settleOtherThanTokens(body: AbilityBody): AbilityBody {
   const others = (s: StepIR): StepIR => ((s.op === 'destroy' || s.op === 'exile') && s.what.t === 'each' && s.what.filter.other === true && s.what.filter.notRef === undefined
     ? { ...s, what: { ...s.what, filter: Object.fromEntries([...Object.entries(s.what.filter).filter(([k]) => k !== 'other'), ['notRef', { t: 'it' }]]) } } as StepIR : s);
   const steps = body.effect.steps.map((s, i, all): StepIR => {
+    // "Choose a creature at random. Untap it. Then destroy all other creatures": other than the one chosen, which every instruction between spoke of.
+    const from = all.slice(0, i).map((x) => x.op).lastIndexOf('chooses');
+    if (from >= 0 && all.slice(from + 1, i).every((x) => 'what' in x && (x.what as { t: string }).t === 'it')) return others(s);
     if (all[i - 1]?.op !== 'token') return s;
     return s.op === 'if' && !s.otherwise ? { ...s, then: { steps: s.then.steps.map((x, k) => (k === 0 ? others(x) : x)) } } : others(s);
   });

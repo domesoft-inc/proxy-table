@@ -285,6 +285,10 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "if that spell's power is 4 or greater", "if that creature's toughness is 3 or less" (CR 208).
   map(seq(thatRefs('spell', 'creature', 'card', 'permanent'), alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const)), word('is'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
     ([of, stat, , b, cmp]) => ({ c: 'compare' as const, a: { stat, of }, cmp, b })),
+  // "If ~'s power is 7 or greater": what it is as the effect asks. No static ability asks it (staticMore.ts): its own power would depend on it.
+  map(seq(lit("~ 's power is"), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))), ([, b, cmp]) => ({ c: 'compare' as const, a: { stat: 'power' as const, of: SELF }, cmp, b })),
+  // "If the player is your opponent and has four or more cards in hand".
+  map(seq(lit('the player is your opponent and'), saidOfPlayer), ([, cond]) => ({ c: 'forPlayer' as const, who: 'thatPlayer' as const, cond: { c: 'all' as const, conds: [{ c: 'opponentOfYou' as const }, cond] } })),
   map(lit("it's a combat phase"), () => ({ c: 'combatPhase' as const })),
   map(lit("it's the first combat phase of the turn"), () => ({ c: 'combatPhase' as const, first: true as const })),
   map(lit("it's the first combat phase of your turn"), () => ({ c: 'combatPhase' as const, first: true as const, whose: 'your' as const })),

@@ -1058,8 +1058,8 @@ again. What is left, with counts, is in `text/gaps.ts`.
 
 Rules knowingly simplified in this batch:
 
-- CR 714.4: a Saga is sacrificed once its last chapter ability has left the stack; chapter
-  abilities trigger when lore counters are put on (714.2b), and removing counters does not
+- CR 704.5s: a Saga is sacrificed once its last chapter ability has left the stack; chapter
+  abilities trigger when lore counters are put on (715.2b), and removing counters does not
   retrigger. "Read ahead" is not supported.
 - CR 705: a coin flip is the seeded generator; "flip N coins", heads or tails called by a player
   and effects that change flips are by hand.

@@ -217,6 +217,8 @@ export function cascade(run: Run, step: StepOf<'cascade'> | StepOf<'discover'>, 
     }
     const next: CascadeScr = { exiled, hit, limit };
     memo.scr = next as unknown as Json;
+    // "If the discovered card's mana value is less than 10": with none found there is no difference to speak of.
+    if (step.op === 'discover') run.st.bindings.discovered = { n: hit === null ? limit - 1 : chars(state, lib, hit).manaValue };
     // A card that cannot be cast (no legal target, a rule that forbids it) is not offered.
     if (hit !== null && ways(hit, limit)) return question(hit);
     memo.them = [];

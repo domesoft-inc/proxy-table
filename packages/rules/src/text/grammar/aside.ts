@@ -55,7 +55,7 @@ const topHead: P<Head> = alt<P<Head>[]>(
   map(seq(other, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }], ...(n === 1 ? { found: true as const } : {}), open: true as const, mine: false }; }),
 );
 
-const sentence = seq(punct('.'), opt(word('then')), opt(punct(',')));
+const sentence = alt(seq(punct('.'), opt(word('then')), opt(punct(','))), seq(punct(','), word('then'), opt(punct(','))));
 const thatCard = alt(lit('that card'), word('it'), lit('the exiled card'));
 const free = alt(lit('without paying its mana cost'), lit('without paying their mana costs'));
 /** "a creature spell", "an Aura spell", "an instant or sorcery spell with mana value less than or equal to ~'s power". */
@@ -69,8 +69,10 @@ const ifCheap: P<{ cmp: '<='; n: Quantity }> = map(seq(lit("if that spell's mana
   map(seq(alt(lit('less than or equal to'), lit('equal to or less than')), quantityPhrase), ([, n]) => n),
 )), ([, n]) => ({ cmp: '<=' as const, n }));
 
-type Part = { steps: Steps; /** The same said of the only card there is. */ alone?: Steps; /** Only of cards that were exiled. */ exiled?: true; /** Only right after a card was put onto the battlefield. */ after?: 'put'; /** It asks about the one card looked for. */ one?: true; /** Nothing of the cards is said after it. */ last?: true; open?: true; done?: 'cast' | 'put' | 'offered' };
+type Part = { steps: Steps; /** The same said of the only card there is. */ alone?: Steps; /** Only of cards that were exiled. */ exiled?: true; /** Only right after a card was put onto the battlefield. */ after?: 'put'; /** It asks about the one card looked for. */ one?: true; /** Nothing of the cards is said after it. */ last?: true; /** Said of the player whose library it was, who is not you. */ theirs?: true; open?: true; done?: 'cast' | 'put' | 'offered' };
 const casts: P<Part> = alt<P<Part>[]>(
+  // "Its controller exiles cards ... until they exile a nonland card, then they may cast that card without paying its mana cost": the player whose library it was.
+  map(seq(lit('they may cast'), thatCard, free), (): Part => ({ steps: [{ op: 'castNow', what: IT, free: true, optional: true, by: 'ownerOfIt' }], one: true as const, theirs: true as const, done: 'cast' as const })),
   map(seq(lit('you may cast'), thatCard, free, opt(ifCheap)), ([, , , mv]) => ({ steps: [{ op: 'castNow', what: IT, free: true, optional: true, ...(mv ? { mv } : {}) }], one: true as const, done: 'cast' as const })),
   // "If it's a nonland card, you may cast it without paying its mana cost."
   map(seq(lit("if it's"), word('a', 'an'), filterPhrase, punct(','), lit('you may cast'), thatCard, free), ([, , f]): Part | null => {
@@ -158,6 +160,7 @@ const taken: P<Steps> = (t, i, c) => {
     // "That card" is the one looked for, and "if you don't" answers what was offered just before.
     if (part.one && !head.v.found) break;
     if (part.open && !head.v.open) break;
+    if (part.theirs && head.v.mine !== false) break;
     if (part.exiled && !exiled) break;
     if (part.after === 'put' && before !== 'offered' && !putOne(steps[steps.length - 1])) break;
     const answers = part.steps[0]?.op === 'putRest' && part.steps[0].hits === true && part.after === undefined;

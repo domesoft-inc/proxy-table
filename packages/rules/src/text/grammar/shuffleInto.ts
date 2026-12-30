@@ -5,7 +5,7 @@
 //  - "they put it onto the battlefield" of a card a player revealed from their own library: it
 //    enters under its owner's control, who is that player.
 import type { StepIR } from '../../ir.js';
-import { alt, lit, map, opt, punct, seq, word, type P } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word, type P } from './kit.js';
 import { target } from './target.js';
 
 type Steps = StepIR[];
@@ -19,6 +19,12 @@ const into: P<Steps> = map(
     return [{ op: 'shuffleInto', what }, ...(reveals ? [{ op: 'look' as const, who: 'ownerOfIt' as const, zone: 'library' as const, n: 1, reveal: true as const }] : [])];
   });
 
+/** "The owner of up to one target creature draws two cards, then shuffles that creature into their library." */
+const drawsFirst: P<Steps> = map(
+  seq(lit('the owner of'), target, word('draws'), alt(map(lit('a card'), () => 1), map(seq(number, word('cards')), ([n]) => n)), punct(','), word('then'), lit('shuffles that (creature|permanent) into their library')),
+  ([, what, , n]): Steps | null => (what.t !== 'target' || what.req.max !== 1 || what.req.what !== 'object' ? null
+    : [{ op: 'aim', what }, { op: 'draw', who: 'ownerOfIt', n }, { op: 'shuffleInto', what }]));
+
 const revealedTheirs = lit('reveals the top card of their library');
 const theyPutWords: P<Steps> = map(seq(word('they'), word('put'), word('it'), lit('onto the battlefield'), opt(word('tapped'))),
   ([, , , , tapped]): Steps => [{ op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'owner', ...(tapped ? { tapped: true as const } : {}) }]);
@@ -28,4 +34,4 @@ const theyPut: P<Steps> = (t, i, c) => {
   return null;
 };
 
-export const shuffleIntoClauses: P<Steps>[] = [alt(into, theyPut)];
+export const shuffleIntoClauses: P<Steps>[] = [alt(into, drawsFirst, theyPut)];

@@ -157,7 +157,7 @@
 // by a word, the search of "Partner with", "your second main phase" (read as the first postcombat
 // one) and "Do this only once each turn". Also fixed: "Add {B} or {G} for each ..." chooses a colour
 // for each mana; a card named for a creature type still speaks of that type; a Saga stays until its
-// last chapter has resolved (CR 714.4).
+// last chapter has resolved (CR 704.5s).
 
 // Also closed, with the preconstructed deck batches: mobilize and myriad, gift, fuse, read ahead,
 // replicate, squad and tempting offer; Class levels; convoke and regeneration; damage doubled or

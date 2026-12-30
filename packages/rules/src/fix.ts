@@ -335,7 +335,7 @@ function addBlocker(state: GameState, op: FixOf<'addBlocker'>): void {
 /** The tasks that are the work of one step (turn.ts, combat.ts): they go when a fix leaves the step. */
 const STEP_TASKS: readonly string[] = ['turnBasedAction', 'declareAttackers', 'declareBlockers', 'combatDamage', 'cleanup', 'endStep'];
 
-/** The steps whose beginning does something once a turn: untap (CR 502.3), draw (CR 504.1), a Saga's lore counter (CR 714.3b). */
+/** The steps whose beginning does something once a turn: untap (CR 502.3), draw (CR 504.1), a Saga's lore counter (CR 715.3c). */
 const ONCE_A_TURN: readonly Step[] = ['untap', 'draw', 'main1'];
 
 /** The attacks made earlier this turn, outside a combat that is still going on. */

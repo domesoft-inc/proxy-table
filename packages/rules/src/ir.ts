@@ -302,6 +302,8 @@ export type StepIR =
       noRegenerate?: true;
       /** On destroy only: "and all other permanents with the same name as that permanent" (CR 201.2). */
       andSameName?: true;
+      /** On exile only: "and all tokens that player controls with the same name as that permanent": of the one who controlled it. */
+      tokensToo?: true;
       /** On tap only, "tap or untap target permanent": the controller chooses which as the effect resolves (CR 608.2d, 701.26). */
       orUntap?: true;
       /**
@@ -346,7 +348,7 @@ export type StepIR =
       /** "..., then sacrifices the rest": with all, every one that fits but those the instruction before had them choose ("them", which stays what it was). */
       rest?: true;
       /** Only those with the greatest power among the ones that fit ("with the greatest power among creatures they control"). */
-      greatest?: 'power';
+      greatest?: 'power' | 'manaValue';
       /** "Each player who can't discards a card": this many, by those with nothing that fits. */
       elseDiscard?: number }
   /** "Double the number of +1/+1 counters on it"; no kind: of every kind (CR 701.10e). */
@@ -429,7 +431,9 @@ export type StepIR =
       /** "... if that spell's mana value is 8 or less": asked of each card, or part of a card, that could be cast (CR 202.3). */
       mv?: { cmp: Comparison; n: Quantity };
       /** "An instant or sorcery spell from among them": asked of the part that would be cast, too (CR 709.3, 715.3). */
-      only?: ObjectFilter }
+      only?: ObjectFilter;
+      /** "They may cast that card": another player decides, casts it and controls the spell (CR 601.2, 112.2). */
+      by?: PlayerRef }
   /**
    * "Put the rest on the bottom of your library in a random order", "if you don't, put that card into
    * your hand" (hits: only the cards that were looked for): the cards the instructions before set
@@ -565,7 +569,9 @@ export type StepIR =
    * them last for dur and are about the same objects, fixed as the instruction runs (CR 611.2c).
    */
   | { op: 'become'; what: Ref; mods: BecomeMod[]; dur: Duration }
-  | { op: 'fight'; a: Ref; b: Ref }                                                       // CR 701.14
+  | { op: 'fight'; a: Ref; b: Ref;
+      /** "Each of those tokens fights a different one of those creatures": paired off by the controller, all at the same time (CR 701.14). */
+      each?: true }                                                       // CR 701.14
   /**
    * A replacement effect a resolving spell or ability makes for a while (CR 614.1, 611.2): "If that
    * creature would die this turn, exile it instead", "Until your next upkeep, if a red source you
@@ -757,7 +763,11 @@ export type StepIR =
       /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. */
       orYard?: true;
       /** "with total mana value 4 or less": what those chosen have between them (CR 608.2d). */
-      atMost?: { stat: TotalStat; n: Quantity } }
+      atMost?: { stat: TotalStat; n: Quantity };
+      /** "with the greatest mana value among creatures they control": only among those tied for it (of a group). */
+      greatest?: 'power' | 'manaValue';
+      /** "Choose a creature at random": the seeded generator chooses (CR 706.2 is of dice; this is no decision of a player's). */
+      random?: true }
   /**
    * Look at, or reveal, cards of a hidden zone (CR 701.20, 401.2, 402.3): the top n cards of who's
    * library, or who's hand (n is then not used). by 'you': the controller of the ability looks
@@ -820,7 +830,11 @@ export type StepIR =
    * main phase is a postcombat one (CR 505.1a). untap: "untap it after this phase and there is an
    * additional combat phase", what untaps as the first of them begins.
    */
-  | { op: 'extraPhase'; phases: ('combat' | 'main')[]; untap?: Ref }
+  | { op: 'extraPhase'; phases: ('combat' | 'main')[]; untap?: Ref;
+      /** "At the beginning of that combat, untap all creatures you control": judged as that phase begins (CR 603.7). */
+      untapEach?: ObjectFilter;
+      /** "After the second main phase this turn": not after the phase being played (CR 500.8). */
+      after?: 'secondMain' }
   /**
    * "End the turn" and "end the combat phase" (CR 725.1, 725.2): the stack is exiled, combat is left
    * and the game goes straight to the cleanup step, or to the phase after combat. What the same
@@ -990,6 +1004,8 @@ export interface ObjectFilter {
   manaValueX?: Comparison;
   /** "with mana value less than or equal to ~'s power": against an amount worked out as the targets are chosen, and again as the effect resolves (CR 601.2c, 608.2b). Only in what an effect names. */
   manaValueVs?: { cmp: Comparison; n: Quantity };
+  /** "with power greater than or equal to the chosen number": an amount the effect knows as it is carried out (CR 208). */
+  powerIs?: { cmp: Comparison; n: Quantity };
   /** "whose controller was dealt combat damage by ~ this turn" (CR 510.2): by the source, to the player who controls it now. */
   controllerDamagedBy?: 'self';
   zone?: ZoneName;
@@ -1038,6 +1054,8 @@ export interface ObjectFilter {
   enteredThisTurn?: true;
   /** "with base power or toughness N": either of the two, before counters and boosts (CR 613.4). */
   baseEither?: number;
+  /** "with base power 0" (CR 208.4b). */
+  basePower?: number;
   /** A graveyard card that was put there from the battlefield this turn (CR 400.7). */
   diedThisTurn?: true;
   /** "With mana value less than or equal to the number of counters among permanents you control". */
@@ -1233,6 +1251,10 @@ export type ConditionIR =
   | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer' | 'thatPlayer'; cond: ConditionIR }
   /** "if it isn't that player's turn" (with not), inside a 'forPlayer' condition: the player looked at is the active one. */
   | { c: 'theirTurn' }
+  /** "If the player is your opponent", inside a 'forPlayer' condition: the player looked at is not the controller (CR 102.2). */
+  | { c: 'opponentOfYou' }
+  /** "If it targets a permanent or player": of a spell on the stack, as it is then (CR 115.1). player: a player counts as well. */
+  | { c: 'spellTargets'; what: Ref; filter: ObjectFilter; player?: true }
   /**
    * "If you can't, ...": the instruction just before, in the same effect, changed nothing in the
    * game (CR 608.2c, 609.3). Only inside an effect, straight after a plain instruction.
@@ -1296,7 +1318,7 @@ export type ConditionIR =
 export interface TriggerIR {
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
     | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'becomesMonstrous' | 'explores' | 'connives' | 'turnedFaceUp' | 'chapterResolved'
-    /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
+    /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 715.2b). */
     | 'chapter'
     /* untapped and tapped (below) are said only of 'enters'. */
     /**

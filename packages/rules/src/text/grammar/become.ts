@@ -291,6 +291,10 @@ const itsA: P<Steps> = map(seq(word("it's"), spec), ([, s]) => {
   return mods === null ? null : [become({ t: 'it' }, mods, undefined)];
 });
 
+/** "They're Zombies in addition to their other types.": of several objects just moved. */
+const theyreAlso: P<Steps> = map(seq(lit("they're"), (t, i, c) => { const r = subtypeWord(c.ownSubtypes)(t, i, c); return r && r.v.plural ? r : null; }, lit('in addition to their other types')), ([, s]): Steps =>
+  [become({ t: 'it' }, [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [s.subtype] } }], undefined)]);
+
 /** "and it's goaded" (CR 701.15), after what was said of the same permanent. */
 const itsGoaded: P<Steps> = map(seq(alt(lit("it's"), lit('it is')), word('goaded')), (): Steps => [{ op: 'goad', what: { t: 'it' } }]);
 
@@ -330,7 +334,7 @@ export function settleBecome<T extends { kind: string }>(body: T | null): T | nu
   return steps === null ? body : ({ ...body, effect: { ...b.effect, steps } } as T);
 }
 
-export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, itsGoaded];
+export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, theyreAlso, itsGoaded];
 
 /** "~ becomes a 2/2 red and white Clown creature until end of turn. It's still a land.": two sentences, one instruction. */
 export const becomeAcross: P<Steps> = map(seq(said(true), opt(punct('.')), stillA), ([steps]) => steps);
