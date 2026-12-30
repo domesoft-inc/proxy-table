@@ -9,7 +9,20 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const client = path.join(root, 'packages', 'client');
 const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
 
+// Music and sounds are made by a worker, which a lone file cannot fetch: it goes inside the file too.
+const inlineSoundWorker = {
+  name: 'inline-sound-worker',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.replaceAll('\\', '/').endsWith('/store/sound/builder.ts')) return null;
+    const started = "new Worker(new URL('./soundWorker.ts', import.meta.url), { type: 'module' })";
+    if (!code.includes(started)) throw new Error('store/sound/builder.ts no longer starts its worker as build-demo expects.');
+    return `import SoundWorker from './soundWorker.ts?worker&inline';\n${code.replace(started, 'new SoundWorker()')}`;
+  },
+};
+
 const result = await build({
+  plugins: [inlineSoundWorker],
   configFile: false,
   root: client,
   logLevel: 'warn',
