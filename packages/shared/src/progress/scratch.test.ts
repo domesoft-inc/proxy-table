@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, freshProfile, normalizeProfile } from './profile.js';
-import { ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCRATCH_TIERS, cardsFor, cellsFor, dropCard, prizeOf, type ScratchCard } from './scratch.js';
+import { ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCRATCH_TIERS, THEMED_CHANCE, cardsFor, cellsFor, dropCard, prizeOf, type ScratchCard } from './scratch.js';
 
 const seeded = (seed = 5) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -18,7 +18,7 @@ describe('scratch cards', () => {
     expect(cardsFor(65, true)).toBe(4);
     expect(cardsFor(10_000, true)).toBe(MAX_DROPS);
   });
-  it('mostly win nothing, and an item only from a themed card, half as often as rolls', () => {
+  it('mostly win nothing, and an item only from a themed card, one card in a hundred', () => {
     const random = seeded();
     const tally = (card: ScratchCard) => {
       const n = { money: 0, item: 0, none: 0 };
@@ -30,7 +30,8 @@ describe('scratch cards', () => {
     expect(plain.money).toBeCloseTo(MONEY_CHANCE, 1);
     const themed = tally({ id: 'b', tier: 0, theme: 'scrolls' });
     expect(themed.item).toBeCloseTo(ITEM_CHANCE, 1);
-    expect(themed.none).toBeGreaterThan(0.45);
+    expect(themed.none).toBeGreaterThan(0.7);
+    expect(ITEM_CHANCE * THEMED_CHANCE).toBeCloseTo(0.01);
   });
   it('show three alike only for what was won', () => {
     const random = seeded(9);
@@ -49,10 +50,12 @@ describe('scratch cards', () => {
     expect(money.scratched).toMatchObject({ prize: 'money', win: SCRATCH_TIERS[8]!.rolls });
     expect(p.rolls).toBe(SCRATCH_TIERS[8]!.rolls);
     expect(applyAction(p, { k: 'scratch', card: 'm' }, 0, () => 0.1).ok).toBe(false);
-    const item = applyAction(p, { k: 'scratch', card: 't' }, 0, () => 0.4);
+    const item = applyAction(p, { k: 'scratch', card: 't' }, 0, () => 0.22);
     expect(item.scratched?.prize).toBe('item');
     expect(p.owned).toEqual([item.scratched!.item]);
     expect(p.scratchCards).toEqual([]);
+    expect(p.casinoStats?.scratch).toMatchObject({ plays: 2, money: 1, items: 1 });
+    expect(normalizeProfile(p).casinoStats?.scratch).toEqual(p.casinoStats?.scratch);
     expect(normalizeProfile({ scratchCards: [{ id: 'x', tier: 2, theme: 'usa' }, { id: 'y', tier: 99 }] }).scratchCards).toEqual([{ id: 'x', tier: 2, theme: 'usa' }]);
   });
 });

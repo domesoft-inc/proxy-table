@@ -4,6 +4,8 @@ import { CARDS_KEPT, ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCORE_PER_CARD, SCRAT
 import { act, changeLocal, profile, profileState } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { itemById } from '../store/catalog.js';
+import { foil } from './foil.js';
+import { picture, pictureName } from './pictures.js';
 import { n, openRoom, type Room } from './room.js';
 import { blip, jingle, thunk, tick } from './sound.js';
 
@@ -15,24 +17,25 @@ export function openScratch(root: HTMLElement, onClose: () => void): void {
   let card: ScratchCard | null = null;
   let came: ActionResult['scratched'] | null = null;
   let asking = false;
-  /** Places scratched before the answer came. */
+  /** Places rubbed clear before the answer came. */
   const wanted = new Set<number>();
   let covered = 9;
+  /** Told apart from the card before, so a late answer is not laid on the next one. */
+  let laid = 0;
 
   const ticket = make('div', 'cs-ticket');
   const title = make('b', 'cs-title');
   const grid = make('div', 'cs-cells');
-  const cells = Array.from({ length: 9 }, (_, i) => {
-    const cell = button('cs-cell', '', () => void scratch(i));
-    // Holding the button down and sweeping across scratches them too.
-    cell.addEventListener('pointerenter', (e) => {
-      if ((e as PointerEvent).buttons) void scratch(i);
-    });
-    return cell;
-  });
+  const cells = Array.from({ length: 9 }, (_, i) => button('cs-cell', '', () => clear(i)));
   grid.append(...cells);
-  ticket.append(title, grid);
-  const all = button('cs-bet cs-all', 'Scratch all', () => cells.forEach((_, i) => void scratch(i)));
+  const silver = foil(() => void settle(), (i) => {
+    wanted.add(i);
+    reveal(i);
+  });
+  const area = make('div', 'cs-area');
+  area.append(grid, silver.element);
+  ticket.append(title, area);
+  const all = button('cs-bet cs-all', 'Scratch all', () => cells.forEach((_, i) => clear(i)));
   const next = button('cs-spin cs-next', 'Next card', () => {
     put(null);
     room.draw();
@@ -61,8 +64,8 @@ export function openScratch(root: HTMLElement, onClose: () => void): void {
     game: 'scratch',
     title: 'Scratch Cards',
     pays: [
-      ['💰 Pizza Rolls (any card)', inHundred(MONEY_CHANCE)],
-      ['🎁 A chest item (themed cards)', inHundred(ITEM_CHANCE)],
+      [[picture('💰', 'small', ''), make('span', '', 'Pizza Rolls (any card)')], inHundred(MONEY_CHANCE)],
+      [[picture('🎁', 'small', ''), make('span', '', 'Cosmetic (any card)')], inHundred(ITEM_CHANCE * THEMED_CHANCE)],
       ['Themed cards dropped', inHundred(THEMED_CHANCE)],
     ],
     footnote: `Finish a game of Magic to get cards: one for playing, one for winning and one for every ${SCORE_PER_CARD} points of match score, up to ${MAX_DROPS}. Thirty rarities: the rarer the card, the more rolls it pays.`,
@@ -99,39 +102,51 @@ export function openScratch(root: HTMLElement, onClose: () => void): void {
     return cards.reduce((best, c) => (c.tier > best.tier ? c : best));
   }
 
-  /** Lays a card on the table with nine silver patches, or clears it. */
+  /** Lays a card on the table under fresh silver, or clears it. */
   function put(chosen: ScratchCard | null): void {
     card = chosen;
     came = null;
     covered = 9;
+    laid += 1;
+    asking = false;
     wanted.clear();
+    room.hold = false;
+    silver.cover();
+    silver.element.hidden = false;
     cells.forEach((cell, i) => {
-      cell.textContent = '';
+      cell.replaceChildren();
       cell.className = 'cs-cell';
       cell.setAttribute('aria-label', `Scratch place ${i + 1}`);
     });
     if (!chosen) return;
     const tier = SCRATCH_TIERS[chosen.tier]!;
     ticket.setAttribute('style', `--tier: ${tier.color}`);
-    title.textContent = `${nameOf(chosen)} · 💰 ${n(tier.rolls)}`;
-    room.said.textContent = 'Match three. Scratch away!';
+    title.replaceChildren(make('span', '', nameOf(chosen)), picture('💰', 'small', ''), make('span', '', n(tier.rolls)));
+    room.said.textContent = 'Match three. Drag to scratch!';
+  }
+
+  /** Scratches one place without dragging. */
+  function clear(i: number): void {
+    silver.clear(i);
+    wanted.add(i);
+    void settle().then(() => reveal(i));
   }
 
   function reveal(i: number): void {
     const cell = cells[i]!;
     if (!came || cell.classList.contains('open')) return;
-    const icon = came.cells[i]!;
-    cell.className = 'cs-cell open';
-    cell.textContent = icon;
-    cell.setAttribute('aria-label', icon);
+    cell.classList.add('open');
+    cell.setAttribute('aria-label', pictureName(came.cells[i]!));
     tick();
     if (--covered > 0) return;
-    const { prize, win, item } = came;
+    silver.element.hidden = true;
+    const { prize, win, item, cells: icons } = came;
     const winning = prize === 'money' ? '💰' : prize === 'item' ? '🎁' : '';
-    cells.forEach((c) => {
-      if (c.textContent === winning) c.classList.add('hit');
+    cells.forEach((c, at) => {
+      if (icons[at] === winning) c.classList.add('hit');
     });
     room.hidden = 0;
+    room.hold = false;
     room.said.textContent = prize === 'money' ? `You won ${n(win)} Pizza Rolls!` : prize === 'item' ? `You won ${itemById(item!)?.name ?? 'a chest item'}! It is in your Inventory.` : 'No three alike.';
     if (prize === 'item') jingle(true);
     else if (win) blip();
@@ -139,22 +154,26 @@ export function openScratch(root: HTMLElement, onClose: () => void): void {
     room.draw();
   }
 
-  async function scratch(i: number): Promise<void> {
-    if (!card) return;
-    if (came) return reveal(i);
-    wanted.add(i);
-    if (asking) return;
+  /** The first scratch settles the card: what is under the silver is laid there and paid. */
+  let settling: Promise<void> = Promise.resolve();
+  function settle(): Promise<void> {
+    if (!card || came || asking) return settling;
     asking = true;
-    const answer = await act({ k: 'scratch', card: card.id });
-    asking = false;
-    if (!answer.scratched) {
-      room.said.textContent = answer.reason ?? 'That did not go through.';
-      wanted.clear();
-      return;
-    }
-    came = answer.scratched;
-    room.hidden = came.win;
-    room.draw();
-    for (const at of wanted) reveal(at);
+    const mine = laid;
+    settling = act({ k: 'scratch', card: card.id }).then((answer) => {
+      if (mine !== laid) return;
+      asking = false;
+      if (!answer.scratched) {
+        room.said.textContent = answer.reason ?? 'That did not go through.';
+        return;
+      }
+      came = answer.scratched;
+      cells.forEach((cell, at) => cell.replaceChildren(picture(came!.cells[at]!, '', '')));
+      room.hidden = came.win;
+      room.hold = true;
+      room.draw();
+      for (const at of wanted) reveal(at);
+    });
+    return settling;
   }
 }

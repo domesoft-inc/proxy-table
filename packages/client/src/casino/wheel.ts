@@ -3,12 +3,13 @@ import { WHEEL_BETS, WHEEL_PRIZES } from '@proxytable/shared';
 import { act } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
+import { picture } from './pictures.js';
 import { betRow, n, openRoom, type Room } from './room.js';
 import { blip, jingle, tick } from './sound.js';
 
 const SPIN_MS = 4500;
 const EACH = 360 / WHEEL_PRIZES.length;
-const FACE = (prize: (typeof WHEEL_PRIZES)[number]): string => (prize === 'chest' ? '🎁' : prize === 0.5 ? '½×' : `${prize}×`);
+const FACE = (prize: (typeof WHEEL_PRIZES)[number]): string => (prize === 'chest' ? '' : prize === 0.5 ? '½×' : `${prize}×`);
 
 export function openWheel(root: HTMLElement, onClose: () => void): void {
   let spinning = false;
@@ -16,6 +17,7 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
   const wheel = make('div', 'cs-wheel');
   wheel.append(...WHEEL_PRIZES.map((prize, i) => {
     const label = make('span', 'cs-wedge', FACE(prize));
+    if (prize === 'chest') label.append(picture('🎁', 'small', 'Chest'));
     label.setAttribute('style', `transform: rotate(${(i + 0.5) * EACH}deg)`);
     return label;
   }));
@@ -28,7 +30,7 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
   const room: Room = openRoom(root, onClose, {
     game: 'wheel',
     title: 'Wheel of Fortune',
-    pays: [['5×', 'once round'], ['2×', 'four places'], ['1×', 'your bet back'], ['½×', 'half back'], ['0×', 'nothing'], ['🎁', 'a chest']],
+    pays: [['5×', 'once round'], ['2×', 'four places'], ['1×', 'your bet back'], ['½×', 'half back'], ['0×', 'nothing'], [[picture('🎁', 'small', 'Chest')], 'a chest']],
     footnote: 'At least 50 a spin. A chest goes to your Inventory.',
     draw() {
       bets.draw();

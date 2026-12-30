@@ -31,11 +31,11 @@ export const MONEY_ICON = '💰';
 export const PRIZE_ICON = '🎁';
 
 /** Of any card: how often it wins Pizza Rolls. */
-export const MONEY_CHANCE = 0.33;
-/** Of a themed card: how often it wins something out of its chest. Half as often as rolls. */
-export const ITEM_CHANCE = MONEY_CHANCE / 2;
+export const MONEY_CHANCE = 0.2;
 /** Of the cards dropped: how many are themed. */
 export const THEMED_CHANCE = 0.2;
+/** Of a themed card: how often it wins something out of its chest. One card in a hundred over all. */
+export const ITEM_CHANCE = 0.01 / THEMED_CHANCE;
 
 export interface ScratchCard {
   id: string;

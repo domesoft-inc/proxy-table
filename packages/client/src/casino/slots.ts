@@ -1,6 +1,7 @@
 // The slot machine, played with Pizza Rolls. The spin is
 // made and saved by the profile before the reels stop; the screen only shows it.
 import './casino.css';
+import { picture } from './pictures.js';
 import { testRefill } from './refill.js';
 import { statsPanel } from './stats.js';
 import { BETS, SYMBOLS, type Spin } from '@proxytable/shared';
@@ -25,7 +26,11 @@ const round = (at: number): number => ((at % SYMBOLS.length) + SYMBOLS.length) %
 /** What the window shows with `at` on the pay line: the one above it, it, and the one below. */
 const around = (at: number): number[] => [round(at - 1), at, round(at + 1)];
 
-const face = (at: number): HTMLElement => make('div', 'cs-face', SYMBOLS[at]!.icon);
+const face = (at: number): HTMLElement => {
+  const el = make('div', 'cs-face');
+  el.append(picture(SYMBOLS[at]!.icon, '', ''));
+  return el;
+};
 
 function wonWords({ reels, win, stake }: Spin): string {
   if (win === 0) return 'No win this time.';
@@ -226,7 +231,9 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   const pays = make('section', 'pg-card cs-pays');
   for (const s of SYMBOLS) {
     const line = make('div', 'pg-line');
-    line.append(make('span', '', `${s.icon}${s.icon}${s.icon} ${s.name}`), make('b', '', `${n(s.pays)}× bet`));
+    const what = make('span');
+    what.append(...[0, 1, 2].map(() => picture(s.icon, 'small', '')), make('span', '', s.name));
+    line.append(what, make('b', '', `${n(s.pays)}× bet`));
     pays.append(line);
   }
   pays.append(make('p', 'pg-dim', 'Any two alike give your bet back.'));

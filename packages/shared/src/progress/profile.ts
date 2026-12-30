@@ -240,7 +240,7 @@ export function normalizeProfile(raw: unknown): Profile {
     const saved = record(r.casinoStats)[game];
     if (saved === undefined) continue;
     const s = record(saved);
-    out.casinoStats = { ...out.casinoStats, [game]: { plays: count(s.plays), spent: count(s.spent), gained: count(s.gained) } };
+    out.casinoStats = { ...out.casinoStats, [game]: { plays: count(s.plays), spent: count(s.spent), gained: count(s.gained), ...(count(s.money) ? { money: count(s.money) } : {}), ...(count(s.items) ? { items: count(s.items) } : {}) } };
   }
   const hand = handOf(r.blackjack);
   if (hand) out.blackjack = hand;
@@ -404,7 +404,7 @@ function scratch(p: Profile, id: string, random: () => number): ActionResult {
   }
   const win = prize === 'money' ? SCRATCH_TIERS[card.tier]!.rolls : 0;
   p.rolls += win;
-  tally(p, 'scratch', 1, 0, win);
+  tally(p, 'scratch', 1, 0, win, { money: prize === 'money' ? 1 : 0, items: prize === 'item' ? 1 : 0 });
   return { ok: true, scratched: { cells: cellsFor(card, prize, random), prize, win, ...(item ? { item } : {}) } };
 }
 

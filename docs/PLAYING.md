@@ -471,9 +471,10 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   slot it lands in multiplies your bet.
 - **Scratch cards:** you cannot buy them. Finishing a game of Magic drops some: one for playing, one
   for winning and one more for every 30 points of match score, up to six. They come in thirty
-  rarities, and the rarer the card the more Pizza Rolls it pays. Scratch the nine places; three money
-  bags win the rolls, about one card in three. About one card in five is themed (Magic, Skyrim, NBA or
-  America), and three presents on one of those win something out of that chest, about one time in six.
+  rarities, and the rarer the card the more Pizza Rolls it pays. Drag across the card to scratch it;
+  three money bags win the rolls, about one card in five. About one card in five is themed (Magic,
+  Skyrim, NBA or America), and three treasure chests on one of those win something out of that chest.
+  That happens to about one card in a hundred.
 - **Higher or lower:** guess whether the next card is higher or lower. Each right guess grows the pot.
   Cash out whenever you like; one wrong guess (an equal card too) loses it.
 - **Wheel of Fortune:** bet at least 50 and spin. It can multiply your bet, give some or none of it

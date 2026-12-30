@@ -27,13 +27,18 @@ export interface GameStats {
   plays: number;
   spent: number;
   gained: number;
+  /** Scratch cards only: how many won rolls, and how many an item. */
+  money?: number;
+  items?: number;
 }
 
 export type CasinoStats = Partial<Record<CasinoGame, GameStats>>;
 
-export function tally(p: { casinoStats?: CasinoStats }, game: CasinoGame, plays: number, spent: number, gained: number): void {
-  const was = p.casinoStats?.[game] ?? { plays: 0, spent: 0, gained: 0 };
-  p.casinoStats = { ...p.casinoStats, [game]: { plays: was.plays + plays, spent: was.spent + spent, gained: was.gained + gained } };
+export function tally(p: { casinoStats?: CasinoStats }, game: CasinoGame, plays: number, spent: number, gained: number, won: { money?: number; items?: number } = {}): void {
+  const was: GameStats = p.casinoStats?.[game] ?? { plays: 0, spent: 0, gained: 0 };
+  const now: GameStats = { ...was, plays: was.plays + plays, spent: was.spent + spent, gained: was.gained + gained };
+  for (const kind of ['money', 'items'] as const) if (won[kind]) now[kind] = (was[kind] ?? 0) + won[kind];
+  p.casinoStats = { ...p.casinoStats, [game]: now };
 }
 
 const TOTAL = SYMBOLS.reduce((sum, s) => sum + s.weight, 0);

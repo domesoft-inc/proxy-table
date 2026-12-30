@@ -108,8 +108,7 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-peg.lit { background: #fff; box-shadow: 0 0 16px 6px #ffd23f; }
 .cs-ticket { width: 100%; max-width: 340px; padding: 14px; border-radius: 16px; background: linear-gradient(135deg, #b4122b, #f0a63a); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5); text-align: center; }
 .cs-cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
-.cs-cell { aspect-ratio: 1; padding: 0; border: 3px solid #fff4d6; border-radius: 12px; background: repeating-linear-gradient(45deg, #9aa0ab, #d9dee6 8px, #9aa0ab 16px); font-size: 46px; line-height: 1; cursor: pointer; touch-action: none; }
-.cs-cell.open { background: #fbf7ee; cursor: default; }
+.cs-cell { aspect-ratio: 1; padding: 0; overflow: hidden; border: 3px solid #fff4d6; border-radius: 12px; background: #241a1e; cursor: default; }
 .cs-cell.hit { box-shadow: 0 0 0 4px #ffd23f, 0 0 20px 6px #ffd23f; }
 .cs-all { padding: 0 18px; }
 .cs-one { min-height: 150px; justify-content: center; }
@@ -160,3 +159,22 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-pile { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-height: 96px; overflow-y: auto; }
 .cs-stub { padding: 6px 10px; border: 2px solid var(--tier); border-radius: 8px; background: #16090f; color: #fff4d6; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; box-shadow: inset 6px 0 0 var(--tier); padding-left: 14px; }
 .cs-stub:disabled { opacity: 0.5; cursor: default; }
+/* The casino's pictures. */
+.cs-pic { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.cs-pic.small { display: inline-block; width: 26px; height: 26px; margin-right: 4px; border-radius: 6px; vertical-align: middle; }
+.cs-face .cs-pic { width: calc(var(--cs-cell) - 6px); height: calc(var(--cs-cell) - 6px); border-radius: 10px; }
+.cs-wedge .cs-pic.small { margin: 0 auto; display: block; }
+/* The silver over the card. */
+.cs-area { position: relative; margin-top: 10px; }
+.cs-area .cs-cells { margin-top: 0; }
+.cs-foil { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 12px; touch-action: none; cursor: grab; }
+.cs-foil:active { cursor: grabbing; }
+.cs-foil[hidden] { display: none; }
+/* The scratch card room holds still, whatever card is on the table. */
+.cs-scratch-room .cs-board { width: 100%; max-width: 500px; box-sizing: border-box; align-self: center; }
+.cs-scratch-room .cs-ticket { width: 300px; max-width: 100%; box-sizing: border-box; }
+.cs-scratch-room .cs-ticket .cs-title { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; font-size: 15px; line-height: 1.2; }
+.cs-scratch-room .cs-play { min-height: 490px; justify-content: flex-start; }
+.cs-scratch-room .cs-play > .cs-bet, .cs-scratch-room .cs-play > .cs-spin { height: 46px; flex: none; }
+.cs-scratch-room .cs-pile { width: 100%; height: 70px; flex: none; align-content: flex-start; }
+.cs-scratch-room .cs-said { height: 2.4em; margin: 4px 0 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }

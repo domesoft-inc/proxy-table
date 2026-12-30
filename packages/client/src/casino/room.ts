@@ -20,6 +20,8 @@ export interface Room {
    */
   draw(): void;
   hidden: number;
+  /** The stats wait too, though there is no win to hide: a result is still under way. */
+  hold?: boolean;
   after(ms: number, then: () => void): void;
 }
 
@@ -27,7 +29,7 @@ export interface RoomSetup {
   game: CasinoGame;
   title: string;
   /** The pay table: what, and what it pays. */
-  pays: readonly (readonly [string, string])[];
+  pays: readonly (readonly [string | HTMLElement[], string])[];
   footnote: string;
   /** The game's buttons and numbers. */
   draw(room: Room): void;
@@ -51,7 +53,7 @@ export function openRoom(root: HTMLElement, onClose: () => void, setup: RoomSetu
     hidden: 0,
     draw() {
       purse.textContent = `${n(profile().rolls - room.hidden)} Pizza Rolls`;
-      if (!room.hidden) stats.draw();
+      if (!room.hidden && !room.hold) stats.draw();
       const { problem } = profileState();
       note.textContent = problem ?? '';
       note.hidden = !problem;
@@ -75,7 +77,10 @@ export function openRoom(root: HTMLElement, onClose: () => void, setup: RoomSetu
   const pays = make('section', 'pg-card cs-pays');
   for (const [what, pay] of setup.pays) {
     const line = make('div', 'pg-line');
-    line.append(make('span', '', what), make('b', '', pay));
+    const label = make('span');
+    if (typeof what === 'string') label.textContent = what;
+    else label.append(...what);
+    line.append(label, make('b', '', pay));
     pays.append(line);
   }
   pays.append(make('p', 'pg-dim', setup.footnote));

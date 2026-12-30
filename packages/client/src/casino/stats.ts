@@ -19,12 +19,12 @@ export function statsPanel(game: CasinoGame): { element: HTMLElement; draw(): vo
   return {
     element,
     draw() {
-      const { plays, spent, gained } = profile().casinoStats?.[game] ?? { plays: 0, spent: 0, gained: 0 };
+      const { plays, spent, gained, money = 0, items = 0 } = profile().casinoStats?.[game] ?? { plays: 0, spent: 0, gained: 0 };
       const net = gained - spent;
       rows.replaceChildren(
         row(PLAYED[game], n(plays)),
         // Cards are free: there is nothing spent to set the gain against.
-        ...(game === 'scratch' ? [row('Pizza Rolls gained', n(gained))] : [row('Pizza Rolls spent', n(spent)), row('Pizza Rolls gained', n(gained)), row('Up or down', `${net > 0 ? '+' : ''}${n(net)}`)]),
+        ...(game === 'scratch' ? [row('Pizza Roll wins', n(money)), row('Cosmetic wins', n(items)), row('No win', n(Math.max(0, plays - money - items))), row('Pizza Rolls gained', n(gained))] : [row('Pizza Rolls spent', n(spent)), row('Pizza Rolls gained', n(gained)), row('Up or down', `${net > 0 ? '+' : ''}${n(net)}`)]),
       );
     },
   };
