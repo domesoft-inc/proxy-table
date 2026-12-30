@@ -65,6 +65,10 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const mine = (all[b.lki.controller] ??= {});
         for (const key of ['*', ...b.lki.types]) mine[key] = (mine[key] ?? 0) + 1;
       }
+      if (b.from === 'battlefield' && b.to === 'graveyard' && inRange(b.lki.controller)) {
+        const gone = (turnLog(state).permanentsDied ??= zeros());
+        gone[b.lki.controller] = (gone[b.lki.controller] ?? 0) + 1;
+      }
       if (b.from === 'battlefield' && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);
       return;
     }

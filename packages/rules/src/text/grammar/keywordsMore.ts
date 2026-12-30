@@ -6,11 +6,12 @@
 //    instructions the rules give them, which the engine already carries out;
 //  - "if ~ was kicked" (CR 702.33d).
 // keyword.ts, effect.ts and condition.ts list them among their own.
-import type { ConditionIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
+import type { ConditionIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import type { KeywordRead } from './keyword.js';
+import { amount } from './quantity.js';
 import { objectRef, target } from './target.js';
 
 const dash = opt(alt(punct('—'), punct('-'), punct(':')));
@@ -32,10 +33,13 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('hideaway'), opt(atLeastOne)), ([, n]) => ({ kw: 'hideaway' as const, n: n ?? 4 })),
   // A cost of mana only, or one with other parts after a dash; "{1} and/or {2}" (CR 702.33b) does not read and stays by hand.
   map(seq(word('kicker'), dash, cost), ([, , c]) => ({ kw: 'kicker' as const, cost: c })),
-  map(word('convoke'), () => ({ kw: 'convoke' as const })),
+  map(word('convoke', 'improvise', 'delve'), (kw) => ({ kw: kw as 'convoke' | 'improvise' | 'delve' })),
   // Sacrificing any number and copying the spell for each is replicate by another name (CR 702.56a).
   map(seq(lit('as an additional cost to cast'), alt(lit('~'), lit('this spell')), punct(','), lit('you may sacrifice one or more creatures'), punct('.'), lit('when you do'), punct(','), lit('copy'), alt(lit('~'), lit('this spell')), lit('for each creature sacrificed this way')),
     () => ({ kw: 'replicate' as const, cost: { parts: [{ k: 'sacrifice' as const, what: { t: 'choose' as const, filter: { types: ['creature' as const] } }, n: 1 }] } })),
+  map(seq(word('encore', 'embalm', 'eternalize', 'echo'), dash, cost), ([kw, , c]) => ({ kw: kw as 'encore' | 'embalm' | 'eternalize' | 'echo', cost: c })),
+  map(word('gravestorm', 'demonstrate'), (kw) => ({ kw: kw as 'gravestorm' | 'demonstrate' })),
+  map(lit('job select'), () => ({ kw: 'jobSelect' as const })),
   map(lit('read ahead'), () => ({ kw: 'readAhead' as const })),
   // Only a card can be promised here; other gifts are not read.
   map(seq(word('gift'), lit('a card')), () => ({ kw: 'gift' as const })),
@@ -83,7 +87,42 @@ const detain: P<Steps> = map(seq(word('detain'), objectRef), ([, what]): Steps |
   ];
 });
 
-export const keywordActions: P<Steps>[] = [connive, detain];
+const ME: Ref = { t: 'self' };
+
+/**
+ * "Monstrosity 3" (CR 701.37a) and "adapt 2" (CR 701.46a): counters on the permanent whose
+ * ability says so, if it is not monstrous yet, or if it has no +1/+1 counter.
+ */
+const growSteps = (w: 'monstrosity' | 'adapt', n: Quantity): StepIR => {
+  const counters: StepIR = { op: 'counters', kind: '+1/+1', n, on: ME };
+  return w === 'adapt'
+    ? { op: 'if', cond: { c: 'compare', a: { countersOn: ME, kind: '+1/+1' }, cmp: '=', b: 0 }, then: { steps: [counters] } }
+    : { op: 'if', cond: { c: 'not', cond: { c: 'is', what: ME, filter: { designation: 'monstrous' } } }, then: { steps: [counters, { op: 'designate', what: ME, as: 'monstrous' }] } };
+};
+const grows: P<Steps> = map(seq(word('monstrosity', 'adapt'), amount), ([w, n]): Steps => [growSteps(w as 'monstrosity' | 'adapt', n)]);
+
+/** "Populate" (CR 701.36a): a copy of a creature token you control, chosen as it is done; with none, nothing. */
+const POPULATE: StepIR = {
+  op: 'token', n: 1, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'oneOf', of: { t: 'each', filter: { types: ['creature'], controller: 'you', token: true } } } },
+};
+const populate: P<Steps> = map(word('populate'), (): Steps => [POPULATE]);
+
+/** "Discover 4" (CR 701.57a). */
+const discover: P<Steps> = map(seq(word('discover'), amount), ([, n]): Steps => [{ op: 'discover', n }]);
+
+export const keywordActions: P<Steps>[] = [connive, detain, grows, populate, discover];
+
+/** The instruction one of these actions stands for, in its own words, or null when it is no such action. */
+export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => string): string | null {
+  const same = (as: StepIR): boolean => JSON.stringify(as) === JSON.stringify(s);
+  if (s.op === 'if') {
+    const put = s.then.steps[0];
+    if (put?.op !== 'counters' || put.on.t !== 'self') return null;
+    for (const w of ['monstrosity', 'adapt'] as const) if (same(growSteps(w, put.n))) return w + ' ' + amountWords(put.n);
+    return null;
+  }
+  return s.op === 'token' && same(POPULATE) ? 'populate' : null;
+}
 
 /**
  * "~ was kicked", "this spell was kicked", and "wasn't" (CR 702.33d). Only said of the card

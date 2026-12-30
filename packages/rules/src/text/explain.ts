@@ -11,6 +11,7 @@ import type {
   AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ReplacementIR, RuleModIR, StaticIR, StepIR, TokenSpec, TriggerIR,
 } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
+import { keywordActionWords } from './grammar/keywordsMore.js';
 import { moreAdjectives, moreSuffixes } from './explainMore.js';
 import { chanceCondition, chanceEach, chanceQuantity, chanceStep } from './explainChance.js';
 import { chosenVerbText, lookText, revealUntilText, wideChoiceText, wideSearchText } from './explainLibrary.js';
@@ -221,6 +222,7 @@ function quantityText(q: Quantity): string {
   if ('happened' in q) {
     const moreWords = happenedMoreAmount(q);
     if (moreWords !== null) return moreWords;
+    if (q.happened === 'permanentDied') return 'the number of permanents put into a graveyard from the battlefield this turn';
     return q.happened === 'creatureDied' ? (q.who === 'you' ? 'the number of creatures you controlled that died this turn' : 'the number of creatures that died this turn')
       : q.happened === 'lifeGained' ? 'the life you gained this turn' : q.happened === 'lifeLost' ? 'the life you lost this turn' : "the number of spells you've cast this turn";
   }
@@ -505,7 +507,7 @@ function stepText(s: StepIR, next?: StepIR): { text: string; used: number } {
 }
 
 /** An instruction that starts with what the player does ("draw ..."), not with who else does it ("that player discards ..."). */
-const IMPERATIVE = /^(?:cloak|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
+const IMPERATIVE = /^(?:cloak|adapt|discover|monstrosity|populate|add|attach|cast|choose|copy|counter|create|destroy|discard|draw|exchange|exile|flip|gain|goad|if|investigate|look|lose|mill|pay|play|prevent|proliferate|put|remove|return|reveal|sacrifice|scry|search|shuffle|surveil|switch|tap|transform|untap|until|you)\b/;
 
 function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
   const one = (text: string): { text: string; used: number } => ({ text, used: 1 });
@@ -513,6 +515,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
   // Dice, coins, random picks, chosen values and divided amounts (explainChance.ts).
   const chance = chanceStep(s, { ref: refText, amount: amountText, dur: durText, who });
   if (chance !== null) return one(chance);
+  const action = keywordActionWords(s, amountText);
+  if (action !== null) return one(action);
   switch (s.op) {
     case 'roll': case 'chooseValue': return one(s.op);
     case 'damage': {
@@ -608,6 +612,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one((me ? 'search your' : PLAYER_WORDS[s.who] + ' searches their') + ' library for ' + what + card + (s.reveal ? (me ? ', reveal ' : ', reveals ') + (many ? 'them' : 'it') : '') + (me ? ', put ' : ', puts ') + (many ? 'them' : 'it') + (s.to === 'battlefield' ? ' onto the battlefield' + (s.tapped ? ' tapped' : '') : s.to === 'graveyard' ? (me ? ' into your graveyard' : ' into their graveyard') : me ? ' into your hand' : ' into their hand'));
     }
     case 'shuffle': return one(s.who === 'you' ? 'shuffle your library' : PLAYER_WORDS[s.who] + ' shuffles their library');
+    case 'encore': return one("for each opponent, create a token that's a copy of ~ that attacks that opponent this turn if able, with haste, and sacrifice them at the beginning of the next end step");
     case 'myriad': return one("for each opponent other than defending player, you may create a token that's a copy of ~, tapped and attacking that player or a planeswalker they control, then exile those tokens at end of combat");
     case 'becomeCopy': {
       const also = [...(s.keepName ? ['its name is ~'] : []), ...(s.except ? [exceptText(s.except.mods, false).replace(/^, except /, '')] : []), ...(s.keepAbility ? ['it has this ability'] : [])];
@@ -766,6 +771,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'castNow': return one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : ''));
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));
+    case 'discover': return one('discover ' + quantityText(s.n));
     case 'cascade': return one(s.of ? 'cascade for ' + refText(s.of) + ' (exile cards from the top of your library until you exile a nonland card with lesser mana value, you may cast it without paying its mana cost, and put the rest on the bottom in a random order)' : 'cascade');
     case 'rule': {
       const words = { cantBlock: "can't block", cantAttack: "can't attack", cantBeBlocked: "can't be blocked", mustAttack: 'attacks if able', doesntUntap: "doesn't untap", cantActivate: "can't have its activated abilities activated" }[s.rule];
@@ -876,7 +882,7 @@ function costPartText(p: CostPart): string {
   switch (p.k) {
     case 'sacrifice': return 'sacrifice ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'discard': return p.what.t === 'self' ? 'discard ~' : 'discard ' + (p.n === 1 ? article(filterText({ ...p.what.t === 'choose' ? p.what.filter : {}, zone: undefined } as ObjectFilter)) : amountText(p.n) + ' ' + filterText({ ...(p.what.t === 'choose' ? p.what.filter : {}), zone: undefined } as ObjectFilter, true));
-    case 'exile': return 'exile ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
+    case 'exile': return 'exile ' + (p.what.t === 'self' ? '~' + (p.from ? ' from your ' + p.from : '') : choose(p.what.filter, p.n));
     case 'returnToHand': return 'return ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n)) + " to its owner's hand";
     case 'tapOther':
       // Crew (CR 702.122a).
@@ -960,6 +966,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'becomesBlocked': return 'Whenever ' + subject + ' becomes blocked' + (w.opposing ? ' by ' + aFilter(w.opposing) : '');
     case 'untapped': return 'Whenever ' + subject + ' becomes untapped';
     case 'transforms': return 'Whenever ' + subject + ' transforms';
+    case 'becomesMonstrous': return 'When ' + subject + ' becomes monstrous';
     case 'chapterResolved': return 'Whenever the final chapter ability of a Saga you control resolves';
     case 'tapped': return 'Whenever ' + subject + ' becomes tapped';
     case 'cast':
@@ -1024,6 +1031,7 @@ export function conditionText(c: ConditionIR): string {
     case 'ownAll': return 'you both own and control ' + c.names.join(', ') + ', and ~';
     case 'designated': return c.as === 'monarch' ? "you're the monarch" : "you have the city's blessing";
     case 'escaped': return '~ escaped';
+    case 'sinceLastUpkeep': return '~ came under your control since the beginning of your last upkeep';
     case 'youCast': return 'you cast it';
     case 'couldNot': return "you can't";
     case 'unpaid': return "they don't";
@@ -1405,6 +1413,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'crew') return 'Crew ' + (a.n ?? 0);
   if (a.kw === 'suspend') return 'Suspend' + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
   if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway') && a.n !== undefined) return name + ' ' + a.n;
+  if (a.kw === 'equip' && a.cost && a.filter) return name + ' ' + filterText(a.filter) + (a.cost.parts.length === 0 ? ' ' : '—') + costText(a.cost);
   if (a.cost) {
     const onlyMana = a.cost.parts.length === 0 && !a.cost.tap && !a.cost.untap;
     const typed = a.kw === 'cycling' && a.arg ? (a.arg === 'basic land' ? 'Basic landcycling' : a.arg.charAt(0).toUpperCase() + a.arg.slice(1) + 'cycling') : name;
@@ -1494,7 +1503,7 @@ export function explainAbility(a: AbilityIR): string {
       return body + whileText(a) + '.';
     }
     case 'replacement': return replacementText(a.rep) + '.';
-    case 'deckRule': return a.rule === 'partner' && a.arg ? 'Partner—' + a.arg.charAt(0).toUpperCase() + a.arg.slice(1) : a.rule === 'partnerWith' ? 'Partner with ' + (a.arg ?? '') : a.rule === 'chooseBackground' ? 'Choose a Background' : a.rule;
+    case 'deckRule': return a.rule === 'partner' && a.arg ? 'Partner—' + a.arg.charAt(0).toUpperCase() + a.arg.slice(1) : a.rule === 'partnerWith' ? 'Partner with ' + (a.arg ?? '') : a.rule === 'chooseBackground' ? 'Choose a Background' : a.rule === 'canBeCommander' ? '~ can be your commander' : a.rule;
     case 'unread': return a.text;
   }
 }

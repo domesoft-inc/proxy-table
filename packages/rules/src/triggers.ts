@@ -36,7 +36,7 @@ import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { happened, opponentsOf, readTurnLog, turnLog } from './state.js';
+import { happened, opponentsOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
 import { commanderCasts, devotion } from './statics.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
@@ -328,6 +328,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
+    case 'sinceLastUpkeep': return ctx.source === null ? null : sinceLastUpkeep(state, findObject(state, ctx.source));
     case 'escaped': return ctx.source === null ? null : (findObject(state, ctx.source)?.designations ?? []).includes('escaped');
     case 'youCast': {
       if (ctx.source === null) return null;
@@ -618,8 +619,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       out.push({ ...f, lore: [now - b.delta, now] });
       return out;
     }
-    case 'tap': case 'untap': case 'transform': {
-      const f = objFact(b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
+    case 'tap': case 'untap': case 'transform': case 'monstrous': {
+      const f = objFact(b.k === 'monstrous' ? 'becomesMonstrous' : b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
       return f ? [f] : [];
     }
     case 'target': {

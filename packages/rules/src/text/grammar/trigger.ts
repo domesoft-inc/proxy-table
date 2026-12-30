@@ -161,6 +161,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   opposingEvent(map(seq(subject, word('blocks'), opt(word('by')), word('a', 'an'), filterPhrase), ([f, , , , o]) => (o.plural ? null : { ev: 'blocks' as const, filter: f, opposing: kindOf(o.f) }))),
   // "untaps" is "becomes untapped" (CR 701.26b, 603.2e).
   map(seq(subject, alt(lit('becomes untapped'), word('untaps'))), ([f]) => ({ ev: 'untapped' as const, filter: f })),
+  map(seq(subject, lit('becomes monstrous')), ([f]) => ({ ev: 'becomesMonstrous' as const, filter: f })),   // CR 701.37b
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
   map(seq(subject, word('enters'), theBattlefield, tappedOrNot, underYourControl), ([f, , , how, y]) => ({ ev: 'enters' as const, filter: withController(f, y), ...how })),
   map(seq(subject, lit('dies or is put into exile from the battlefield')), ([f]): TriggerIR => ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] })),

@@ -153,8 +153,8 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     let out: StepIR = step;
     if (own.includes('"eachOtherOpponent"') && !namesPlayer(around.when)) return byHand(step);
     // "One of them" is one of the cards of the event (effects/pick.ts finds them): only a mill event keeps them together.
-    // Or one of the cards a search just put into a hand.
-    if (own.includes('"t":"oneOf"') && !around.found && !(around.when?.ev === 'mills' && around.when.oneOrMore)) return byHand(step);
+    // Or one of the cards a search just put into a hand. One of a described group ("populate") needs no such thing.
+    if (own.includes('"t":"oneOf","of":{"t":"it"') && !around.found && !(around.when?.ev === 'mills' && around.when.oneOrMore)) return byHand(step);
     if (own.includes('"name":"' + SACRIFICED + '"') && !around.sacrificed) return byHand(step);
     // "Tap target creature. ..., where X is the tapped creature's power": what the instruction before tapped.
     if (own.includes('"name":"' + TAPPED + '"')) {

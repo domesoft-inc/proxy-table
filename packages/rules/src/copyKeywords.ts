@@ -40,6 +40,21 @@ export const SQUAD: readonly AbilityIR[] = made('Squad (when this enters, create
   effect: { steps: [{ op: 'token', n: { bound: TIMES_PAID }, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } } }] },
 });
 
+/** CR 702.69a: a copy for each permanent put into a graveyard from the battlefield this turn, counted as it resolves. */
+export const GRAVESTORM: readonly AbilityIR[] = made('Gravestorm (when you cast this spell, copy it for each permanent put into a graveyard from the battlefield this turn; you may choose new targets for the copies)', {
+  kind: 'triggered', when: { ev: 'cast', filter: { nameIsSelf: true }, whose: 'your' }, optional: false,
+  effect: { steps: [{ op: 'copySpell', what: { t: 'self' }, n: { happened: 'permanentDied', who: 'anyone' }, newTargets: true }] },
+});
+
+/** CR 702.144a: a copy if its caster wants one; an opponent of their choice then copies it too. */
+export const DEMONSTRATE: readonly AbilityIR[] = made('Demonstrate (when you cast this spell, you may copy it; if you do, an opponent you choose copies it too; each may choose new targets for their copy)', {
+  kind: 'triggered', when: { ev: 'cast', filter: { nameIsSelf: true }, whose: 'your' }, optional: false,
+  effect: { steps: [{
+    op: 'may', who: 'you', body: { steps: [{ op: 'copySpell', what: { t: 'self' }, newTargets: true }] },
+    ifYouDo: { steps: [{ op: 'choosePlayer', from: 'opponent' }, { op: 'copySpell', what: { t: 'self' }, newTargets: true, by: 'thatPlayer' }] },
+  }] },
+});
+
 /** CR 702.85a. */
 export const CASCADE: readonly AbilityIR[] = made('Cascade (when you cast this spell, exile cards from the top of your library until you exile a nonland card with lesser mana value; you may cast it without paying its mana cost; put the rest on the bottom in a random order)', {
   kind: 'triggered', when: { ev: 'cast', filter: { nameIsSelf: true }, whose: 'your' }, optional: false,

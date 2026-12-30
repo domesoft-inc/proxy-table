@@ -96,9 +96,9 @@ describe('invented keywords (docs section 3.2: reminder text is the definition)'
     expect([a?.kind, a?.conf]).toStrictEqual(['keyword', 'understood']);
     // Storm is carried out since the copies package (copyKeywords.ts): a keyword with no executor is the example now.
     expect(compileText('Storm')[0]).toMatchObject({ kind: 'keyword', kw: 'storm', conf: 'understood' });
-    const all = compileText('Delve');
+    const all = compileText('Provoke');
     expect(all[0]?.kind).toBe('unread');
-    expect(all[0]?.why).toContain('delve');
+    expect(all[0]?.why).toContain('provoke');
   });
 });
 

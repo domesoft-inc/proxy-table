@@ -1,7 +1,7 @@
 // Later times and other zones (CR 603.7, 113.6, 400.7): a permanent that comes back "at the
 // beginning of its controller's next end step", "until end of turn, whenever ...", and a card that
 // returns itself "from your graveyard", which is where such an ability works from.
-import type { EffectIR, PlayerRef, StepIR, TriggerIR } from '../../ir.js';
+import type { CostIR, EffectIR, PlayerRef, StepIR, TriggerIR } from '../../ir.js';
 import type { Step, ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
@@ -111,7 +111,10 @@ function returnsItself(e: EffectIR | undefined): boolean {
  * from the battlefield, CR 603.10a). Anything else is left as it is.
  */
 export function inferZone<T extends { kind: string }>(body: T): T {
-  const b = body as unknown as { kind: string; zone?: ZoneName; effect?: EffectIR; when?: TriggerIR; cost?: { tap?: true; untap?: true } };
+  const b = body as unknown as { kind: string; zone?: ZoneName; effect?: EffectIR; when?: TriggerIR; cost?: CostIR };
+  // "Exile ~ from your graveyard:" is paid from there, so the ability works from there (CR 113.6m).
+  const paidFrom = b.cost?.parts.find((p) => p.k === 'exile' && p.from !== undefined);
+  if (b.kind === 'activated' && b.zone === undefined && paidFrom?.k === 'exile') return b.cost?.tap || b.cost?.untap ? body : { ...body, zone: paidFrom.from };
   if (b.zone !== undefined || !returnsItself(b.effect)) return body;
   if (b.kind === 'activated') return b.cost?.tap || b.cost?.untap ? body : { ...body, zone: 'graveyard' };
   if (b.kind !== 'triggered' || !b.when) return body;

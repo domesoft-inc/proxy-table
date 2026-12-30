@@ -34,7 +34,8 @@ export function designate(run: Run, step: StepOf<'designate'>): Out {
     const o = getObject(state, id);
     if ((o.designations ?? []).includes(step.as)) continue;
     o.designations = [...(o.designations ?? []), step.as];
-    emit(state, 'public', { k: 'note', text: (ids.length === 1 && id === run.self ? sourceDerived(run)?.name ?? 'It' : 'A permanent') + ' is now ' + step.as.replace('level', 'level ') + '.' });
+    if (step.as === 'monstrous') emit(state, 'public', { k: 'monstrous', obj: id });
+    else emit(state, 'public', { k: 'note', text: (ids.length === 1 && id === run.self ? sourceDerived(run)?.name ?? 'It' : 'A permanent') + ' is now ' + step.as.replace('level', 'level ') + '.' });
   }
   if (ids.length > 0) memo.them = ids;
   return 'next';

@@ -57,6 +57,16 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'spectacle', 'escape',
   // An alternative cost that gives haste and returns the permanent at the next end step (dash.ts, CR 702.109): takes a cost.
   'dash',
+  // An alternative cost after which the permanent is sacrificed as it enters (castWays.ts, keywordAbilities.ts, CR 702.74): takes a cost.
+  'evoke',
+  // From the graveyard, by exiling the card (keywordAbilities.ts): encore (CR 702.141), embalm (CR 702.128), eternalize (CR 702.129). Each takes a cost.
+  'encore', 'embalm', 'eternalize',
+  // Copies of the spell (copyKeywords.ts): gravestorm (CR 702.69), demonstrate (CR 702.144).
+  'gravestorm', 'demonstrate',
+  // Job select (CR 702.182) and echo (CR 702.30, takes a cost) through keywordAbilities.ts.
+  'jobSelect', 'echo',
+  // Something besides mana helps to pay (convoke.ts): artifacts tapped (CR 702.126), cards exiled from the graveyard (CR 702.66).
+  'improvise', 'delve',
   // A cast trigger that copies the spell (copyKeywords.ts, CR 702.40); cascade (CR 702.85) is carried out the same way.
   'storm',
   // The city's blessing (blessing.ts, CR 702.131).
@@ -179,6 +189,8 @@ export type AbilityOf<K extends AbilityKind> = Extract<AbilityIR, { kind: K }>;
 export interface CostIR { mana?: CostSymbol[]; tap?: true; untap?: true; parts: CostPart[] }
 export type CostPart =
   | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther'; what: Selection; n: Quantity;
+      /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
+      from?: 'graveyard' | 'hand';
       /** On the discard of the card itself: it is cycling (CR 702.29a). */
       cycling?: true;
       /**
@@ -357,6 +369,11 @@ export type StepIR =
    * cascade", read as a trigger of the permanent that says so).
    */
   | { op: 'cascade'; of?: Ref }
+  /**
+   * "Discover n" (CR 701.57a): as cascade, with a mana value of n or less asked for, and the card
+   * found is put into its player's hand when it is not cast.
+   */
+  | { op: 'discover'; n: Quantity }
   /** A rule change made by a resolving effect for a while (CR 611.2): "can't block this turn". */
   | { op: 'rule'; what: Ref; rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap'
       /** Its activated abilities can't be activated, mana abilities included (detain, CR 701.35a, 605.1a). */
@@ -644,6 +661,8 @@ export type StepIR =
   | { op: 'endTurn' | 'endCombat' }
   /** What a myriad trigger does (CR 702.116a, effects/myriad.ts); only the keyword's own ability has it. */
   | { op: 'myriad' }
+  /** What encore's ability makes (CR 702.141a, effects/encore.ts); only the keyword's own ability has it. */
+  | { op: 'encore' }
   /**
    * "Target player skips their next turn", "skip your next draw step" (CR 500.11, 614.10): the next
    * n (1 when absent) such turns, steps or phases of each player of who do not happen. thisTurn:
@@ -709,7 +728,7 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged';
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
-export type Designation = 'renowned' | 'level2' | 'level3';
+export type Designation = 'renowned' | 'monstrous' | 'evoked' | 'level2' | 'level3';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
   /** The player the trigger event or the previous instruction was about (the 'player' binding). */
@@ -892,6 +911,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'lifeLost' | 'lifeGained'
    * player's opponents by sources the player controlled (CR 120.3). damageTaken: damage the player
    * was dealt. lifeLossTimes: how many times the player lost life (CR 119.3).
    */
+  /** permanentDied: permanents put into a graveyard from the battlefield, tokens included, by who controlled them. */
+  | 'permanentDied'
   | 'cardDrawn' | 'sacrificed' | 'damageToOpponents' | 'damageTaken' | 'lifeLossTimes';
 
 /**
@@ -969,6 +990,8 @@ export type ConditionIR =
    * known as it is cast, so only the part that applies is there to choose targets for (CR 702.33g).
    */
   | { c: 'kicked' }
+  /** The source came under its controller's control since the beginning of their last upkeep (echo, CR 702.30a). */
+  | { c: 'sinceLastUpkeep' }
   /** "If the gift was promised" (CR 702.174), settled as the spell is cast like 'kicked'. */
   | { c: 'gifted' }
   /** "A player's life total is less than or equal to half their starting life total". */
@@ -989,7 +1012,7 @@ export type ConditionIR =
  */
 export interface TriggerIR {
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'chapterResolved'
+    | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'becomesMonstrous' | 'chapterResolved'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
     /* untapped and tapped (below) are said only of 'enters'. */
@@ -1459,7 +1482,8 @@ export interface TokenSpec {
    * so they are copiable values of the token (CR 707.9a-b), applied in order. Only modifications
    * that need nothing worked out: removeTypes, addTypes, setTypes, setPT with numbers, setColors, addAbilities.
    */
-  except?: { mods: Modification[]; halve?: true };
+  /** noManaCost: "except it has no mana cost" (CR 202.1b, 702.129a). */
+  except?: { mods: Modification[]; halve?: true; noManaCost?: true };
 }
 
 /** How long a one-shot effect's continuous part lasts (CR 611.2a); state.EffectDuration is the stored form. */

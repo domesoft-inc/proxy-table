@@ -35,6 +35,7 @@ export const castKeywordReads: P<KeywordRead>[] = [
   map(seq(word('spectacle'), dash, cost), ([, , c]) => ({ kw: 'spectacle' as const, cost: c })),
   map(seq(word('escape'), dash, cost), ([, , c]) => ({ kw: 'escape' as const, cost: c })),
   map(seq(word('dash'), dash, cost), ([, , c]) => ({ kw: 'dash' as const, cost: c })),
+  map(seq(word('evoke'), dash, cost), ([, , c]) => ({ kw: 'evoke' as const, cost: c })),
 ];
 
 /** "creature and enchantment spells", "spells": what a permission is about, with no zone said. */

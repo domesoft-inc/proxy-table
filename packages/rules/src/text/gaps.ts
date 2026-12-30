@@ -231,8 +231,8 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'other-cr-keywords',
-    what: 'CR keyword abilities not in KeywordId: multikicker and others (CR 702). (Carried out: ascend (blessing.ts), storm and cascade (copyKeywords.ts), crew and suspend (keywordCrewSuspend.ts), escape and spectacle (castWays.ts), convoke (convoke.ts), squad and replicate (kicker.ts), myriad (effects/myriad.ts), mobilize, hideaway (effects/hideaway.ts), riot, melee, rampage, renown, vanishing and kicker with one or several costs, and the keyword actions connive and detain: keywordAbilities.ts, keywordEnters.ts, kicker.ts, grammar/keywordsMore.ts. Not read: "Kicker A and/or B", "target creature connives" for a creature that may be another player\'s, "it was kicked".)',
-    example: 'Delve',
+    what: 'CR keyword abilities not in KeywordId: multikicker and others (CR 702). (Carried out: ascend (blessing.ts), storm, cascade, gravestorm and demonstrate (copyKeywords.ts), encore (effects/encore.ts), evoke, embalm, eternalize, job select and echo (keywordAbilities.ts), crew and suspend (keywordCrewSuspend.ts), escape and spectacle (castWays.ts), convoke, improvise and delve (convoke.ts), squad and replicate (kicker.ts), myriad (effects/myriad.ts), mobilize, hideaway (effects/hideaway.ts), riot, melee, rampage, renown, vanishing and kicker with one or several costs, and the keyword actions connive, detain, monstrosity, adapt, populate and discover: keywordAbilities.ts, keywordEnters.ts, kicker.ts, grammar/keywordsMore.ts. Not read: "Kicker A and/or B", "target creature connives" for a creature that may be another player\'s, "it was kicked".)',
+    example: 'Provoke',
     survey: 27,
     compiledAs: 'unread, with why naming the keyword',
   },

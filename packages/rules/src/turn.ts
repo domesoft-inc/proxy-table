@@ -7,7 +7,7 @@
 // priority (CR 117.3a) or, in the untap step, ends the step (CR 502.4). When all players pass
 // with an empty stack, priority.pass queues 'endStep', which runs nextStep.
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
-import { controlledBy } from './characteristics.js';
+import { chars, controlledBy } from './characteristics.js';
 import * as combat from './combat.js';
 import type { TurnModule } from './contracts.js';
 import { emit } from './events.js';
@@ -314,6 +314,11 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   }
   // lastTurn is what summoning sickness compares against (CR 302.6, state.isSummoningSick): a
   // permanent that came under control on an earlier turn stops being sick from here on.
+  // CR 702.30a: echo asks what came under its controller's control since the beginning of their last
+  // upkeep, that is since the turn before this one of theirs began (nothing comes in an untap step).
+  for (const o of controlledBy(state, lib, seat)) {
+    if (o.controlSinceTurn >= 0 && o.controlSinceTurn >= playerOf(state, seat).lastTurn && chars(state, lib, o.id).keywords.includes('echo')) o.echoTurn = n;
+  }
   playerOf(state, seat).lastTurn = n;
   // CR 305.2: land plays are counted per turn; so are once-per-turn abilities (CR 602.5b, 606.3).
   for (const p of state.players) p.landsPlayed = 0;

@@ -43,7 +43,7 @@ import { collect, condition } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { convokers, convokeWays, convokeTask, runConvoke } from './convoke.js';
+import { convokeTask, convokeWays, helped, helpers, runConvoke } from './convoke.js';
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
@@ -480,8 +480,8 @@ const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrar
   either: runEither,
   convoke: (state, lib, t) => {
     const spell = findObject(state, String(t.memo.obj));
-    const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)).mana ?? [] : [];
-    runConvoke(state, lib, t, cost);
+    const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)) : { parts: [] };
+    runConvoke(state, lib, t, cost.mana ?? [], (mana) => spell?.stack !== undefined && spell.stack !== null && costs.couldPayFor(state, lib, spell.controller, { ...cost, mana }, spell.id, spell.stack.x ?? 0));
   },
 };
 
@@ -700,10 +700,9 @@ function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, mo
 function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
   const cost = costs.totalCost(state, lib, obj.id, (base) => withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, base)));
   // CR 702.51a: what the creatures tapped for convoke pay for is no longer paid with mana.
-  const convoked = obj.stack?.convoked ?? [];
-  if (convoked.length > 0 && cost.mana) {
-    const creatures = convoked.map((id) => ({ id, colors: chars(state, lib, id).colors }));
-    // Every creature tapped pays for something; of the ways to share it out, the first whose rest can be paid.
+  const creatures = helped(state, lib, obj);
+  if (creatures.length > 0 && cost.mana) {
+    // Every creature tapped (and artifact, or card exiled, CR 702.126a, 702.66a) pays for something; of the ways to share it out, the first whose rest can be paid.
     const ways = convokeWays(obj.stack?.way?.anyMana ? payableWith(obj.stack.way, cost.mana) : cost.mana, creatures).filter((w) => w.paid.length === creatures.length);
     const rest = ways.map((w) => ({ ...cost, mana: w.mana }));
     return rest.find((left) => costs.couldPayFor(state, lib, obj.controller, left, obj.id, obj.stack?.x ?? 0)) ?? rest[0] ?? cost;
@@ -821,7 +820,8 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
     st.x = x;
     const cost = wholeCost(state, lib, obj, steps);
     // CR 702.51a: untapped creatures may pay part of it, X included.
-    const manas = cost.mana && chars(state, lib, obj.id).keywords.includes('convoke') ? convokeWays(cost.mana, convokers(state, lib, seat)).map((w) => w.mana) : [cost.mana];
+    const help = helpers(state, lib, seat, chars(state, lib, obj.id).keywords, obj.id);
+    const manas = cost.mana && help.length > 0 ? convokeWays(cost.mana, help).map((w) => w.mana) : [cost.mana];
     return manas.some((mana) => costs.couldPayFor(state, lib, seat, mana ? { ...cost, mana } : cost, obj.id, x));
   };
   // Seldom is X above the mana there could be and a little that cost reductions take off: looked for there first.
@@ -1275,7 +1275,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // Life and the like that a rule in force adds to every such spell count too.
     const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
-    const help = asCast.keywords.includes('convoke') ? convokers(at, lib, seat) : [];
+    const help = helpers(at, lib, seat, asCast.keywords, card.id);
     return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
   });
 }
