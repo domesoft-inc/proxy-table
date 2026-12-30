@@ -227,6 +227,16 @@ const attachedAsleep: P<StaticRead> = map(seq(lit('as long as ~ is attached to a
   cond: { c: 'is', what: { t: 'equipped' }, filter: { types: ['creature'] } },
 }));
 
+/** "All Forests and all Saprolings are 1/1 green Saproling creatures and Forest lands in addition to their other types" (CR 205.1b, 613.1d-f). */
+const lifeAndLimb: P<StaticRead> = map(lit('all forests and all saprolings are 1/1 green saproling creatures and forest lands in addition to their other types'), (): StaticRead => {
+  const affected = { filter: { anyOf: [{ subtypes: ['Forest'] }, { subtypes: ['Saproling'] }] } };
+  return { mods: [
+    { layer: '4', affected, modify: { k: 'addTypes', supertypes: [], types: ['creature', 'land'], subtypes: ['Saproling', 'Forest'] } },
+    { layer: '5', affected, modify: { k: 'setColors', colors: ['G'] } },
+    { layer: '7b', affected, modify: { k: 'setPT', power: 1, toughness: 1 } },
+  ] };
+});
+
 /** "As long as your devotion to white is less than five, ~ isn't a creature" (CR 700.5, 205.1b). */
 const littleDevotion: P<StaticRead> = map(
   seq(lit('as long as your devotion to'), word('white', 'blue', 'black', 'red', 'green'), lit('is less than'), number, punct(','), lit("~ isn't a creature")),
@@ -263,7 +273,7 @@ const noActivating: P<StaticRead> = map(
   seq(lit('activated abilities of'), filterPhrase, lit("can't be activated"), opt(lit("unless they're mana abilities"))),
   ([, f, , except]): StaticRead => ({ mods: [rule({ k: 'cantActivate', affected: { filter: f.f }, ...(except !== undefined ? { exceptMana: true as const } : {}) })] }));
 
-export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, asleep, littleDevotion, notCreature, attachedAsleep, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, asleep, littleDevotion, notCreature, attachedAsleep, lifeAndLimb, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
