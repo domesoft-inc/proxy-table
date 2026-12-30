@@ -29,7 +29,7 @@ import * as zones from './zones.js';
 import { markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
-import { DASH_TAG, dashedEnters } from './dash.js';
+import { DASH_TAG, WARP_TAG, dashedEnters, warpedEnters } from './dash.js';
 import { carryToPermanent } from './spellEffects.js';
 import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
 import { putCounters } from './replaceTasks.js';
@@ -228,6 +228,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = obj.stack?.way?.tag === DASH_TAG;
+    const warped = obj.stack?.way?.tag === WARP_TAG;
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
     const text = d.name + ': the promised gift';
@@ -248,6 +249,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     if (now && suspended) hasteFromSuspend(state, now);
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed) dashedEnters(state, now);
+    if (now && warped) warpedEnters(state, now);
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
     // CR 702.174b: for a permanent, the gift is given by an ability that triggers as it enters.
     if (now && giftTo !== null) {

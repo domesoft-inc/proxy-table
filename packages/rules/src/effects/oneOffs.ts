@@ -1,5 +1,6 @@
 // Instructions that are one sentence long each but ask several players in turn, so each is a step of
 // its own: what was answered so far is kept in the step's memo between questions.
+import { grantCast } from '../castWays.js';
 import { findObject } from '../state.js';
 import { movedTo } from './tokens.js';
 import { bentAll } from '../bends.js';
@@ -130,6 +131,15 @@ export function returnPaidWith(run: Run, step: StepOf<'returnPaidWith'>): Out {
     if (now && now.zone === 'exile') bindings['paidWith' + i] = { obj: now.id };
   });
   return [{ op: 'delayed', when: { ev: 'leaves' }, watch: 'object', on: { t: 'it' }, body: { steps: [{ op: 'returnPaidWith', now: true }] } }];
+}
+
+export function warpExile(run: Run, step: StepOf<'warpExile'>): Out {
+  const here = objectsOf(run, step.what).filter((id) => findObject(run.state, id)?.zone === 'battlefield');
+  for (const id of moveAll(run, here, 'exile', 'effect')) {
+    const card = findObject(run.state, id);
+    if (card?.kind === 'card') grantCast(run.state, [id], card.owner, 'permanent', { laterTurn: true, spellsOnly: true });
+  }
+  return 'next';
 }
 
 /** The X of the cost was fixed as the ability was activated (casting.ts): nothing left to do. */

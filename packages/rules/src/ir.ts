@@ -59,7 +59,7 @@ export const MORE_KEYWORDS = [
   // Alternative costs with a condition (castWays.ts): both take a cost.
   'spectacle', 'escape',
   // An alternative cost that gives haste and returns the permanent at the next end step (dash.ts, CR 702.109): takes a cost.
-  'dash',
+  'dash', 'warp',
   // A cast trigger that copies the spell (copyKeywords.ts, CR 702.40); cascade (CR 702.85) is carried out the same way.
   'storm',
   // The city's blessing (blessing.ts, CR 702.131).
@@ -388,6 +388,8 @@ export type StepIR =
   | { op: 'hideaway'; n: Quantity }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
+  /** Warp's delayed ability: exile it, and its owner may cast it on a later turn (CR 702.185a). */
+  | { op: 'warpExile'; what: Ref }
   /**
    * "When that token leaves the battlefield, return all cards exiled with ~ except ~": the other
    * permanents exiled to pay for it, tapped under their owners' control (CR 603.7c, 607.2a).

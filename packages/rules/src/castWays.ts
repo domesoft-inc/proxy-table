@@ -88,6 +88,7 @@ function seesHidden(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObj
 /** The effects in force that let seat play this very object (RuleEffect 'mayPlay'). */
 function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
   return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && e.objs.includes(id)
+    && (!e.cast?.laterTurn || state.turn.number > e.createdTurn)
     && (!e.cast?.commanderTurns || (readTurnLog(state)?.commanderAttacked?.includes(seat) ?? false)));
 }
 
@@ -190,7 +191,7 @@ function grantedYardKeywords(state: GameState, obj: GameObject): AbilityIR[] {
 
 interface Permission { payLife?: true; via?: ObjId; free?: true; cost?: CostSymbol[]; anyMana?: true; anyColor?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', life: 'life', airbend: 'airbend' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', warp: 'warp', life: 'life', airbend: 'airbend' };
 
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   const way: CastWay = { cost: 'alt', alt: clone(cost), tag, label: 'for its ' + (WORDS[tag] ?? tag) + ' cost, ' + costText(cost) + ', rather than its mana cost' };
@@ -279,6 +280,9 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       } else if (a.kind === 'keyword' && a.kw === 'dash' && a.cost) {
         // CR 702.109a: whenever the card could be cast, for its dash cost instead (dash.ts has what follows).
         out.push(altWay('dash', a.cost, p));
+      } else if (a.kind === 'keyword' && a.kw === 'warp' && a.cost && zone === 'hand') {
+        // CR 702.185a: from hand, for its warp cost instead.
+        out.push(altWay('warp', a.cost, p));
       } else if (a.kind === 'static') {
         for (const m of a.mods) {
           if (!('rule' in m) || m.rule.k !== 'altCost') continue;

@@ -838,6 +838,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'blightToll': return one('for each blight counter on ~, each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card');
     case 'transformIfAllBent': return one("if you've done all four this turn, transform ~");
     case 'returnPaidWith': return one("when that token leaves the battlefield, return all cards exiled with ~ except ~ to the battlefield tapped under their owners' control");
+    case 'warpExile': return one('exile ' + refText(s.what) + ' until it is cast again');
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
     case 'castNow': return s.once ? one('you may cast ' + refText(s.what) + ' without paying its mana cost. Do this only once each turn') : s.copy ? one('you may copy the exiled card. If you do, you may cast the copy without paying its mana cost') : one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : ''));
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));
@@ -1543,6 +1544,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.kw === 'partnerWith') return 'Partner with ' + (a.arg ?? '');
   if (a.kw === 'crew') return 'Crew ' + (a.n ?? 0);
   if (a.kw === 'suspend') return 'Suspend' + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
+  if (a.kw === 'warp') return 'Warp ' + (a.cost ? costText(a.cost) : '');
   if (a.kw === 'firebending') return 'Firebending ' + (a.n ?? 'X');
   if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway') && a.n !== undefined) return name + ' ' + a.n;
   if (a.cost) {

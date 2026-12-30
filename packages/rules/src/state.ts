@@ -933,7 +933,8 @@ export interface RuleEffect {
    */
   cast?: { free?: true; /** Cast for this cost rather than the mana cost, and no other way (CR 118.9a). */ cost?: CostSymbol[]; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). */
-    anyMana?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true };
+    anyMana?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
+    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true };
 }
 
 /**

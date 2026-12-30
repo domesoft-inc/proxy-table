@@ -10,6 +10,18 @@ import type { GameObject, GameState } from './state.js';
 import { stamp } from './state.js';
 
 export const DASH_TAG = 'dash';
+export const WARP_TAG = 'warp';
+
+/** CR 702.185a: cast for its warp cost, it is exiled at the next end step and may be cast from exile on a later turn. */
+export function warpedEnters(state: GameState, now: GameObject): void {
+  if (now.zone !== 'battlefield') return;
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: now.controller, source: now.id,
+    when: { ev: 'step', step: 'end', whose: 'each' }, effect: { steps: [{ op: 'warpExile', what: { t: 'it' } }] },
+    bindings: { it: { obj: now.id } }, once: true, duration: 'permanent', confidence: 'understood',
+    text: 'exile it (warp); it may be cast from exile on a later turn',
+  });
+}
 
 /** stack.ts calls this as a spell cast for its dash cost becomes a permanent (CR 702.109a). */
 export function dashedEnters(state: GameState, now: GameObject): void {

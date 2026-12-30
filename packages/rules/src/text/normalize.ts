@@ -299,7 +299,7 @@ function misspelledName(s: string, names: SelfNames): string {
 const NOT_A_LABEL_WORD = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((x) => x.toLowerCase()),
   'otherwise', 'instead', 'unless', 'while', 'after', 'before', 'during', 'once', 'only', 'next', 'both', 'every', 'no', 'non', 'pay', 'remove', 'reveal',
   'activate', 'transform', 'attach', 'goad', 'scry', 'surveil', 'mill', 'search', 'shuffle', 'prevent', 'look', 'cast', 'play', 'copy', 'flip', 'roll',
-  'kicker', 'multikicker', 'suspend', 'escape', 'bestow', 'morph', 'buyback', 'echo', 'evoke', 'dash', 'madness', 'unearth', 'ninjutsu', 'overload', 'entwine', 'level']);
+  'kicker', 'multikicker', 'suspend', 'escape', 'bestow', 'morph', 'buyback', 'echo', 'evoke', 'dash', 'warp', 'madness', 'unearth', 'ninjutsu', 'overload', 'entwine', 'level']);
 
 /**
  * A label the plain pattern refuses, before a dash: numbered ("3. WEAKENED — Creatures get
