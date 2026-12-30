@@ -18,6 +18,14 @@ export function otherFaces(file: string, index: number): string[] {
   return names.filter((name, i) => names.findIndex((n) => same(n, name)) === i);
 }
 
+/** Where the cards `has` picks are, and every other face of theirs. */
+export function withFaces(file: string, has: (name: string) => boolean): Set<number> {
+  const cards = cardBlocks(file).map((b) => ({ name: b.name.trim(), links: linksOf(b.xml).map((n) => n.trim()), picked: has(b.name) }));
+  const names = new Set(cards.filter((c) => c.picked).map((c) => c.name));
+  const linked = new Set(cards.filter((c) => c.picked).flatMap((c) => c.links));
+  return new Set(cards.flatMap((c, i) => (c.picked || linked.has(c.name) || c.links.some((n) => names.has(n)) ? [i] : [])));
+}
+
 function withLink(block: string, name: string): string {
   if (linksOf(block).some((n) => same(n, name))) return block;
   const eol = block.includes('\r\n') ? '\r\n' : '\n';

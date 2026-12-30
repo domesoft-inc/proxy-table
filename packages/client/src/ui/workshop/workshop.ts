@@ -14,7 +14,7 @@ import { bareName, spaceCount, withSpaces } from '../../workshop/spaces.js';
 import { applyChange } from '../../workshop/change.js';
 import { clashes, summarize, type Clash, type Summary } from '../../workshop/clashes.js';
 import { cardList, changed, deleteCard, editCard, undoCard, type Entry, type SetDoc } from '../../workshop/doc.js';
-import { linkFaces, otherFaces, unlinkFaces } from '../../workshop/faces.js';
+import { linkFaces, otherFaces, unlinkFaces, withFaces } from '../../workshop/faces.js';
 import { readFields, type CardFields } from '../../workshop/fields.js';
 import { joinHalves, splitHalves, type Half } from '../../workshop/halves.js';
 import { finishRenames, relinkSets, relinkXml } from '../../workshop/links.js';
@@ -148,6 +148,20 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
   const warned = (entry: Entry): boolean => clashOf(entry).name.length > 0 || clashOf(entry).number.length > 0;
   const others = (): { set: string; cards: Summary[] }[] => [...elsewhere].filter(([f]) => f !== file).map(([f, cards]) => ({ set: stem(f), cards }));
 
+  /** The cards from Card Anvil with their other faces, and whichever card is being worked on. */
+  const listed = (kept: Entry | undefined): Entry[] => {
+    const all = cardList(doc!);
+    if (showAll) return all;
+    const anvil = (name: string): boolean => isAnvil(groups, name);
+    const here = withFaces(doc!.xml, anvil);
+    // A deleted card is only in the old file.
+    const there = withFaces(doc!.base, anvil);
+    return all.filter((e) => (e.index === null ? there.has(e.origin!) : here.has(e.index)) || (kept !== undefined && sameCard(e, kept)));
+  };
+  /** A new card has only its place to go by. */
+  const sameCard = (a: Entry, b: Entry): boolean => a.origin === b.origin && (a.origin !== null || a.index === b.index);
+
+  /** Lists the cards anew. The chosen and picked cards stay so, wherever they are listed now. */
   const measure = (): void => {
     if (!doc) {
       entries = [];
@@ -155,10 +169,20 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
       found = [];
       return;
     }
-    entries = cardList(doc).filter((e) => showAll || isAnvil(groups, e.name));
+    const kept = entries[chosen];
+    const picked = [...selected].flatMap((i) => entries[i] ?? []);
+    entries = listed(kept);
+    if (kept) {
+      const at = entries.findIndex((e) => sameCard(e, kept));
+      chosen = at >= 0 ? at : Math.min(chosen, entries.length - 1);
+    }
+    selected.clear();
+    entries.forEach((e, i) => {
+      if (picked.some((p) => sameCard(e, p))) selected.add(i);
+    });
     // The tabs and the upload count go by this once the set is off the screen.
-    const listed = sets.find((s) => s.file === doc!.file);
-    if (listed) listed.changed = changed(doc);
+    const set = sets.find((s) => s.file === doc!.file);
+    if (set) set.changed = changed(doc);
     now = summarize(doc.xml);
     was = summarize(doc.base);
     found = clashes(now, others(), stem(file));
@@ -930,6 +954,9 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
 
   const show = (next: SetDoc, incoming: Incoming): void => {
     doc = next;
+    // Another file: no card of the last one is being worked on.
+    chosen = -1;
+    selected.clear();
     measure();
     const first = shownEntries()[0];
     chosen = first ? entries.indexOf(first) : -1;
@@ -1077,12 +1104,14 @@ export function openWorkshop({ workshop, library, showUploads, copyCurrent }: Wo
     void copyCurrent().then((words) => {
       // Copied out, so they are listed here too until the workshop is closed.
       showAll = true;
-      selected.clear();
       measure();
       redrawAll();
-      chosen = shownEntries()[0] ? entries.indexOf(shownEntries()[0]!) : -1;
-      drawList();
-      drawDetail();
+      // The card on screen is left as it is: XML may have been typed while the copy ran.
+      if (chosen < 0) {
+        chosen = shownEntries()[0] ? entries.indexOf(shownEntries()[0]!) : -1;
+        drawList();
+        drawDetail();
+      }
       say(words);
     }, failed('Not copied.')).finally(() => (copy.disabled = false));
   });

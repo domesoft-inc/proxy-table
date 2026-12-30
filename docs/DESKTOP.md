@@ -82,8 +82,10 @@ there. Those copies are only for you to pick up: the app writes over them.
 **Documents\\Proxy Table Decks\\Current XMLs**, for editing by hand. The app never writes there again:
 pressing it again makes `Current XMLs (2)`. The workshop does not read your edits to these files.
 
-The card list shows only the cards you brought from Card Anvil. The others stay in the set files, and
-are listed after **Copy current XMLs**, until the workshop is closed.
+The card list shows only the cards you brought from Card Anvil, with their other faces. The others stay
+in the set files, and are listed after **Copy current XMLs**, until the workshop is closed. A card
+brought in before the list worked this way appears once you tick it in an import again, which replaces
+its fields with Card Anvil's.
 
 **Import from Card Anvil** also lets you choose which group of the set the ticked cards go into.
 
