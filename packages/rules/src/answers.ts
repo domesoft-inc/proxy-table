@@ -70,6 +70,7 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
     case 'divide': {
       const a = answer as AnswerOf<'divide'>;
       if (a.amounts.some((n) => n < body.min)) return 'Each target must get at least ' + body.min + '.';
+      if (a.amounts.some((n, i) => n > (body.most?.[i] ?? n))) return 'One of them does not have that many.';
       return sum(a.amounts) === body.total ? null : 'The amounts must add up to ' + body.total + '.';
     }
     case 'orderTriggers': {

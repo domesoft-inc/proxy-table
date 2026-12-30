@@ -22,6 +22,7 @@ import { matchBody } from './layers.js';
 import { condition } from './triggers.js';
 import { dealDamage, shieldPick, shieldQuestion } from './damage.js';
 import { emit } from './events.js';
+import { exert } from './exert.js';
 import {
   cantAttack, damageSteps, hasDeathtouch, hasTrample, ignoresSummoningSickness, tapsToAttack,
 } from './keywords.js';
@@ -323,6 +324,16 @@ function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareA
 const heldAttacks = (memo: Record<string, Json>): AnswerOf<'attackers'>['attacks'] | null =>
   (Array.isArray(memo.attacks) ? (memo.attacks as unknown as AnswerOf<'attackers'>['attacks']) : null);
 
+/** Which of these attackers their controller may exert as they attack (CR 508.1g, 701.43d). */
+function mayExert(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks']): ObjId[] {
+  const b = board(state, lib);
+  const rb = ruleBoard(state, lib, Object.values(b));
+  return attacks.map(({ id }) => id).filter((id) => { const d = at(b, id); return d !== undefined && staticRulesOn(state, rb, 'mayExert', d).length > 0; });
+}
+
+/** The attackers to exert, held with the declaration; null while that was not asked. */
+const heldExerts = (memo: Record<string, Json>): ObjId[] | null => (Array.isArray(memo.exert) ? (memo.exert as ObjId[]) : null);
+
 /** Whether a held declaration is still one the player could make (the board may have been fixed since). */
 function stillLegal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks']): boolean {
   const options = attackOptions(state, lib);
@@ -336,6 +347,7 @@ function stillLegal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attac
  * 508.1g) is held in the memo while the pay prompt is up (back at 2), and run at 1 with a held
  * declaration the cost is asked again. 2 takes the payment: paid, the creatures attack (CR
  * 508.1i-k); taken back or no longer payable, the declaration is not made and is asked again.
+ * Attackers that may be exerted are asked about before the cost (back at 2 as well), CR 508.1g.
  */
 export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, task) => {
   if (task.stage === 0) {
@@ -344,30 +356,46 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
   }
   const again = (): void => askAttackers(state, lib, { ...task, stage: 0, memo: {} });
   /** Asks for the cost of a held declaration, or declares it when it costs nothing (any more). */
-  const costOrDeclare = (attacks: AnswerOf<'attackers'>['attacks']): void => {
+  const costOrDeclare = (attacks: AnswerOf<'attackers'>['attacks'], exerted: ObjId[] | null): void => {
+    const able = exerted === null ? mayExert(state, lib, attacks) : [];
+    if (able.length > 0) {
+      ask(state, makePrompt(state, {
+        seat: state.turn.active, title: 'choosing which attackers to exert',
+        body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: "Exert which of these attackers? Each one doesn't untap during your next untap step." },
+        default: { k: 'chooseObjects', objs: [] },
+      }), { k: 'declareAttackers', stage: 2, memo: { attacks: attacks as unknown as Json } });
+      return;
+    }
+    const chosen = exerted ?? [];
     const cost = attackTotal(state, lib, attacks);
-    if (cost === null) { declareThese(state, lib, attacks); return; }
+    if (cost === null) { declareThese(state, lib, attacks, chosen); return; }
     // CR 508.1f comes before the payment: an attacker that taps to attack is no mana source for it.
     const b0 = board(state, lib);
     const exclude = attacks.filter(({ id }) => tapsToAttack(at(b0, id)?.keywords ?? [])).map(({ id }) => id);
-    askDeclarationCost(state, lib, state.turn.active, cost, 'attack', exclude, { k: 'declareAttackers', stage: 2, memo: { attacks: attacks as unknown as Json, exclude } });
+    askDeclarationCost(state, lib, state.turn.active, cost, 'attack', exclude, { k: 'declareAttackers', stage: 2, memo: { attacks: attacks as unknown as Json, exert: chosen, exclude } });
   };
   const held = heldAttacks(task.memo);
   if (held !== null) {
     const pending = task.stage >= 2 && state.pending ? takeAnswers(state) : null;
     if (!stillLegal(state, lib, held)) { again(); return; }
-    if (pending === null) { costOrDeclare(held); return; }
+    if (pending === null) { costOrDeclare(held, heldExerts(task.memo)); return; }
     const prompt = pending.prompts[0];
     const answer = pending.answers[0];
+    if (prompt?.body.k === 'chooseObjects' && answer?.k === 'chooseObjects') {
+      const able = mayExert(state, lib, held);
+      costOrDeclare(held, answer.objs.filter((id) => able.includes(id)));
+      return;
+    }
+    const chosen = heldExerts(task.memo) ?? [];
     if (!prompt || prompt.body.k !== 'pay' || answer?.k !== 'pay') throw new Error('declareAttackers: expected a pay answer');
     // CR 508.1: a declaration whose cost is not paid is not made.
     if (answer.back) { again(); return; }
     const cost = attackTotal(state, lib, held);
-    if (cost === null) { declareThese(state, lib, held); return; }
+    if (cost === null) { declareThese(state, lib, held, chosen); return; }
     // The cost changed while it was asked (a fix): asked again. A payment that fails after all goes back to the declaration.
-    if (!sameCost(cost, prompt.body.cost)) { costOrDeclare(held); return; }
+    if (!sameCost(cost, prompt.body.cost)) { costOrDeclare(held, chosen); return; }
     if (!payCost(state, lib, prompt.seat, cost, null, { plan: answer.plan, x: null, chosen: [] }, null).ok) { again(); return; }
-    declareThese(state, lib, held);
+    declareThese(state, lib, held, chosen);
     return;
   }
   const { prompts, answers } = takeAnswers(state);
@@ -379,11 +407,11 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
     askAttackers(state, lib, { ...task, stage: 0 });
     return;
   }
-  costOrDeclare(answer.attacks);
+  costOrDeclare(answer.attacks, null);
 };
 
 /** CR 508.1f, 508.1k: the declared creatures tap and become attacking creatures. */
-function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks']): void {
+function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks'], exerted: readonly ObjId[]): void {
   const answer = { attacks };
   const combat = ensureCombat(state);
   const b = board(state, lib);
@@ -417,6 +445,7 @@ function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'att
       if (!known.some((a) => a.seat === target.player && a.turn === turn)) me.attackedPlayers = [...known, { seat: target.player, turn }];
     }
   }
+  for (const id of exerted) if (attacks.some((a) => a.id === id)) exert(state, state.turn.active, id);
   combat.attackersDeclared = true;
 }
 

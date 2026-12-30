@@ -377,6 +377,7 @@ export class PromptDraft {
       case 'divide': {
         const sum = this.amounts.reduce((a, c) => a + c, 0);
         if (sum !== b.total) return 'Divide exactly ' + b.total + ' (now ' + sum + ').';
+        if (this.amounts.some((a, i) => a > (b.most?.[i] ?? a))) return 'One of them does not have that many.';
         return this.amounts.some((a) => a < b.min) ? 'Each gets at least ' + b.min + '.' : null;
       }
       case 'assignDamage': {

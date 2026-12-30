@@ -171,6 +171,8 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "untaps" is "becomes untapped" (CR 701.26b, 603.2e).
   map(seq(subject, alt(lit('becomes untapped'), word('untaps'))), ([f]) => ({ ev: 'untapped' as const, filter: f })),
   map(seq(subject, word('explores', 'connives')), ([f, ev]) => ({ ev: ev as 'explores' | 'connives', filter: f })),   // CR 701.44, 701.50
+  // "Whenever you exert a creature" (CR 701.43): only its controller exerts a permanent.
+  map(seq(lit('you exert'), subject), ([, f]) => ({ ev: 'exerted' as const, filter: f.nameIsSelf ? f : withController(f, 'you') })),
   map(seq(subject, lit('becomes monstrous')), ([f]) => ({ ev: 'becomesMonstrous' as const, filter: f })),   // CR 701.37b
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
   map(seq(subject, word('enters'), theBattlefield, tappedOrNot, underYourControl), ([f, , , how, y]) => ({ ev: 'enters' as const, filter: withController(f, y), ...how })),

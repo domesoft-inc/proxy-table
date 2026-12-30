@@ -30,6 +30,7 @@ import { cost as wholeCost, costPart, buildCost } from './grammar/cost.js';
 import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditions.js';
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
 import { effectBody } from './grammar/effect.js';
+import { exertLine, NOT_EXERTED } from './grammar/exert.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
 import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
@@ -70,7 +71,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 28;
+export const COMPILER_VERSION = 29;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -1081,6 +1082,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const r = readAbility((secondMain[1] as string) + 'postcombat main phase' + text.slice(secondMain[0].length), modes, f, c);
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
     if (r && b && b.kind === 'triggered' && b.limit === undefined) return { ...r, bodies: [{ ...b, when: { ...b.when, firstPostcombat: true } }] };
+  }
+  // "You may exert ~ as it attacks. When you do, ..." (CR 701.43d; grammar/exert.ts).
+  const exerting = f.isSpell ? null : exertLine(text);
+  if (exerting) {
+    const linked = exerting.then === '' ? null : readAbility('Whenever you exert ~, ' + exerting.then, modes, f, c);
+    if (exerting.then !== '' && (linked?.bodies.length !== 1 || linked.bodies[0]?.kind !== 'triggered')) return null;
+    return { bodies: [{ kind: 'static', mods: [{ rule: { k: 'mayExert', affected: { t: 'self' } } }], ...(exerting.once ? { cond: NOT_EXERTED } : {}) }, ...(linked?.bodies ?? [])], ...(linked?.loose ? { loose: true } : {}) };
   }
   // Fixed idioms first.
   for (const tpl of COMPILED_TEMPLATES) {

@@ -172,7 +172,7 @@ export type EventBody =
   /** A permanent turned to its other face (CR 701.27). */
   | { k: 'transform'; obj: ObjId }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
-  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' }
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exerted' }
   /** What an attacking creature attacks was chosen again (CR 508.7); it did not attack a second time. */
   | { k: 'reselected'; obj: ObjId; target: Target }
   /** The Ring tempted a player, whose Ring-bearer is now that creature; null: they had none to choose (CR 701.54). */

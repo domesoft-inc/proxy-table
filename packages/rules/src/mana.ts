@@ -137,7 +137,8 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   }
   if (ir.who !== undefined) bad('other players may activate it');
   for (const part of ir.cost.parts) {
-    if (part.k === 'sacrifice' && part.what.t === 'self') info.sacrificeSelf = true;
+    if (part.k === 'removeCounters' && part.among) bad('its counters come from among several permanents');
+    else if (part.k === 'sacrifice' && part.what.t === 'self') info.sacrificeSelf = true;
     else if (part.k === 'life' && num(part.n) !== null) info.life += num(part.n) as number;
     else if (part.k === 'removeCounters' && num(part.n) !== null) info.removeCounters.push({ kind: part.kind, n: num(part.n) as number });
     else if (part.k === 'removeCounters' && isX(part.n) && part.kind !== '*') (info.x ??= { counters: [], made: null }).counters.push(part.kind);

@@ -246,7 +246,9 @@ export type CostPart =
        */
       totalPower?: number }
   | { k: 'life'; n: Quantity }
-  | { k: 'removeCounters'; kind: string; n: Quantity }
+  | { k: 'removeCounters'; kind: string; n: Quantity;
+      /** "from among creatures you control": the payer spreads the removal over these; not from the source itself (CR 118.3). */
+      among?: ObjectFilter }
   /** "Put a -1/-1 counter on ~": paid by putting them on the source (CR 118.1, 122.1). */
   | { k: 'putCounters'; kind: string; n: Quantity }
   /** "Mill a card" as a cost (CR 701.17): not payable with fewer cards in the library (CR 118.3, 701.17b). */
@@ -917,7 +919,7 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
-export type KeywordAct = 'explores' | 'connives';
+export type KeywordAct = 'explores' | 'connives' | 'exerted';
 export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'level2' | 'level3';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
@@ -1180,6 +1182,8 @@ export type TurnFactIR =
   | { k: 'inCombat'; what: Ref; as?: 'blocker' | 'blocked' }
   /** "~ dealt damage to it this turn", said of what an event was about, as it last was (CR 608.2h). */
   | { k: 'damagedIt'; by: Ref; what: Ref }
+  /** "~ has been exerted this turn" (CR 701.43). */
+  | { k: 'exerted'; what: Ref }
   | { k: 'resolved'; nth: number }
   /**
    * "a creature or planeswalker an opponent controlled was dealt excess damage this turn" (CR 120.10):
@@ -1284,7 +1288,9 @@ export type ConditionIR =
  */
 export interface TriggerIR {
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'becomesMonstrous' | 'explores' | 'connives' | 'chapterResolved'
+    | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'becomesMonstrous' | 'explores' | 'connives'
+    /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
+    | 'exerted' | 'chapterResolved'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
     /* untapped and tapped (below) are said only of 'enters'. */
@@ -1485,6 +1491,8 @@ export type RuleModIR =
   | { k: 'staysExiled'; affected: Ref }
   /** "Untap all artifacts you control during each other player's untap step" (CR 502.3): with that player's own permanents, all at once. */
   | { k: 'untapsWithOthers'; affected: { filter: ObjectFilter } }
+  /** "You may exert ~ as it attacks" (CR 701.43d, 508.1g): asked as attackers are declared (combat.ts, exert.ts). */
+  | { k: 'mayExert'; affected: Ref }
   /** "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j). */
   | { k: 'noLegendRule'; affected: { filter: ObjectFilter } }
   /**

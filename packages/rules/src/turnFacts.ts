@@ -214,6 +214,9 @@ function bump(state: GameState, id: ObjId, key: string, by = 1): void {
   counts[id + ':' + key] = (counts[id + ':' + key] ?? 0) + by;
 }
 
+/** Exert (CR 701.43): "if this creature hasn't been exerted this turn" looks back at it. */
+export const noteExerted = (state: GameState, id: ObjId): void => bump(state, id, 'exerted');
+
 const limitKey = (index: number, limit: TriggerLimitIR, player: Seat | null): string => 't' + index + (limit.perOpponent ? '/' + (player ?? 'x') : '');
 
 /**
@@ -360,6 +363,10 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const blocked = blocks[id] !== undefined;
       const blocker = Object.values(blocks).some((by) => by.includes(id));
       return fact.as === 'blocked' ? blocked : fact.as === 'blocker' ? blocker : blocked || blocker;
+    }
+    case 'exerted': {
+      const id = env.idOf(fact.what);
+      return id === undefined ? null : id !== null && countOf(state, id, 'exerted') > 0;
     }
     case 'damagedIt': {
       const [by, what] = [env.idOf(fact.by), env.idOf(fact.what)];
