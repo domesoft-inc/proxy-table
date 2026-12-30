@@ -182,3 +182,8 @@ it('leaves a set that is being edited for later', async () => {
   expect((await workshop.open('B.xml')).doc.xml).toContain('<related>Elk</related>');
 });
 import { finishRenames } from './links.js';
+
+it('matches a same-named token by name before its size', () => {
+  const doc = freshDoc('a.xml', setFile(tokenBlock('Ox', '1/1'), tokenBlock('Ox ', '2/2')));
+  expect(matchHeld(doc, readPasted(token('Ox ')), 'Test')).toEqual([1]);
+});

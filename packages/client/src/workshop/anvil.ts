@@ -143,6 +143,13 @@ export function matchHeld(doc: SetDoc, cards: readonly AnvilCard[], code: string
   const free = (i: number, test: (mine: CardFields) => boolean): number => (found[i]! >= 0 ? -1 : held.findIndex((mine, at) => !taken.has(at) && test(mine)));
   const alike = (card: CardFields) => (mine: CardFields): boolean => mine.token && kinds(mine.typeLine) === kinds(card.typeLine)
     && mine.power === card.power && mine.toughness === card.toughness && said(mine.text) === said(card.text) && (mine.identity === '' || mine.identity === card.identity);
+  // Its own name first: tokens of one name differ only in the spaces after it.
+  const named = (card: CardFields) => (mine: CardFields): boolean => mine.token && key(mine.name) === key(card.name) && kinds(mine.typeLine) === kinds(card.typeLine);
+  for (const closer of [(card: CardFields) => (mine: CardFields): boolean => mine.identity === card.identity && alike(card)(mine), alike, () => (): boolean => true]) {
+    cards.forEach(({ fields }, i) => {
+      if (fields.token) claim(i, free(i, (mine) => named(fields)(mine) && closer(fields)(mine)));
+    });
+  }
   // The same colour before no colour, so that a blank one is not taken by the wrong token.
   cards.forEach(({ fields }, i) => {
     if (fields.token) claim(i, free(i, (mine) => mine.identity === fields.identity && alike(fields)(mine)));
