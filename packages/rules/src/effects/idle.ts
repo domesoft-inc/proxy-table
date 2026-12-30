@@ -5,7 +5,7 @@ import { matchesObjectFilter } from '../layers.js';
 import { cantBeSacrificed } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
 import { findObject, zoneList } from '../state.js';
-import { choiceAmong, openAmount, openStat } from './choices.js';
+import { choiceAmong, forSacrifice, openAmount, openStat } from './choices.js';
 import type { Run } from './context.js';
 import { filterEnv, objectsOf, players, quantity, whole } from './context.js';
 
@@ -23,8 +23,8 @@ export function doesNothing(run: Run, body: EffectIR): boolean {
   const blind = run.blind ?? null;
   // Set once an instruction before chose nothing: "it" is nothing then.
   let nothing = false;
-  const idle = body.steps.every((s) => {
-    if (s.op === 'chooses') { nothing = choosesNothing(run, s); return nothing; }
+  const idle = body.steps.every((s, i) => {
+    if (s.op === 'chooses') { nothing = choosesNothing(run, s, body.steps[i + 1]); return nothing; }
     return idleStep(run, s, nothing);
   });
   // What the engine could not tell is not told here: the instruction itself says so when it runs.
@@ -33,11 +33,11 @@ export function doesNothing(run: Run, body: EffectIR): boolean {
   return idle && sure;
 }
 
-function choosesNothing(run: Run, s: Extract<StepIR, { op: 'chooses' }>): boolean {
-  if (s.plus || s.kinds || s.aside || s.among || s.filter.zone === 'library') return false;
+function choosesNothing(run: Run, s: Extract<StepIR, { op: 'chooses' }>, next: StepIR | undefined): boolean {
+  if (s.plus || s.kinds || s.aside || (s.among && !forSacrifice(next)) || s.filter.zone === 'library') return false;
   const seat = one(run, s);
   if (seat === null || (s.filter.zone === 'hand' && zoneList(run.state, 'hand', seat).length > 0)) return false;
-  return choiceAmong(run, s, seat).length === 0;
+  return choiceAmong(run, s, seat, next).length === 0;
 }
 
 /** The one player an instruction is for; null when it is for several or nobody. */

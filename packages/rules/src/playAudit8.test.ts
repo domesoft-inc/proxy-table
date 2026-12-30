@@ -1,8 +1,9 @@
 // Readings that played as if right and were not, found by playing what real cards print, each with
 // invented cards: the eighth list of the audit by play.
 import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
@@ -97,5 +98,35 @@ describe('questions say what for, which and how many (CR 608.2d)', () => {
     expect(questions(t)).toStrictEqual(['You may: move a counter from target creature you control onto a second target creature you control (Test Elk, Test Guide)']);
     expect([t.sc.find('Test Guide').counters, t.sc.find('Test Elk').counters]).toStrictEqual([{ '+1/+1': 1 }, {}]);
     expect(questions(combat({}))).toStrictEqual([]);
+  });
+});
+
+describe('"you may sacrifice one of them. If you do" with none of them left to sacrifice (CR 608.2d, 701.21a)', () => {
+  const fury = thing('Test Fury', 'Enchantment', 'Whenever one or more creatures you control deal combat damage to a player, you may sacrifice one of them. If you do, reveal cards from the top of your library until you reveal a creature card that shares a creature type with the sacrificed creature. Put that card onto the battlefield and the rest on the bottom of your library in a random order.');
+  const elf = being('Test Scout', 'Elf', '3/1', 'Trample');
+  const top = [basic('Swamp'), being('Test Imp', 'Goblin', '1/1'), being('Test Chief', 'Elf Warrior', '3/3')];
+  const table = (own: CardSpec[], theirs: CardSpec[], hand: CardSpec[] = []): PlayTable => playTable({ libraries: [top, lands(1)[0] ?? []], hands: [[], hand], battlefield: [[fury, ...own], theirs] });
+  it('the one creature died in that combat: nothing is asked, nothing revealed, nothing left to the players', () => {
+    const t = table([elf], [ox()]);
+    fight(t, [['Test Scout', 1]], [['Test Ox', 'Test Scout']], say(true));
+    expect([questions(t), t.asked.some((p) => p.body.k === 'resolveByHand'), library(t, 0), board(t)]).toStrictEqual([[], false, ['Swamp', 'Test Imp', 'Test Chief'], ['Test Fury']]);
+  });
+  it('of two the one still there is sacrificed; the other is not offered', () => {
+    const t = table([elf, being('Test Runt', 'Goblin', '1/1')], [ox()]);
+    fight(t, [['Test Scout', 1], ['Test Runt', 1]], [['Test Ox', 'Test Scout']], say(true));
+    expect([yard(t, 0).sort(), board(t)]).toStrictEqual([['Test Runt', 'Test Scout'], ['Test Fury', 'Test Imp']]);
+  });
+  it('one an opponent has taken control of meanwhile cannot be sacrificed', () => {
+    const t = table([being('Test Runt', 'Goblin', '1/1')], [], [spell('Test Snare', 'Gain control of target creature.')]);
+    advance(t, (s) => s.zones.stack.length === 1 && !s.pending, (p) => (p.body.k === 'attackers' ? { k: 'attackers', attacks: [{ id: t.sc.id('Test Runt'), target: { player: 1 } }] } : undefined));
+    t.d.pass(0);
+    t.cast(1, 'Test Snare', both(aimAt(['Test Runt']), say(true)));
+    expect([questions(t), t.asked.some((p) => p.body.k === 'resolveByHand'), chars(t.sc.state, t.sc.lib, t.sc.id('Test Runt')).controller, library(t, 0).length]).toStrictEqual([[], false, 1, 3]);
+  });
+  it('the question which one says what for', () => {
+    const t = table([being('Test Scout', 'Elf', '1/1'), being('Test Runt', 'Goblin', '1/1')], []);
+    fight(t, [['Test Scout', 1], ['Test Runt', 1]], [], both((p, x) => (p.body.k === 'chooseObjects' && p.body.min === 1 ? pick('Test Scout')(p, x) : undefined), say(true)));
+    expect(choices(t)[0]).toBe('Choose one of these to sacrifice.');
+    expect(board(t).sort()).toStrictEqual(['Test Chief', 'Test Fury', 'Test Runt']);
   });
 });

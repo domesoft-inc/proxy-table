@@ -10,7 +10,7 @@ import { emit } from '../events.js';
 import type { EffectIR, Quantity, ResultOf, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
-import { countersForbidden, rulesInForce } from '../playerRules.js';
+import { cantBeSacrificed, countersForbidden, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import { totalProblem } from '../targetChoice.js';
@@ -188,6 +188,7 @@ function purpose(run: Run, many: boolean): string {
   switch (next.op) {
     case 'destroy': return ' to destroy';
     case 'exile': return ' to exile';
+    case 'sacrifice': return ' to sacrifice';
     case 'phaseOut': return ' to phase out';
     case 'returnToHand': return many ? " to return to their owners' hands" : " to return to its owner's hand";
     case 'mayCast': return next.play === true ? ' to play' : ' to cast';
@@ -251,7 +252,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // discarded, a permanent really was sacrificed (CR 118.12, 608.2c): saying yes with nothing to
   // discard does nothing. Other things that may be done are taken as done once chosen.
   const only = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
-  const done = only === undefined ? undefined : DONE_AS[only.op];
+  // "Sacrifice one of them" is a choice and the instruction itself: that one counts.
+  const act = only ?? (step.body.steps.length === 2 && step.body.steps[0]?.op === 'chooses' ? step.body.steps[1] : undefined);
+  const done = act === undefined ? undefined : DONE_AS[act.op];
   const gate = (steps: QStep[]): QStep[] => (done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done }, then: { steps: steps as StepIR[] } }]);
   // "You may discard a card. If you do, it deals 1 damage": a discarded card deals no damage, so "it" is
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
@@ -292,7 +295,18 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
 }
 
 /** What a player who is told to choose may choose among, in the zone the instruction names (CR 608.2d). */
-export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat): ObjId[] {
+export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat, next?: QStep): ObjId[] {
+  const { state, lib } = run;
+  const from = fittingChoice(run, step, seat);
+  // "Sacrifice one of them": only a permanent that player still controls and may sacrifice (CR 701.21a), not one that died meanwhile.
+  if (!forSacrifice(next)) return from;
+  return from.filter((id) => findObject(state, id)?.zone === 'battlefield' && chars(state, lib, id).controller === seat && !cantBeSacrificed(state, lib, id));
+}
+
+/** Whether what is chosen is sacrificed by the instruction that follows. */
+export const forSacrifice = (next: QStep | undefined): boolean => next !== undefined && next.op === 'sacrifice' && next.what.t === 'it';
+
+function fittingChoice(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat): ObjId[] {
   const { state, lib, memo } = run;
   // Among their own permanents, or (filter.zone 'hand') the cards in their hand, which nobody else sees.
   const hand = step.filter.zone === 'hand';
@@ -351,7 +365,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const hand = step.filter.zone === 'hand';
   const zone = step.filter.zone ?? 'battlefield';
   const scr: { yard?: Seat } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as { yard?: Seat }) : {};
-  let from = choiceAmong(run, step, seat);
+  let from = choiceAmong(run, step, seat, memo.q[1]);
   if (step.any && zone === 'graveyard' && step.filter.controller === undefined) {
     // "from a graveyard": the cards of one graveyard (CR 404.2), named first when several hold cards that fit.
     const yards = [...new Set(from.map((id) => getObject(state, id).owner))];
