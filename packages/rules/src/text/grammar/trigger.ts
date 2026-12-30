@@ -172,6 +172,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, alt(lit('becomes untapped'), word('untaps'))), ([f]) => ({ ev: 'untapped' as const, filter: f })),
   map(seq(subject, word('explores', 'connives')), ([f, ev]) => ({ ev: ev as 'explores' | 'connives', filter: f })),   // CR 701.44, 701.50
   map(seq(subject, lit('becomes monstrous')), ([f]) => ({ ev: 'becomesMonstrous' as const, filter: f })),   // CR 701.37b
+  map(seq(subject, lit('is turned face up')), ([f]) => ({ ev: 'turnedFaceUp' as const, filter: f })),   // CR 708.8
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
   map(seq(subject, word('enters'), theBattlefield, tappedOrNot, underYourControl), ([f, , , how, y]) => ({ ev: 'enters' as const, filter: withController(f, y), ...how })),
   map(seq(subject, lit('dies or is put into exile from the battlefield')), ([f]): TriggerIR => ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] })),

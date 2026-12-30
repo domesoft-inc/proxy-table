@@ -75,6 +75,8 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'suspend',
   // An alternative cost that gives haste and a card as it dies, and sacrifices the permanent at the next end step (dash.ts, CR 702.152): takes a cost.
   'blitz',
+  // Cast face down as a 2/2 for {3} and turned up later (faceDown.ts, CR 702.37, 702.168): each takes the cost of turning it up.
+  'morph', 'megamorph', 'disguise',
   // Exiled face down from the hand for {2}, and cast on a later turn for its foretell cost (foretell.ts, CR 702.143): takes a cost.
   'foretell',
   // A counter for attacking the player with the most life (keywordAbilities.ts, CR 702.105).
@@ -177,8 +179,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       special?: { k: 'suspend'; n: number }
         /** Foretelling the card (foretell.ts, CR 702.143a). */
         | { k: 'foretell' }
-      /** Turning a cloaked creature card face up for its mana cost, any time its controller has priority (CR 701.58b, 116.2b; cloak.ts). */
-        | { k: 'turnUp' } }
+      /** Turning a face-down permanent face up, any time its controller has priority (CR 701.58b, 702.37e, 116.2b; cloak.ts); mega: with a +1/+1 counter (CR 702.37b). */
+        | { k: 'turnUp'; mega?: true } }
   /**
    * "When / Whenever / At" (CR 113.3c, 603). ifCond is an intervening "if" (CR 603.4). limit:
    * "This ability triggers only once each turn" (CR 603.2h).
@@ -876,7 +878,8 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
-export type KeywordAct = 'explores' | 'connives';
+/** ... or that it was turned face up (CR 708.8). */
+export type KeywordAct = 'explores' | 'connives' | 'turnedFaceUp';
 export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'level2' | 'level3';
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
@@ -1225,7 +1228,7 @@ export type ConditionIR =
  */
 export interface TriggerIR {
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'becomesMonstrous' | 'explores' | 'connives' | 'chapterResolved'
+    | 'becomesTarget' | 'draws' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'transforms' | 'becomesMonstrous' | 'explores' | 'connives' | 'turnedFaceUp' | 'chapterResolved'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
     /* untapped and tapped (below) are said only of 'enters'. */

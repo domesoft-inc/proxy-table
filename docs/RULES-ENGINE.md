@@ -592,8 +592,7 @@ The keywords the engine knows are the table in `keywords.ts`; what it carries ou
 module list (1.1). Keyword abilities it does not have yet are in `text/gaps.ts`. A keyword the group
 invents and explains in reminder text is read from the explanation (3.2).
 
-**Left to the players for good:** banding, morph and disguise (cloak and manifest are built,
-`cloak.ts`), mutate, companion, dungeons, the Ring, attractions, day and night, stickers, subgames.
+**Left to the players for good:** banding, mutate, companion, dungeons, the Ring, attractions, day and night, stickers, subgames.
 
 ### 3.5 Tokens
 
@@ -1298,6 +1297,10 @@ and "a card at random" from a zone other than a hand are by hand.
   of a permanent that asks for one as it resolves stays partial.
 - A static ability with zone `graveyard` makes its effects from there (CR 113.6b; `statics.ts`),
   effects of the layers only, no rule changes.
+- Morph, megamorph and disguise (CR 702.37, 702.168; `faceDown.ts`): casting the card face down for {3}
+  is one of its ways to cast it, judged as the 2/2 it would be; it lies face down on the stack until
+  its caster has said which way, so the question tells nobody the card. `cloak.ts` turns it up. What
+  was face down is revealed as it leaves the battlefield or the stack and as the game ends (CR 708.9).
 
 ---
 
@@ -1350,7 +1353,7 @@ and "a card at random" from a zone other than a hand are by hand.
 
 - Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
-- Face-down mechanics (708 morph and disguise; cloaking and manifesting the top card of a library are built), mutate and merging (731), banding.
+- Mutate and merging (731), banding.
 - Subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers, day/night.
 - The full dependency system (613.8) beyond what section 6 describes.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.

@@ -34,7 +34,7 @@ import {
   playerOf, stamp, task, zoneList,
 } from './state.js';
 import type { CardLibrary } from './library.js';
-import { printedValues } from './library.js';
+import { printedName, printedValues } from './library.js';
 import { canSee } from './view.js';
 import { afterMove } from './linked.js';
 import { enterForbidden } from './playerRules.js';
@@ -193,7 +193,7 @@ function cleanCounters(counters: Record<string, number>): Record<string, number>
 }
 
 /** The move itself, with the last known information already taken. */
-function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: ReadonlySet<ObjId>, batchNo: number): MoveResult {
+function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Derived, batch: ReadonlySet<ObjId>, batchNo: number): MoveResult {
   const old = findObject(state, req.obj);
   if (!old) return { k: 'gone' };
   const from = old.zone;
@@ -255,6 +255,13 @@ function carryOut(state: GameState, req: MoveRequest, lki: Derived, batch: Reado
   emit(state, moveVisibility(state, old, created), {
     k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo, ...(held.length > 0 ? { held } : {}),
   });
+  // CR 708.9: what was face down is shown to everyone as it leaves the battlefield or the stack, wherever it goes.
+  if (old.status.faceDown && old.kind === 'card' && old.card !== null && (from === 'stack' ? to !== 'battlefield' : from === 'battlefield') && !(created && canSee(state, created, null))) {
+    if (created) {
+      created.revealedTo = 'all';
+      emit(state, 'public', { k: 'reveal', to: 'all', objs: [created.id] });
+    } else emit(state, 'public', { k: 'note', text: 'Seat ' + (old.controller + 1) + ' shows the card that was face down: ' + (printedName(state, lib, old) ?? 'a card') + '.' });
+  }
   return { k: 'moved', old: old.id, obj: created ? created.id : null, to };
 }
 
@@ -340,7 +347,7 @@ function moveOne(
   const spell = obj.zone === 'stack' ? obj.stack : null;
   const was = obj.zone === 'battlefield' && req.to !== 'battlefield' ? copiableValuesOf(state, lib, obj) : null;
   if (was !== null) rememberValues(state, obj, was);
-  const result: MoveResult = carryOut(state, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
+  const result: MoveResult = carryOut(state, lib, req, lki ?? lastKnown(state, lib, obj.id), batch, batchNo);
   // CR 712.21: the other cards a melded permanent stood for go where it goes, back to the battlefield too when it
   // returns instead of dying. Each is a move of its own, so an owner may send a commander to the command zone.
   if (obj.melded && obj.zone === 'battlefield' && result.k === 'moved' && (result.to !== 'battlefield' || leaving.returned)) {

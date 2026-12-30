@@ -16,7 +16,7 @@ import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
-import { getDef } from './library.js';
+import { getDef, printedValues } from './library.js';
 import { grantCast } from './castWays.js';
 import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, Seat, TaskOf } from './state.js';
@@ -25,6 +25,7 @@ import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { markGifted, markKicked, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
+import { faceDownMark } from './faceDown.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
 import { dashedEnters, hastyWay } from './dash.js';
@@ -227,6 +228,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const d = chars(state, lib, id);
     const target = d.subtypes.includes('Aura') ? obj.stack?.targets[0]?.[0] ?? null : null;
     const face = obj.face;
+    const down = obj.status.faceDown ? faceDownMark(printedValues(state, lib, obj)?.abilities ?? []) : null;
     const kicked = wasKicked(obj);
     const times = obj.stack?.times ?? 0;
     const x = obj.stack?.x;
@@ -238,8 +240,10 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
     const text = d.name + ': the promised gift';
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target, ...(then === 'tapped' ? { tapped: true } : {}), ...(obj.stack?.enterWith ? { counters: { ...obj.stack.enterWith } } : {}) }));
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(then === 'tapped' ? { tapped: true } : {}), ...(obj.stack?.enterWith ? { counters: { ...obj.stack.enterWith } } : {}) }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+    // CR 708.4, 702.37d: a spell cast face down becomes a face-down permanent.
+    if (now && down !== null) now.designations = [...(now.designations ?? []), down];
     // CR 712.10: it enters with the face up that was up on the stack.
     if (now && face === 'back') now.face = face;
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.

@@ -51,6 +51,8 @@ export function canSee(state: GameState, obj: GameObject, seat: Seat | null): bo
   // CR 708.5: the controller of a face-down permanent or spell may look at it; a card exiled
   // face down is its owner's to look at (its controller off the battlefield, CR 406.3).
   // What a permanent hid away is for the player who controls that permanent (CR 702.75a).
+  // At the end of the game every face-down permanent and spell is shown to all (CR 708.9).
+  if (obj.status.faceDown && state.result !== null && (obj.zone === 'battlefield' || obj.zone === 'stack')) return true;
   if (stillHidden(state, obj)) return seat !== null && seat === state.casting?.seat;
   if (obj.status.faceDown) return seat !== null && (seat === obj.controller || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
   return true;

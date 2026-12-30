@@ -414,12 +414,12 @@ export function wayCost(way: CastWay | null | undefined, manaCost: readonly Cost
 // ---------------------------------------------------------------------------------------------
 
 /** The task that asks which way the spell is cast: only with two or more ways. options are kept in the task (the card has left its zone by then). */
-export function wayTask(spell: ObjId, options: readonly WayOption[]): Task | null {
+export function wayTask(spell: ObjId, options: readonly WayOption[], best = 0): Task | null {
   if (options.length < 2) return null;
-  return { k: 'custom', module: 'casting', name: 'way', stage: 0, memo: { obj: spell, options: clone(options) as unknown as import('./state.js').Json } };
+  return { k: 'custom', module: 'casting', name: 'way', stage: 0, memo: { obj: spell, options: clone(options) as unknown as import('./state.js').Json, best } };
 }
 
-/** The 'way' task: one choice among the ways, the first (the ordinary way when there is one) as the default. */
+/** The 'way' task: one choice among the ways, the first that can be paid (the ordinary way when it can) as the default. */
 export function runWay(state: GameState, _lib: CardLibrary, t: Task): void {
   const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
   const obj = findObject(state, id);
@@ -434,13 +434,15 @@ export function runWay(state: GameState, _lib: CardLibrary, t: Task): void {
     const picked = answer?.k === 'modes' ? options[answer.modes[0] ?? 0] : undefined;
     const way = (picked ?? options[0])?.way ?? null;
     if (way) st.way = clone(way); else delete st.way;
+    // It went onto the stack face down while this was open; cast another way it is face up from here on (faceDown.ts).
+    if (obj.status.faceDown && way?.tag !== 'faceDown') obj.status.faceDown = false;
     return;
   }
   if (options.length < 2) return;
   const prompt = makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'choosing how to cast a spell',
     body: { k: 'modes', min: 1, max: 1, texts: options.map((o) => o.text) },
-    default: { k: 'modes', modes: [0] },
+    default: { k: 'modes', modes: [typeof t.memo.best === 'number' ? t.memo.best : 0] },
   });
   ask(state, prompt, { ...t, stage: 1 });
 }
