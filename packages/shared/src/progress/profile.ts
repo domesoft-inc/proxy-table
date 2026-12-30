@@ -2,7 +2,8 @@
 // Pure: the player's own app keeps the profile and applies these to it.
 import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, isCardKind, isWheelKind, itemEntry, rollChest, type LookKind, type Category, type Look, type WheelKind } from './catalog.js';
 import { deal, handOf, hit, stand, type Hand } from './blackjack.js';
-import { BETS, FREE_BET, freeSpinsLeft, payout, spinReels, tally, usedFreeSpin, type CasinoDay, type CasinoStats, type Spin } from './casino.js';
+import { BETS, CASINO_GAMES, FREE_BET, dayOf, freeSpinsLeft, payout, spinReels, tally, usedFreeSpin, type CasinoDay, type CasinoStats, type Spin } from './casino.js';
+import { WHEEL_PRIZES, buyTicket, dropBall, guessHiLo, hiloOf, startHiLo, turnWheel, type Drop, type Guess, type HiLo, type Ticket } from './games.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
 import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
@@ -41,6 +42,10 @@ export interface Profile extends Progress {
   casinoStats?: CasinoStats;
   /** The blackjack hand being played, or the last one. */
   blackjack?: Hand;
+  /** The run of higher or lower being played, or the last one. */
+  hilo?: HiLo;
+  /** The day the Wheel of Fortune was last spun. */
+  wheelDay?: string;
   /** What was saved that this version does not know; absent when there is nothing. */
   kept?: Kept;
 }
@@ -230,7 +235,10 @@ export function normalizeProfile(raw: unknown): Profile {
   if (isPlayerId(r.id)) out.id = r.id;
   const casino = record(r.casino);
   if (typeof casino.day === 'string') out.casino = { day: casino.day, used: count(casino.used) };
-  for (const game of ['slots', 'blackjack'] as const) {
+  const run = hiloOf(r.hilo);
+  if (run) out.hilo = run;
+  if (typeof r.wheelDay === 'string') out.wheelDay = r.wheelDay;
+  for (const game of CASINO_GAMES) {
     const saved = record(r.casinoStats)[game];
     if (saved === undefined) continue;
     const s = record(saved);
@@ -287,7 +295,13 @@ export type ProfileAction =
   | { k: 'spin'; bet: number }
   | { k: 'deal'; bet: number }
   /** `hand` and `cards`: which hand and how far into it, so that a move is never made twice. */
-  | { k: 'bj'; move: 'hit' | 'stand' | 'double'; hand: number; cards: number };
+  | { k: 'bj'; move: 'hit' | 'stand' | 'double'; hand: number; cards: number }
+  | { k: 'plinko'; bet: number }
+  | { k: 'scratch'; bet: number }
+  | { k: 'hilodeal'; bet: number }
+  /** `run` and `step`: which run and how far into it, as for blackjack. */
+  | { k: 'hilo'; move: Guess | 'cash'; run: number; step: number }
+  | { k: 'wheel' };
 
 export interface ActionResult {
   ok: boolean;
@@ -300,6 +314,10 @@ export interface ActionResult {
   pull?: { item: string; duplicate: boolean };
   /** How the slot machine came out. */
   spin?: Spin;
+  drop?: Drop;
+  ticket?: Ticket;
+  /** The place the Wheel of Fortune stopped at (an index of WHEEL_PRIZES). */
+  wheel?: number;
 }
 
 const no = (reason: string): ActionResult => ({ ok: false, reason });
@@ -352,6 +370,59 @@ function playHand(p: Profile, action: Extract<ProfileAction, { k: 'bj' }>): Acti
   return { ok: true };
 }
 
+/** Takes a bet, or says why it cannot be made. */
+function stake(p: Profile, bet: number): ActionResult | null {
+  if (!(BETS as readonly number[]).includes(bet)) return no('That is not a bet.');
+  if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
+  p.rolls -= bet;
+  return null;
+}
+
+/** Plinko and scratch cards: paid for and won in one go. */
+function playOnce(p: Profile, game: 'plinko' | 'scratch', bet: number, random: () => number): ActionResult {
+  const refused = stake(p, bet);
+  if (refused) return refused;
+  const came: ActionResult = game === 'plinko' ? { ok: true, drop: dropBall(bet, random) } : { ok: true, ticket: buyTicket(bet, random) };
+  const win = (came.drop ?? came.ticket)!.win;
+  p.rolls += win;
+  tally(p, game, 1, bet, win);
+  return came;
+}
+
+function dealHiLo(p: Profile, bet: number, random: () => number): ActionResult {
+  if (p.hilo && !p.hilo.outcome) return no('Finish the run first.');
+  const refused = stake(p, bet);
+  if (refused) return refused;
+  p.hilo = startHiLo(bet, random);
+  tally(p, 'hilo', 1, bet, 0);
+  return { ok: true };
+}
+
+function playHiLo(p: Profile, action: Extract<ProfileAction, { k: 'hilo' }>, random: () => number): ActionResult {
+  const run = p.hilo;
+  if (!run || run.outcome || action.run !== (p.casinoStats?.hilo?.plays ?? 0) || action.step !== run.step) return no('That run has moved on.');
+  if (action.move !== 'cash') {
+    p.hilo = guessHiLo(run, action.move, random);
+    return { ok: true };
+  }
+  if (run.step === 0) return no('Make a guess first.');
+  p.hilo = { ...run, outcome: 'cashed' };
+  p.rolls += run.pot;
+  tally(p, 'hilo', 0, 0, run.pot);
+  return { ok: true };
+}
+
+function wheel(p: Profile, now: number, random: () => number): ActionResult {
+  if (p.wheelDay === dayOf(now)) return no('Your next spin is tomorrow.');
+  p.wheelDay = dayOf(now);
+  const at = turnWheel(random);
+  const prize = WHEEL_PRIZES[at]!;
+  if (prize === 'chest') p.chests = [...p.chests, 'chest-universal'];
+  else p.rolls += prize;
+  tally(p, 'wheel', 1, 0, prize === 'chest' ? 0 : prize);
+  return { ok: true, wheel: at };
+}
+
 function setSame(p: Profile, entries: [string, string][]): void {
   if (entries.length) p.same = Object.fromEntries(entries);
   else delete p.same;
@@ -395,6 +466,15 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return dealHand(p, action.bet, random);
     case 'bj':
       return playHand(p, action);
+    case 'plinko':
+    case 'scratch':
+      return playOnce(p, action.k, action.bet, random);
+    case 'hilodeal':
+      return dealHiLo(p, action.bet, random);
+    case 'hilo':
+      return playHiLo(p, action, random);
+    case 'wheel':
+      return wheel(p, now, random);
     case 'merge':
       if (action.from === action.into) return no('That is the same player.');
       setSame(p, [...Object.entries(p.same ?? {}).filter(([from]) => from !== action.into && from !== action.from), [action.from, action.into]]);

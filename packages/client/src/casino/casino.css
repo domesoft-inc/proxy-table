@@ -70,18 +70,16 @@ body.pt-motion-off .cs-arm, body.pt-motion-off .cs-knob, body.pt-motion-minimal 
 body.pt-motion-off .cs-card, body.pt-motion-minimal .cs-card { animation: none; }
 /* Each screen is a room that fills the window. */
 .cs-scene { background-color: #12060f; background-size: cover; background-position: center; }
-.cs-hall { background-image: url('./art/hall.svg'); overflow: hidden; }
+.cs-hall { background-image: url('./art/hall.svg'); }
 .cs-slots-room { background-image: url('./art/slots-room.svg'); }
 .cs-blackjack-room { background-image: url('./art/blackjack-room.svg'); }
 .cs-neon { font-size: clamp(26px, 5vw, 52px); font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #fff6d8; text-shadow: 0 0 6px #ffd23f, 0 0 18px #ff8a00, 0 0 40px #ff3d6e; }
-/* The hall: the games stand on its floor. */
-.cs-hall > .cs-games { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-end; gap: clamp(10px, 6vw, 110px); }
+/* The hall: the games stand on its floor, in rows. */
+.cs-hall > .cs-games { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-end; gap: clamp(8px, 2vh, 22px) clamp(10px, 3vw, 56px); }
 .cs-game { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: #fff4d6; font: inherit; cursor: pointer; }
 .cs-art { min-height: 0; max-width: 100%; object-fit: contain; object-position: bottom; transform-origin: bottom; transition: transform 0.2s ease-out, filter 0.2s ease-out; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.7)) brightness(0.9); }
-.cs-game-slots { flex: 0 1 420px; }
-.cs-game-slots .cs-art { height: min(72vh, 580px); }
-.cs-game-blackjack { flex: 0 1 620px; }
-.cs-game-blackjack .cs-art { height: min(52vh, 460px); }
+.cs-game { width: clamp(140px, 19vw, 300px); height: clamp(170px, 34vh, 340px); }
+.cs-art { height: calc(100% - 62px); width: 100%; }
 .cs-game:hover .cs-art, .cs-game:focus-visible .cs-art { transform: scale(1.06); filter: drop-shadow(0 0 10px #fff1a8) drop-shadow(0 0 32px #ffb000) brightness(1.15); }
 .cs-game:focus-visible { outline: none; }
 .cs-plate { display: flex; flex: none; flex-direction: column; align-items: center; padding: 8px 26px; border: 2px solid #b8862b; border-radius: 40px; background: rgba(20, 4, 10, 0.86); transition: box-shadow 0.2s, border-color 0.2s; }
@@ -98,3 +96,34 @@ body.pt-motion-off .cs-card, body.pt-motion-minimal .cs-card { animation: none; 
 }
 .cs-blackjack-room .cs-felt { max-width: 580px; border-radius: 26px 26px 190px 190px / 26px 26px 110px 110px; border-color: #4d2a0e; box-shadow: 0 0 0 4px #e8b64a, 0 24px 50px rgba(0, 0, 0, 0.7), inset 0 0 50px rgba(0, 0, 0, 0.45); padding-bottom: 44px; }
 body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .cs-plate, body.pt-motion-minimal .cs-plate { transition: none; }
+/* The smaller games. */
+.cs-board { width: 100%; max-width: 540px; box-sizing: border-box; padding: 14px 16px; border: 4px solid #e8b64a; border-radius: 22px; background: linear-gradient(#2a0d3a, #12061e); box-shadow: 0 24px 50px rgba(0, 0, 0, 0.7), inset 0 0 40px rgba(255, 176, 0, 0.18); color: #fff4d6; }
+.cs-play { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 12px; }
+.cs-board .cs-meters { justify-content: center; }
+.cs-plinko { position: relative; width: 100%; aspect-ratio: 1 / 0.9; border-radius: 14px; background: radial-gradient(circle at 50% 30%, #3b1a6e, #150a2c 75%); }
+.cs-peg { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #b8862b 75%); box-shadow: 0 0 8px #ffb000; }
+.cs-slot { position: absolute; bottom: 2%; transform: translateX(-50%); box-sizing: border-box; padding: 6px 0; border: 1px solid #150a2c; border-radius: 6px; background: linear-gradient(#f6d98a, #c98a1d); color: #3a2400; font-size: 12px; text-align: center; }
+.cs-slot.hit { background: #fff; box-shadow: 0 0 16px 6px #ffd23f; }
+.cs-ball { position: absolute; width: 24px; height: 18px; margin: -9px -12px; border-radius: 7px; background: linear-gradient(#ffd27a, #c97a1e); border: 2px solid #8a4b0c; box-shadow: 0 0 12px #ffd23f; transition: left 0.25s ease-out, top 0.25s cubic-bezier(0.5, -0.4, 0.8, 0.6); }
+.cs-ticket { width: 100%; max-width: 340px; padding: 14px; border-radius: 16px; background: linear-gradient(135deg, #b4122b, #f0a63a); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5); text-align: center; }
+.cs-cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+.cs-cell { aspect-ratio: 1; padding: 0; border: 3px solid #fff4d6; border-radius: 12px; background: repeating-linear-gradient(45deg, #9aa0ab, #d9dee6 8px, #9aa0ab 16px); font-size: 46px; line-height: 1; cursor: pointer; touch-action: none; }
+.cs-cell.open { background: #fbf7ee; cursor: default; }
+.cs-cell.hit { box-shadow: 0 0 0 4px #ffd23f, 0 0 20px 6px #ffd23f; }
+.cs-all { padding: 0 18px; }
+.cs-one { min-height: 150px; justify-content: center; }
+.cs-one .cs-card { transform: scale(1.5); transform-origin: top; }
+.cs-pot { min-height: 1.4em; font-size: 20px; font-weight: 900; color: #ffd23f; }
+.cs-move:disabled, .cs-spin:disabled { filter: grayscale(0.8); cursor: default; }
+.cs-stand-wheel { position: relative; width: min(100%, 420px); aspect-ratio: 1; }
+.cs-wheel { position: absolute; inset: 0; border-radius: 50%; border: 12px solid #e8b64a; box-shadow: 0 0 30px 6px rgba(255, 176, 0, 0.6), inset 0 0 0 4px #7a5312; background: repeating-conic-gradient(#b4122b 0 30deg, #3a1b7a 30deg 60deg); }
+.cs-wedge { position: absolute; inset: 0; padding-top: 6%; text-align: center; font-size: 19px; font-weight: 900; color: #ffe9a8; text-shadow: 0 2px 3px #000; }
+.cs-pointer { position: absolute; left: 50%; top: -8px; margin-left: -16px; border: 16px solid transparent; border-top: 34px solid #fff; filter: drop-shadow(0 2px 4px #000); }
+.cs-hub { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b8, #8c5a14); border: 4px solid #6d430a; }
+body.pt-motion-off .cs-ball, body.pt-motion-minimal .cs-ball { transition: none; }
+/* Each smaller game's room. */
+.cs-plinko-room { background-image: url('./art/plinko-room.svg'); }
+.cs-scratch-room { background-image: url('./art/scratch-room.svg'); }
+.cs-hilo-room { background-image: url('./art/hilo-room.svg'); }
+.cs-wheel-room { background-image: url('./art/wheel-room.svg'); }
+.cs-billiards-room { background-image: url('./art/billiards-room.svg'); }

@@ -29,7 +29,8 @@ export interface CasinoDay {
   used: number;
 }
 
-export type CasinoGame = 'slots' | 'blackjack';
+export const CASINO_GAMES = ['slots', 'blackjack', 'plinko', 'scratch', 'hilo', 'wheel'] as const;
+export type CasinoGame = (typeof CASINO_GAMES)[number];
 
 /** One game's running totals: times played, rolls put in and rolls paid back. */
 export interface GameStats {
@@ -46,7 +47,7 @@ export function tally(p: { casinoStats?: CasinoStats }, game: CasinoGame, plays:
 }
 
 /** By the computer's own clock. */
-const dayOf = (now: number): string => {
+export const dayOf = (now: number): string => {
   const d = new Date(now);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };

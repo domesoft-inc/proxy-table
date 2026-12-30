@@ -2,8 +2,9 @@
 export * from './catalog.js';
 export * from './challenges.js';
 export * from './levels.js';
-export { BETS, FREE_BET, FREE_SPINS, SYMBOLS, freeSpinsLeft, payout, type CasinoDay, type CasinoGame, type CasinoStats, type GameStats, type Spin } from './casino.js';
+export { BETS, CASINO_GAMES, FREE_BET, FREE_SPINS, SYMBOLS, dayOf, freeSpinsLeft, payout, type CasinoDay, type CasinoGame, type CasinoStats, type GameStats, type Spin } from './casino.js';
 export { handValue, type Hand, type Outcome } from './blackjack.js';
+export { PLINKO_PAYS, PLINKO_ROWS, SCRATCH_ICONS, SCRATCH_PRIZES, WHEEL_PRIZES, hiloPays, winningRanks, type Drop, type Guess, type HiLo, type Ticket } from './games.js';
 export * from './profile.js';
 export * from './state.js';
 export * from './stats.js';

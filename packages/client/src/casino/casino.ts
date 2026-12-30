@@ -2,13 +2,25 @@
 import './casino.css';
 import { button, make } from '../progress/ui.js';
 import { openBlackjack } from './blackjack.js';
+import { openHiLo } from './hilo.js';
+import { openPlinko } from './plinko.js';
+import { openScratch } from './scratch.js';
 import { openSlots } from './slots.js';
+import { openWheel } from './wheel.js';
 import blackjackArt from './art/blackjack-table.svg';
 import slotsArt from './art/slot-machine.svg';
+import hiloArt from './art/hilo.svg';
+import plinkoArt from './art/plinko.svg';
+import scratchArt from './art/scratch.svg';
+import wheelArt from './art/wheel.svg';
 
 const GAMES = [
   { name: 'Slot machine', kind: 'slots', art: slotsArt, about: 'Three reels. 5 free spins a day.', open: openSlots },
   { name: 'Blackjack', kind: 'blackjack', art: blackjackArt, about: 'Beat the dealer to 21.', open: openBlackjack },
+  { name: 'Plinko', kind: 'plinko', art: plinkoArt, about: 'Drop a roll, watch it bounce.', open: openPlinko },
+  { name: 'Scratch cards', kind: 'scratch', art: scratchArt, about: 'Match three to win.', open: openScratch },
+  { name: 'Higher or lower', kind: 'hilo', art: hiloArt, about: 'Keep going or cash out.', open: openHiLo },
+  { name: 'Wheel of Fortune', kind: 'wheel', art: wheelArt, about: 'One free spin a day.', open: openWheel },
 ] as const;
 
 export function openCasino(root: HTMLElement, onClose: () => void): void {

@@ -12,7 +12,7 @@ const n = (x: number): string => x.toLocaleString('en-US');
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const SUITS = [['♠', 'spades'], ['♥', 'hearts'], ['♦', 'diamonds'], ['♣', 'clubs']] as const;
 
-function cardFace(card: number): HTMLElement {
+export function cardFace(card: number): HTMLElement {
   const rank = RANKS[card % 13]!;
   const [mark, suit] = SUITS[Math.floor(card / 13)]!;
   const el = make('div', `cs-card ${suit === 'hearts' || suit === 'diamonds' ? 'red' : ''}`);

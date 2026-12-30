@@ -5,6 +5,8 @@ import { make } from '../progress/ui.js';
 
 const n = (x: number): string => x.toLocaleString('en-US');
 
+const PLAYED: Record<CasinoGame, string> = { slots: 'Times spun', blackjack: 'Hands played', plinko: 'Rolls dropped', scratch: 'Cards scratched', hilo: 'Runs played', wheel: 'Wheel spins' };
+
 export function statsPanel(game: CasinoGame): { element: HTMLElement; draw(): void } {
   const element = make('section', 'pg-card cs-stats');
   const rows = make('div');
@@ -20,7 +22,7 @@ export function statsPanel(game: CasinoGame): { element: HTMLElement; draw(): vo
       const { plays, spent, gained } = profile().casinoStats?.[game] ?? { plays: 0, spent: 0, gained: 0 };
       const net = gained - spent;
       rows.replaceChildren(
-        row(game === 'slots' ? 'Times spun' : 'Hands played', n(plays)),
+        row(PLAYED[game], n(plays)),
         row('Pizza Rolls spent', n(spent)),
         row('Pizza Rolls gained', n(gained)),
         row('Up or down', `${net > 0 ? '+' : ''}${n(net)}`),
