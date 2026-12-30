@@ -2,10 +2,11 @@
 export * from './catalog.js';
 export * from './challenges.js';
 export * from './levels.js';
-export { BETS, CASINO_GAMES, FREE_BET, FREE_SPINS, SYMBOLS, dayOf, freeSpinsLeft, payout, type CasinoDay, type CasinoGame, type CasinoStats, type GameStats, type Spin } from './casino.js';
+export { BETS, CASINO_GAMES, SYMBOLS, payout, type CasinoGame, type CasinoStats, type GameStats, type Spin } from './casino.js';
 export { handValue, type Hand, type Outcome } from './blackjack.js';
 export { PEGS, PLINKO, PLINKO_FRAME_S, PLINKO_PAYS, PLINKO_SLOTS, type BallAt, type Drop } from './plinko.js';
-export { SCRATCH_ICONS, SCRATCH_PRIZES, WHEEL_PRIZES, hiloPays, winningRanks, type Guess, type HiLo, type Ticket } from './games.js';
+export { CARDS_KEPT, ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCORE_PER_CARD, SCRATCH_THEMES, SCRATCH_TIERS, THEMED_CHANCE, dropCard, type Prize, type ScratchCard, type ScratchTheme } from './scratch.js';
+export { WHEEL_BETS, WHEEL_PRIZES, hiloPays, winningRanks, type Guess, type HiLo } from './games.js';
 export * from './profile.js';
 export * from './state.js';
 export * from './stats.js';

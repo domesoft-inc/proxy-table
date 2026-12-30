@@ -1,7 +1,7 @@
 // The player's profile: one, kept on their own computer. A browser keeps it in its own storage, the
 // desktop app in a file (desktop/profileFile.ts). Until openProfile() has run, which is so on the
 // testing screen and in demos, the screens show a separate test profile that is free to change.
-import {
+import { dropCards,
   HISTORY_KEPT, PAID_GAMES_KEPT, applyAction, finishGame, freshProfile, nameDrafts, normalizeMatches, normalizeProfile, setDeck,
   type ActionResult, type Profile, type ProfileAction, type Receipt, type ServerMsg,
 } from '@proxytable/shared';
@@ -299,6 +299,7 @@ function pay(result: GameResultMsg): (p: Profile) => Receipt | null {
     // the server's place), taken up only here: never for a game that is not paid.
     if (result.deck) setDeck(p, result.deck);
     const receipt = finishGame(p, result.stats, result);
+    receipt.cards = dropCards(p, result.gameId, receipt.score, receipt.won, Math.random);
     p.paidGames = [...p.paidGames, result.gameId].slice(-PAID_GAMES_KEPT);
     p.matches = [...p.matches, ...normalizeMatches([{
       id: result.gameId,

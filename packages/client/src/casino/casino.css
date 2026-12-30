@@ -117,8 +117,8 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-pot { min-height: 1.4em; font-size: 20px; font-weight: 900; color: #ffd23f; }
 .cs-move:disabled, .cs-spin:disabled { filter: grayscale(0.8); cursor: default; }
 .cs-stand-wheel { position: relative; width: min(100%, 420px); aspect-ratio: 1; }
-.cs-wheel { position: absolute; inset: 0; border-radius: 50%; border: 12px solid #e8b64a; box-shadow: 0 0 30px 6px rgba(255, 176, 0, 0.6), inset 0 0 0 4px #7a5312; background: repeating-conic-gradient(#b4122b 0 30deg, #3a1b7a 30deg 60deg); }
-.cs-wedge { position: absolute; inset: 0; padding-top: 6%; text-align: center; font-size: 19px; font-weight: 900; color: #ffe9a8; text-shadow: 0 2px 3px #000; }
+.cs-wheel { position: absolute; inset: 0; border-radius: 50%; border: 12px solid #e8b64a; box-shadow: 0 0 30px 6px rgba(255, 176, 0, 0.6), inset 0 0 0 4px #7a5312; background: repeating-conic-gradient(#b4122b 0 15deg, #3a1b7a 15deg 30deg); }
+.cs-wedge { position: absolute; inset: 0; padding-top: 5%; text-align: center; font-size: 19px; font-weight: 900; color: #ffe9a8; text-shadow: 0 2px 3px #000; }
 .cs-pointer { position: absolute; left: 50%; top: -8px; margin-left: -16px; border: 16px solid transparent; border-top: 34px solid #fff; filter: drop-shadow(0 2px 4px #000); }
 .cs-hub { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b8, #8c5a14); border: 4px solid #6d430a; }
 /* Each smaller game's room. */
@@ -154,3 +154,9 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
   .cs-plinko { width: min(100%, calc((100vh / var(--cs-z, 1) - 330px) * 0.95)); }
   .cs-stand-wheel { width: min(100%, 420px, calc(100vh / var(--cs-z, 1) - 370px)); }
 }
+/* A scratch card in its rarity's colour, and the pile of those waiting. */
+.cs-ticket { background: linear-gradient(135deg, #1a0b14, var(--tier, #b4122b) 45%, #1a0b14); border: 3px solid var(--tier, #e8b64a); box-shadow: 0 0 22px var(--tier, #000); }
+.cs-ticket .cs-title { font-size: 18px; color: #fff; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
+.cs-pile { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-height: 96px; overflow-y: auto; }
+.cs-stub { padding: 6px 10px; border: 2px solid var(--tier); border-radius: 8px; background: #16090f; color: #fff4d6; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; box-shadow: inset 6px 0 0 var(--tier); padding-left: 14px; }
+.cs-stub:disabled { opacity: 0.5; cursor: default; }

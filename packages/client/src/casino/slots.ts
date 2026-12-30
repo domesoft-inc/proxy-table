@@ -3,7 +3,7 @@
 import './casino.css';
 import { testRefill } from './refill.js';
 import { statsPanel } from './stats.js';
-import { BETS, FREE_BET, SYMBOLS, freeSpinsLeft, type Spin } from '@proxytable/shared';
+import { BETS, SYMBOLS, type Spin } from '@proxytable/shared';
 import { act, onProfile, profile, profileState } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
@@ -42,7 +42,6 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   let spinning = false;
 
   const purse = make('b');
-  const free = make('span', 'pg-dim');
   const note = make('p', 'pg-dim');
   const stats = statsPanel('slots');
   const said = make('p', 'cs-said', 'Pick a bet and spin.');
@@ -76,10 +75,7 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
     if (spinning) return;
     stats.draw();
     const p = profile();
-    const left = freeSpinsLeft(p, Date.now());
     purse.textContent = `${n(p.rolls)} Pizza Rolls`;
-    free.textContent = left > 0 ? `Free spins today: ${left}, worth ${FREE_BET} each` : 'No free spins left today';
-    spinButton.textContent = left > 0 ? 'Free spin' : 'Spin';
     bets.forEach((b, i) => b.setAttribute('aria-pressed', String(BETS[i] === bet)));
     const { problem } = profileState();
     note.textContent = problem ?? '';
@@ -185,7 +181,7 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   function showWin(): void {
     if (spinning) return;
     const at = shown++ % SYMBOLS.length;
-    const result: Spin = { reels: [at, at, at], stake: bet, win: bet * SYMBOLS[at]!.pays, free: false };
+    const result: Spin = { reels: [at, at, at], stake: bet, win: bet * SYMBOLS[at]!.pays };
     start();
     roll(result, () => land(result, `Test only, nothing saved. ${wonWords(result)}`));
   }
@@ -212,7 +208,7 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   const marquee = make('div', 'cs-marquee');
   marquee.append(bulbs(), make('b', 'cs-title', 'PIZZA ROLL SLOTS'), bulbs());
   const meters = make('div', 'cs-meters');
-  meters.append(purse, free);
+  meters.append(purse);
   const windows = make('div', 'cs-reels');
   windows.append(...reels.map((reel) => reel.window));
   const controls = make('div', 'cs-controls');

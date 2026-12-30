@@ -1,20 +1,21 @@
-// The Wheel of Fortune: one free spin a day, for rolls or a chest.
-import { WHEEL_PRIZES, dayOf } from '@proxytable/shared';
-import { act, changeLocal, profile, profileState } from '../progress/profile.js';
+// The Wheel of Fortune: pay to spin, for times your bet or a chest.
+import { WHEEL_BETS, WHEEL_PRIZES } from '@proxytable/shared';
+import { act } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
-import { n, openRoom, type Room } from './room.js';
-import { jingle, tick } from './sound.js';
+import { betRow, n, openRoom, type Room } from './room.js';
+import { blip, jingle, tick } from './sound.js';
 
 const SPIN_MS = 4500;
 const EACH = 360 / WHEEL_PRIZES.length;
+const FACE = (prize: (typeof WHEEL_PRIZES)[number]): string => (prize === 'chest' ? '🎁' : prize === 0.5 ? '½×' : `${prize}×`);
 
 export function openWheel(root: HTMLElement, onClose: () => void): void {
   let spinning = false;
   let turned = 0;
   const wheel = make('div', 'cs-wheel');
   wheel.append(...WHEEL_PRIZES.map((prize, i) => {
-    const label = make('span', 'cs-wedge', prize === 'chest' ? '🎁' : String(prize));
+    const label = make('span', 'cs-wedge', FACE(prize));
     label.setAttribute('style', `transform: rotate(${(i + 0.5) * EACH}deg)`);
     return label;
   }));
@@ -22,28 +23,27 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
   stand.append(wheel, make('i', 'cs-pointer'), make('i', 'cs-hub'));
   const spinButton = button('cs-spin cs-wheelspin', 'Spin', () => void spin());
 
-  const extras = profileState().test
-    ? [button('st-btn cs-test', 'Test: allow another spin', () => changeLocal((p) => void delete p.wheelDay))]
-    : [];
+  const bets = betRow(() => room.draw(), WHEEL_BETS);
+  bets.element.append(spinButton);
   const room: Room = openRoom(root, onClose, {
     game: 'wheel',
     title: 'Wheel of Fortune',
-    pays: [['Smallest', '10 rolls'], ['Biggest', '500 rolls'], ['🎁', 'a chest']],
-    footnote: 'One free spin a day. A chest goes to your Inventory.',
-    extras,
+    pays: [['5×', 'once round'], ['2×', 'four places'], ['1×', 'your bet back'], ['½×', 'half back'], ['0×', 'nothing'], ['🎁', 'a chest']],
+    footnote: 'At least 50 a spin. A chest goes to your Inventory.',
     draw() {
-      spinButton.disabled = spinning || profile().wheelDay === dayOf(Date.now());
-      spinButton.textContent = spinButton.disabled && !spinning ? 'Come back tomorrow' : 'Spin';
+      bets.draw();
+      spinButton.disabled = spinning;
     },
   });
-  room.said.textContent = 'Your free spin of the day.';
-  room.play.append(stand, spinButton);
+  room.said.textContent = 'Pick a bet and spin the wheel.';
+  room.play.append(stand, bets.element);
   room.draw();
 
   async function spin(): Promise<void> {
     if (spinning) return;
     spinning = true;
-    const came = await act({ k: 'wheel' });
+    const bet = bets.bet;
+    const came = await act({ k: 'wheel', bet });
     const at = came.wheel;
     if (at === undefined) {
       spinning = false;
@@ -51,15 +51,16 @@ export function openWheel(root: HTMLElement, onClose: () => void): void {
       return room.draw();
     }
     const prize = WHEEL_PRIZES[at]!;
-    const won = prize === 'chest' ? 0 : prize;
+    const won = prize === 'chest' ? 0 : bet * prize;
     room.hidden = won;
     room.said.textContent = 'Round and round…';
     room.draw();
     const land = (): void => {
       spinning = false;
       room.hidden = 0;
-      room.said.textContent = prize === 'chest' ? 'You won a chest! It is in your Inventory.' : `You won ${n(prize)} Pizza Rolls!`;
-      jingle(prize === 500 || prize === 'chest');
+      room.said.textContent = prize === 'chest' ? 'You won a chest! It is in your Inventory.' : won > bet ? `You won ${n(won)} Pizza Rolls!` : won ? `${n(won)} of your ${n(bet)} back.` : 'Nothing this time.';
+      if (prize === 5 || prize === 'chest') jingle(true);
+      else if (won > bet) blip();
       room.draw();
     };
     // Five turns and then on to where the place won comes under the pointer.

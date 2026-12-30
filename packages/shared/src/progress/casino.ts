@@ -11,22 +11,12 @@ export const SYMBOLS = [
 ] as const;
 
 export const BETS = [10, 25, 50, 100] as const;
-export const FREE_SPINS = 5;
-export const FREE_BET = 25;
 
 /** One spin: the symbol (an index of SYMBOLS) each reel stopped on, what it cost and what it paid. */
 export interface Spin {
   reels: [number, number, number];
   stake: number;
   win: number;
-  /** The stake was the house's. */
-  free: boolean;
-}
-
-/** The free spins used, on the newest day any were. */
-export interface CasinoDay {
-  day: string;
-  used: number;
 }
 
 export const CASINO_GAMES = ['slots', 'blackjack', 'plinko', 'scratch', 'hilo', 'wheel'] as const;
@@ -45,17 +35,6 @@ export function tally(p: { casinoStats?: CasinoStats }, game: CasinoGame, plays:
   const was = p.casinoStats?.[game] ?? { plays: 0, spent: 0, gained: 0 };
   p.casinoStats = { ...p.casinoStats, [game]: { plays: was.plays + plays, spent: was.spent + spent, gained: was.gained + gained } };
 }
-
-/** By the computer's own clock. */
-export const dayOf = (now: number): string => {
-  const d = new Date(now);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
-export const freeSpinsLeft = (p: { casino?: CasinoDay }, now: number): number =>
-  p.casino?.day === dayOf(now) ? Math.max(0, FREE_SPINS - p.casino.used) : FREE_SPINS;
-
-export const usedFreeSpin = (p: { casino?: CasinoDay }, now: number): CasinoDay => ({ day: dayOf(now), used: FREE_SPINS - freeSpinsLeft(p, now) + 1 });
 
 const TOTAL = SYMBOLS.reduce((sum, s) => sum + s.weight, 0);
 

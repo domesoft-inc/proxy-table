@@ -469,10 +469,15 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 
 - **Plinko:** pick a bet and drop a ball down the pegs. It falls and bounces like a real one, and the
   slot it lands in multiplies your bet.
-- **Scratch cards:** the bet is the price of a card. Scratch the nine places; three alike win.
+- **Scratch cards:** you cannot buy them. Finishing a game of Magic drops some: one for playing, one
+  for winning and one more for every 30 points of match score, up to six. They come in thirty
+  rarities, and the rarer the card the more Pizza Rolls it pays. Scratch the nine places; three money
+  bags win the rolls, about one card in three. About one card in five is themed (Magic, Skyrim, NBA or
+  America), and three presents on one of those win something out of that chest, about one time in six.
 - **Higher or lower:** guess whether the next card is higher or lower. Each right guess grows the pot.
   Cash out whenever you like; one wrong guess (an equal card too) loses it.
-- **Wheel of Fortune:** one free spin a day, for Pizza Rolls or a chest.
+- **Wheel of Fortune:** bet at least 50 and spin. It can multiply your bet, give some or none of it
+  back, or give a chest.
 - **Billiards:** 8-ball for two to four, not played for rolls. Choose **Play a friend**, then one of
   you opens a table and the others sit down at it; you all need to be on the same game server. With
   three or four you play as two sides, and partners take their side's shots in turn. **Practice on this
@@ -482,8 +487,7 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 
 ### Slot machine
 
-- **5 free spins a day**, worth 25 each. What they win is yours to keep. They are used first.
-- After that, pick a bet of 10, 25, 50 or 100 and press **Spin**.
+- Pick a bet of 10, 25, 50 or 100 and press **Spin**. There are no free spins.
 - Three alike pay the most, three pizza rolls most of all (250 times your bet). Any two alike give your
   bet back. The screen shows the whole pay table.
 - Over many spins you get back a bit less than you put in, so games stay the best way to earn.

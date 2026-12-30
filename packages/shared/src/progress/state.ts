@@ -128,6 +128,8 @@ export interface Receipt {
   welcomeXp: number;
   totalXp: number;
   levels: LevelUp[];
+  /** Scratch cards dropped. */
+  cards?: number;
 }
 
 /** Pays out a finished game: rolls, XP, streak, challenges and any levels. */

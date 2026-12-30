@@ -240,6 +240,7 @@ function xpPanel(r: Receipt, still: boolean): HTMLElement {
   line('Total XP', r.totalXp, (x) => `${n(x)} XP`, 'total');
   const rolls = line(`${n(p.rolls)} for placing + ${n(r.score)} score`, r.rolls, (x) => `+${n(x)} 🍕`, 'rolls');
   rolls.prepend(make('em', '', 'Pizza Roll payout'));
+  if (r.cards) note(`${r.cards} scratch card${r.cards === 1 ? '' : 's'}: scratch ${r.cards === 1 ? 'it' : 'them'} in the Casino`, '🎟');
   // A huge challenge can be worth a hundred levels: sum them up instead of listing each.
   const many = r.levels.length > 6;
   if (many) {

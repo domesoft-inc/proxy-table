@@ -73,7 +73,7 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
         const { profile: p, problem } = profileState();
         const items = p.owned.filter((id) => itemEntry(id)).length;
         const waiting = p.chests.length + p.drafts.length;
-        purse.textContent = `${p.rolls.toLocaleString('en-US')} Pizza Rolls · ${items.toLocaleString('en-US')} items${waiting ? ` · ${waiting} chest${waiting > 1 ? 's' : ''} waiting` : ''}`;
+        purse.textContent = `${p.rolls.toLocaleString('en-US')} Pizza Rolls · ${items.toLocaleString('en-US')} items${p.scratchCards?.length ? ` · ${p.scratchCards.length} scratch card${p.scratchCards.length > 1 ? 's' : ''}` : ''}${waiting ? ` · ${waiting} chest${waiting > 1 ? 's' : ''} waiting` : ''}`;
         note.textContent = problem ?? '';
         note.hidden = !problem;
       };

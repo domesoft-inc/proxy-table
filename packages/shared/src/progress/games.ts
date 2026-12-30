@@ -1,41 +1,5 @@
-// The casino's smaller games (Plinko is in plinko.ts): scratch cards, higher or lower and the Wheel of Fortune.
+// The casino's smaller games (Plinko is in plinko.ts, scratch cards in scratch.ts): higher or lower and the Wheel of Fortune.
 // Pure: each takes its own random numbers; profile.ts takes the bet and pays.
-
-/** What a scratch card can show. `chance`: in a thousand tickets; `pays`: times the price, for three. */
-export const SCRATCH_PRIZES = [
-  { name: 'Pizza roll', icon: '🍕', chance: 2, pays: 100 },
-  { name: 'Crown', icon: '👑', chance: 8, pays: 20 },
-  { name: 'Flame', icon: '🔥', chance: 40, pays: 5 },
-  { name: 'Cheese', icon: '🧀', chance: 130, pays: 2 },
-  { name: 'Pepper', icon: '🌶️', chance: 150, pays: 1 },
-] as const;
-/** The symbols on a card: the prizes, then one that only fills space. */
-export const SCRATCH_ICONS = [...SCRATCH_PRIZES.map((p) => p.icon), '🃏'] as const;
-
-export interface Ticket {
-  /** Nine places, each an index of SCRATCH_ICONS. A win is three of its symbol; no other has three. */
-  cells: number[];
-  /** The index of SCRATCH_PRIZES won, or -1. */
-  prize: number;
-  win: number;
-}
-
-function shuffle<T>(list: T[], random: () => number): T[] {
-  for (let i = list.length - 1; i > 0; i--) {
-    const at = Math.floor(random() * (i + 1));
-    [list[i], list[at]] = [list[at]!, list[i]!];
-  }
-  return list;
-}
-
-export function buyTicket(price: number, random: () => number): Ticket {
-  let at = random() * 1000;
-  const prize = SCRATCH_PRIZES.findIndex((p) => (at -= p.chance) < 0);
-  const winning = prize < 0 ? [] : [prize, prize, prize];
-  // The rest: at most two of any symbol, and none of the winning one.
-  const rest = shuffle(SCRATCH_ICONS.flatMap((_, i) => (i === prize ? [] : [i, i])), random).slice(0, 9 - winning.length);
-  return { cells: shuffle([...winning, ...rest], random), prize, win: prize < 0 ? 0 : price * SCRATCH_PRIZES[prize]!.pays };
-}
 
 /** Higher or lower. Ace is low (1), king is high (13); every draw is from a full deck. */
 export interface HiLo {
@@ -83,7 +47,9 @@ export function hiloOf(raw: unknown): HiLo | null {
   return out;
 }
 
-/** The Wheel of Fortune's places, in order round the wheel: rolls, or a chest. One free spin a day. */
-export const WHEEL_PRIZES = [25, 50, 100, 10, 250, 25, 'chest', 50, 10, 100, 25, 500] as const;
+/** The Wheel of Fortune's places, in order round the wheel: times the bet, or a chest. Over many spins
+ * it pays back about 85% in rolls, with a chest about once in twenty-four on top. */
+export const WHEEL_PRIZES = [0, 1, 0.5, 2, 0, 1, 0, 0.5, 5, 0, 1, 0.5, 0, 2, 0, 1, 0.5, 'chest', 0, 2, 0.5, 1, 0, 2] as const;
+export const WHEEL_BETS = [50, 100, 250, 500] as const;
 
 export const turnWheel = (random: () => number): number => Math.floor(random() * WHEEL_PRIZES.length);

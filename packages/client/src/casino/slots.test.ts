@@ -1,11 +1,15 @@
 // The slot machine: a spin shows on the reels and in the totals.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FREE_SPINS } from '@proxytable/shared';
-import { profile, resetLocal } from '../progress/profile.js';
+import { changeLocal, profile, resetLocal } from '../progress/profile.js';
 import { asFake } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
 import { openSlots } from './slots.js';
 
+/** A player with rolls to bet. */
+const funded = (): void => {
+  resetLocal();
+  changeLocal((p) => void (p.rolls = 100));
+};
 const heard = vi.hoisted(() => ({ lever: vi.fn(), tick: vi.fn(), thunk: vi.fn(), blip: vi.fn(), jingle: vi.fn() }));
 vi.mock('./sound.js', () => heard);
 
@@ -20,8 +24,8 @@ afterEach(() => {
 });
 
 describe('the slot machine', () => {
-  it('spins for free, shows the reels and pays a win', async () => {
-    resetLocal();
+  it('takes the bet, shows the reels and pays a win', async () => {
+    funded();
     // No turning to wait for, and every reel on the last symbol.
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     vi.spyOn(Math, 'random').mockReturnValue(0.999);
@@ -29,23 +33,21 @@ describe('the slot machine', () => {
     openSlots(root, () => {});
     const el = asFake(root);
     const spin = el.find('spin', (x) => x.classList.contains('cs-spin'));
-    expect(spin.textContent).toBe('Free spin');
+    expect(spin.textContent).toBe('Spin');
     spin.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(profile().rolls).toBe(150);
-    expect(profile().casino?.used).toBe(1);
+    expect(profile().rolls).toBe(225);
     expect(el.textContent).toContain('You won 150 Pizza Rolls.');
     expect(el.textContent).toContain('Times spun1');
     expect(el.textContent).toContain('Pizza Rolls gained150');
     // Motion off: the win is heard, and nothing flies.
     expect(heard.jingle).toHaveBeenCalledWith(false);
     expect(rolls(el)).toBe(0);
-    expect(el.textContent).toContain(`Free spins today: ${FREE_SPINS - 1}`);
     expect(lines(el)).toEqual(['Cards', 'Cards', 'Cards']);
   });
 
   it('rolls the reels down and stops them one after another', async () => {
-    resetLocal();
+    funded();
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     vi.spyOn(Math, 'random').mockReturnValue(0.999);
     vi.useFakeTimers();
@@ -72,7 +74,7 @@ describe('the slot machine', () => {
   });
 
   it('spits nothing out for two alike', async () => {
-    resetLocal();
+    funded();
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     const draws = [0.999, 0.999, 0];
     vi.spyOn(Math, 'random').mockImplementation(() => draws.shift() ?? 0.5);
@@ -100,7 +102,6 @@ describe('the slot machine', () => {
     show.click();
     expect(lines(el)).toEqual(['Crown', 'Crown', 'Crown']);
     expect(profile().rolls).toBe(0);
-    expect(profile().casino).toBeUndefined();
     expect(heard.jingle.mock.calls).toEqual([[true], [false]]);
   });
 });

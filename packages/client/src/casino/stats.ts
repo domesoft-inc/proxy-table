@@ -23,9 +23,8 @@ export function statsPanel(game: CasinoGame): { element: HTMLElement; draw(): vo
       const net = gained - spent;
       rows.replaceChildren(
         row(PLAYED[game], n(plays)),
-        row('Pizza Rolls spent', n(spent)),
-        row('Pizza Rolls gained', n(gained)),
-        row('Up or down', `${net > 0 ? '+' : ''}${n(net)}`),
+        // Cards are free: there is nothing spent to set the gain against.
+        ...(game === 'scratch' ? [row('Pizza Rolls gained', n(gained))] : [row('Pizza Rolls spent', n(spent)), row('Pizza Rolls gained', n(gained)), row('Up or down', `${net > 0 ? '+' : ''}${n(net)}`)]),
       );
     },
   };

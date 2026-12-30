@@ -95,8 +95,8 @@ describe('a blackjack hand', () => {
 describe('slot statistics', () => {
   it('count the spins, what was paid for them and what they gave', () => {
     const p = rich();
-    // Five free spins, then one paid for; every one of them three cards.
+    // Six paid spins, every one of them three cards.
     for (let i = 0; i < 6; i++) applyAction(p, { k: 'spin', bet: 100 }, NOW, inOrder);
-    expect(p.casinoStats?.slots).toEqual({ plays: 6, spent: 100, gained: 5 * 150 + 600 });
+    expect(p.casinoStats?.slots).toEqual({ plays: 6, spent: 600, gained: 6 * 600 });
   });
 });

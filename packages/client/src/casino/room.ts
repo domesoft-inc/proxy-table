@@ -93,9 +93,9 @@ export function openRoom(root: HTMLElement, onClose: () => void, setup: RoomSetu
 }
 
 /** The bet buttons. `changed` is called when another is picked. */
-export function betRow(changed: () => void): { element: HTMLElement; readonly bet: number; draw(): void } {
-  let bet: number = BETS[1];
-  const bets = BETS.map((amount) => button('st-btn cs-bet', String(amount), () => {
+export function betRow(changed: () => void, amounts: readonly number[] = BETS): { element: HTMLElement; readonly bet: number; draw(): void } {
+  let bet: number = amounts[0] === BETS[0] ? BETS[1] : amounts[0]!;
+  const bets = amounts.map((amount) => button('st-btn cs-bet', String(amount), () => {
     bet = amount;
     changed();
   }));
@@ -106,6 +106,6 @@ export function betRow(changed: () => void): { element: HTMLElement; readonly be
     get bet() {
       return bet;
     },
-    draw: () => bets.forEach((b, i) => b.setAttribute('aria-pressed', String(BETS[i] === bet))),
+    draw: () => bets.forEach((b, i) => b.setAttribute('aria-pressed', String(amounts[i] === bet))),
   };
 }
