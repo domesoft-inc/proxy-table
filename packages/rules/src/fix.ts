@@ -7,6 +7,7 @@
 // the zone events fire and triggers, the commander rule (CR 903.9b) and state-based actions see
 // them; characteristic changes become ContinuousEffects with origin 'fix'. Every fix is logged
 // with one public 'fix' event, emitted before its effects so the log reads in order.
+import { unattach } from './bestow.js';
 import { copiableValuesOf, isCopying } from './copyValues.js';
 import type { Action, FixOp, FixOf } from './actions.js';
 import { dropPending, pushTask } from './agenda.js';
@@ -335,7 +336,7 @@ function addBlocker(state: GameState, op: FixOf<'addBlocker'>): void {
 /** The tasks that are the work of one step (turn.ts, combat.ts): they go when a fix leaves the step. */
 const STEP_TASKS: readonly string[] = ['turnBasedAction', 'declareAttackers', 'declareBlockers', 'combatDamage', 'cleanup', 'endStep'];
 
-/** The steps whose beginning does something once a turn: untap (CR 502.3), draw (CR 504.1), a Saga's lore counter (CR 714.3b). */
+/** The steps whose beginning does something once a turn: untap (CR 502.3), draw (CR 504.1), a Saga's lore counter (CR 715.3c). */
 const ONCE_A_TURN: readonly Step[] = ['untap', 'draw', 'main1'];
 
 /** The attacks made earlier this turn, outside a combat that is still going on. */
@@ -559,7 +560,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     }
     case 'attach': {
       const obj = findObject(state, op.obj) as GameObject;
-      obj.attachedTo = op.to === null ? null : clone(op.to);
+      if (op.to === null) unattach(obj); else obj.attachedTo = clone(op.to);
       emit(state, 'public', { k: 'attach', obj: obj.id, to: op.to === null ? null : clone(op.to) });
       return;
     }

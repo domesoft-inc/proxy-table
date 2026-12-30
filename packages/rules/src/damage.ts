@@ -59,6 +59,8 @@ function staticPreventions(state: GameState, board: readonly Derived[], hit: Hit
       if (m.combat !== undefined && m.combat !== combat) continue;
       if (m.source !== undefined && (m.source === 'self' ? hit.src.id !== src.id : !matchBody(state, m.source, hit.src, src.controller, src.id))) continue;
       if (m.recipient !== undefined && (m.recipient === 'player') !== ('player' in hit.to)) continue;
+      if (m.theirSide && !('player' in hit.to ? hit.to.player !== src.controller : target !== null && target.controller !== src.controller)) continue;
+      if (m.toAttached && !(target !== null && src.attachedTo !== null && 'obj' in src.attachedTo && src.attachedTo.obj === target.id)) continue;
       if (m.what !== undefined) {
         if (!target) continue;
         if (m.what === 'self' ? target.id !== src.id : !matchBody(state, m.what, target, src.controller, src.id)) continue;
@@ -68,7 +70,7 @@ function staticPreventions(state: GameState, board: readonly Derived[], hit: Hit
         const seat = hit.to.player;
         if (m.player === 'you' ? seat !== src.controller : m.player === 'eachOpponent' ? seat === src.controller : m.player !== 'eachPlayer') continue;
       }
-      if (m.what === undefined && m.player === undefined && m.source === undefined) continue;
+      if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached) continue;
       const { n, countersOnIt } = ir.rep.apply;
       if (n === 'all' || typeof n === 'number') out.push({ src: src.id, n, ...(countersOnIt !== undefined ? { countersOnIt } : {}) });
     }

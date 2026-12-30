@@ -73,9 +73,11 @@ type Sacrifice = Extract<StepIR, { op: 'playerSacrifices' }>;
 type Given = Pick<Sacrifice, 'filter' | 'n' | 'all' | 'greatest'>;
 
 /** What one player gives up: "a land", "two creatures", "all legendary creatures", each with an optional "they control". */
-const given: P<Given> = alt<P<Given>[]>(
+export const given: P<Given> = alt<P<Given>[]>(
   // "a creature with the greatest power among creatures they control": one of those tied for it.
   map(seq(count, filterPhrase, alt(lit('with the greatest power among creatures they control'), lit('with the greatest power among creatures that player controls'))), ([n, f]): Given => ({ filter: f.f, n, greatest: 'power' })),
+  map(seq(count, filterPhrase, alt(lit('with the greatest mana value among creatures they control'), lit('with the greatest mana value among permanents they control'))), ([n, f]): Given | null =>
+    (JSON.stringify(f.f) === '{"types":["creature"]}' ? { filter: f.f, n, greatest: 'manaValue' } : null)),
   map(seq(word('all'), filterPhrase, lit('they control that are one or more colors')), ([, f]): Given | null => (f.f.not || f.f.colorless ? null : { filter: { ...f.f, not: { colorless: true } }, n: 0, all: true })),
   map(seq(word('all'), filterPhrase, opt(lit('they control'))), ([, f]): Given => ({ filter: f.f, n: 0, all: true })),
   map(seq(count, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given => ({ filter: f.f, n })),

@@ -71,7 +71,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 29;
+export const COMPILER_VERSION = 30;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -213,12 +213,12 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'multikicker', 'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
-  'provoke', 'ninjutsu', 'bestow', 'emerge', 'entwine',
-  'madness', 'morph', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
+  'provoke', 'ninjutsu', 'emerge', 'entwine',
+  'madness', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond',
-  'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
+  'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'cleave', 'craft', 'daybound',
   'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning',
@@ -466,8 +466,14 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
       case 'removeFromCombat': case 'reselect': case 'suspend': case 'shuffleInto': return { ...s, what: ref(s.what) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
-      // Each mode is a text of its own: a phrase in one is no phrase of another.
-      case 'modal': { const faced = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...faced, modes: s.modes.map((m) => { phrases = new Map(); return steps(m); }) }); }
+      // Each mode is a text of its own: a phrase in one is no phrase of another, and "target player" said in two modes is two targets (CR 700.2, 601.2c).
+      case 'modal': {
+        const faced = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) };
+        const before = playerTarget;
+        const modes = s.modes.map((m) => { phrases = new Map(); playerTarget = null; groupTarget = null; return steps(m); });
+        playerTarget = before;
+        return drop({ ...faced, modes });
+      }
       case 'eachDoes': return { ...s, body: steps(s.body) };
       case 'eachOne': return { ...s, what: ref(s.what), body: steps(s.body) };
       case 'delayed': return { ...s, ...(s.on ? { on: ref(s.on) } : {}), body: later(s.body) as EffectIR };
@@ -745,7 +751,8 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
-  if ((aimed.kind === 'static' || aimed.kind === 'replacement') && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
+  // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
+  if ((aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
   if (settleInTurn(aimed) === null) return unread(span.text, span, 'who of the players is meant');
   const more = settleDesignations(settleMore(settleThatPlayer(aimed), span.text));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
@@ -775,6 +782,11 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (that.unclear !== null || hasUnread(draft, effectful) || (loose && conf !== 'understood')) return byHand(numbered, span, [...(extraWhy !== undefined && extraWhy !== '' ? [extraWhy] : []), ...notRead], loose);
   const out = { ...numbered, conf, span } as AbilityIR;
   return why.length > 0 ? { ...out, why: why.join('; ') } : out;
+}
+
+/** Whether what a condition asks of the turn's log is printed on the objects themselves: types, colours and the like (CR 613.1; statics.ts). */
+function turnedIsPrinted(cond: ConditionIR | undefined): boolean {
+  return cond === undefined || !/"(?:power|toughness|keyword|counters|attached|damaged)":/.test(JSON.stringify(cond));
 }
 
 function unread(text: string, span: Span, why?: string): AbilityIR {
@@ -1290,10 +1302,41 @@ const stationCreature = (n: number, span: Span): AbilityIR => ({
   kind: 'static', cond: charged(n), mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'addTypes', supertypes: [], types: ['creature'], subtypes: [] } }], conf: 'understood', span,
 });
 
+/**
+ * "Each mode must target a different player" (CR 700.2, 601.2c): each mode's one target is a player, and none
+ * of the players the modes chosen before it have. An ability with a mode that targets otherwise is not read.
+ */
+function apartByMode(a: AbilityIR, p: Piece): AbilityIR {
+  const effect = 'effect' in a ? (a.effect as EffectIR | undefined) : undefined;
+  const modals = effect?.steps.filter((s): s is Extract<StepIR, { op: 'modal' }> => s.op === 'modal') ?? [];
+  const mark = (v: unknown, seen: Set<number>): unknown => {
+    if (typeof v !== 'object' || v === null) return v;
+    if (Array.isArray(v)) return v.map((x) => mark(x, seen));
+    const rec = v as Record<string, unknown>;
+    if (rec.t !== 'target') return Object.fromEntries(Object.entries(rec).map(([k, x]) => [k, mark(x, seen)]));
+    const req = rec.req as TargetReq;
+    seen.add(req.what === 'player' && req.min === 1 && req.max === 1 ? rec.i as number : -1);
+    return { ...rec, req: { ...req, apart: true } };
+  };
+  const modal = modals[0];
+  if (!effect || !modal || modals.length !== 1) return unread(p.text, spanOf(p));
+  const modes = modal.modes.map((m) => { const seen = new Set<number>(); const steps = mark(m.steps, seen) as StepIR[]; return seen.size === 1 && !seen.has(-1) ? { ...m, steps } : null; });
+  if (modes.some((m) => m === null)) return unread(p.text, spanOf(p));
+  return { ...a, effect: { ...effect, steps: effect.steps.map((s) => (s === modal ? { ...modal, modes: modes as EffectIR[] } : s)) } } as AbilityIR;
+}
+
 function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[] {
   const span = spanOf(p);
   if (override && 'manual' in override) return [unread(p.text, span, 'marked by hand in the override file')];
   if (override && 'ir' in override) return override.ir.map((a) => ({ ...a, span }));
+  const different = p.modes.length > 0 ? /^(.*?)\.? Each mode must target a different player\.?$/i.exec(p.text) : null;
+  if (different) return compilePiece({ ...p, text: (different[1] as string) + ' —' }, f, override).map((a) => apartByMode(a, p));
+  // "..., you may choose two —": that many of them or none, said as the ability is put on the stack (CR 603.3c).
+  const orNone = p.modes.length > 0 ? /^((?:when|whenever|at) .+?, )you may (choose (?:one|two|three) —)$/i.exec(p.text) : null;
+  if (orNone) return compilePiece({ ...p, text: (orNone[1] as string) + (orNone[2] as string) }, f, override).map((a) => {
+    const modal = a.kind === 'triggered' && !a.optional && a.effect.steps.length === 1 ? a.effect.steps[0] : undefined;
+    return a.kind === 'triggered' && modal?.op === 'modal' ? { ...a, effect: { ...a.effect, steps: [{ ...modal, orNone: true as const }] } } : unread(p.text, span);
+  });
   let piece = p;
   // "Choose one. If you control a commander as you cast this spell, you may choose both instead.": the second sentence of the header says what a line under the modes says.
   const inHeader = p.modes.length > 0 && !p.rider ? /^(.*?choose one)\.\s+(if .+, you may choose both(?: instead)?\.?)$/i.exec(p.text) : null;
@@ -1322,6 +1365,12 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
   piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to an opponent,') };
+  // "Exile a card from your graveyard. You may play the exiled card this turn.": the card the sentence before exiled (CR 608.2c).
+  piece = { ...piece, text: piece.text.replace(/\b(exile (?:a|target|the top) [^."]*\. you may (?:play|cast) )the exiled card\b/i, '$1that card') };
+  // "Draw cards equal to the sacrificed creature's toughness, then discard cards equal to its power": the same creature's.
+  piece = { ...piece, text: piece.text.replace(/(\bthe sacrificed creature's (?:power|toughness|mana value), then [a-z ]+ equal to )its (?=power|toughness|mana value)/i, "$1the sacrificed creature's ") };
+  // "Return target nonland permanent card from your graveyard to your hand. If ..., you may return that nonland permanent card ...": the target, in the same words.
+  piece = { ...piece, text: piece.text.replace(/(\btarget ([a-z -]+ card) from your graveyard[^.]*\. If [^.]*\breturn that )\2\b/, '$1card') };
   // "Has mobilize X, where X is its power" (CR 702.181a), written out: the keyword takes only a number.
   piece = { ...piece, text: piece.text.replace(/\b(Equipped creature has menace) and mobilize X, where X is its power\./i, '$1 and "Whenever this creature attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is this creature\'s power. Sacrifice them at the beginning of the next end step."') };
   // "If you do, repeat this process" (CR 608.2c): read as a draw, then given its real instructions below.
@@ -1407,12 +1456,14 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
       return compileDefinition(inv.name, def, span, f, piece.modes);
     }
   }
-  // A Saga's chapter: "I, II — effect" (CR 714.2). The numerals arrive as the line's label.
+  // A Saga's chapter: "I, II — effect" (CR 715.2). The numerals arrive as the line's label.
   const chapters = chapterNumbers(piece.label);
-  if (chapters && piece.modes.length === 0) {
+  if (chapters) {
     // "I — Stampede! — Other creatures ...": the chapter's own name, which means nothing (CR 207.2c).
     const said = piece.text.replace(/^[A-Z][A-Za-z'!?,. -]{0,40} — (?=[A-Z~])/, '');
-    const steps = effectBody(said, lex(said), c).steps;
+    // "I, II, III — Choose one —": the modes under the chapter (CR 700.2).
+    const own = effectBody(said, lex(said), c).steps;
+    const steps = piece.modes.length > 0 ? underHeader(own, piece.modes, c) : own;
     if (steps.length === 0) return [unread(piece.text, span)];
     return [finish({ kind: 'triggered', when: { ev: 'chapter', chapters }, optional: false, effect: { steps } }, span)];
   }
@@ -1481,7 +1532,7 @@ function withModeTexts(body: AbilityBody, written: readonly string[]): AbilityBo
 
 const ROMAN: Readonly<Record<string, number>> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6 };
 
-/** "I", "II, III": the chapter numbers a Saga line starts with (CR 714.2); null for any other label. */
+/** "I", "II, III": the chapter numbers a Saga line starts with (CR 715.2); null for any other label. */
 function chapterNumbers(label: string | undefined): number[] | null {
   if (label === undefined) return null;
   const parts = label.split(/\s*,\s*/);
@@ -1547,7 +1598,9 @@ function parseCtxFor(f: FaceCtx): ParseCtx {
     compileQuoted: (text: string): AbilityIR[] => {
       if (f.depth > 2) return [];
       const inner: FaceCtx = { ...f, depth: f.depth + 1, isSpell: false };
-      const lines = normalizeText(text, { name: f.name, subtypes: f.subtypes, typos: f.typos });
+      // A quotation within the quotation stands in single marks ("a token with flying and '{R}: ...'").
+      const inside = text.replace(/(^|\s)'(?=[A-Z{])([^']*(?:'[a-z][^']*)*)'(?=$|[\s.,])/g, '$1"$2"');
+      const lines = normalizeText(inside, { name: f.name, subtypes: f.subtypes, typos: f.typos });
       return splitAbilities(lines).pieces.flatMap((p) => compilePiece(p, inner)).map((a) => ({ ...a, span: { line: 0, from: 0, to: text.length, text } }));
     },
   };

@@ -18,6 +18,8 @@ const done: P<ResultOf> = alt<P<ResultOf>[]>(
   map(word('discarded'), () => 'discarded' as const), map(word('countered'), () => 'countered' as const),
   map(word('exiled'), () => 'exiled' as const), map(word('milled'), () => 'milled' as const),
   map(word('revealed'), () => 'revealed' as const),
+  // Of permanents: from the battlefield (CR 700.4); a card milled or discarded is said so.
+  map(lit('put into a graveyard'), () => 'died' as const),
   map(word('untapped'), () => 'untapped' as const), map(word('tapped'), () => 'tapped' as const),
   map(seq(word('returned'), opt(alt(lit("to its owner's hand"), lit("to their owners' hands"), lit("to their owner's hand"), lit('to your hand')))), () => 'returned' as const),
 );
@@ -109,7 +111,9 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you put'), number, lit('or more +1/+1 counters on creatures this way')), ([, n]) => ({ c: 'compare' as const, a: { result: 'countersPut' as const }, cmp: '>=' as const, b: n })),
   map(seq(word('no'), noun, isWas, done, THIS_WAY), ([, n, , of]) => ({ c: 'not' as const, cond: withFilter({ c: 'result' as const, of }, n.f) })),
   map(seq(theOne, done, THIS_WAY), ([, of]) => ({ c: 'result' as const, of, filter: { name: THAT_ONE } })),
-  map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null : withFilter({ c: 'result' as const, of }, n.f))),
+  map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null
+    // What others sacrificed by the same instruction is none of yours (CR 701.21a: a player sacrifices what they control).
+    : withFilter({ c: 'result' as const, of }, of === 'sacrificed' ? sortFilter({ ...(n.f ?? {}), controller: 'you' }) : n.f))),
   // "Exile target card from a graveyard. If it was a creature card, ..."; "if the discarded card was a creature card";
   // "if the exiled card's mana value is 4 or greater": what the instruction (or the cost) did it to, as it last was (CR 608.2h).
   map(seq(alt(map(lit('it was'), () => 'exiled' as const), map(seq(lit('the'), word('exiled', 'discarded'), lit('card (is|was)')), ([, w]) => w as 'exiled' | 'discarded')), word('a', 'an'), noun), ([of, , n]) =>
@@ -169,7 +173,7 @@ export const movesThisWay: P<Steps> = alt<P<Steps>[]>(
 );
 
 /** "Any number of other target players each gain 4 life" (CR 115.1): several players as the targets of one life change. */
-const targetPlayers: P<{ min: number; max: number; other: boolean; text: string }> = map(
+export const targetPlayers: P<{ min: number; max: number; other: boolean; text: string }> = map(
   seq(alt(map(lit('any number of'), () => ({ min: 0, max: 99, w: 'any number of' })), map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n, w: 'up to ' + n })), map(number, (n) => (n >= 2 ? { min: n, max: n, w: String(n) } : null))),
     opt(word('other')), word('target'), word('players', 'opponents')),
   ([n, other, , who]) => ({ min: n.min, max: n.max, other: other !== undefined || who === 'opponents', text: n.w + (other ? ' other' : '') + ' target ' + who }));

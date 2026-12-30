@@ -74,7 +74,7 @@ group('describe: zone changes', () => {
     expect(linesSince(sc, seq)).toStrictEqual(["Hidden moves from Ann's hand to Ann's library."]);
   });
 
-  it('a face-down permanent turned up in the graveyard is named; going to a hand it is not logged', () => {
+  it('a face-down permanent turned up in the graveyard is named; going to a hand it is shown (CR 708.9)', () => {
     const sc = table();
     sc.find('Mask').status.faceDown = true;
     const seq = sc.state.eventSeq;
@@ -84,7 +84,7 @@ group('describe: zone changes', () => {
     sc2.find('Mask').status.faceDown = true;
     const seq2 = sc2.state.eventSeq;
     moved(sc2, 'Mask', 'hand', 'effect');
-    expect(linesSince(sc2, seq2)).toStrictEqual([]);
+    expect(linesSince(sc2, seq2).join(' ')).toContain('Mask');
   });
 
   it('draws and shuffles are counted, never named', () => {

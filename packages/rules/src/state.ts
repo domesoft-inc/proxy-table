@@ -669,6 +669,8 @@ export interface TurnState {
   passes: Seat[];
   /** The current step's turn-based actions have been performed (CR 703.3). */
   tbaDone: boolean;
+  /** The active player has drawn a card in this draw step ("except the first one you draw in each of your draw steps"). */
+  drewInStep?: true;
   combat: CombatState | null;
   /** Another cleanup step follows this one (CR 514.3a). */
   extraCleanup: boolean;
@@ -691,6 +693,8 @@ export interface TurnState {
   extra?: { after: Seat };
   /** Extra phases still to come directly after the phase being played, next first (CR 500.8: the most recently made first). */
   extraPhases?: ExtraPhase[];
+  /** An extra phase has begun this turn. */
+  hadExtraPhase?: true;
   /** The phase being played is an extra one (CR 500.8); resume: the step the turn goes on with once no extra phase is left. */
   extraPhase?: { resume: Step };
   /** Turns, steps and phases players are still to skip, each used up by one skip (CR 614.10a). */
@@ -702,7 +706,11 @@ export interface TurnState {
 }
 
 /** An extra phase waiting (CR 500.8). untap: permanents that untap as it begins. */
-export interface ExtraPhase { phase: 'combat' | 'main'; untap?: ObjId[] }
+/**
+ * untap: these as it begins. untapEach: what fits the filter then, as the controller of the effect reads it.
+ * mains: it waits until that many main phases more have ended ("after the second main phase this turn").
+ */
+export interface ExtraPhase { phase: 'combat' | 'main'; untap?: ObjId[]; untapEach?: { filter: ObjectFilter; you: Seat }; mains?: number }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
 export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string }
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */
@@ -1154,6 +1162,8 @@ export interface MoveRequest {
   controller: Seat | null;
   tapped: boolean;
   faceDown: boolean;
+  /** On the battlefield: the spell it was had been cast bestowed (CR 702.103b, bestow.ts). */
+  bestowed?: true;
   /** On the battlefield: the side that is up as it enters, when it is not the front (CR 712.14a). */
   face?: 'back';
   /** Counters it enters with. */

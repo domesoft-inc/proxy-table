@@ -462,6 +462,11 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('happened' in q) { syncTurnLog(run.state, run.lib); return happened(run.state, q.happened, q.who as 'you' | 'anyone', run.you); }
   if ('result' in q) return resultAmount(run, q);
+  if ('total' in q && q.also) {
+    const { also, ...one } = q;
+    const [a, b] = [quantity(run, one), quantity(run, { ...one, of: also })];
+    return a === null || b === null ? null : one.greatest ? Math.max(a, b) : a + b;
+  }
   if ('total' in q) {
     const seen = spokenOf(run, q.of);
     if (seen === null) return null;
@@ -493,6 +498,11 @@ export function quantity(run: Run, q: Quantity): number | null {
     const d = derivedOf(run, q.colorsOf);
     return d ? d.colors.length : null;
   }
+  if ('poison' in q) {
+    const seat = players(run, q.poison)[0];
+    return seat === undefined ? null : run.state.players[seat]?.poison ?? null;
+  }
+  if ('unspentMana' in q) return run.state.players[run.you]?.pool.length ?? null;
   if ('lifeOf' in q) {
     const seat = players(run, q.lifeOf)[0];
     return seat === undefined ? null : run.state.players[seat]?.life ?? null;

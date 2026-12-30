@@ -181,12 +181,22 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('mostOfOpponent' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
+  if ('total' in q && q.also) {
+    const { also, ...one } = q;
+    const [a, b] = [quantityPrinted(state, one, all, you, source, that, lib), quantityPrinted(state, { ...one, of: also }, all, you, source, that, lib)];
+    return a === null || b === null ? null : one.greatest ? Math.max(a, b) : a + b;
+  }
   if ('total' in q) {
     // "the greatest power among creature cards in your graveyard": cards outside the battlefield
     // have their printed values (CR 208.2). On the battlefield the layers would have to run first.
     const zone = q.of.zone;
     // Counters are the permanent's own: no layer has to run first.
     if (q.total === 'counters') return all.filter((p) => matchesPrinted(q.of, p, you, source, that, all)).reduce((n, p) => n + countersOf(p.obj.counters, '*'), 0);
+    // Mana value is no layer's either (CR 202.3).
+    if (q.total === 'manaValue' && (zone === undefined || zone === 'battlefield')) {
+      const each = all.filter((p) => matchesPrinted(q.of, p, you, source, that, all)).map((p) => manaValueOf(p.v.manaCost));
+      return q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
+    }
     if (!lib || (zone !== 'graveyard' && zone !== 'hand') || (q.of.controller !== 'you' && q.of.controller !== undefined)) return null;
     const { zone: _z, controller: _c, ...rest } = q.of;
     const each: number[] = [];
@@ -199,6 +209,8 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
   }
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, you).length;
+  if ('poison' in q) return q.poison === 'you' ? state.players[you]?.poison ?? null : q.poison === 'thatPlayer' && that !== undefined ? state.players[that]?.poison ?? null : null;
+  if ('unspentMana' in q) return state.players[you]?.pool.length ?? null;
   if ('lifeOf' in q) return q.lifeOf === 'you' ? state.players[you]?.life ?? null : q.lifeOf === 'thatPlayer' && that !== undefined ? state.players[that]?.life ?? null : null;
   if ('countersOn' in q && q.countersOn.t === 'self') return countersOf(state.objects[source]?.counters ?? {}, q.kind);
   if ('times' in q) {
@@ -207,6 +219,11 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
   if ('startingLife' in q) return state.settings.startingLife;
+  // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
+  if ('turned' in q) {
+    const log = readTurnLog(state);
+    return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
+  }
   if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, you);
   return null;
 }
@@ -302,7 +319,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Said of a resolving effect only (effects/flow.ts).
-    case 'couldNot': case 'castThisWay': case 'stillThere': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     case 'castHow': return castHow(state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);
@@ -314,6 +331,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'sinceLastUpkeep': return sinceLastUpkeep(state, state.objects[source]);
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
     case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
+    case 'opponentOfYou': return that === undefined ? null : that !== you;
     case 'theirTurn': return that === undefined ? null : state.turn.active === that;
     case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     // CR 712.4a is asked by triggers only (compile.ts settleOwnWords).
@@ -385,6 +403,7 @@ function abilityEffects(
     }
     // "You control enchanted creature" (CR 613.1b): the controller of the ability's source, whoever that is now.
     if (modify.k === 'control') modify = { k: 'control', to: you };
+    if (modify.k === 'addAbilities') modify = chosenQuality(modify, obj);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
     if (modify.k === 'addPT' || (modify.k === 'setPT' && !ofEach(modify.power))) {
@@ -499,6 +518,21 @@ function makesEffects(abilities: readonly AbilityIR[]): boolean {
 /** Whether a static ability changes who controls something (CR 613.1b): characteristics.controllerOf must then run the layers. */
 export function staticControl(state: GameState, lib: CardLibrary): boolean {
   return staticEffects(state, lib).some((e) => e.layer === '2');
+}
+
+/**
+ * "Protection from the chosen color" (CR 614.12, 607.2d): the quality is the choice of the
+ * permanent that gives it, so what is given names it outright; with nothing chosen nothing is given.
+ */
+function chosenQuality(m: Extract<ContinuousEffect['modify'], { k: 'addAbilities' }>, obj: GameObject): ContinuousEffect['modify'] {
+  if (!m.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && (a.filter?.chosenColor || a.spares === true))) return m;
+  const color = chosenOf(obj).color;
+  return { k: 'addAbilities', abilities: m.abilities.flatMap((a): AbilityIR[] => {
+    if (a.kind !== 'keyword' || a.kw !== 'protection') return [a];
+    const { spares, filter, ...rest } = a;
+    if (filter?.chosenColor && color === undefined) return [];
+    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}) }];
+  }) };
 }
 
 function effect(

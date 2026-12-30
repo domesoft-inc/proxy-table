@@ -9,17 +9,21 @@
 import type { Out, Run, StepOf } from './effects/context.js';
 import { moveAll, players, topOf } from './effects/context.js';
 import { emit } from './events.js';
-import type { AbilityIR } from './ir.js';
+import { clone } from './clone.js';
+import { DISGUISED, MORPHED, faceDownKeywords } from './faceDown.js';
+import type { AbilityIR, CostIR } from './ir.js';
 import { dataSpan } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, printedValues } from './library.js';
 import type { Derived, GameObject, GameState } from './state.js';
 import { getObject } from './state.js';
+import { costText } from './text/explain.js';
+import { putCounters } from './replaceTasks.js';
 
 const CLOAKED = 'cloaked';
 /** The same without ward (CR 701.40a, 701.40b). */
 const MANIFESTED = 'manifested';
-const MARKS: readonly string[] = [CLOAKED, MANIFESTED];
+const MARKS: readonly string[] = [CLOAKED, MANIFESTED, MORPHED, DISGUISED];
 
 /** Puts the top card of a library onto the battlefield cloaked, under the control of the effect's controller, or manifested, under that of the player whose library it is. */
 export function cloak(run: Run, step: StepOf<'cloak'>): Out {
@@ -43,9 +47,17 @@ function noManaCost(state: GameState, lib: CardLibrary, obj: GameObject): boolea
 export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived): void {
   if (d.zone !== 'battlefield' || !d.faceDown) return;
   const obj = state.objects[d.id];
-  if (!obj || !(obj.designations ?? []).some((x) => MARKS.includes(x))) return;
+  if (!obj) return;
   const add = (ir: AbilityIR): void => { d.abilities = [...d.abilities, { ir, origin: { k: 'rule', rule: 'cloak' } }]; };
   const card = printedValues(state, lib, obj);
+  // CR 702.37e, 702.168d: by the keyword of the card itself, however it came to be face down (CR 701.40c, 701.58c).
+  for (const { kw, ir } of faceDownKeywords(card?.abilities ?? [])) {
+    add({
+      kind: 'activated', conf: 'understood', span: dataSpan('Turn it face up (' + kw + ' ' + costText(ir.cost as CostIR) + ')'), cost: clone(ir.cost as CostIR),
+      effect: { steps: [] }, mana: false, timing: 'instant', special: { k: 'turnUp', ...(kw === 'megamorph' ? { mega: true as const } : {}) },
+    });
+  }
+  if (!(obj.designations ?? []).some((x) => x === CLOAKED || x === MANIFESTED)) return;
   // A card without a mana cost has none to pay (CR 118.6).
   if (!card || !card.types.includes('creature') || noManaCost(state, lib, obj)) return;
   add({
@@ -55,11 +67,14 @@ export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived): 
 }
 
 /** CR 708.8: turned face up it is the same permanent, now with its own characteristics; it did not enter. */
-export function turnUp(state: GameState, obj: GameObject): void {
+export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega = false): void {
   if (obj.zone !== 'battlefield' || !obj.status.faceDown) return;
   obj.status.faceDown = false;
   obj.designations = (obj.designations ?? []).filter((x) => !MARKS.includes(x));
   emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' turns a face-down creature face up.' });
   // Everyone knows the card now, which also makes the action final (engine.ts isFinal).
   emit(state, 'public', { k: 'reveal', to: 'all', objs: [obj.id] });
+  emit(state, 'public', { k: 'acted', obj: obj.id, act: 'turnedFaceUp' });
+  // CR 702.37b: megamorph's counter goes on as it is turned up.
+  if (mega) putCounters(state, lib, obj.id, '+1/+1', 1);
 }

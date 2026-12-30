@@ -369,7 +369,8 @@ export class PromptDraft {
         return b.totalPower === undefined || total === null || total >= b.totalPower ? null : 'Total power ' + total + ': ' + b.totalPower + ' or more is needed.';
       }
       case 'modes':
-        return this.modes.length >= b.min && this.modes.length <= b.max ? null : 'Choose ' + rangeText(b.min, b.max) + ' modes.';
+        if (b.orNone && this.modes.length === 0) return null;
+        return this.modes.length >= b.min && this.modes.length <= b.max ? null : 'Choose ' + rangeText(b.min, b.max) + ' modes' + (b.orNone ? ', or none.' : '.');
       case 'x':
         return this.n >= 0 && (b.max === null || this.n <= b.max) ? null : 'X must be 0 to ' + (b.max ?? 'any') + '.';
       case 'chooseNumber':

@@ -70,6 +70,8 @@ const IT: Ref = { t: 'it' };
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters', 'a', 'an'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 const onIt = seq(word('counter', 'counters'), opt(seq(word('on'), alt(word('it'), lit('~')))));
 
+/** Counters of whatever kind (Quantity countersOn '*'): "four or more counters on it". */
+const someCounters: P<unknown> = seq(word('counters'), word('on'), alt(word('it'), lit('~')));
 const noCounter = (what: Ref, kind: string): ConditionIR => ({ c: 'not', cond: { c: 'compare', a: { countersOn: what, kind }, cmp: '>=', b: 1 } });
 const doesntHave = alt(lit("doesn't have"), lit('does not have'));
 
@@ -100,6 +102,9 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~ has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
   map(seq(lit('~'), word('is'), isA), ([, , filter]) => ({ c: 'is' as const, what: SELF, filter })),
   map(seq(lit('~ has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
+  map(seq(lit('~ has'), atLeast, someCounters), ([, n]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] })),
+  // "There are four or more page counters on ~" (CR 122.1).
+  map(seq(lit('there are'), atLeast, counterKind, word('counter', 'counters'), lit('on ~')), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('~ has fewer than'), number, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '<' as const, b: n })),
   map(seq(lit('~ has'), word('a', 'an'), counterKind, onIt), ([, , kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('~ has'), hasA), ([, filter]) => ({ c: 'is' as const, what: SELF, filter })),
@@ -113,6 +118,7 @@ const aboutSelfAsIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('it has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
   map(seq(lit('it has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('it has'), word('a', 'an'), counterKind, onIt), ([, , kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '>=' as const, b: 1 })),
+  map(seq(lit('it has'), atLeast, someCounters), ([, n]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] })),
 );
 
 const itWords: P<Ref> = alt<P<Ref>[]>(
@@ -213,6 +219,8 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp, b: n } })),
   map(seq(others, word('has', 'have'), atLeast, word('cards'), theirZone), ([who, , n, , zone]) =>
     ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { cards: zone, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
+  // Corrupted (an ability word, CR 207.2c): "an opponent has three or more poison counters" (CR 122.1f).
+  map(seq(others, word('has', 'have'), atLeast, lit('poison counters')), ([who, , n]) => ({ c: 'forPlayer' as const, who, cond: { c: 'compare' as const, a: { poison: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
   map(seq(lit('a graveyard has'), alt(map(seq(atLeast, word('cards')), ([n]) => n), map(seq(number, word('cards'), lit('or more')), ([n]) => ['>=', n] as [Comparison, number]))), ([, n]) =>
     ({ c: 'forPlayer' as const, who: 'aPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
 );
@@ -280,6 +288,10 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "if that spell's power is 4 or greater", "if that creature's toughness is 3 or less" (CR 208).
   map(seq(thatRefs('spell', 'creature', 'card', 'permanent'), alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const)), word('is'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
     ([of, stat, , b, cmp]) => ({ c: 'compare' as const, a: { stat, of }, cmp, b })),
+  // "If ~'s power is 7 or greater": what it is as the effect asks. No static ability asks it (staticMore.ts): its own power would depend on it.
+  map(seq(lit("~ 's power is"), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))), ([, b, cmp]) => ({ c: 'compare' as const, a: { stat: 'power' as const, of: SELF }, cmp, b })),
+  // "If the player is your opponent and has four or more cards in hand".
+  map(seq(lit('the player is your opponent and'), saidOfPlayer), ([, cond]) => ({ c: 'forPlayer' as const, who: 'thatPlayer' as const, cond: { c: 'all' as const, conds: [{ c: 'opponentOfYou' as const }, cond] } })),
   map(lit("it's a combat phase"), () => ({ c: 'combatPhase' as const })),
   map(lit("it's the first combat phase of the turn"), () => ({ c: 'combatPhase' as const, first: true as const })),
   map(lit("it's the first combat phase of your turn"), () => ({ c: 'combatPhase' as const, first: true as const, whose: 'your' as const })),
@@ -307,6 +319,12 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who: 'aPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'library' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
   // (A stray second "are" before "in" is a slip the group makes.)
   map(seq(lit('there are'), atLeast, word('cards'), opt(word('are')), lit('in your graveyard')), ([, n]) => ({ c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'you' as const }, cmp: n[0], b: n[1] })),
+  map(seq(lit('there are fewer than'), number, lit('cards in your graveyard')), ([, n]) => ({ c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'you' as const }, cmp: '<' as const, b: n })),
+  // "there are three or more artifact and/or creature cards in your graveyard".
+  map(seq(lit('there are'), atLeast, filterPhrase), ([, n, f]) => (f.plural && f.f.zone === 'graveyard' && f.f.controller === 'you' ? { c: 'compare' as const, a: { count: f.f }, cmp: n[0], b: n[1] } : null)),
+  // "the number of attacking creatures is greater than the number of quest counters on ~" (CR 107.1).
+  map(seq(lit('the number of'), filterPhrase, lit('is'), alt(map(lit('greater than'), () => '>' as const), map(lit('less than'), () => '<' as const), map(lit('equal to'), () => '=' as const)), lit('the number of'), counterKind, word('counters'), lit('on ~')),
+    ([, f, , cmp, , kind]) => (f.plural ? { c: 'compare' as const, a: { count: f.f }, cmp, b: { countersOn: SELF, kind } } : null)),
   aboutSelf,
   thisTurn,
   kickedCondition,

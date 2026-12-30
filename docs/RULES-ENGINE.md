@@ -596,8 +596,7 @@ The keywords the engine knows are the table in `keywords.ts`; what it carries ou
 module list (1.1). Keyword abilities it does not have yet are in `text/gaps.ts`. A keyword the group
 invents and explains in reminder text is read from the explanation (3.2).
 
-**Left to the players for good:** banding, morph and disguise (cloak and manifest are built,
-`cloak.ts`), mutate, companion, dungeons, the Ring, attractions, day and night, stickers, subgames.
+**Left to the players for good:** banding, mutate, companion, dungeons, the Ring, attractions, day and night, stickers, subgames.
 
 ### 3.5 Tokens
 
@@ -1062,8 +1061,8 @@ again. What is left, with counts, is in `text/gaps.ts`.
 
 Rules knowingly simplified in this batch:
 
-- CR 714.4: a Saga is sacrificed once its last chapter ability has left the stack; chapter
-  abilities trigger when lore counters are put on (714.2b), and removing counters does not
+- CR 704.5s: a Saga is sacrificed once its last chapter ability has left the stack; chapter
+  abilities trigger when lore counters are put on (715.2b), and removing counters does not
   retrigger. "Read ahead" is not supported.
 - CR 705: a coin flip is the seeded generator; "flip N coins", heads or tails called by a player
   and effects that change flips are by hand.
@@ -1311,7 +1310,7 @@ Chance, chosen values and divided amounts (`effects/chance.ts`, `division.ts`, `
 Simplified on purpose: a keyword counter's ability is added as layer 6 begins, so an effect
 that removes all abilities always removes it, also when the counter came later (by timestamp it
 would stay). A roll with a modifier ("roll a d20 and add ..."), several dice at once, rerolls,
-and "a card at random" from a zone other than a hand are by hand.
+and "a card at random" from a zone other than a hand or your own graveyard are by hand.
 
 **Wordings of preconstructed decks.**
 
@@ -1336,6 +1335,24 @@ and "a card at random" from a zone other than a hand are by hand.
   of a permanent that asks for one as it resolves stays partial.
 - A static ability with zone `graveyard` makes its effects from there (CR 113.6b; `statics.ts`),
   effects of the layers only, no rule changes.
+- Morph, megamorph and disguise (CR 702.37, 702.168; `faceDown.ts`): casting the card face down for {3}
+  is one of its ways to cast it, judged as the 2/2 it would be; it lies face down on the stack until
+  its caster has said which way, so the question tells nobody the card. `cloak.ts` turns it up. What
+  was face down is revealed as it leaves the battlefield or the stack and as the game ends (CR 708.9).
+- Bestow (CR 702.103; `bestow.ts`): one more way to cast the card, judged as the Aura it would be and
+  offered only with something to enchant. `characteristics.ts` makes it an Aura while the spell has that
+  way or the permanent has the mark `bestowed` and is attached; `unattach` takes the mark away, so it is
+  a creature again and not put into the graveyard (`sba.ts`).
+- "You may choose two —" (`modal.orNone`): the prompt for the modes accepts none as well (CR 603.3c).
+- Something from each player's own hand (`chooses` with a filter in the zone `hand`; `chooseFromHands` in
+  `effects/choices.ts`): every player is asked in private and at the same time, also one who holds
+  nothing that fits, and only then is anything moved (CR 101.4a).
+- An extra phase may come after a main phase counted from here (`ExtraPhase.mains`) and untap a group
+  as it begins (`untapEach`), worked out then (CR 500.8).
+- "Target player" said in two modes is two targets; "each mode must target a different player" marks
+  them `apart` (CR 601.2c, 700.2). `counters.byThem`: the player the group belongs to puts them.
+- A creature or a card in your graveyard "at random" (`chooses.random`) is drawn from the state's
+  generator without a prompt; `greatest` limits a choice or a sacrifice to the greatest power or mana value.
 
 ---
 
@@ -1388,7 +1405,7 @@ and "a card at random" from a zone other than a hand are by hand.
 
 - Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
-- Face-down mechanics (708 morph and disguise; cloaking and manifesting the top card of a library are built), mutate and merging (731), banding.
+- Mutate and merging (731), banding.
 - Subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers, day/night.
 - The full dependency system (613.8) beyond what section 6 describes.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.

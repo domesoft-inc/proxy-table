@@ -131,6 +131,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(word('twice'), lazy(() => plainQuantity)), ([, of]) => ({ times: 2, of })),
   map(seq(opt(word('the')), word('total', 'combined'), stat, word('of'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f })),
   map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f, greatest: true as const })),
+  map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase, word('and'), filterPhrase), ([, , s, , f, , g]) => (f.plural && g.plural ? { total: s, of: f.f, greatest: true as const, also: g.f } : null)),
   // "the power of target creature you control" (CR 608.2h).
   map(seq(word('the'), stat, word('of'), lazy(() => target)), ([, s, , of]) => (of.t === 'target' && of.req.what === 'object' && of.req.max === 1 ? { stat: s, of } : null)),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
@@ -196,6 +197,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), counterKind, lit('counter you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).
   forEachCounter,
+  map(lit('for each unspent mana you have'), () => ({ unspentMana: 'you' as const })),
   forEachThisWay,
   // "for each {R} spent to activate this ability" (spent.ts).
   forEachSpent,

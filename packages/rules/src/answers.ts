@@ -60,6 +60,7 @@ function checkBody(prompt: Prompt, answer: Answer): string | null {
       const a = answer as AnswerOf<'modes'>;
       if (!a.modes.every((m) => m < body.texts.length)) return 'That mode does not exist.';
       if (!noRepeats(a.modes)) return 'Choose each mode only once.';
+      if (body.orNone && a.modes.length === 0) return null;
       if (a.modes.length < body.min || a.modes.length > body.max) return 'Choose ' + body.min + ' to ' + body.max + ' modes.';
       return null;
     }

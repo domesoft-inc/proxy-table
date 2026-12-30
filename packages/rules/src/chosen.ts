@@ -20,6 +20,9 @@ export interface Chosen { color?: Color; types?: string[]; player?: Seat; word?:
 
 const COLORS5: readonly string[] = ['W', 'U', 'B', 'R', 'G'];
 const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+/** The card types a permanent may ask for as it enters (CR 205.2a). */
+export const CHOSEN_CARD_TYPES: readonly string[] = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
+
 /** Bounds on what a choice may hold, so a fix or a typed answer cannot make the state absurd. */
 export const MAX_CHOSEN_TEXT = 100;
 export const MAX_CHOSEN_TYPES = 5;
@@ -100,8 +103,9 @@ export function chosenFor(state: GameState, source: ObjId | null, lki?: Pick<Der
 }
 
 /** Whether d passes the parts of f that ask about a choice. Nothing chosen: nothing fits, nothing is guessed. */
-export function chosenFits(f: ObjectFilter, d: Pick<Derived, 'subtypes' | 'colors' | 'name'>, c: Chosen): boolean {
-  if (f.chosenType && !(c.types ?? []).some((t) => hasSubtype(d, t))) return false;
+export function chosenFits(f: ObjectFilter, d: Pick<Derived, 'types' | 'subtypes' | 'colors' | 'name'>, c: Chosen): boolean {
+  // A card type ("choose artifact, creature, or sorcery") is asked of the card types, any other word of the subtypes.
+  if (f.chosenType && !(c.types ?? []).some((t) => (CHOSEN_CARD_TYPES.includes(t.toLowerCase()) ? (d.types as readonly string[]).includes(t.toLowerCase()) : hasSubtype(d, t)))) return false;
   if (f.chosenColor && !(c.color !== undefined && d.colors.includes(c.color))) return false;
   if (f.chosenName && !(c.name !== undefined && d.name.toLowerCase() === c.name.toLowerCase())) return false;
   return true;

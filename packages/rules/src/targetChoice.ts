@@ -35,7 +35,7 @@ export function apartProblem(reqs: readonly TargetReq[], chosen: readonly (reado
     if (together !== null) return together;
     if (!req.apart) continue;
     const before = chosen.slice(0, i).flatMap((list) => list ?? []);
-    if ((chosen[i] ?? []).some((t) => before.some((b) => sameTarget(b, t)))) return 'Choose a different target for ' + req.text + ': it says "another target".';
+    if ((chosen[i] ?? []).some((t) => before.some((b) => sameTarget(b, t)))) return 'Choose a different target for ' + req.text + ': the text asks for another one than those before it.';
   }
   return null;
 }

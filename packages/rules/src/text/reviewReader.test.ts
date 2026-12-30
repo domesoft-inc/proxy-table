@@ -351,6 +351,11 @@ describe('how many modes the header asks for (CR 700.2)', () => {
     expect(modal('{2}, {T}: Draw a card, then choose two —' + list)).toStrictEqual([2, 2, 2, 3]);
     expect(modal('When ~ enters, if you control a Forest, choose two —' + list)).toStrictEqual([1, 2, 2, 3]);
   });
+  it('"you may choose two" of a trigger: two or none, never one', () => {
+    const a = understood('When ~ enters, you may choose two —' + list);
+    expect(a.kind === 'triggered' && a.effect.steps).toMatchObject([{ op: 'modal', min: 2, max: 2, orNone: true }]);
+    expect(JSON.stringify(understood('When ~ enters, choose two —' + list))).not.toContain('orNone');
+  });
   it('modes without bullets under "Choose up to two —" are modes, not three instructions', () => {
     const a = understood('Choose up to two —\nDraw a card.\nYou gain 2 life.\nCreate a Treasure token.', { isSpell: true });
     expect(a.kind === 'spell' && a.effect.steps).toMatchObject([{ op: 'modal', min: 0, max: 2 }]);
@@ -363,7 +368,7 @@ describe('how many modes the header asks for (CR 700.2)', () => {
   });
   it.each([
     'When ~ enters, choose four —' + list,
-    'When ~ enters, you may choose two —' + list,
+    '{T}: You may choose two —' + list,
     'When ~ enters, target opponent chooses two —' + list,
     'When ~ enters, you may pay {2}. If you do, choose two —' + list,
     "{2}: Choose two that haven't been chosen this turn —" + list,

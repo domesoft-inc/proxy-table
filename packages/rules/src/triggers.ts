@@ -213,6 +213,8 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('count' in q && q.sameName) return mostOfAName(characteristics.allChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
+  if ('poison' in q) return q.poison === 'you' ? playerOf(state, ctx.controller).poison : q.poison === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).poison : null;
+  if ('unspentMana' in q) return playerOf(state, ctx.controller).pool.length;
   if ('playerCounters' in q) return playerOf(state, ctx.controller).counters[q.playerCounters] ?? 0;
   if ('yours' in q) return yourNumber(state, ctx.controller, q.yours);
   if ('commandersValue' in q) return greatestCommander(state, lib, ctx.controller);
@@ -228,6 +230,11 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('minus' in q) {
     const [a, b] = q.minus.map((x) => quantity(state, lib, x, ctx));
     return a === null || b === null || a === undefined || b === undefined ? null : q.abs ? Math.abs(a - b) : a - b;
+  }
+  if ('total' in q && q.also) {
+    const { also, ...one } = q;
+    const [a, b] = [quantity(state, lib, one, ctx), quantity(state, lib, { ...one, of: also }, ctx)];
+    return a === null || b === null ? null : one.greatest ? Math.max(a, b) : a + b;
   }
   if ('total' in q) {
     if (q.of.controller === 'defendingPlayer' || q.of.controller === 'thatPlayer' || q.of.controller === 'controllerOfIt') return null;
@@ -380,7 +387,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Only the resolving effect knows what its last instruction did (effects/flow.ts).
-    case 'couldNot': case 'castThisWay': case 'stillThere': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'castThisWay': case 'stillThere': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
@@ -401,6 +408,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     }
     // CR 726.1, 702.131c: designations of the controller.
     case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
+    case 'opponentOfYou': return ctx.that === undefined ? null : ctx.that !== ctx.controller;
     case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
     case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
@@ -471,7 +479,7 @@ interface Fact {
   was?: ObjId;
   /** For a death: it was sacrificed (CR 701.21a). */
   sacrificed?: true;
-  /** For a chapter: the lore counters went from above the first number up to the second (CR 714.2b). */
+  /** For a chapter: the lore counters went from above the first number up to the second (CR 715.2b). */
   lore?: [number, number];
   /** For a block: the creature on the other side, the attacker for "blocks" and the blocker for "becomes blocked". */
   opposing?: Derived | null;
@@ -622,7 +630,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
         if (f) { f.from = b.from; f.zoneOwner = b.seat; const now = b.new === null ? undefined : findObject(around.state, b.new); if (now?.paidTimes !== undefined) f.paid = now.paidTimes; if (now?.announcedX !== undefined) f.x = now.announcedX; out.push(f); }
         if (f) out.push(...enteredWith(f, e.seq, around));
-        // CR 714.3a: a Saga enters with a lore counter, which is its first chapter.
+        // CR 715.3a: a Saga enters with a lore counter, which is its first chapter.
         const lore = f?.subject?.counters.lore ?? 0;
         // CR 702.155b: with read ahead the counters are put after it enters, and only that event triggers a chapter.
         if (f && lore > 0 && !f.subject?.keywords.includes('readAhead')) out.push({ ...f, ev: 'chapter', lore: [0, lore] });
@@ -1397,6 +1405,11 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
     const a = answers[0];
     const list = nextList(steps, st);
     if (a?.k === 'modes' && list >= 0) {
+      if (a.modes.length === 0 && (modalsOf(steps)[list] as Modal).orNone) {
+        // CR 603.3c: no mode is chosen, so the ability is removed from the stack.
+        zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
+        return;
+      }
       settleModes(steps, st, list, a.modes);
       if (list === 0) noteModes(state, st);   // the list that says "that hasn't been chosen this turn"
     }
@@ -1423,7 +1436,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
       if (later()) return;
       ask(state, makePrompt(state, {
         seat: obj.controller, for: obj.id, title: 'choosing modes',
-        body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal) },
+        body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: modeTexts(state, lib, obj, modal), ...(modal.orNone ? { orNone: true as const } : {}) },
         default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal) },
       }), again('modes'));
       return;

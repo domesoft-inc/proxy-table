@@ -489,7 +489,7 @@ describe('one object, two things said of it', () => {
   });
 });
 
-describe('Sagas (CR 714)', () => {
+describe('Sagas (CR 715)', () => {
   const tale = card('Test Tale', 'Enchantment — Saga', '{1}{G}', [
     '(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)',
     'I — Create a 1/1 green Saproling creature token.',

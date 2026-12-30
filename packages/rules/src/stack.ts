@@ -16,7 +16,7 @@ import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
-import { getDef } from './library.js';
+import { getDef, printedValues } from './library.js';
 import { grantCast } from './castWays.js';
 import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, Seat, TaskOf } from './state.js';
@@ -25,7 +25,9 @@ import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { markGifted, markKicked, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
+import { faceDownMark } from './faceDown.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
+import { BESTOWED, isBestowed } from './bestow.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
 import { dashedEnters, hastyWay } from './dash.js';
 import { castMarks } from './foretell.js';
@@ -68,7 +70,11 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
   switch (t.phase) {
     case 'check': {
       // CR 608.2b: with targets, at least one must still be legal.
-      if (allTargetsIllegal(state, lib, obj)) {
+      if (isBestowed(obj) && allTargetsIllegal(state, lib, obj)) {
+        // CR 702.103e, 608.3b: a bestowed Aura spell with an illegal target goes on as the creature spell its card is.
+        delete st.way?.tag;
+        st.targets = [];
+      } else if (allTargetsIllegal(state, lib, obj)) {
         removeFromStack(state, lib, obj.id, 'fizzled', 'graveyard');
         givePriority(state, state.turn.active);
         return;
@@ -206,6 +212,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
   // CR 707.10: a copy of a spell has the choices made for it, the dash cost paid among them (copySpellOnStack keeps the way).
   const dashedCopy = obj.kind === 'spellCopy' ? hastyWay(obj.stack?.way?.tag) : null;
   const paidFor = obj.stack?.way?.tag === EVOKE_TAG ? 'evoked' : obj.stack?.way?.tag === IMPENDING_TAG ? 'impended' : null;
+  const aura = isBestowed(obj);
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).
     // CR 400.7a: what an effect gave the copy, the token it became keeps (spellEffects.ts).
@@ -216,6 +223,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     if (made && dashedCopy !== null) dashedEnters(state, made, dashedCopy);
     const paidToken = token !== undefined && paidFor !== null ? findObject(state, token) : undefined;
     if (paidToken && paidFor !== null) paidToken.designations = [...(paidToken.designations ?? []), paidFor];
+    // CR 702.103c: the copy of a bestowed Aura spell is one too.
+    const auraToken = token !== undefined && aura ? findObject(state, token) : undefined;
+    if (auraToken) auraToken.designations = [...(auraToken.designations ?? []), BESTOWED];
     if (paidToken && paidFor === 'impended') putCounters(state, lib, paidToken.id, 'time', impendingCounters(chars(state, lib, paidToken.id).abilities.map((a) => a.ir)));
   } else if (obj.kind === 'ability') {
     noteFinalChapter(state, lib, obj);
@@ -227,6 +237,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const d = chars(state, lib, id);
     const target = d.subtypes.includes('Aura') ? obj.stack?.targets[0]?.[0] ?? null : null;
     const face = obj.face;
+    const down = obj.status.faceDown ? faceDownMark(printedValues(state, lib, obj)?.abilities ?? []) : null;
     const kicked = wasKicked(obj);
     const times = obj.stack?.times ?? 0;
     const x = obj.stack?.x;
@@ -238,8 +249,10 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
     const text = d.name + ': the promised gift';
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target, ...(then === 'tapped' ? { tapped: true } : {}), ...(obj.stack?.enterWith ? { counters: { ...obj.stack.enterWith } } : {}) }));
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(then === 'tapped' ? { tapped: true } : {}), ...(obj.stack?.enterWith ? { counters: { ...obj.stack.enterWith } } : {}) }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+    // CR 708.4, 702.37d: a spell cast face down becomes a face-down permanent.
+    if (now && down !== null) now.designations = [...(now.designations ?? []), down];
     // CR 712.10: it enters with the face up that was up on the stack.
     if (now && face === 'back') now.face = face;
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.

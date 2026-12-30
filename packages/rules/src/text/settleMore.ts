@@ -26,7 +26,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
+    if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'powerIs' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
   }
@@ -211,7 +211,8 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
 const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender'];
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (_k, x: unknown) => (isRec(x) && x.op === 'eachOne' ? undefined : x)));
-const WORDS = /"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+const OWN_POWER = '{"stat":"power","of":{"t":"self"}}';
+const WORDS = /"a":\{"stat":"power"|"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|powerIs|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
@@ -228,6 +229,10 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
     return own ? settleMore(JSON.parse(JSON.stringify(body).split('"attachedTo":"it"').join('"attachedTo":"self"')) as T, text) : null;
   }
   const b = body as unknown as Rec;
+  // "Return another permanent card from your graveyard": than the ones a spell just had sacrificed; elsewhere "another" is than something else.
+  if (JSON.stringify(body).includes('"notRef":{"t":"result","of":"sacrificed"}') && !(body.kind === 'spell' && JSON.stringify(body).includes('"op":"playerSacrifices"'))) return null;
+  // A static ability that asks its own power would have to know it before it is worked out (CR 613.4).
+  if (body.kind === 'static' && JSON.stringify(b.cond ?? null).includes(OWN_POWER)) return null;
   // "Each other opponent" needs an event that names a player: only an instruction can have one.
   if (body.kind !== 'triggered' && body.kind !== 'activated' && body.kind !== 'spell' && JSON.stringify(body).includes('"eachOtherOpponent"')) return null;
   // "Each opponent attacking that player" needs the attack on the player the Aura enchants: only there is the one attacking known to attack them.
@@ -274,7 +279,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       if (hasIt && ownStat({ when: first, cond }) && !/\bthan (?:his|her) (?:power|toughness)\b/i.test(text)) return null;
       const when = hasIt ? itIsSelf(first) : first;
       const ifCond = fought && cond.c === 'turnFact' && cond.fact.k === 'inCombat' ? { ...cond, fact: { ...cond.fact, what: { t: 'self' as const } } } : hasIt && cond ? itIsSelf(cond) : cond;
-      if (!seenFromSource({ when, ifCond }) || moreFields({ when, ifCond }).has('notRef') || moreFields({ when, ifCond }).has('manaValueVs') || offBattlefield({ when, ifCond })) return null;
+      if (!seenFromSource({ when, ifCond }) || moreFields({ when, ifCond }).has('notRef') || moreFields({ when, ifCond }).has('manaValueVs') || moreFields({ when, ifCond }).has('powerIs') || offBattlefield({ when, ifCond })) return null;
       const gone = events.some((w) => w.ev === 'dies' || w.ev === 'leaves');
       // "Whenever a creature you control dies, return another target card from your graveyard": other than that creature.
       const said = (events.every((w) => w.ev === 'dies' && !w.oneOrMore && !mine) ? notTheDead(b.effect) : b.effect) as EffectIR;
@@ -302,6 +307,11 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       if (rep?.event === 'damage' && rep.match) {
         const { source, ...rest } = rep.match;
         return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'counters') ? body : null;
+      }
+      // The source of an ability that triggers again likewise (replace.ts extraTriggers).
+      if (rep?.event === 'triggerFires' && rep.match) {
+        const { source, ...rest } = rep.match;
+        return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'anyOf') ? body : null;
       }
       // "Enter as a copy of any creature card in your graveyard that was put there ...": the full matcher looks (enterCopy.ts).
       const copied = b.rep as { apply?: Rec } | undefined;

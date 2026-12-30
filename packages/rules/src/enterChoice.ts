@@ -99,10 +99,10 @@ function question(state: GameState, lib: CardLibrary, d: Derived, c: Choice, hav
       if (options.length === 1) return { set: { player: options[0] as Seat } };
       return { prompt: makePrompt(state, { ...base, body: { k: 'choosePlayer', options, text: lead + 'choose ' + (c.of === 'opponent' ? 'an opponent.' : 'a player.') }, default: { k: 'choosePlayer', seat: options[0] as Seat } }) };
     }
-    case 'word': {
+    case 'cardType': case 'word': {
       const options = [...(c.options ?? [])];
       if (options.length === 0) return null;
-      if (options.length === 1) return { set: { word: options[0] as string } };
+      if (options.length === 1) return { set: c.of === 'cardType' ? { types: [options[0] as string] } : { word: options[0] as string } };
       return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options, free: false, text: lead + 'choose ' + options.slice(0, -1).join(', ') + ' or ' + options[options.length - 1] + '.' }, default: { k: 'chooseType', type: options[0] as string } }) };
     }
   }
@@ -134,7 +134,8 @@ export function runEnterChoice(state: GameState, lib: CardLibrary, t: Task): voi
         if (answer.k === 'chooseColor' && c.of === 'color') remember(state, d, { color: answer.color });
         else if (answer.k === 'choosePlayer' && (c.of === 'player' || c.of === 'opponent')) remember(state, d, { player: answer.seat });
         else if (answer.k === 'chooseType' && answer.type.trim() !== '') {
-          if (c.of === 'creatureType') remember(state, d, { types: [typeWord(answer.type)] });
+          if (c.of === 'cardType') remember(state, d, { types: [(c.options ?? []).find((o) => o === answer.type) ?? (c.options ?? [])[0] ?? answer.type] });
+          else if (c.of === 'creatureType') remember(state, d, { types: [typeWord(answer.type)] });
           else if (c.of === 'cardName') remember(state, d, { name: answer.type.trim() });
           else if (c.of === 'word') remember(state, d, { word: (c.options ?? []).find((o) => o === answer.type) ?? answer.type });
         }

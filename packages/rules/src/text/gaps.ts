@@ -163,7 +163,7 @@
 // by a word, the search of "Partner with", "your second main phase" (read as the first postcombat
 // one) and "Do this only once each turn". Also fixed: "Add {B} or {G} for each ..." chooses a colour
 // for each mana; a card named for a creature type still speaks of that type; a Saga stays until its
-// last chapter has resolved (CR 714.4).
+// last chapter has resolved (CR 704.5s).
 
 // Also closed, with the preconstructed deck batches: mobilize and myriad, gift, fuse, read ahead,
 // replicate, squad and tempting offer; Class levels; convoke and regeneration; damage doubled or
@@ -174,6 +174,12 @@
 // Known limits of those: "tap X untapped tokens: add X mana" is carried out on the stack, which by the
 // rules a mana ability would not be (CR 605.3b); cards a draw replacement reveals go to the bottom in
 // the order revealed; Class levels are read up to level 3.
+// Closed after those: morph, megamorph and disguise; a card type chosen as a permanent enters and protection from the
+// chosen color; a creature or a card of your graveyard chosen at random; "with the greatest mana value among"; a copy of
+// each chosen creature, tokens that fight one creature each; a phase after the second main phase; what each player puts
+// from their own hand, asked of all before anything moves (CR 101.4a); modes that must target different players; chapters
+// with modes; "you may choose two —"; bestow. Still by hand: enlist (an optional cost as attackers are declared), "until your next turn, whenever any of those creatures", and two replacement
+// effects of the same kind that would hand one event back and forth (CR 614.5).
 
 export interface IrGap {
   id: string;
@@ -317,7 +323,7 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'random-and-choice',
     spell: true,
-    what: 'Random results the reader has no words for: a roll with something added or subtracted, several dice at once, rerolls, a card or permanent picked at random from anywhere but a hand, a target "chosen at random". One die (also with a results table), coins flipped several times, "discard a card at random", "choose one at random —", a number or a listed token chosen on resolution and "your choice of" keywords or keyword counters are read (grammar/chance.ts).',
+    what: 'Random results the reader has no words for: a roll with something added or subtracted, several dice at once, rerolls, a permanent other than a creature, or a card outside a hand and your graveyard, picked at random, a target "chosen at random". One die (also with a results table), coins flipped several times, "discard a card at random", "choose one at random —", a number or a listed token chosen on resolution and "your choice of" keywords or keyword counters are read (grammar/chance.ts).',
     example: 'Return a card at random from your graveyard to your hand.',
     survey: 11,
     compiledAs: 'partial or unread',

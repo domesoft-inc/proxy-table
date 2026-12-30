@@ -45,8 +45,8 @@ export type PromptBody =
   | { k: 'bottom'; n: number; from: ObjId[] }
   /** CR 601.2c: choose targets; legal[i] lists the candidates for reqs[i]. */
   | { k: 'targets'; reqs: TargetReq[]; legal: Target[][] }
-  /** CR 601.2b, 700.2: choose between min and max of these modes. */
-  | { k: 'modes'; min: number; max: number; texts: string[] }
+  /** CR 601.2b, 700.2: choose between min and max of these modes. orNone: or none at all ("you may choose two"). */
+  | { k: 'modes'; min: number; max: number; texts: string[]; orNone?: true }
   /** CR 107.3a: announce X. max is the most the player could pay; null when unbounded. */
   | { k: 'x'; max: number | null }
   /** CR 601.2d: divide total among the targets, at least min each; most[i], when given, is all that among[i] can take. */

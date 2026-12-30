@@ -36,9 +36,11 @@ function dividedStep(steps: readonly StepIR[], lists: ModeLists): { step: Divide
  * announced X (CR 601.2b comes first), or a number bound on the stack object. null for anything
  * that can only be told on resolution: the reader lets no such amount through.
  */
-function totalOf(st: StackData, n: Quantity): number | null {
+function totalOf(state: GameState, lib: CardLibrary, obj: GameObject, st: StackData, n: Quantity): number | null {
   if (typeof n === 'number') return Math.max(0, Math.floor(n));
   if ('x' in n) return st.x ?? 0;
+  // "Where X is the greatest power among creatures you control as you cast this spell": what it is while the spell is announced (CR 601.2d).
+  if ('asCast' in n) { const v = quantity(state, lib, n.asCast, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib }); return v === null ? null : Math.max(0, Math.floor(v)); }
   if ('bound' in n) { const b = st.bindings[n.bound]; return b && 'n' in b ? Math.max(0, Math.floor(b.n)) : null; }
   return null;
 }
@@ -54,7 +56,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   const lists = st ? modeLists(steps, st) : [];
   const slots = targetSlots(steps, lists);
   const d = dividedStep(steps, lists);
-  const total = d && st ? totalOf(st, d.step.n) : null;
+  const total = d && st ? totalOf(state, lib, obj, st, d.step.n) : null;
   // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one the engine can't tell is left to the player.
   const itLki = st?.bindings.itLki;
   const upTo = (req: TargetReq): TargetReq => {
@@ -75,7 +77,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
     if (req.atMost) return { ...req, atMost: { ...req.atMost, values: valuesOf(req.atMost.stat) } };
     if (req.equal) return { ...req, equal: { ...req.equal, values: valuesOf(req.equal.stat) } };
     if (req.upTo === undefined || !st) return req;
-    const n = totalOf(st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
+    const n = totalOf(state, lib, obj, st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
     const { upTo: _u, exactly, ...rest } = req;
     const max = Math.min(req.max, n === null ? req.max : Math.max(0, Math.floor(n)));
     return { ...rest, max, ...(exactly && n !== null ? { min: max } : {}) };
@@ -96,7 +98,7 @@ function layout(state: GameState, lib: CardLibrary, obj: GameObject): { step: Di
   const slot = slots[at];
   if (!slot) return null;
   const before = st.targets.slice(0, at).reduce((n, list) => n + list.length, 0);
-  return { step: d.step, total: totalOf(st, d.step.n), among: st.targets[at] ?? [], before, flat: st.targets.reduce((n, list) => n + list.length, 0), req: slot.req };
+  return { step: d.step, total: totalOf(state, lib, obj, st, d.step.n), among: st.targets[at] ?? [], before, flat: st.targets.reduce((n, list) => n + list.length, 0), req: slot.req };
 }
 
 function setDivision(state: GameState, obj: GameObject, l: NonNullable<ReturnType<typeof layout>>, amounts: readonly number[]): void {

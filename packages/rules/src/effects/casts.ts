@@ -13,7 +13,7 @@ import type { Json, ObjId } from '../state.js';
 import { findObject } from '../state.js';
 import { began as startsCasting, noteHere } from './results.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, filterEnv, objectsOf, quantity } from './context.js';
+import { MANUAL, askFor, filterEnv, objectsOf, players, quantity } from './context.js';
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -47,7 +47,11 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
  * the cast is taken back, the effect goes on as though the player had said no. Afterwards "it" is
  * the spell, and "if you do" (the condition couldNot) sees whether anything was cast.
  */
-export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | null): Out {
+export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] | null): Out {
+  // "They may cast that card": everything below is about the player who may. Once the spell is on the stack nobody is asked any more.
+  const by = step.by && asked.memo.sub !== 1 ? players(asked, step.by)[0] : asked.you;
+  if (by === undefined) return 'next';
+  const run: Run = by === asked.you ? asked : { ...asked, you: by };
   const { state, lib, memo } = run;
   if (memo.sub === 1) {
     // Back from the cast: the spell is on the stack above this, or it is gone again.

@@ -18,13 +18,13 @@
 import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js';
 import type { CardType, Modification } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, not, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, many, map, not, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount } from './quantity.js';
 import { forEachFirst } from './forEachFirst.js';
 import { objectRef, target } from './target.js';
 import { besidesTypes, colorWord, subtypeWord } from './vocab.js';
-import { granted } from './effect.js';
+import { clause, granted } from './effect.js';
 
 type Steps = StepIR[];
 
@@ -60,11 +60,16 @@ export const copyClauses: P<Steps>[] = [
     if (typeof n === 'object' && what.t === 'target') return null;
     return [copyStep(what, n)];
   }),
+  // "Copy that spell if it targets a permanent or player, and you may choose new targets for the copy".
+  map(seq(word('copy'), spellRef, lit('if it targets a permanent or player'), opt(seq(opt(punct(',')), lit('and you may'), newTargets))), ([, what, , again]): Steps | null =>
+    (what.t === 'target' ? null : [{ op: 'if', cond: { c: 'spellTargets', what, filter: {}, player: true }, then: { steps: [copyStep(what, undefined, again ? { newTargets: true } : {})] } }])),
   // "they may copy this spell and may choose a new target for that copy": the other player decides, makes and controls the copy.
   map(seq(alt(word('they'), lit('that player')), lit('may copy'), spellRef, opt(seq(word('and'), opt(word('they')), opt(word('may')), newTargets))), ([, , what, again]): Steps =>
     [copyStep(what, undefined, { by: 'thatPlayer', optional: true, ...(again ? { newTargets: true as const } : {}) })]),
   // Token copies with exceptions (below).
   lazy(() => copyEach),
+  lazy(() => copyOfChosen),
+  lazy(() => copyOfOwn),
   lazy(() => copyForOthers),
   lazy(() => halfCopies),
   lazy(() => copyMoreIf),
@@ -73,6 +78,12 @@ export const copyClauses: P<Steps>[] = [
   map(seq(lit('as you cast spells from your hand this turn'), opt(punct(',')), alt(lit('they gain cascade'), lit('they have cascade'))), (): Steps =>
     [{ op: 'delayed', when: { ev: 'cast', whose: 'your', from: ['hand'], fromWhose: 'your' }, body: { steps: [{ op: 'cascade', of: { t: 'it' } }] }, dur: 'untilEOT' }]),
 ];
+
+/** "Copy that spell if it targets a permanent or player .... If you don't copy a spell this way, draw a card.": what happens instead of the copying. */
+export const copyOrElse: P<Steps> = map(
+  seq(lazy(() => longest(...copyClauses)), punct('.'), lit("if you don't copy a spell this way"), opt(punct(',')), lazy(() => clause)),
+  ([[s], , , , then]): Steps | null => (s?.op !== 'if' || s.then.steps[0]?.op !== 'copySpell' || then.some((x) => x.op === 'manual') ? null : [{ ...s, otherwise: { steps: then } }]),
+);
 
 const NEW_TARGETS_WORDS = /^(?:you (?:may|can) )?choose (?:new targets|a new target) for (?:the copy|the copies|that copy|those copies|each copy|any of the copies|any number of the copies)\.?$/i;
 
@@ -198,17 +209,24 @@ const numbered: P<Modification[]> = map(
 );
 /** "it's a 3/3 black Zombie creature in addition to its other types": that size and colour, and those types as well (CR 707.9b). */
 const sizedAsWell: P<Modification[]> = map(
-  seq(is, word('a', 'an'), ptNumbers, opt(colorWord), moreTypes, besidesTypes),
-  ([, , [p, tg], color, ts]): Modification[] => [
+  seq(is, word('a', 'an'), ptNumbers, opt(colorWord), moreTypes, opt(seq(word('with'), lazy(() => granted))), besidesTypes),
+  ([, , [p, tg], color, ts, w]): Modification[] => [
     { k: 'setPT', power: p, toughness: tg },
     ...(color !== undefined ? [{ k: 'setColors' as const, colors: [color] }] : []),
     { k: 'addTypes', supertypes: [], types: ts.types, subtypes: ts.subtypes },
+    ...(w ? [{ k: 'addAbilities' as const, abilities: w[1] as AbilityIR[] }] : []),
   ],
 );
 
 const exceptions: P<Modification[]> = map(many(alt<P<Modification[]>[]>(sizedAsWell, numbered, map(exception, (m) => [m])), alt(seq(punct(','), word('and')), word('and'), punct(',')), 1), (l) => l.flat());
 
 /** "For each token you control, create a token that's a copy of that permanent": one of each, all at once (CR 707.2). */
+/** "Choose any number of target creatures you control. For each of them, create a token that's a copy of that creature, except it has haste." */
+const copyOfChosen: P<Steps> = map(
+  seq(lit('for each of them'), opt(punct(',')), word('create'), alt(lit("a token that's a copy of it"), lit("a token that's a copy of that creature"), lit("a token that's a copy of that permanent")), opt(seq(opt(punct(',')), word('except'), exceptions))),
+  ([, , , , except]): Steps => [{ op: 'token', n: 1, every: true, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' }, ...(except ? { except: { mods: except[2] } } : {}) } }],
+);
+
 const copyEach: P<Steps> = map(
   seq(lit('for each'), filterPhrase, punct(','), word('create'), alt(
     map(lit("a tapped and attacking token that's a copy of"), () => true),
@@ -262,6 +280,16 @@ const tokenCopy: P<Steps> = map(
     op: 'token', n, ...how, ...(after ? after[2] : {}),
     spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: of, ...(except ? { except: { mods: except[2] } } : {}) },
   }],
+);
+
+/** "Create a token that's a copy of a non-Saga token you control": one of yours, chosen as the effect resolves (CR 608.2d), no target. */
+const copyOfOwn: P<Steps> = map(
+  seq(word('create'), lit("a token that's a copy of"), word('a', 'an'), filterPhrase, opt(seq(opt(punct(',')), word('except'), exceptions))),
+  ([, , , f, except]): Steps | null => {
+    if (f.plural || f.f.controller !== 'you' || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
+    const { controller: _c, ...filter } = f.f;
+    return [{ op: 'chooses', who: 'you', filter, n: 1 }, { op: 'token', n: 1, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' }, ...(except ? { except: { mods: except[2] } } : {}) } }];
+  },
 );
 
 // ---------------------------------------------------------------------------------------------

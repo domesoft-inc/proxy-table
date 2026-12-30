@@ -50,6 +50,8 @@ import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke } from
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
+import { BESTOW_TAG, asBestowed, bestowWays } from './bestow.js';
+import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { foretellProblem, isForetold, noteAsCast } from './foretell.js';
 import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
@@ -162,8 +164,53 @@ function castAsPart(state: GameState, lib: CardLibrary, card: GameObject, kind?:
 /** What to say of a card whose type line gave the engine no card type (CR 205.2a): sloppy data, so it is not offered. */
 const noCardType = (name: string): string => name + ' has no card type the engine can read, so it can be neither cast nor played.';
 
-/** Why the seat cannot begin casting the card now, or null (CR 601.2a, 117.1a, 307.1, 903.8). */
+/** Whether this way casts the card face down (faceDown.ts). */
+const turnedDown = (way: WayOption['way']): boolean => way?.tag === FACE_DOWN_TAG;
+
+/** Why the seat cannot begin casting the card now, or null: face up, or face down where its card allows that (faceDown.ts). */
 export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): string | null {
+  const up = castUpProblem(state, lib, seat, id, face);
+  if (up === null || priorityProblem(state, seat) !== null) return up;
+  const obj = findObject(state, id);
+  return obj && face === 'front' && (downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0) ? null : up;
+}
+
+/**
+ * The ways seat could cast this card face down now (CR 702.37c, 708.4): whether a rule forbids it,
+ * when it may be cast and where from are asked of the 2/2 creature spell it would be, which has none
+ * of the card's own words.
+ */
+function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
+  const own = cardOf(state, obj);
+  if (obj.kind !== 'card' || obj.face !== 'front' || !own || !mayBeCastBy(state, seat, obj) || !zonePermits(state, lib, seat, obj)) return [];
+  const def = getDef(lib, own.def);
+  const d = chars(state, lib, obj.id);
+  const abilities = d.abilities.map((a) => a.ir);
+  if (def.isToken || def.whole || faceDownKeywords(abilities).length === 0) return [];
+  const down = asFaceDown(d);
+  if (castForbidden(state, lib, seat, down, obj.zone) !== null) return [];
+  if (!flashPermitted(state, lib, seat, down) && sorcerySpeedProblem(state, seat, 'cast this') !== null) return [];
+  return faceDownWays(state, lib, seat, obj, abilities, down);
+}
+
+/** The ways seat could cast this card bestowed now (CR 702.103): what forbids it, when and at what is asked of the Aura spell it would be (CR 702.103d). */
+function auraWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
+  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj) || !zonePermits(state, lib, seat, obj)) return [];
+  const d = chars(state, lib, obj.id);
+  const abilities = d.abilities.map((a) => a.ir);
+  if (!abilities.some((a) => a.kind === 'keyword' && a.kw === 'bestow')) return [];
+  const aura = asBestowed(d);
+  if (castForbidden(state, lib, seat, aura, obj.zone) !== null || castOnlyProblem(state, lib, seat, obj, d.name, abilities) !== null) return [];
+  if (!aura.keywords.includes('flash') && !flashPermitted(state, lib, seat, aura) && sorcerySpeedProblem(state, seat, 'cast this') !== null) return [];
+  const ways = bestowWays(state, lib, seat, obj, abilities, aura);
+  if (ways.length === 0) return [];
+  // CR 601.2c: with nothing it could enchant it cannot be cast this way.
+  const asSpell: GameObject = { ...obj, zone: 'stack', controller: seat, stack: { ...makeStackData({ kind: 'spell', text: '', confidence: 'understood', castFrom: obj.zone }), way: { cost: 'alt', tag: BESTOW_TAG, label: '' } } };
+  return targetsThere({ ...state, objects: { ...state.objects, [obj.id]: asSpell } }, lib, seat, asSpell) ? ways : [];
+}
+
+/** Why the seat cannot begin casting the card face up now, or null (CR 601.2a, 117.1a, 307.1, 903.8). */
+function castUpProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): string | null {
   const busy = priorityProblem(state, seat);
   if (busy !== null) return busy;
   const obj = findObject(state, id);
@@ -292,7 +339,11 @@ function turnedTo(state: GameState, lib: CardLibrary, card: GameObject, face: 'f
 /** The ways seat could cast the card now (castWays.ts), for a card castProblem has let through. */
 function waysOf(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, face: 'front' | 'back', info: FaceInfo): WayOption[] {
   const { d, abilities } = faceChars(state, lib, obj, face, info);
-  return castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost);
+  const up = (): WayOption[] => castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost);
+  const down = face === 'front' ? downWays(state, lib, seat, obj) : [];
+  const aura = face === 'front' ? auraWays(state, lib, seat, obj) : [];
+  if (down.length + aura.length === 0) return up();
+  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : []), ...down, ...aura];
 }
 
 /** Why the seat cannot play the land now, or null (CR 116.2a, 305.1-305.3). */
@@ -436,10 +487,16 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   // CR 601.2b: the ways it may be cast, worked out while the card is still where it is cast from.
   const ways = waysOf(state, lib, seat, card, face, info);
 
+  // The way suggested is the first that can be paid as things stand.
+  const taxed = from === 'command' ? commanderTax(state, cardOf(state, card)?.key ?? '') : 0;
+  const best = ways.length < 2 ? 0 : Math.max(0, ways.findIndex((w) => couldPayToCast(state, lib, seat, card, face, info, chars(turnedTo(state, lib, card, face), lib, card.id), taxed, state, (x) => JSON.stringify(x) === JSON.stringify(w.way))));
+
   // CR 734.1: what to go back to. Taken before anything moves.
   const checkpoint = clone(state);
   // CR 601.2a: the card goes to the stack. (The commander zone-change choice is about hand and library only.)
-  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'stack', 'cast', { commanderChoiceMade: true }));
+  // CR 702.37c: turned face down before it is put there; also while its caster has yet to say which way (faceDown.ts).
+  const down = ways.some((w) => turnedDown(w.way));
+  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'stack', 'cast', { commanderChoiceMade: true, faceDown: down }));
   if (moved.k !== 'moved' || moved.obj === null) throw new Error('startCast: ' + id + ' did not move to the stack');
   const spell = getObject(state, moved.obj);
   spell.face = face;
@@ -452,7 +509,13 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   const only = ways.length === 1 ? ways[0]?.way : null;
   if (only) spell.stack.way = clone(only);
   state.casting = { obj: spell.id, seat, checkpoint };
-  queueCast(state, lib, spell.id, ways);
+  if (down) {
+    // What else is asked follows from whether it is face up, so it is worked out once that is settled.
+    spell.stack.text = 'A face-down 2/2 creature spell.';
+    spell.stack.confidence = 'understood';
+    const chosen = wayTask(spell.id, ways, best);
+    pushTasks(state, [...(chosen ? [chosen] : []), { k: 'custom', module: 'casting', name: 'turned', stage: 0, memo: { obj: spell.id, text: info.text, confidence: info.confidence } }]);
+  } else queueCast(state, lib, spell.id, ways, best);
   return { ok: true };
 };
 
@@ -461,8 +524,8 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
  * (an alternative cost, castWays.ts), whether its optional additional costs and its kicker are
  * paid (CR 118.8, 702.33a), then the sub-steps from the modes on, which follow from those answers.
  */
-function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: readonly WayOption[]): void {
-  const first = [wayTask(spell, ways), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell)].filter((t): t is Task => t !== null);
+function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: readonly WayOption[], best = 0): void {
+  const first = [wayTask(spell, ways, best), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell)].filter((t): t is Task => t !== null);
   pushTasks(state, [...first, task({ k: 'cast', obj: spell, sub: 'modes' })]);
 }
 
@@ -610,6 +673,18 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
 /** The questions asked as a spell is cast that are custom tasks of this module, by the name they are queued with. */
 const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrary, t: Task) => void>> = {
   way: runWay,         // castWays.ts: which way it is cast
+  // A card that could have been cast face down: what it is on the stack is settled, so the rest is asked of that (faceDown.ts).
+  turned: (state, lib, t) => {
+    const id = String(t.memo.obj);
+    const st = findObject(state, id)?.stack;
+    if (!st || state.casting?.obj !== id) return;
+    if (!getObject(state, id).status.faceDown) {
+      st.text = String(t.memo.text);
+      st.confidence = t.memo.confidence as Confidence;
+      if (castInMain(state, lib, getObject(state, id))) st.castInMain = true;
+    }
+    queueCast(state, lib, id, []);
+  },
   extra: runExtra,     // castWays.ts: whether an optional additional cost is paid
   kicker: runKicker,   // kicker.ts
   times: runTimes,
@@ -1454,10 +1529,14 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
  * changes in force (CR 601.2f). asCast: the card as that face. at: the state the cost changes are
  * read in, which is the game's, or one in which the card already has a target (dearBefore).
  */
-function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, asCast: Derived, tax: number, at: GameState = state): boolean {
-  // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
-  const own = ownAdditional(asCast);
+function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, faceUp: Derived, tax: number, at: GameState = state, only: (way: WayOption['way']) => boolean = () => true): boolean {
   return waysOf(state, lib, seat, card, face, info).some(({ way }) => {
+    if (!only(way)) return false;
+    const isDown = turnedDown(way);
+    // CR 708.4: cast face down it is a spell with none of the card's own words.
+    const asCast = isDown ? asFaceDown(faceUp) : way?.tag === BESTOW_TAG ? asBestowed(faceUp) : faceUp;
+    // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
+    const own = ownAdditional(asCast);
     const base = wayCost(way, info.manaCost);
     // One cost, or each cost a colored-only reduction on hybrid symbols may leave (costs.changedMana): any of them will do.
     // A fused card may be cast as either half alone (CR 702.102a).
@@ -1487,7 +1566,7 @@ function dearBefore(state: GameState, lib: CardLibrary, seat: Seat, card: GameOb
   const reqs = targetReqs(steps, modalsOf(steps).map((modal) => modal.modes.map((_m, i) => i)));
   return sources.filter((id) => !aimedWith(state, lib, caster, reqs, id).some((targets) => {
     const aimed: GameObject = { ...asSpell, stack: asSpell.stack ? { ...asSpell.stack, targets } : null };
-    return couldPayToCast(state, lib, seat, card, face, info, asCast, tax, { ...state, objects: { ...state.objects, [card.id]: aimed } });
+    return couldPayToCast(state, lib, seat, card, face, info, asCast, tax, { ...state, objects: { ...state.objects, [card.id]: aimed } }, (w) => !turnedDown(w));
   }));
 }
 
@@ -1558,7 +1637,9 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       for (const face of faces) {
         if (playLandProblem(state, lib, seat, card.id, face) === null) {
           hints.push({ action: { t: 'playLand', obj: card.id, face }, obj: card.id, label: 'Play' });
-        } else if (castProblem(state, lib, seat, card.id, face) === null) {
+        }
+        // (A land with morph may be played, or cast face down: CR 702.37c.)
+        if (castProblem(state, lib, seat, card.id, face) === null) {
           const info = faceInfo(state, lib, card, face) as FaceInfo;
           const tax = def && card.zone === 'command' ? commanderTax(state, def.key) : 0;
           // Offered when one of the ways it may be cast can be paid (CR 601.2b, 118.9): its mana cost,
@@ -1569,10 +1650,11 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
           const turned = turnedTo(state, lib, card, face);
           const part = castAsPart(state, lib, card);
           const asCast = chars(turned, lib, card.id);
-          const payable = couldPayToCast(state, lib, seat, card, face, info, asCast, tax);
+          const payable = couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, (w) => !turnedDown(w));
           const asSpell: GameObject = { ...card, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: card.zone }) };
           // What it would cost more to target than its caster could pay is not counted among its targets.
-          if (payable && ((face === 'back' && !part) || targetsThere(turned, lib, seat, asSpell, dearBefore(turned, lib, seat, card, face, info, asCast, tax, asSpell)))) {
+          // Face down it needs no target.
+          if (couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, turnedDown) || payable && ((face === 'back' && !part) || targetsThere(turned, lib, seat, asSpell, dearBefore(turned, lib, seat, card, face, info, asCast, tax, asSpell)))) {
             // The parts of a card are told apart by their names.
             hints.push({ action: { t: 'cast', obj: card.id, face }, obj: card.id, label: part ? 'Cast ' + info.name : 'Cast' });
           }

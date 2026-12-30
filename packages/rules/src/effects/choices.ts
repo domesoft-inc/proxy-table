@@ -15,6 +15,8 @@ import type { CardType, ObjId, Seat } from '../state.js';
 import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
+import { nextInt } from '../rng.js';
+import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, sourceDerived, spokenOf, whole } from './context.js';
 import { chainText } from '../text/explain.js';
@@ -243,6 +245,15 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     const yard = scr.yard ?? yards[0];
     from = from.filter((id) => getObject(state, id).owner === yard);
   }
+  // "At random": the generator chooses (rng.ts), and nobody is asked.
+  if (step.random) {
+    const left = [...from];
+    const drawn: ObjId[] = [];
+    while (drawn.length < n && left.length > 0) drawn.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
+    for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is chosen at random.' });
+    memo.them = drawn;
+    return 'next';
+  }
   const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => chars(state, lib, id).name);
   const max = Math.min(n, step.differentNames ? byName(from).length : from.length);
   const min = step.upTo ? 0 : max;
@@ -268,6 +279,46 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
 }
 
 /**
+ * "Each player may put a land card from their hand onto the battlefield" (CR 101.4a): what is chosen is
+ * hidden, so everybody is asked at the same time and in private, and sees nobody else's choice. Only when
+ * all have answered are the cards "it" for the instruction that follows, which moves them all at once.
+ */
+function chooseFromHands(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seats: readonly Seat[], n: number, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const { zone: _z, controller: _c, ...said } = step.filter;
+  const options = (seat: Seat): ObjId[] => allChars(state, lib, 'hand')
+    .filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
+  if (!answers) {
+    // Someone with nothing that fits is asked all the same when others can see that they were not (CR 101.4a: nothing is given away):
+    // their prompt offers no card. A player who must choose and holds nothing else has nothing to decide.
+    const any = Object.keys(said).length === 0;
+    const asked = seats.filter((seat) => { const held = zoneList(state, 'hand', seat).length; return held > 0 && n > 0 && !(any && !step.upTo && held <= n); });
+    memo.scr = asked;
+    if (asked.length > 0) {
+      return askFor(run, asked.map((seat) => {
+        const from = options(seat);
+        const max = Math.min(n, from.length);
+        return makePrompt(state, {
+          seat, for: run.obj.id, title: 'choosing from their hand', private: true,
+          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + '.' },
+          default: { k: 'chooseObjects', objs: step.upTo ? [] : from.slice(0, max) },
+        });
+      }), 'parallel');
+    }
+  }
+  const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
+  memo.them = seats.flatMap((seat) => {
+    const k = asked.indexOf(seat);
+    const from = options(seat);
+    const min = step.upTo ? 0 : Math.min(n, from.length);
+    let chosen = (k < 0 ? [] : [...new Set(chosenOf(answers, k))]).filter((id) => from.includes(id)).slice(0, n);
+    if (chosen.length < min) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, min);
+    return chosen;
+  });
+  return 'next';
+}
+
+/**
  * "Each player returns a creature they control ..." (CR 101.4): the players choose one after the
  * other, in turn order starting with the active player, each seeing what was chosen before them
  * (CR 101.4b: the battlefield hides nothing); everything chosen is "it" for the instruction that
@@ -275,11 +326,11 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
  */
 function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: number, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
-  if (step.filter.zone === 'hand') return MANUAL('Each of those players chooses from their hand.');
   const seats = players(run, step.who, step.whoRef);
+  if (step.filter.zone === 'hand') return chooseFromHands(run, step, seats, n, answers);
   const picked: ObjId[][] = Array.isArray(memo.scr) ? (memo.scr as ObjId[][]).map((x) => [...x]) : [];
-  const options = (seat: Seat): ObjId[] => allChars(state, lib, 'battlefield')
-    .filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
+  const options = (seat: Seat): ObjId[] => ofGreatest(allChars(state, lib, 'battlefield')
+    .filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))), step.greatest).map((d) => d.id);
   const min = (from: readonly ObjId[]): number => (step.upTo ? 0 : Math.min(n, from.length));
   if (answers) {
     const seat = seats[picked.length];

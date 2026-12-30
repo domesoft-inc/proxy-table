@@ -28,6 +28,7 @@ import { condition } from './triggers.js';
 import { colorsAmong, impendingCounters, sunburstCounters, vanishingCounters } from './keywordEnters.js';
 import { quantityAsEntering } from './statics.js';
 import { TIMES_PAID } from './copyKeywords.js';
+import type { EnterAsk } from './enterReveal.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
@@ -223,8 +224,10 @@ export function lifeGainEffects(state: GameState, lib: CardLibrary, seat: Seat):
 }
 
 /** The effects on one card this player would draw (CR 121.6, 614.11). */
+/** Whether the next card this player draws is the first of their own draw step (CR 504.1). */
+const firstOfStep = (state: GameState, seat: Seat): boolean => state.turn.step === 'draw' && state.turn.active === seat && !state.turn.drewInStep;
 export function drawEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
-  return effectsOn(state, lib, 'draw').filter((c) => c.rep.apply.k === 'change' && seatFits(state, lib, c, seat));
+  return effectsOn(state, lib, 'draw').filter((c) => c.rep.apply.k === 'change' && seatFits(state, lib, c, seat) && !(c.rep.match.notStepDraw && firstOfStep(state, seat)));
 }
 
 /** The tapped permanents this player may untap instead of drawing a card (CR 121.6, 614.1a); only a tapped one can be untapped (CR 701.26b). */
@@ -374,6 +377,7 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
   if (m.player !== undefined || m.attachedController) {
     if (!('player' in hit.to) || !seatFits(state, lib, c, hit.to.player)) return false;
   }
+  if (m.theirSide && !('player' in hit.to ? hit.to.player !== c.controller : target !== null && target.controller !== c.controller)) return false;
   if (c.objs) { if (!target || !c.objs.includes(target.id)) return false; }
   else if (m.what !== undefined) {
     if (!target) return false;
@@ -437,7 +441,7 @@ export function damagePlan(
 
 interface Entering { tapped: boolean; /** "Enters untapped", also when it is put there tapped. */ untapped?: true; counters: Record<string, number>;
   /** "Enters tapped unless you revealed a ... card this way": the cards its controller may reveal to have it enter untapped (enterReveal.ts). */
-  reveal: ObjectFilter[];
+  reveal: EnterAsk[];
   /** Counters whose number two or more effects change: put as they are, and their controller is asked about the order next (replaceTasks.ts). */
   later: { kind: string; n: number }[] }
 
@@ -468,6 +472,7 @@ export function enteringChanges(
     if (excused(state, lib, rep, srcController, src)) return;
     if (rep.escaped && from?.stack?.way?.tag !== 'escape') return;
     if (rep.apply.k === 'entersTapped' && rep.unlessReveal !== undefined) out.reveal.push(rep.unlessReveal);
+    else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.reveal.push({ payLife: rep.unlessPayLife });
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersUntapped') untapped = true;
     else if (rep.apply.k === 'entersWithCounters') {
@@ -475,7 +480,7 @@ export function enteringChanges(
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
   };
-  // CR 714.3a: a Saga enters with a lore counter.
+  // CR 715.3a: a Saga enters with a lore counter.
   // CR 702.155b: with read ahead the chapter is chosen as it enters, and the counters follow (keywordEnters.ts).
   if (d.subtypes.includes('Saga') && !own.some((a) => a.kind === 'keyword' && a.kw === 'readAhead')) out.counters.lore = 1;
   // CR 702.63a: vanishing N is, among other things, "enters with N time counters".
@@ -521,7 +526,7 @@ export function enteringChanges(
  * returning: it comes back to the battlefield from the battlefield as a new object ("instead
  * return it to the battlefield"), which is entering too. later: see Entering.
  */
-export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false): { req: MoveRequest; later: Entering['later']; reveal: ObjectFilter[] } {
+export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false): { req: MoveRequest; later: Entering['later']; reveal: EnterAsk[] } {
   if (req.to !== 'battlefield' || (obj.zone === 'battlefield' && !returning) || req.cause === 'fix') return { req, later: [], reveal: [] };
   const d = chars(state, lib, obj.id);
   if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters

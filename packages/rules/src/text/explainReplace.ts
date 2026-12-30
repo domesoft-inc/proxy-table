@@ -19,6 +19,8 @@ const num = (n: number): string => NUMBERS[n] ?? String(n);
 /** "a red source you control": a description that has nothing but a colour, a controller and "another" is a source. */
 function sourceText(f: ObjectFilter | 'self', w: ReplaceWords): string {
   if (f === 'self') return '~';
+  // "a Shaman or another Wizard you control".
+  if (f.anyOf && Object.keys(f).length === 1) return f.anyOf.map((x, i) => { const { controller, ...rest } = x; return sourceText(i === (f.anyOf ?? []).length - 1 ? x : controller ? rest : x, w); }).join(' or ');
   const keys = Object.keys(f).filter((k) => k !== 'colors' && k !== 'controller' && k !== 'other');
   if (keys.length > 0) return f.other ? 'another ' + w.a({ ...f, other: undefined } as ObjectFilter).replace(/^an? /, '') : w.a(f);
   const color = f.colors && f.colors[0] ? COLOR_NAMES[f.colors[0]] + ' ' : '';
@@ -27,13 +29,14 @@ function sourceText(f: ObjectFilter | 'self', w: ReplaceWords): string {
 
 const thing = (what: ObjectFilter | 'self', w: ReplaceWords): string => {
   if (what === 'self') return '~';
+  if (what.anyOf && Object.keys(what).length === 1) return sourceText(what, w);
   return what.other ? 'another ' + w.a({ ...what, other: undefined } as ObjectFilter).replace(/^an? /, '') : w.a(what);
 };
 
 function damageWords(r: ReplacementIR, source: string, when: string): string | null {
   const m = r.match;
   if (r.apply.k !== 'change') return null;
-  const to = m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
+  const to = m.theirSide ? ' to an opponent or a permanent an opponent controls' : m.recipient === 'player' ? ' to a player' : m.recipient === 'permanent' ? ' to a permanent' : m.player === 'eachOpponent' ? ' to an opponent' : m.player === 'you' ? ' to you'
     : m.what !== undefined ? ' to a creature' : ' to a permanent or player';
   const how = (r.apply.times ?? 1) === 2 ? 'double that damage' : 'that much damage plus ' + (typeof r.apply.by === 'number' ? r.apply.by : 0);
   return 'if ' + source + ' would deal ' + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + to + when + ', it deals ' + how + ' instead';
@@ -75,7 +78,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   }
   if (r.event === 'draw' && a.k === 'revealKindInstead') return 'If you would draw a card, you may instead choose land or nonland, reveal cards until you reveal one of that kind, and put it into your hand and the rest on the bottom';
   if (r.event === 'draw' && a.k === 'untapInstead') return 'If you would draw a card, you may untap ' + thing(a.filter, w) + ' instead';
-  if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card, draw ' + num(a.times ?? 1) + ' cards instead';
+  if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card' + (m.notStepDraw ? ' except the first one you draw in each of your draw steps' : '') + ', draw ' + num(a.times ?? 1) + ' cards instead';
   if (r.event === 'scry' && a.k === 'instead') {
     const s = a.effect.steps[0];
     if (!s || s.op !== 'loseLife' || typeof s.n !== 'number') return null;

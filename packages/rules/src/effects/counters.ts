@@ -101,7 +101,10 @@ export function moveCounters(run: Run, step: StepOf<'moveCounters'>, answers: An
   return 'next';
 }
 
-export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] | null): Out {
+export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[] | null): Out {
+  const by = asked.byThem && asked.on.t === 'each' && asked.on.of ? playersOfRef(told, asked.on.of)[0] : told.you;
+  if (by === undefined) return 'next';
+  const run: Run = by === told.you ? told : { ...told, you: by };
   const { state, memo } = run;
   let step = asked;
   if (asked.like) {

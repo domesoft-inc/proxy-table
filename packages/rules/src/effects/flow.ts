@@ -164,6 +164,10 @@ function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       const spell = run.memo.them.map((id) => findObject(run.state, id)).find((o) => o?.zone === 'stack' && o.stack?.kind === 'spell');
       return spell !== undefined && (!cond.filter || matchBody(run.state, { ...cond.filter, controller: 'any' }, chars(run.state, run.lib, spell.id), run.you, run.self, filterEnv(run)));
     }
+    case 'spellTargets': {
+      const list = objectsOf(run, cond.what).flatMap((id) => findObject(run.state, id)?.stack?.targets ?? []).flat();
+      return list.some((t) => ('player' in t ? cond.player === true : findObject(run.state, t.obj)?.zone === 'battlefield' && matchBody(run.state, cond.filter, chars(run.state, run.lib, t.obj), run.you, run.self, filterEnv(run))));
+    }
     case 'stillThere': return objectsOf(run, { t: 'aside' }).length > 0;
     case 'couldNot': return typeof run.memo.did === 'boolean' ? !run.memo.did : null;
     case 'unpaid': return typeof run.memo.paid === 'boolean' ? !run.memo.paid : null;

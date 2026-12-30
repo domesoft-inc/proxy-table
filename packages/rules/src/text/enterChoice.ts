@@ -19,6 +19,7 @@
 // where the engine could not look it up, is left for its controller to confirm (partial).
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, ReplacementOutcome, Span } from '../ir.js';
+import { CHOSEN_CARD_TYPES } from '../chosen.js';
 import { anchored } from './anchors.js';
 import type { Piece } from './split.js';
 
@@ -47,6 +48,10 @@ function plainChoice(body: string): Choice | null {
     const n = NUMBER[types[1] as string] ?? 1;
     return n === 1 ? { k: 'chooseAsEnters', of: 'creatureType' } : { k: 'chooseAsEnters', of: 'creatureType', n };
   }
+  if (b === 'a card type') return { k: 'chooseAsEnters', of: 'cardType', options: [...CHOSEN_CARD_TYPES] };
+  // "Choose artifact, creature, enchantment, instant, or sorcery": one of the card types named.
+  const named = b.split(/\s*,\s*(?:or\s+)?|\s+or\s+/);
+  if (named.length > 1 && new Set(named).size === named.length && named.every((x) => CHOSEN_CARD_TYPES.includes(x))) return { k: 'chooseAsEnters', of: 'cardType', options: named };
   if (b === 'a card name') return { k: 'chooseAsEnters', of: 'cardName' };
   if (b === 'a player') return { k: 'chooseAsEnters', of: 'player' };
   if (b === 'an opponent') return { k: 'chooseAsEnters', of: 'opponent' };
@@ -200,7 +205,7 @@ function placed(a: AbilityIR): boolean {
     case 'static':
       if (speaks(a.cond)) return false;
       return a.mods.every((m) => {
-        if (!('rule' in m)) return (!speaks(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self')) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
+        if (!('rule' in m)) return (!speaks(m.modify) || givesChosenProtection(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self')) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
         if (m.rule.k === 'costChange') return !speaks(m.rule.per) && !speaksOf(m.rule.spells, new Set()).has('player') && m.rule.who !== 'chosenPlayer';
         // The top card, or a card of a graveyard, that may be cast (castWays.ts asks from the source).
         if (m.rule.k === 'castFrom') return !speaks({ ...m.rule, cards: null }) && !speaksOf(m.rule.cards, new Set()).has('player');
@@ -219,6 +224,9 @@ function placed(a: AbilityIR): boolean {
   }
 }
 
+/** Protection from the chosen color: the quality is looked up as the ability is given (statics.ts chosenQuality). */
+const givesChosenProtection = (m: unknown): boolean => isRec(m) && m.k === 'addAbilities' && Array.isArray(m.abilities) && m.abilities.every((x) => isRec(x) && x.kind === 'keyword' && x.kw === 'protection' || !speaks(x));
+
 /** Whether an effect asks for a creature type as it resolves (StepIR chooseValue). */
 const asksType = (a: AbilityIR): boolean => JSON.stringify(a).includes('"of":"creatureType"') && a.kind !== 'replacement';
 
@@ -230,6 +238,8 @@ function made(abilities: readonly AbilityIR[]): Set<Kind> {
       out.add(a.rep.apply.of);
       // "The chosen player" is also a chosen opponent.
       if (a.rep.apply.of === 'opponent') out.add('player');
+      // "Of the chosen type" is said of a card type as well (chosen.ts chosenFits).
+      if (a.rep.apply.of === 'cardType') out.add('creatureType');
     }
   }
   return out;
@@ -264,6 +274,7 @@ export function enterChoiceText(c: Choice): string {
   const colorName = c.except === undefined ? undefined : Object.keys(COLOR_LETTER).find((k) => COLOR_LETTER[k] === c.except);
   const what = c.of === 'color' ? 'a color' + (colorName ? ' other than ' + colorName : '')
     : c.of === 'creatureType' ? ((c.n ?? 1) === 1 ? 'a creature type' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' creature types')
+    : c.of === 'cardType' ? ((c.options ?? []).length === CHOSEN_CARD_TYPES.length ? 'a card type' : (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1])
     : c.of === 'cardName' ? 'a card name' : c.of === 'player' ? 'a player' : c.of === 'opponent' ? 'an opponent'
     : (c.options ?? []).length > 2 ? (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1] : (c.options ?? []).join(' or ');
   return 'As ~ enters, choose ' + what;

@@ -109,10 +109,11 @@ const countersPut: P<Rep> = map(
 const aSource: P<ObjectFilter> = map(
   seq(alt(map(word('another'), () => true), map(word('a', 'an'), () => false)), opt(colorWord), word('source'), opt(alt(map(lit('you control'), () => 'you' as const), map(lit('an opponent controls'), () => 'opponent' as const)))),
   ([other, color, , controller]): ObjectFilter => ({ ...(color ? { colors: [color] } : {}), ...(controller ? { controller } : {}), ...(other ? { other: true as const } : {}) }));
-type Recipient = Pick<EventFilter, 'recipient' | 'player' | 'what'>;
+type Recipient = Pick<EventFilter, 'recipient' | 'player' | 'what' | 'theirSide'>;
 const recipient: P<Recipient> = alt<P<Recipient>[]>(
   map(alt(lit('a permanent or player'), lit('a permanent or a player')), (): Recipient => ({})),
   map(lit('a player'), (): Recipient => ({ recipient: 'player' })),
+  map(alt(lit('an opponent or a permanent an opponent controls'), lit('an opponent or a permanent an opponent controlled')), (): Recipient => ({ theirSide: true })),
   map(lit('an opponent'), (): Recipient => ({ player: 'eachOpponent' })),
   map(word('you'), (): Recipient => ({ player: 'you' })),
   map(lit('a permanent'), (): Recipient => ({ recipient: 'permanent' })),
@@ -151,6 +152,10 @@ const cardDrawn: P<Rep> = map(seq(lit('if you would draw a card'), comma, opt(wo
   // Each of those cards is a draw the other such effects still apply to (CR 614.5, 616.1e): n times as many, not n - 1 more.
   (n < 2 ? null : { event: 'draw', match: { player: 'you' }, apply: { k: 'change', by: 0, times: n } }));
 
+/** "If you would draw a card except the first one you draw in each of your draw steps, draw two cards instead" (CR 504.1, 614.1a). */
+const drawnBesides: P<Rep> = map(seq(lit('if you would draw a card except the first one you draw in each of your draw steps'), comma, opt(word('you')), word('draw'), number, lit('cards instead')), ([, , , , n]): Rep | null =>
+  (n < 2 ? null : { event: 'draw', match: { player: 'you', notStepDraw: true }, apply: { k: 'change', by: 0, times: n } }));
+
 /** "If you would draw a card, you may untap a permanent instead" (CR 121.6): the player is asked for each draw (replaceTasks.ts). */
 const untapNotDraw: P<Rep> = map(seq(lit('if you would draw a card'), comma, lit('you may untap'), word('a', 'an'), filterPhrase, word('instead')), ([, , , , f]): Rep | null =>
   (f.plural || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null : { event: 'draw', match: { player: 'you' }, apply: { k: 'untapInstead', filter: f.f }, optional: true }));
@@ -168,7 +173,10 @@ const wouldScry: P<Rep> = alt<P<Rep>[]>(
     ([, , n]): Rep => ({ event: 'scry', match: { player: 'you' }, apply: loses(n) })),
 );
 
-const triggersAgain: P<Rep> = map(seq(lit('if a triggered ability of'), selfOr(aThing), word('triggers'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
+/** "a Shaman or another Wizard you control": either description, said of the same player's permanents. */
+const eitherThing: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, word('or'), word('another'), filterPhrase), ([, a, , , b]) =>
+  (a.plural || b.plural || a.f.controller !== undefined || b.f.controller === undefined ? null : { anyOf: [{ ...a.f, controller: b.f.controller }, { ...b.f, other: true as const }] }));
+const triggersAgain: P<Rep> = map(seq(lit('if a triggered ability of'), alt<P<ObjectFilter | 'self'>[]>(eitherThing, selfOr(aThing)), word('triggers'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
   ({ event: 'triggerFires', match: { source }, apply: { k: 'change', by: 1 } }));
 
 /** "Double all damage that creatures you control with counters on them would deal" (CR 614.1a). */
@@ -179,6 +187,12 @@ const doubleAll: P<Rep> = map(seq(lit('double all damage that'), filterPhrase, l
 const preventForCounters: P<Rep> = map(
   seq(lit('if damage would be dealt to'), filterPhrase, comma, lit('prevent that damage'), punct('.'), lit('put a +1/+1 counter on that creature for each 1 damage prevented this way')),
   ([, f]): Rep | null => (f.plural || f.f.zone !== undefined ? null : { event: 'damage', match: { what: f.f }, apply: { k: 'prevent', n: 'all', countersOnIt: '+1/+1' } }));
+
+/** "If equipped creature would be dealt damage, prevent that damage and put that many +1/+1 counters on it.", also said of ~ itself (CR 615.1, 615.5). */
+const preventForItsCounters: P<Rep> = map(
+  seq(alt(map(alt(lit('if equipped creature would be dealt damage'), lit('if enchanted creature would be dealt damage')), () => ({ toAttached: true as const })), map(alt(lit('if ~ would be dealt damage'), lit('if damage would be dealt to ~')), () => ({ what: 'self' as const }))),
+    comma, lit('prevent that damage and put that many +1/+1 counters on'), alt(word('it'), lit('that creature'), lit('~'))),
+  ([match]): Rep => ({ event: 'damage', match, apply: { k: 'prevent', n: 'all', countersOnIt: '+1/+1' } }));
 
 /** "If a player drawing a card causes a triggered ability of a permanent you control to trigger ..." (CR 603.2d). */
 const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a triggered ability of'), aThing, lit('to trigger'), comma, lit('that ability triggers an additional time')), ([, source]): Rep =>
@@ -198,7 +212,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, preventSome, doubleAll, preventForCounters, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, castAgain, causedAgain), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, diesForToken, tokensCreated, countersPut, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides,  lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, castAgain, causedAgain), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

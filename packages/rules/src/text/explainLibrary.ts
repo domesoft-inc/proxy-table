@@ -73,7 +73,7 @@ export function wideChoiceText(s: Extract<StepIR, { op: 'chooses' }>, w: Words):
   const f: ObjectFilter = s.any || s.filter.zone === 'hand' ? (s.filter.zone === 'hand' ? { ...s.filter, controller: 'you' } : s.filter) : { ...s.filter, controller: 'you' };
   const one = s.n === 1 && !s.upTo;
   const text = w.filterText(f, !one);
-  return 'choose ' + (one ? (f.other ? text : w.article(text)) : (s.upTo ? 'up to ' : '') + w.amountText(s.n) + ' ' + text);
+  return 'choose ' + (one ? (f.other ? text : w.article(text)) : (s.upTo ? 'up to ' : '') + w.amountText(s.n) + ' ' + text) + (s.random ? ' at random' : '');
 }
 
 /** "tap up to two creatures", "exile up to two cards from a graveyard": the choice and what is done to the chosen, in one clause; null for anything else. */

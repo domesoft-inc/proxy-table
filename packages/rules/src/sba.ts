@@ -8,6 +8,7 @@
 //
 // Covered: CR 704.5a-d, f-j, m, n, p, q and 704.6c-d. Not covered: 704.5e (spell copies; zones
 // makes them cease to exist as they leave the stack), k (world rule), r-aa.
+import { isBestowed, unattach } from './bestow.js';
 import { ask, makePrompt, pushTasks, takeAnswers } from './agenda.js';
 import { checkAscend } from './blessing.js';
 import { useRegeneration } from './replace.js';
@@ -35,7 +36,7 @@ import * as zones from './zones.js';
 /** The state-based actions this module performs, by rule number. */
 export type SbaRule =
   | '704.5a' | '704.5b' | '704.5c' | '704.5d' | '704.5f' | '704.5g' | '704.5h' | '704.5i' | '704.5j'
-  | '704.5m' | '704.5n' | '704.5p' | '704.5q' | '704.6c' | '704.6d' | '714.4' | '704.5y' | '310.7' | '310.11';
+  | '704.5m' | '704.5n' | '704.5p' | '704.5q' | '704.6c' | '704.6d' | '704.5s' | '704.5y' | '310.7' | '310.11';
 
 /** Everything one pass found, before any of it is done. */
 export interface SbaFindings {
@@ -65,10 +66,11 @@ function queuedChoices(state: GameState): Set<ObjId> {
 interface AttachVerdict { legal: boolean; rule: SbaRule; leaves: boolean }
 
 /** Whether a permanent may stay attached to what it is attached to; null when no attachment rule concerns it. */
-function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, Derived>): AttachVerdict | null {
+function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, Derived>, bestowed = false): AttachVerdict | null {
   const to = d.attachedTo;
   if (hasSubtype(d, 'Aura')) {
-    const verdict = (legal: boolean): AttachVerdict => ({ legal, rule: '704.5m', leaves: true });
+    // CR 702.103f: a bestowed Aura on something illegal becomes unattached instead, and with that a creature again (bestow.ts).
+    const verdict = (legal: boolean): AttachVerdict => ({ legal, rule: '704.5m', leaves: !bestowed });
     // CR 704.5m, 303.4c-d: an Aura not attached, attached to itself or to something gone, a
     // creature Aura, or one whose enchant ability does not allow what it enchants.
     if (to === null || hasType(d, 'creature')) return verdict(false);
@@ -87,7 +89,7 @@ function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, 
     // the engine does not throw away what it cannot read.
     if (!enchant) return verdict(true);
     // CR 702.16c: a permanent with protection from the Aura's quality can't be enchanted by it.
-    if (protectedFrom(state, host, d)) return verdict(false);
+    if (protectedFrom(state, host, d, true)) return verdict(false);
     if (enchant.filter) return verdict(matchesSimple(enchant.filter, host, d));
     return verdict(!(arg.includes('player') || arg.includes('opponent')));
   }
@@ -171,21 +173,21 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     // CR 704.5i, 306.9: Derived.loyalty is the loyalty counters on the battlefield.
     if (hasType(d, 'planeswalker') && (d.loyalty ?? 0) <= 0) move(d.id, 'graveyard', 'sba', '704.5i');
 
-    const attach = attachmentLegal(state, d, byId);
+    const attach = attachmentLegal(state, d, byId, isBestowed(obj));
     if (attach && !attach.legal) {
       if (attach.leaves) move(d.id, 'graveyard', 'sba', attach.rule);
       // "~ can't become unattached unless equipped creature leaves the battlefield" (CR 101.2).
       else if (!heldOn(state, lib, obj)) found.unattach.push({ obj: d.id, rule: attach.rule });
     }
 
-    // CR 714.4: a Saga whose last chapter has been reached is sacrificed, once none of its chapter
+    // CR 704.5s: a Saga whose last chapter has been reached is sacrificed, once none of its chapter
     // abilities is waiting or on the stack.
     if (d.subtypes.includes('Saga')) {
       const last = Math.max(0, ...d.abilities.flatMap((a) => (a.ir.kind === 'triggered' && a.ir.when.ev === 'chapter' ? a.ir.when.chapters ?? [] : [])));
       const isChapter = (a: { kind: string; when?: { ev: string } } | null): boolean => a !== null && a.kind === 'triggered' && a.when?.ev === 'chapter';
       const busy = state.pendingTriggers.some((t) => t.source === d.id && isChapter(t.ability))
         || objectsIn(state, 'stack').some((o) => o.stack?.source === d.id && isChapter(o.stack.ability as { kind: string; when?: { ev: string } } | null));
-      if (last > 0 && (d.counters.lore ?? 0) >= last && !busy) move(d.id, 'graveyard', 'sacrifice', '714.4');
+      if (last > 0 && (d.counters.lore ?? 0) >= last && !busy) move(d.id, 'graveyard', 'sacrifice', '704.5s');
     }
 
     // CR 310.7: no defense left, unless an ability it triggered (a Siege's defeat) is still to happen.
@@ -277,7 +279,7 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   checkAscend(state, lib);
   // A battle that just lost its last counter triggers before it is looked at (CR 310.7, 603.2).
   if (state.zones.battlefield.some((id) => { const o = findObject(state, id); return o !== undefined && (o.counters.defense ?? 0) <= 0 && characteristics.chars(state, lib, id).types.includes('battle'); })) collect(state, lib);
-  // The same for a Saga: the chapter its new lore counter set off must be seen as waiting (CR 714.4).
+  // The same for a Saga: the chapter its new lore counter set off must be seen as waiting (CR 704.5s).
   if (state.zones.battlefield.some((id) => (findObject(state, id)?.counters.lore ?? 0) > 0)) collect(state, lib);
   // What happened this turn is brought up to date first: a creature may live on it ("as long as you created a token").
   if (eventsSince(state, state.triggerCursor).some((e) => e.e.k === 'created' && e.e.zone === 'battlefield')) syncTurnLog(state, lib);
@@ -314,7 +316,7 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   for (const { obj: id } of found.unattach) {
     const obj = findObject(state, id);
     if (!obj || obj.attachedTo === null) continue;
-    obj.attachedTo = null;
+    unattach(obj);
     emit(state, 'public', { k: 'attach', obj: id, to: null });
   }
   clearFlags();

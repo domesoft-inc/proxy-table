@@ -50,6 +50,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
     out.push(f.colorCount[0] === '>=' ? 'with ' + f.colorCount[1] + ' or more colors' : "that's exactly " + f.colorCount[1] + ' colors');
   }
   if (f.inCombatWith) out.push('blocking or blocked by ' + refText(f.inCombatWith));
+  if (f.basePower !== undefined) out.push('with base power ' + f.basePower);
+  if (f.powerIs) out.push('with power ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
   if (f.namedAsSelf) out.push('named ~');
   if (f.xCost) out.push('with {X} in its mana cost');

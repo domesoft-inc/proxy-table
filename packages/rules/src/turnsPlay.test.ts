@@ -240,7 +240,7 @@ describe('"After this phase, there is an additional combat phase" (CR 500.8, 505
     t.cast(0, 'Test War Drums');
     const seen = advance(t, turnsLater(t, 1));
     expect(stepsOf(seen, turn)).toStrictEqual(['beginCombat', 'declareAttackers', 'endCombat', 'main2', 'beginCombat', 'declareAttackers', 'endCombat', 'main2', 'end', 'cleanup']);
-    // CR 505.1a, 714.3b: no lore counter in the additional main phase.
+    // CR 505.1a, 715.3c: no lore counter in the additional main phase.
     expect(lore()).toBe(before);
   });
 

@@ -72,7 +72,7 @@ function wellFounded(effect: EffectIR): boolean {
       if (own.includes('"t":"voted"') && !have.has('voted')) ok = false;
       if ((s.op === 'damage' || s.op === 'counters') && s.divide) {
         const ref = s.op === 'damage' ? s.to : s.on;
-        const known = typeof s.n === 'number' || (typeof s.n === 'object' && 'x' in s.n);
+        const known = typeof s.n === 'number' || (typeof s.n === 'object' && ('x' in s.n || 'asCast' in s.n));
         if (!top || ref.t !== 'target' || !known) ok = false;
       }
       if (s.op === 'vote') { for (const n of [...have]) if (n.startsWith(VOTES) || n.startsWith(AGAINST) || n === 'voted') have.delete(n); have.add(VOTES_CAST); if (!s.options) have.add('voted'); for (const o of s.options ?? []) { have.add(VOTES + o); have.add(AGAINST + o); } }

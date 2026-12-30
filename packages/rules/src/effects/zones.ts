@@ -2,6 +2,7 @@
 // 701.21, 400).
 import { randomizeBottom } from './looks.js';
 import { makePrompt } from '../agenda.js';
+import type { Derived } from '../state.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import type { StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
@@ -10,7 +11,7 @@ import { clone } from '../clone.js';
 import { defenderFor } from '../combat.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeSacrificed } from '../playerRules.js';
-import { findObject, getObject, hasKeyword, hasType, opponentsOf } from '../state.js';
+import { findObject, getObject, hasKeyword, hasType, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
 import { useRegeneration } from '../replace.js';
@@ -55,7 +56,13 @@ export function exile(run: Run, step: StepOf<'exile'>): Out {
   const { memo } = run;
   // "until ~ leaves the battlefield", "exiled with ~", "face down" (effects/linked.ts).
   if (step.until || step.linked || step.faceDown) return exileLinked(run, step);
-  memo.them = moveNoted(run, 'exiled', objectsOf(run, step.what), 'exile', 'effect');
+  const ids = objectsOf(run, step.what);
+  if (step.tokensToo) {
+    // Counted before anything moves, so that all go at once; what is face down has no name (CR 201.2a, 708.2).
+    const like = ids.map((id) => chars(run.state, run.lib, id)).filter((d) => d.name !== '');
+    for (const d of allChars(run.state, run.lib, 'battlefield')) if (isToken(getObject(run.state, d.id)) && !ids.includes(d.id) && like.some((x) => x.name === d.name && x.controller === d.controller)) ids.push(d.id);
+  }
+  memo.them = moveNoted(run, 'exiled', ids, 'exile', 'effect');
   return 'next';
 }
 
@@ -70,6 +77,13 @@ export function sacrifice(run: Run, step: StepOf<'sacrifice'>): Out {
   return 'next';
 }
 
+/** Of some permanents those tied for the greatest power or mana value among them; all of them when nothing is asked. */
+export function ofGreatest(all: Derived[], stat: 'power' | 'manaValue' | undefined): Derived[] {
+  if (!stat || all.length === 0) return all;
+  const most = Math.max(...all.map((d) => d[stat] ?? 0));
+  return all.filter((d) => (d[stat] ?? 0) === most);
+}
+
 // --- sacrifice by choice ---------------------------------------------------------------------
 
 export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSacrifices' }>, answers: Answer[] | null): Out {
@@ -81,8 +95,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   const fitting = (seat: Seat) => {
     const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
     if (step.rest) return all.filter((d) => !memo.them.includes(d.id));
-    const most = step.greatest ? Math.max(...all.map((d) => d.power ?? 0)) : null;
-    return most === null ? all : all.filter((d) => (d.power ?? 0) === most);
+    return ofGreatest(all, step.greatest);
   };
   const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
     .filter((id) => !cantBeSacrificed(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
