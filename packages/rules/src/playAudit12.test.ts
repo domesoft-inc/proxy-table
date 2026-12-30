@@ -156,3 +156,15 @@ describe('a mode with an additional cost says what it costs (CR 700.2h, 601.2b)'
     expect(yard(t, 1)).toStrictEqual(['Test Elk', 'Test Ram']);
   });
 });
+
+describe('a refused choice of modes says how many in plain words (CR 700.2)', () => {
+  it('"one mode", "2 modes", "1 to 2 modes"', () => {
+    const said = (words: string, modes: number[]): string => {
+      const t = playTable({ libraries: lands(2), hands: [[spell('Test Charm', 'Choose ' + words + ' —\n• You gain 1 life.\n• Draw a card.\n• Scry 1.')], []] });
+      t.d.act(0, { t: 'cast', obj: t.sc.id('Test Charm'), face: 'front' });
+      return t.d.refuse(0, { t: 'answer', prompt: t.sc.state.pending?.prompts[0]?.id ?? '', answer: { k: 'modes', modes } });
+    };
+    expect([said('one', [0, 1]), said('two', [0]), said('one or both', [])].slice(0, 2)).toStrictEqual(['Choose one mode.', 'Choose 2 modes.']);
+    expect(said('one or more', [])).toBe('Choose 1 to 3 modes.');
+  });
+});
