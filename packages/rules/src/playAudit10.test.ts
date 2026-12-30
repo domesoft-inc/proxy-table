@@ -262,3 +262,18 @@ describe('"named ~" is the name printed there, whatever a copy of it is called (
     expect(t.names(t.sc.state.zones.hand[0] ?? [])).toStrictEqual(['Test Scout']);
   });
 });
+
+describe('questions say in plain words what is chosen (CR 608.2d)', () => {
+  it('"a creature card with mana value X or less ..., where X is ~\'s power"', () => {
+    const paladin = being('Test Paladin', 'Knight', '3/3', "When Test Paladin enters, you may put a creature card with mana value X or less from your hand onto the battlefield, where X is Test Paladin's power.");
+    const t = playTable({ libraries: lands(2), hands: [[paladin, ox()], []] });
+    t.cast(0, 'Test Paladin', say(true));
+    expect(questions(t)[0]).toContain("put a creature card with mana value less than or equal to Test Paladin's power from your hand onto the battlefield");
+    expect(board(t)).toStrictEqual(['Test Paladin', 'Test Ox']);
+  });
+  it('a target "with mana value X or less"', () => {
+    const t = playTable({ libraries: lands(2), hands: [[thing('Test Lance', 'Sorcery', 'Destroy target creature with mana value X or less.', '{X}')], []], battlefield: [[], [ox(), ox('Test Elk')]], pools: ['CC', ''] });
+    t.cast(0, 'Test Lance', both((p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined), aimAt(['Test Ox'])));
+    expect(t.asked.flatMap((p) => (p.body.k === 'targets' ? p.body.reqs.map((r) => r.text) : []))).toStrictEqual(['target creature with mana value X or less']);
+  });
+});

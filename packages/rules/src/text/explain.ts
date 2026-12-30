@@ -1020,8 +1020,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // "put a land card from your hand onto the battlefield": the step after says where it goes.
       if (s.filter.zone === 'hand') {
         const { zone: _z, ...f } = s.filter;
-        const what = Object.keys(f).length === 0 ? '' : filterText(f).replace(/ cards?$/, '') + ' ';
-        const chosen = (s.n === 1 ? article(what + 'card') : (s.upTo ? 'up to ' : '') + timesText(s.n) + ' ' + what + 'cards') + ' from your hand' + (s.orYard ? ' or graveyard' : '');
+        // "A creature card with mana value 2 or less", and not "a creature with mana value 2 or less card".
+        const [, kind = '', rest = ''] = /^(.*?)( (?:with|without|named|of|that) .*)?$/.exec(Object.keys(f).length === 0 ? '' : filterText(f)) ?? [];
+        const what = kind.replace(/ ?cards?$/, '');
+        const said = (what === '' ? '' : what + ' ');
+        const chosen = (s.n === 1 ? article(said + 'card') : (s.upTo ? 'up to ' : '') + timesText(s.n) + ' ' + said + 'cards') + rest + ' from your hand' + (s.orYard ? ' or graveyard' : '');
         // Chosen and put there are one instruction on the card (CR 608.2d), said as the card says it.
         const lead = 'return it to the battlefield';
         const moved = next?.op === 'move' && next.to === 'battlefield' && next.what.t === 'it' && !next.from && !next.pick ? stepWords(next).text : '';
