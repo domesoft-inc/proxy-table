@@ -242,3 +242,23 @@ describe('a spell that returns itself to a hand or puts itself into a library as
     expect([twice.life(0), hand(twice)]).toStrictEqual([42, ['Test Echo']]);
   });
 });
+
+describe('"named ~" is the name printed there, whatever a copy of it is called (CR 201.2, 201.5, 707.9b)', () => {
+  const legend = being('Test Garrick', 'Human', '1/1', 'Each creature you control named Test Garrick gets +1/+0.');
+  const twin = readCard('Test Ezra', 'Legendary Creature — Shapeshifter', '{0}', 'You may have Test Ezra enter as a copy of any creature you control, except its name is Test Ezra.', '0/0');
+  it('a copy with another name helps those with the printed name, and not itself', () => {
+    const t = playTable({ libraries: lands(2), hands: [[twin], []], battlefield: [[legend], []] });
+    t.cast(0, 'Test Ezra', (p, x) => (p.body.k === 'chooseObjects' ? pick('Test Garrick')(p, x) : undefined));
+    expect(sizes(t)).toStrictEqual(['0 Test Ezra 1/1', '0 Test Garrick 3/1']);
+  });
+  it('two with that name help each other', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[legend, legend, ox()], [legend]] });
+    expect(sizes(t)).toStrictEqual(['0 Test Garrick 3/1', '0 Test Garrick 3/1', '0 Test Ox 2/2', '1 Test Garrick 2/1']);
+  });
+  it('a search for "a card named ~" by such a copy', () => {
+    const scout = being('Test Scout', 'Human', '1/1', 'When Test Scout enters, you may search your library for a card named Test Scout, reveal it, put it into your hand, then shuffle.');
+    const t = playTable({ hands: [[twin], []], libraries: [[ox(), scout], [ox()]], battlefield: [[scout], []] });
+    t.cast(0, 'Test Ezra', both(say(true), (p, x) => (p.body.k === 'chooseObjects' ? (p.body.min === 1 || p.title.includes('copy') ? pick('Test Scout')(p, x) : { k: 'chooseObjects', objs: p.body.from.slice(0, 1) }) : undefined)));
+    expect(t.names(t.sc.state.zones.hand[0] ?? [])).toStrictEqual(['Test Scout']);
+  });
+});

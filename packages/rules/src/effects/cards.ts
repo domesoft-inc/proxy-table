@@ -278,7 +278,7 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   if (step.filter.name === '~' && ownName === undefined) return MANUAL('Search for the cards with the same name as this one (the engine no longer knows that name).');
   const wanted = ownName === undefined ? step.filter : { ...step.filter, name: ownName };
   // "not named ~": no card with the name the source has, or last had (CR 201.2, 608.2h).
-  const barred = step.notSelfName ? sourceDerived(run)?.name.toLowerCase() : undefined;
+  const barred = typeof step.notSelfName === 'string' ? step.notSelfName.toLowerCase() : step.notSelfName ? sourceDerived(run)?.name.toLowerCase() : undefined;
   if (step.notSelfName && barred === undefined) return MANUAL('Search for the cards with another name than this one (the engine no longer knows that name).');
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
     .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));

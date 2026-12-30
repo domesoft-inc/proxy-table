@@ -729,8 +729,8 @@ export type StepIR =
       zones?: ('library' | 'hand' | 'graveyard')[];
       /** "any number of cards named ...": as many as fit, whatever n says. */
       anyNumber?: true;
-      /** "cards not named ~": none with the name the source has, or last had (CR 201.2). */
-      notSelfName?: true;
+      /** "cards not named ~": none with the name printed there (CR 201.2, 201.5); true, for a text read without a card: the name the source has, or last had. */
+      notSelfName?: true | string;
       /** "up to two basic land cards that share a land type": all the cards found have one of the land types in common (CR 205.3i). */
       shareLandType?: true;
       /** "that each have different names": no two of the cards found may have the same name (CR 201.2a). */
@@ -1156,9 +1156,9 @@ export interface ObjectFilter {
   zone?: ZoneName;
   /** Only the source itself. */
   nameIsSelf?: true;
-  /** "Each creature you control named ~": anything with the name the source has (CR 201.2), unlike nameIsSelf, which is the source alone. */
+  /** "Each creature you control named ~": anything with the name the source has (CR 201.2), unlike nameIsSelf, which is the source alone. Only of a text read without a card: a card's own name is put there as it is compiled (CR 201.5). */
   namedAsSelf?: true;
-  /** An exact card name. In a search, '~' is the name of the source itself ("cards named ~": the other cards of that name). */
+  /** An exact card name. In a search of a text read without a card, '~' is the name of the source itself ("cards named ~": the other cards of that name). */
   name?: string;
   /** With zone 'stack', which kinds of things on it: "target activated or triggered ability" (CR 113.3b, 113.3c, 113.7). Without it a spell only (CR 112.1). */
   onStack?: ('spell' | 'activated' | 'triggered')[];

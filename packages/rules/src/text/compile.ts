@@ -76,7 +76,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 47;
+export const COMPILER_VERSION = 49;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -1785,6 +1785,17 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   return /^overload\b/im.test(card.text) ? withOverload(face, card, file, opts) : face;
 }
 
+/**
+ * "Creatures you control named ~", "a card named ~", "cards not named ~": anything with the name printed there,
+ * whatever the object that has the ability is called by then (CR 201.2, 201.5): a copy of it may have another
+ * name (CR 707.9b). A text read alone has no name to put there, and is held to its source's.
+ */
+function namedAsPrinted<T>(v: T, name: string): T {
+  if (name === '~' || typeof v !== 'object' || v === null) return v;
+  if (Array.isArray(v)) return v.map((x) => namedAsPrinted(x, name)) as T;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => (k === 'namedAsSelf' ? ['name', name] : k === 'notSelfName' ? [k, name] : k === 'name' && x === '~' ? [k, name] : [k, namedAsPrinted(x, name)]))) as T;
+}
+
 function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefined, opts: CompileOptions): CompiledFace & { notes: string[] } {
   // A corrected type line changes how the text reads (a spell's text is its effect), CR 205.
   const card = applyCharOverrides(printed, file);
@@ -1935,7 +1946,7 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     used += own;
   });
   const summary = guarded.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood');
-  return { abilities: guarded, summary, notes: [...new Set(f.notes)] };
+  return { abilities: guarded.map((a) => namedAsPrinted(a, card.name)), summary, notes: [...new Set(f.notes)] };
 }
 
 function lowerKeys(r: Record<string, string>): KeywordBook {
