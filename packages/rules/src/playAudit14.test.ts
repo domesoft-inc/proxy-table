@@ -125,3 +125,29 @@ describe('"each player may discard a card": everybody chooses, then all is disca
     expect([board(t), countersOf(t, 'Test Mog'), countersOf(t, 'Moogle')]).toStrictEqual([['Moogle', 'Test Mog'], 1, 1]);
   });
 });
+
+describe('two permissions to cast a card for the same cost are told apart (CR 601.2b, 601.3)', () => {
+  const smith = (name: string): CardSpec => being(name, 'Artificer', '2/4', 'Once during each of your turns, you may cast an artifact spell from your graveyard. If you cast a spell this way, that artifact enters tapped.');
+  const rock = (name: string): CardSpec => thing(name, 'Artifact', '{T}: Add {C}.', '{2}');
+  const ways = (t: PlayTable): string[][] => t.asked.flatMap((p) => (p.body.k === 'modes' ? [p.body.texts] : []));
+  it('by whose they are, and each is used up by itself', () => {
+    const t = playTable({ libraries: lands(2), graveyards: [[rock('Rock A'), rock('Rock B'), rock('Rock C')], []], battlefield: [[smith('Smith A'), smith('Smith B')], []] });
+    t.cast(0, 'Rock A');
+    expect(ways(t)).toStrictEqual([['Pay its mana cost {2} (allowed by Smith A)', 'Pay its mana cost {2} (allowed by Smith B)']]);
+    t.cast(0, 'Rock B');
+    expect([ways(t).length, board(t)]).toStrictEqual([1, ['Rock A', 'Rock B', 'Smith A', 'Smith B']]);
+    expect(t.d.refuse(0, { t: 'cast', obj: t.sc.id('Rock C'), face: 'front' })).not.toBe('');
+  });
+  it('two of one name are one way, and still allow a spell each', () => {
+    const t = playTable({ libraries: lands(2), graveyards: [[rock('Rock A'), rock('Rock B'), rock('Rock C')], []], battlefield: [[smith('Smith A'), smith('Smith A')], []] });
+    t.cast(0, 'Rock A');
+    t.cast(0, 'Rock B');
+    expect([ways(t), board(t)]).toStrictEqual([[], ['Rock A', 'Rock B', 'Smith A', 'Smith A']]);
+    expect(t.d.refuse(0, { t: 'cast', obj: t.sc.id('Rock C'), face: 'front' })).not.toBe('');
+  });
+  it('one alone asks nothing', () => {
+    const t = playTable({ libraries: lands(2), graveyards: [[rock('Rock A')], []], battlefield: [[smith('Smith A')], []] });
+    t.cast(0, 'Rock A');
+    expect(ways(t)).toStrictEqual([]);
+  });
+});
