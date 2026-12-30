@@ -129,7 +129,7 @@ export class LifePanel {
   private renderMana(me: PlayerSummary): void {
     const ui = this.ui();
     const floating = ui.rules?.view?.players[me.seat]?.pool.map((u) => u.type) ?? [];
-    const { total, colors, unknown } = manaBank(ui.view, ui.index, ui.overrides, floating);
+    const { total, colors, unknown } = manaBank(spendable(ui), ui.index, ui.overrides, floating);
     const key = JSON.stringify([total, colors, unknown, floating]);
     if (key === this.drawnMana) return;
     this.drawnMana = key;
@@ -179,4 +179,12 @@ function counterMenu(ui: Ui): MenuEntry[] {
   if (opponents.length > 0) entries.push({ header: 'Commander damage taken from' });
   for (const opp of opponents) entries.push({ element: counterRow(opp.name, me.counters[`cmdr:${opp.seat}`] ?? 0, change(`cmdr:${opp.seat}`)) });
   return entries;
+}
+
+/** The view with what cannot tap yet left out: a rules game knows which creatures are summoning sick. */
+function spendable(ui: Ui): Ui['view'] {
+  const rules = ui.rules;
+  if (!rules) return ui.view;
+  const players = ui.view.players.map((p) => ({ ...p, zones: { ...p.zones, battlefield: p.zones.battlefield.filter((c) => !rules.object(c.iid)?.rules?.sick) } }));
+  return { ...ui.view, players };
 }
