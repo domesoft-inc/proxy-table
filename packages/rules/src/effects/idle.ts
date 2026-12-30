@@ -56,6 +56,11 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
     const seat = s.rest || s.elseDiscard !== undefined ? null : one(run, s);
     return seat !== null && !allChars(state, lib, 'battlefield').some((d) => d.controller === seat && !cantBeSacrificed(state, lib, d.id) && matchesObjectFilter(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
   }
+  // The top of a library that holds no card (how many cards it holds is no secret, CR 400.2, 401.3).
+  if (s.op === 'look' && s.zone === 'library' && s.reveal === true) {
+    const seat = one(run, s);
+    return seat !== null && zoneList(state, 'library', seat).length === 0;
+  }
   if (s.op === 'gainLife') return s.who === 'you' && !s.whoRef && (openAmount(s.n) || openStat(run, s.n)) && whole(quantity(run, s.n)) === 0;
   if (!ACTS.has(s.op)) return false;
   const on = (s.op === 'counters' ? s.on : 'what' in s ? s.what : undefined) as Ref | undefined;

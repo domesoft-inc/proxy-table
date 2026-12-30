@@ -161,3 +161,18 @@ describe('"you may have it connive" says which creature (CR 608.2d, 701.50a)', (
     expect([countersOf(t, 'Test Crook', '+1/+1'), t.hand(0).length]).toStrictEqual([0, 0]);
   });
 });
+
+describe('"you may reveal the top card of your library" with no card there (CR 608.2d)', () => {
+  const engineer = being('Test Engineer', 'Artificer', '2/2', 'When this creature enters, you may reveal the top card of your library. If an artifact card is revealed this way, put it into your hand.');
+  const asked = (library: CardSpec[]): PlayTable => {
+    const t = playTable({ libraries: [library, []], hands: [[engineer], []] });
+    t.put(0, 'Test Engineer');
+    t.settle(say(true));
+    return t;
+  };
+  it('is not asked; with a card there it is', () => {
+    expect(questions(asked([]))).toStrictEqual([]);
+    const t = asked([rock()]);
+    expect([questions(t).length, t.hand(0).length]).toStrictEqual([1, 1]);
+  });
+});
