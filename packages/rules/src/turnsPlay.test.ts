@@ -11,7 +11,7 @@ import { viewFor } from './view.js';
 import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
-/** A written card every ability of which the engine carries out by itself. */
+/** The same card under another name. */
 const named = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
 const vanilla = (name: string, pt = '2/2') => written(name, 'Creature \u{2014} Bear', '{1}{G}', '', { pt });
 const deck = (tag: string): CardSpec[] => Array.from({ length: 24 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
