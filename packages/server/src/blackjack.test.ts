@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { BLACKJACK_BET_SECONDS } from '@proxytable/shared';
 import type { BlackjackServerMsg } from '@proxytable/shared';
 import { BlackjackHall } from './blackjack.js';
 
 function table(...names: string[]) {
   const due: (() => void)[] = [];
   let stopped = 0;
-  const hall = new BlackjackHall<number>({ setTimeout: (run) => due.push(run), clearTimeout: (id) => { if (id) { due[id - 1] = () => {}; stopped++; } } });
+  const delays: number[] = [];
+  const hall = new BlackjackHall<number>({ setTimeout: (run, ms) => (delays.push(ms), due.push(run)), clearTimeout: (id) => { if (id) { due[id - 1] = () => {}; stopped++; } } });
   let id = '';
   const players = names.map((name) => {
     const got: BlackjackServerMsg[] = [];
@@ -18,7 +20,7 @@ function table(...names: string[]) {
   });
   /** Runs out whatever deadline is waiting. */
   const timeUp = () => due.splice(0).forEach((run) => run());
-  return { hall, players, timeUp, cleared: () => stopped };
+  return { hall, players, timeUp, cleared: () => stopped, delays };
 }
 
 /** A hall whose deck is dealt in the same order every time. */
@@ -83,7 +85,7 @@ describe('the blackjack tables', () => {
 });
 
 it('gives the next bettor a whole countdown when the only one who bet gets up', () => {
-  const { players, timeUp, cleared } = table('ann', 'bo', 'cy');
+  const { players, timeUp, cleared, delays } = table('ann', 'bo', 'cy');
   const [ann, bo] = players;
   ann!.say({ a: 'bet', amount: 5 });
   const before = cleared();
@@ -91,6 +93,7 @@ it('gives the next bettor a whole countdown when the only one who bet gets up', 
   expect(cleared()).toBeGreaterThan(before);
   bo!.say({ a: 'bet', amount: 9 });
   expect(bo!.at().phase).toBe('betting');
+  expect(delays).toEqual([BLACKJACK_BET_SECONDS * 1000, BLACKJACK_BET_SECONDS * 1000]);
   // The new countdown runs out: the hand is dealt without the one who never bet.
   timeUp();
   expect(bo!.at().phase).not.toBe('betting');
