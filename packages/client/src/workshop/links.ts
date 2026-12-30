@@ -35,13 +35,15 @@ export async function finishRenames(workshop: Workshop, onScreen = ''): Promise<
   const touched: string[] = [];
   const pending = await workshop.renames();
   if (pending.length === 0) return touched;
-  const sets = (await workshop.sets()).filter((s) => s.editable).map((s) => s.file);
+  const listed = await workshop.sets();
+  const sets = listed.filter((s) => s.editable).map((s) => s.file);
   const names: string[] = [];
   for (const file of sets) names.push(...cardBlocks((await workshop.open(file)).doc.xml).map((b) => b.name));
   for (const rename of pending) {
     for (const file of [...rename.files]) {
       if (file === onScreen) continue;
-      // A set that is gone has nothing left to rename.
+      // A set that is there and cannot be read is tried again; one that is gone has nothing left to rename.
+      if (!sets.includes(file) && listed.some((s) => s.file === file)) continue;
       if (sets.includes(file)) {
         const { doc } = await workshop.open(file);
         const { xml, cards } = relinkXml(doc.xml, rename.from, rename.to, names);

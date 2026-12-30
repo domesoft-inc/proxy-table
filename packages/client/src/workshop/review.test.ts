@@ -198,3 +198,10 @@ it('does not read an attribute out of another one', () => {
   expect(was.number).toBe('1');
   expect(writeFields(block, { ...was, number: '2' }, 'Test')).toContain('<set num="2" note=" num=\'keep\'">Test</set>');
 });
+
+it('keeps a rename for a set it cannot read', async () => {
+  const library = memoryDisk({ 'customsets/B.xml': new Uint8Array([0xff, 0xfe, 0xff]) });
+  const workshop = createWorkshop(library, memoryDisk());
+  await relinkSets(workshop, ['B.xml', 'Gone.xml'], 'Ox', 'Elk');
+  expect((await workshop.renames())[0]?.files).toEqual(['B.xml']);
+});
