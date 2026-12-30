@@ -66,19 +66,28 @@ interface Sources {
 }
 
 /** The viewer's untapped battlefield cards that may make mana (profile known or unknown). */
-function untappedProfiles(view: PlayerView, index: CardLookup, overrides: OverrideLookup): Exclude<SourceProfile, { kind: 'none' }>[] {
+function untappedProfiles(view: PlayerView, index: CardLookup, overrides: OverrideLookup, sick: (iid: string) => boolean = () => false): Exclude<SourceProfile, { kind: 'none' }>[] {
   const identity = commanderIdentity(view, index);
   const profiles: Exclude<SourceProfile, { kind: 'none' }>[] = [];
   for (const card of viewerOf(view)?.zones.battlefield ?? []) {
     if (card.tapped) continue;
-    const profile = profileOf(card, index, overrides, identity);
+    const profile = sick(card.iid) ? untappingMana(card, index, identity) : profileOf(card, index, overrides, identity);
     if (profile !== null && profile.kind !== 'none') profiles.push(profile);
   }
   return profiles;
 }
 
-function untappedSources(view: PlayerView, index: CardLookup, overrides: OverrideLookup): Sources {
-  const profiles = untappedProfiles(view, index, overrides);
+/** What a creature that may not tap yet can still make: its abilities with no tap in the cost. */
+function untappingMana(card: CardView, index: CardLookup, identity: readonly Color[] | undefined): SourceProfile | null {
+  const data = card.faceDown || card.ref === null ? undefined : lookup(index, card);
+  if (data === undefined) return null;
+  const text = data.text.split('\n').filter((line) => !/\{t\}|^\s*(?:t\b|tap\b)/i.test(line)).join('\n');
+  // The type line goes too: the mana of a basic land type is made by tapping.
+  return parseManaSource({ ...data, typeLine: 'Creature', text }, identity);
+}
+
+function untappedSources(view: PlayerView, index: CardLookup, overrides: OverrideLookup, sick?: (iid: string) => boolean): Sources {
+  const profiles = untappedProfiles(view, index, overrides, sick);
   const colors = new Set<string>();
   let unknown = 0;
   let supply = 0;
@@ -274,8 +283,9 @@ export function manaBank(
   index: CardLookup,
   overrides: OverrideLookup,
   floating: readonly string[] = [],
+  sick?: (iid: string) => boolean,
 ): { total: number; colors: Record<string, number>; unknown: number } {
-  const { profiles, supply, unknown } = untappedSources(view, index, overrides);
+  const { profiles, supply, unknown } = untappedSources(view, index, overrides, sick);
   const colors: Record<string, number> = {};
   for (const type of floating) colors[type] = (colors[type] ?? 0) + 1;
   for (const profile of profiles) {
