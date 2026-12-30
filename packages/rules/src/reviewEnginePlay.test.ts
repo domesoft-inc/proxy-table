@@ -161,4 +161,42 @@ describe('what a spell needs to target before it is offered', () => {
     const t = playTable({ hands: [[end], []], battlefield: [[man('Mine')], []] });
     expect(legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast')).toBe(false);
   });
+  it('"for each opponent, ... another target" needs one besides the first', () => {
+    const twin = () => written('Test Twin', 'Sorcery', '{1}', 'Destroy target creature. For each opponent, destroy another target creature that player controls.');
+    const offered = (mine: string[], theirs: string[], last: string[] = []) => {
+      const t = playTable({ players: 3, hands: [[twin()], [], []], battlefield: [mine.map(man), theirs.map(man), last.map(man)] });
+      const yes = legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast');
+      // What is offered can be carried through.
+      if (yes) { t.cast(0, 'Test Twin'); expect(t.sc.find('Test Twin').zone).toBe('graveyard'); }
+      return yes;
+    };
+    expect([offered([], ['A']), offered([], ['A', 'B']), offered(['Mine'], ['A']), offered(['Mine'], []), offered([], ['A'], ['B']), offered(['Mine'], ['A'], ['B'])]).toStrictEqual([false, true, true, true, false, true]);
+  });
+});
+
+// CR 107.4e: a hybrid symbol may be left for the mana that pays it while the creature pays another, in whatever order they are printed.
+describe('convoke tries every way to share out hybrid symbols', () => {
+  const spell = (cost: string) => written('Test Rally', 'Sorcery', cost, 'Convoke\nYou gain 5 life.');
+  const soldier = (n: string, ...colors: string[]) => { const c = written(n, 'Creature — Soldier', '{1}', '', { pt: '1/1' }); c.card.colors = colors as 'W'[]; return c; };
+  const table = (cost: string, pool: string, ...soldiers: ReturnType<typeof soldier>[]) => playTable({ pools: [pool, ''], life: [40, 40], hands: [[spell(cost)], []], battlefield: [soldiers, []] });
+  const played = (t: PlayTable, ...names: string[]) => {
+    expect(legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast')).toBe(true);
+    t.cast(0, 'Test Rally', pick(...names));
+    return [t.life(0), names.every((n) => t.sc.find(n).status.tapped), t.sc.state.players[0]?.pool.length];
+  };
+  it('one creature and one mana', () => {
+    for (const cost of ['{G/W}{G/U}', '{G/U}{G/W}']) expect(played(table(cost, 'W', soldier('A', 'G')), 'A'), cost).toStrictEqual([45, true, 0]);
+    // The same of plain symbols and a creature of both colors.
+    for (const pool of ['W', 'U']) expect(played(table('{W}{U}', pool, soldier('A', 'W', 'U')), 'A'), pool).toStrictEqual([45, true, 0]);
+    expect(legalActions(...((t: PlayTable) => [t.sc.state, t.sc.lib, 0] as const)(table('{G/W}{G/U}', 'R', soldier('A', 'G')))).some((h) => h.action.t === 'cast')).toBe(false);
+  });
+  it('{2/W}: as many creatures may be chosen as can pay it, whatever other creatures there are', () => {
+    const three = () => table('{2/W}', '', soldier('A'), soldier('B'), soldier('C', 'W'));
+    expect(played(three(), 'A', 'B')).toStrictEqual([45, true, 0]);
+    expect(played(three(), 'A', 'C')).toStrictEqual([45, true, 0]);
+    expect(played(three(), 'C')).toStrictEqual([45, true, 0]);
+  });
+  it('many Phyrexian symbols alike are no more work than a few', () => {
+    expect(played(table('{1}{U/P}{U/P}{U/P}{U/P}{U/P}{U/P}{G/P}', '', soldier('A', 'G')), 'A')).toStrictEqual([31, true, 0]);
+  });
 });

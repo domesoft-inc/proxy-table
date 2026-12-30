@@ -689,7 +689,7 @@ function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: r
   if (convoked.length > 0 && cost.mana) {
     const creatures = convoked.map((id) => ({ id, colors: chars(state, lib, id).colors }));
     // Every creature tapped pays for something; of the ways to share it out, the first whose rest can be paid.
-    const ways = convokeWays(obj.stack?.way?.anyMana ? payableWith(obj.stack.way, cost.mana) : cost.mana, creatures).filter((w, i) => i === 0 || w.paid.length === creatures.length);
+    const ways = convokeWays(obj.stack?.way?.anyMana ? payableWith(obj.stack.way, cost.mana) : cost.mana, creatures).filter((w) => w.paid.length === creatures.length);
     const rest = ways.map((w) => ({ ...cost, mana: w.mana }));
     return rest.find((left) => costs.couldPayFor(state, lib, obj.controller, left, obj.id, obj.stack?.x ?? 0)) ?? rest[0] ?? cost;
   }
@@ -1235,7 +1235,9 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
     const all = targetCandidates(state, lib, caster, req);
     return without.length === 0 ? all : all.filter((c) => !('obj' in c && without.includes(c.obj)));
   };
-  const needed = reqs.map((req) => (req.onePer ? { ...req, min: 0 } : req));
+  // "For each opponent, ... another target ...": as many as there are opponents with a legal one (division.ts).
+  const announced = reqs.some((req) => req.onePer) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes } }) : reqs;
+  const needed = reqs.map((req, i) => (req.onePer ? announced[i] ?? req : req));
   return firstTargets(needed, needed.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
 }
 
