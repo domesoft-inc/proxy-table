@@ -79,7 +79,7 @@ export function pileKey(card: CardView, signature = '', byHand = false, index?: 
   // Looked up by name only, the data is of some other printing and says nothing about this one.
   const ref = card.ref;
   const data = found && (ref.set === '' || !found.printings || found.printings.some((p) => p.set === ref.set && p.num === ref.num)) ? found : undefined;
-  const what = data ? [card.ref.name, data.typeLine, data.pt, data.text].join('\x01') : refKey(card.ref);
+  const what = data ? [card.ref.name, data.typeLine, data.pt, data.text, [...(data.colors ?? [])].sort().join('')].join('\x01') : refKey(card.ref);
   return [what, card.owner, card.tapped ? 'tapped' : 'untapped', card.token ? 'token' : 'card', card.transformed ? 'flipped' : '', signature, ...counters.map(([k, n]) => k + '=' + n)].join('\x02');
 }
 
