@@ -40,6 +40,8 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
     let have = had;
     for (const s of steps) {
       if ((s.op === 'draw' || s.op === 'token' || s.op === 'addMana' || s.op === 'revealUntil') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
+      // "up to that many target creatures": the same.
+      if (!have && ownWords(s).includes('"upTo":{"bound":"amount"}') && s.op !== 'may') ok = false;
       // "with mana value less than or equal to that damage": the same.
       if (!have && /"manaValueVs":\{"cmp":"[<>=!]+","n":\{"bound":"amount"/.test(ownWords(s))) ok = false;
       if (s.op === 'roll' || s.op === 'chooseValue') have = true;
@@ -60,7 +62,7 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
       for (const key of INNER) {
         const inner = rec[key] as EffectIR | undefined;
         if (!inner) continue;
-        const after = visit(inner.steps, (key === 'ifYouDo' || key === 'whenYouDo') && s.op === 'may' ? done : asks && key === 'then' ? true : have);
+        const after = visit(inner.steps, (key === 'ifYouDo' || key === 'whenYouDo') && s.op === 'may' ? done || (key === 'whenYouDo' && s.tally !== undefined) : asks && key === 'then' ? true : have);
         if (key === 'body') done = after;
       }
       if (s.op === 'modal') for (const m of s.modes) visit(m.steps, have);

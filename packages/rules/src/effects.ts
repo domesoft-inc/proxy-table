@@ -33,7 +33,7 @@ import { findObject } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { describe, handedOn } from './effects/context.js';
 import { byHand } from './effects/byHand.js';
-import { draw, mill, shuffle, impulse, discard, scry, search, searchTogether, dig } from './effects/cards.js';
+import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, scry, search, searchTogether, dig } from './effects/cards.js';
 import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
 import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
@@ -230,6 +230,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   link,
   draw,
   discard,
+  discardOrSacrifice,
   mill,
   scry,
   surveil: scry,

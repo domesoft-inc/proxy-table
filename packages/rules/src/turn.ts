@@ -23,6 +23,7 @@ import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
 import { matchesObjectFilter } from './layers.js';
 import { dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
+import { combatBegins } from './lastCombat.js';
 import { laterEnds } from './later.js';
 import { hasRule, hasRuleOfOwn, maxHandSize, ruleBoard } from './rules.js';
 import { collect } from './triggers.js';
@@ -78,6 +79,7 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
     }
     case 'beginCombat':
       // CR 506.1: the combat phase begins; combat.ts fills this in.
+      combatBegins(state, lib);
       t.combat = makeCombat();
       t.combats = (t.combats ?? 0) + 1;
       return;

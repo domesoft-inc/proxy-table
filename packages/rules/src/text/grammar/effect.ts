@@ -109,6 +109,11 @@ const simplePlayerCards = (verb: string[], op: 'discard' | 'mill'): P<Steps> => 
   ...(op === 'discard' ? [
     map(seq(opt(word('you')), word('discard'), lit('your hand')), () => one({ op, who: 'you', n: { cards: 'hand', of: 'you' } })),
     discardsHand,
+    // "Discard one or more land cards."
+    map(seq(opt(who), word(...verb), lit('one or more'), alt(map(word('cards'), () => undefined), map(filterPhrase, (f) => {
+      const { zone, ...filter } = f.f;
+      return !f.plural || (zone !== undefined && zone !== 'hand') || filter.controller !== undefined || Object.keys(filter).length === 0 ? null : filter;
+    }))), ([p, , , filter]) => one({ op, who: subjectOr(p), n: ANY_NUMBER, upTo: true as const, some: true as const, ...(filter ? { filter } : {}) })),
     // "discard up to two cards", "discard any number of cards" (CR 608.2d).
     map(seq(opt(who), word(...verb), alt(map(seq(lit('up to'), number), ([, n]) => n), map(lit('any number of'), () => ANY_NUMBER)), word('cards')), ([p, , n]) => one({ op, who: subjectOr(p), n, upTo: true as const })),
     // "discard a black card", "discards two land cards": only cards that fit (CR 701.9).
@@ -461,6 +466,8 @@ const sacrificeOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), w
  * player"), and "target opponent chooses a creature they control" (what follows says "it").
  */
 const choices: P<Steps> = alt(
+  map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('a player')), lit('at random'), opt(lit("that ~ didn't attack during your last combat"))), ([, , who, last]) =>
+    one({ op: 'choosePlayer', from: who === 'a player' ? 'any' : 'opponent', random: true, ...(last === undefined ? {} : { unattacked: true as const }) })),
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('another player'))), () => one({ op: 'choosePlayer', from: 'opponent' })),
   map(seq(opt(word('you')), word('choose'), lit('a player with the most life or tied for most life')), () => one({ op: 'choosePlayer', from: 'any', mostLife: true })),
   map(seq(opt(word('you')), word('choose'), lit('a player')), () => one({ op: 'choosePlayer', from: 'any' })),
@@ -835,6 +842,8 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   ...replacementClauses,
   // "exile target creature until ~ leaves the battlefield", "put a card exiled with ~ onto the battlefield" (linked.ts).
   ...linkClauses({ objectRef, filterPhrase, how, howMany: chosenHowMany, chosen: chosenAmong }),
+  // "Exile the top two cards of your library", and nothing more said of them here (what is "exiled with ~" is links.ts's).
+  map(seq(word('exile'), topCards), ([, n]) => one({ op: 'exile', what: { t: 'top', n, who: 'you' } })),
 );
 
 /** Words between clauses: ", then", "and", ",". Filler words cost nothing (docs section 3.1). */
@@ -928,8 +937,15 @@ const mayPay: P<{ who: PlayerRef; cost: CostIR }> = map(seq(opt(who), lit('may p
 /** "You may pay any amount of {R}", "... any amount of mana": how much is chosen as it is paid (CR 107.3f). */
 const whichAmount: P<Extract<StepIR, { op: 'pay' }>> = map(seq(opt(word('you')), lit('may pay any amount of'), alt(manaSymbol, map(word('mana'), () => null))), ([, , s]) =>
   (s === null ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] } } : s.kind === 'color' ? { op: 'pay' as const, who: 'you' as const, cost: { mana: [{ kind: 'x' as const }], parts: [] }, xIn: s.c } : null));
+const ONE_OTHER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
 const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that player does'), lit('if the player does')), opt(punct(',')));
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
+/** "You may discard one or more land cards. When you do, return up to that many ...": as many as were (CR 603.12, 608.2c). */
+const tallied = (l: Extract<StepIR, { op: 'may' }>): StepIR => {
+  const only = l.body.steps.length === 1 ? l.body.steps[0] : undefined;
+  const of = only?.op === 'discard' ? 'discarded' as const : only?.op === 'playerSacrifices' ? 'sacrificed' as const : undefined;
+  return of !== undefined && ownWords({ op: 'may', who: 'you', body: l.whenYouDo as EffectIR }).includes('"bound":"amount"') ? { ...l, tally: of } : l;
+};
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));
 /** A reflexive "when you do" after an instruction that was no choice (CR 603.12): done without asking. */
 const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || (l.op === 'token' && l.under === undefined && !l.eachOpponent) || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
@@ -1400,10 +1416,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const put = may?.op === 'may' && !may.ifYouDo && !may.whenYouDo && !may.ifYouDont && may.body.steps.length === 1 ? may.body.steps[0] : undefined;
       return l.op === 'if' && may?.op === 'may' && put?.op === 'move' && put.to === 'battlefield' ? { ...l, then: { steps: [{ ...may, ifYouDont: later(notPut) }] }, otherwise: body(notPut) } : null;
     })) return;
+    // "That player may draw a card. If they do, ...": the one who was offered it (CR 608.2c).
+    const theyTook = at(t, s, seq(alt(lit('if they do'), lit('if that player does'), lit('if the player does')), opt(punct(','))), c);
+    if (theyTook !== null && continues((l) => (l.op === 'may' && ONE_OTHER.includes(l.who) && !l.ifYouDo && !l.whenYouDo && !l.ifYouDont ? { ...l, ifYouDo: body(theyTook) } : null))) return;
     const didNot = at(t, s, ifTheyDont, c);
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);
-    if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: l.who === 'you' ? paidWhen(l, reflexive) : paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
+    if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? tallied({ ...l, whenYouDo: body(reflexive) }) : l.op === 'pay' && !l.then ? { ...l, then: l.who === 'you' ? paidWhen(l, reflexive) : paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
     const theyDid = at(t, s, whenTheyDo, c);
     if (theyDid !== null && continues((l) => reflexiveOfTheirs(l, body(theyDid)))) return;
     // "You may cast that card. If you do, ..." (CR 608.2g): whether it was cast.

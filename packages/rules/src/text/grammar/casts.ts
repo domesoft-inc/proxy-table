@@ -16,7 +16,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import type { ConditionIR, CostIR, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -136,6 +136,10 @@ export const castStatics: P<StaticRead>[] = [
     const cards = f.plural ? spellsFromYard(f.f) : null;
     return cards === null ? null : { mods: [rule({ k: 'castFrom', zone: 'graveyard', cards, who: 'you' })] };
   }),
+  // "You may play cards exiled with ~", also only while something holds: "During your turn, as long as ..., you may play cards exiled with ~" (CR 607.2a, 611.3a).
+  map(seq(many(lazy(() => whileFirst)), alt(
+    map(alt(lit('you may play cards exiled with ~'), lit('you may play lands and cast spells from among cards exiled with ~')), () => true), map(lit('you may cast spells from among cards exiled with ~'), () => false))), ([conds, play]) =>
+    ({ mods: [rule({ k: 'castFrom', zone: 'exile', cards: { linkedTo: 'exiled' }, who: 'you', ...(play ? { play: true as const } : {}) })], ...(conds.length === 0 ? {} : { cond: conds.length === 1 ? conds[0] as ConditionIR : { c: 'all' as const, conds } }) })),
   // CR 305.1, 601.2a.
   map(lit('you may play lands and cast spells from the top of your library'), () =>
     ({ mods: [rule({ k: 'castFrom', zone: 'library', cards: {}, who: 'you', play: true })] })),

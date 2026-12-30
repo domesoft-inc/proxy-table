@@ -17,7 +17,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
   switch (c.what) {
     case 'cardDrawn': return (c.who === 'you' ? "you've drawn " : who + ' has drawn ') + more(c.n, 'a card', 'cards') + ' this turn';
     case 'sacrificed': {
-      const noun = c.of ?? 'permanent';
+      const noun = c.of === 'nontoken' ? 'nontoken permanent' : c.of ?? 'permanent';
       return who + ' sacrificed ' + more(c.n, (/^[aeiou]/.test(noun) ? 'an ' : 'a ') + noun, noun + 's') + ' this turn';
     }
     case 'tokenCreated': return who + ' created ' + more(c.n, 'a token', 'tokens') + ' this turn';

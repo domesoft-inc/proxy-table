@@ -340,6 +340,8 @@ export type StepIR =
   | { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil'; who: PlayerRef; whoRef?: Ref; n: Quantity;
       /** For discard: "up to two cards", "any number of cards": fewer may be discarded, also none. For draw, "may draw up to two cards": the player says how many as the instruction runs (CR 608.2d). */
       upTo?: true;
+      /** With upTo, "one or more cards": not none, when there is a card to discard. */
+      some?: true;
       /** For discard: "their hand", of several players: every card there; n is then not used. */
       all?: true;
       /** For discard: "unless they control a Plains": a player who controls such a permanent discards nothing (CR 608.2c). */
@@ -751,7 +753,11 @@ export type StepIR =
    * the effect resolves (CR 608.2d); it is not a target (CR 115.1). The player chosen is "that
    * player" (the 'player' binding) for the rest of the effect and for what it sets up.
    */
-  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "A player with the most life or tied for most life". */ mostLife?: true }
+  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "A player with the most life or tied for most life". */ mostLife?: true;
+      /** "At random": the generator chooses among them, nobody is asked. */
+      random?: true;
+      /** "That ~ didn't attack during your last combat" (CR 508.1b; lastCombat.ts): only such players. */
+      unattacked?: true }
   /**
    * "Starting with you, each player votes for past or present", "... for a creature you don't control"
    * (CR 701.38): each player votes once, in turn order from the controller, each seeing the votes
@@ -829,7 +835,11 @@ export type StepIR =
       /** aside: the cards stay where they are, set aside for the instructions that follow (Ref aside, StepIR putRest). */
       to: 'hand' | 'battlefield' | 'exile' | 'aside'; tapped?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' | 'aside' }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
-  | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR }
+  | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR;
+      /** "That many" in whenYouDo is how many of these the body did (CR 603.12, 608.2c). */
+      tally?: ResultOf }
+  /** "You and defending player each discard a card or sacrifice a permanent": one or the other, chosen by each in turn order, done at once (CR 101.4). */
+  | { op: 'discardOrSacrifice'; who: PlayerRef; andYou?: true }
   | { op: 'delayed'; when: TriggerIR; body: EffectIR;
       /** "When ... this turn": it triggers every time until the turn ends, not once (CR 603.7b). */
       /**
@@ -957,6 +967,8 @@ export type Ref =
    * with the announced X ("with mana value X or less").
    */
   | { t: 'linked'; key: 'exiled' | 'chosen'; only?: ObjectFilter; mvX?: Comparison }
+  /** The cards on top of a library: "exile the top two cards of your library" (CR 401.1). */
+  | { t: 'top'; n: Quantity; who: PlayerRef }
   /** The cards an earlier instruction of this effect looked at, revealed or exiled from a library, that are still where it left them. */
   | { t: 'aside' };
 
@@ -1304,7 +1316,7 @@ export type ConditionIR =
   /** Something happened earlier this turn: "if you cast a spell this turn", "if a creature died this turn". n defaults to one or more. */
   | { c: 'happened'; what: Happening; who: 'you' | 'opponent' | 'anyone' | 'thatPlayer'; n?: [Comparison, number];
       /** For sacrificed: only permanents of this card type ("if you sacrificed two or more artifacts this turn"). */
-      of?: CardType }
+      of?: CardType | 'nontoken' }
   /** A fact of this turn about particular objects: "if ~ dealt combat damage to a player this turn" (turnFacts.ts). */
   | { c: 'turnFact'; fact: TurnFactIR }
   /** "if ~ attacked this turn"; of what the source is attached to: "if equipped creature didn't attack this turn". */
@@ -1333,6 +1345,8 @@ export type ConditionIR =
   | { c: 'castThisWay'; filter?: ObjectFilter }
   /** "If that card is still on top of your library": the cards set aside (Ref aside) are where they were left. */
   | { c: 'stillThere' }
+  /** "If you can't choose an opponent this way": the last choice of a player found nobody to choose (CR 609.3). */
+  | { c: 'nobodyChosen' }
   /**
    * "Counter target spell unless its controller pays {2}. If they don't, ...": the payment the
    * instruction just before offered was not made (CR 118.12). Only straight after such an instruction.
@@ -1770,8 +1784,10 @@ export type CombatRuleIR =
   | { k: 'maxBlockers'; n: number }
   | { k: 'minBlockers'; n: number }
   /** "attack you this turn if able" (CR 508.1d): a requirement to attack the player who made the effect. */
-  | { k: 'mustAttackYou' }
-  | { k: 'cantAttackYou'; /** "... or planeswalkers you control". */ walkers?: true };
+  | { k: 'mustAttackYou'; /** "~ attacks that player this combat if able": that player, and not the one who made the effect. */ who?: PlayerRef }
+  | { k: 'cantAttackYou'; /** "... or planeswalkers you control". */ walkers?: true;
+      /** "During their next turn": only in the next turn of that player, which is also when it ends. */
+      inNextTurnOf?: PlayerRef };
 
 /**
  * "One mana of any color that a land an opponent controls could produce", "of any type that a land

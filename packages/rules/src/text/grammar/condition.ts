@@ -151,6 +151,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // What the instruction just before did (CR 608.2c): "If you can't, ...", and after "counter ...
   // unless its controller pays", "If they don't, ...". compile.ts checks what they follow.
   // (The comma must follow: "If they don't have flying, ..." is another sentence.)
+  map(lit("you can't choose an opponent this way"), () => ({ c: 'nobodyChosen' as const })),
   map(seq(alt(lit("you can't"), lit('you cannot')), ahead(punct(','))), () => ({ c: 'couldNot' as const })),
   map(seq(alt(lit("they don't"), lit('they do not'), lit("that player doesn't"), lit("its controller doesn't")), ahead(punct(','))), () => ({ c: 'unpaid' as const })),
   // "it's a commander or legendary creature": a commander (CR 903.3), or else what the rest says.

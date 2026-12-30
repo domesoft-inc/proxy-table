@@ -25,6 +25,8 @@ const howMany: P<HowMany> = alt<P<HowMany>[]>(
   map(lit('up to x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const } })),
   // "X target creatures": exactly that many; both bounds come down to it (division.ts announcedReqs).
   map(word('x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const }, exactly: true as const })),
+  // "up to that many target creatures": the number the ability was handed (settleAmount.ts says where there is one).
+  map(lit('up to that many'), () => ({ min: 0, max: ANY_NUMBER, upTo: { bound: 'amount' } })),
   map(lit('up to one hundred'), () => ({ min: 0, max: ANY_NUMBER })),
   map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n })),
   map(lit('up to one'), () => ({ min: 0, max: 1 })),

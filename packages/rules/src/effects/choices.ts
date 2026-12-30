@@ -10,6 +10,7 @@ import { emit } from '../events.js';
 import type { EffectIR, ResultOf, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
+import { hitLastCombat } from '../lastCombat.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
@@ -162,7 +163,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
-  if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: describe(step.whenYouDo) });
+  if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: describe(step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}) });
   return [...step.body.steps, ...gate(step.again === undefined ? then : [...then, step])];
 }
 
@@ -174,20 +175,21 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
  */
 export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer' }>, answers: Answer[] | null): Out {
   const { state } = run;
-  const seats = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
+  const spared = step.unattacked ? hitLastCombat(state, run.you, run.self) : [];
+  const seats = (step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state)).filter((s) => !spared.includes(s));
   const top = Math.max(...seats.map((s) => state.players[s]?.life ?? 0));
   const options = step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : seats;
   const what = step.from === 'opponent' ? 'an opponent' : 'a player';
-  if (!answers && options.length > 1) {
+  if (!answers && !step.random && options.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing ' + what,
       body: { k: 'choosePlayer', options, text: 'Choose ' + what + '.' }, default: { k: 'choosePlayer', seat: options[0] as Seat },
     }));
   }
   const a = answers?.[0];
-  const chosen = a && a.k === 'choosePlayer' && options.includes(a.seat) ? a.seat : options[0];
-  if (chosen === undefined) delete run.st.bindings.player;
-  else {
+  const chosen = a && a.k === 'choosePlayer' && options.includes(a.seat) ? a.seat : options[step.random && options.length > 1 ? nextInt(state, options.length) : 0];
+  delete run.memo.nobody;
+  if (chosen === undefined) { delete run.st.bindings.player; run.memo.nobody = true; } else {
     run.st.bindings.player = { player: chosen };
     emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen });
   }

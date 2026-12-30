@@ -12,12 +12,12 @@ import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
-import { drawCards, searchForbidden } from '../playerRules.js';
-import { findObject, getObject, isPlaying, makeMoveRequest, zoneList } from '../state.js';
+import { cantBeSacrificed, drawCards, searchForbidden } from '../playerRules.js';
+import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
-import { began, moveNoted, setAside } from './results.js';
+import { began, moveGivenUp, moveNoted, setAside } from './results.js';
 import { randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 
@@ -119,6 +119,7 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
     return 'next';
   }
   const upTo = step.op === 'discard' && step.upTo === true;
+  const least = step.op === 'discard' && step.some ? 1 : 0;
   if (!answers) {
     // CR 701.9a, 101.4a: each player chooses in secret, all at once.
     const prompts: Prompt[] = [];
@@ -130,8 +131,8 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
       const most = Math.min(n, hand.length);
       prompts.push(makePrompt(state, {
         seat, title: 'choosing what to discard', private: true,
-        body: { k: 'chooseObjects', from: hand, min: upTo ? 0 : n, max: most, text: 'Discard ' + (upTo ? 'up to ' : '') + (most === 1 ? 'a card' : most + ' cards') + '.' },
-        default: { k: 'chooseObjects', objs: upTo ? [] : hand.slice(0, n) },
+        body: { k: 'chooseObjects', from: hand, min: upTo ? least : n, max: most, text: 'Discard ' + (upTo ? 'up to ' : '') + (most === 1 ? 'a card' : most + ' cards') + '.' },
+        default: { k: 'chooseObjects', objs: hand.slice(0, upTo ? least : n) },
       }));
     }
     if (prompts.length > 0) {
@@ -147,10 +148,40 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
     let chosen = k >= 0 ? chosenOf(answers, k).filter((id) => hand.includes(id)) : [];
     chosen = [...new Set(chosen)];
     // A hand no larger than the number, or an answer the board outgrew: from the top of the list.
+    if (least > chosen.length) chosen = hand.slice(0, 1);
     if (!upTo && chosen.length < Math.min(n, hand.length)) chosen = [...chosen, ...hand.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, hand.length));
     all.push(...chosen.slice(0, n));
   }
   memo.them = moveNoted(run, 'discarded', all, 'graveyard', 'discard');
+  return 'next';
+}
+
+/** "You and defending player each discard a card or sacrifice a permanent" (CR 101.4, 701.9a, 701.21a): each chooses one of either, then all of it is done at once. */
+export function discardOrSacrifice(run: Run, step: StepOf<'discardOrSacrifice'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const told = players(run, step.who);
+  const seats = apnapOrder(state).filter((s) => told.includes(s) || (step.andYou === true && s === run.you));
+  const own = (seat: Seat): ObjId[] => [...zoneList(state, 'hand', seat), ...allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && !cantBeSacrificed(state, lib, d.id)).map((d) => d.id)];
+  if (!answers) {
+    const asked = seats.filter((s) => own(s).length > 1);
+    if (asked.length > 0) {
+      memo.scr = asked;
+      return askFor(run, asked.map((seat) => makePrompt(state, {
+        seat, title: 'choosing what to discard or sacrifice', private: true,
+        body: { k: 'chooseObjects', from: own(seat), min: 1, max: 1, text: 'Discard a card or sacrifice a permanent.' },
+        default: { k: 'chooseObjects', objs: own(seat).slice(0, 1) },
+      })));
+    }
+  }
+  const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
+  const all = seats.flatMap((seat) => {
+    const from = own(seat);
+    const k = asked.indexOf(seat);
+    const said = k < 0 ? undefined : chosenOf(answers, k).find((id) => from.includes(id));
+    return (said ?? from[0]) === undefined ? [] : [(said ?? from[0]) as ObjId];
+  });
+  const held = (id: ObjId): boolean => findObject(state, id)?.zone === 'hand';
+  memo.them = moveGivenUp(run, all.filter(held), all.filter((id) => !held(id)));
   return 'next';
 }
 

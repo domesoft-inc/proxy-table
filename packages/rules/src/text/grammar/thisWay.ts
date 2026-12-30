@@ -191,6 +191,7 @@ function leaves(s: StepIR): Kind[] {
     case 'destroy': return ['destroyed', 'died'];
     case 'sacrifice': case 'playerSacrifices': return ['sacrificed', 'died'];
     case 'discard': return ['discarded'];
+    case 'discardOrSacrifice': return ['discarded', 'sacrificed', 'died'];
     case 'counter': return ['countered'];
     case 'exile': return ['exiled'];
     case 'mill': return ['milled'];

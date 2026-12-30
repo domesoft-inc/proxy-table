@@ -12,7 +12,7 @@ import { TIMES_PAID } from '../copyKeywords.js';
 import { emit } from '../events.js';
 import { enchantedPlayer } from '../enchantPlayer.js';
 import { monarchOf } from '../monarch.js';
-import type { Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../ir.js';
+import type { Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultOf, StepIR } from '../ir.js';
 import { isLaterWords, laterDuration } from '../later.js';
 import { matchesObjectFilter } from '../layers.js';
 import type { FilterEnv } from '../filterMore.js';
@@ -38,7 +38,7 @@ export type QStep = StepIR
   | { op: '_chosen'; steps: StepIR[] }
   /** One of the effect's own lists of modes that nobody was asked about yet: its place among them (modes.ts). */
   | { op: '_list'; list: number; modal: Modal }
-  | { op: '_reflexive'; effect: EffectIR; text: string; /** Only when the instruction before really acted on something: what it left as "it". */ ifThem?: true }
+  | { op: '_reflexive'; effect: EffectIR; text: string; /** Only when the instruction before really acted on something: what it left as "it". */ ifThem?: true; /** "That many" in it: how many of these were done (StepIR may). */ tally?: ResultOf }
   /** The controller picks one of what of names; it becomes "it" for the instruction that follows (Ref oneOf, effects/pick.ts). */
   | { op: '_pick'; of: Ref }
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
@@ -89,6 +89,8 @@ export interface Memo {
   aside?: ObjId[];
   /** "Choose target ...": "it" is that one from here on, no longer what the event was about (effects/aside.ts aim). */
   aimed?: true;
+  /** The last "choose an opponent" found nobody to choose: "that player" is nobody (CR 609.3). */
+  nobody?: true;
   hits?: ObjId[];
   /** What got the most votes (effects/vote.ts). */
   voted?: ObjId[];
@@ -206,6 +208,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
+    case 'top': { const n = whole(quantity(run, ref.n)); if (n === null) { run.blind = 'how many cards'; return []; } return players(run, ref.who).flatMap((seat) => topOf(state, seat, n)); }
     case 'aside': return (run.memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
   }
 }

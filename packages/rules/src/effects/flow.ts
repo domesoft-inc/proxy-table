@@ -69,6 +69,8 @@ export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
   };
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
+  const many = step.tally ? resultItems(run, step.tally) : null;
+  if (many !== null) bindings.amount = { n: many.length };
   // "Sacrifice a creature. When you do, ... the sacrificed creature's power": the one just sacrificed, as it last was (CR 603.12, 608.2h).
   if (JSON.stringify(step.effect).includes('"name":"' + SACRIFICED + '"')) {
     const was = derivedOf(run, { t: 'bound', name: SACRIFICED });
@@ -170,6 +172,7 @@ function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       return list.some((t) => ('player' in t ? cond.player === true : findObject(run.state, t.obj)?.zone === 'battlefield' && matchBody(run.state, cond.filter, chars(run.state, run.lib, t.obj), run.you, run.self, filterEnv(run))));
     }
     case 'stillThere': return objectsOf(run, { t: 'aside' }).length > 0;
+    case 'nobodyChosen': return run.memo.nobody === true;
     case 'couldNot': return typeof run.memo.did === 'boolean' ? !run.memo.did : null;
     case 'unpaid': return typeof run.memo.paid === 'boolean' ? !run.memo.paid : null;
     // What an earlier instruction of this effect really did (results.ts, CR 608.2c).

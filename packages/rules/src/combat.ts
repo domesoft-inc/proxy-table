@@ -28,6 +28,7 @@ import { exert } from './exert.js';
 import {
   cantAttack, damageSteps, hasDeathtouch, hasTrample, ignoresSummoningSickness, tapsToAttack,
 } from './keywords.js';
+import { attackedPlayer } from './lastCombat.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
@@ -455,6 +456,7 @@ function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'att
     combat.attackers.push({ id, target: { ...target }, defender, blockedBy: [], blocked: false });
     emit(state, 'public', { k: 'attack', obj: id, target: { ...target } });
     if ('player' in target) {
+      attackedPlayer(state, id, target.player);
       const me = playerOf(state, state.turn.active);
       const turn = state.turn.number;
       const known = me.attackedPlayers ?? [];
