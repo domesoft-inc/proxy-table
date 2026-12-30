@@ -114,7 +114,8 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
   };
 
   const write = async (doc: SetDoc): Promise<void> => {
-    const { offered } = await readState(doc.file);
+    const before = await readState(doc.file);
+    const { offered } = before;
     /** Whether Documents holds this set; null when that cannot be told. */
     const second = copies ? await copies.list('').then((l) => l.some((e) => e.name === doc.file), () => null) : false;
     const copied = changed(doc) || offered.length > 0 || second !== false ? await copyOut(doc.file, doc.xml) : true;
@@ -126,14 +127,14 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     const state: State = { origins: doc.origins, deleted: doc.deleted, offered, copy: md5(encode(doc.xml)), from: md5(encode(doc.base)) };
     const held = await read(work, `${UPLOAD}/${doc.file}`);
     const heldBase = await read(work, `base/${doc.file}`);
-    const before = await readState(doc.file);
     // What is on disk now, in case the copy below is never written.
     const last = held === null ? undefined : before.copy === md5(encode(held)) ? before : before.previous;
     // A save kept from before has its own base, which the file may no longer hold.
     const lastBase = last === before ? heldBase : before.previous?.base ?? heldBase;
     if (last) state.previous = { origins: last.origins, deleted: last.deleted, copy: last.copy, from: last.from, ...(lastBase !== null && (lastBase !== doc.base || lastBase !== heldBase) ? { base: lastBase } : {}) };
     await work.write(`state/${doc.file}.json`, encode(JSON.stringify(state)));
-    await work.write(`base/${doc.file}`, encode(doc.base));
+    // It changes only when the shared file does, and a save comes with every pause in typing.
+    if (heldBase !== doc.base) await work.write(`base/${doc.file}`, encode(doc.base));
     await work.write(`${UPLOAD}/${doc.file}`, encode(doc.xml));
   };
 

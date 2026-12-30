@@ -74,6 +74,37 @@ describe('the workshop copy', () => {
     expect((await workshop.open('Test.xml')).incoming).toBe('none');
   });
 
+  it('writes only what a save changed, and the original again when that is new or gone', async () => {
+    const { library, work, workshop } = disks();
+    const written: string[] = [];
+    const write = work.write;
+    work.write = (path, data) => {
+      written.push(path);
+      return write(path, data);
+    };
+    const saves = async (doc: Parameters<typeof workshop.save>[0]): Promise<string[]> => {
+      written.length = 0;
+      await workshop.save(doc);
+      return written.map((path) => path.split('/')[0]!);
+    };
+    const { doc } = await workshop.open('Test.xml');
+    const first = editCard(doc, 0, card('Gamma Elk'));
+    expect(await saves(first)).toEqual(['state', 'base', 'upload']);
+    const second = editCard(first, 0, card('Delta Yak'));
+    expect(await saves(second)).toEqual(['state', 'upload']);
+    expect(text(work.files.get('base/Test.xml'))).toBe(SYNCED);
+    expect(await createWorkshop(library, work).open('Test.xml')).toEqual({ doc: second, incoming: 'none' });
+
+    await work.remove('base/Test.xml');
+    expect(await saves(first)).toEqual(['state', 'base', 'upload']);
+    const other = setFile(card('Alpha Ox'), card('Beta Imp'), card('Zed Elk'));
+    await library.write('customsets/Test.xml', bytes(other));
+    written.length = 0;
+    await workshop.keep(first);
+    expect(written).toContain('base/Test.xml');
+    expect(text(work.files.get('base/Test.xml'))).toBe(other);
+  });
+
   it('removes the copy when a set is edited back to what it was', async () => {
     const { work, workshop } = disks();
     const saved = await edit(workshop, 'Gamma Elk');
