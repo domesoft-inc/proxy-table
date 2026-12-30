@@ -18,6 +18,7 @@ import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { GameState, Seat } from '../state.js';
 import { isPlaying } from '../state.js';
+import { refuseState } from '../stateTriggers.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, durationOf, players, sourceDerived } from './context.js';
 
@@ -46,7 +47,12 @@ export function gameEnd(run: Run, step: StepOf<'loseGame' | 'winGame'>, answers:
   const seats = players(run, step.who, step.whoRef);
   const { hit, blocked } = verdictFor(state, lib, step.op, seats);
   if (blocked.length > 0 && !answers) emit(state, 'public', { k: 'note', text: list(blocked) + " can't " + word + ' the game now, so that part does nothing.' });
-  if (hit.length === 0) return 'next';
+  // A state trigger goes on being true after a no, or where nobody can win or lose now: without this it would ask again at once and without end.
+  const settled = (): void => { if (run.st.ability?.kind === 'triggered' && run.st.ability.when.ev === 'state' && run.st.source !== null && run.st.abilityIndex !== null) refuseState(state, run.st.source, run.st.abilityIndex); };
+  if (hit.length === 0) {
+    settled();
+    return 'next';
+  }
   if (!answers) {
     const name = sourceDerived(run)?.name ?? 'This effect';
     const text = name + ': "' + run.st.text + '" As the game reads it, ' + list(hit) + (hit.length === 1 ? ' ' + word + 's' : ' ' + word) + ' the game now. Apply that? '
@@ -60,6 +66,7 @@ export function gameEnd(run: Run, step: StepOf<'loseGame' | 'winGame'>, answers:
   const a = answers[0];
   if (!a || a.k !== 'yesNo' || !a.yes) {
     delete state.verdict;
+    settled();
     emit(state, 'public', { k: 'note', text: 'Nobody ' + word + 's the game: the table said no to "' + run.st.text + '". If someone should have, use a fix or concede.' });
     return 'next';
   }

@@ -9,6 +9,7 @@ import { emit } from '../events.js';
 import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
+import { phaseOut } from '../phasing.js';
 import { controlForbidden, heldOn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { protectedFrom } from '../rules.js';
@@ -83,6 +84,14 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   }
   addEffect(run, '6', ids, { k: 'addAbilities', abilities: clone(abilities) }, step.dur);
   memo.them = ids;
+  return 'next';
+}
+
+/** "~ phases out" (CR 702.26b): with what is attached, until the untap step of whoever controls it now. */
+export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
+  const ids = objectsOf(run, step.what);
+  phaseOut(run.state, run.lib, ids);
+  run.memo.them = ids;
   return 'next';
 }
 

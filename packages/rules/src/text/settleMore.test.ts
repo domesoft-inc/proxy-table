@@ -108,7 +108,8 @@ describe('left to the players where the engine could not judge them', () => {
 
   it('protection from a quality the rules module could not judge', () => {
     expect(one('Protection from creatures that are enchanted').kind).toBe('unread');
-    expect(one('Protection from multicolored').kind).toBe('unread');
+    expect(one('Protection from multicolored things').kind).toBe('unread');
+    expect(isAutomatic(one('Protection from multicolored'))).toBe(true);
     expect(isAutomatic(one('Protection from creatures with +1/+1 counters on them'))).toBe(true);
   });
 

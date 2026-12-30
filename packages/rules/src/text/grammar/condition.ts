@@ -4,6 +4,7 @@ import { thatRef } from './referents.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { thatRefs } from './referents.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { keywordName } from './vocab.js';
 import { counted, moreFewer, others, saidOfPlayer, versus, withoutZone } from './otherPlayers.js';
@@ -120,6 +121,8 @@ const itWords: P<Ref> = alt<P<Ref>[]>(
 
 /** "it's an Equipment", "that creature has flying", "it has two or more +1/+1 counters on it": only inside an effect. */
 const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  // "Return target permanent to its owner's hand. If it was an artifact, ...": as it was before it moved (CR 608.2h).
+  (t, i, c) => { const of = c.was; return of === undefined ? null : map(seq(lit('it was'), isA), ([, filter]): ConditionIR => ({ c: 'result', of, filter }))(t, i, c); },
   // "If that creature had a counter on it": counters of any kind (conditionMore.ts).
   anyCounterOnIt,
   // "If you spent mana from a Treasure to activate this ability" (spent.ts).
@@ -258,6 +261,14 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('an opponent controls'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'forPlayer' as const, who: 'anOpponent' as const, cond: { c: 'controls' as const, filter: sortFilter({ ...f.f, controller: 'thatPlayer' }), n } })),
   map(seq(lit('an opponent controls'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural ? null : { c: 'controls' as const, filter: theirs(f.f) })),
   map(lit("it's your turn"), () => ({ c: 'yourTurn' as const })),
+  // "there are thirty or more counters among artifacts and creatures you control" (CR 122.1).
+  map(seq(lit('there are'), atLeast, lit('counters among'), filterPhrase), ([, n, , f]) => (f.plural ? { c: 'compare' as const, a: { total: 'counters' as const, of: f.f }, cmp: n[0], b: n[1] } : null)),
+  // "if that spell's power is 4 or greater", "if that creature's toughness is 3 or less" (CR 208).
+  map(seq(thatRefs('spell', 'creature', 'card', 'permanent'), alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const)), word('is'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
+    ([of, stat, , b, cmp]) => ({ c: 'compare' as const, a: { stat, of }, cmp, b })),
+  map(lit("it's a combat phase"), () => ({ c: 'combatPhase' as const })),
+  map(lit("it's the first combat phase of the turn"), () => ({ c: 'combatPhase' as const, first: true as const })),
+  map(lit("it's the first combat phase of your turn"), () => ({ c: 'combatPhase' as const, first: true as const, whose: 'your' as const })),
   map(lit("it's your main phase"), () => ({ c: 'mainPhase' as const, whose: 'your' as const })),
   map(lit('it is your turn'), () => ({ c: 'yourTurn' as const })),
   map(lit("it's not your turn"), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),

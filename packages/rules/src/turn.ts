@@ -25,6 +25,7 @@ import { dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeS
 import { laterEnds } from './later.js';
 import { hasRule, hasRuleOfOwn, maxHandSize, ruleBoard } from './rules.js';
 import { collect } from './triggers.js';
+import { phasingStep } from './phasing.js';
 import * as zones from './zones.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -53,8 +54,11 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
   const active = isPlaying(state, t.active) ? t.active : null;
   switch (step) {
     case 'untap':
-      // CR 502.3. Phasing (502.1) and day and night (502.2) are not supported.
-      if (active !== null) untapAll(state, lib, active);
+      // CR 502.1, then 502.3. Day and night (502.2) are not supported.
+      if (active !== null) {
+        phasingStep(state, lib, active);
+        untapAll(state, lib, active);
+      }
       return;
     case 'draw':
       // CR 504.1; the player who goes first may skip their first draw (CR 103.8a, settings.skipFirstDraw).
@@ -74,6 +78,7 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
     case 'beginCombat':
       // CR 506.1: the combat phase begins; combat.ts fills this in.
       t.combat = makeCombat();
+      t.combats = (t.combats ?? 0) + 1;
       return;
     case 'declareAttackers':
       // CR 508.1.
@@ -306,6 +311,7 @@ function beginNextTurn(state: GameState, lib: CardLibrary): void {
 function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, extra: { after: Seat } | null = null, rider: ExtraTurnRider | null = null): void {
   const t = state.turn;
   t.number = n;
+  delete t.combats;
   t.active = seat;
   t.combat = null;
   t.extraCleanup = false;
@@ -485,7 +491,7 @@ function cleanup(state: GameState, lib: CardLibrary, t: TaskOf<'cleanup'>): void
   }
 
   // CR 514.2: at once, damage wears off and "until end of turn" and "this turn" effects end.
-  for (const obj of objectsIn(state, 'battlefield')) {
+  for (const obj of [...objectsIn(state, 'battlefield'), ...objectsIn(state, 'phased')]) {
     obj.damage = 0;
     obj.deathtouched = false;
   }

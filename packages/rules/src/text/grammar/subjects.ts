@@ -42,6 +42,13 @@ function afterObjects(t: readonly Token[], i: number): boolean {
     if (tk.k === 'punct' && (tk.p === '.' || tk.p === ':')) break;
     j -= 1;
   }
+  // "Whenever you cast a white spell, put a +1/+1 counter on each legendary creature you control. They gain ...": the instruction is what follows the event.
+  const opens = t[j + 1];
+  if (opens && opens.k === 'word' && ['when', 'whenever', 'at'].includes(opens.w)) {
+    const comma = t.findIndex((x, k) => k > j && k < i && x.k === 'punct' && x.p === ',');
+    if (comma < 0) return false;
+    j = comma;
+  }
   const first = t[j + 1];
   if (!first || first.k !== 'word') return false;
   if (OBJECT_VERBS.has(first.w)) return true;

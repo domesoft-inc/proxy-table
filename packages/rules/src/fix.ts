@@ -32,6 +32,7 @@ import { findDef, hasBack } from './library.js';
 import { newId } from './rng.js';
 import { removeFromStack } from './stack.js';
 import { endThisCombat } from './turn.js';
+import { phaseIn } from './phasing.js';
 import { givePriority } from './priority.js';
 import type {
   ContinuousEffect, EffectDuration, GameObject, GameState, Layer, ManaType, Modification, ObjId, Seat, Step, Target, TokenDef, ZoneName } from './state.js';
@@ -494,6 +495,11 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): void {
   switch (op.op) {
     case 'move': {
+      // Putting a phased-out permanent anywhere brings it back first; onto the battlefield, that is all it takes.
+      if (findObject(state, op.obj)?.zone === 'phased') {
+        phaseIn(state, [op.obj]);
+        if (op.to === 'battlefield') return;
+      }
       const from = findObject(state, op.obj)?.zone ?? null;
       // The spell being cast is taken off the stack: its cast is over now, as for 'removeStackItem'
       // (stack.removeFromStack), also when the move itself waits for a commander's owner

@@ -192,6 +192,7 @@
 .card.r-attacking { outline: 2px solid var(--pt-danger); outline-offset: 1px; }
 .card.r-blocking { outline: 2px solid var(--pt-accent-2); outline-offset: 1px; }
 .card.r-sick { filter: saturate(0.6); }
+.card.r-phased { opacity: 0.45; }
 .badge.r-attack { background: #7a2a24; }
 .badge.r-block { background: #24527a; }
 .badge.planned { border: 1px dashed #fff8; }

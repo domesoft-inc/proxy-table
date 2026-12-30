@@ -347,6 +347,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     },
     players,
     battlefield: objectsIn(state, 'battlefield').map(objectView),
+    ...(state.phased ? { phased: state.phased.flatMap((p) => { const o = findObject(state, p.id); return o ? [{ ...objectView(o), controller: p.seat }] : []; }) } : {}),
     exile: objectsIn(state, 'exile').map(objectView),
     command: objectsIn(state, 'command').map(objectView),
     graveyards: state.players.map((p) => objectsIn(state, 'graveyard', p.seat).map(objectView)),

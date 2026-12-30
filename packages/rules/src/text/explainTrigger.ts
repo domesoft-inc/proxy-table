@@ -1,7 +1,7 @@
 // The words for the trigger events of grammar/triggerEvents.ts, and for lists of events: the same
 // reading explain.ts gives of every other trigger, kept apart so that file changes by two lines.
 import type { ObjectFilter, TriggerIR } from '../ir.js';
-import { nthEventText } from './explainTurn.js';
+import { nthEventText, ordinalWord } from './explainTurn.js';
 
 /** What explain.ts lends: its own words for filters. */
 export interface Words {
@@ -42,7 +42,9 @@ function eventText(w: TriggerIR, h: Words): string | null {
     case 'sacrificed': return 'Whenever ' + who + ' sacrifice' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true) : thing);
     case 'discards': if (w.cycled) return 'When you cycle ~';
       return 'Whenever ' + who + ' discard' + s + ' ' + card(w.oneOrMore === true);
+    case 'winsFlip': return 'Whenever ' + who + ' win' + s + ' a coin flip';
     case 'countersPut':
+      if (w.reaches !== undefined) return 'When the ' + ordinalWord(w.reaches) + ' ' + (w.counter ?? '') + ' counter is put on ' + thing;
       if (w.whose) return 'Whenever ' + who + ' put' + s + ' ' + counters(w.oneOrMore === true) + ' on ' + thing;
       return 'Whenever ' + counters(w.oneOrMore === true) + (w.oneOrMore ? ' are' : ' is') + ' put on ' + thing;
     case 'counterRemoved':

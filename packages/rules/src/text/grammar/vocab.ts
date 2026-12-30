@@ -81,7 +81,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'toxic', 'cycling', 'flashback', 'changeling',
   'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'improvise', 'delve', 'evoke', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'echo', 'monstrosity', 'monstrous', 'adapt', 'populate', 'discover', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
-  'rebound', 'retrace', 'sunburst', 'mayhem', 'unearth', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
+  'rebound', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'mayhem', 'unearth', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
   'blitz', 'foretell', 'foretold', 'dethrone', 'backup', 'monarch',
 ]);
 
@@ -106,6 +106,8 @@ export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string
   });
 }
 
+export const ORDINAL_WORDS: readonly string[] = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+
 /** Keyword names by their words, longest first: "first strike" before "first". */
 const KEYWORD_PHRASES: readonly [string[], KeywordId][] = KEYWORD_IDS
   .map((id): [string[], KeywordId] => [KEYWORDS[id].name.toLowerCase().split(' '), id])
@@ -124,7 +126,7 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'flying', 'reach', 'haste', 'vigilance', 'firstStrike', 'doubleStrike', 'deathtouch', 'lifelink', 'trample', 'menace',
   'defender', 'indestructible', 'hexproof', 'shroud', 'flash', 'prowess', 'undying', 'persist', 'cascade',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
-  'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
+  'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
 ]);
 
 /** "white", "blue", "black", "red" or "green" (CR 105.1). */

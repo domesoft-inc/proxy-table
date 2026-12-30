@@ -68,7 +68,9 @@ export type PromptBody =
   /** CR 508.1: declare attackers. must lists creatures required to attack if able (508.1d). */
   | { k: 'attackers'; options: AttackOption[]; must: ObjId[] }
   /** CR 509.1: declare blockers, for one defending player (802.4). */
-  | { k: 'blockers'; options: BlockOption[] }
+  | { k: 'blockers'; options: BlockOption[];
+      /** Attackers one creature alone can't block, and how many it takes (menace, "except by three or more creatures", CR 509.1b). */
+      needs?: Record<ObjId, number> }
   /**
    * CR 510.1c-d: assign one attacker's (or blocker's) combat damage among what it may damage.
    * recipients are in the suggested order; lethal[i] is what recipients[i] still needs to be

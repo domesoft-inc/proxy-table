@@ -225,7 +225,7 @@ export interface Scenario {
 
 /** Every object whose printed name is name, in zone order (libraries, hands, graveyards by seat, then shared zones). */
 export function findAll(state: GameState, lib: CardLibrary, name: string, where: Where = {}): GameObject[] {
-  const zones: ZoneName[] = where.zone ? [where.zone] : ['library', 'hand', 'graveyard', 'battlefield', 'stack', 'exile', 'command'];
+  const zones: ZoneName[] = where.zone ? [where.zone] : ['library', 'hand', 'graveyard', 'battlefield', 'stack', 'exile', 'command', 'phased'];
   return zones.flatMap((zone) => objectsIn(state, zone)).filter((obj) =>
     printedName(state, lib, obj) === name
     && (where.owner === undefined || obj.owner === where.owner)

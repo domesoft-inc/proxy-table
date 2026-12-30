@@ -229,6 +229,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const face = obj.face;
     const kicked = wasKicked(obj);
     const times = obj.stack?.times ?? 0;
+    const x = obj.stack?.x;
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = hastyWay(obj.stack?.way?.tag);
@@ -246,6 +247,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     if (now && giftTo !== null) markGifted(now);
     // CR 702.157a: the permanent's squad ability asks how often its cost was paid.
     if (now && times > 0) now.paidTimes = times;
+    if (now && typeof x === 'number') now.announcedX = x;
     // CR 702.138c: a permanent "escaped" if the spell it was had been cast for its escape cost.
     // CR 702.74a, 702.176a: "if its evoke cost was paid", asked by the abilities evoke and impending stand for (keywordAbilities.ts).
     if (now && paidFor !== null) now.designations = [...(now.designations ?? []), paidFor];

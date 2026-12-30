@@ -5,7 +5,7 @@ import type { Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { LATER } from './filterMore.js';
-import { filterPhrase } from './filter.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { colorWord } from './vocab.js';
 import { forEachCounter } from './counterWords.js';
 import { amountThisWay, forEachThisWay } from './thisWay.js';
@@ -29,6 +29,8 @@ export const amount: P<Quantity> = alt<P<Quantity>[]>(
   number,
   map(word('x'), () => ({ x: true as const })),
   map(lit('twice x'), () => ({ times: 2, of: { x: true as const } })),
+  // "you gain half X life ... Round down each time" (CR 107.1a): only where the text says how it is rounded.
+  (t, i, c) => { const way = c.round; return way === undefined ? null : map(lit('half x'), (): Quantity => ({ half: { x: true }, ...(way === 'up' ? { up: true as const } : {}) }))(t, i, c); },
 );
 
 /** How many objects a determiner names: "a", "an", "one", "two", "X". */
@@ -48,6 +50,12 @@ const statOwner: P<Ref> = alt<P<Ref>[]>(
   // What the instruction before tapped.
   map(lit("the tapped (creature's|permanent's|artifact's|land's)"), () => ({ t: 'bound' as const, name: TAPPED })),
 );
+/** The same thing named after "of": "the mana value of that card", "the power of the sacrificed creature". */
+const statOf: P<Ref> = alt<P<Ref>[]>(
+  map(lit('~'), () => ({ t: 'self' as const })),
+  thatRef('creature', 'spell', 'card', 'permanent', 'land', 'artifact', 'token'),
+  map(lit('the sacrificed (creature|artifact|permanent|land|enchantment|token)'), () => ({ t: 'bound' as const, name: SACRIFICED })),
+);
 /** Placeholder binding names the reader settles before an ability leaves compile.ts (settleMore.ts). */
 export const SACRIFICED = 'sacrificed';
 export const DIFFERENCE = 'difference';
@@ -65,6 +73,10 @@ const counterHolder: P<Ref> = alt<P<Ref>[]>(
   map(word('it'), () => ({ t: 'it' as const })),
   thatRef('creature', 'permanent'),
 );
+
+/** The binding of how often multikicker was paid (copyKeywords.ts TIMES_PAID). */
+const TIMES_KICKED = 'timesPaid';
+const kickedOne = alt(lit('~'), lit('this spell'), word('it'));
 
 /** A number worked out from the game: "the number of Soldiers you control", "its power", "your life total". */
 const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
@@ -85,15 +97,29 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // Until the targets are numbered, i says which printed phrase it is (its place in the text), so that
   // the copies "where X is ..." makes of one phrase stay one target (compile.ts numberEffect).
   (t, i, c) => map(seq(lit('the number of'), filterPhrase, lit('target player controls')), ([, f]) => ({ count: f.f, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'any' as const, min: 1, max: 1, text: 'target player' } } }))(t, i, c),
+  map(seq(lit('the number of'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined || !f.plural ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),
   map(seq(lit('the number of'), filterPhrase), ([, f]) => ({ count: f.f })),
   map(seq(lit('the number of differently named'), filterPhrase), ([, f]) => (f.plural ? { count: f.f, distinct: true as const } : null)),
   map(seq(lit('the number of colors among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
+  map(seq(lit('the number of colors'), thatRef('spell', 'card', 'creature', 'permanent'), word('is')), ([, of]) => ({ colorsOf: of })),
+  // "the amount of mana spent to cast that spell" of a cast trigger (triggers.ts CAST_MANA; compile.ts keeps it to those).
+  map(lit('the amount of mana spent to cast that spell'), () => ({ bound: 'castMana' })),
+  map(seq(lit('the number of counters among'), filterPhrase), ([, f]) => (f.plural ? { total: 'counters' as const, of: f.f } : null)),
+  map(seq(lit('the greatest number of'), filterPhrase), ([, f]) => {
+    // "... an opponent controls": of the opponents, the one with the most of them.
+    const { controller, ...what } = f.f;
+    return f.plural && controller === 'opponent' && what.zone === undefined ? { mostOfOpponent: what } : null;
+  }),
   map(seq(statOwner, stat), ([of, s]) => ({ stat: s, of })),
+  map(seq(lit('the'), stat, word('of'), statOf), ([, s, , of]) => ({ stat: s, of })),
+  map(seq(word('twice'), lazy(() => plainQuantity)), ([, of]) => ({ times: 2, of })),
   map(seq(opt(word('the')), word('total', 'combined'), stat, word('of'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f })),
   map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f, greatest: true as const })),
   // "the power of target creature you control" (CR 608.2h).
   map(seq(word('the'), stat, word('of'), lazy(() => target)), ([, s, , of]) => (of.t === 'target' && of.req.what === 'object' && of.req.max === 1 ? { stat: s, of } : null)),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
+  // CR 702.33c-e; settleMore.ts keeps it to the card with multikicker itself.
+  map(seq(lit('the number of times'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
   map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
   // What happened this turn (state.ts TurnLog).
   map(seq(lit('the number of'), playersWho), ([, q]) => q),
@@ -139,9 +165,12 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
   map(seq(lit('for each'), playersWho), ([, q]) => q),
   lazy(() => forEachTurned),
-  map(seq(lit('for each color among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
   map(seq(lit('for each opponent'), opt(lit('you have'))), () => ({ players: 'opponents' as const })),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
+  // "for each color among permanents you control" (CR 105.2); "for each kind of counter on it" (CR 122.1).
+  map(seq(lit('for each color among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
+  map(seq(lit('for each kind of counter on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '**' })),
+  map(seq(lit('for each time'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).
   forEachCounter,
   forEachThisWay,
@@ -155,6 +184,8 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // The group's Shouts: the words in the name of the mode chosen (triggers.ts castBindings; compile.ts keeps it to "whenever you cast").
   map(lit('for each word of power used to cast it'), () => ({ bound: CAST_WORDS })),
   map(seq(lit('for each'), filterPhrase), ([, f]) => ({ count: f.f })),
+  // "for each equipped creature you control", "for each enchanted permanent" (CR 301.5, 303.4): any of them, not the one the source is on.
+  map(seq(lit('for each'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),
 );
 
 /** "that many", "that much": the amount the trigger or previous instruction carried. */

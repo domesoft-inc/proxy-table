@@ -8,7 +8,7 @@
 import { allChars, chars } from './characteristics.js';
 import type { Comparison, CostIR, ObjectFilter, RuleModIR } from './ir.js';
 import { worksIn } from './ir.js';
-import { evasionAllows } from './keywords.js';
+import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target } from './state.js';
@@ -281,6 +281,11 @@ export function blockLimit(state: GameState, rb: RuleBoard, d: Derived): number 
 /** CR 509.1b: how many creatures may block d at most ("can't be blocked by more than one creature"); no limit is Infinity. */
 export function mostBlockers(state: GameState, rb: RuleBoard, d: Derived): number {
   return Math.min(Infinity, ...staticRulesOn(state, rb, 'maxBlockers', d).map((m) => m.rule.n), ...combatRulesFor(state, rb, 'maxBlockers', d).map((e) => e.rule.n));
+}
+
+/** CR 509.1b, 702.111b: how few creatures may block d ("can't be blocked except by three or more creatures", menace); every such restriction holds, so the highest counts. */
+export function fewestBlockers(state: GameState, rb: RuleBoard, d: Derived): number {
+  return Math.max(minBlockers(d.keywords), ...staticRulesOn(state, rb, 'minBlockers', d).map((m) => m.rule.n), ...combatRulesFor(state, rb, 'minBlockers', d).map((e) => e.rule.n));
 }
 
 /** The players d must attack if able, by "attack you this turn if able", and how many effects ask it for each: every one is a requirement of its own (CR 508.1d). */

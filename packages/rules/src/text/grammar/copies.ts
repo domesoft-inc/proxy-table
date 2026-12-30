@@ -81,6 +81,7 @@ function amendCopy(steps: readonly StepIR[], f: (s: Extract<StepIR, { op: 'copyS
   const put = (s: StepIR): StepIR[] => [...steps.slice(0, -1), s];
   if (last.op === 'copySpell') return put(f(last));
   if (last.op === 'may' && !last.ifYouDo && !last.whenYouDo && !last.ifYouDont) { const inner = amendCopy(last.body.steps, f); return inner ? put({ ...last, body: { steps: inner } }) : null; }
+  if (last.op === 'delayed' && last.when.ev === 'cast') { const inner = amendCopy(last.body.steps, f); return inner ? put({ ...last, body: { steps: inner } }) : null; }
   if (last.op === 'if' && !last.otherwise) { const inner = amendCopy(last.then.steps, f); return inner ? put({ ...last, then: { steps: inner } }) : null; }
   if (last.op === 'pay' && last.then && !last.otherwise && !last.each) { const inner = amendCopy(last.then.steps, f); return inner ? put({ ...last, then: { steps: inner } }) : null; }
   return null;
@@ -111,7 +112,8 @@ export function foldCopies(steps: StepIR[], whole?: string): StepIR[] {
     const s: StepIR = raw.op === 'may' ? drop({ ...raw, body: { steps: foldCopies(raw.body.steps) }, ifYouDo: inside(raw.ifYouDo), ifYouDont: inside(raw.ifYouDont) })
       : raw.op === 'pay' ? drop({ ...raw, then: inside(raw.then), otherwise: inside(raw.otherwise) })
         : raw.op === 'if' ? drop({ ...raw, then: { steps: foldCopies(raw.then.steps) }, otherwise: inside(raw.otherwise) })
-          : raw;
+          : raw.op === 'delayed' ? { ...raw, body: { steps: foldCopies(raw.body.steps) } }
+            : raw;
     const said = s.op === 'may' && s.who === 'you' && !s.ifYouDo && !s.whenYouDo && !s.ifYouDont && s.body.steps.length === 1 && s.body.steps[0]?.op === 'manual' ? s.body.steps[0].text
       : s.op === 'manual' ? s.text : null;
     if (said !== null && NEW_TARGETS_WORDS.test(said.trim())) {

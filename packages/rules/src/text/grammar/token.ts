@@ -10,7 +10,7 @@ import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
 import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantity.js';
-import { RULES_WORDS, colorWord, singular, subtypeWord, titleCase } from './vocab.js';
+import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtypeWord, titleCase } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
 export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen'];
@@ -52,12 +52,12 @@ const tokenName: P<string> = map(seq(word('named'), many(nameWord, undefined, 1)
 
 /** "with flying and haste", "with \"...\"", "with flying and \"...\"". */
 const withAbilities: P<AbilityIR[]> = (t, i, c) => {
-  // 'with toxic 1 and "..."': a keyword with its number (CR 702.164).
-  const counted = seq(word('with'), keywordRead, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
-  if (counted && counted.v[1].kw === 'toxic') {
-    const { kw, ...extra } = counted.v[1];
-    const nested = counted.v[2] ? c.compileQuoted(counted.v[2][1]) : [];
-    return counted.v[2] && nested.length === 0 ? null : { v: [keywordAbility(kw, extra), ...nested], i: counted.i };
+  // "with crew 2", "with flying and crew 2", 'with toxic 1 and "..."': a keyword that takes a number or a cost, last or before a quoted ability (CR 702.122, 702.6, 702.21, 702.164).
+  const costed = seq(word('with'), many(seq(map(keywordName, (k) => (PLAIN_KEYWORDS.has(k) ? k : null)), alt(seq(punct(','), word('and')), punct(','), word('and')))), keywordRead, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
+  if (costed && ['crew', 'equip', 'ward', 'toxic'].includes(costed.v[2].kw)) {
+    const { kw, ...extra } = costed.v[2];
+    const nested = costed.v[3] ? c.compileQuoted(costed.v[3][1]) : [];
+    return costed.v[3] && nested.length === 0 ? null : { v: [...costed.v[1].map(([k]) => keywordAbility(k)), keywordAbility(kw, extra), ...nested], i: costed.i };
   }
   const kws = seq(word('with'), keywordList, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
   if (kws) {
@@ -192,20 +192,23 @@ export const predefinedList: P<TokenSpec[]> = map(
 /** "Create Ember, a legendary 8/8 ... token with flying": the token's name said first (CR 111.4). */
 const nameFirst: P<TokenRead> = (t, i, c) => {
   // One token in the description; "for each ..." after it may still make more of them.
-  const said = seq(many(nameWord, undefined, 1), punct(','), ahead(lit('a legendary')))(t, i, c);
+  const said = map(seq(opt(tok((tk) => (tk.k === 'word' && tk.raw === 'The' ? tk.raw : null))), many(nameWord, undefined, 1), punct(','), ahead(lit('a legendary'))), ([the, ws]) => [the === undefined ? ws : [the, ...ws]] as const)(t, i, c);
   const r = said ? tokenPhrase(t, said.i, c) : null;
   if (!said || !r || r.v.spec.name !== undefined) return null;
   return { v: { ...r.v, spec: { name: said.v[0].join(' '), ...r.v.spec } }, i: r.i };
 };
 
-export const tokenPhrase: P<TokenRead> = alt(numbered, nameFirst, map(
-  seq(alt(count, thatMany), opt(word('tapped')), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
+/** "half X Food tokens, rounded up" (CR 107.1a). */
+const halfOf: P<TokenRead> = map(seq(lit('half x'), opt(word('tapped')), alt(named, described, plain), punct(','), word('rounded'), word('up', 'down')), ([, tapped, spec, , , way]) => ({ spec, n: { half: { x: true as const }, ...(way === 'up' ? { up: true as const } : {}) }, ...(tapped !== undefined ? { tapped: true as const } : {}) }));
+
+export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
+  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);
     if (q === null) return null;
     const out: TokenRead = { spec, n: q };
     if (tapped !== undefined || ta?.tapped) out.tapped = true;
-    if (ta?.attacking) out.attacking = true;
+    if (ta?.attacking || tapped === 'attacking') out.attacking = true;
     if (ta?.attackingPlayer) out.attackingPlayer = true;
     if (to) out.attachTo = to;
     return out;

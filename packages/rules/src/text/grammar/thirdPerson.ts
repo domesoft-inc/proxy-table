@@ -8,7 +8,7 @@ import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { PLAYER_WORDS, player } from './player.js';
-import { amount, count } from './quantity.js';
+import { amount, count, whereLetter } from './quantity.js';
 
 type Steps = StepIR[];
 
@@ -41,11 +41,15 @@ const putWhere = alt(
 
 /** "Search your library for a basic land card, reveal it, put it into your hand" and the same told of one other player (CR 701.23). */
 export const search: P<Steps> = map(
-  seq(opt(player), word('search', 'searches'), lit('(your|their) library for'), searchCount, filterPhrase,
+  seq(opt(player), word('search', 'searches'), lit('(your|their) library for'), searchCount, filterPhrase, opt(whereLetter),
     opt(seq(opt(punct(',')), opt(word('and')), word('reveal', 'reveals'), word('it', 'them', 'that'))), opt(punct(',')), opt(word('and')),
-    word('put', 'puts'), word('it', 'them', 'that'), opt(word('card', 'cards')), putWhere),
-  ([p, verb, , n, f, reveal, , , , , , where]): Steps | null => {
+    word('put', 'puts'), word('it', 'them', 'that', 'those'), opt(word('card', 'cards')), putWhere),
+  ([p, verb, , n0, f, letter, reveal, , , , , , where]): Steps | null => {
     const who = p ?? 'you';
+    // "for up to X basic land cards, where X is ..., put them": the X is what was said here.
+    const isX = typeof n0 === 'object' && 'x' in n0;
+    if (letter && !(isX && letter.letter === 'x')) return null;
+    const n = letter ? letter.q : n0;
     // "you search", "that player searches": the verb agrees with who is told.
     if (!SEARCHERS.includes(who) || (who === 'you') !== (verb === 'search')) return null;
     const filter = { ...f.f };

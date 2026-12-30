@@ -25,7 +25,7 @@ import { chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
-import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, readTurnLog, sinceLastUpkeep } from './state.js';
+import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep } from './state.js';
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
@@ -92,6 +92,10 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     const subtype = f.attached === 'equipped' ? 'equipment' : 'aura';
     if (!all || !all.some((x) => x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo && x.obj.attachedTo.obj === p.obj.id && (f.attachedBy === undefined || x.controller === (f.attachedBy === 'you' ? you : p.controller)) && x.v.subtypes.some((s) => s.toLowerCase() === subtype))) return false;
   }
+  if (f.attachedTo) {
+    const host = p.obj.attachedTo !== null && 'obj' in p.obj.attachedTo ? p.obj.attachedTo.obj : null;
+    if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
+  }
   if (f.inCombatWith || f.powerVs || f.notRef || f.goaded) return false;
   if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
@@ -147,11 +151,14 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
     return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
+  if ('mostOfOpponent' in q) return Math.max(0, ...opponentsOf(state, you).map((seat) => all.filter((p) => p.controller === seat && matchesPrinted(q.mostOfOpponent, p, you, source, that, all)).length));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('total' in q) {
     // "the greatest power among creature cards in your graveyard": cards outside the battlefield
     // have their printed values (CR 208.2). On the battlefield the layers would have to run first.
     const zone = q.of.zone;
+    // Counters are the permanent's own: no layer has to run first.
+    if (q.total === 'counters') return all.filter((p) => matchesPrinted(q.of, p, you, source, that, all)).reduce((n, p) => n + countersOf(p.obj.counters, '*'), 0);
     if (!lib || (zone !== 'graveyard' && zone !== 'hand') || (q.of.controller !== 'you' && q.of.controller !== undefined)) return null;
     const { zone: _z, controller: _c, ...rest } = q.of;
     const each: number[] = [];
@@ -205,6 +212,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       return a === null || b === null ? null : cmp(a, c.cmp, b);
     }
     case 'yourTurn': return state.turn.active === you;
+    case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === you);
     case 'mainPhase': return (state.turn.step === 'main1' || state.turn.step === 'main2') && (c.whose === undefined || state.turn.active === you);
     case 'not': {
       const v = conditionPrinted(state, c.cond, all, you, source, that, self, lib);

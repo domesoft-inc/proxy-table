@@ -90,6 +90,7 @@ export function rulesBadges(rules: RulesController, card: CardView, zone: Zone):
       if (obj.protector !== undefined) out.push(h('span.badge.r-protector', { title: 'This player protects it: they block for it and cannot attack it' }, 'protected by ' + seatName(names, obj.protector)));
     }
     if (r.damage > 0) out.push(h('span.badge.r-damage', { title: 'Damage marked this turn' }, r.damage + ' dmg'));
+    if (obj.zone === 'phased') out.push(h('span.badge.r-phased', { title: 'Phased out: it is treated as though it does not exist until its controller\'s next untap step' }, 'phased out'));
     if (r.sick) out.push(h('span.badge.r-sick', { title: 'Summoning sick: it cannot attack or use {T} this turn' }, 'sick'));
     if (r.attacking) out.push(h('span.badge.r-attack', { title: 'Attacking' }, '⚔ ' + targetName(names, r.attacking)));
     if (r.blocking.length > 0) out.push(h('span.badge.r-block', { title: 'Blocking' }, '🛡 ' + r.blocking.map((id) => objName(names, id)).join(', ')));
@@ -127,6 +128,7 @@ export function rulesClasses(rules: RulesController, card: CardView): Record<str
     'r-blocking': (obj?.rules?.blocking.length ?? 0) > 0,
     'r-attached': obj?.rules?.attachedTo != null,
     'r-sick': obj?.rules?.sick === true,
+    'r-phased': obj?.zone === 'phased',
   };
 }
 

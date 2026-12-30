@@ -19,6 +19,7 @@ import type { GameEvent } from './events.js';
 import { emit } from './events.js';
 import type { CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { applyFaceDown, matchesObjectFilter } from './layers.js';
+import { mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
@@ -132,11 +133,12 @@ export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d:
 }
 
 /** Why a rule stops the seat from activating an ability of this source, or null. mana: it is a mana ability, which is an activated ability too (CR 602.5, 605.1a). */
-export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived, mana = false): string | null {
+export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived, mana = false, loyalty = false): string | null {
   // CR 701.35a: a detained permanent's activated abilities can't be activated (a rule a resolved effect made, state.ruleEffects).
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
+    if (rule.loyalty && !loyalty) continue;   // CR 606.1
     if (fits(state, rule.filter, source, f)) return says(f) + ' says you can\'t activate that.';
   }
   return null;
@@ -350,9 +352,11 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
   }
   if ('total' in q) {
     const each = allChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx))
-      .map((d) => (q.total === 'manaValue' ? d.manaValue : (q.total === 'power' ? d.power : d.toughness) ?? 0));
+      .map((d) => statFor(d, q.total));
     return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
   }
+  if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)));
+  if ('colorsAmong' in q) return new Set(allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
   if ('countersOn' in q) {
     const src = q.countersOn.t === 'self' && source !== null ? findObject(state, source) : undefined;
     return src ? src.counters[q.kind] ?? 0 : null;
@@ -385,6 +389,18 @@ export function reductionAims(state: GameState, lib: CardLibrary): Seat[] {
     const seat = chosenFor(state, f.source).player;
     if (seat !== undefined && !out.includes(seat)) out.push(seat);
   }
+  return out;
+}
+
+/** What the reductions in force, and the spell's own, ask it to target on the battlefield: asked before the targets are chosen, to say how large X may be. */
+export function reductionTargets(state: GameState, lib: CardLibrary, spell: Derived, caster: Seat): ((x: Derived) => boolean)[] {
+  const out: ((x: Derived) => boolean)[] = [];
+  const add = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null): void => {
+    const want = rule.reduce ? rule.targets : undefined;
+    if (want) out.push((x) => x.zone === 'battlefield' && matchesFilter(state, want, x, { controller, source }));
+  };
+  for (const f of rulesInForce(state, lib)) if (f.rule.k === 'costChange' && !f.rule.self) add(f.rule, f.controller, f.source);
+  for (const a of spell.abilities) if (a.ir.kind === 'static') for (const m of a.ir.mods) if ('rule' in m && m.rule.k === 'costChange' && m.rule.self) add(m.rule, caster, spell.id);
   return out;
 }
 
@@ -431,6 +447,18 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     const words = (generic > 0 ? '{' + generic + '}' : '') + rule.delta.filter((s) => s.kind !== 'generic').map((s) => symbolWords(s).repeat(times)).join('');
     found.notes.push(words + (rule.reduce ? ' less' : ' more') + (rule.coloredOnly ? ', colored mana only' : '') + (name === '' ? '' : ' (' + name + ')'));
   };
+  /** The two narrowings that look at the spell itself: where it is cast from, and what it targets. */
+  const narrowed = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null): boolean => {
+    const o = findObject(state, d.id);
+    if (rule.from && !(o && rule.from.includes(o.stack?.castFrom ?? o.zone))) return false;
+    if (!rule.targets) return true;
+    // Before it is cast nobody knows what it will target: it could be paid for if a target that makes it cheaper is there (CR 601.2c, 601.2f).
+    if (!o?.stack) return rule.reduce && /"t":"target"/.test(JSON.stringify(d.abilities.map((a) => a.ir))) && allChars(state, lib, 'battlefield').some((x) => matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source }));
+    return o.stack.targets.some((list) => list.some((t) => {
+      const x = 'obj' in t && findObject(state, t.obj) ? chars(state, lib, t.obj) : null;
+      return x !== null && x.zone === 'battlefield' && matchesFilter(state, rule.targets as ObjectFilter, x, { controller, source });
+    }));
+  };
   for (const f of rulesInForce(state, lib)) {
     const rule = f.rule;
     if (rule.k !== 'costChange' || rule.self) continue;
@@ -440,6 +468,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     if (rule.targetsChosenPlayer && !targetsChosen(state, d.id, f.source)) continue;
     // "Spells that target ~": the source of the rule is among the spell's targets.
     if (rule.targetsSelf && !(f.source !== null && (findObject(state, d.id)?.stack?.targets ?? []).some((list) => list.some((t) => 'obj' in t && t.obj === f.source)))) continue;
+    if (!narrowed(rule, f.controller, f.source)) continue;
     if (rule.nth !== undefined) {
       const before = castThisTurn(state, caster, rule.spells);
       if (before === null || before !== rule.nth - 1) continue;
@@ -450,7 +479,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
   for (const a of d.abilities) {
     if (a.ir.kind !== 'static') continue;
     if (a.ir.cond && condition(state, lib, a.ir.cond, { controller: caster, source: d.id }) !== true) continue;
-    for (const mod of a.ir.mods) if ('rule' in mod && mod.rule.k === 'costChange' && mod.rule.self) take(mod.rule, caster, d.id, '');
+    for (const mod of a.ir.mods) if ('rule' in mod && mod.rule.k === 'costChange' && mod.rule.self && narrowed(mod.rule, caster, d.id)) take(mod.rule, caster, d.id, '');
   }
   return found;
 }

@@ -57,7 +57,7 @@ describe('what died or entered this turn (CR 700.4, 608.2h)', () => {
 describe('what a token just created gains or has', () => {
   it('reads only what follows the creating', () => {
     for (const text of ['Create two 1/1 red Goblin creature tokens. They gain haste.', 'Populate. The token created this way gains haste.', 'Create a 1/1 red Goblin creature token. It has "When this token dies, draw a card."']) expect([text, automatic(text)]).toStrictEqual([text, true]);
-    for (const text of ['Draw a card. They gain haste.', 'Draw a card. It has "When this token dies, draw a card."']) expect([text, automatic(text)]).toStrictEqual([text, false]);
+    for (const text of ['Draw a card. Those tokens gain haste.', 'Draw a card. It has "When this token dies, draw a card."']) expect([text, automatic(text)]).toStrictEqual([text, false]);
   });
   it('each of several copies gains haste and is exiled later', () => {
     const t = playTable({ pools: ['R', ''], hands: [[spell('Order', 'Create two tokens that are copies of target creature you control. They gain haste. Exile them at the beginning of the next end step.')], []], battlefield: [[bear('A')], []], libraries: [deck(), deck()] });

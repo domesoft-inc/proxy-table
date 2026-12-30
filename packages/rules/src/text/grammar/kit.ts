@@ -3,7 +3,7 @@
 // A parser takes the tokens, a position and the parse context, and gives a value with the next
 // position, or null. Choice is ordered (the first alternative that succeeds wins) unless longest()
 // is asked for. Parsers never throw and never mutate the tokens; the context is read-only.
-import type { AbilityIR, StepIR } from '../../ir.js';
+import type { AbilityIR, ResultOf, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 
 /** What every sub-grammar may need to know about the card being read. */
@@ -16,6 +16,10 @@ export interface ParseCtx {
   readonly action?: (word: string) => StepIR[] | null;
   /** The names of the cards in the same pool (learnNames): lets text speak of another card by its name. */
   readonly names?: readonly string[];
+  /** In a sentence right after an instruction that moved one permanent: what was done to it, for "if it was an artifact" (CR 608.2h). */
+  readonly was?: ResultOf;
+  /** "Round down each time", a sentence of the same text: how "half X" is rounded in it. */
+  readonly round?: 'up' | 'down';
   /** What the card's own text says about linked abilities (text/links.ts linkWords): "the chosen creature" somewhere on it. */
   readonly links?: { readonly chosen?: true };
 }

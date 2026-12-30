@@ -51,7 +51,9 @@ export type CardKey = string;
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 /** The zones (CR 400.1). The ante zone is not supported. */
-export type ZoneName = 'library' | 'hand' | 'graveyard' | 'battlefield' | 'stack' | 'exile' | 'command';
+export type ZoneName = 'library' | 'hand' | 'graveyard' | 'battlefield' | 'stack' | 'exile' | 'command'
+  /** No zone of the rules: where the engine keeps phased-out permanents, which are treated as though they do not exist (CR 702.26b; phasing.ts). Not in ZONE_NAMES. */
+  | 'phased';
 export const ZONE_NAMES: readonly ZoneName[] = ['library', 'hand', 'graveyard', 'battlefield', 'stack', 'exile', 'command'];
 /** Zones each player has their own of (CR 400.2). */
 export type PlayerZone = 'library' | 'hand' | 'graveyard';
@@ -243,8 +245,11 @@ export interface PhysicalCard {
  */
 export type ObjectKind = 'card' | 'token' | 'spellCopy' | 'ability' | 'emblem';
 
-/** Status of a permanent (CR 110.5). Flipped is not supported; phasing never happens (kept false). */
-export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: false }
+/** Status of a permanent (CR 110.5). Flipped is not supported; phasedOut goes with the zone 'phased' (phasing.ts). */
+export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: boolean }
+
+/** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). */
+export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId }
 
 /** An object in a zone (CR 109.1). Everything in every zone is one of these. */
 export interface GameObject {
@@ -324,8 +329,10 @@ export interface GameObject {
   designations?: string[];
   /** The turn whose upkeep is the first of its controller's since it came under their control; kept only for a permanent with echo (CR 702.30a). */
   echoTurn?: number;
-  /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
+  /** How often the squad or multikicker cost of the spell that became it was paid (CR 702.157a, 702.33c). */
   paidTimes?: number;
+  /** The X announced for the spell that became it, for its own "when it enters" (CR 107.3m). */
+  announcedX?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
   melded?: ObjId[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
@@ -410,7 +417,7 @@ export interface StackData {
    * there is one or more. Absent before the caster has said, and for a spell without kicker.
    */
   kicked?: number[];
-  /** How often squad or replicate was paid (CR 702.157a, 702.56a); absent for never. */
+  /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
   times?: number;
   /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
   either?: number;
@@ -624,6 +631,8 @@ export interface TurnState {
   combat: CombatState | null;
   /** Another cleanup step follows this one (CR 514.3a). */
   extraCleanup: boolean;
+  /** How many combat phases have begun this turn, the present one included ("if it's the first combat phase of the turn", CR 500.8); absent for none. */
+  combats?: number;
   /**
    * The step was chosen by hand by this seat: it does not pass by itself here, whatever its stops
    * say, until it moves on with a pass of its own (or the step ends).
@@ -1297,6 +1306,14 @@ export interface GameState {
    */
   leftLinks?: Record<ObjId, LinkedObjects>;
   /**
+   * State triggers (CR 603.8) whose win or loss the table said no to: source and ability index.
+   * While its state goes on it would trigger again at once, and ask again without end; it is
+   * offered again only once the state has been untrue in between (stateTriggers.ts).
+   */
+  refusedStates?: { source: ObjId; ability: number }[];
+  /** The permanents that are phased out, in the order they did (CR 702.26; phasing.ts); absent when there are none. */
+  phased?: PhasedOut[];
+  /**
    * The copiable values of the permanents that left the battlefield most recently, by the id each
    * had there: what a copy of one "as it last existed" is made from (CR 608.2h, 707.2; zones.ts).
    * Face-down permanents are left out. Absent until one left.
@@ -1422,6 +1439,9 @@ export function emptyPaid(): PaidRecord {
 }
 
 /** Stack data with nothing chosen yet. */
+/** The binding of a triggered ability that holds the X announced for the spell it speaks of (CR 107.3k, 107.3m). */
+export const ANNOUNCED_X = 'announcedX';
+
 export function makeStackData(init: { kind: StackKind; text: string; confidence: Confidence } & Partial<StackData>): StackData {
   return {
     source: null, sourceLki: null, ability: null, abilityIndex: null,
@@ -1494,6 +1514,7 @@ export function zoneList(state: GameState, zone: ZoneName, seat?: Seat): ObjId[]
     if (!list) throw new Error('zone ' + zone + ' needs a seat in range');
     return list;
   }
+  if (zone === 'phased') return (state.phased ?? []).map((p) => p.id);
   return state.zones[zone];
 }
 
@@ -1691,6 +1712,10 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
   };
   for (const zone of PLAYER_ZONES) state.zones[zone].forEach((list, seat) => list.forEach((id) => visit(id, zone, seat)));
   for (const zone of SHARED_ZONES) state.zones[zone].forEach((id) => visit(id, zone, null));
+  for (const p of state.phased ?? []) {
+    visit(p.id, 'phased', null);
+    if (!seatOk(p.seat)) say('phased-out object ' + p.id + ' was controlled by seat ' + p.seat + ', out of range');
+  }
 
   // Objects.
   for (const [id, obj] of Object.entries(state.objects)) {
@@ -1698,7 +1723,7 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
     if (!seen.has(id)) say('object ' + id + ' is in no zone');
     if (!seatOk(obj.owner)) say('object ' + id + ' owner ' + obj.owner + ' is out of range');
     if (!seatOk(obj.controller)) say('object ' + id + ' controller ' + obj.controller + ' is out of range');
-    if (obj.zone !== 'battlefield' && obj.zone !== 'stack' && obj.controller !== obj.owner) {
+    if (obj.zone !== 'battlefield' && obj.zone !== 'phased' && obj.zone !== 'stack' && obj.controller !== obj.owner) {
       say('object ' + id + ' in ' + obj.zone + ' has a controller other than its owner');
     }
     if ((obj.kind === 'card') !== (obj.card !== null)) say('object ' + id + ' of kind ' + obj.kind + ' has card ' + obj.card);
@@ -1714,7 +1739,8 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
       }
     }
     if ((obj.zone === 'stack') !== (obj.stack !== null)) say('object ' + id + ' in ' + obj.zone + (obj.stack ? ' has' : ' lacks') + ' stack data');
-    if (obj.zone !== 'battlefield') {
+    if (obj.status.phasedOut !== (obj.zone === 'phased')) say('object ' + id + ' in ' + obj.zone + ' has phasedOut ' + obj.status.phasedOut);
+    if (obj.zone !== 'battlefield' && obj.zone !== 'phased') {
       if (obj.status.tapped) say('object ' + id + ' is tapped in ' + obj.zone);
       if (obj.damage !== 0) say('object ' + id + ' has damage in ' + obj.zone);
       if (obj.attachedTo !== null) say('object ' + id + ' is attached in ' + obj.zone);
@@ -1723,7 +1749,8 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
     for (const [kind, n] of Object.entries(obj.counters)) {
       if (!count(n) || n === 0) say('object ' + id + ' has ' + n + ' ' + kind + ' counters');
     }
-    if (obj.attachedTo !== null) {
+    // What is phased out may have been attached to something that has left since; it is settled as it phases in (CR 702.26i).
+    if (obj.attachedTo !== null && obj.zone !== 'phased') {
       targetOk(obj.attachedTo, 'object ' + id + ' attachedTo');
       if ('obj' in obj.attachedTo) {
         if (obj.attachedTo.obj === id) say('object ' + id + ' is attached to itself');

@@ -75,7 +75,7 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
   // battlefield", an object that left has a new id, CR 400.7) or what it was locked to is gone.
   if (stored) {
     state.effects = state.effects.filter((e) => e.layer !== '2' || !('locked' in e.affected)
-      || (e.affected.locked.some((id) => findObject(state, id)?.zone === 'battlefield') && (e.duration !== 'whileSource' || effectActive(state, e))));
+      || (e.affected.locked.some((id) => ['battlefield', 'phased'].includes(findObject(state, id)?.zone ?? '')) && (e.duration !== 'whileSource' || effectActive(state, e))));
   }
 }
 

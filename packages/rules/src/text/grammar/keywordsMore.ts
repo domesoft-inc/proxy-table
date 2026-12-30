@@ -58,6 +58,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(lit('read ahead'), () => ({ kw: 'readAhead' as const })),
   // Only a card can be promised here; other gifts are not read.
   map(seq(word('gift'), lit('a card')), () => ({ kw: 'gift' as const })),
+  map(seq(word('multikicker'), dash, cost), ([, , c]) => ({ kw: 'multikicker' as const, cost: c })),
   map(seq(word('squad'), dash, cost), ([, , c]) => ({ kw: 'squad' as const, cost: c })),
   map(seq(word('replicate'), dash, cost), ([, , c]) => ({ kw: 'replicate' as const, cost: c })),
 ];

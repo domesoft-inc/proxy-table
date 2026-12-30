@@ -62,6 +62,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `linked.ts` | Linked abilities: what a permanent exiled or chose is kept on that object (`GameObject.linked`), so a new object has none; `zones.ts` calls `afterMove`, which returns the cards held "until ~ leaves the battlefield" at once and keeps the links of a permanent that left for its leaves and sacrifice abilities (`GameState.leftLinks`). `text/links.ts` joins the abilities of one card after reading; `ObjectView.exiledWith` tells clients which exiled card lies with which permanent | 607, 610.3, 400.7, 406.3 |
 | `later.ts` | Durations that end in a later turn of one player (`EffectDuration.untilTurnOf`): until the end of your next turn, until your next end step or upkeep. Asked by `layers.ts` and ended in `turn.ts` | 500.5, 611.2 |
 | `turnOrder.ts` | What waits in the turn structure, as plain lists on `TurnState`: extra turns (`extraTurns`, the most recent first, each with what it carries for its end step in `extraTurnRiders`), extra phases of this turn (`extraPhases`), and skips used up when they apply (`skips`). `turn.ts` takes from them (`leavePhase`, `goTo`, `beginNextTurn`) and also ends the turn or the combat phase (`endTheTurn`, `endTheCombat`); `fix.ts` and `multiplayer.ts` drop what can no longer be played and say so | 500.7, 500.8, 500.11, 614.10, 725, 800.4 |
+| `phasing.ts` | Phasing (CR 702.26): a phased-out permanent keeps its id and all it remembers, but is taken out of the battlefield's list (its zone reads `phased`, `GameState.phased` says who controlled it and what it went out with), so nothing that looks at the battlefield finds it; it comes back as that player's untap step begins (502.1). The view lists such permanents apart (`SeatView.phased`); moving one with a fix brings it back |
 | `restrictions.ts` | When and by whom an ability may be activated or a spell cast, from the card's own words: steps, a number of times a turn, "any player may activate", "cast only if / only during". Asked by `casting.ts` and `mana.ts` for the legal actions and again when the action is taken; the refusal says why and carries the usual "do it anyway" | 601.3, 602.2, 602.5 |
 | `replace.ts` | Replacement effects (pure planners that replay the affected player's picks): enters tapped / with counters (also "unless ..." and other permanents' "enter tapped"), "would die, exile it instead" and "return it to the battlefield instead" (also once each turn), token and counter doubling and "plus an additional token", damage "plus N" and doubled, life gained, cards drawn, scry replaced, "triggers an additional time" (also only for what an entering, attacking or dying permanent caused: `EventFilter.cause`, 603.2d). Two or more on one event: the affected player is asked which applies first, a self-replacement effect first, each once per event. The commander's 903.9b choice is in `zones.ts` | 614, 614.5, 614.15, 616.1 |
 | `replaceTasks.ts` | The same for places that cannot stop to ask (counters put by proliferate, riot or as a permanent enters, lifelink's gain, a draw inside another action): the question goes on the agenda as a `zones` task and the event is finished when it is answered | 616.1, 122.6 |
@@ -134,7 +135,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
 | `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`) |
 | `counterspells.ts` | counter, pay (one payer decides it; `each`: every player decides in turn order, then pays, then each answer's outcome; `together`: one cost shared out, paid in full or not at all; `x`: the value of {X}), `_player` (who "that player" is for one player's outcome) |
-| `gameEnd.ts` | loseGame, winGame (always one yes/no question to the controller first, default no; a yes can be taken back with the `undoVerdict` fix), playerRule (a rule about players for a while, kept in `GameState.playerRules`) |
+| `gameEnd.ts` | loseGame, winGame (always one yes/no question to the controller first, default no; a yes can be taken back with the `undoVerdict` fix; after a no a state trigger waits until its state has ended, `GameState.refusedStates`), playerRule (a rule about players for a while, kept in `GameState.playerRules`) |
 | `byHand.ts` | manual |
 | `combat.ts` | combatRule (a combat rule for the turn: who can't block it, must block, "all creatures able to block it do so", a cost to attack or block; kept in `state.combatRules`), becomeBlocked |
 | `turns.ts` | extraTurn (with what happens at that turn's end step), extraPhase (in the ending phase: by hand), endTurn and endCombat (the rest of the instructions first, then the stack is exiled and the game moves on in the middle of the resolution), skip, removeFromCombat |
@@ -213,7 +214,7 @@ interface GameObject {
   owner: Seat; controller: Seat;
   face: 'front' | 'back';                      // 712
   copyOf?: CopiableValues;                     // layer 1 (707.2); otherwise from def or token
-  status: { tapped: boolean; faceDown: boolean; phasedOut: false };   // 110.5 status
+  status: { tapped: boolean; faceDown: boolean; phasedOut: boolean };   // 110.5 status
   counters: Record<string, number>;            // 122
   damage: number; deathtouched: boolean;       // 120.3, 704.5g/h
   timestamp: number;
@@ -587,7 +588,7 @@ The keywords the engine knows are the table in `keywords.ts`; what it carries ou
 module list (1.1). Keyword abilities it does not have yet are in `text/gaps.ts`. A keyword the group
 invents and explains in reminder text is read from the explanation (3.2).
 
-**Left to the players for good:** banding, phasing, morph, disguise and manifest (cloak is built,
+**Left to the players for good:** banding, morph, disguise and manifest (cloak is built,
 `cloak.ts`), mutate, companion, dungeons, the Ring, attractions, day and night, stickers, subgames.
 
 ### 3.5 Tokens
@@ -1042,7 +1043,8 @@ again. What is left, with counts, is in `text/gaps.ts`.
 - Steps: `proliferate`, `flip` (coin), `prevent` (all damage or combat damage this turn, to or
   by something: `GameState.shields`), counters removed wholesale (`counters.all`), a token for
   a targeted player (`token.underRef`), mana kept until end of turn (`addMana.keep`).
-- Statics: "is a Wizard in addition to its other types", "is green in addition to its other
+- Statics: "is a Wizard in addition to its other types", "can't be blocked except by N or more
+  creatures" (any N; menace is two: `rules.ts fewestBlockers`, the prompt's `needs`), "is green in addition to its other
   colors", "can't be blocked except by creatures with flying", "without flying" in a filter.
 - Invented keyword actions: a word explained in reminder text where it is used ("..., muster.
   (Draw a card, then discard a card. ...)") is learned with the card pool and means its
@@ -1335,7 +1337,7 @@ and "a card at random" from a zone other than a hand are by hand.
 
 - Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
-- Face-down mechanics (708 morph/disguise/manifest; cloaking the top card of a library is built), mutate and merging (731), phasing (702.26), banding.
+- Face-down mechanics (708 morph/disguise/manifest; cloaking the top card of a library is built), mutate and merging (731), banding.
 - Subgames (730), restarting (728), controlling another player (724), dungeons, the Ring, attractions, stickers, day/night.
 - The full dependency system (613.8) beyond what section 6 describes.
 - Shortcut negotiation and optional loop handling (733) beyond auto-pass, stops and the loop guard.

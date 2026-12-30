@@ -115,6 +115,8 @@ export type EventBody =
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
   | { k: 'draw'; seat: Seat; n: number }
   | { k: 'tap' | 'untap'; obj: ObjId }
+  /** A permanent phased out, or in again (CR 702.26): no zone change, and nothing triggers on it. */
+  | { k: 'phase'; obj: ObjId; out: boolean }
   | { k: 'counters'; on: Target; kind: string; delta: number;
       /** The player who put them on or took them off, when a player did (CR 122.1, 122.6); absent for state-based actions, damage and fixes. */
       by?: Seat }
