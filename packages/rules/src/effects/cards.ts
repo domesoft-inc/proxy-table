@@ -15,7 +15,7 @@ import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
-import { moveNoted } from './results.js';
+import { began, moveNoted } from './results.js';
 import { randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 
@@ -23,6 +23,7 @@ export function draw(run: Run, step: StepOf<'draw'>): Out {
   const { state, lib } = run;
   const n = whole(quantity(run, step.n));
   if (n === null) return MANUAL('Draw the cards (the engine could not work out how many).');
+  began(run, 'drew');
   for (const seat of players(run, step.who, step.whoRef)) drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
   return 'next';
 }

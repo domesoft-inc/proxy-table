@@ -88,12 +88,18 @@ const conniver: P<Ref> = alt<P<Ref>[]>(
  * then a +1/+1 counter for each nonland card discarded this way. The cards are drawn and
  * discarded even when the permanent has gone; the counters then go nowhere (CR 701.50b).
  */
-const connive: P<Steps> = map(seq(conniver, word('connives', 'connive'), opt(atLeastOne)), ([what, , n]): Steps => [
+const connives = (what: Ref, n: number | Quantity | undefined): Steps => [
   { op: 'draw', who: 'you', n: n ?? 1 },
   { op: 'discard', who: 'you', n: n ?? 1 },
   { op: 'counters', kind: '+1/+1', n: { result: 'discarded', filter: NONLAND }, on: what },
   { op: 'acted', what: what.t === 'target' ? { t: 'it' } : what, act: 'connives' },
-]);
+];
+const connive: P<Steps> = alt<P<Steps>[]>(
+  map(seq(conniver, word('connives', 'connive'), opt(atLeastOne)), ([what, , n]): Steps => connives(what, n)),
+  // "Each creature that convoked this spell connives", "each creature you control connives": one after the other (CR 701.50a).
+  map(seq(objectRef, word('connives', 'connive'), opt(atLeastOne)), ([what, , n]): Steps | null =>
+    (what.t === 'convoked' || (what.t === 'each' && what.filter.controller === 'you' && what.of === undefined && (what.filter.zone ?? 'battlefield') === 'battlefield') ? [{ op: 'eachOne', what, body: { steps: connives(EVENT_IT, n) } }] : null)),
+);
 
 /** "It explores", "target creature you control explores" (CR 701.44a): its controller does everything there is to do. */
 const explore: P<Steps> = map(seq(alt(conniver, target), word('explores', 'explore')), ([what]): Steps | null =>

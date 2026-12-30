@@ -157,6 +157,7 @@ export const objectRef: P<Ref> = alt<P<Ref>[]>(
   eachOfTarget,
   oneOfThem,
   lazy(() => votedRef),
+  map(alt(lit('each creature that convoked this spell'), lit('each creature that convoked ~')), () => ({ t: 'convoked' as const })),
   eachExcept,
   eachRef,
   itRef,

@@ -43,6 +43,8 @@ export type QStep = StepIR
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
   | { op: '_inTurn'; at: 'start' | 'did' | 'end' }
+  /** Inside StepIR eachOne: what "it" is from here on. */
+  | { op: '_it'; binding: Run['st']['bindings'][string] | null }
   /** The end of the turn, or of the combat phase, put off until the effect's other instructions are done (effects/turns.ts). */
   | { op: '_endTurn'; combat: boolean }
   /** Myriad (effects/myriad.ts): one token attacking what was chosen, then the delayed trigger that exiles the tokens made. */
@@ -190,6 +192,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : [];
     }
     case 'player': return [];
+    case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
     case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined);
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
@@ -574,7 +577,7 @@ export function describe(e: EffectIR): string {
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
     grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
-    modal: 'choose a mode', choosePlayer: 'choose a player', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
+    modal: 'choose a mode', choosePlayer: 'choose a player', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
     dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', hideaway: 'hide a card away', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', meld: 'meld cards', if: 'check a condition',

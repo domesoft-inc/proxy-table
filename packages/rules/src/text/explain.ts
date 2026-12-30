@@ -163,6 +163,7 @@ function refText(r: Ref): string {
     case 'attackedBySelf': return "the player or planeswalker it's attacking";
     case 'bound': return r.name === 'player' ? 'that player' : r.name === 'targeter' ? 'that spell or ability' : r.name === 'tapped' || r.name === 'tappedForCost' ? 'the tapped creature' : 'it';
     case 'oneOf': return 'one of them';
+    case 'convoked': return 'each creature that convoked ~';
     case 'voted': return 'each of those with the most votes or tied for most votes';
     case 'several': return list(r.of.map(refText), 'and');
     case 'result': return 'each ' + resultNoun(r.of, r.only, false) + ' this way' + (r.yours ? ' from your graveyard' : '');
@@ -190,7 +191,7 @@ function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean): str
 /** A result that is an amount, in words; null for one that counts objects. */
 function resultAmountText(of: string): string | null {
   return of === 'lifeGained' ? 'the life gained this way' : of === 'lifeLost' ? 'the life lost this way' : of === 'countersRemoved' ? 'the number of counters removed this way'
-    : of === 'damage' ? 'the damage dealt this way' : of === 'excess' ? 'the excess damage dealt this way' : null;
+    : of === 'damage' ? 'the damage dealt this way' : of === 'excess' ? 'the excess damage dealt this way' : of === 'countersPut' ? 'the number of counters put on creatures this way' : of === 'drew' ? 'the number of players who drew a card this way' : null;
 }
 
 /** A quantity that an instruction writes as X and defines afterwards (", where X is ..."); set by amountText and ptText. */
@@ -232,6 +233,7 @@ export function quantityText(q: Quantity): string {
   if ('spent' in q && q.spent === 'colors') return 'the number of colors of mana' + spentOn(q.of);
   if ('spent' in q) return 'the amount of ' + (q.spent === 'any' ? 'mana' : '{' + q.spent + '}') + spentOn(q.of);
   if ('cards' in q) return 'the number of cards in your ' + q.cards;
+  if ('result' in q && q.types) return 'the number of card types among ' + resultNoun(q.result, q.filter, true) + ' this way';
   if ('result' in q && q.by !== undefined) return 'the ' + (q.greatest ? 'greatest ' : 'total ') + (q.by === 'manaValue' ? 'mana value' : q.by) + (q.greatest ? ' among ' : ' of ') + resultNoun(q.result, q.filter, true) + ' this way';
   if ('result' in q) return resultAmountText(q.result) ?? 'the number of ' + resultNoun(q.result, q.filter, true) + ' this way';
   if ('turned' in q) return 'the number of ' + turnedText(q, true);
@@ -316,7 +318,7 @@ function amountTail(q: Quantity): string {
 
 /** " for each creature sacrificed this way", " for each counter removed this way"; null for an amount that is not counted one by one. */
 function forEachResult(q: Extract<Quantity, { result: unknown }>): string | null {
-  if (q.by !== undefined) return null;
+  if (q.by !== undefined || q.types) return null;
   if (q.result === 'countersRemoved') return ' for each counter removed this way';
   if (resultAmountText(q.result) !== null) return null;
   return ' for each ' + resultNoun(q.result, q.filter, false) + ' this way';
@@ -679,6 +681,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'addMana': return one(addManaText(s));
     case 'attach': return one('attach ' + refText(s.what) + ' to ' + refText(s.to));
     case 'manual': return one(s.text);
+    case 'eachOne': return one('for ' + refText(s.what) + ', ' + chainText(s.body.steps));
     case 'eachDoes': {
       const whom = 'each ' + (s.who === 'eachOpponent' ? 'opponent' : 'player') + (s.did === undefined ? '' : s.did ? ' who does' : " who doesn't");
       return one('for ' + whom + (s.cond ? ' of whom this is true: ' + conditionText({ c: 'forPlayer', who: 'thatPlayer', cond: s.cond }) : '') + ', ' + chainText(s.body.steps));

@@ -9,7 +9,7 @@ import type { ResultOf, StepIR } from '../ir.js';
 import type { Seat } from '../state.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { players } from './context.js';
+import { objectsOf, players } from './context.js';
 import { resultLog } from './results.js';
 
 /** What an instruction must really have done for a player to have "done" it (CR 118.12, 608.2c). */
@@ -53,5 +53,18 @@ export function inTurn(run: Run, step: StepOf<'_inTurn'>): Out {
     const from = memo.turnsFrom ?? log.seq;
     for (const o of log.objs) if (o.at > from) o.at = log.ran[o.of] ?? o.at;
   }
+  return 'next';
+}
+
+/** "Each creature that convoked this spell connives": the body once for each of them, which is "it" meanwhile. */
+export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
+  const before = run.st.bindings.it ?? null;
+  return [...objectsOf(run, step.what).flatMap((id): QStep[] => [{ op: '_it', binding: { obj: id } }, ...step.body.steps]), { op: '_it', binding: before }];
+}
+
+export function setIt(run: Run, step: StepOf<'_it'>): Out {
+  if (step.binding === null) delete run.st.bindings.it;
+  else run.st.bindings.it = step.binding;
+  run.memo.them = step.binding && 'obj' in step.binding ? [step.binding.obj] : [];
   return 'next';
 }

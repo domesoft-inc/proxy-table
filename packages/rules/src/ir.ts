@@ -664,6 +664,8 @@ export type StepIR =
    * nobody voted), and 'votesCast' is how many votes there were. upTo: a player may vote for nothing.
    */
   | { op: 'vote'; options?: string[]; filter?: ObjectFilter; upTo?: true; secret?: true }
+  /** "Each creature that convoked this spell connives": the body is done for each of them, one after the other; in it the bound "it" (and "them") is that one (CR 608.2c). */
+  | { op: 'eachOne'; what: Ref; body: EffectIR }
   /**
    * "Each player may discard their hand and draw five cards", "each opponent who lost life this turn
    * sacrifices a creature": the body is done once for each of them in turn order (CR 101.4), who is
@@ -806,6 +808,8 @@ export type Ref =
   | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
   /** "each creature with the most votes or tied for most votes": what the vote before chose (CR 701.38). */
   | { t: 'voted' }
+  /** "Each creature that convoked this spell": those still there (CR 702.51c). */
+  | { t: 'convoked' }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
   | { t: 'oneOf'; of: Ref }
   /** "target artifact and target enchantment": each its own target (CR 115.1), all acted on at once (CR 608.2c). One object may be both (CR 115.3). */
@@ -828,7 +832,9 @@ export type Ref =
  */
 export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'died';
 /** Amounts an instruction of the resolving effect really caused (CR 119, 120.10, 122). */
-export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged';
+export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged'
+  /** Counters put on creatures (CR 122.6); the players who drew a card (CR 121.1). */
+  | 'countersPut' | 'drew';
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
@@ -1010,7 +1016,9 @@ export type Quantity =
    */
   | { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true;
       /** "The total mana value of cards milled this way", "the greatest ..." (greatest): of those objects, as they were (CR 608.2h). */
-      by?: 'power' | 'toughness' | 'manaValue'; greatest?: true }
+      by?: 'power' | 'toughness' | 'manaValue'; greatest?: true;
+      /** "For each card type among cards discarded this way": how many different ones (CR 205.2a). */
+      types?: true }
   /** Cards in a player's zone: "the number of cards in your hand". */
   | { cards: 'hand' | 'graveyard' | 'library'; of: PlayerRef }
   /** "the difference", "the life you gained this turn plus 1" (the second negative): the first less the second (CR 107.1b: never below 0 where it is used as an amount). */

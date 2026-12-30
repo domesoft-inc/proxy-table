@@ -1,5 +1,6 @@
 // Counters on permanents and players, and proliferate (CR 122, 701.34).
 import { makePrompt } from '../agenda.js';
+import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
@@ -109,6 +110,8 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
   // Counters that were not there were not removed (CR 609.3).
   if (step.remove) began(run, 'countersRemoved');
   if (step.remove) for (const id of ids) resultLog(run).countersRemoved += Math.min(n, countersOn(getObject(state, id), step.kind));
+  else began(run, 'countersPut');
+  const on = (id: ObjId): number => getObject(state, id).counters[step.kind] ?? 0;
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
   const force = step.remove ? [] : rulesInForce(state, run.lib);
   const may = (on: Target): boolean => step.remove === true || !countersForbidden(state, run.lib, on, step.kind, force);
@@ -116,7 +119,11 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
   for (const id of ids) {
     if (!may({ obj: id })) continue;
     if (step.remove) changeCounters(state, { obj: id }, step.kind, -n, run.you);
-    else putCounters(state, run.lib, id, step.kind, n, run.you);
+    else {
+      const had = on(id);
+      putCounters(state, run.lib, id, step.kind, n, run.you);
+      if (chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
+    }
   }
   for (const seat of playersOfRef(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -n : n, run.you);
   if (ids.length > 0) memo.them = ids;

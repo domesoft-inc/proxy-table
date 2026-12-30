@@ -10,9 +10,11 @@ import { clone } from '../clone.js';
 import type { ObjectFilter, ResultAmount, ResultOf } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } from '../state.js';
-import { findObject, makeMoveRequest } from '../state.js';
+import { findObject, makeMoveRequest, turnLog } from '../state.js';
 import * as zones from '../zones.js';
 import type { Run } from './context.js';
+import { filterEnv, spokenOf } from './context.js';
+import { syncTurnLog } from '../triggers.js';
 
 /** The kinds an executor records; 'died' is worked out from them (CR 700.4). */
 export type Recorded = Exclude<ResultOf, 'died'>;
@@ -44,6 +46,9 @@ export interface ResultLog {
   lifeGained: number;
   lifeLost: number;
   countersRemoved: number;
+  countersPut?: number;
+  /** How many cards each player had drawn this turn as the instruction to draw began. */
+  drawnBefore?: number[];
   /** Damage really dealt (CR 120.3), with the part beyond lethal damage or loyalty (CR 120.10). */
   damage: { to: Target; n: number; excess: number; creature?: true }[];
 }
@@ -65,6 +70,9 @@ export function began(run: Run, ...kinds: (Recorded | ResultAmount)[]): void {
     if (k === 'lifeGained') log.lifeGained = 0;
     if (k === 'lifeLost') log.lifeLost = 0;
     if (k === 'countersRemoved') log.countersRemoved = 0;
+    if (k === 'countersPut') log.countersPut = 0;
+    if (k === 'drew') syncTurnLog(run.state, run.lib);
+    if (k === 'drew') log.drawnBefore = [...(turnLog(run.state).cardsDrawn ?? [])];
     if (k === 'damage') log.damage = [];
   }
 }
@@ -148,17 +156,23 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
     if (all.some((x) => x.to === null && x.card !== undefined && x.card !== null && (of === 'died' || x.of === of) && (of === 'died' || MUST_ARRIVE[x.of] !== null))) return null;
   }
   if (!filter) return items;
-  const { zone: _z, ...f } = filter;
-  return items.filter((x) => matchBody(run.state, f, x.lki, run.you, run.self));
+  // "Creatures they controlled that were exiled this way": whose "they" are is known now.
+  const seen = spokenOf(run, filter);
+  if (seen === null) return null;
+  const { zone: _z, ...f } = seen.filter;
+  return items.filter((x) => (seen.seat === undefined || x.lki.controller === seen.seat) && matchBody(run.state, f, x.lki, run.you, run.self, filterEnv(run)));
 }
 
 /** A number an earlier instruction caused; null when the game cannot tell. */
-export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true }): number | null {
+export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; types?: true }): number | null {
   const log = run.memo.res;
   switch (q.result) {
     case 'lifeGained': return log?.lifeGained ?? 0;
     case 'lifeLost': return log?.lifeLost ?? 0;
     case 'countersRemoved': return log?.countersRemoved ?? 0;
+    case 'countersPut': return log?.countersPut ?? 0;
+    // Who really drew (CR 121.1): a draw that was replaced by something else is none.
+    case 'drew': syncTurnLog(run.state, run.lib); return run.state.players.filter((_p, s) => (q.filter?.controller !== 'opponent' || s !== run.you) && (turnLog(run.state).cardsDrawn?.[s] ?? 0) > (log?.drawnBefore?.[s] ?? 0)).length;
     case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
     case 'excess': return (log?.damage ?? []).reduce((a, d) => a + d.excess, 0);
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).
@@ -166,6 +180,7 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
     default: {
       const items = resultItems(run, q.result, q.filter, q.paid);
       const { by: stat } = q;
+      if (items !== null && q.types) return new Set(items.flatMap((x) => x.lki.types)).size;
       if (items === null || stat === undefined) return items?.length ?? null;
       const each = items.map((x) => x.lki[stat] ?? 0);
       return q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
