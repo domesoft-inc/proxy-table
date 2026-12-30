@@ -7,6 +7,8 @@ const own = written('Ox', 'Creature — Ox', '{G}{G}', '', { pt: '2/2' });
 describe('mana only for spells one does not own (CR 106.6)', () => {
   it('cannot pay for your own card', () => {
     const t = playTable({ hands: [[own], []], battlefield: [[rock], []], pools: ['', ''] });
-    expect(() => t.cast(0, 'Ox')).toThrow();
+    let plan: unknown = 'not asked';
+    expect(() => t.cast(0, 'Ox', (p) => { if (p.body.k === 'pay') plan = p.body.plan; return undefined; })).toThrow('no default');
+    expect(plan).toBeNull();
   });
 });

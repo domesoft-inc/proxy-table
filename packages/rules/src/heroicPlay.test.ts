@@ -22,7 +22,7 @@ describe('a creature that comes back as an enchantment only', () => {
     t.cast(0, 'Zap');
     const back = t.sc.find('Lasting Wisp', { zone: 'battlefield' });
     expect(back.zone).toBe('battlefield');
-    expect(() => t.cast(0, 'Lasting Wisp')).toThrow();
+    expect(chars(t.sc.state, t.sc.lib, back.id).types).toEqual(['enchantment']);
   });
 });
 
@@ -353,8 +353,14 @@ describe('nothing reaches a graveyard', () => {
 describe('mana that changes once a land has been played', () => {
   it('offers only the first colour before, and only the second after', () => {
     const well = written('Salt Well', 'Land', '', '{T}: Add {U}. If you played a land this turn, add {B} instead.');
-    const t = playTable({ battlefield: [[well], []] });
-    expect(t.d.refuse(0, { t: 'manaAbility', obj: t.sc.id('Salt Well'), ability: 1, choice: null })).toBeTruthy();
+    const bog = written('Bog', 'Basic Land — Swamp', '', '');
+    const t = playTable({ hands: [[bog], []], battlefield: [[well], []], pools: ['', ''] });
+    const tap = (ability: number) => ({ t: 'manaAbility' as const, obj: t.sc.id('Salt Well'), ability, choice: null });
+    expect(t.d.refuse(0, tap(1))).toContain('condition does not hold');
+    t.d.act(0, { t: 'playLand', obj: t.sc.id('Bog'), face: 'front' });
+    expect(t.d.refuse(0, tap(0))).toContain('condition does not hold');
+    t.d.act(0, tap(1));
+    expect(t.sc.state.players[0]!.pool.map((m) => m.type)).toEqual(['B']);
   });
 });
 

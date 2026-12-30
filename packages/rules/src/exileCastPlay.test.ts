@@ -18,7 +18,6 @@ describe('casting what was exiled', () => {
     const t = playTable({ hands: [[jailer], []], battlefield: [[], [bear]] });
     t.cast(0, 'Jailer', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id('Bear') }]] } : undefined));
     expect(t.sc.find('Bear').zone).toBe('exile');
-    t.d.pass(0);
-    expect(() => t.cast(0, 'Bear')).toThrow();
+    expect(() => t.cast(0, 'Bear')).toThrow('That is not a card you can cast');
   });
 });

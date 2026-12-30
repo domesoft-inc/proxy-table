@@ -12,6 +12,7 @@ describe('protection from a chosen card type (CR 702.16b)', () => {
     let legal: unknown[] = [];
     t.put(1, 'Zap', (p) => { if (p.body.k !== 'targets') return undefined; legal = p.body.legal[0]!; return { k: 'targets', chosen: [[{ player: 1 }]] }; });
     expect(t.asked.map((p) => p.body.k)).toContain('chooseType');
+    expect(legal).toContainEqual({ player: 1 });
     expect(legal).not.toContainEqual({ player: 0 });
     expect(legal).not.toContainEqual({ obj: t.sc.id('Envoy') });
   });

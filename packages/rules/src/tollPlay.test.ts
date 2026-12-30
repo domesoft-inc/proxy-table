@@ -16,9 +16,9 @@ describe('a creature that takes a toll (CR 601.2f, 608.2e)', () => {
       if (p.body.k === 'chooseObjects') return { k: 'chooseObjects', objs: p.body.from.slice(0, 1) };
       return undefined;
     };
+    const before = t.sc.state.players[0]!.pool.length;
     t.cast(0, 'Serpent', answer);
     expect([t.sc.state.zones.battlefield.length, t.sc.state.zones.graveyard[0]!.length, t.sc.state.zones.hand[1]!.length, t.sc.state.players[1]!.life]).toEqual([1, 2, 0, 40]);
-    const paid = t.sc.state.players[0]!.pool.length;
-    expect(paid).toBeGreaterThan(0);
+    expect(before - t.sc.state.players[0]!.pool.length).toBe(4);
   });
 });

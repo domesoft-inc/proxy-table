@@ -11,10 +11,14 @@ describe('protection from everything for a player (CR 702.16j)', () => {
     const t = playTable({ hands: [[veil], [zap, drain]], battlefield: [[ox], []] });
     t.cast(0, 'Veil');
     expect(t.sc.state.players[0]!.life).toBe(40);
+    expect(t.sc.state.zones.phased).toHaveLength(1);
     let legal: unknown[] = [];
     t.d.act(0, { t: 'pass' });
     t.cast(1, 'Zap', (p) => { if (p.body.k !== 'targets') return undefined; legal = p.body.legal[0]!; return { k: 'targets', chosen: [[{ player: 1 }]] }; });
     expect(legal).not.toContainEqual({ player: 0 });
-    expect(t.sc.state.players[0]!.life).toBe(40);
+    t.sc.state.turn.active = 1;
+    t.sc.state.turn.priority = 1;
+    t.cast(1, 'Drain');
+    expect(t.life(0)).toBe(40);
   });
 });

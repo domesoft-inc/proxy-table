@@ -12,7 +12,8 @@ describe('two targets that share a type (CR 601.2c)', () => {
     let refused = false;
     try {
       t.activate(0, 'Tunnel', 0, (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id(a) }, { obj: t.sc.id(b) }]] } : undefined));
-    } catch {
+    } catch (e) {
+      if (!/share a creature type/.test(String(e))) throw e;
       refused = true;
     }
     return refused;

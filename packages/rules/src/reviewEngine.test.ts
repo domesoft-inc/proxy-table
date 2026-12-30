@@ -27,7 +27,7 @@ describe('engine review fixes', () => {
 
   it('offers a Room for the price of one door (CR 709.3a)', () => {
     const lands = ['A', 'B'].map((n) => written('Bog ' + n, 'Basic Land — Swamp', '', ''));
-    const t = playTable({ hands: [[hall], []], battlefield: [lands, []] });
+    const t = playTable({ hands: [[hall], []], battlefield: [lands, []], pools: ['', ''] });
     expect(JSON.stringify(legalActions(t.sc.state, t.sc.lib, 0))).toContain('"cast"');
   });
 });

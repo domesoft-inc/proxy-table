@@ -28,5 +28,6 @@ describe('lands that become creatures', () => {
     const d = animate('Standing Statue', statue());
     expect(d.types).toStrictEqual(expect.arrayContaining(['land', 'artifact', 'creature']));
   });
-  it('has ward with its cost', () => expect(animate('Guarded Keep', warded()).keywords).toContain('ward'));
+  it('has ward with its cost', () => expect(animate('Guarded Keep', warded()).abilities.map((a) => a.ir))
+    .toContainEqual(expect.objectContaining({ kw: 'ward', cost: { mana: [{ kind: 'generic', n: 3 }], parts: [] } })));
 });
