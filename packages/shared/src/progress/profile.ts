@@ -502,6 +502,8 @@ export function dropCards(p: Profile, id: string, score: number, won: boolean, r
   return count;
 }
 
+const ABANDONED_MS = 24 * 60 * 60 * 1000;
+
 function wagerPlace(p: Profile, action: Extract<ProfileAction, { k: 'wagerPlace' }>): ActionResult {
   const open = p.wagers ?? [];
   if (open.some((w) => w.room === action.room && w.locked)) return no('The game has started: betting is closed.');
@@ -706,7 +708,9 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       for (const w of p.wagers ?? []) if (w.room === action.room) w.locked ??= now;
       return { ok: true };
     case 'wagerSweep':
-      return wagerEnd(p, (w) => (w.locked ? 0 : w.room === action.room ? null : w.amount));
+      // This room is back before a game, so its locked bets are lost. A locked bet elsewhere may be
+      // another open copy's game still being played, and is only given up after a day.
+      return wagerEnd(p, (w) => (w.locked ? (w.room === action.room || now - w.locked > ABANDONED_MS ? 0 : null) : w.room === action.room ? null : w.amount));
     case 'wagerSettle': {
       let paid = 0;
       const ended = wagerEnd(p, (w) => {

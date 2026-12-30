@@ -16,8 +16,8 @@ export interface MarblePlayer {
 
 export type MarbleClientMsg =
   | { t: 'marbles'; a: 'list' }
-  | { t: 'marbles'; a: 'open'; name: string; playerId: string }
-  | { t: 'marbles'; a: 'sit'; table: string; name: string; playerId: string }
+  | { t: 'marbles'; a: 'open'; name: string; playerId: string; key?: string }
+  | { t: 'marbles'; a: 'sit'; table: string; name: string; playerId: string; key?: string }
   /** The race everyone shares: changing it takes back every ready. */
   | { t: 'marbles'; a: 'set'; marbles: number; length: MarbleLength }
   /** One's own marble and bet: changing them takes back one's own ready. */

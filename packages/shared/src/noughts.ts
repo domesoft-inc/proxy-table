@@ -52,8 +52,8 @@ export function botMove(board: Noughts, careless: number, random: () => number):
 
 export type NoughtsClientMsg =
   | { t: 'ttt'; a: 'list' }
-  | { t: 'ttt'; a: 'open'; name: string; playerId: string }
-  | { t: 'ttt'; a: 'sit'; table: string; name: string; playerId: string }
+  | { t: 'ttt'; a: 'open'; name: string; playerId: string; key?: string }
+  | { t: 'ttt'; a: 'sit'; table: string; name: string; playerId: string; key?: string }
   | { t: 'ttt'; a: 'play'; at: number }
   | { t: 'ttt'; a: 'again' }
   | { t: 'ttt'; a: 'leave' };

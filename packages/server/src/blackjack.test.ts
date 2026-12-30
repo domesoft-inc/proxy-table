@@ -98,3 +98,25 @@ it('gives the next bettor a whole countdown when the only one who bet gets up', 
   timeUp();
   expect(bo!.at().phase).not.toBe('betting');
 });
+
+it('lets only the app that took a seat take it again, and tells it how its missed hand went', () => {
+  const hall = new BlackjackHall<number>({ setTimeout: () => 1, clearTimeout: () => {} }, seeded());
+  const join = (message: object) => {
+    const got: BlackjackServerMsg[] = [];
+    const conn = { send: (m: BlackjackServerMsg) => void got.push(m) };
+    const say = (m: object) => hall.handle(conn, { t: 'blackjack', ...m });
+    say(message);
+    return { conn, got, say, at: () => got.filter((m) => m.t === 'blackjackTable').at(-1) as Extract<BlackjackServerMsg, { t: 'blackjackTable' }> };
+  };
+  const ann = join({ a: 'open', name: 'Ann', playerId: 'ann-00000000', key: 'mine' });
+  const sit = { a: 'sit', table: ann.at().id, name: 'Bo', playerId: 'bo-00000000' };
+  const bo = join({ ...sit, key: 'his' });
+  expect(join({ ...sit, key: 'not his' }).got.at(-1)).toEqual({ t: 'blackjackError', text: 'That seat is someone else’s.' });
+  ann.say({ a: 'bet', amount: 5 });
+  bo.say({ a: 'bet', amount: 5 });
+  hall.close(bo.conn);
+  for (let guard = 0; ann.at().phase === 'playing' && guard < 4; guard++) ann.say({ a: 'move', move: 'stand' });
+  ann.say({ a: 'bet', amount: 5 });
+  expect(join({ ...sit, key: 'his' }).at().last).toMatchObject({ round: 1 });
+});
+

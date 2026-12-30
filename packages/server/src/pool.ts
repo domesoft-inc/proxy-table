@@ -17,6 +17,8 @@ const MAX_NAME = 24;
 
 interface Seat {
   playerId: string;
+  /** What its owner's app alone knows: the id is seen by others, so it does not prove who is back. */
+  key?: string;
   name: string;
   conn: PoolSocket | null;
 }
@@ -55,12 +57,13 @@ export class PoolHall<T> {
     if (m.a === 'open' || m.a === 'sit') {
       const name = typeof m.name === 'string' ? m.name.trim().slice(0, MAX_NAME) : '';
       const { playerId } = m;
+      const key = typeof m.key === 'string' ? m.key.slice(0, 64) : undefined;
       if (!name || !isPlayerId(playerId)) return false;
       if (this.at.has(conn)) return refuse('You are already at a table.');
       if (m.a === 'open') {
         if (this.tables.size >= MAX_POOL_TABLES) return refuse('Every table is taken. Try again later.');
         const id = `t${++this.made}-${Math.floor(this.random() * 36 ** 4).toString(36)}`;
-        const table: Table<T> = { id, seats: [{ playerId, name, conn: null }, ...Array<null>(POOL_SEATS - 1).fill(null)], last: [-1, -1], state: rack(0), breaker: 0, timer: undefined };
+        const table: Table<T> = { id, seats: [{ playerId, key, name, conn: null }, ...Array<null>(POOL_SEATS - 1).fill(null)], last: [-1, -1], state: rack(0), breaker: 0, timer: undefined };
         this.tables.set(id, table);
         this.sit(conn, table, 0);
         return true;
@@ -69,10 +72,11 @@ export class PoolHall<T> {
       if (!table) return refuse('That table is gone.');
       // Back to your own seat, else the first empty one.
       let seat = table.seats.findIndex((s) => s?.playerId === playerId);
+      if (seat >= 0 && table.seats[seat]!.key !== key) return refuse('That seat is someone else’s.');
       if (seat < 0) {
         seat = table.seats.indexOf(null);
         if (seat < 0) return refuse('That table is full.');
-        table.seats[seat] = { playerId, name, conn: null };
+        table.seats[seat] = { playerId, key, name, conn: null };
       }
       const old = table.seats[seat]!.conn;
       if (old) this.at.delete(old);

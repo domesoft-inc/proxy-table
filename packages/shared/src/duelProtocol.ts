@@ -14,8 +14,8 @@ export interface DuelPlayer {
 
 export type DuelClientMsg =
   | { t: 'duel'; a: 'list'; game: DuelGame }
-  | { t: 'duel'; a: 'open'; game: DuelGame; name: string; playerId: string }
-  | { t: 'duel'; a: 'sit'; table: string; name: string; playerId: string }
+  | { t: 'duel'; a: 'open'; game: DuelGame; name: string; playerId: string; key?: string }
+  | { t: 'duel'; a: 'sit'; table: string; name: string; playerId: string; key?: string }
   /** Whoever opened the table names the wager; changing it takes back both readies. */
   | { t: 'duel'; a: 'wager'; amount: number }
   /** `wager` is what is being agreed to, so a change at the last moment is not agreed to unseen. */
