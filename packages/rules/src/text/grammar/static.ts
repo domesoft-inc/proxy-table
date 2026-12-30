@@ -10,7 +10,7 @@ import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
-import { asLongAs, condition, unless } from './condition.js';
+import { asLongAs, condition, unless, whileFirst } from './condition.js';
 import { cost } from './cost.js';
 import { granted } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -147,18 +147,17 @@ const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
     return { v: cond.v ? { mods: ch.v, cond: cond.v } : { mods: ch.v }, i: cond.i };
   },
   (t, i, c) => {
-    // "During your turn, ..." is what "as long as it's your turn, ..." says.
-    const cond = seq(alt(asLongAs, map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' }))), punct(','))(t, i, c);
+    const cond = whileFirst(t, i, c);
     if (!cond) return null;
     const rest = affectedChanges(t, cond.i, c);
-    if (rest) return !rest.v.cond ? { v: { mods: rest.v.mods, cond: cond.v[0] }, i: rest.i } : null;
+    if (rest) return !rest.v.cond ? { v: { mods: rest.v.mods, cond: cond.v }, i: rest.i } : null;
     // "As long as ~ is renowned, it has double strike": after the condition "it" is the card itself.
     // After "as long as enchanted creature is a Warrior" it is that creature.
-    const k = cond.v[0];
+    const k = cond.v;
     if (k.c !== 'is' || (k.what.t !== 'self' && k.what.t !== 'enchanted' && k.what.t !== 'equipped')) return null;
     const it = word('it')(t, cond.i, c);
     const ch = it ? changes({ t: k.what.t })(t, it.i, c) : null;
-    return ch ? { v: { mods: ch.v, cond: cond.v[0] }, i: ch.i } : null;
+    return ch ? { v: { mods: ch.v, cond: cond.v }, i: ch.i } : null;
   },
 );
 

@@ -13,7 +13,7 @@ import type { ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
 import { colorWord } from './vocab.js';
-import { asLongAs, condition } from './condition.js';
+import { asLongAs, condition, whileFirst } from './condition.js';
 import { manaRun } from './cost.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { duration } from './duration.js';
@@ -149,7 +149,7 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
  */
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
   map(seq(lit('as long as ~ is on the stack'), opt(punct(',')), parts), ([, , mods]) => ({ mods, zone: 'stack' as const })),
-  map(seq(asLongAs, punct(','), parts), ([cond, , mods]) => ({ mods, cond })),
+  map(seq(whileFirst, parts), ([cond, mods]) => ({ mods, cond })),
   map(seq(parts, alt(lit('while you control ~'), lit('as long as you control ~'))), ([mods]) => ({ mods })),
   map(seq(parts, asLongAs), ([mods, cond]) => ({ mods, cond })),
   // "Your opponents can't cast spells during your turn": the rule holds while it is that turn.

@@ -22,6 +22,8 @@ describe('static abilities (CR 604, 613)', () => {
     ["~ doesn't untap during your untap step", { mods: [{ rule: { k: 'doesntUntap', affected: { t: 'self' } } }] }],
     ["~ has flying as long as it's your turn", { mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [flying] } }], cond: { c: 'yourTurn' } }],
     ['During your turn, ~ has flying', { mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [flying] } }], cond: { c: 'yourTurn' } }],
+    ['During your turn, you have hexproof', { mods: [{ rule: { k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' } }], cond: { c: 'yourTurn' } }],
+    ['During your turn, you have hexproof as long as you control a Dragon', null],
     ['During your turn, ~ has flying as long as you control a Dragon', null],
     ["During an opponent's turn, ~ has flying", null],
     ['As long as you control a Dragon, ~ gets +2/+2', { mods: [{ layer: '7c', affected: { t: 'self' }, modify: { k: 'addPT', power: 2, toughness: 2 } }], cond: { c: 'controls', filter: { subtypes: ['Dragon'] } } }],
