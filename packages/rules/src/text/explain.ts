@@ -1403,6 +1403,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'manual': return r.text;
     case 'flashIfTargets': return 'You may cast ~ as though it had flash if it targets a commander';
     case 'companion': return r.text;
+    case 'manaLifeCost': return 'mana abilities of ~ cost an additional ' + r.n + ' life to activate';
     case 'cantBeAttacked': return "can't be attacked";
     case 'cantBeCountered': return "~ can't be countered";
     case 'additionalCost': return 'As an additional cost to cast ~, ' + (r.optional ? 'you may ' : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + (r.or ? (r.or.parts.length === 0 ? ' or pay ' : ' or ') + costText(r.or).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');

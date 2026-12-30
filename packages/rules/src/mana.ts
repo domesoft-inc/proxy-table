@@ -137,6 +137,11 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     else if (part.k === 'removeCounters' && isX(part.n) && part.kind !== '*') (info.x ??= { counters: [], made: null }).counters.push(part.kind);
     else bad('its cost has a part the engine cannot pay by itself');
   }
+  // A cost the permanent's own ability adds to each of its mana abilities (CR 601.2f).
+  for (const other of d.abilities) {
+    if (other.ir.kind !== 'static') continue;
+    for (const m of other.ir.mods) if ('rule' in m && m.rule.k === 'manaLifeCost') info.life += m.rule.n;
+  }
   let options: ManaType[][] = [[]];
   let steps = 0;
   // What each instruction's mana carries when it is spent: one ability's mana is kept as one lot here,

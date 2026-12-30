@@ -1511,6 +1511,8 @@ export type RuleModIR =
   | { k: 'flashIfTargets'; filter: ObjectFilter }
   /** "Companion": a condition on the deck that offers the card from outside the game, which this table has not. Nothing on the table changes (CR 702.139). */
   | { k: 'companion'; text: string }
+  /** "Mana abilities of this land cost an additional 1 life to activate" (CR 601.2f, 118.8). */
+  | { k: 'manaLifeCost'; n: number }
   /** A planeswalker that can't be attacked (CR 508.1a, 101.2). */
   | { k: 'cantBeAttacked'; affected: Ref }
   /**

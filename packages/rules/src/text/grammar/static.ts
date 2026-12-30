@@ -289,6 +289,7 @@ export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, n
  */
 export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('as long as ~ is attached to a creature'), punct(','), lit("~ can't be attacked")), () => ({ mods: [rule({ k: 'cantBeAttacked', affected: { t: 'self' } })], cond: { c: 'is' as const, what: { t: 'equipped' as const }, filter: { types: ['creature' as const] } } })),
+  map(lit('mana abilities of ~ cost an additional 1 life to activate'), () => ({ mods: [rule({ k: 'manaLifeCost', n: 1 })] })),
   map(lit('~ has a companion condition'), () => ({ mods: [rule({ k: 'companion', text: 'This card has a companion condition' })] })),
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if it targets a commander')), () => ({ mods: [rule({ k: 'flashIfTargets', filter: { commander: true } })] })),
   map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), opt(lit('by spells or abilities'))), () => ({ mods: [rule({ k: 'cantBeCountered' })] })),
