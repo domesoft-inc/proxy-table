@@ -8,7 +8,7 @@ import { addFromAnvil, matchHeld, readAnvil, readPasted, type AnvilCard, type An
 import { engineReader, type Reading } from '../../workshop/reading.js';
 import { zipText } from '../../workshop/zip.js';
 import { anvilDialog } from './anvilDialog.js';
-import { groupOf, importGroups, moveCards, noGroups, removeGroup, renameCard, renameGroup, addGroup, type Groups } from '../../workshop/groups.js';
+import { groupOf, importGroups, putInGroup, moveCards, noGroups, removeGroup, renameCard, renameGroup, addGroup, isAnvil, markAnvil, type Groups } from '../../workshop/groups.js';
 import { dropTarget, groupHead } from './groupList.js';
 import { bareName, spaceCount, withSpaces } from '../../workshop/spaces.js';
 import { applyChange } from '../../workshop/change.js';
@@ -49,6 +49,8 @@ export interface WorkshopDeps {
   library: Disk;
   /** Shows the player the files to upload; resolves with words to show beside that, or ''. */
   showUploads(): Promise<string>;
+  /** Copies the set files as they are now; resolves with words saying where. */
+  copyCurrent(): Promise<string>;
 }
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -56,9 +58,11 @@ const stem = (file: string): string => file.replace(/\.xml$/i, '');
 const NO_CLASH: Clash = { number: [], name: [] };
 
 /** Returns a way to close it, its last change saved first; false if the player chose to stay. */
-export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): () => Promise<boolean> {
+export function openWorkshop({ workshop, library, showUploads, copyCurrent }: WorkshopDeps): () => Promise<boolean> {
   let doc: SetDoc | null = null;
   let entries: Entry[] = [];
+  /** Whether cards that did not come from Card Anvil are listed too: once they have been copied out. */
+  let showAll = false;
   /** The cards of the file now and as it was, for the list. */
   let now: Summary[] = [];
   let was: Summary[] = [];
@@ -151,7 +155,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       found = [];
       return;
     }
-    entries = cardList(doc);
+    entries = cardList(doc).filter((e) => showAll || isAnvil(groups, e.name));
     // The tabs and the upload count go by this once the set is off the screen.
     const listed = sets.find((s) => s.file === doc!.file);
     if (listed) listed.changed = changed(doc);
@@ -395,6 +399,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
 
   // --- saving ---
   const save = (next: SetDoc): void => {
+    // A Card Anvil card that is renamed stays one.
+    const before = doc ? cardBlocks(doc.xml) : [];
+    const after = cardBlocks(next.xml);
+    if (before.length === after.length) saveGroups(markAnvil(groups, after.flatMap((c, i) => (c.name !== before[i]!.name && isAnvil(groups, before[i]!.name) ? [c.name] : []))));
     doc = next;
     measure();
     redrawAll();
@@ -495,7 +503,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     timers = [];
     const entry = entries[chosen];
     if (!doc || !entry) {
-      stage.replaceChildren(h('div.ws-empty', null, h('div.ws-empty-card', { 'aria-hidden': 'true' }), h('p', null, entries.length === 0 ? 'No cards here yet.' : 'Choose a card to start.'), h('p.ws-hint', null, '↑ ↓ move through the list · / searches')));
+      stage.replaceChildren(h('div.ws-empty', null, h('div.ws-empty-card', { 'aria-hidden': 'true' }), h('p', null, entries.length > 0 ? 'Choose a card to start.' : showAll ? 'No cards here yet.' : 'No Card Anvil cards here yet.'), h('p.ws-hint', null, entries.length > 0 || showAll ? '↑ ↓ move through the list · / searches' : 'Import from Card Anvil to add some. Copy current XMLs shows the others too.')));
       editor.replaceChildren();
       return;
     }
@@ -964,7 +972,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   const anvilFile = h('input', { type: 'file', accept: '.zip', hidden: true });
   const anvil = h('button.ws-btn', { type: 'button' }, 'Import from Card Anvil');
   anvil.addEventListener('click', () => anvilFile.click());
-  const addCards = (cards: AnvilCard[], from: AnvilExport, pasted = false): void => {
+  const addCards = (cards: AnvilCard[], from: AnvilExport, pasted = false, into?: string): void => {
     if (!doc) return;
     const next = addFromAnvil(doc, cards, code(), from.cards);
     // Card Anvil's groups come along, for every card of the export that is now in the set.
@@ -972,7 +980,11 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     const held = matchHeld(next, from.cards, code());
     const blocks = cardBlocks(next.xml);
     const names = new Map(from.groups.map((g) => [g.id, g.name]));
-    saveGroups(importGroups(groups, from.cards.flatMap((c, i) => (held[i]! < 0 ? [] : [{ name: blocks[held[i]!]!.name, group: names.get(c.group) ?? '' }]))));
+    // Ticked cards go to the group chosen for them, if one was; the rest keep Card Anvil's.
+    const chosenFor = (c: AnvilCard): boolean => into !== undefined && cards.includes(c);
+    const theirs = importGroups(groups, from.cards.flatMap((c, i) => (held[i]! < 0 || chosenFor(c) ? [] : [{ name: blocks[held[i]!]!.name, group: names.get(c.group) ?? '' }])));
+    const brought = from.cards.flatMap((c, i) => (held[i]! >= 0 && cards.includes(c) ? [blocks[held[i]!]!.name] : []));
+    saveGroups(markAnvil(into === undefined ? theirs : putInGroup(theirs, brought, into), brought));
     selected.clear();
     const added = cardBlocks(next.xml).length - cardBlocks(doc.xml).length;
     filter = next.xml === doc.xml ? 'all' : 'changed';
@@ -980,14 +992,17 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     // Asked before saving, which makes `next` the open one.
     const unchanged = next === doc;
     if (!unchanged) save(next);
-    else redrawAll();
+    else {
+      measure();
+      redrawAll();
+    }
     // A pasted card is the one to look at; after a whole export, the first in the list.
     const first = (pasted ? matchHeld(next, cards, code())[0] : undefined) ?? -1;
     const top = shownEntries()[0];
     chosen = first >= 0 ? entries.findIndex((e) => e.index === first) : top ? entries.indexOf(top) : -1;
     drawList();
     drawDetail();
-    if (!pasted) say(`${added} cards added to ${stem(file)}, in their Card Anvil groups. Pictures are not brought in yet.`);
+    if (!pasted) say(`${added} cards added to ${stem(file)}, ${into === undefined ? 'in their Card Anvil groups' : `with the ticked cards in the group ${into}`}. Pictures are not brought in yet.`);
     else {
       // No window came up to say what would happen, so this says what did.
       const names = cards.map((c) => c.fields.name).join(', ');
@@ -1013,9 +1028,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
           found,
           set: stem(into),
           has: matchHeld(doc!, found.cards, code()).map((at) => at >= 0),
-          add: (cards) => {
+          groups: groups.names,
+          add: (cards, group) => {
             if (file !== into) throw new Error(`${stem(into)} is no longer the set on screen.`);
-            addCards(cards, found);
+            addCards(cards, found, false, group);
           },
           closed: () => {
             behind.forEach((el) => (el.inert = false));
@@ -1054,7 +1070,23 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     if (!doc) return say('Choose a set first.');
     pasteCards().catch(notPasted);
   });
-  upload.before(anvil, anvilFile, paste);
+  const copy = h('button.ws-btn', { type: 'button', title: 'Copy the set files as they are now to Documents, to edit by hand' }, 'Copy current XMLs');
+  copy.addEventListener('click', () => {
+    // One copy at a time, so that a double press does not make two folders.
+    copy.disabled = true;
+    void copyCurrent().then((words) => {
+      // Copied out, so they are listed here too until the workshop is closed.
+      showAll = true;
+      selected.clear();
+      measure();
+      redrawAll();
+      chosen = shownEntries()[0] ? entries.indexOf(shownEntries()[0]!) : -1;
+      drawList();
+      drawDetail();
+      say(words);
+    }, failed('Not copied.')).finally(() => (copy.disabled = false));
+  });
+  upload.before(anvil, anvilFile, paste, copy);
   // Ctrl+V does the same, and no browser asks about it first, as Firefox does for the button.
   const onPaste = (e: ClipboardEvent): void => {
     if (!layer.isConnected) return void document.removeEventListener('paste', onPaste);

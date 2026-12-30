@@ -8,7 +8,10 @@ export interface AnvilDialogDeps {
   set: string;
   /** Whether the set already has each card of the export. */
   has: readonly boolean[];
-  add(cards: AnvilCard[]): void;
+  /** The set's own groups. */
+  groups?: readonly string[];
+  /** `into`: the group of the set for these cards; none keeps Card Anvil's. */
+  add(cards: AnvilCard[], into?: string): void;
   /** The list is gone, added or cancelled. */
   closed?(): void;
 }
@@ -19,7 +22,7 @@ const text = (tag: `span.${string}`, words: string): HTMLElement => {
   return el;
 };
 
-export function anvilDialog({ found, set, has, add, closed }: AnvilDialogDeps): HTMLElement {
+export function anvilDialog({ found, set, has, groups: own = [], add, closed }: AnvilDialogDeps): HTMLElement {
   const ticked = new Set<number>();
   let group = '';
   const list = h('div.ws-import-list');
@@ -75,6 +78,13 @@ export function anvilDialog({ found, set, has, add, closed }: AnvilDialogDeps): 
     });
     return b;
   };
+  const into = h('select.ws-input', { 'aria-label': 'Group in the set' }, h('option', { value: '' }, "Keep Card Anvil's groups"), ...own.map((name) => h('option', { value: `g:${name}` }, name)), h('option', { value: 'new' }, 'New group…'));
+  const newName = h('input.ws-input', { type: 'text', placeholder: 'Name the new group', 'aria-label': 'Name of the new group', hidden: true });
+  into.addEventListener('change', () => {
+    newName.hidden = into.value !== 'new';
+    problem.textContent = '';
+    if (!newName.hidden) newName.focus();
+  });
   const cancel = h('button.ws-btn', { type: 'button' }, 'Cancel');
   const problem = h('p.ws-hint', { role: 'alert' });
   const element = h(
@@ -85,7 +95,11 @@ export function anvilDialog({ found, set, has, add, closed }: AnvilDialogDeps): 
       null,
       h('h3', null, 'Add from Card Anvil'),
       h('p.ws-hint', null, `These go into the set ${set}. To use another set, cancel and choose it first.`),
+      h('label.ws-label', null, 'From Card Anvil group'),
       groups,
+      h('label.ws-label', null, `Put them in this group of ${set}`),
+      into,
+      newName,
       h('div.ws-chips', null, bulk('Tick all shown', () => shown().forEach((i) => ticked.add(i))), bulk('Untick all', () => ticked.clear())),
       list,
       problem,
@@ -99,7 +113,9 @@ export function anvilDialog({ found, set, has, add, closed }: AnvilDialogDeps): 
   cancel.addEventListener('click', shut);
   confirm.addEventListener('click', () => {
     try {
-      add([...ticked].sort((a, b) => a - b).map((i) => found.cards[i]!));
+      const name = into.value === 'new' ? newName.value.trim() : into.value.startsWith('g:') ? into.value.slice(2) : '';
+      if (into.value === 'new' && name === '') return void (problem.textContent = 'Name the new group first.');
+      add([...ticked].sort((a, b) => a - b).map((i) => found.cards[i]!), name || undefined);
       shut();
     } catch (error) {
       problem.textContent = error instanceof Error ? error.message : String(error);
