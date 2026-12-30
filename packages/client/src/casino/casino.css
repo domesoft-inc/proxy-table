@@ -140,3 +140,17 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-name-box { padding: 10px 14px; border: 2px solid #e8b64a; border-radius: 10px; background: #12070a; color: #fff4d6; font: inherit; text-align: center; }
 .cs-tables { width: 100%; }
 .cs-tables .cs-all { height: 34px; padding: 0 14px; }
+/* Bigger where the window has room for it: the games are drawn small, then enlarged whole. */
+@media (min-width: 1200px) and (min-height: 800px) { .cs-scene:not(.cs-billiards-room) .cs-stage { --cs-z: 1.12; zoom: 1.12; } }
+@media (min-width: 1400px) and (min-height: 940px) { .cs-scene:not(.cs-billiards-room) .cs-stage { --cs-z: 1.3; zoom: 1.3; } }
+@media (min-width: 2200px) and (min-height: 1250px) { .cs-scene:not(.cs-billiards-room) .cs-stage { --cs-z: 1.6; zoom: 1.6; } }
+/* The billiards table takes what the window has: as wide as its height allows. */
+.cs-billiards-room .pg-head { margin-bottom: 4px; }
+.cs-billiards-room .cs-pool { gap: 6px; }
+.cs-billiards-room .cs-pool-board { max-width: max(560px, min(96vw, calc((100vh - 295px) * 1.85))); width: 96vw; padding: 8px 12px; gap: 4px; }
+.cs-billiards-room .cs-pool-board .cs-said { margin: 2px 0; }
+/* The two tall ones give up some width, where the window is wide, to stay on screen. */
+@media (min-width: 1200px) and (min-height: 800px) {
+  .cs-plinko { width: min(100%, calc((100vh / var(--cs-z, 1) - 330px) * 0.95)); }
+  .cs-stand-wheel { width: min(100%, 420px, calc(100vh / var(--cs-z, 1) - 370px)); }
+}
