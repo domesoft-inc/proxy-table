@@ -286,3 +286,14 @@ describe('the Deck editor button', () => {
     expect(opened).toBe(1);
   });
 });
+
+describe('the Card workshop button', () => {
+  it('is in the top bar only where there is a workshop, and says when it cannot open', async () => {
+    expect(buttons(home().root)).not.toContain('Card workshop');
+    const h = home({ onWorkshop: () => Promise.reject(new Error('no folder')) });
+    const button = h.root.find('workshop', (el) => el.tagName === 'button' && el.textContent === 'Card workshop');
+    button.dispatch('click');
+    await vi.runOnlyPendingTimersAsync();
+    expect(visible(h.root)).toContain('The card workshop could not be opened. no folder');
+  });
+});

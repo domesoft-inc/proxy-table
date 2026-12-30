@@ -52,6 +52,8 @@ export interface LobbyServices {
    */
   onDeckEditor?: (closed?: () => void) => void;
   onStore?: () => void;
+  /** Opens the card workshop, in the desktop app. */
+  onWorkshop?: () => Promise<void>;
   /** Reads the card folder again; the home screen shows "Re-scan cards" only when this is given. */
   rescan?: Rescan;
   /** Progression, when the app has it: the store's lock, the XP card, the deck in use and where a finished game is paid. */
@@ -78,7 +80,7 @@ const WINDOWS = 'watch.windows';
 const BIG_PREVIEW = 'watch.bigPreview';
 type Entry = { how: 'create'; mode: RoomSummary['mode']; roomName: string; versus?: boolean } | { how: 'join'; room: string; roomName: string } | { how: 'watch'; room: string; roomName: string; side?: number | null | undefined };
 
-export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEditor, onStore, progression: rewards, desktop = isDesktopApp(), hosts, homeExtra }: LobbyServices): Lobby {
+export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEditor, onStore, onWorkshop, progression: rewards, desktop = isDesktopApp(), hosts, homeExtra }: LobbyServices): Lobby {
   /** The cards in use; a re-scan replaces them. Only from the home screen, so never under a room. */
   let index = loaded;
   /**
@@ -215,6 +217,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       onVersus: (name) => void enter({ how: 'create', mode: 'rules', roomName: `${name} vs. ${BOT_NAME}`.slice(0, LIMITS.maxRoomName), versus: true }, name),
       onDeckEditor,
       onStore,
+      onWorkshop,
       ...(rescan ? { onRescan: () => openRescan(rescan, index, rescanned) } : {}),
       ...(progression ? { storeLocked: progression.storeLocked(), progress: progression.card(), side: progression.board?.() } : {}),
       error,
