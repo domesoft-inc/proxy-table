@@ -263,7 +263,7 @@ export function normalizeProfile(raw: unknown): Profile {
   const wagers = (Array.isArray(r.wagers) ? r.wagers : []).flatMap((raw): Wager[] => {
     const w = record(raw);
     const kind = WAGER_KINDS.find((k) => k === w.kind);
-    if (!kind || typeof w.room !== 'string' || typeof w.times !== 'number') return [];
+    if (!kind || typeof w.room !== 'string' || typeof w.times !== 'number' || !(w.times >= 1 && w.times <= 200)) return [];
     return [{ id: count(w.id), room: w.room, kind, seat: count(w.seat), name: typeof w.name === 'string' ? w.name : '', pick: count(w.pick), amount: count(w.amount), times: w.times, startingLife: count(w.startingLife), ...(count(w.locked) ? { locked: count(w.locked) } : {}) }];
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
@@ -606,8 +606,11 @@ function playHiLo(p: Profile, action: Extract<ProfileAction, { k: 'hilo' }>, ran
   return { ok: true };
 }
 
-/** Whether the featured item of now was already won: it is won once, and the next one is due when its time is up. */
-export const wonFeatured = (p: Profile, now: number): boolean => p.featuredWon === featuredEnds(now);
+/**
+ * Whether the featured item of now was already won: it is won once, and the next one is due when its
+ * time is up. A later win counts too, or a spin saved late would hand an earlier item over again.
+ */
+export const wonFeatured = (p: Profile, now: number): boolean => (p.featuredWon ?? 0) >= featuredEnds(now);
 
 /** Whether the featured item can be won: not twice, and only a card item when it is already owned. */
 export const canWin = (p: Profile, item: { id: string; category: Category }, now: number): boolean =>
