@@ -93,10 +93,12 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
         if (about?.disk === text) continue;
         const list = parseCod(text);
         if (list.entries.length === 0) continue;
+        const all = await decks.list();
+        // Loaded last, with nothing awaited between this and the save that replaces it.
         const linked = about?.id ? await decks.load(about.id) : undefined;
         // The deck takes the change unless it was changed here too: then the file is a deck of its own.
         const same = linked && textOf(linked) === about!.made ? linked : undefined;
-        const names = (await decks.list()).filter((d) => d.id !== same?.id).map((d) => d.name);
+        const names = all.filter((d) => d.id !== same?.id).map((d) => d.name);
         const read = deckListToStored(list, { name: freeName(list.name || same?.name || file.replace(/\.cod$/i, ''), names) });
         const deck = same ? { ...read, id: same.id, createdAt: same.createdAt } : read;
         await decks.save(deck);
