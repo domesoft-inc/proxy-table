@@ -74,12 +74,12 @@ function ownStat(v: unknown): boolean {
 /**
  * Whether a description under v asks a card outside the battlefield for what only a permanent has
  * (CR 122.1, 120.3): "exile target creature card from a graveyard with a memory counter on it"
- * puts the counter on the card, it does not look for one.
+ * puts the counter on the card, it does not look for one. A card in exile can have them (CR 122.1).
  */
 function offBattlefield(v: unknown): boolean {
   if (Array.isArray(v)) return v.some(offBattlefield);
   if (!isRec(v)) return false;
-  if (typeof v.zone === 'string' && v.zone !== 'battlefield' && (v.counters !== undefined || v.damaged !== undefined || v.attached !== undefined || v.inCombatWith !== undefined)) return true;
+  if (typeof v.zone === 'string' && v.zone !== 'battlefield' && ((v.counters !== undefined && v.zone !== 'exile') || v.damaged !== undefined || v.attached !== undefined || v.inCombatWith !== undefined)) return true;
   return Object.values(v).some(offBattlefield);
 }
 

@@ -96,6 +96,15 @@ const fromHands: P<Steps> = map(
   },
 );
 
+/** "Exile an instant or sorcery card from each graveyard", "exile a card at random from each opponent's graveyard": you choose one of each (CR 608.2d), then all are exiled at once; "each opponent exiles a card from their graveyard": they do. */
+const fromYards: P<Steps> = alt<P<Steps>[]>(
+  map(seq(word('exile'), word('a', 'an'), filterPhrase, opt(lit('at random')), word('from'), alt(map(alt(lit('each graveyard'), lit("each player's graveyard")), () => 'eachPlayer' as const), map(lit("each opponent's graveyard"), () => 'eachOpponent' as const))), ([, , f, random, , who]): Steps | null =>
+    (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
+      : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1, ...(random !== undefined ? { random: true as const } : { by: 'you' as const }) }, { op: 'exile', what: { t: 'it' } }])),
+  map(seq(player, word('exiles'), word('a', 'an'), filterPhrase, lit('from their graveyard')), ([who, , , f]): Steps | null =>
+    (!GROUPS.includes(who) || f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1 }, { op: 'exile', what: { t: 'it' } }])),
+);
+
 const oneOfKind: P<CardType> = map(seq(word('a', 'an'), tok((tk) => (tk.k === 'word' && (CARD_TYPES as readonly string[]).includes(tk.w) && tk.w !== 'instant' && tk.w !== 'sorcery' ? (tk.w as CardType) : null))), ([, k]) => k);
 const kindsKept: P<CardType[]> = map(seq(oneOfKind, many(map(seq(alt(seq(punct(','), word('and')), punct(','), word('and')), oneOfKind), ([, k]) => k))), ([k, rest]) => [k, ...rest]);
 
@@ -129,7 +138,7 @@ export const exileSacrificeReturn: P<Steps> = map(
   },
 );
 
-export const eachPlayerClauses: P<Steps>[] = [fromHands, keepsSome, groupReturns, groupCounters, groupSacrificesMixed];
+export const eachPlayerClauses: P<Steps>[] = [fromHands, fromYards, keepsSome, groupReturns, groupCounters, groupSacrificesMixed];
 
 /**
  * The step whose player a verb without a subject goes on with ("..., then draws a card"): the

@@ -469,6 +469,8 @@ export interface CastWay {
   anyMana?: true;
   /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a). */
   exile?: true;
+  /** "... put it on the bottom of its owner's library instead" (CR 614.1a). */
+  bottom?: true;
   /** The object whose ability or effect lets the card be cast from where it was ("a spell cast this way"). */
   via?: ObjId;
   /** What the permission has its caster pay on top (CR 118.8), and what becomes of the permanent the spell is (RuleModIR castFrom extra, then). */
@@ -1010,7 +1012,11 @@ export interface RuleEffect {
    */
   cast?: { free?: true; less?: CostSymbol[]; source?: ObjId; spellsOnly?: true;
     /** "Mana of any type can be spent to cast it" (CR 609.4b). */
-    anyMana?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
+    anyMana?: true;
+    /** Where the spell goes instead of a graveyard (CR 614.1a). */
+    after?: 'exile' | 'bottom';
+    /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
+    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true;
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true };
 }
 

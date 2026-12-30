@@ -548,11 +548,17 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
  * new object that never was in a graveyard (CR 400.7, 614.6).
  */
 export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest): { req: MoveRequest; returned: boolean; token?: { spec: TokenSpec; seat: Seat } } | { ask: OrderAsk } {
-  if (obj.zone !== 'battlefield' || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
+  // Away from the battlefield only an effect that says "from anywhere" is about the move.
+  const elsewhere = obj.zone !== 'battlefield';
+  if ((elsewhere && req.to !== 'graveyard') || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
+  const effects = effectsOn(state, lib, 'zoneChange').filter((c) => !elsewhere || c.rep.match.anywhere !== undefined);
+  if (effects.length === 0) return { req, returned: false };
   const me = findObject(state, obj.id) ? chars(state, lib, obj.id) : null;
   if (!me) return { req, returned: false };
-  const all = effectsOn(state, lib, 'zoneChange').filter((c) => {
+  const all = effects.filter((c) => {
     const m = c.rep.match;
+    // A copy of a spell and a token are no cards.
+    if (m.anywhere !== undefined) return obj.kind === 'card' && c.controller !== null && obj.owner !== c.controller;
     if (c.rep.apply.k !== 'moveInstead' && c.rep.apply.k !== 'returnInstead') return false;
     if (m.card !== undefined) return false;   // the commander rule has its own path (zones.ts)
     if (c.objs) return c.objs.includes(me.id);
@@ -570,16 +576,17 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
       const m = c.rep.match;
       if (done.includes(c)) return false;   // CR 614.5
       if (m.to && !m.to.includes(cur.to)) return false;
-      if (m.from && !m.from.includes('battlefield')) return false;
+      if (m.from && !m.from.includes(obj.zone)) return false;
       return !(c.rep.apply.k === 'moveInstead' && c.rep.apply.to === cur.to);
     });
-    const next = chooseNext(cands, p);
+    // Outside the battlefield all of them say the same, so there is no order to choose (CR 616.1).
+    const next = chooseNext(elsewhere ? cands.slice(0, 1) : cands, p);
     if (!next) break;
     if ('ask' in next) return { ask: { seat: me.controller, options: next.ask } };
     const a = next.one.rep.apply;
     done.push(next.one);
     if (a.k === 'moveInstead' && a.token) token = { spec: a.token, seat: next.one.controller };
-    if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
+    if (a.k === 'moveInstead') cur = { ...cur, to: a.to, ...(a.counters ? { counters: { ...cur.counters, [a.counters.kind]: (cur.counters[a.counters.kind] ?? 0) + a.counters.n } } : {}), ...(a.linked && a.to === 'exile' && next.one.source !== null ? { linkTo: next.one.source } : {}) };
     else if (a.k === 'returnInstead') {
       // CR 110.2a: it comes back under its owner's control.
       // It was not destroyed or sacrificed after all: the move is this effect's.

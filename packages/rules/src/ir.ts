@@ -239,7 +239,8 @@ export type AbilityOf<K extends AbilityKind> = Extract<AbilityIR, { kind: K }>;
  */
 export interface CostIR { mana?: CostSymbol[]; tap?: true; untap?: true; parts: CostPart[] }
 export type CostPart =
-  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther'; what: Selection; n: Quantity;
+  /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */
+  | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' | 'toGraveyard'; what: Selection; n: Quantity;
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
       /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
@@ -405,6 +406,8 @@ export type StepIR =
       now?: true;
       /** "You may play that card without paying its mana cost" (CR 118.9). */
       free?: true;
+      /** "You may play that card until you exile another card with ~": with dur 'permanent', until this permanent's ability exiles again. */
+      untilNext?: true;
       /** "Spells you cast this way cost {2} less to cast" (CR 601.2f). */
       less?: CostSymbol[] }
   /**
@@ -416,7 +419,9 @@ export type StepIR =
    */
   | { op: 'mayCast'; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent'; play?: true; free?: true;
       /** "and mana of any type can be spent to cast it" (CR 609.4b). */
-      anyMana?: true }
+      anyMana?: true;
+      /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
+      after?: 'exile' | 'bottom' }
   /**
    * "You may cast that card without paying its mana cost": the controller casts one of the cards
    * what names while this effect resolves (CR 608.2g: timing by card type does not matter), or does
@@ -430,6 +435,8 @@ export type StepIR =
       any?: true;
       /** "You may play ...": a land among them may be played instead, where a land could be (CR 305.2, 305.3). */
       play?: true;
+      /** "..., and mana of any type can be spent to cast that spell" (CR 609.4b). */
+      anyMana?: true;
       /** "... if that spell's mana value is 8 or less": asked of each card, or part of a card, that could be cast (CR 202.3). */
       mv?: { cmp: Comparison; n: Quantity };
       /** "An instant or sorcery spell from among them": asked of the part that would be cast, too (CR 709.3, 715.3). */
@@ -671,7 +678,7 @@ export type StepIR =
       /** "onto the battlefield tapped and attacking": during its controller's combat it enters attacking (CR 508.4). */
       attacking?: true;
       /** Of what the reference names, only n the controller chooses as the effect resolves ("a creature card discarded this way", "up to three ...": upTo), CR 608.2d. */
-      pick?: { n: Quantity; upTo?: true };
+      pick?: { n: Quantity; upTo?: true; /** "At random": the generator chooses, nobody is asked. */ random?: true };
       /** "to the battlefield attached to that creature": what it enters attached to; an Aura that can't enchant that stays where it is (CR 303.4i). */
       attachTo?: Ref }   // any other zone change
   | { op: 'addMana';
@@ -752,7 +759,9 @@ export type StepIR =
        * each of these kinds, and one permanent may be chosen as several of them. by you: "for each
        * player, you choose from among the permanents that player controls ...".
        */
-      kinds?: CardType[]; by?: 'you';
+      kinds?: CardType[];
+      /** Of a group: you choose for each of them ("exile a card from each graveyard", CR 608.2d). */
+      by?: 'you';
       /** "up to two", "up to one creature they control": fewer may be chosen, also none; of a group, each player may. */
       upTo?: true;
       /**
@@ -1745,6 +1754,8 @@ export type ReplacedEvent = 'zoneChange' | 'damage' | 'enter' | 'draw' | 'counte
 
 /** Which events of that kind it applies to. Every field given must hold. */
 export interface EventFilter {
+  /** Zone changes: a card of an opponent's of this permanent's controller, from whatever zone it would go ("if a card would be put into an opponent's graveyard from anywhere"). Tokens are no cards (CR 111.1). */
+  anywhere?: 'opponent';
   /** The object moved, damaged, entering or getting counters; 'self' is the source. */
   what?: ObjectFilter | 'self';
   from?: ZoneName[];
@@ -1783,6 +1794,8 @@ export type ReplacementOutcome =
   | { k: 'entersPrepared' }
   | { k: 'entersWithCounters'; kind: string; n: Quantity }
   | { k: 'moveInstead'; to: ZoneName;                  // "exile it instead", commander to the command zone
+      /** "... instead exile it with a void counter on it". */
+      counters?: { kind: string; n: number };
       /** Another ability of the same card speaks of the cards "exiled with ~" (CR 607.2a): the source remembers what this effect exiled. */
       linked?: true;
       /** "... exile that card and create a 2/2 black Zombie creature token": what the source's controller gets as well. */

@@ -9,6 +9,8 @@ import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import { clone } from '../clone.js';
 import { defenderFor } from '../combat.js';
+import { emit } from '../events.js';
+import { nextInt } from '../rng.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeSacrificed } from '../playerRules.js';
 import { findObject, getObject, hasKeyword, hasType, isToken, opponentsOf } from '../state.js';
@@ -175,7 +177,12 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     if (n === null) return MANUAL('Choose which of them to move (the engine could not work out how many).');
     const max = Math.min(n, ids.length);
     const min = step.pick.upTo ? 0 : max;
-    if (!answers && max > 0 && (min < max || ids.length > max)) {
+    if (step.pick.random) {
+      const left = [...ids];
+      ids = [];
+      while (ids.length < max) ids.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
+      for (const id of ids) emit(state, 'public', { k: 'note', text: chars(state, run.lib, id).name + ' is chosen at random.' });
+    } else if (!answers && max > 0 && (min < max || ids.length > max)) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',
         body: { k: 'chooseObjects', from: ids, min, max, text: 'Choose ' + (min === max ? (max === 1 ? 'one of these' : max + ' of these') : 'up to ' + max + ' of these') + '.' },
@@ -183,7 +190,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
       }));
     }
     const all = ids;
-    let chosen = answers ? [...new Set(chosenOf(answers, 0))].filter((id) => all.includes(id)).slice(0, max) : all.slice(0, max);
+    let chosen = step.pick.random ? ids : answers ? [...new Set(chosenOf(answers, 0))].filter((id) => all.includes(id)).slice(0, max) : all.slice(0, max);
     if (chosen.length < min) chosen = [...chosen, ...all.filter((id) => !chosen.includes(id))].slice(0, min);
     ids = chosen;
   }

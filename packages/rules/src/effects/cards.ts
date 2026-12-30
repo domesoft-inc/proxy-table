@@ -10,6 +10,7 @@ import { matchBody } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
+import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
 import { drawCards, searchForbidden } from '../playerRules.js';
 import { findObject, getObject, zoneList } from '../state.js';
@@ -74,9 +75,14 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   memo.them = moved;
   setAside(run, moved, moved.length === 1 ? moved : []);
   if (step.now) return 'next';
+  // "Until you exile another card with ~": what the same permanent let be played before is over now (CR 611.2a), and it remembers the new one (CR 607.2a).
+  if (step.untilNext) {
+    state.ruleEffects = state.ruleEffects.filter((e) => !(e.cast?.untilNext && e.cast.source !== undefined && e.cast.source === run.st.source));
+    if (run.st.source !== null) noteLinks(state, run.st.source, 'exiled', moved);
+  }
   // What the permission says beyond "play them", and whose ability gave it ("a spell cast this way"): castWays.ts.
   // "Until your next end step": this turn's while it is still to come (later.ts, CR 611.2a).
-  grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
+  grantCast(state, moved, seat, step.dur === 'untilYourNextEndStep' ? laterDuration(state, seat, step.dur) : step.dur, { ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.commanderTurns ? { commanderTurns: true as const } : {}), ...(step.untilNext ? { untilNext: true as const, ...(run.st.source !== null ? { source: run.st.source } : {}) } : {}), ...(step.castOnly ? { spellsOnly: true as const } : {}), ...(step.less ? { less: step.less } : {}), ...(run.self !== null ? { source: run.self } : {}) });
   memo.them = moved;
   memo.impulsed = true;
   return 'next';

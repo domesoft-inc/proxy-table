@@ -1112,13 +1112,24 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   const th = triggerHead(toks, 0, c);
   if (th) {
     const [when, , cond] = th.v;
-    const eff = effectBody(text, toks, c, th.i);
+    // "If three or more cards have been exiled with ~, sacrifice it. If you do, return those cards ...": the cards the condition counted (CR 607.2a).
+    const counted = cond !== undefined && cond !== null && /"linkedTo":"exiled"/.test(JSON.stringify(cond[0])) && !toks.some((k, i) => i >= th.i && k.k === 'word' && k.w === 'exile');
+    const said = counted ? toks.flatMap((k, i): Token[] => (i >= th.i && k.k === 'word' && k.w === 'those' && toks[i + 1]?.k === 'word' && (toks[i + 1] as { w: string }).w === 'cards' ? [{ ...k, w: 'the' }, { ...k, w: 'exiled' }] : [k])) : toks;
+    const eff = effectBody(text, said, c, th.i);
     let steps = eff.steps;
     if (modes.length > 0) steps = underHeader(steps, modes, c);
     // "triggers only twice each turn"; "if ..., A. Otherwise, B." (grammar/triggerLimits.ts).
     const limited = takeTriggerLimit(steps);
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;
     steps = either ?? limited.steps;
+    // "At the beginning of the end step, sacrifice it": a step is about no object, so the "it" said first is the permanent itself.
+    const about = cond ? JSON.stringify(cond[0]) : '';
+    if (when.ev === 'step' && !when.or && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it' && !/"attached|"t":"(?!self|linked)/.test(about)) {
+      steps = [{ ...steps[0], what: { t: 'self' } } as StepIR, ...steps.slice(1)];
+    } else if (when.ev === 'step' && !when.or && cond && cond[0].c === 'is' && (cond[0].what.t === 'enchanted') && steps[0] && 'what' in steps[0] && (steps[0] as { what?: Ref }).what?.t === 'it') {
+      // "..., if enchanted creature is tapped, destroy it": what the condition spoke of.
+      steps = [{ ...steps[0], what: cond[0].what } as StepIR, ...steps.slice(1)];
+    }
     const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;
     const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps } };
     const body: AbilityBody = eff.oncePerTurn ? { ...plain, limit: 'oncePerTurn' } : limited.limit ? { ...plain, limit: limited.limit } : plain;

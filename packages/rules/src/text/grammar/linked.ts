@@ -9,6 +9,7 @@
 import type { Comparison, ObjectFilter, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, opt, seq, word } from './kit.js';
+import { counterKind } from './counterWords.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
@@ -70,6 +71,9 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
       const c = t.chosen(f.f, n, ['battlefield', 'graveyard', 'hand']);
       return c === null ? null : [c, { op: 'exile', what: { t: 'it' }, ...exileMore(until, true) }];
     }),
+    // "choose an exiled card an opponent owns with a void counter on it": nobody controls a card in exile (CR 109.4), whose it is is its owner.
+    map(seq(lit('choose an exiled card an opponent owns with a'), counterKind, lit('counter on it')), ([, kind]): Steps =>
+      [{ op: 'chooses', who: 'you', filter: { controller: 'opponent', counters: { kind }, zone: 'exile' }, n: 1, any: true }]),
     // "choose a creature an opponent controls", on a card that speaks of "the chosen creature" (CR 607.2d).
     map(seq(opt(word('you')), word('choose'), t.howMany, t.filterPhrase), ([, , n, f], c): Steps | null => {
       if (!c.links?.chosen || n.n !== 1 || n.upTo || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
@@ -81,6 +85,12 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
       if (f.plural || (f.f.linkedTo !== 'exiled' && w === undefined)) return null;
       const { zone: _z, linkedTo: _l, ...only } = f.f;
       return [{ op: 'move', what: { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) }, to: 'graveyard', pick: { n: 1 } }];
+    }),
+    // "return a card exiled with it at random to its owner's hand".
+    map(seq(word('return', 'put'), word('a', 'an'), t.filterPhrase, opt(withIt), opt(lit('at random')), alt(lit("to its owner's hand"), lit("into its owner's hand"))), ([, , f, w, random]): Steps | null => {
+      if (f.plural || (f.f.linkedTo !== 'exiled' && w === undefined)) return null;
+      const { zone: _z, linkedTo: _l, ...only } = f.f;
+      return [{ op: 'move', what: { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) }, to: 'hand', pick: { n: 1, ...(random !== undefined ? { random: true as const } : {}) } }];
     }),
     // "put a creature card with mana value X or less exiled with ~ onto the battlefield": one of them,
     // chosen as the effect resolves (CR 608.2d), under your control unless it says otherwise (CR 110.2a).

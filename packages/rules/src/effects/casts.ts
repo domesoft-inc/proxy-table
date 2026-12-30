@@ -29,12 +29,12 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   const ids = objectsOf(run, step.what);
   // Another player's card that lies face up in exile, for all to see, is cast like one's own: it
   // resolves under its caster's control and goes to its owner's zones (CR 400.3, 601.2a, 608.3).
-  const open = !step.play && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile' && !o.status.faceDown; });
+  const open = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile' && !o.status.faceDown; });
   const { mine, others } = open ? { mine: ids, others: false } : ownCards(run, ids);
   // Elsewhere: where it goes and who may see it is not worked out here. By hand, never half done.
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
   grantCast(state, mine, run.you, step.dur, {
-    ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
+    ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
   });
   memo.them = mine;
   return 'next';
@@ -53,6 +53,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   if (by === undefined) return 'next';
   const run: Run = by === asked.you ? asked : { ...asked, you: by };
   const { state, lib, memo } = run;
+  const again = memo.sub === 1;
   if (memo.sub === 1) {
     // Back from the cast: the spell is on the stack above this, or it is gone again.
     const scr = memo.scr as { spell?: string } | null;
@@ -65,7 +66,8 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     memo.scr = null;
     answers = null;
   }
-  if (!answers) startsCasting(run, 'cast');
+  // ("Any number": all of them are what this instruction cast.)
+  if (!answers && !again) startsCasting(run, 'cast');
   const free = step.free === true;
   // "The exiled card" of a permanent that changed hands may be another player's (CR 607.2a): it is cast
   // or played from exile all the same, and goes to its owner's zones afterwards.
@@ -168,7 +170,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // The effect as it goes on when the cast is taken back (CR 734.1): past this instruction, nothing cast.
   const without: Memo = { ...memo, q: memo.q.slice(1), sub: 0, scr: null, asked: null, them: [], ...(typeof memo.pre === 'number' ? { pre: null, did: false } : {}) };
   const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;
-  const began = castDuringResolution(state, lib, run.you, chosen, { free, exile: step.exile === true, via: run.self, ...faces, ...(part ? { face: part } : {}) },
+  const began = castDuringResolution(state, lib, run.you, chosen, { free, anyMana: step.anyMana === true, exile: step.exile === true, via: run.self, ...faces, ...(part ? { face: part } : {}) },
     (spell) => ({ ...run.t, memo: asJson({ ...memo, sub: 1, scr: { spell }, asked: null }) }),
     { ...run.t, memo: asJson(without) });
   if (!began.ok) { memo.them = []; return 'next'; }

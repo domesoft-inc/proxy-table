@@ -327,8 +327,10 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   const seats = players(run, step.who, step.whoRef);
   if (step.filter.zone === 'hand') return chooseFromHands(run, step, seats, n, answers);
   const picked: ObjId[][] = Array.isArray(memo.scr) ? (memo.scr as ObjId[][]).map((x) => [...x]) : [];
-  const options = (seat: Seat): ObjId[] => ofGreatest(allChars(state, lib, 'battlefield')
-    .filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))), step.greatest).map((d) => d.id);
+  // "A card from each graveyard": of a graveyard, the cards that lie there (CR 404.2).
+  const yard = step.filter.zone === 'graveyard';
+  const options = (seat: Seat): ObjId[] => ofGreatest(allChars(state, lib, yard ? 'graveyard' : 'battlefield')
+    .filter((d) => (yard ? d.owner : d.controller) === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))), step.greatest).map((d) => d.id);
   const min = (from: readonly ObjId[]): number => (step.upTo ? 0 : Math.min(n, from.length));
   if (answers) {
     const seat = seats[picked.length];
@@ -343,10 +345,18 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
     const from = options(seat);
     // Nothing to decide: nothing fits, or everything that fits must be chosen (CR 609.3).
     if (n <= 0 || from.length === 0 || (!step.upTo && from.length <= n)) { picked.push(n <= 0 ? [] : from); continue; }
+    if (step.random) {
+      const left = [...from];
+      const drawn: ObjId[] = [];
+      while (drawn.length < n && left.length > 0) drawn.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
+      for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is chosen at random.' });
+      picked.push(drawn);
+      continue;
+    }
     memo.scr = picked;
     const max = Math.min(n, from.length);
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: 'choosing for an effect',
+      seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: 'choosing for an effect',
       body: { k: 'chooseObjects', from, min: min(from), max, text: 'Choose ' + (step.upTo ? 'up to ' : '') + (n === 1 ? 'one of these' : n + ' of these') + '.' },
       default: { k: 'chooseObjects', objs: step.upTo ? [] : from.slice(0, max) },
     }));

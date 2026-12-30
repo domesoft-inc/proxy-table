@@ -207,7 +207,7 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null);
 
-interface Permission { payLife?: true; instead?: CostIR; extra?: CostPart[]; then?: 'tapped' | 'haste'; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
+interface Permission { after?: 'exile' | 'bottom'; payLife?: true; instead?: CostIR; extra?: CostPart[]; then?: 'tapped' | 'haste'; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string; using?: 'blitz' }
 
 /** The way of a spell cast for its overload cost (StackData.way). */
 export const OVERLOAD_TAG = 'overload';
@@ -222,6 +222,8 @@ const said = (s: { rule: CastFrom; src: ObjId; key: string }): Permission => ({
 function carry(way: CastWay, p: Permission): void {
   if (p.extra) way.extra = clone(p.extra);
   if (p.then) way.then = p.then;
+  if (p.after === 'exile') way.exile = true;
+  if (p.after === 'bottom') way.bottom = true;
 }
 const andPay = (p: Permission): string => (p.extra ? ' and ' + costText({ parts: p.extra }).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
 
@@ -275,6 +277,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       if (e.cast?.free) p.free = true;
       if (e.cast?.less) p.less = e.cast.less;
       if (e.cast?.anyMana) p.anyMana = true;
+      if (e.cast?.after) p.after = e.cast.after;
       perms.push(p);
     }
   }
@@ -291,6 +294,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       // CR 118.9: "without paying its mana cost" is an alternative cost, so no other may be chosen with it (CR 118.9a).
       const way: CastWay = { cost: 'free', label: 'without paying its mana cost' };
       if (p.via !== undefined) way.via = p.via;
+      carry(way, p);
       out.push({ way, text: 'Cast it without paying its mana cost' });
       continue;
     }

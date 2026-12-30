@@ -244,6 +244,8 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
         if (ok) created.attachedTo = clone(target);
       }
     }
+    // "Exile it with a void counter on it" (CR 122.1: a card in exile can have counters).
+    if (to === 'exile') created.counters = cleanCounters(req.counters);
     // Face down is a status of permanents and spells, and the way of exiling face down (CR 406.3, 708).
     if (req.faceDown && (to === 'battlefield' || to === 'stack' || to === 'exile')) created.status.faceDown = true;
     // Casting fills the stack data (casting.ts); until then the object is a spell nobody has read.
