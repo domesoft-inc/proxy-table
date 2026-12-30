@@ -20,7 +20,7 @@ interface State { cur: Ante | null; seen: Ante[]; any: boolean }
 const UNKNOWN: Ante = { ref: null, kinds: null, unknown: true };
 /** Instructions that act on no object: "it" stays what it was. */
 const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
-/** Instructions about players only, which leave no object to speak of. */
+/** Instructions about players only: "it" stays what it was, and they name no object of their own. */
 const PLAYERS_ONLY: ReadonlySet<string> = new Set(['draw', 'playerRule', 'extraTurn', 'skip', 'becomeMonarch', 'loseGame', 'winGame']);
 /** Instructions after which what they acted on is no longer where it was (a move onto the battlefield brings it there: touched). */
 const GONE: ReadonlySet<string> = new Set(['destroy', 'sacrifice', 'exile', 'returnToHand', 'counter', 'move', 'shuffleInto']);
@@ -65,7 +65,7 @@ function became(a: Ante, s: Extract<StepIR, { op: 'become' }>): Ante {
 }
 
 function touchedAs(s: StepIR): Ante | 'same' {
-  if (NO_OBJECT.has(s.op)) return 'same';
+  if (NO_OBJECT.has(s.op) || PLAYERS_ONLY.has(s.op)) return 'same';
   if (s.op === 'token') return { ref: null, kinds: new Set(['token', 'permanent', 'creature', 'artifact', 'enchantment', 'land']) };
   const rec = s as unknown as Rec;
   const acted = s.op === 'damage' ? s.to : s.op === 'counters' ? s.on : rec.what;

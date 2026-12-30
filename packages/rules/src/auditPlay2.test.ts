@@ -35,3 +35,21 @@ describe('an X a sentence defines is the X of the whole text (CR 107.3c, 107.3i)
     expect([t.hand(0).length, t.life(0)]).toStrictEqual([2, 44]);
   });
 });
+
+describe('"that spell" after an instruction that acts on no object (CR 608.2c)', () => {
+  const twice = readCard('Test Caller', 'Enchantment', '{1}', 'Whenever you cast a creature spell, put a charge counter on Test Caller. If that spell\'s power is 2 or greater, draw a card. If that spell\'s power is 6 or greater, Test Caller deals damage equal to that spell\'s power to each opponent.');
+  const cast = (power: number): number[] => {
+    const t = playTable({ libraries: lands(2), battlefield: [[twice], []], hands: [[ox('Test Calf', power, power)], []] });
+    t.cast(0, 'Test Calf');
+    return [t.hand(0).length, t.life(1)];
+  };
+  it('is the spell in every sentence', () => {
+    expect([cast(1), cast(2), cast(6)]).toStrictEqual([[0, 40], [1, 40], [1, 34]]);
+  });
+  it('after an instruction about something else the words are not taken for that', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[readCard('Test Judge', 'Enchantment', '{1}', 'Whenever you cast a creature spell, draw a card. You gain life equal to that spell\'s mana value.')], []], hands: [[creature('Test Calf', '{3}', 1, 1)], []] });
+    t.cast(0, 'Test Calf');
+    expect([t.hand(0).length, t.life(0)]).toStrictEqual([1, 43]);
+  });
+});
+
