@@ -448,6 +448,7 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
       if (b.from === 'battlefield' && b.to === 'graveyard' && b.lki.types.includes('creature')) {
         const log = turnLog(state);
         bump(log.creaturesDied, b.lki.controller);
+        bump(log.buried ??= log.creaturesDied.map(() => 0), b.lki.owner);
         bump(log.toughnessDied ??= log.creaturesDied.map(() => 0), b.lki.controller, Math.max(0, b.lki.toughness ?? 0));
       }
       return;

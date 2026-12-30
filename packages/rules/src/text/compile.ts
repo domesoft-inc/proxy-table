@@ -1521,6 +1521,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Where the spell goes as it resolves is all the first sentence says; said last, the rest still happens.
   // Names are not "~" yet here: one thing that is not a target, spoken of before the players do anything.
   [/^Exile ((?!target\b)[^.]+)\. (Each player discards their hand), then returns (up to \w+ cards from their graveyard to their hand)\.$/gm, '$2. Each player returns $3. Exile $1.'],
+  [/^Create a (.+) creature token for each creature put into your graveyard from the battlefield this turn\./gm, 'Create X $1 creature tokens, where X is the number of creatures put into your graveyard from the battlefield this turn.'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

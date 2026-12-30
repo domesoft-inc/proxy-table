@@ -244,6 +244,7 @@ function quantityText(q: Quantity): string {
     const moreWords = happenedMoreAmount(q);
     if (moreWords !== null) return moreWords;
     if (q.happened === 'toughnessDied') return 'the total toughness of creatures that died this turn';
+    if (q.happened === 'toYourYard') return 'the number of creatures put into your graveyard from the battlefield this turn';
     return q.happened === 'creatureDied' ? (q.who === 'you' ? 'the number of creatures you controlled that died this turn' : 'the number of creatures that died this turn')
       : q.happened === 'lifeGained' ? 'the life you gained this turn' : q.happened === 'lifeLost' ? 'the life you lost this turn' : "the number of spells you've cast this turn";
   }
