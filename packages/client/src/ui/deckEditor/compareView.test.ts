@@ -84,7 +84,7 @@ describe('the work an edit costs the compare tab', () => {
     };
     const decks = createMyDecks(store, () => 1);
     for (let i = 0; i < 2; i++) await decks.save({ ...emptyDeck('Deck ' + i, i + 1), entries: [entry('Plains', i + 1)] });
-    const { ctx } = makeCtx(testIndex(), held);
+    const { ctx, state } = makeCtx(testIndex(), held);
     const view = new CompareView(ctx);
     view.setVisible(true);
     await flush();
@@ -96,7 +96,7 @@ describe('the work an edit costs the compare tab', () => {
       picker.dispatch('change');
     };
     const buttons = () => el.elements().filter((x) => x.textContent === 'Add here' && x.tagName.toLowerCase() === 'button').length;
-    return { view, el, decks, names, choose, buttons, waiting, slowDown: (prefix: string) => void (slow = prefix) };
+    return { view, state, el, decks, names, choose, buttons, waiting, slowDown: (prefix: string) => void (slow = prefix) };
   };
 
   it('choosing a deck while the list is being read does not lose the new list', async () => {
@@ -126,6 +126,33 @@ describe('the work an edit costs the compare tab', () => {
     // A deck that was read before is there at once, whatever became of the other.
     choose('Deck 1');
     expect(buttons()).toBe(1);
+  });
+
+  it('edits made while the other deck is being read wait for that one reading; one that failed is tried again', async () => {
+    const { view, state, el, choose, buttons, waiting, slowDown } = await withSlowStorage();
+    slowDown('mydecks:deck:');
+    choose('Deck 0');
+    for (let i = 0; i < 2; i++) state.add(cardNamed('Dawn Recruit'), MAIN);
+    await flush();
+    expect(waiting).toHaveLength(1);
+    waiting[0]!.fail();
+    await flush();
+    expect(el.textContent).toContain('could not be read');
+    state.add(cardNamed('Dawn Recruit'), MAIN);
+    await flush();
+    expect(waiting).toHaveLength(2);
+    // The tab shown anew reads anew: the deck may have been saved since.
+    await Promise.race([view.refresh(), flush()]);
+    expect(waiting).toHaveLength(3);
+    waiting[1]!.go();
+    await flush();
+    state.add(cardNamed('Dawn Recruit'), MAIN);
+    await flush();
+    expect(waiting).toHaveLength(3);
+    waiting[2]!.go();
+    await flush();
+    expect(buttons()).toBe(1);
+    expect(el.textContent).toContain('Only in this deck (4)');
   });
 
   it('"Add here" and "Take out" are one step each, to undo with one press', async () => {

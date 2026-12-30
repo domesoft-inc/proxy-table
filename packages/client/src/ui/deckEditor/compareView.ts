@@ -59,6 +59,8 @@ export class CompareView {
   /** My decks as they were listed when the tab was last shown, and the ones read since. */
   private saved: MyDeckInfo[] = [];
   private readonly read = new Map<string, readonly DeckEntry[]>();
+  /** The readings under way since the list was read, by deck: an edit meanwhile waits for the same one. */
+  private readonly reading = new Map<string, Promise<StoredDeck | undefined>>();
   private chosen = '';
   /** What the picker lists, to leave it alone while that stays the same. */
   private listed = '';
@@ -96,6 +98,7 @@ export class CompareView {
     if (turn !== this.listing) return;
     this.saved = saved;
     this.read.clear();
+    this.reading.clear();
     this.deckId = state.deck.id;
     await this.deckChanged();
   }
@@ -128,6 +131,17 @@ export class CompareView {
     return this.show();
   }
 
+  /** One of My decks from storage, read once however often it is asked for meanwhile. A reading that has ended, or failed, is forgotten. */
+  private load(id: string): Promise<StoredDeck | undefined> {
+    const known = this.reading.get(id);
+    if (known) return known;
+    const reading = this.ctx.state.decks.load(id).finally(() => {
+      if (this.reading.get(id) === reading) this.reading.delete(id);
+    });
+    this.reading.set(id, reading);
+    return reading;
+  }
+
   /** Draws the comparison with the chosen deck, reading it first if it is one of My decks not read yet. */
   private async show(): Promise<void> {
     const key = this.chosen;
@@ -139,7 +153,7 @@ export class CompareView {
       setChildren(this.body, [h('p.de-empty', null, 'Reading that deck…')]);
       let deck: StoredDeck | undefined;
       try {
-        deck = await this.ctx.state.decks.load(id);
+        deck = await this.load(id);
       } catch {
         if (turn === this.drawing) setChildren(this.body, [h('p.de-empty', null, 'That deck could not be read. Choose another, or open this tab again.')]);
         return;
