@@ -1,5 +1,6 @@
 // Moving permanents and cards: destroy, exile, sacrifice, return to hand, put somewhere (CR 701.8,
 // 701.21, 400).
+import { noteBend } from '../bends.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import { putCounters } from '../replaceTasks.js';
@@ -59,6 +60,7 @@ export function exile(run: Run, step: StepOf<'exile'>): Out {
   memo.them = moveNoted(run, 'exiled', objectsOf(run, step.what), 'exile', 'effect');
   if (step.thenDraw && memo.them.length > 0) return [{ op: 'draw', who: step.thenDraw, n: 1 }];
   if (step.castFor) {
+    noteBend(run.state, run.you, 'air');
     // Each card for its own owner; what is not a card (a token, a spell's copy) ceases to exist and is offered nothing.
     for (const id of memo.them) {
       const o = findObject(run.state, id);

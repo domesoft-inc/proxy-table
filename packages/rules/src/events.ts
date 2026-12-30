@@ -120,6 +120,8 @@ export type EventBody =
   | { k: 'proliferated'; seat: Seat }
   /** A player scried or surveilled (CR 701.22, 701.25). */
   | { k: 'scried'; seat: Seat; surveil?: true }
+  /** A player waterbent, earthbent, firebent or airbent (CR 701.65-701.67, 702.189). */
+  | { k: 'bent'; seat: Seat; kind: 'water' | 'earth' | 'fire' | 'air' }
   /** A permanent phased out or back in (CR 702.26): no change of zones. */
   | { k: 'phased'; obj: ObjId; out: boolean }
   | { k: 'tap' | 'untap'; obj: ObjId }

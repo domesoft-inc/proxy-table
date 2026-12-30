@@ -109,7 +109,7 @@ function firebending(a: AbilityOf<'keyword'>): AbilityIR[] {
   if (n === undefined) return NONE;
   return [made('Firebending ' + (a.n ?? 'X') + ' (when it attacks, add that much {R}; it lasts until end of combat)', {
     kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
-    effect: { steps: [{ op: 'addMana', choices: [['R']], n, keep: 'untilEndOfCombat' }] },
+    effect: { steps: [{ op: 'addMana', choices: [['R']], n, keep: 'untilEndOfCombat', firebend: true }] },
   })];
 }
 

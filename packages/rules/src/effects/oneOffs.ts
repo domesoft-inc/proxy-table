@@ -1,5 +1,6 @@
 // Instructions that are one sentence long each but ask several players in turn, so each is a step of
 // its own: what was answered so far is kept in the step's memo between questions.
+import { bentAll } from '../bends.js';
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { searchForbidden } from '../playerRules.js';
@@ -108,6 +109,10 @@ export function blightToll(run: Run, step: StepOf<'blightToll'>, answers: Answer
   if (chosen === undefined) return [{ op: '_setPlayer', seat }, { op: 'loseLife', who: 'thatPlayer', n: 4 }, on];
   moveAll(run, [chosen], 'graveyard', permanents.includes(chosen) ? 'sacrifice' : 'discard');
   return [on];
+}
+
+export function transformIfAllBent(run: Run, _step: StepOf<'transformIfAllBent'>): Out {
+  return bentAll(run.state, run.you) ? [{ op: 'transform', what: { t: 'self' } }] : 'next';
 }
 
 /** The X of the cost was fixed as the ability was activated (casting.ts): nothing left to do. */

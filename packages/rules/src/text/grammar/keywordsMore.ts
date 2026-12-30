@@ -94,7 +94,7 @@ const detain: P<Steps> = map(seq(word('detain'), objectRef), ([, what]): Steps |
  */
 const earthbend: P<Steps> = map(seq(word('earthbend'), amount), ([, n]): Steps => [
   {
-    op: 'become', dur: 'permanent',
+    op: 'become', dur: 'permanent', earthbend: true,
     what: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['land'], controller: 'you' }, min: 1, max: 1, text: 'target land you control' } },
     mods: [
       { layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['creature'], subtypes: [] } },

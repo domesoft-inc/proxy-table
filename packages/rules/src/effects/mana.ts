@@ -1,4 +1,5 @@
 // Adding mana (CR 106).
+import { noteBend } from '../bends.js';
 import { devotion } from '../statics.js';
 import type { Color } from '@proxytable/shared';
 import { makePrompt } from '../agenda.js';
@@ -47,6 +48,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   }
   const add = (made: ManaType[]): Out => {
     // CR 106.4.
+    if (step.firebend) noteBend(state, run.you, 'fire');
     addMana(state, to, made.map((type) => ({ type, snow: false, source: run.self, restriction: step.restriction ? clone(restrictionWith(step.restriction, chosenFor(state, run.self, run.st.sourceLki))) : null, ...(step.keep ? { keep: step.keep === 'untilEndOfCombat' ? 'combat' as const : true as const } : {}), ...(step.whenSpent ? { whenSpent: clone(step.whenSpent) } : {}) })));
     emit(state, 'public', { k: 'mana', seat: to, source: run.self, added: made });
     return 'next';

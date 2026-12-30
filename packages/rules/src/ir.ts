@@ -388,6 +388,8 @@ export type StepIR =
   | { op: 'hideaway'; n: Quantity }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
+  /** "If you've done all four this turn, transform ~": the four bendings (CR 701.27). */
+  | { op: 'transformIfAllBent' }
   /** For each blight counter on the source, each opponent sacrifices a nonland permanent, discards a card or loses 4 life (CR 608.2e). */
   | { op: 'blightToll'; at?: number }
   /** Had two or more +1/+1 counters as it died: a copy at the next end step with half as many (CR 603.4, 608.2h). */
@@ -486,7 +488,9 @@ export type StepIR =
    * them last for dur and are about the same objects, fixed as the instruction runs (CR 611.2c).
    */
   /** crew: a crew ability's own step, after which its source "becomes crewed" (CR 702.122). */
-  | { op: 'become'; what: Ref; mods: BecomeMod[]; dur: Duration; crew?: true }
+  | { op: 'become';
+      /** The change is an earthbend (CR 701.66): its controller earthbends. */
+      earthbend?: true; what: Ref; mods: BecomeMod[]; dur: Duration; crew?: true }
   | { op: 'fight'; a: Ref; b: Ref }                                                       // CR 701.14
   /**
    * A replacement effect a resolving spell or ability makes for a while (CR 614.1, 611.2): "If that
@@ -636,7 +640,9 @@ export type StepIR =
       /** "A player of your choice adds {C}": who gets it is asked, except while a cost is being paid. */
       toChosen?: true;
       /** "You don't lose this mana as steps and phases end" for the rest of the turn (CR 500.5). */
-      keep?: 'untilEOT' | 'untilEndOfCombat' }                                                                    // CR 106
+      keep?: 'untilEOT' | 'untilEndOfCombat';
+      /** Added by firebending: the player firebends (CR 702.189). */
+      firebend?: true }                                                                    // CR 106
   /**
    * CR 700.2. costs: an additional cost for each mode ("• {1} — Draw a card."), paid as the spell
    * is cast for the modes chosen (CR 601.2b, 601.2f); null is a mode with none. freeIf: the mode
@@ -1196,7 +1202,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'chapterResolved' | 'crewed'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'chapterResolved' | 'crewed'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
     /* untapped (below) is said only of 'enters'. */

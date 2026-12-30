@@ -7,6 +7,7 @@
 //
 // The caster keeps turn.priority while casting (CR 117.3c gives it back anyway); nothing else
 // can be started meanwhile because the agenda is not empty.
+import { noteBend } from './bends.js';
 import { linkedIds } from './linked.js';
 import { amountPlan, counterEffects } from './replace.js';
 import type { CostSymbol } from '@proxytable/shared';
@@ -650,6 +651,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         pushTasks(state, [bend, task({ k: 'cast', obj: obj.id, sub: 'totalCost' })]);
         return;
       }
+      if (cost.waterbend || obj.stack?.waterbent !== undefined) noteBend(state, seat, 'water');
       pushTasks(state, [task({ k: 'pay', obj: obj.id, seat, cost }), task({ k: 'cast', obj: obj.id, sub: 'finish' })]);
       return;
     }
