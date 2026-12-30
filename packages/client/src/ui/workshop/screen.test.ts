@@ -1,6 +1,6 @@
 // The whole workshop screen over disks in memory.
 import { beforeEach, expect, it } from 'vitest';
-import { memoryDisk } from '../../desktop/disk.js';
+import { memoryDisk, type Disk } from '../../desktop/disk.js';
 import { asFake, FakeText, type FakeElement } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 import { until } from '../../testing/until.js';
@@ -15,13 +15,62 @@ beforeEach(() => {
 });
 
 const bytes = (s: string): Uint8Array => new TextEncoder().encode(s);
+const sleep = (): Promise<void> => new Promise((done) => setTimeout(done, 20));
 const rows = (): FakeElement[] => asFake(document.body).elements().filter((e) => e.classList.contains('ws-row'));
 
-async function screen(library: ReturnType<typeof memoryDisk>, work = memoryDisk()): Promise<FakeElement> {
+async function screen(library: Disk, work = memoryDisk()): Promise<FakeElement> {
   openWorkshop({ workshop: createWorkshop(library, work), library, showUploads: async () => '' });
   await until(() => rows().length > 0, 'the list of cards');
   return asFake(document.body);
 }
+
+it('looks for a picture in one listing, and reads it only to show it', async () => {
+  const files = { 'customsets/Test.xml': bytes(setFile(card('Alpha Ox'), card('Beta Imp'), card('Gamma Elk'))), 'pics/CUSTOM/Test/Alpha Ox.png': bytes('a'), 'pics/CUSTOM/Test/Beta Imp.png': bytes('b') };
+  const library = memoryDisk(files);
+  const listed: string[] = [];
+  const read: string[] = [];
+  const root = await screen({
+    ...library,
+    list: (dir) => (dir.startsWith('pics') && listed.push(dir), library.list(dir)),
+    read: (path) => (path.startsWith('pics') && read.push(path), library.read(path)),
+  });
+  const pick = (name: string): void => rows().find((r) => r.textContent.includes(name))!.click();
+  const has = (label: string): boolean => root.elements().some((e) => e.tagName === 'button' && e.textContent === label);
+  const photo = (): FakeElement | undefined => root.elements().find((e) => e.tagName === 'img');
+
+  await until(() => has('Picture'), 'the picture of the first card');
+  pick('Beta Imp');
+  await until(() => has('Picture'), 'the picture of the second card');
+  pick('Gamma Elk');
+  // It has none: every name it could have is looked for, in both folders.
+  await until(() => listed.includes('pics/CUSTOM/Test/Test'), 'the second folder');
+  await sleep();
+  expect(has('Picture')).toBe(false);
+  expect(read).toEqual([]);
+  expect(listed).toEqual(['pics/CUSTOM/Test', 'pics/CUSTOM/Test/Test']);
+
+  pick('Alpha Ox');
+  await until(() => has('Picture'), 'the picture of the first card again');
+  root.button('Picture').click();
+  await until(() => photo()?.alt === 'Alpha Ox', 'the photo');
+  expect(read).toEqual(['pics/CUSTOM/Test/Alpha Ox.png']);
+  // Left on, the next card shows its own.
+  pick('Beta Imp');
+  await until(() => photo()?.alt === 'Beta Imp', 'the next photo');
+  expect(read).toEqual(['pics/CUSTOM/Test/Alpha Ox.png', 'pics/CUSTOM/Test/Beta Imp.png']);
+  root.button('Live card').click();
+  expect(photo()).toBeUndefined();
+});
+
+it('takes the button away when the picture cannot be read', async () => {
+  const library = memoryDisk({ 'customsets/Test.xml': bytes(setFile(card('Alpha Ox'))), 'pics/CUSTOM/Test/Alpha Ox.png': bytes('a') });
+  const root = await screen({ ...library, read: (path) => (path.startsWith('pics') ? Promise.reject(new Error('in use')) : library.read(path)) });
+  const has = (): boolean => root.elements().some((e) => e.tagName === 'button' && e.textContent === 'Picture');
+  await until(has, 'the button');
+  root.button('Picture').click();
+  await until(() => !has(), 'the button to go');
+  expect(root.textContent).toContain('Alpha Ox');
+});
 
 it('says that the record of a set was damaged, and only then', async () => {
   const library = memoryDisk({ 'customsets/Test.xml': bytes(setFile(card('Alpha Ox'))) });

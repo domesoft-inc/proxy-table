@@ -1,7 +1,6 @@
 // The card workshop: a set's cards on the left, the chosen card drawn in the middle, its fields and
 // XML on the right. Every change goes into the workshop's own copy (workshop/store.ts); the synced
 // cards are only read.
-import { customImageCandidates } from '@proxytable/shared';
 import type { Disk } from '../../desktop/disk.js';
 import { READ_WORDS } from '../deckEditor/rulesRead.js';
 import { addFromAnvil, matchHeld, readAnvil, readPasted, type AnvilCard, type AnvilExport } from '../../workshop/anvil.js';
@@ -25,6 +24,7 @@ import { askConfirm, closeConfirm } from '../confirm.js';
 import { settled as settle } from './settle.js';
 import { h, setText } from '../dom.js';
 import { filterEntries } from './model.js';
+import { pictureFinder } from './pictures.js';
 import { costPips, frameOf, livePreview, manaBox, pip } from './parts.js';
 import './workshop.css';
 
@@ -479,16 +479,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   };
 
   // --- the chosen card ---
-  const findPicture = async (name: string): Promise<Uint8Array | null> => {
-    for (const candidate of customImageCandidates(name, stem(file))) {
-      const path = `pics/CUSTOM/${candidate}`;
-      const at = path.lastIndexOf('/');
-      if (!(await library.list(path.slice(0, at))).some((e) => e.name === path.slice(at + 1))) continue;
-      const { bytes } = await library.read(path);
-      return bytes;
-    }
-    return null;
-  };
+  const pictures = pictureFinder(library);
 
   const section = (title: string, ...children: (HTMLElement | null)[]): HTMLElement => h('div.ws-panel', null, h('h3', null, title), ...children);
   const labelled = (label: string, control: HTMLElement, className = ''): HTMLElement => h(`label.ws-field${className}`, null, h('span.ws-label', null, label), control);
@@ -510,14 +501,34 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     const face = h('div.ws-face-holder');
     const swap = h('div.ws-swap', { hidden: true });
     const two = TWO_HALVES.includes(fields.layout) || fields.name.includes(' // ');
-    let hasPicture = false;
+    /** Where the card's picture is; null when it has none. Read once it is asked for. */
+    let picture: string | null = null;
+    let pictureRead: 'no' | 'asked' | 'yes' = 'no';
+    const readPicture = (path: string): void => {
+      pictureRead = 'asked';
+      library.read(path).then(
+        ({ bytes }) => {
+          if (!face.isConnected) return;
+          URL.revokeObjectURL(pictureUrl);
+          pictureUrl = URL.createObjectURL(new Blob([bytes as BlobPart]));
+          pictureRead = 'yes';
+          drawFace();
+        },
+        () => {
+          if (!face.isConnected) return;
+          picture = null;
+          drawFace();
+        },
+      );
+    };
     const otherNames = entry.index === null ? [] : otherFaces(doc.xml, entry.index);
     const otherAt = now.findIndex((c, i) => i !== entry.index && otherNames.some((n) => n.trim() === c.name.trim()));
     const drawFace = (): void => {
       const current = entries[chosen]!;
-      swap.hidden = !hasPicture && otherAt < 0;
+      swap.hidden = picture === null && otherAt < 0;
       const back = flipped && otherAt >= 0;
-      if (!back && pictureShown && hasPicture) face.replaceChildren(h('img.ws-photo', { src: pictureUrl, alt: current.name }));
+      if (!back && pictureShown && picture !== null && pictureRead === 'no') readPicture(picture);
+      if (!back && pictureShown && picture !== null && pictureRead === 'yes') face.replaceChildren(h('img.ws-photo', { src: pictureUrl, alt: current.name }));
       else if (back) face.replaceChildren(livePreview(readFields(cardBlocks(doc!.xml)[otherAt]!.xml, code()), now[otherAt]!.colors));
       else face.replaceChildren(livePreview(readFields(blockOf(current), code()), summaryOf(current).colors));
       const turn = h(`button.ws-chip${back ? '.current' : ''}`, { type: 'button', ariaPressed: String(back) }, 'Other face');
@@ -527,7 +538,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
       });
       swap.replaceChildren(
         ...(otherAt < 0 ? [] : [turn]),
-        ...(hasPicture ? (['Live card', 'Picture'] as const) : []).map((label) => {
+        ...(picture !== null ? (['Live card', 'Picture'] as const) : []).map((label) => {
           const on = (label === 'Picture') === pictureShown;
           const b = h(`button.ws-chip${on ? '.current' : ''}`, { type: 'button', ariaPressed: String(on) }, label);
           b.addEventListener('click', () => {
@@ -888,14 +899,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     drawFace();
     drawWarning();
     drawReads();
-    void findPicture(entry.name).then(
-      (bytes) => {
+    void pictures.find(entry.name, stem(file)).then(
+      (path) => {
         if (!face.isConnected) return;
-        if (bytes) {
-          URL.revokeObjectURL(pictureUrl);
-          pictureUrl = URL.createObjectURL(new Blob([bytes as BlobPart]));
-        }
-        hasPicture = bytes !== null;
+        picture = path;
         drawFace();
       },
       () => undefined,
@@ -944,6 +951,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     chosen = -1;
     conflict.hidden = true;
     trouble.hidden = true;
+    pictures.forget();
     measure();
     redrawAll();
     drawDetail();
