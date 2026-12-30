@@ -1568,6 +1568,8 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Said of one condition, so read as two abilities.
   [/^(As long as [^,\n]+? is attached to a creature, )([^,\n]+?) can't be attacked and has ("[^\n]*")$/gm, "$1$2 can't be attacked.\n$1$2 has $3"],
   [/(Attach [^.\n]+? to up to one target creature you control\. Put a \+1\/\+1 counter on )that creature\b/g, '$1equipped creature'],
+  // One cost, whose commas do not part it from anything.
+  [/counters from among other artifacts, creatures, and planeswalkers you control/g, 'counters from among other artifacts creatures and planeswalkers you control'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

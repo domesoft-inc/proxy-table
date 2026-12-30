@@ -366,7 +366,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
       if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
       if (m.rule.forFlash && costs.sorceryNow(state, seat, id)) continue;
       for (const part of m.rule.cost.parts) {
-        if (part.k === 'life' || part.k === 'mill' || part.k === 'removeCounters' || part.k === 'unread' || part.what.t === 'self') continue;
+        if (part.k === 'life' || part.k === 'mill' || part.k === 'removeCounters' || part.k === 'countersFrom' || part.k === 'unread' || part.what.t === 'self') continue;
         const n = typeof part.n === 'number' ? part.n : 1;
         if (costs.candidatesFor(state, lib, seat, part, id).length < n) return no('You cannot pay the additional cost of that spell.');
       }
@@ -1266,7 +1266,7 @@ function ownAdditional(d: Derived, early = false): { mana: CostSymbol[]; parts: 
       waterbend.push(...clone(m.rule.cost.waterbend ?? []));
       for (const part of m.rule.cost.parts) {
         if (part.k === 'unread' || part.k === 'removeCounters' || typeof part.n !== 'number') continue;
-        if (part.k !== 'life' && part.k !== 'mill' && part.what.t === 'self') continue;
+        if (part.k !== 'life' && part.k !== 'mill' && part.k !== 'countersFrom' && part.what.t === 'self') continue;
         parts.push(clone(part));
       }
     }

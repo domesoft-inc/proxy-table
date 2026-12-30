@@ -56,7 +56,7 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boole
   const plan = planPayment(state, lib, seat, cost, { x: null, forObj: null });
   if (plan === null && (cost.mana ?? []).length > 0) return false;
   const chosen: ObjId[][] = cost.parts.map((part) => {
-    if (part.k === 'life' || part.k === 'mill' || part.k === 'removeCounters' || part.k === 'unread' || part.what.t === 'self') return [];
+    if (part.k === 'life' || part.k === 'mill' || part.k === 'removeCounters' || part.k === 'countersFrom' || part.k === 'unread' || part.what.t === 'self') return [];
     const n = typeof part.n === 'number' ? part.n : 0;
     return costs.candidatesFor(state, lib, seat, part, source).slice(0, n);
   });

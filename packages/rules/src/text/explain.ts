@@ -959,6 +959,7 @@ function costPartText(p: CostPart): string {
       return 'tap ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'life': return typeof p.n === 'object' && 'commanderColors' in p.n ? "pay life equal to the number of colors in your commanders' color identity" : 'pay ' + amountText(p.n) + ' life';
     case 'mill': return 'mill ' + (p.n === 1 ? 'a card' : amountText(p.n) + ' cards');
+    case 'countersFrom': return 'remove ' + amountText(p.n) + ' counters from among other artifacts, creatures, and planeswalkers you control';
     case 'removeCounters': return 'remove ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + p.kind + ' ' + (p.n === 1 ? 'counter' : 'counters') + ' from ~';
     case 'unread': return p.text;
   }

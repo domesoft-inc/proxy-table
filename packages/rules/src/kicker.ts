@@ -210,7 +210,7 @@ export function markKicked(perm: GameObject): void {
  * once for two different objects (CR 601.2h: each object pays once).
  */
 function addPart(parts: CostPart[], part: CostPart): void {
-  if (part.k !== 'life' && part.k !== 'mill' && part.k !== 'removeCounters' && part.k !== 'unread' && part.what.t === 'choose' && typeof part.n === 'number') {
+  if (part.k !== 'life' && part.k !== 'mill' && part.k !== 'removeCounters' && part.k !== 'countersFrom' && part.k !== 'unread' && part.what.t === 'choose' && typeof part.n === 'number') {
     const what = JSON.stringify(part.what);
     const at = parts.findIndex((p) => p.k === part.k && 'what' in p && JSON.stringify(p.what) === what && typeof p.n === 'number');
     const same = parts[at];

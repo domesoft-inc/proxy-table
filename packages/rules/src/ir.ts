@@ -205,6 +205,8 @@ export type CostPart =
       totalPower?: number }
   | { k: 'life'; n: Quantity }
   | { k: 'removeCounters'; kind: string; n: Quantity }
+  /** "Remove three counters from among ... you control": of any kinds, from any of the payer's permanents that fit (CR 118.3, 122.1). */
+  | { k: 'countersFrom'; filter: ObjectFilter; n: Quantity }
   /** "Mill a card" (CR 701.13): from the top of the payer's own library. */
   | { k: 'mill'; n: Quantity }
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */

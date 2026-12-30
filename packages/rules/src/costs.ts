@@ -348,14 +348,23 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
 }
 
 interface Resolved { part: ObjectPart; objs: ObjId[] }
-interface PartsCheck { ok: true; objects: Resolved[]; mill: number; life: number; counters: { kind: string; n: number }[] }
+interface PartsCheck { ok: true; objects: Resolved[]; mill: number; life: number; counters: { kind: string; n: number; obj?: ObjId }[] }
+
+/** The payer's permanents a "from among" counter cost may take from. */
+function counterHolders(state: GameState, lib: CardLibrary, seat: Seat, filter: ObjectFilter, source: ObjId | null): ObjId[] {
+  return zoneList(state, 'battlefield', seat).filter((id) => {
+    const obj = findObject(state, id);
+    return obj !== undefined && controllerOf(state, lib, obj) === seat && Object.values(obj.counters).some((n) => n > 0) && matchesFilter(filter, chars(state, lib, id), { controller: seat, source });
+  });
+}
+const countersOnAll = (state: GameState, ids: readonly ObjId[]): number => ids.reduce((sum, id) => sum + Object.values(getObject(state, id).counters).reduce((a, b) => a + b, 0), 0);
 
 /** Checks every non-mana part of a cost; chosen[i] are the objects for parts[i]. */
 function checkParts(
   state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, chosen: readonly (readonly ObjId[])[], x: number | null,
 ): PartsCheck | Refusal {
   const objects: Resolved[] = [];
-  const counters: { kind: string; n: number }[] = [];
+  const counters: { kind: string; n: number; obj?: ObjId }[] = [];
   const taken = new Set<ObjId>();
   let life = 0;
   let mill = 0;
@@ -369,6 +378,20 @@ function checkParts(
       // CR 701.13b: a player can't mill more than their library holds.
       mill += n;
       if (mill > zoneList(state, 'library', seat).length) return refuse('There are not enough cards in your library to mill.');
+      continue;
+    }
+    if (part.k === 'countersFrom') {
+      // Each entry is one counter, as "object|kind".
+      const picks = (chosen[i] ?? []) as readonly string[];
+      if (picks.length !== n) return refuse('Choose ' + n + ' counters to remove.');
+      const holders = counterHolders(state, lib, seat, part.filter, source);
+      const used = new Map<string, number>();
+      for (const pick of picks) {
+        const [id = '', kind = ''] = pick.split('|');
+        used.set(pick, (used.get(pick) ?? 0) + 1);
+        if (!holders.includes(id) || (getObject(state, id).counters[kind] ?? 0) < (used.get(pick) as number)) return refuse('There are not that many counters there to remove.');
+        counters.push({ kind, n: 1, obj: id });
+      }
       continue;
     }
     if (part.k === 'removeCounters') {
@@ -518,7 +541,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
-    const have = getObject(state, source as ObjId);
+    const have = getObject(state, c.obj ?? (source as ObjId));
     const left = (have.counters[c.kind] ?? 0) - c.n;
     if (left > 0) have.counters[c.kind] = left; else delete have.counters[c.kind];
     emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
@@ -580,6 +603,8 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     if (part.k === 'life') life += n;
     else if (part.k === 'mill') {
       if (zoneList(state, 'library', seat).length < n) return false;
+    } else if (part.k === 'countersFrom') {
+      if (countersOnAll(state, counterHolders(state, lib, seat, part.filter, source)) < n) return false;
     } else if (part.k === 'removeCounters') {
       const obj = source === null ? undefined : findObject(state, source);
       if (!obj || (obj.counters[part.kind] ?? 0) < n) return false;
@@ -679,7 +704,7 @@ const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 &&
 function choosingParts(cost: CostIR, x: number | null): { i: number; part: ObjectPart; n: number }[] {
   const found: { i: number; part: ObjectPart; n: number }[] = [];
   cost.parts.forEach((part, i) => {
-    if (part.k === 'life' || part.k === 'mill' || part.k === 'removeCounters' || part.k === 'unread' || part.what.t !== 'choose') return;
+    if (part.k === 'life' || part.k === 'mill' || part.k === 'removeCounters' || part.k === 'countersFrom' || part.k === 'unread' || part.what.t !== 'choose') return;
     found.push({ i, part, n: quantity(part.n, x) ?? 0 });
   });
   return found;
@@ -714,6 +739,21 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       const need = crewOf(c);
       return need === undefined ? from.length >= c.n : suggestCrew(state, lib, from, need) !== null;
     });
+    // One question for each counter taken "from among": which permanent it comes off.
+    const fromAmong = t.cost.parts.flatMap((part, i) => (part.k === 'countersFrom' ? [{ i, part, n: quantity(part.n, ctx.x) ?? 0 }] : []));
+    const among = fromAmong[0];
+    if (among) {
+      const holders = counterHolders(state, lib, ctx.seat, among.part.filter, ctx.source);
+      if (holders.length > 0 && countersOnAll(state, holders) >= among.n) {
+        const each = Array.from({ length: among.n }, () => makePrompt(state, {
+          seat: ctx.seat, title: 'choosing counters to remove', for: ctx.obj,
+          body: { k: 'chooseObjects', from: holders, min: 1, max: 1, text: 'Choose a permanent to remove one counter from.' },
+          default: { k: 'chooseObjects', objs: holders.slice(0, 1) },
+        }));
+        ask(state, each, { ...t, stage: 1, memo: { among: among.i } });
+        return;
+      }
+    }
     if (choose.length > 0 && doable) {
       const prompts: Prompt[] = choose.map((c) => {
         const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
@@ -736,6 +776,33 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       return;
     }
     memo = {};
+  } else if (t.stage === 1 && typeof t.memo.among === 'number') {
+    const { answers } = takeAnswers(state);
+    const picked = answers.flatMap((a) => (a && a.k === 'chooseObjects' ? a.objs.slice(0, 1) : []));
+    // A permanent with counters of several kinds: which kind comes off is asked too.
+    const left = new Map<ObjId, Record<string, number>>(picked.map((id) => [id, { ...getObject(state, id).counters }]));
+    const kindsOf = (id: ObjId): string[] => Object.entries(left.get(id) ?? {}).filter(([, n]) => n > 0).map(([k]) => k);
+    const mixed = picked.filter((id) => kindsOf(id).length > 1);
+    if (mixed.length > 0) {
+      const asks = mixed.map((id) => makePrompt(state, {
+        seat: ctx.seat, title: 'choosing a kind of counter', for: ctx.obj,
+        body: { k: 'chooseType', options: kindsOf(id), free: false, text: 'Which kind of counter comes off ' + chars(state, lib, id).name + '?' },
+        default: { k: 'chooseType', type: kindsOf(id)[0] as string },
+      }));
+      ask(state, asks, { ...t, stage: 2, memo: { among: t.memo.among, picked } });
+      return;
+    }
+    memo = { choose: [t.memo.among], chosen: [picked.map((id) => id + '|' + (kindsOf(id)[0] ?? ''))] };
+  } else if (t.stage === 2 && Array.isArray(t.memo.picked)) {
+    const { answers } = takeAnswers(state);
+    let next = 0;
+    const picks = (t.memo.picked as ObjId[]).map((id) => {
+      const kinds = Object.entries(getObject(state, id).counters).filter(([, n]) => n > 0).map(([k]) => k);
+      if (kinds.length < 2) return id + '|' + (kinds[0] ?? '');
+      const a = answers[next++];
+      return id + '|' + (a && a.k === 'chooseType' ? a.type : kinds[0]);
+    });
+    memo = { choose: [t.memo.among as number], chosen: [picks] };
   } else if (t.stage === 1) {
     const { answers } = takeAnswers(state);
     const idxs = (t.memo.choose ?? []) as number[];

@@ -48,6 +48,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
       : null)),
   map(seq(word('pay'), amount, word('life')), ([, n]) => ({ part: { k: 'life' as const, n } })),
   map(lit("pay life equal to the number of colors in your commanders' color identity"), () => ({ part: { k: 'life' as const, n: { commanderColors: true as const } } })),
+  map(seq(word('remove'), count, lit('counters from among other artifacts creatures and planeswalkers you control')),
+    ([, n]) => ({ part: { k: 'countersFrom' as const, filter: { types: ['artifact' as const, 'creature' as const, 'planeswalker' as const], other: true }, n } })),
   map(seq(word('remove'), count, counterKind, word('counter', 'counters'), word('from'), alt(lit('~'), word('it'))),
     ([, n, kind]) => ({ part: { k: 'removeCounters' as const, kind, n } })),
   map(lit('exile ~ from your graveyard'), () => ({ part: { k: 'exile' as const, what: { t: 'self' as const }, n: 1, from: 'graveyard' as const } })),
