@@ -106,6 +106,11 @@ export async function startApp(root: HTMLElement): Promise<void> {
   const params = new URLSearchParams(location.search);
   const demo = import.meta.env.DEV && params.has('demo');
   const fixtures = import.meta.env.DEV && params.has('fixtures');
+  if (import.meta.env.DEV && params.has('workshop')) {
+    startCosmetics();
+    await (await import('./demo/workshop.js')).startWorkshopDemo();
+    return;
+  }
   // The desktop app looks for a newer version while the cards load; a browser gets the server's copy anyway.
   // First of all, so that a fix can reach a player whose copy fails at anything below.
   if (isDesktopApp()) void import('./desktop/update.js').then(async (m) => m.offerUpdate(await m.shellUpdateDeps(), m.updateBar(document.body))).catch(() => {});
@@ -149,7 +154,7 @@ export async function startApp(root: HTMLElement): Promise<void> {
     const hosting = await import('./desktop/hostCard.js');
     // While this computer hosts, its own server comes first; otherwise the group's hosts in their order.
     const editor = deckEditorOpener(library.cards);
-    const lobby = enterLobby({ root, index, ...(library.rescan ? { rescan: library.rescan } : {}), overrides, onDeckEditor: editor, onStore: shop, progression: progression(shop, editor), hosts: () => [...hosting.ownServer(), ...desktop.savedHosts()], homeExtra: desktop.libraryRow });
+    const lobby = enterLobby({ root, index, ...(library.rescan ? { rescan: library.rescan } : {}), overrides, onDeckEditor: editor, onStore: shop, onWorkshop: async () => (await import('./desktop/workshop.js')).openDesktopWorkshop(), progression: progression(shop, editor), hosts: () => [...hosting.ownServer(), ...desktop.savedHosts()], homeExtra: desktop.libraryRow });
     let hostingNow = false;
     const host = hosting.theHosting(desktop.savedHosts);
     host.onChange(() => {

@@ -56,6 +56,8 @@ export class FakeElement extends FakeNode {
   spellcheck = true;
   draggable = false;
   tabIndex = 0;
+  /** Selecting a box's text has nothing to show here. */
+  select(): void {}
   scrollTop = 0;
   readonly scrollHeight = 0;
   readonly clientHeight = 0;
