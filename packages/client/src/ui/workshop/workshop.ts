@@ -22,6 +22,7 @@ import { renameOwnText } from '../../workshop/mentions.js';
 import { cardBlocks, checkBlock, replaceBlock, setCode } from '../../workshop/setFile.js';
 import type { Incoming, Workshop } from '../../workshop/store.js';
 import { askConfirm, closeConfirm } from '../confirm.js';
+import { settled as settle } from './settle.js';
 import { h, setText } from '../dom.js';
 import { filterEntries } from './model.js';
 import { costPips, frameOf, livePreview, manaBox, pip } from './parts.js';
@@ -418,28 +419,13 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     );
   };
 
-  /** Goes on once the last change is on disk, or the player says to go on without it. */
-  const settled = (go: () => void): void => {
-    if (!unsaved || !doc) return go();
-    const waiting = lastSave;
-    waiting.then(
-      () => settled(go),
-      () => {
-        if (waiting !== lastSave) return settled(go);
-        // One more try before asking.
-        workshop.save(doc!).then(
-          () => {
-            unsaved = false;
-            go();
-          },
-          () => askConfirm('Your last change could not be saved. Go on and lose it?', 'Go on', () => {
-            unsaved = false;
-            go();
-          }),
-        );
-      },
-    );
-  };
+  const settled = (go: () => void): void => settle({
+    unsaved: () => unsaved && !!doc,
+    last: () => lastSave,
+    retry: () => (lastSave = workshop.save(doc!)),
+    saved: () => void (unsaved = false),
+    ask: (goOn) => askConfirm('Your last change could not be saved. Go on and lose it?', 'Go on', goOn),
+  }, go);
 
   /**
    * After a card's name changed: its own text says the new one, and the cards that link to it or
