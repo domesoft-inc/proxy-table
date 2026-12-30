@@ -102,19 +102,26 @@ const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gain
  * player is asked about more than their own doing: those sentences speak to the controller ("you", "your").
  */
 function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
-  if (step.who === 'you' && !step.whoRef) return inWords(run, e);
+  if (step.who === 'you' && !step.whoRef) return inWords(run, e, run.you);
   // Another player's own doing ("target opponent may draw a card"): said to them with its number, as they do it (CR 608.2d).
   if (e.steps.length === 0 || !e.steps.every((s) => OWN_DOING.has(s.op) && 'who' in s && s.who === step.who && (!('n' in s) || typeof s.n === 'number'))) return describe(e);
   return inWords(run, { steps: e.steps.map((s) => { const { whoRef: _w, ...own } = s as StepIR & { whoRef?: unknown }; return { ...own, who: 'you' } as StepIR; }) });
 }
 
-/** Instructions of an effect in the words of the card, for the player who carries them out. */
-export function inWords(run: Run, e: EffectIR): string {
+/** The one card an effect set aside, when only some players may see it (CR 701.20e): what names it is for them alone. */
+function asideInPrivate(run: Run): boolean {
+  const aside = objectsOf(run, { t: 'aside' });
+  const only = aside.length === 1 ? findObject(run.state, aside[0] as ObjId) : undefined;
+  return only !== undefined && only.revealedTo !== 'all';
+}
+
+/** Instructions of an effect in the words of the card, for the player who carries them out. asked: who alone reads them, and so may be told a card only they see. */
+export function inWords(run: Run, e: EffectIR, asked?: Seat): string {
   if (e.steps.length === 0) return describe(e);
   // Of a single card set aside ("if it's a land card, you may put it onto the battlefield") the question names it: there is no choice among several.
   const aside = objectsOf(run, { t: 'aside' });
   const only = aside.length === 1 ? findObject(run.state, aside[0] as ObjId) : undefined;
-  const named = only && only.revealedTo === 'all' && !only.status.faceDown ? chars(run.state, run.lib, only.id).name : only ? 'that card' : null;
+  const named = only && (only.revealedTo === 'all' || (asked !== undefined && only.revealedTo.includes(asked))) && !only.status.faceDown ? chars(run.state, run.lib, only.id).name : only ? 'that card' : null;
   const words = chainText(e.steps);
   const said = named === null ? words : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
   // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
@@ -223,7 +230,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (step.said !== undefined) answers = [{ k: 'yesNo', yes: step.said }];
   if (!answers) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: 'deciding whether to do something optional',
+      seat, for: run.obj.id, title: 'deciding whether to do something optional', ...(asideInPrivate(run) ? { private: true } : {}),
       body: { k: 'yesNo', text: offerText(run, step) }, default: { k: 'yesNo', yes: false },
     }));
   }

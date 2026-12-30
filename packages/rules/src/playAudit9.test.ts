@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
 import { aimAt, both, countersOf, countNamed, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { viewFor } from './view.js';
 import { basic, creature, type CardSpec, type Placement } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
@@ -59,5 +60,32 @@ describe('an ability that mana with a restriction could pay for is offered (CR 1
     expect(legalActions(t.sc.state, t.sc.lib, 0).filter((h) => h.action.t === 'cast')).toStrictEqual([]);
     t.activate(0, 'Test Crook', 0);
     expect([t.sc.find('Test Hideout').status.tapped, t.sc.state.zones.stack.length]).toStrictEqual([true, 0]);
+  });
+});
+
+describe('"look at the top card of your library. If it\'s a land card, you may put it onto the battlefield tapped" (CR 608.2d, 701.20e)', () => {
+  const reef = being('Test Reef', 'Elemental', '1/1', "Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand.");
+  const table = (): PlayTable => {
+    const t = playTable({ libraries: [[basic('Swamp', 'Test Bog'), ox()], []], hands: [[reef], []] });
+    t.put(0, 'Test Reef');
+    t.d.pass(0);
+    t.d.pass(1);
+    t.d.pass(0);
+    t.d.pass(1);
+    return t;
+  };
+  it('the question names the card to the player who looks, and to nobody else', () => {
+    const t = table();
+    const body = t.sc.state.pending?.prompts[0]?.body;
+    expect(body?.k === 'yesNo' && body.text).toBe('You may: put Test Bog onto the battlefield under your control tapped');
+    expect([JSON.stringify(viewFor(t.sc.state, t.sc.lib, 0)).includes('Test Bog'), JSON.stringify(viewFor(t.sc.state, t.sc.lib, 1)).includes('Test Bog')]).toStrictEqual([true, false]);
+  });
+  it('yes puts it onto the battlefield tapped, no puts it into the hand', () => {
+    const yes = table();
+    yes.settle(say(true));
+    expect([yes.sc.find('Test Bog').zone, yes.sc.find('Test Bog').status.tapped]).toStrictEqual(['battlefield', true]);
+    const no = table();
+    no.settle(say(false));
+    expect(no.sc.find('Test Bog').zone).toBe('hand');
   });
 });
