@@ -1,0 +1,60 @@
+/* The betting board at the left of the waiting room, and the small mark that rides along in a free game. */
+.ptl-lobby-split:has(.wg-board) { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 18px; align-items: start; width: 100%; max-width: 1720px; margin-inline: auto; }
+.ptl-wagers { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; border-radius: 18px; }
+.ptl-wagers:empty { display: none; }
+/* Folded away: only the icon, at the left edge of the window. */
+.ptl-wagers:not(:has(.wg-board)) { position: fixed; left: 10px; top: 50%; transform: translateY(-50%); z-index: 30; max-height: none; overflow: visible; }
+.wg-icon { position: relative; display: grid; justify-items: center; gap: 2px; width: 74px; padding: 8px 4px; font: inherit; font-size: 11px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #ffd75e; border: 2px solid #e8b64a; border-radius: 16px; background: linear-gradient(170deg, #2a1a45, #0d0a18); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(232, 182, 74, 0.3); cursor: pointer; }
+.wg-icon:hover { transform: scale(1.06); }
+.wg-icon-art { width: 44px; height: 44px; filter: brightness(1.5) saturate(1.2); }
+.wg-badge { position: absolute; top: -8px; right: -8px; min-width: 22px; padding: 2px 6px; border-radius: 999px; background: #d92f4a; color: #fff; font-size: 12px; }
+.ptl-wagers:has(.wg-board) .wg-icon { margin-bottom: 8px; }
+@media (max-width: 1180px) {
+  .ptl-wagers:not(:has(.wg-board)) { top: auto; bottom: 110px; transform: none; }
+  .ptl-lobby-split:has(.wg-board) { display: flex; flex-direction: column; }
+  .ptl-wagers { position: static; max-height: none; order: 2; width: 100%; }
+}
+.wg-board { padding: 16px; border-radius: 18px; border: 1px solid rgba(232, 182, 74, 0.55); background: radial-gradient(120% 60% at 0% 0%, rgba(232, 182, 74, 0.16), transparent 60%), linear-gradient(170deg, #1d1230, #0d0a18 70%); color: #f6efdd; font-size: 13px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), inset 0 0 40px rgba(232, 182, 74, 0.07); }
+.wg-board h3, .wg-board h4, .wg-board p { margin: 0; }
+.wg-head { display: grid; gap: 2px; margin-bottom: 12px; }
+.wg-kicker { font-size: 10px; letter-spacing: 0.35em; color: #b69b5e; }
+.wg-head h3 { font-size: 30px; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; background: linear-gradient(180deg, #fff4bf, #f0a91c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.wg-purse { font-size: 16px; font-weight: 800; color: #ffd75e; }
+.wg-about { color: #b9acc9; font-size: 12px; }
+.wg-wait { padding: 14px 0; }
+.wg-said { color: #7dff8a; font-weight: 700; margin: 6px 0; }
+.wg-said:empty { display: none; }
+.wg-slip { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); border: 1px dashed rgba(232, 182, 74, 0.5); }
+.wg-slip h4, .wg-card h4 { color: #ffd75e; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px; }
+.wg-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.wg-what { display: grid; }
+.wg-what span { color: #b9acc9; font-size: 12px; }
+.wg-drop { border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; background: transparent; color: inherit; width: 30px; height: 30px; cursor: pointer; }
+.wg-drop:hover:not(:disabled) { background: #a1283b; }
+.wg-totals { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 2px solid rgba(232, 182, 74, 0.5); font-weight: 800; color: #ffd75e; }
+.wg-stakes, .wg-tabs, .wg-players { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
+.wg-stakes > span { font-size: 11px; letter-spacing: 0.25em; text-transform: uppercase; color: #b69b5e; }
+.wg-board input.wg-amount { flex: 1; min-width: 0; padding: 7px 12px; border-radius: 999px; border: 1px solid #e8b64a; background: #fff8e8; color: #2a1c00; font: inherit; font-size: 16px; font-weight: 800; }
+.wg-chip, .wg-tab { cursor: pointer; font: inherit; font-weight: 800; color: #f6efdd; border: 1px solid rgba(232, 182, 74, 0.45); background: rgba(232, 182, 74, 0.08); border-radius: 999px; padding: 6px 14px; }
+.wg-tab { flex: 1; border-radius: 8px; text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em; }
+.wg-chip[aria-pressed='true'], .wg-tab[aria-pressed='true'] { background: linear-gradient(180deg, #ffe48a, #e9a21a); color: #2a1a00; box-shadow: 0 0 16px rgba(255, 200, 70, 0.45); }
+.wg-form { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 12px; }
+.wg-form th { text-align: left; color: #b69b5e; font-weight: 700; padding: 3px 4px; border-bottom: 1px solid rgba(232, 182, 74, 0.4); }
+.wg-form td { padding: 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.wg-card { margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.1); background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)); }
+.wg-history { color: #8fd8ff; font-size: 12px; margin-top: 4px !important; }
+.wg-option { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(40px, 1fr) 38px 46px 74px; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 7px 10px; font: inherit; text-align: left; color: inherit; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 9px; background: rgba(0, 0, 0, 0.28); cursor: pointer; transition: transform 0.1s, border-color 0.1s; }
+.wg-option:hover:not(:disabled) { border-color: #ffd75e; transform: translateX(3px); background: rgba(232, 182, 74, 0.14); }
+.wg-option:disabled { opacity: 0.45; cursor: default; }
+.wg-label { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wg-bar { height: 7px; border-radius: 4px; background: linear-gradient(90deg, #35c46a, #c8f25c) 0 / var(--at) 100% no-repeat, rgba(255, 255, 255, 0.12); }
+.wg-chance { text-align: right; color: #b9acc9; }
+.wg-times { text-align: right; font-weight: 900; color: #ffd75e; }
+.wg-back { text-align: right; font-size: 11px; color: #7dff8a; }
+.wg-board input.wg-exact { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid #e8b64a; background: #fff8e8; color: #2a1c00; font: inherit; }
+.wg-ledger { position: fixed; left: 8px; bottom: 240px; z-index: 40; display: grid; gap: 6px; justify-items: start; color: #f6efdd; font-size: 13px; }
+.wg-ledger .wg-chip { background: #1d1230; }
+.wg-ledger-body { display: grid; gap: 6px; width: 250px; max-height: 50vh; overflow: auto; padding: 10px 12px; border-radius: 12px; border: 2px solid #e8b64a; background: rgba(22, 12, 30, 0.97); }
+.wg-ledger-body p { margin: 0; }
+.wg-ledger-body input { width: 70px; }
+.wg-toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 2000; padding: 12px 22px; border-radius: 999px; border: 2px solid #e8b64a; background: #1d1230; color: #ffd75e; font-weight: 800; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }

@@ -1,0 +1,299 @@
+/* The casino: a slot machine (its cabinet, reels and lever) and the pay table under it. The cabinet
+   has its own colours in every theme, as a machine would. */
+.cs-machine { display: flex; justify-content: center; align-items: center; width: 100%; }
+.cs-cabinet { --cs-cell: 78px; width: 100%; max-width: 480px; box-sizing: border-box; padding: 14px 18px 18px; border: 6px solid #e8b64a; border-radius: 120px 120px 22px 22px / 70px 70px 22px 22px; background: linear-gradient(90deg, #7c0f16, #c8232c 18%, #a3161f 55%, #c8232c 82%, #6d0c12); box-shadow: inset 0 0 0 3px #7a5312, 0 18px 40px rgba(0, 0, 0, 0.55); color: #fff4d6; }
+.cs-marquee { display: grid; gap: 6px; margin: 6px auto 12px; max-width: 330px; padding: 8px 10px; border-radius: 40px; background: #2a0508; border: 3px solid #e8b64a; text-align: center; }
+.cs-title { font-size: 22px; font-weight: 900; letter-spacing: 0.08em; color: #ffd23f; text-shadow: 0 0 10px #ff8a00; }
+.cs-bulbs { display: flex; justify-content: space-between; padding: 0 14px; }
+.cs-bulbs i { width: 8px; height: 8px; border-radius: 50%; background: #fff3b0; box-shadow: 0 0 8px 2px #ffb000; animation: cs-blink 1.2s steps(1) infinite; }
+.cs-bulbs i:nth-child(even) { animation-delay: -0.6s; }
+.spinning .cs-bulbs i { animation-duration: 0.4s; }
+.spinning .cs-bulbs i:nth-child(even) { animation-delay: -0.2s; }
+.won .cs-bulbs i { animation-duration: 0.25s; background: #fff; }
+.cs-meters { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 12px; border-radius: 8px; background: #12070a; color: #ffd23f; font-variant-numeric: tabular-nums; }
+.cs-meters .pg-dim { margin: 0; color: #ffb9a8; }
+.cs-reels { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; padding: 10px; border-radius: 14px; background: linear-gradient(#f6d98a, #a8741d 50%, #f6d98a); }
+/* The pay line, with its arrows. */
+.cs-reels::after { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; height: 3px; margin-top: -1px; background: #ff2d3d; box-shadow: 0 0 8px #ff2d3d; opacity: 0.65; pointer-events: none; }
+.cs-reel { position: relative; height: calc(var(--cs-cell) * 3); overflow: hidden; border-radius: 8px; background: #fbf7ee; }
+/* The drum's curve: darker towards its top and bottom. */
+.cs-reel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(20, 8, 0, 0.7), rgba(20, 8, 0, 0) 32%, rgba(20, 8, 0, 0) 68%, rgba(20, 8, 0, 0.7)); pointer-events: none; }
+.cs-reel.hit { box-shadow: 0 0 0 4px #ffd23f, 0 0 22px 4px #ffd23f; }
+.cs-strip { will-change: transform; }
+.cs-face { display: flex; align-items: center; justify-content: center; height: var(--cs-cell); font-size: 52px; line-height: 1; border-bottom: 1px solid #ddd2bb; box-sizing: border-box; color: #111; }
+.cs-reel.turning .cs-face { filter: blur(0.6px); }
+.cs-said { min-height: 1.4em; margin: 8px 0; text-align: center; font-weight: 800; color: #fff4d6; }
+.won .cs-said { color: #ffd23f; font-size: 17px; }
+.cs-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.cs-label { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; }
+.cs-bet { min-width: 44px; height: 40px; border-radius: 10px; border: 2px solid #7a5312; background: #f6d98a; color: #3a2400; font: inherit; font-weight: 800; cursor: pointer; }
+.cs-bet[aria-pressed='true'] { background: #fff; box-shadow: 0 0 10px 3px #ffd23f; }
+.cs-spin { min-width: 130px; height: 48px; border: 3px solid #fff4d6; border-radius: 26px; background: radial-gradient(circle at 50% 30%, #6dff8a, #0f8a2c 75%); color: #04220c; font: inherit; font-size: 17px; font-weight: 900; cursor: pointer; box-shadow: 0 5px 0 #06571a; }
+.cs-spin:active { transform: translateY(4px); box-shadow: 0 1px 0 #06571a; }
+.cs-tray { width: 55%; height: 16px; margin: 16px auto 0; border-radius: 6px 6px 18px 18px; background: #1a0506; border: 3px solid #e8b64a; }
+.cs-lever { position: relative; flex: none; width: 46px; height: 190px; padding: 0; border: 0; background: none; cursor: pointer; }
+.cs-arm { position: absolute; left: 19px; bottom: 34px; width: 8px; height: 126px; border-radius: 4px; background: linear-gradient(90deg, #777, #eee, #777); transform-origin: bottom; transition: height 0.25s; }
+.cs-knob { position: absolute; left: 6px; bottom: 148px; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8d8d, #c3101c 70%); transition: bottom 0.25s; }
+.cs-base { position: absolute; left: 0; bottom: 14px; width: 30px; height: 40px; border-radius: 0 14px 14px 0; background: linear-gradient(#f6d98a, #a8741d); }
+.spinning .cs-arm { height: 40px; }
+.spinning .cs-knob { bottom: 60px; }
+.cs-pays { width: 100%; max-width: 526px; margin: 0 auto; box-sizing: border-box; }
+@keyframes cs-blink { 50% { opacity: 0.25; box-shadow: none; } }
+body.pt-motion-off .cs-bulbs i, body.pt-motion-minimal .cs-bulbs i { animation: none; }
+body.pt-motion-off .cs-arm, body.pt-motion-off .cs-knob, body.pt-motion-minimal .cs-arm, body.pt-motion-minimal .cs-knob { transition: none; }
+/* The pizza rolls three in a row spit out: golden, crimped at the ends, a little sauce showing. */
+.cs-machine { position: relative; }
+.cs-spray { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.cs-roll { position: absolute; left: calc(50% - 40px); bottom: 26px; width: 34px; height: 24px; border-radius: 8px; border-left: 3px dashed #8a4b0c; border-right: 3px dashed #8a4b0c; background: radial-gradient(circle at 68% 58%, #c2341b 0 3px, transparent 4px), radial-gradient(circle at 38% 30%, #ffe39a, #e9a23b 55%, #b86b16); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4); opacity: 0; animation: cs-spit 1.6s linear forwards; }
+@keyframes cs-spit {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg); animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1); }
+  45% { opacity: 1; transform: translate(calc(var(--dx) * 0.55), calc(var(--up) * -1)) rotate(calc(var(--turn) * 0.55)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  90% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), 40px) rotate(var(--turn)); }
+}
+.cs-test { align-self: center; }
+.cs-stats { width: 100%; max-width: 526px; margin: 0 auto; box-sizing: border-box; }
+.cs-stats h3 { margin: 0 0 6px; font-size: 14px; }
+/* The blackjack table. */
+.cs-felt { width: 100%; max-width: 526px; margin: 0 auto; box-sizing: border-box; padding: 16px; border: 8px solid #6b4423; border-radius: 28px; background: radial-gradient(ellipse at 50% 35%, #1f8a4c, #0b4d29); color: #fff4d6; }
+.cs-seat { margin-top: 12px; text-align: center; }
+.cs-name { display: flex; justify-content: center; gap: 8px; font-weight: 800; }
+.cs-total { min-width: 1.5em; color: #ffd23f; }
+.cs-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; min-height: 100px; }
+.cs-card { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 68px; height: 98px; border-radius: 8px; background: #fbf7ee; color: #15161a; font-size: 24px; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4); animation: cs-deal 0.25s ease-out; }
+.cs-card span { font-size: 34px; line-height: 1; }
+.cs-card.red { color: #c3101c; }
+.cs-card.back { background: repeating-linear-gradient(45deg, #8d1b22 0 6px, #b42a32 6px 12px); border: 3px solid #fbf7ee; box-sizing: border-box; }
+.cs-move { min-width: 90px; height: 44px; font-weight: 800; }
+.cs-controls[hidden], .cs-move[hidden] { display: none; }
+@keyframes cs-deal { from { opacity: 0; transform: translateY(-18px); } }
+body.pt-motion-off .cs-card, body.pt-motion-minimal .cs-card { animation: none; }
+/* Each screen is a room that fills the window. */
+.cs-scene { background-color: #12060f; background-size: cover; background-position: center; }
+.cs-hall { background-image: url('./art/hall.svg'); }
+/* Room underneath for the purse in the corner. */
+.pg-page.cs-hall { padding-bottom: 92px; }
+.cs-slots-room { background-image: url('./art/slots-room.svg'); }
+.cs-blackjack-room { background-image: url('./art/blackjack-room.svg'); }
+.cs-neon { font-size: clamp(26px, 5vw, 52px); font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #fff6d8; text-shadow: 0 0 6px #ffd23f, 0 0 18px #ff8a00, 0 0 40px #ff3d6e; }
+/* The hall: the games stand on its floor, in rows. */
+/* Always two rows of six, whatever the window: each game keeps its place. */
+.cs-hall > .cs-games { flex: 1 0 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 270px)); justify-content: center; align-content: end; gap: clamp(8px, 2vh, 22px) clamp(6px, 1.5vw, 40px); }
+.cs-game { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: #fff4d6; font: inherit; cursor: pointer; }
+.cs-art { min-height: 0; max-width: 100%; object-fit: contain; object-position: bottom; transform-origin: bottom; transition: transform 0.2s ease-out, filter 0.2s ease-out; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.7)) brightness(0.9); }
+.cs-game { width: 100%; height: clamp(150px, 25vh, 320px); }
+.cs-art { height: calc(100% - 62px); width: 100%; }
+.cs-game:hover .cs-art, .cs-game:focus-visible .cs-art { transform: scale(1.06); filter: drop-shadow(0 0 10px #fff1a8) drop-shadow(0 0 32px #ffb000) brightness(1.15); }
+.cs-game:focus-visible { outline: none; }
+.cs-plate { display: flex; flex: none; flex-direction: column; align-items: center; max-width: 100%; box-sizing: border-box; padding: 8px clamp(6px, 1.4vw, 22px); border: 2px solid #b8862b; border-radius: 30px; background: rgba(20, 4, 10, 0.86); transition: box-shadow 0.2s, border-color 0.2s; }
+.cs-plate b { font-size: clamp(12px, 1.45vw, 20px); letter-spacing: 0.03em; color: #ffd23f; }
+.cs-plate span { font-size: 12px; }
+.cs-game:hover .cs-plate, .cs-game:focus-visible .cs-plate { border-color: #fff1a8; box-shadow: 0 0 22px 4px #ffb000; }
+/* A game's room: the game in the middle, the papers at its sides where there is room for them. */
+.cs-floor { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px; }
+.cs-stage { order: 1; display: flex; flex-direction: column; align-items: center; gap: 10px; flex: 0 1 580px; min-width: 0; }
+.cs-floor > .cs-pays, .cs-floor > .cs-stats { order: 2; flex: 0 1 280px; margin: 0; background: rgba(16, 6, 14, 0.86); border-color: #b8862b; }
+@media (min-width: 1200px) {
+  .cs-floor { flex-wrap: nowrap; }
+  .cs-floor > .cs-pays { order: 0; }
+}
+.cs-blackjack-room .cs-felt { max-width: 580px; border-radius: 26px 26px 190px 190px / 26px 26px 110px 110px; border-color: #4d2a0e; box-shadow: 0 0 0 4px #e8b64a, 0 24px 50px rgba(0, 0, 0, 0.7), inset 0 0 50px rgba(0, 0, 0, 0.45); padding-bottom: 44px; }
+body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .cs-plate, body.pt-motion-minimal .cs-plate { transition: none; }
+/* The smaller games. */
+.cs-board { width: 100%; max-width: 540px; box-sizing: border-box; padding: 14px 16px; border: 4px solid #e8b64a; border-radius: 22px; background: linear-gradient(#2a0d3a, #12061e); box-shadow: 0 24px 50px rgba(0, 0, 0, 0.7), inset 0 0 40px rgba(255, 176, 0, 0.18); color: #fff4d6; }
+.cs-play { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 12px; }
+.cs-board .cs-meters { justify-content: center; }
+.cs-plinko { position: relative; width: 100%; aspect-ratio: 90 / 92; border-radius: 14px; background: radial-gradient(circle at 50% 30%, #3b1a6e, #150a2c 75%); }
+.cs-peg { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #b8862b 75%); box-shadow: 0 0 8px #ffb000; }
+.cs-slot { position: absolute; bottom: 2%; transform: translateX(-50%); box-sizing: border-box; padding: 6px 0; border: 1px solid #150a2c; border-radius: 6px; background: linear-gradient(#f6d98a, #c98a1d); color: #3a2400; font-size: 12px; text-align: center; }
+.cs-slot.hit { background: #fff; box-shadow: 0 0 16px 6px #ffd23f; }
+.cs-ball { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #ff7a1e 45%, #8a2a00); box-shadow: 0 0 14px 2px #ffb000; z-index: 1; }
+.cs-peg.lit { background: #fff; box-shadow: 0 0 16px 6px #ffd23f; }
+.cs-ticket { width: 100%; max-width: 340px; padding: 14px; border-radius: 16px; background: linear-gradient(135deg, #b4122b, #f0a63a); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5); text-align: center; }
+.cs-cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+.cs-cell { aspect-ratio: 1; padding: 0; overflow: hidden; border: 3px solid #fff4d6; border-radius: 12px; background: #241a1e; cursor: default; }
+.cs-cell.hit { box-shadow: 0 0 0 4px #ffd23f, 0 0 20px 6px #ffd23f; }
+.cs-all { padding: 0 18px; }
+.cs-one { min-height: 150px; justify-content: center; }
+.cs-one .cs-card { transform: scale(1.5); transform-origin: top; }
+.cs-pot { min-height: 1.4em; font-size: 20px; font-weight: 900; color: #ffd23f; }
+.cs-move:disabled, .cs-spin:disabled { filter: grayscale(0.8); cursor: default; }
+/* Nothing on the wheel is pressed, and its turning labels reach over the bet buttons below. */
+.cs-stand-wheel { position: relative; width: min(100%, 420px); aspect-ratio: 1; pointer-events: none; }
+.cs-wheel { position: absolute; inset: 0; border-radius: 50%; border: 12px solid #e8b64a; box-shadow: 0 0 30px 6px rgba(255, 176, 0, 0.6), inset 0 0 0 4px #7a5312; background: repeating-conic-gradient(#b4122b 0 15deg, #3a1b7a 15deg 30deg); }
+.cs-wedge { position: absolute; inset: 0; padding-top: 5%; text-align: center; font-size: 19px; font-weight: 900; color: #ffe9a8; text-shadow: 0 2px 3px #000; }
+.cs-pointer { position: absolute; left: 50%; top: -8px; margin-left: -16px; border: 16px solid transparent; border-top: 34px solid #fff; filter: drop-shadow(0 2px 4px #000); }
+.cs-hub { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b8, #8c5a14); border: 4px solid #6d430a; }
+/* Each smaller game's room. */
+.cs-plinko-room { background-image: url('./art/plinko-room.svg'); }
+.cs-scratch-room { background-image: url('./art/scratch-room.svg'); }
+.cs-hilo-room { background-image: url('./art/hilo-room.svg'); }
+.cs-wheel-room { background-image: url('./art/wheel-room.svg'); }
+.cs-billiards-room { background-image: url('./art/billiards-room.svg'); }
+.cs-mines-room { background-image: url('./art/mines-room.svg'); }
+.cs-marbles-room { background-image: url('./art/marbles-room.svg'); }
+.cs-ttt-room { background-image: url('./art/tictactoe-room.svg'); }
+.cs-battleship-room { background-image: url('./art/battleship-room.svg'); }
+.cs-airhockey-room { background-image: url('./art/airhockey-room.svg'); }
+.cs-mines-room, .cs-marbles-room, .cs-ttt-room, .cs-battleship-room, .cs-airhockey-room { background-attachment: fixed; }
+/* Billiards. */
+.cs-pool { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.cs-pool-menu { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.cs-pool-board { max-width: min(1000px, calc((100vh - 300px) * 1.9)); min-width: min(100%, 560px); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.cs-table { width: 100%; height: auto; border-radius: 26px; border: 3px solid #e8b64a; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6); cursor: crosshair; touch-action: none; }
+.cs-pool-players { display: flex; justify-content: space-between; gap: 12px; width: 100%; }
+.cs-player { display: flex; flex-direction: column; padding: 6px 18px; border: 2px solid #5a3f16; border-radius: 30px; background: #12070a; text-align: center; }
+.cs-player.turn { border-color: #fff1a8; box-shadow: 0 0 16px 3px #ffb000; }
+.cs-player .pg-dim { margin: 0; }
+.cs-power { width: min(320px, 50vw); accent-color: #ffb000; }
+.cs-name-box { padding: 10px 14px; border: 2px solid #e8b64a; border-radius: 10px; background: #12070a; color: #fff4d6; font: inherit; text-align: center; }
+.cs-tables { width: 100%; }
+.cs-tables .cs-all { height: 34px; padding: 0 14px; }
+/* Bigger where the window has room for it: the games are drawn small, then enlarged whole. */
+@media (min-width: 1200px) and (min-height: 800px) { .cs-scene:not(.cs-billiards-room) .cs-stage { --cs-z: 1.12; zoom: 1.12; } }
+@media (min-width: 1400px) and (min-height: 940px) { .cs-scene:not(.cs-billiards-room) .cs-stage { --cs-z: 1.3; zoom: 1.3; } }
+@media (min-width: 2200px) and (min-height: 1250px) { .cs-scene:not(.cs-billiards-room) .cs-stage { --cs-z: 1.6; zoom: 1.6; } }
+/* The billiards table takes what the window has: as wide as its height allows. */
+.cs-billiards-room .pg-head { margin-bottom: 4px; }
+.cs-billiards-room .cs-pool { gap: 6px; }
+.cs-billiards-room .cs-pool-board { max-width: max(560px, min(96vw, calc((100vh - 295px) * 1.85))); width: 96vw; padding: 8px 12px; gap: 4px; }
+.cs-billiards-room .cs-pool-board .cs-said { margin: 2px 0; }
+/* The two tall ones give up some width, where the window is wide, to stay on screen. */
+@media (min-width: 1200px) and (min-height: 800px) {
+  .cs-plinko { width: min(100%, calc((100vh / var(--cs-z, 1) - 330px) * 0.95)); }
+  .cs-stand-wheel { width: min(100%, 420px, calc(100vh / var(--cs-z, 1) - 370px)); }
+}
+/* A scratch card in its rarity's colour, and the pile of those waiting. */
+.cs-ticket { background: linear-gradient(135deg, #1a0b14, var(--tier, #b4122b) 45%, #1a0b14); border: 3px solid var(--tier, #e8b64a); box-shadow: 0 0 22px var(--tier, #000); }
+.cs-ticket .cs-title { font-size: 18px; color: #fff; text-shadow: 0 1px 4px #000, 0 0 10px #000; }
+.cs-pile { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-height: 96px; overflow-y: auto; }
+.cs-stub { padding: 6px 10px; border: 2px solid var(--tier); border-radius: 8px; background: #16090f; color: #fff4d6; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; box-shadow: inset 6px 0 0 var(--tier); padding-left: 14px; }
+.cs-stub:disabled { opacity: 0.5; cursor: default; }
+/* The casino's pictures. */
+.cs-pic { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.cs-pic.small { display: inline-block; width: 26px; height: 26px; margin-right: 4px; border-radius: 6px; vertical-align: middle; }
+.cs-face .cs-pic { width: calc(var(--cs-cell) - 6px); height: calc(var(--cs-cell) - 6px); border-radius: 10px; }
+.cs-wedge .cs-pic.small { margin: 0 auto; display: block; }
+/* The silver over the card. */
+.cs-area { position: relative; margin-top: 10px; }
+.cs-area .cs-cells { margin-top: 0; }
+.cs-foil { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 12px; touch-action: none; cursor: grab; }
+.cs-foil:active { cursor: grabbing; }
+.cs-foil[hidden] { display: none; }
+/* The scratch card room holds still, whatever card is on the table. */
+.cs-scratch-room .cs-board { width: 100%; max-width: 500px; box-sizing: border-box; align-self: center; }
+.cs-scratch-room .cs-ticket { width: 300px; max-width: 100%; box-sizing: border-box; }
+.cs-scratch-room .cs-ticket .cs-title { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; font-size: 15px; line-height: 1.2; }
+.cs-scratch-room .cs-play { min-height: 490px; justify-content: flex-start; }
+.cs-scratch-room .cs-play > .cs-bet, .cs-scratch-room .cs-play > .cs-spin { height: 46px; flex: none; }
+.cs-scratch-room .cs-pile { width: 100%; height: 70px; flex: none; align-content: flex-start; }
+.cs-scratch-room .cs-said { height: 2.4em; margin: 4px 0 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+/* Minesweeper: the field scrolls inside its box, however big it is. */
+.cs-mines-room .cs-stage { flex-basis: 720px; }
+.cs-mines-room .cs-board { max-width: 720px; }
+.cs-mines-left { min-width: 120px; }
+.cs-flagging { padding: 0 14px; }
+.cs-mines-box { width: 100%; display: flex; justify-content: center; }
+/* The whole field always fits: the squares shrink as the board grows, and everything in them with them. */
+.cs-mines { container-type: inline-size; display: grid; grid-template-columns: repeat(var(--side), minmax(0, 1fr)); grid-template-rows: repeat(var(--side), minmax(0, 1fr)); box-sizing: border-box; width: min(100%, calc(var(--side) * 34px), max(320px, 68vh)); aspect-ratio: 1; border-radius: 10px; border: 3px solid #e8b64a; background: #3b4554; overflow: hidden; }
+.cs-mine { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; overflow: hidden; padding: 0; border-style: solid; border-width: clamp(0.5px, calc(7cqw / var(--side)), 2px); border-color: #f4f7fb #7d8a9c #7d8a9c #f4f7fb; background: #c3ccd8; font: inherit; font-size: calc(64cqw / var(--side)); font-weight: 900; line-height: 1; cursor: pointer; }
+.cs-mine.open { border-width: clamp(0.5px, calc(3cqw / var(--side)), 1px); border-color: #b9b09c; background: #f4ecd8; cursor: default; }
+.cs-mine.n1 { color: #1d4ed8; } .cs-mine.n2 { color: #15803d; } .cs-mine.n3 { color: #dc2626; } .cs-mine.n4 { color: #6d28d9; }
+.cs-mine.n5 { color: #92400e; } .cs-mine.n6 { color: #0e7490; } .cs-mine.n7 { color: #111; } .cs-mine.n8 { color: #555; }
+.cs-mine.flag::after { content: ''; position: absolute; left: 30%; top: 16%; width: 48%; height: 38%; background: #e11d48; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.cs-mine.flag::before { content: ''; position: absolute; left: 26%; top: 16%; width: 9%; height: 66%; background: #16181d; }
+.cs-mine.mine::after { content: ''; position: absolute; inset: 18%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9aa4b5, #16181d 60%); }
+.cs-mine.boom { background: #ff5a3c; }
+/* Marble Race */
+.cs-marbles-room .cs-stage { flex-basis: 860px; }
+.cs-marbles-room .cs-board { max-width: 860px; }
+.cs-marbles { display: block; width: min(100%, 800px, 84vh); height: auto; aspect-ratio: 4 / 3; border: 3px solid #e8b64a; border-radius: 14px; background: #10202c; box-shadow: 0 0 40px rgba(232, 182, 74, 0.3), 0 14px 40px rgba(0, 0, 0, 0.6); }
+.cs-field { display: flex; align-items: center; gap: 6px; }
+.cs-which { margin: 2px 0; font-size: 12px; opacity: 0.8; text-align: center; }
+.cs-field input::-webkit-inner-spin-button { opacity: 1; height: 28px; cursor: pointer; }
+.cs-field input { width: 108px; padding: 7px 9px; border-radius: 8px; border: 2px solid #e8b64a; background: #fff8e8; color: #2a1c00; font: 700 15px system-ui, sans-serif; }
+.cs-length { padding: 0 10px; }
+.cs-prize { color: #ffd75e; }
+.cs-standing { margin: 0; min-height: 1.4em; }
+/* Tic-tac-toe */
+.cs-ttt-board { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.cs-noughts { display: grid; grid-template-columns: repeat(3, min(130px, 15vh)); grid-auto-rows: min(130px, 15vh); gap: 8px; padding: 8px; border-radius: 14px; background: #e8b64a; }
+.cs-nought { border: 0; border-radius: 8px; background: #241233; font: 900 min(76px, 9vh)/1 system-ui, sans-serif; cursor: pointer; }
+.cs-nought:disabled { cursor: default; }
+.cs-nought:not(:disabled):hover { background: #3a1f52; }
+.cs-nought.x { color: #ff5a4a; }
+.cs-nought.o { color: #4fd1ff; }
+.cs-nought.won { background: #6b4d10; }
+.cs-marble-lobby { width: min(100%, 560px); }
+.cs-marble-lobby > * { margin: 4px 0; }
+.cs-ready { color: #7dff8a; }
+
+/* Blackjack with friends: the hands side by side, the one to move lit. */
+.cs-blackjack-room .cs-felt:has(.cs-bj-friends) { max-width: 760px; border-radius: 28px; }
+.cs-bj-friends { text-align: center; }
+.cs-bj-seats { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 8px; }
+.cs-bj-seats .cs-seat { min-width: 128px; max-width: 250px; padding: 8px 4px; border: 2px solid transparent; border-radius: 12px; background: rgba(0, 0, 0, 0.22); }
+.cs-bj-seats .cs-seat.turn { border-color: #ffd23f; box-shadow: 0 0 14px #ffd23f; }
+.cs-bj-seats .cs-card { width: 48px; height: 70px; font-size: 18px; }
+.cs-bj-seats .cs-hand { gap: 4px; min-height: 72px; }
+
+/* Battleship and air hockey. */
+.cs-duel .cs-pool { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.cs-duel-board { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 760px; }
+.cs-duel-stage, .cs-duel-play, .cs-duel-front, .cs-placing { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+.cs-duel-stage .cs-tables { max-width: 440px; }
+.cs-duel-fun[aria-pressed='true'] { background: #cfe8ff; }
+.cs-seas { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; width: 100%; }
+.cs-sea-box { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1 1 300px; max-width: 350px; }
+.cs-placing .cs-sea-box { flex: none; width: min(100%, 420px); }
+.cs-placing-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 16px; width: 100%; }
+.cs-fleet-tray { display: flex; flex-direction: column; gap: 6px; width: 210px; padding: 10px; border: 2px solid #e8b64a; border-radius: 12px; background: rgba(0, 0, 0, 0.3); text-align: center; }
+.cs-piece { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 2px solid transparent; border-radius: 8px; background: rgba(255, 255, 255, 0.07); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.cs-piece[aria-pressed='true'] { border-color: #ffd23f; box-shadow: 0 0 10px #ffd23f; }
+.cs-piece.down { opacity: 0.45; }
+.cs-hull { display: flex; gap: 2px; }
+.cs-fleet-tray .cs-bet { flex: none; }
+.cs-hull i { width: 22px; height: 18px; background: #8d9aab; }
+.cs-hull i:first-child { border-radius: 9px 0 0 9px; }
+.cs-hull i:last-child { border-radius: 0 9px 9px 0; }
+.cs-sea-cell.ghost, .cs-sea-cell.ghost:not(:disabled):hover { background: #4fd17a; }
+.cs-sea-cell.ghost.bad, .cs-sea-cell.ghost.bad:not(:disabled):hover { background: #e0485a; }
+.cs-sea { display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr); gap: 2px; width: 100%; aspect-ratio: 1; padding: 4px; box-sizing: border-box; border: 3px solid #e8b64a; border-radius: 10px; background: #07182c; }
+/* The letters and numbers line up with the squares: the same gaps, inset by the sea's edge. */
+.cs-chart { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 2px; width: 100%; font-size: 12px; font-weight: 800; color: #ffe27a; }
+.cs-sea-letters { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; padding: 0 7px; text-align: center; }
+.cs-sea-numbers { display: grid; grid-template-rows: repeat(10, 1fr); gap: 2px; padding: 7px 0; align-items: center; justify-items: end; }
+.cs-sea-numbers span { line-height: 1; padding-right: 2px; }
+.cs-sea-cell { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 3px; background: #1d4f82; cursor: pointer; }
+.cs-sea-cell:disabled { cursor: default; }
+.cs-sea-cell:not(:disabled):hover { background: #2f74b8; }
+.cs-sea-cell.ship { background: #8d9aab; }
+.cs-sea-cell.sunk { background: #5a1620; }
+.cs-sea-cell.miss::after, .cs-sea-cell.hit::after { content: ''; position: absolute; inset: 28%; border-radius: 50%; background: #cfe8ff; }
+.cs-sea-cell.hit::after { inset: 18%; background: radial-gradient(circle, #fff2a8, #ff7a1f 55%, #c01818); }
+.cs-rink { width: min(100%, 400px, calc(64vh * 4 / 7)); aspect-ratio: 4 / 7; border: 6px solid #e8b64a; border-radius: 26px; touch-action: none; cursor: none; }
+
+/* The casino menu's purse, held in the bottom left corner. */
+.cs-hall-purse { position: fixed; left: 14px; bottom: 14px; z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; border: 2px solid #e8b64a; border-radius: 14px; background: rgba(16, 6, 14, 0.92); color: #fff4d6; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6); }
+.cs-hall-purse b { font-size: 18px; color: #ffd23f; }
+/* Wide enough for four hands side by side. */
+.cs-blackjack-room .cs-stage:has(.cs-bj-friends) { flex-basis: 760px; }
+
+/* The Wheel's featured item, and the moment it is won. */
+.cs-prize { display: grid; justify-items: center; gap: 6px; margin-bottom: 12px; padding: 10px; border-radius: 12px; border: 2px solid var(--tier); background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--tier) 30%, transparent), transparent 70%); box-shadow: 0 0 18px color-mix(in srgb, var(--tier) 50%, transparent); text-align: center; }
+.cs-prize > b, .cs-prize > span, .cs-win-card > * { overflow-wrap: anywhere; }
+.cs-prize-kicker { color: #ffd75e; font-weight: 900; letter-spacing: 2px; font-size: 12px; }
+.cs-prize-name { font-size: 17px; color: var(--tier); }
+.cs-prize-art { display: grid; place-items: center; max-width: 100%; overflow: hidden; border-radius: 8px; }
+.cs-win { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; overflow: hidden; background: rgba(6, 3, 12, 0.88); animation: cs-win-fade 250ms ease-out both; }
+.cs-win-rays { position: absolute; width: 200vmax; height: 200vmax; background: repeating-conic-gradient(color-mix(in srgb, var(--tier) 35%, transparent) 0 6deg, transparent 6deg 18deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 45%); mask: radial-gradient(circle, #000 0, transparent 45%); animation: cs-win-turn 24s linear infinite; }
+.cs-win-card { position: relative; display: grid; justify-items: center; gap: 10px; max-width: min(90vw, 460px); padding: 26px 34px; border-radius: 18px; border: 3px solid var(--tier); background: linear-gradient(160deg, #241a36, #0e0a16); box-shadow: 0 0 60px var(--tier), inset 0 0 30px color-mix(in srgb, var(--tier) 35%, transparent); text-align: center; color: #fff4d6; animation: cs-win-pop 700ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.cs-win-card h2 { margin: 0; font-size: clamp(30px, 7vw, 54px); letter-spacing: 4px; color: #ffd75e; text-shadow: 0 0 18px #ffb000, 0 4px 0 #7a4a00; }
+.cs-win-card .cs-prize-name { font-size: 24px; font-weight: 900; }
+.cs-win-bit { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: cs-win-fall 3.2s linear infinite; }
+@keyframes cs-win-fade { from { opacity: 0; } }
+@keyframes cs-win-turn { to { transform: rotate(360deg); } }
+@keyframes cs-win-pop { from { transform: scale(0.2) rotate(-8deg); opacity: 0; } }
+@keyframes cs-win-fall { to { transform: translateY(110vh) rotate(720deg); } }
+body.pt-motion-off .cs-win *, body.pt-motion-minimal .cs-win * { animation: none; }
+body.pt-motion-off .cs-win-bit, body.pt-motion-minimal .cs-win-bit { display: none; }

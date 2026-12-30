@@ -42,6 +42,6 @@ export type BlackjackServerMsg =
     dealer: number[];
     players: (BlackjackPlayer | null)[];
     /** How your own last finished hand went, for a player who was away when it ended. */
-    last?: { round: number; outcome: Outcome };
+    last?: { round: number; outcome: Outcome; bet?: number };
   }
   | { t: 'blackjackError'; text: string };

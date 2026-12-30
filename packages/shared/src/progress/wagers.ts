@@ -220,3 +220,6 @@ export function describeWager(w: Pick<Wager, 'kind' | 'pick' | 'name' | 'startin
 
 /** A winning bet's pay, the stake included. In hundredths, as 1.15 as a fraction would pay a roll short. */
 export const wagerPays = (w: Pick<Wager, 'amount' | 'times'>): number => Number((BigInt(w.amount) * BigInt(Math.round(w.times * 100))) / 100n);
+
+/** The XP that comes with winnings: a tenth of what the winning bets pay. */
+export const wagerXp = (paid: number): number => Math.floor(paid / 10);

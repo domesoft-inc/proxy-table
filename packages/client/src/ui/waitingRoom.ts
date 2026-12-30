@@ -51,6 +51,8 @@ export interface WaitingRoomOptions {
 
 export interface WaitingRoom {
   element: HTMLElement;
+  /** The left side, for the wager board (progress/wagers.ts); empty, it takes no room. */
+  wagers: HTMLElement;
   /**
    * `view` null: not seated yet. `connected` false greys out Start. `rules`: a rules room's own
    * messages. `info`: the room's name, kind and how many are watching, once the server has said.
@@ -179,6 +181,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
     ),
     startBox,
   );
+  const wagers = h('aside.ptl-wagers');
   const element = h(
     'div.ptl.ptl-room',
     null,
@@ -191,17 +194,14 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       settingsButton(),
       h('button.ptl-btn.ghost', { type: 'button', onclick: () => options.onLeave() }, 'Leave room'),
     ),
-    roomCard,
-    joining,
-    notice,
-    errors,
-    seated,
+    h('div.ptl-lobby-split', null, wagers, h('div.ptl-lobby-main', null, roomCard, joining, notice, errors, seated)),
   );
   void (deck ? picker.show(deck) : picker.open());
 
   let seatedNow = false;
   return {
     element,
+    wagers,
     destroy: () => {
       bots.destroy();
       chat.destroy();

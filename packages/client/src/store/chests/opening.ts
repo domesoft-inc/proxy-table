@@ -1,5 +1,7 @@
 // Opening a chest: it shakes and throws its lid back, a reel of prizes spins and slows, and what it
 // stops on is yours. All timing runs off the dt given to frame(), so closing leaves nothing behind.
+// Its own styles: the Inventory opens a chest without the Store's chest tab ever having loaded.
+import './chests.css';
 import { STORE_TIERS } from '../rarities.js';
 import { playSound } from '../audio.js';
 import { preview, type Preview } from '../preview.js';

@@ -14,6 +14,8 @@ export const MAX_DUEL_TABLES = 30;
 export const RINK_TICK_MS = 33;
 
 interface Seat {
+  /** The last game finished in this seat. */
+  last?: { match: number; won: boolean };
   playerId: string;
   /** What its owner's app alone knows: the id is seen by others, so it does not prove who is back. */
   key?: string;
@@ -223,6 +225,9 @@ export class DuelHall<T> {
     table.clock = undefined;
     table.phase = 'over';
     table.winner = winner;
+    table.seats.forEach((s, seat) => {
+      if (s) s.last = { match: table.match, won: seat === winner };
+    });
     this.tell(table);
   }
 
@@ -258,6 +263,7 @@ export class DuelHall<T> {
       me.conn.send({
         t: 'duelTable', id: table.id, game: table.game, seat: seat as 0 | 1, phase: table.phase, match: table.match, wager: table.wager, players, winner: table.winner,
         ...(sea ? { sea } : {}),
+        ...(me.last ? { last: me.last } : {}),
         ...(table.game === 'airhockey' ? { rink: table.rink } : {}),
       });
     });

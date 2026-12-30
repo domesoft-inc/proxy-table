@@ -91,3 +91,19 @@ it('keeps a rematch fleet from the other player until the game begins', () => {
   expect(again.bo.at().phase).toBe('over');
   expect(again.bo.at().sea!.theirs).toEqual(shown);
 });
+
+it('tells a player who comes back to a table set up again how their last game ended', () => {
+  const { hall, ann, bo } = table('battleship');
+  ann.say({ a: 'ready', ready: true, wager: 0, fleet: ann.fleet });
+  bo.say({ a: 'ready', ready: true, wager: 0, fleet: bo.fleet });
+  const id = ann.at().id;
+  hall.close(ann.conn);
+  bo.say({ a: 'leave' });
+  const join = (name: string) => {
+    const got: DuelServerMsg[] = [];
+    hall.handle({ send: (m: DuelServerMsg) => void got.push(m) }, { t: 'duel', a: 'sit', table: id, name, key: 'k', playerId: `${name}-00000000` });
+    return got.find((m) => m.t === 'duelTable');
+  };
+  join('cy');
+  expect(join('ann')).toMatchObject({ phase: 'setup', last: { match: 1, won: false } });
+});

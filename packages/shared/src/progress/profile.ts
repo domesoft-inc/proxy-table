@@ -7,7 +7,7 @@ import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Sp
 import { dropBall, type Drop } from './plinko.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
-import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, wagerPays, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
+import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, wagerPays, wagerXp, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
 import { MOST_MARBLES, marbleBet, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
 import { FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
@@ -17,7 +17,7 @@ import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
 import { isUnknownItem, putBack, setAside, type Kept } from './kept.js';
 import { boardSize } from './challenges.js';
-import { UNLOCKS, hasCasino, REFRESHES, capBoard, freshProgress, nameDrafts, pickDraft, refreshChallenge, takeChest, type Progress } from './state.js';
+import { UNLOCKS, hasCasino, REFRESHES, capBoard, freshProgress, nameDrafts, pickDraft, refreshChallenge, takeChest, type Progress , grantXp } from './state.js';
 
 /** The form of the saved profile. Files from before there was one have none, and are read the same way. */
 export const PROFILE_VERSION = 1;
@@ -713,13 +713,21 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       // This room is back before a game, so its locked bets are lost. A locked bet elsewhere may be
       // another open copy's game still being played, and is only given up after a day.
       return wagerEnd(p, (w) => (w.locked ? (w.room === action.room || now - w.locked > ABANDONED_MS ? 0 : null) : w.room === action.room ? null : w.amount));
-    case 'wagerSettle':
-      return wagerEnd(p, (w) => {
+    case 'wagerSettle': {
+      let paid = 0;
+      const ended = wagerEnd(p, (w) => {
         if (w.room !== action.room) return null;
         const came = wagerWon(w, action.facts);
         // What nobody can judge waits for more, and at the last gives the stake back.
-        return came === null ? (action.final ? w.amount : null) : came ? wagerPays(w) : 0;
+        if (came === null) return action.final ? w.amount : null;
+        if (!came) return 0;
+        paid += wagerPays(w);
+        return wagerPays(w);
       });
+      // Winning bets teach too, so someone who only watches can still level up.
+      grantXp(p, wagerXp(paid), random);
+      return ended;
+    }
     case 'ttt':
       if (!Object.hasOwn(NOUGHTS_PAYS, action.beat)) return no('That is not a game.');
       p.rolls += NOUGHTS_PAYS[action.beat];
