@@ -259,7 +259,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
   if (card) card.obj = created ? created.id : null;
 
   emit(state, moveVisibility(state, old, created), {
-    k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo, ...(held.length > 0 ? { held } : {}), ...(req.x === undefined ? {} : { x: req.x }),
+    k: 'zone', from, to, old: old.id, new: created ? created.id : null, card: old.card, seat: old.owner, cause: req.cause, lki, batch: batchNo, ...(held.length > 0 ? { held } : {}), ...(req.x === undefined ? {} : { x: req.x }), ...(req.asEnters === undefined ? {} : { asEnters: req.asEnters }),
   });
   // CR 708.9: what was face down is shown to everyone as it leaves the battlefield or the stack, wherever it goes.
   if (old.status.faceDown && old.kind === 'card' && old.card !== null && (from === 'stack' ? to !== 'battlefield' : from === 'battlefield') && !(created && canSee(state, created, null))) {

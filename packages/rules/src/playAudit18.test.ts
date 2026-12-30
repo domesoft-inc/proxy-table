@@ -140,6 +140,25 @@ describe('devour: what enters with it cannot be devoured (CR 614.13a)', () => {
   });
 });
 
+describe('devoured as it enters: neither sees the other (CR 603.6a, 603.10a)', () => {
+  const run = (text: string, eat: boolean): PlayTable => {
+    const maw = being('Test Maw', 'Fungus', '4/4', 'Devour 1' + text, '{3}');
+    const t = playTable({ libraries: lands(2), hands: [[maw], []], battlefield: [[being('Test Greeter', 'Elf', '1/1', 'Whenever another creature enters, you gain 1 life.')], [being('Test Onlooker', 'Elf', '1/1', 'Whenever a creature enters, you gain 1 life.\nWhenever another creature dies, you gain 10 life.')]] });
+    t.cast(0, 'Test Maw', eat ? take('Test Greeter') : undefined);
+    return t;
+  };
+  it('a devoured creature was gone before it could see the other enter', () => {
+    expect([lives(run('', true)), lives(run('', false))]).toStrictEqual([[40, 51], [41, 41]]);
+  });
+  it('the devourer was not there to see it die, and sees the next one', () => {
+    const t = run('\nWhenever another creature dies, you gain 100 life.', true);
+    expect(lives(t)).toStrictEqual([40, 51]);
+    const two = playTable({ libraries: lands(2), hands: [[doom], []], battlefield: [[being('Test Maw', 'Fungus', '4/4', 'Devour 1\nWhenever another creature dies, you gain 100 life.'), ox()], []] });
+    two.cast(0, 'Test Doom', aimAt(['Test Ox']));
+    expect(lives(two)).toStrictEqual([140, 40]);
+  });
+});
+
 describe('the words of an ability a token or another permanent was given name it (CR 201.5)', () => {
   /** Every text any seat or a spectator is sent now, and the log. */
   const raw = (t: PlayTable): string[] => JSON.stringify([

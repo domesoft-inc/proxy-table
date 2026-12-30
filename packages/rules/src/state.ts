@@ -1255,6 +1255,8 @@ export interface MoveRequest {
   linkTo?: ObjId;
   /** With cause 'cycle': the X announced for the cycling ability (CR 107.3a), for "when you cycle ~". */
   x?: number;
+  /** Sacrificed as this permanent enters (devour, CR 702.82a): neither of the two sees what becomes of the other (triggers.ts). */
+  asEnters?: ObjId;
 }
 export type MoveCause =
   | 'draw' | 'play' | 'cast' | 'resolve' | 'countered' | 'destroy' | 'sacrifice' | 'discard' | 'mill'

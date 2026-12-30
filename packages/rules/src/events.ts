@@ -103,7 +103,9 @@ export type EventBody =
    */
   | { k: 'zone'; from: ZoneName; to: ZoneName; old: ObjId; new: ObjId | null; card: CardKey | null; seat: Seat; cause: MoveCause; lki: Derived; batch: number; held?: ObjId[];
       /** A discard for the card's own cycling: the X announced for it. */
-      x?: number }
+      x?: number;
+      /** Sacrificed as this permanent entered (MoveRequest.asEnters). */
+      asEnters?: ObjId }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
   | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */

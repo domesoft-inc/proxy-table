@@ -458,7 +458,7 @@ interface Candidate {
   /** The batch number of the simultaneous move that put it there (zones.moveObjects), when a move did. */
   enteredRun?: number;
   /** For an object that left: the seq of its zone event and the batch number of the simultaneous move it belongs to. */
-  left: { seq: number; run: number } | null;
+  left: { seq: number; run: number; asEnters?: ObjId; /** The batch in which that permanent entered. */ entry?: number } | null;
   /** A card in a graveyard: only its abilities that trigger from there are looked at (CR 113.6); entered is then when it arrived. */
   zone?: 'graveyard' | 'stack' | 'exile' | 'command';
 }
@@ -1103,14 +1103,14 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
   const entered = new Map<ObjId, number>();
   /** Permanents that enter together (one zones.moveObjects call) share the event's batch number. */
   const enteredRun = new Map<ObjId, number>();
-  const left = new Map<ObjId, { seq: number; run: number; lki: Derived }>();
+  const left = new Map<ObjId, { seq: number; run: number; lki: Derived; asEnters?: ObjId }>();
   // Objects that leave together (one zones.moveObjects call) share the event's batch number.
   const runs = new Map<number, number>();
   for (const e of events) {
     const b = e.e;
     if (b.k === 'zone' && b.from === 'battlefield' && b.to !== 'battlefield') {
       runs.set(e.seq, b.batch);
-      left.set(b.old, { seq: e.seq, run: b.batch, lki: b.lki });
+      left.set(b.old, { seq: e.seq, run: b.batch, lki: b.lki, ...(b.asEnters === undefined ? {} : { asEnters: b.asEnters }) });
     }
     if (b.k === 'zone' && b.to === 'battlefield' && b.new !== null) { entered.set(b.new, e.seq); enteredRun.set(b.new, b.batch); }
     if (b.k === 'created' && b.zone === 'battlefield') entered.set(b.obj, e.seq);
@@ -1122,7 +1122,7 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
   }
   for (const [id, l] of left) {
     const run = enteredRun.get(id);
-    out.push({ d: l.lki, entered: entered.get(id) ?? -1, left: { seq: l.seq, run: l.run }, ...(run !== undefined ? { enteredRun: run } : {}) });
+    out.push({ d: l.lki, entered: entered.get(id) ?? -1, left: { seq: l.seq, run: l.run, ...(l.asEnters === undefined ? {} : { asEnters: l.asEnters, entry: enteredRun.get(l.asEnters) }) }, ...(run !== undefined ? { enteredRun: run } : {}) });
   }
   // Cards in graveyards with an ability that triggers from there ("return ~ from your graveyard", CR 113.6).
   const arrived = new Map<ObjId, number>();
@@ -1168,6 +1168,9 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
   if (c.zone === 'stack') return e.e.k === 'cast' && e.e.obj === c.d.id;
   // Cycled: the card sees the discard that put it where it is (CR 702.29c).
   if (c.zone !== undefined) return c.entered < e.seq || (fact.cycled === true && c.entered === e.seq);
+  // Devoured as something enters (CR 702.82a): what enters was not there yet when it left (CR 603.10a), and what left is not there any more to see it enter (CR 603.6a).
+  if (e.e.k === 'zone' && e.e.asEnters === c.d.id) return false;
+  if (c.left?.asEnters !== undefined && ((e.e.k === 'zone' && e.e.to === 'battlefield' && (e.e.new === c.left.asEnters || e.e.batch === c.left.entry)) || (e.e.k === 'created' && e.e.obj === c.left.asEnters))) return false;
   if (fact.looksBack) {
     if (c.entered >= e.seq) return false;
     return c.left === null || c.left.run >= runOf(e.seq);

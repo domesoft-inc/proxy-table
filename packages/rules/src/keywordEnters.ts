@@ -132,7 +132,7 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
   }
   const eaten = answer?.k === 'chooseObjects' ? answer.objs.filter((x) => able.includes(x)) : [];
   if (eaten.length > 0) {
-    moveObjects(state, lib, eaten.map((x) => makeMoveRequest(x, 'graveyard', 'sacrifice')));
+    moveObjects(state, lib, eaten.map((x) => makeMoveRequest(x, 'graveyard', 'sacrifice', { asEnters: id })));
     putCounters(state, lib, id, '+1/+1', n * eaten.length, d.controller);
   }
   if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1), ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });
