@@ -205,6 +205,8 @@ export class RulesController {
   /** The permanent the viewer last tapped for mana, while that can still be taken back with undo. */
   lastManaTap: string | null = null;
   private draftOf: PromptDraft | null = null;
+  /** Tokens asked for before their texts could be read (tokenText.ts), oldest first. */
+  private readonly tokens: { msg: ClientMsg; anchor: Anchor }[] = [];
   private namesFor: { of: SeatView; players: readonly unknown[] | undefined; names: Names } | null = null;
   private seats = new Map<string, number>();
   private readonly castsFromCommand = new Map<string, number>();
@@ -555,15 +557,24 @@ export class RulesController {
   /** A manual table control used in a rules room (menus, drag and drop, life buttons). */
   sendManual(msg: ClientMsg, anchor: Anchor = null): boolean {
     if (msg.t !== 'token' || !this.view) return this.sendNow(msg, anchor);
+    this.tokens.push({ msg, anchor });
     let sent = true;
-    withTokenReader(() => (sent = this.sendNow(msg, anchor)));
+    withTokenReader(() => (sent = this.sendTokens()));
     return sent;
   }
 
-  private sendNow(msg: ClientMsg, anchor: Anchor): boolean {
+  /** The tokens asked for while their texts could not be read yet: the first call sends them all, each on the view that shows the one before. */
+  private sendTokens(): boolean {
+    const tokens = this.tokens.splice(0);
+    const [first] = tokens;
+    if (!first) return true;
     const view = this.view;
-    if (!view) return this.link.send(msg);
-    const out = translateManual(msg, view, {
+    const actions = view ? tokens.map((t) => this.translate(t.msg, view)).flatMap((out) => (out.kind === 'action' ? [out.action] : [])) : [];
+    return actions.length > 1 ? this.actEach(actions, first.anchor) : this.sendNow(first.msg, first.anchor);
+  }
+
+  private translate(msg: ClientMsg, view: SeatView): ReturnType<typeof translateManual> {
+    return translateManual(msg, view, {
       ...this.translateContext,
       commanderOf: (seat) => [...this.commanderSeats].find(([, s]) => s === seat)?.[0] ?? null,
       casts: (key) => {
@@ -571,6 +582,12 @@ export class RulesController {
         return tax === undefined ? (this.castsFromCommand.get(key) ?? 0) : Math.round(tax / 2);
       },
     });
+  }
+
+  private sendNow(msg: ClientMsg, anchor: Anchor): boolean {
+    const view = this.view;
+    if (!view) return this.link.send(msg);
+    const out = this.translate(msg, view);
     if (out.kind === 'action') return this.act(out.action, anchor);
     if (out.kind === 'room') {
       if (this.spectator) return this.say('Spectators can only watch.');
