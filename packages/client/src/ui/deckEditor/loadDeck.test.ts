@@ -1,3 +1,4 @@
+import { flushDecks } from '../../data/myDecks.js';
 // The "Load deck" menu: a picture row for every deck, a search box and a menu of actions.
 import { MAIN } from './model.js';
 import type { DeckList } from '@proxytable/shared';
@@ -93,5 +94,15 @@ describe('how much the Load deck window reads', () => {
     openDeckDialog(kit.ctx);
     await flush();
     expect(reads).toBe(0);
+  });
+});
+
+describe('a deck not yet saved when its file is compared', () => {
+  it('is saved first', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    await flushDecks();
+    expect(await made.state.decks.load(made.state.deck.id)).toBeDefined();
+    made.state.dispose();
   });
 });

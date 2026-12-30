@@ -4,7 +4,7 @@
 // by hand to any file is read into its deck before the app writes to it again.
 import { codFileName, parseCod, writeCod } from '@proxytable/shared';
 import type { KeyValueStore } from '../data/kvStore.js';
-import { createMyDecks, deckListToStored, freeName, deckReplaced, onDeckSaved, storedToDeckList, type StoredDeck } from '../data/myDecks.js';
+import { createMyDecks, deckListToStored, freeName, deckReplaced, flushDecks, onDeckSaved, storedToDeckList, type StoredDeck } from '../data/myDecks.js';
 
 export const DECK_FOLDER = 'Proxy Table Decks';
 
@@ -93,6 +93,8 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore): { save(dec
         if (about?.disk === text) continue;
         const list = parseCod(text);
         if (list.entries.length === 0) continue;
+        // An edit still waiting to be saved counts as a change made here.
+        await flushDecks();
         const all = await decks.list();
         // Loaded last, with nothing awaited between this and the save that replaces it.
         const linked = about?.id ? await decks.load(about.id) : undefined;

@@ -134,6 +134,17 @@ export function deckReplaced(deck: StoredDeck): void {
   for (const listener of replaced) listener(deck);
 }
 
+const flushers = new Set<() => Promise<void>>();
+
+/** Told to save what it has not saved yet: the decks are about to be compared with their files. */
+export function onDeckFlush(flush: () => Promise<void>): () => void {
+  flushers.add(flush);
+  return () => flushers.delete(flush);
+}
+export async function flushDecks(): Promise<void> {
+  for (const flush of flushers) await flush();
+}
+
 /** One queue for each store, shared by everything that keeps decks in it. */
 const queues = new WeakMap<KeyValueStore, Promise<unknown>>();
 
