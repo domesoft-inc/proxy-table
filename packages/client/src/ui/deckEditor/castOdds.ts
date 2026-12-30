@@ -154,7 +154,7 @@ export const manaValueOf = (card: { cmc: number; manaCost: string }): number => 
 
 export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Color[]): CastOdds {
   /** One entry per card that can be drawn: its name, and for a land the colors it makes. */
-  const library: { name: string; land: Land | null }[] = [];
+  const library: { name: string; land: Land | null; spare?: boolean }[] = [];
   const spells = new Map<string, { need: Need; turn: number; copies: number; hits: number }>();
   const commanders: { name: string; need: Need; hits: number[] }[] = [];
   for (const { card, count, commander } of rows) {
@@ -171,7 +171,9 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
       // A land whose mana cannot be read is still a land: one mana of no color.
       makes = { ways: choices.length > 0 ? choices.map((c) => c.map(bit)) : [[0]], tapped: tappedKind(card) === 'always' };
     }
-    for (let i = 0; i < count; i++) library.push({ name: card.name, land: makes });
+    // One copy of each spell is the one in hand when its own chance is worked out.
+    const spare = need !== null && !spells.has(card.name);
+    for (let i = 0; i < count; i++) library.push({ name: card.name, land: makes, ...(spare && i === 0 ? { spare: true } : {}) });
     if (need && count > 0) {
       const listed = spells.get(card.name);
       if (listed) listed.copies += count;
@@ -183,13 +185,9 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
   /** The lands among the first `n` cards, not counting one copy of `held`. */
   const landsSeen = (n: number, held?: string): Land[] => {
     const lands: Land[] = [];
-    let skip = held;
     for (let i = 0, seen = 0; i < library.length && seen < n; i++) {
       const c = library[i]!;
-      if (c.name === skip) {
-        skip = undefined;
-        continue;
-      }
+      if (c.spare && c.name === held) continue;
       seen++;
       if (c.land !== null) lands.push(c.land);
     }

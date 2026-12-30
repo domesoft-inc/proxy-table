@@ -85,3 +85,11 @@ describe('lands that enter tapped', () => {
     expect(c[1]).toBe(1);
   });
 });
+
+describe('a spell held, with more copies in the deck', () => {
+  it('leaves the lands as likely as they are', () => {
+    const odds = buildCastOdds([plains(1), row('Spell', 'Instant', '{W}', 4), row('Filler', 'Creature', '{9}', 4)]);
+    expect(odds.hardest.find((h) => h.name === 'Spell')!.chance).toBeCloseTo(6 / 8, 1);
+    expect(odds.hardest.find((h) => h.name === 'Spell')!.chance).toBeLessThan(0.765);
+  });
+});
