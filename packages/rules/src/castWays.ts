@@ -373,7 +373,21 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
   // The same way by two permissions is one way; the ordinary one first.
   const seen = new Set<string>();
   const unique = out.filter((o) => { const k = JSON.stringify(o.way); if (seen.has(k)) return false; seen.add(k); return true; });
-  return [...unique.filter((o) => o.way === null), ...unique.filter((o) => o.way !== null)];
+  // Two permissions that ask the same (once a turn each, say) are told apart by whose they are: each is used up by itself.
+  const named = unique.map((o) => {
+    const by = o.way?.via !== undefined && unique.some((x) => x !== o && x.text === o.text) ? findObject(state, o.way.via) : undefined;
+    return by && !by.status.faceDown ? { ...o, text: o.text + ' (allowed by ' + chars(state, lib, by.id).name + ')' } : o;
+  });
+  // Of two permanents with one name it makes no difference whose permission is used: that is one way, and the other is left for later.
+  const told = new Set<string>();
+  const apart = named.filter((o) => {
+    if (o.way?.via === undefined) return true;
+    const k = JSON.stringify([o.text, { ...o.way, via: null, perm: null }]);
+    if (told.has(k)) return false;
+    told.add(k);
+    return true;
+  });
+  return [...apart.filter((o) => o.way === null), ...apart.filter((o) => o.way !== null)];
 }
 
 /** Whether anything at all could let seat cast or play this card from where it is: the quick question before the exact one. */

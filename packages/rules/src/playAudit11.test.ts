@@ -62,11 +62,11 @@ describe('"copy that spell if it targets a permanent or player", of a spell that
     t.put(0, second.card.name, aimAt([1]));
     t.d.pass(0);
     const at = t.sc.state.zones.stack.find((id) => t.sc.state.objects[id]?.kind === 'card') as string;
-    t.cast(1, 'Test Deny', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: at }]] } : undefined));
+    t.cast(1, 'Test Deny', (p) => (p.body.k === 'targets' && JSON.stringify(p.body.legal).includes(at) ? { k: 'targets', chosen: [[{ obj: at }]] } : undefined));
     return [t.hand(0).length, lives(t), t.asked.flatMap((p) => (p.body.k === 'resolveByHand' ? [p.body.text.slice(0, 16)] : []))];
   };
-  it('one that targeted a player still did: no card is drawn, and the copy is left to the players', () => {
-    expect(countered(readCard('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.'))).toStrictEqual([0, [41, 40], ['Copy that spell:']]);
+  it('one that targeted a player still did: no card is drawn, and the copy is made of what the spell last was (CR 707.10)', () => {
+    expect(countered(readCard('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.'))).toStrictEqual([0, [41, 37], []]);
   });
   it('for one that had no target a card is drawn', () => {
     expect(countered(readCard('Test Balm', 'Instant', '{W}', 'You gain 3 life.'))).toStrictEqual([1, [41, 40], []]);

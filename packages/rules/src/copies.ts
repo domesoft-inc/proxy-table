@@ -8,8 +8,10 @@
 // cast. It is not cast (no 'cast' event, so "whenever you cast" does not see it and it is not
 // counted among the spells of the turn), and it ceases to exist anywhere but on the stack.
 //
+// A spell that has left the stack before an ability copies it is copied as it last was (CR 608.2h):
+// zones.ts keeps it in GameState.leftSpells.
+//
 // What is NOT done here, and is left to the players by the callers (effects/copies.ts):
-//  - a spell that has left the stack is not copied from what it last was;
 //  - a copy of a double-faced permanent spell (CR 707.10g: the token would have two faces);
 //  - a copy of a face-down spell (CR 708.4).
 import { makePrompt } from './agenda.js';
@@ -44,7 +46,7 @@ export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject
   // CR 707.10g: the copy of a double-faced permanent spell has both faces, and so has the token it becomes.
   const card = cardOf(state, orig);
   const def = card ? findDef(lib, card.def) : undefined;
-  if (def && hasBack(def) && isPermanentSpell(chars(state, lib, orig.id))) return 'the spell is a double-faced permanent card';
+  if (def && hasBack(def) && isPermanentSpell(findObject(state, orig.id) ? chars(state, lib, orig.id) : printedValues(state, lib, orig) as CopiableValues)) return 'the spell is a double-faced permanent card';
   return null;
 }
 

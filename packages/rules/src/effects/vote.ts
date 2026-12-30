@@ -4,11 +4,15 @@
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
+import type { StepIR } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { ObjId, Seat } from '../state.js';
 import { apnapOrder } from '../state.js';
+import { orList } from '../text/explainChance.js';
+import { seatWord } from '../turnOrder.js';
 import type { Out, Run, StepOf } from './context.js';
+import { inWords } from './choices.js';
 import { MANUAL, askFor, chosenOf, filterEnv } from './context.js';
 
 /** The names of the bindings a vote leaves (ir.ts StepIR vote). */
@@ -32,10 +36,13 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
   /** One vote each: an option, an object, or null for none. */
   const votes: (string | null)[] = Array.isArray(memo.scr) ? [...(memo.scr as (string | null)[])] : [];
   const choices: readonly string[] = options ?? things;
+  // What comes of it is the rest of the effect, whose "you" is the player who controls it (CR 701.38a).
+  const rest = memo.q.slice(1).filter((s): s is StepIR => !s.op.startsWith('_'));
+  const then = (seat: Seat): string => (rest.length === 0 ? '' : ' Then' + (seat === run.you ? '' : ' ("you" is ' + seatWord(run.you) + ')') + ': ' + inWords(run, { steps: rest }).replace(/\.$/, '') + '.');
   const prompt = (seat: Seat): Prompt => makePrompt(state, {
     seat, for: run.obj.id, title: 'voting', ...(step.secret ? { private: true } : {}),
-    ...(options ? { body: { k: 'chooseType' as const, options: [...options], free: false as const, text: 'Vote for one.' }, default: { k: 'chooseType' as const, type: options[0] as string } }
-      : { body: { k: 'chooseObjects' as const, from: things, min: step.upTo ? 0 : 1, max: 1, text: step.upTo ? 'Vote for one of these, or for none.' : 'Vote for one of these.' }, default: { k: 'chooseObjects' as const, objs: step.upTo ? [] : things.slice(0, 1) } }),
+    ...(options ? { body: { k: 'chooseType' as const, options: [...options], free: false as const, text: 'Vote for ' + orList(options) + '.' + then(seat) }, default: { k: 'chooseType' as const, type: options[0] as string } }
+      : { body: { k: 'chooseObjects' as const, from: things, min: step.upTo ? 0 : 1, max: 1, text: (step.upTo ? 'Vote for one of these, or for none.' : 'Vote for one of these.') + then(seat) }, default: { k: 'chooseObjects' as const, objs: step.upTo ? [] : things.slice(0, 1) } }),
   });
   const said = (a: Answer | undefined): string | null => {
     const v = a?.k === 'chooseType' ? a.type : chosenOf(a ? [a] : null, 0)[0] ?? null;

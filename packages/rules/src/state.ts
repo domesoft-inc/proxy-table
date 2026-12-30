@@ -1460,6 +1460,12 @@ export interface GameState {
    * Face-down permanents are left out. Absent until one left.
    */
   leftValues?: Record<ObjId, TokenDef>;
+  /**
+   * Spells that left the stack while an ability on the stack, or about to go there, was still to copy
+   * them, each as it last was with its modes, X and targets (CR 608.2h, 707.10; zones.ts), by the id it
+   * had there. Never a face-down one. Absent when there is none; gone once the stack is empty.
+   */
+  leftSpells?: Record<ObjId, GameObject>;
   delayed: DelayedTrigger[];
   /** Triggered, not yet on the stack (CR 603.3). */
   pendingTriggers: PendingTrigger[];

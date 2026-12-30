@@ -62,6 +62,20 @@ describe('a card with bestow', () => {
   });
 });
 
+describe('questions that say what follows the choice', () => {
+  it('keeps as many of its creatures as it may, the best ones, when the rest are sacrificed', () => {
+    const cull = readCard('Test Cull', 'Sorcery', '{1}', 'Target opponent chooses up to two creatures they control, then sacrifices the rest.');
+    const r = play({ cast: cull, battlefield: [[], [creature('Test Elf', '{G}', 1, 1), bear, ox]] });
+    expect(r.inZone('battlefield', 1)).toStrictEqual(['Test Bear', 'Test Ox']);
+  });
+  it('votes against another player\'s permanent, and not for its own best one', () => {
+    const verdict = readCard('Test Verdict', 'Sorcery', '{1}', 'Will of the council — Starting with you, each player votes for a creature. Exile each creature with the most votes or tied for most votes.');
+    const r = play({ cast: verdict, battlefield: [[ox], [bear]] });
+    expect(r.asked.flatMap((a) => (a.answer.k === 'chooseObjects' ? [a.answer.objs.length] : []))).toStrictEqual([1, 1]);
+    expect([r.inZone('exile', 0), r.inZone('exile', 1)]).toStrictEqual([['Test Ox'], ['Test Bear']]);
+  });
+});
+
 describe('choices everybody makes at once', () => {
   it('puts its best creature from its hand onto the battlefield', () => {
     const wake = readCard('Test Wake', 'Sorcery', '{1}', 'Each player may put a creature card from their hand onto the battlefield.');

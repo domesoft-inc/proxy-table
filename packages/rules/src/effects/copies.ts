@@ -6,11 +6,11 @@ import { chars } from '../characteristics.js';
 import { MAX_COPIES, copyProblem, copySpellOnStack, newTargetsOffer, newTargetsPrompt } from '../copies.js';
 import type { Ref } from '../ir.js';
 import type { Answer } from '../prompts.js';
-import type { Json, ObjId, Seat } from '../state.js';
+import type { GameObject, GameState, Json, ObjId, Seat } from '../state.js';
 import { findObject, makeMoveRequest, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, moveAll, objectsOf, players, quantity, whole } from './context.js';
+import { MANUAL, askFor, bindingObj, moveAll, objectsOf, players, quantity, whole } from './context.js';
 import { randomizeBottom } from './looks.js';
 
 const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;
@@ -22,12 +22,20 @@ interface CopyScr { orig: ObjId; seat: Seat; left: number; made: ObjId[]; cur: O
 
 const isCopyScr = (v: unknown): v is CopyScr => typeof v === 'object' && v !== null && !Array.isArray(v) && typeof (v as { orig?: unknown }).orig === 'string' && Array.isArray((v as { made?: unknown }).made);
 
+/** A spell or ability on the stack, or a spell that has left it as it last was there (CR 608.2h). */
+const spellAsItWas = (state: GameState, id: ObjId): GameObject | undefined => findObject(state, id) ?? state.leftSpells?.[id];
+
+/** The spell this speaks of, when it is one that has left the stack and is kept. */
+function wasSpell(run: Run, ref: Ref): ObjId | undefined {
+  const id = ref.t === 'it' ? run.memo.them[0] ?? bindingObj(run.st.bindings.it) : ref.t === 'bound' ? bindingObj(run.st.bindings[ref.name]) : ref.t === 'self' ? run.st.source : null;
+  return id !== null && id !== undefined && run.state.leftSpells?.[id] ? id : undefined;
+}
+
 /**
  * "Copy that spell. You may choose new targets for the copy." (CR 707.10, 707.10c): each copy is
  * put onto the stack with the spell's targets, then its controller may give it others; the next
- * copy follows when that is settled. The spell must still be on the stack: for one that has left
- * it the rules copy what it last was, which the game does not keep, so that is said and left to
- * the players. Afterwards "it" and "them" are the copies.
+ * copy follows when that is settled. A spell that has left the stack is copied as it last was there
+ * (CR 608.2h; GameState.leftSpells). Afterwards "it" and "them" are the copies.
  */
 export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
@@ -35,14 +43,14 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
   if (scr === null) {
     const seat = step.by === undefined ? run.you : players(run, step.by)[0];
     if (seat === undefined) { memo.them = []; return 'next'; }
-    const id = objectsOf(run, step.what)[0];
+    const id = objectsOf(run, step.what).find((x) => step.what.t === 'target' || spellAsItWas(state, x)) ?? wasSpell(run, step.what);
     if (id === undefined) {
       memo.them = [];
       // A target that is gone leaves nothing to copy (CR 608.2b). Anything else named a spell that has left the stack.
       if (step.what.t === 'target') return 'next';
       return MANUAL('Copy that spell: it has left the stack, and the game does not keep what it last was. Put the copy on the stack by hand if it should be made (CR 707.10).');
     }
-    const problem = copyProblem(state, lib, findObject(state, id));
+    const problem = copyProblem(state, lib, spellAsItWas(state, id));
     if (problem !== null) { memo.them = []; return MANUAL('Copy that spell by hand: ' + problem + '.'); }
     const n = step.n === undefined ? 1 : whole(quantity(run, step.n));
     if (n === null) { memo.them = []; return MANUAL('Copy that spell: the game could not work out how many times.'); }
@@ -50,7 +58,7 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     if (step.optional && scr.left > 0) scr.ph = 'may';
   }
   const save = (): void => { memo.scr = scr as unknown as Json; };
-  const name = (): string => { const o = findObject(state, (scr as CopyScr).orig); return o ? chars(state, lib, o.id).name : 'that spell'; };
+  const name = (): string => { const { orig } = scr as CopyScr; const o = findObject(state, orig); return o ? chars(state, lib, o.id).name : state.leftSpells?.[orig]?.copyOf?.name ?? 'that spell'; };
   const ask = (): Out => {
     const s = scr as CopyScr;
     save();
@@ -99,7 +107,7 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     }
   }
   while (scr.left > 0) {
-    const orig = findObject(state, scr.orig);
+    const orig = spellAsItWas(state, scr.orig);
     // The spell went away between two copies (a fix): the rest is the players'.
     if (copyProblem(state, lib, orig) !== null || !orig) break;
     scr.left -= 1;

@@ -152,7 +152,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `context.ts` | no op: what every executor shares (`Run`, `askFor`, `objectsOf`, `players`, `quantity`, `moveAll`, ...) |
 | `automatic.ts` | no op: `fullyAutomatic` and `isAutomatic` |
 | `linked.ts` | exile with `until`, `linked` or `faceDown` (handed over by `zones.ts`), link ("choose a creature" that another ability of the card calls "the chosen creature"); `linkedObjects` for `Ref` `linked` |
-| `copies.ts` | copySpell (one or several copies, by the controller or by another player who may decline; new targets asked one copy at a time), cascade (exile from the top one card at a time until a nonland card of lesser mana value, the free cast through `casting.castDuringResolution`, the rest to the bottom in a random order) |
+| `copies.ts` | copySpell (one or several copies, by the controller or by another player who may decline; new targets asked one copy at a time; a spell that has left the stack is copied from `GameState.leftSpells`, where `zones.ts` keeps it while something is still to copy it, CR 608.2h), cascade (exile from the top one card at a time until a nonland card of lesser mana value, the free cast through `casting.castDuringResolution`, the rest to the bottom in a random order) |
 | `designations.ts` | designate (renowned), becomeMonarch (one player, or left to the table when the words name several), emblem (the controller gets an emblem with the abilities read from the quoted words) |
 | `results.ts` | no op: what the instructions of the resolving effect really did (`Memo.res`), for "this way": `moveNoted`, `noteHere`, `began`, `resultItems`, `resultAmount` |
 
@@ -419,7 +419,7 @@ Indestructible (702.12) stops "destroy" but not 704.5f.
 - delayed triggers (603.7);
 - built-in rule triggers.
 
-The intervening "if" is checked when the ability triggers and again on resolution (603.4). Each trigger becomes a `PendingTrigger`. At the next priority check, `putPendingTriggers` groups them by controller in APNAP order. A controller with two or more gets an `orderTriggers` prompt; the default is the order the triggers happened. There is no prompt when all of them are one ability of one permanent that says nothing of what triggered it: any order is the same. Then the two-part 603.3b ordering applies.
+The intervening "if" is checked when the ability triggers and again on resolution (603.4). Each trigger becomes a `PendingTrigger`. At the next priority check, `putPendingTriggers` groups them by controller in APNAP order. A controller with two or more gets an `orderTriggers` prompt; the default is the order the triggers happened. There is no prompt when all of them are one ability of one permanent that says nothing of what triggered it, or the same ability of several objects that says nothing of its source either: any order is the same. Triggers of different objects that still read alike are named by their object. Then the two-part 603.3b ordering applies.
 
 ### 2.4 Prompts and simultaneous decisions (101.4)
 
@@ -1245,13 +1245,14 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   doesn't". The whole body is done for one player after another in turn order, each being "that player";
   who they are is settled before the first. "Who does" is read only after such an instruction. When the
   body begins with "may", all of them decide first, in turn order, before anybody does anything (CR
-  101.4); what they choose while doing it (which card to discard) is still chosen in each one's own turn,
-  so a later player sees what an earlier one did. A search of the library is the exception: those who
-  search are asked at the same time and in private, then all cards found move together
-  (`_searchTogether`, CR 101.4a). Only a plain search is; one that divides what it finds is not.
+  101.4), and who could only do nothing is not asked; what they choose while doing it (which creature to
+  sacrifice) is still chosen in each one's own turn, so a later player sees what an earlier one did. A
+  search of the library and a discard are the exceptions: those who do it are asked at the same time and
+  in private, then all the cards move together (`_searchTogether`, `_discardTogether`, CR 101.4a). Only
+  a plain one is; a search that divides what it finds, or a discard at random or of a hand, is not.
 - "Choose target ..." as a sentence of its own (StepIR `aim`, CR 115.1): "that creature", "it" and "the
   chosen creature" after it are that target, not a new one. Only one such sentence in a text.
-- Votes (CR 701.38, `effects/voting.ts`) are taken in turn order from the player named; assimilate (CR
+- Votes (CR 701.38, `effects/vote.ts`; the question says what comes of the vote) are taken in turn order from the player named; assimilate (CR
   701.72), costs to attack "you or planeswalkers you control" and by counters (CR 508.1g-h), and one
   permanent of each kind kept by every player (StepIR `chooses` with `kinds`).
 - "That many" right after an instruction on a whole group ("exile all creatures you control, then draw

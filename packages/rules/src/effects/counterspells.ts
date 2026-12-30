@@ -142,7 +142,8 @@ function orElse(run: Run, step: Extract<StepIR, { op: 'pay' }>, seat: Seat): str
     const id = JSON.stringify(e).includes('"t":"it"') ? objectsOf(run, { t: 'it' })[0] : undefined;
     const o = id === undefined ? undefined : findObject(run.state, id);
     const name = o && o.zone === 'battlefield' && !o.status.faceDown ? chars(run.state, run.lib, o.id).name : '';
-    return ' ' + when + ': ' + comesOfIt(run, e, seat, step.who) + (name === '' ? '' : ' (' + name + ')') + '.';
+    const words = comesOfIt(run, e, seat, step.who);
+    return ' ' + when + ': ' + words + (name === '' || words.includes(name) ? '' : ' (' + name + ')') + '.';
   };
   return said(step.then, 'If you do') + said(step.otherwise, 'If you do not');
 }
@@ -209,9 +210,11 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       if (a && (a.k === 'divide' ? payNow(run, seat, cost, run.self, undefined, a.amounts) : a.k === 'chooseObjects' ? payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return paid();
     } else if (canPayNow(run, seat, cost, run.self)) {
       memo.scr = done;
+      // "Target opponent may have you draw three cards" names no cost: a plain choice, not a payment of {0} (CR 118.5, 608.2d).
+      const plain = step.then !== undefined && step.cost.mana === undefined && isFree(cost);
       return askFor(run, makePrompt(state, {
-        seat, for: run.obj.id, title: 'deciding whether to pay',
-        body: { k: 'yesNo', text: payQuestion(costText(cost)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
+        seat, for: run.obj.id, title: plain ? 'deciding whether to allow something' : 'deciding whether to pay',
+        body: { k: 'yesNo', text: plain ? 'Have this happen: ' + comesOfIt(run, step.then as EffectIR, seat, step.who) + '?' + orElse(run, { ...step, then: undefined }, seat) : payQuestion(costText(cost)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
       }));
     }
     done += 1;
