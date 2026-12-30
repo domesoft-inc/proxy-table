@@ -1,0 +1,41 @@
+// Readings that played as if right and were not, found by comparing what real cards print with what the
+// engine did; each with invented cards. Third round: the mana value of a spell with {X}, counters a
+// permanent enters with, keywords given to spells, whose creatures may not block, an Aura that comes
+// back, the card ninjutsu reveals, and who "each other player" is.
+import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
+import { advance } from './testing/advance.js';
+import { compileText } from './text/compile.js';
+import { aimAt, both, countersOf, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { viewFor } from './view.js';
+
+const being = (name: string, type: string, pt: string, text: string): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
+const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
+const ench = (name: string, text: string): CardSpec => readCard(name, 'Enchantment', '{1}', text);
+const bolt = (type = 'Instant', text = 'Test Bolt deals 3 damage to target player.'): CardSpec => readCard('Test Bolt', type, '{1}', text);
+const kill = readCard('Test Kill', 'Instant', '{1}', 'Destroy target creature.');
+const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
+const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+const hands = (t: PlayTable): number[] => t.sc.state.players.map((_, s) => t.hand(s).length);
+const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
+const yard = (t: PlayTable): string[] => t.names(t.sc.state.zones.graveyard[0]!);
+const upkeepOf = (t: PlayTable, seat: number, choose?: Chooser): void => { advance(t, (s) => s.turn.step === 'upkeep' && s.turn.active === seat && s.zones.stack.length === 0 && !s.pending, choose); };
+
+describe('the mana value of a spell with {X} on the stack counts the X announced (CR 202.3e)', () => {
+  const cast = (x: number, cost: string): number => {
+    const t = playTable({ libraries: lands(2), battlefield: [[ench('Test Tally', "Whenever you cast an instant or sorcery spell, you gain life equal to that spell's mana value."), ench('Test Gate', 'Whenever you cast a spell with mana value 4 or greater, you gain 10 life.')], []], hands: [[readCard('Test Ration', 'Sorcery', cost, 'You gain X life.')], []] });
+    t.cast(0, 'Test Ration', both((p) => (p.body.k === 'x' ? { k: 'x', x } : undefined), (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.min) } : undefined)));
+    return t.life(0) - 40 - x;
+  };
+  it('once for each {X}', () => {
+    expect(cast(3, '{X}{1}')).toBe(14);
+    expect(cast(2, '{X}{1}')).toBe(3);
+    expect(cast(2, '{X}{X}')).toBe(14);
+  });
+  it('anywhere else the X is 0', () => {
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Ration', 'Sorcery', '{X}{1}', 'You gain X life.')], []] });
+    t.cast(0, 'Test Ration', (p) => (p.body.k === 'x' ? { k: 'x', x: 3 } : undefined));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Ration')).manaValue).toBe(1);
+  });
+});
