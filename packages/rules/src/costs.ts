@@ -568,6 +568,10 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   return { ok: true, paid };
 };
 
+/** Whether a player could pay this much life now (CR 119.4, 119.8), and paying it outside a cost. */
+export const canPayLife = (state: GameState, lib: CardLibrary, seat: Seat, n: number): boolean => n <= playerOf(state, seat).life && !lifeLocked(state, lib, seat, 'lose', 'payment');
+export const payLife = (state: GameState, seat: Seat, n: number): void => { pay(state, seat, n); };
+
 /** Pays life (CR 118.3b): lowers the total and tells everyone. Returns the amount. */
 function pay(state: GameState, seat: Seat, n: number): number {
   if (n <= 0) return 0;

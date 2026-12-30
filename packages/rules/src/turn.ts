@@ -259,6 +259,7 @@ function enterStep(state: GameState, step: Step): void {
   const t = state.turn;
   t.step = step;
   delete t.held;
+  delete t.drewInStep;
   t.tbaDone = false;
   t.priority = null;
   t.passes = [];

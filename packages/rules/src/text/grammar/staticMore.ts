@@ -36,6 +36,10 @@ export function staticAmount(q: Quantity): boolean {
   if ('colorsAmong' in q) return (q.colorsAmong.zone === undefined || q.colorsAmong.zone === 'battlefield') && printed(q.colorsAmong);
   if ('devotion' in q || 'commanderCasts' in q || 'players' in q && q.players === 'opponents') return true;
   if ('total' in q && q.total === 'counters') return (q.of.zone === undefined || q.of.zone === 'battlefield') && printed(q.of);
+  if ('unspentMana' in q) return true;
+  // Mana value is printed: no layer has to run first (CR 202.3).
+  if ('total' in q && q.also) { const { also, ...one } = q; return staticAmount(one) && staticAmount({ ...one, of: also }); }
+  if ('total' in q && q.total === 'manaValue' && (q.of.zone === undefined || q.of.zone === 'battlefield')) return printed(q.of);
   if ('mostOfOpponent' in q) return printed(q.mostOfOpponent);
   if ('total' in q) return (q.of.zone === 'graveyard' || q.of.zone === 'hand') && q.of.controller === 'you' && printed(Object.fromEntries(Object.entries(q.of).filter(([k]) => k !== 'power' && k !== 'toughness' && k !== 'manaValue')) as ObjectFilter) && !q.of.counters && !q.of.damaged && !q.of.attached;
   if ('cards' in q) return q.of === 'you';

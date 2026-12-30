@@ -740,7 +740,8 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   // "If X is 5 or more" (grammar/turnObjects.ts): the X announced for the spell or in the ability's cost (CR 107.3a), never one a sentence defines.
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
-  if ((aimed.kind === 'static' || aimed.kind === 'replacement') && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
+  // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
+  if ((aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
   if (settleInTurn(aimed) === null) return unread(span.text, span, 'who of the players is meant');
   const more = settleDesignations(settleMore(settleThatPlayer(aimed), span.text));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
@@ -770,6 +771,11 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (that.unclear !== null || hasUnread(draft, effectful) || (loose && conf !== 'understood')) return byHand(numbered, span, [...(extraWhy !== undefined && extraWhy !== '' ? [extraWhy] : []), ...notRead], loose);
   const out = { ...numbered, conf, span } as AbilityIR;
   return why.length > 0 ? { ...out, why: why.join('; ') } : out;
+}
+
+/** Whether what a condition asks of the turn's log is printed on the objects themselves: types, colours and the like (CR 613.1; statics.ts). */
+function turnedIsPrinted(cond: ConditionIR | undefined): boolean {
+  return cond === undefined || !/"(?:power|toughness|keyword|counters|attached|damaged)":/.test(JSON.stringify(cond));
 }
 
 function unread(text: string, span: Span, why?: string): AbilityIR {

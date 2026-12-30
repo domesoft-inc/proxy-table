@@ -639,6 +639,8 @@ export interface TurnState {
   passes: Seat[];
   /** The current step's turn-based actions have been performed (CR 703.3). */
   tbaDone: boolean;
+  /** The active player has drawn a card in this draw step ("except the first one you draw in each of your draw steps"). */
+  drewInStep?: true;
   combat: CombatState | null;
   /** Another cleanup step follows this one (CR 514.3a). */
   extraCleanup: boolean;

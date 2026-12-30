@@ -87,7 +87,7 @@ function attachmentLegal(state: GameState, d: Derived, byId: ReadonlyMap<ObjId, 
     // the engine does not throw away what it cannot read.
     if (!enchant) return verdict(true);
     // CR 702.16c: a permanent with protection from the Aura's quality can't be enchanted by it.
-    if (protectedFrom(state, host, d)) return verdict(false);
+    if (protectedFrom(state, host, d, true)) return verdict(false);
     if (enchant.filter) return verdict(matchesSimple(enchant.filter, host, d));
     return verdict(!(arg.includes('player') || arg.includes('opponent')));
   }

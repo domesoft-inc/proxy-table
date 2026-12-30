@@ -4,7 +4,7 @@
 // permanent's own entering, read whole (ReplacementIR unlessReveal).
 import type { ConditionIR, ObjectFilter, ReplacementIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { condition } from './condition.js';
 import { filterPhrase } from './filter.js';
 
@@ -23,4 +23,7 @@ export const revealOrTapped: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     opt(seq(word('or'), condition))), ([, , , card, , , , again, , or]) => (!again.plural && same(card, again.f) ? enterTapped(card, or?.[1]) : null)),
   map(seq(lit('as ~ enters'), punct(','), lit('you may reveal'), fromHand, punct('.'), alt(lit("if you don't"), lit('if you do not')), punct(','), lit('~ enters tapped')),
     ([, , , card]) => enterTapped(card)),
+  // "As ~ enters, you may pay 2 life. If you don't, it enters tapped" (CR 119.4).
+  map(seq(lit('as ~ enters'), punct(','), lit('you may pay'), number, word('life'), punct('.'), alt(lit("if you don't"), lit('if you do not')), punct(','), alt(lit('it'), lit('~')), lit('enters tapped')),
+    ([, , , n]): ReplacementIR[] => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' }, unlessPayLife: n }]),
 );

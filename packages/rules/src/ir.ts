@@ -148,6 +148,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
   | { kind: 'keyword'; kw: KeywordId; n?: number; cost?: CostIR;
       /** Flashback only: "the flashback cost is equal to its mana cost" (CR 702.34a); a card without a mana cost cannot be cast so (CR 118.6). */
       ownManaCost?: true; filter?: ObjectFilter; arg?: string;
+      /** Protection only: "This effect doesn't remove this Aura" (CR 702.16c): the Aura that gives it stays on; once given, which one. */
+      spares?: true | string;
       /** Backup only: the abilities printed below it, which it gives (CR 702.165a). */
       gives?: AbilityIR[] }
   /** The body of an instant or sorcery (CR 113.3a). */
@@ -1026,10 +1028,16 @@ export type Quantity =
   /** "the total power of attacking creatures", "the greatest power among creatures you control" (CR 208.3). */
   | { total: 'power' | 'toughness' | 'manaValue'
       /** Every counter on them: "the number of counters among artifacts you control" (CR 122.1). */
-      | 'counters'; of: ObjectFilter; greatest?: true }
+      | 'counters'; of: ObjectFilter; greatest?: true;
+      /** "Among noncreature permanents you control and noncreature cards in your graveyard": both groups together. */
+      also?: ObjectFilter }
   /** "The greatest number of artifacts an opponent controls": the most any one opponent has (CR 107.1). */
   | { mostOfOpponent: ObjectFilter }
   | { lifeOf: PlayerRef }
+  /** "An opponent has three or more poison counters" (CR 122.1f). */
+  | { poison: PlayerRef }
+  /** "For each unspent mana you have" (CR 106.4). */
+  | { unspentMana: 'you' }
   /** "for each of that spell's colors": how many colours what of names has, none for a colourless one (CR 105.2, 202.2). */
   | { colorsOf: Ref }
   /** "The number of colors among permanents you control": each colour once (CR 105.2). */
@@ -1396,6 +1404,8 @@ export type RuleModIR =
   | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'
       /** "can attack as though it didn't have defender" (CR 702.3b, 609.4). */
       | 'ignoresDefender'; affected: { filter: ObjectFilter } | Ref;
+      /** doesntUntap only: "unless that player is the monarch" (CR 726.1), of the permanent's controller. */
+      unlessMonarch?: true;
       /** cantAttack only: it may attack, but not the controller of the source ("can't attack you"). */
       defender?: 'you';
       /** With defender: "or planeswalkers you control" (CR 508.1c). */
@@ -1635,6 +1645,8 @@ export interface EventFilter {
   what?: ObjectFilter | 'self';
   from?: ZoneName[];
   to?: ZoneName[];
+  /** Draws: any but the first of the player's own draw step (CR 504.1). */
+  notStepDraw?: true;
   /** The player drawing, gaining or losing life, or being damaged. */
   player?: PlayerRef;
   combat?: boolean;
@@ -1648,6 +1660,10 @@ export interface EventFilter {
   source?: ObjectFilter | 'self';
   /** Damage: only damage that would be dealt to a player, or only to a permanent. */
   recipient?: 'player' | 'permanent';
+  /** Damage: "to an opponent or a permanent an opponent controls" (CR 120.1). */
+  theirSide?: true;
+  /** Damage: only damage to the permanent the source is attached to ("equipped creature", CR 301.5). */
+  toAttached?: true;
   /** Counters: only counters of this kind ("+1/+1"). */
   counter?: string;
   /** Life: only life that would be gained, or lost. */
@@ -1683,7 +1699,7 @@ export type ReplacementOutcome =
    * besides (each only if the copy is of that type), and dur for one that ends (enterCopy.ts).
    */
   | { k: 'entersAsCopy'; of: ObjectFilter; may?: true; except?: Modification[]; keepName?: true; counters?: { kind: string; n: Quantity; ifType?: CardType }[]; dur?: 'untilEOT' }
-  | { k: 'chooseAsEnters'; of: 'color' | 'creatureType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[];
+  | { k: 'chooseAsEnters'; /** cardType: one of options (CR 205.2a). */ of: 'color' | 'creatureType' | 'cardType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[];
       /** "a color other than green": the colour that may not be chosen. */
       except?: Color }
   /** "If it would die, instead return it to the battlefield tapped": it comes back as a new object and never was in a graveyard (CR 614.6, 400.7). */
@@ -1713,6 +1729,8 @@ export interface ReplacementIR { event: ReplacedEvent; match: EventFilter; apply
    * then it does not enter tapped (enterReveal.ts).
    */
   unlessReveal?: ObjectFilter;
+  /** With entersTapped on the permanent itself: "As ~ enters, you may pay 2 life. If you don't, it enters tapped" (CR 614.1c, 119.4; enterReveal.ts). */
+  unlessPayLife?: number;
   /** "Once each turn, if ...": it applies to one event a turn. */
   limit?: 'oncePerTurn' }
 

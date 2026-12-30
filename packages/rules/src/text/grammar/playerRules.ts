@@ -228,7 +228,8 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   // "Spells you cast that target the chosen player" (CR 614.12; text/enterChoice.ts keeps it to cards that make the choice).
   map(seq(castSpells, alt(lit('that target the chosen player'), lit('that target the chosen opponent'))), ([s]) => ({ ...s, targetsChosenPlayer: true as const })),
   // "Spells you cast from your graveyard", "spells you cast from exile".
-  map(seq(castSpells, alt(map(lit('from your graveyard'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const))), ([s, z]) => (s.who === 'you' ? { ...s, from: [z] } : null)),
+  map(seq(castSpells, alt(map(lit('from your graveyard'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const),
+    map(alt(lit('from anywhere other than your hand'), lit('from anywhere other than their hand')), () => 'elsewhere' as const))), ([s, z]) => (s.who === 'you' ? { ...s, from: z === 'elsewhere' ? ['graveyard', 'exile', 'library', 'command'] : [z] } : null)),
   // "Spells you cast that target a creature" (CR 601.2c).
   map(seq(castSpells, lit('that target'), word('a', 'an'), filterPhrase), ([s, , , f]) => (aimed(f) ? { ...s, targets: withoutZone(f.f) } : null)),
   // "Spells your opponents cast that target ~" (CR 601.2c).

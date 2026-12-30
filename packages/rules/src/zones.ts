@@ -634,6 +634,7 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
       break;
     }
     owed -= 1;
+    if (state.turn.step === 'draw' && state.turn.active === seat) state.turn.drewInStep = true;
     const result = moveOne(state, lib, makeMoveRequest(top, 'hand', 'draw'), null, new Set([top]), { thenDraw: n - i, seat, plain: owed }, null);
     if (result.k === 'deferred') break;
     if (result.k === 'moved' && result.obj !== null && result.to === 'hand') drawn.push(result.obj);

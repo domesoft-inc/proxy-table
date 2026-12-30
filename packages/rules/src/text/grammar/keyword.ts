@@ -22,6 +22,8 @@ const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 const protectionQuality: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(colorWord, (color): ObjectFilter => ({ colors: [color] })),
   map(word('multicolored', 'monocolored'), (w): ObjectFilter => ({ colorCount: w === 'multicolored' ? ['>=', 2] : ['=', 1] })),   // CR 105.2
+  // Chosen as the permanent that gives it entered (CR 614.12, 607.2d; statics.ts chosenQuality).
+  map(lit('the chosen (color|colour)'), (): ObjectFilter => ({ chosenColor: true })),
   // rules.ts judges the quality with nothing to compare with and no library: counters, damage and colours only.
   map(filterPhrase, (f) => (f.f.attached || f.f.inCombatWith || f.f.powerVs || f.f.notRef ? null : f.f)),
 );

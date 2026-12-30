@@ -213,6 +213,8 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('count' in q && q.sameName) return mostOfAName(characteristics.allChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
+  if ('poison' in q) return q.poison === 'you' ? playerOf(state, ctx.controller).poison : q.poison === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).poison : null;
+  if ('unspentMana' in q) return playerOf(state, ctx.controller).pool.length;
   if ('lifeOf' in q) return q.lifeOf === 'you' ? playerOf(state, ctx.controller).life : q.lifeOf === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).life : null;
   if ('half' in q) {
     const v = quantity(state, lib, q.half, ctx);
@@ -225,6 +227,11 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('minus' in q) {
     const [a, b] = q.minus.map((x) => quantity(state, lib, x, ctx));
     return a === null || b === null || a === undefined || b === undefined ? null : q.abs ? Math.abs(a - b) : a - b;
+  }
+  if ('total' in q && q.also) {
+    const { also, ...one } = q;
+    const [a, b] = [quantity(state, lib, one, ctx), quantity(state, lib, { ...one, of: also }, ctx)];
+    return a === null || b === null ? null : one.greatest ? Math.max(a, b) : a + b;
   }
   if ('total' in q) {
     if (q.of.controller === 'defendingPlayer' || q.of.controller === 'thatPlayer' || q.of.controller === 'controllerOfIt') return null;

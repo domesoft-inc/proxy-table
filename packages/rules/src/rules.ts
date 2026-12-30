@@ -80,7 +80,7 @@ function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived
 /** Whether a rule about objects applies to d right now: from a static ability or from a resolved effect. */
 export function hasRule(state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): boolean {
   if (state.ruleEffects.some((e) => e.rule === k && e.objs.includes(d.id))) return true;
-  return rb.mods.some((m) => m.rule.k === k && !('defender' in m.rule && m.rule.defender) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
+  return rb.mods.some((m) => m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 
 /** Whether a static ability under the same control as d says this of it ("... you control"). */
@@ -153,12 +153,14 @@ export function mayPlayFromExile(state: GameState, seat: Seat, id: ObjId): boole
 /**
  * CR 702.16: whether d has protection from the object from (a source of damage, a spell or the
  * source of an ability that would target it, a would-be blocker, an Aura or Equipment). A
- * protection ability without a quality is "from everything" (CR 702.16j).
+ * protection ability without a quality is "from everything" (CR 702.16j). attached: asked of an Aura
+ * that is on d: "this effect doesn't remove this Aura" keeps the one that gives the protection.
  */
-export function protectedFrom(state: GameState, d: Derived, from: Derived): boolean {
+export function protectedFrom(state: GameState, d: Derived, from: Derived, attached = false): boolean {
   if (!d.keywords.includes('protection')) return false;
   for (const a of d.abilities) {
     if (a.ir.kind !== 'keyword' || a.ir.kw !== 'protection') continue;
+    if (attached && a.ir.spares === from.id) continue;
     const f: ObjectFilter | undefined = a.ir.filter;
     if (!f || matchBody(state, f, from, d.controller, d.id)) return true;
   }
