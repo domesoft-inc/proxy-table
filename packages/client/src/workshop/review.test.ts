@@ -242,3 +242,9 @@ it('keeps deleted edits through two failed saves after a new base', async () => 
   const again = (await createWorkshop(library, work).open('T.xml')).doc;
   expect(undoCard(again, cardList(again).find((e) => e.state === 'deleted')!).xml).toContain('Edited');
 });
+
+it('keeps the mana value of a creature with a land on its back', () => {
+  const block = card('A // B', { type: 'Creature — Beast // Land' }).replace('<layout>normal<', '<layout>modal_dfc<');
+  const was = readFields(block, 'Test');
+  expect(writeFields(block, { ...was, manaCost: '3R' }, 'Test')).toContain('<cmc>4</cmc>');
+});

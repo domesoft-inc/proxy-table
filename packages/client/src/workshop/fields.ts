@@ -131,6 +131,8 @@ function mainType(typeLine: string): string {
 }
 const TABLEROW: Record<string, number> = { Land: 0, Creature: 2, Instant: 3, Sorcery: 3 };
 const isLand = (typeLine: string): boolean => /\bland\b/i.test(typeLine);
+/** Where only the front half is cast, a land on the back does not make the card one. */
+const isLandCard = (fields: CardFields): boolean => isLand(FRONT_ONLY.includes(fields.layout) ? fields.typeLine.split('//')[0]! : fields.typeLine);
 const BASIC: Record<string, string> = { plains: 'W', island: 'U', swamp: 'B', mountain: 'R', forest: 'G' };
 
 /** `2{B/R}` as the braced symbols the colour and cost helpers read. */
@@ -153,7 +155,7 @@ function cmcOf(cost: string, layout: string): number | null {
 
 /** The colours that follow from a card: its cost, unless it has Devoid (CR 702.114a). A land has none. */
 const derivedColors = (fields: CardFields): string =>
-  isLand(fields.typeLine) || /^devoid\b/im.test(fields.text) ? '' : colorsOf(FRONT_ONLY.includes(fields.layout) ? fields.manaCost.split('//')[0]! : fields.manaCost);
+  isLandCard(fields) || /^devoid\b/im.test(fields.text) ? '' : colorsOf(FRONT_ONLY.includes(fields.layout) ? fields.manaCost.split('//')[0]! : fields.manaCost);
 
 /** The identity colours that follow from a card's cost, colours, text and land types. */
 function identityOf(fields: CardFields, colors: string): string[] {
@@ -178,8 +180,8 @@ export function writeFields(block: string, fields: CardFields, code: string): st
   if (differs('manaCost')) prop('manacost', fields.manaCost);
   if (differs('layout')) prop('layout', fields.layout);
   if (differs('side')) prop('side', fields.side);
-  const landNow = isLand(fields.typeLine);
-  if (differs('manaCost', 'layout') || landNow !== isLand(was.typeLine)) {
+  const landNow = isLandCard(fields);
+  if (differs('manaCost', 'layout') || landNow !== isLandCard(was)) {
     const cmc = cmcOf(fields.manaCost, fields.layout);
     if (landNow) prop('cmc', '');
     else if (cmc !== null) prop('cmc', String(cmc));
