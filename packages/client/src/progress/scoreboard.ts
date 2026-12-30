@@ -64,8 +64,17 @@ function everyonePanel(gameId: string): { element: HTMLElement; stop(): void } {
   return { element, stop: onReceipts(draw) };
 }
 
-/** For someone who only watched: everyone's receipts and levels, and nothing of their own. */
+/** The one results screen of someone watching that is open, and the game it is about. */
+let tableResults: { gameId: string; close(): void } | null = null;
+
+/**
+ * For someone who only watched: everyone's receipts and levels, and nothing of their own. One at a
+ * time: asked for again for the game it already shows (the rows are sent again to whoever
+ * reconnects) it does nothing, and it closes itself when the players take the ending back.
+ */
 export function showTableResults(gameId: string): void {
+  if (tableResults?.gameId === gameId) return;
+  tableResults?.close();
   const root = make('div', 'sb-over draw still');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Match results');
@@ -76,14 +85,22 @@ export function showTableResults(gameId: string): void {
   head.append(make('h2', 'sb-verdict', 'Match over'), make('p', 'sb-facts', 'Pick a player to see their receipt'));
   sheet.append(head, everyone.element);
   const foot = make('footer', 'sb-foot');
-  const go = button('sb-continue', 'Continue', () => {
+  const close = (): void => {
     everyone.stop();
+    withdrawn();
     root.remove();
+    if (tableResults?.close === close) tableResults = null;
+  };
+  // The ending was taken back: there is no match result to show any more.
+  const withdrawn = onReceipts(() => {
+    if (tableReceipts(gameId).length === 0) close();
   });
+  const go = button('sb-continue', 'Continue', close);
   foot.append(go);
   scroll.append(sheet);
   root.append(scroll, foot);
   document.body.append(root);
+  tableResults = { gameId, close };
   go.focus({ preventScroll: true });
 }
 

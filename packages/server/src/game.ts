@@ -211,8 +211,11 @@ export class Game {
 
   // ---- messages ----------------------------------------------------------------------------
 
-  /** Never throws. A refused or malformed message queues an error for the seat and changes nothing. */
-  applyMessage(seat: number, msg: AnyClientMsg): void {
+  /**
+   * Never throws. A refused or malformed message queues an error for the seat and changes nothing.
+   * tell: false for something the room tries in nobody's name, whose refusal is told to no one.
+   */
+  applyMessage(seat: number, msg: AnyClientMsg, tell = true): void {
     if (!this.g.seats[seat]) return;
     const raw: unknown = msg;
     if (!v.isObject(raw) || typeof raw.t !== 'string') return error(this.g, seat, 'Malformed message.');
@@ -223,7 +226,7 @@ export class Game {
       if (acted) this.g.undoSlot = FINAL.has(raw.t) || this.g.showedHidden ? null : { seat, table: before };
     } catch (e) {
       this.g.table = before;
-      error(this.g, seat, e instanceof Refused ? e.message : 'That action could not be applied.');
+      if (tell) error(this.g, seat, e instanceof Refused ? e.message : 'That action could not be applied.');
     }
   }
 

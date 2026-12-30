@@ -3,7 +3,7 @@ import type { MatchRecord } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { asFake } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
-import { MAIN } from './model.js';
+import { MAIN, setName } from './model.js';
 import { RecordView, deckRecord } from './recordView.js';
 import { cardNamed, makeCtx } from './testKit.js';
 
@@ -51,5 +51,41 @@ describe('a deck’s record', () => {
     const text = asFake(view.element).textContent;
     expect(text).toContain('100%');
     expect(text).toContain('Never played yet (1)');
+  });
+});
+
+describe('which games are this deck’s', () => {
+  const opened = (games: MatchRecord[]) => {
+    const made = makeCtx();
+    made.state.deck = { ...made.state.deck, name: 'A' };
+    const view = new RecordView(made.ctx, () => ({ people: games, bots: [] }));
+    view.setVisible(true);
+    const el = asFake(view.element);
+    return { ...made, view, games: () => el.elements().find((e) => e.classList.contains('de-rec-stat'))?.textContent ?? el.textContent };
+  };
+
+  it('goes by the deck a game was recorded with, not by another deck of the same name', () => {
+    const made = makeCtx();
+    const id = made.state.deck.id;
+    made.state.deck = { ...made.state.deck, name: 'A' };
+    const view = new RecordView(made.ctx, () => ({ people: [{ ...match(1, 'win', 'A', {}), deckId: id }, { ...match(2, 'loss', 'A', {}), deckId: 'another-deck' }], bots: [] }));
+    view.setVisible(true);
+    const el = asFake(view.element);
+    expect(el.elements().find((e) => e.classList.contains('de-rec-stat'))!.textContent).toBe('1game');
+    expect(el.textContent).toContain('100%');
+  });
+
+  it('keeps a deck’s games when the deck is renamed', () => {
+    const made = makeCtx();
+    made.state.deck = { ...made.state.deck, name: 'A' };
+    const view = new RecordView(made.ctx, () => ({ people: [{ ...match(1, 'win', 'A', {}), deckId: made.state.deck.id }], bots: [] }));
+    view.setVisible(true);
+    made.state.apply(setName(made.state.deck, 'B'));
+    expect(asFake(view.element).elements().find((e) => e.classList.contains('de-rec-stat'))!.textContent).toBe('1game');
+  });
+
+  it('matches a game recorded before decks were told apart by its name', () => {
+    const { games } = opened([match(1, 'win', 'A', {}), match(2, 'loss', 'Other', {})]);
+    expect(games()).toBe('1game');
   });
 });

@@ -24,6 +24,10 @@ describe('the saved match history', () => {
     expect(load(JSON.parse(JSON.stringify([record('a'), record('b')])))).toEqual([record('a'), record('b')]);
   });
 
+  it('keeps the id of the deck a game was played with, when there is one', () => {
+    expect(load([{ ...record('a'), deckId: 'deck-1' }, { ...record('b'), deckId: 7 }]).map((m) => m.deckId)).toEqual(['deck-1', undefined]);
+  });
+
   it('drops what is not a match and mends hand-broken fields', () => {
     const broken = { id: 'c', outcome: 'sideways', table: [null, { name: 5 }, { name: 'Cy', life: 'x' }], stats: { damage: 'lots', mana: 3, played: { ok: 1, bad: 'x' } }, xp: -4 };
     expect(load([null, 7, {}, broken])).toEqual([

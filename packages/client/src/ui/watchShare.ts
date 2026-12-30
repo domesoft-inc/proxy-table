@@ -99,6 +99,8 @@ export function createWatchShare(now: () => number = Date.now, show: (seen: bool
       wanted = JSON.stringify(aim);
       flush();
     },
+    /** Whether anybody is there to be told where the mouse is. */
+    watched: (): boolean => send !== null && watchers > 0,
     /** Whether anybody is there to show the open windows to. */
     mirroring: (): boolean => send !== null && watchers > 0 && isSharing(),
     mirror(panels: MirrorPanel[]): void {
@@ -135,6 +137,34 @@ function handLine(): (seen: boolean) => void {
 }
 
 /**
+ * Does `work` with the newest value pushed, once a frame at most and only while `watched`. Saying
+ * where the mouse is measures every open window, which is far too much for each mouse move and
+ * scroll event of every player, watched or not.
+ */
+export function oncePerFrame<T>(watched: () => boolean, work: (latest: T) => void, frame: (run: () => void) => void = (run) => void requestAnimationFrame(run)) {
+  let latest: { value: T } | null = null;
+  let due = false;
+  return {
+    push(value: T): void {
+      if (!watched()) return;
+      latest = { value };
+      if (due) return;
+      due = true;
+      frame(() => {
+        due = false;
+        const now = latest;
+        latest = null;
+        if (now && watched()) work(now.value);
+      });
+    },
+    /** Drops what was pushed and not yet worked on. */
+    cancel(): void {
+      latest = null;
+    },
+  };
+}
+
+/**
  * Where the mouse was last, to say again what is under it: scrolling and redrawing move things under
  * a mouse that has not moved, and watchers place the pointer by the thing it is on.
  */
@@ -165,12 +195,24 @@ if (inPage) {
     share.point(aim && dragged !== null ? { ...aim, drag: dragged } : aim);
   };
   const mouse = stillMouse(document, say);
+  // Where the mouse is and what it drags cost nothing to keep, watched or not. What it is on is worked
+  // out once a frame, while somebody watches: moving, scrolling and redrawing share the one turn.
+  const next = oncePerFrame<() => void>(share.watched, (work) => work());
+  const again = (): void => next.push(mouse.again);
   const at = (e: MouseEvent, drag: string | null): void => {
     dragged = drag;
-    mouse.at(e.clientX, e.clientY);
-    say(e.target as Element | null, e.clientX, e.clientY);
+    const { target, clientX: x, clientY: y } = e;
+    mouse.at(x, y);
+    next.push(() => say(target as Element | null, x, y));
   };
-  document.addEventListener('scroll', mouse.again, true);
+  document.addEventListener('scroll', again, true);
+  // The first watcher to arrive has been told nothing: nothing was worked out while nobody watched.
+  let watchedBefore = false;
+  onServerMessage(() => {
+    const now = share.watched();
+    if (now && !watchedBefore) again();
+    watchedBefore = now;
+  });
   document.addEventListener('mousedown', (e) => void (held = idOf(e.target)), true);
   // A drag followed by hand (Shift held, cards.ts) has its own copy of the card on the page.
   document.addEventListener('mousemove', (e) => at(e, held !== null && document.querySelector('.drag-ghost') ? held : null));
@@ -195,9 +237,10 @@ if (inPage) {
   document.addEventListener('mouseout', (e) => {
     if (e.relatedTarget !== null) return;
     mouse.left();
+    next.cancel();
     share.point(null);
   });
-  watchWindows(mouse.again);
+  watchWindows(again);
 }
 
 /** Tells watchers what is open, a moment after anything on the page changes. */

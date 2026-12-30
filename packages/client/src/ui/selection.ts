@@ -25,6 +25,17 @@ export function clearSelection(): void {
   redraw?.();
 }
 
+/**
+ * The table is closing: nothing is picked at the next one (a manual table numbers its cards from
+ * the start again), and nothing here holds on to the closed one.
+ */
+export function releaseSelection(): void {
+  picked.clear();
+  redraw = null;
+  layer.set(false);
+  document.removeEventListener('click', onClick, true);
+}
+
 /** A click anywhere but on a menu lets go of the cards; one with Ctrl held picks more. */
 const onClick = (e: MouseEvent): void => {
   if (picked.size === 0 || e.ctrlKey || e.metaKey) return;

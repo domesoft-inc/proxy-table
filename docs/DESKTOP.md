@@ -36,6 +36,53 @@ the app was started) and, if one was ever found broken, `profile.json.damaged`; 
 use "Restore a backup" under XP & Challenges. Before each write the file is read again, so two open
 copies of the app keep each other's changes.
 
+## Card workshop
+
+**Card workshop**, at the top of the home screen, edits the set files. It never writes to the card folder. It
+keeps its own folder, `workshop` in the app's local data folder:
+
+- `upload\XML's\<set>.xml`: your edited copy of each set you have changed.
+- `base\` and `state\`: what each copy was made from, so a card's changes can be undone.
+
+Renaming a card also renames it in its own rules text, where other cards say "named" or
+"Partner with" it, and on the cards that link to it (its tokens, its other face), in every
+set, unless another card has the old or new name. Two cards with one name, or one number in a set,
+are marked as warnings; nothing is refused. The mana cost is picked as symbols and a number, and is
+written one way (`2WW`, with braces only round two-part symbols).
+
+Split, adventure, aftermath and flip cards have a box for each half. Double-faced cards are two
+cards linked together: choose the back face under **Layout and faces**. **Color** follows the mana
+cost until you set it yourself, which is how tokens and back faces get one. A battle's defense is the
+**Defense** box. Joke-set symbols the picker lacks can be typed into the card's XML.
+
+**Import from Card Anvil** takes the .zip Card Anvil exports and adds the cards you tick to the set
+on screen. Cards the set already has are left unticked. Pictures are not brought in yet. Each card
+shows **How the game reads it**, and **Needs your hands** lists those the engine does not do by itself.
+
+Tokens have a **Spaces at end** box beside the name. Card files tell tokens of one name apart this
+way ("Soldier", "Soldier "), and the game picks the one that fits. Give each its own number, and name
+its picture file the same way.
+
+For one card, copy its JSON in Card Anvil and press **Paste a card**: it is read straight from the clipboard. Ctrl+V does
+the same. A new
+card gets the set's next number.
+
+Tokens have no cost to take a color from, so an import takes it from Card Anvil's color identity, and
+tokens that share a name are renamed by color, keyword or size ("White 44 Soldier"). The **Color**
+box sets either by hand.
+
+The card list can be split into groups: **+ New group**, then drag cards onto a group, or pick one
+in the **Group** menu under a card. Ctrl-click or Shift-click picks several. Card Anvil's groups come
+with an import. Groups are only yours: they are not written into the set files.
+
+Each edited set file is also saved in **Documents\Proxy Table Decks**, and **Files to upload** shows it
+there. Those copies are only for you to pick up: the app writes over them.
+
+To give the others your changes, press **Files to upload**. A file window opens: drag the set files
+from it into the `XML's` folder of the shared Google Drive folder, replacing the old ones. When the
+app next brings those files down, the copies are dropped by themselves. Unuploaded cards are not
+used in games yet.
+
 ## The shared card folder
 
 A Google Drive folder, shared as "anyone with the link", owned by whoever makes the group's cards:

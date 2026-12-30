@@ -122,8 +122,11 @@ export interface BotOptions {
 /** A computer player as everyone in the room is told of it. */
 export interface BotInfo {
   persona?: PersonaId;
-  /** Its player level and what it would have earned: for show. Absent with cosmetics off. */
-  kit?: BotKit;
+  /**
+   * Its player level and what it would have earned: for show. Absent with cosmetics off. `items` only
+   * from an older server, whose host's page dressed the deck; the room does that itself now.
+   */
+  kit?: Omit<BotKit, 'items'> & { items?: string[] };
   seat: number;
   level: BotLevel;
   quiet: boolean;

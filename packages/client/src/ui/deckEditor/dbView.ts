@@ -13,10 +13,10 @@ import { h, manaCostEl, setChildren, setText } from '../dom.js';
 import { relatedTokenNames } from '../viewModel.js';
 import { DB_COLUMNS, type DbCard, type DbColumn, type DbSort } from './cardDb.js';
 import { facetCount, noFacets, refine, type Refined } from './dbFacets.js';
-import { ROLES, TYPE_KEYS, buildReport, goalsOf, type ReportRow, type Role, type TypeKey } from './deckReport.js';
+import { ROLES, TYPE_KEYS, deckNumbers, goalsOf, type Role, type TypeKey } from './deckReport.js';
 import { parseFilterString } from './filterString.js';
 import { COLOR_MODES, COLOR_MODE_HELP, FILTER_ATTRS, FILTER_TYPES, FilterTree, applyColorFilter, type ColorMode, type FilterAttr, type FilterType } from './filterTree.js';
-import { cardBox, closePopover, colorPips, draggable, menu, plural, popover, select, slider, type EditorCtx, type MenuItem } from './kit.js';
+import { MANA_NAME, cardBox, closePopover, colorPips, draggable, menu, plural, popover, select, slider, type EditorCtx, type MenuItem } from './kit.js';
 import { MAIN, MAYBE, SIDE, changeCount, commandersOf, copiesOf, entryKey, type ZoneRef } from './model.js';
 import { SEARCH_HELP, SEARCH_HELP_INTRO } from './searchHelp.js';
 import { VirtualList } from './virtual.js';
@@ -419,12 +419,9 @@ export class DbView {
   /** The jobs (and lands) the deck has fewer of than the usual rule of thumb. */
   private needs(): HTMLElement[] {
     const { state } = this.ctx;
-    const rows: ReportRow[] = state.deck.entries.flatMap((e) => {
-      const card = e.zone === 'main' || e.zone === 'commander' ? state.cardOf(e) : undefined;
-      return card ? [{ card, set: e.set, num: e.num, count: e.count, commander: e.zone === 'commander' }] : [];
-    });
+    const { rows, report } = deckNumbers(state.deck.entries, state.cardOf);
     if (rows.length === 0) return [];
-    return goalsOf(buildReport(rows))
+    return goalsOf(report)
       .filter((goal) => goal.state === 'low')
       .map((goal) =>
         h(
@@ -580,7 +577,7 @@ export class DbView {
   }
 
   private drawColorRow(): void {
-    const names: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+    const names: Record<string, string> = MANA_NAME;
     const buttons = [...'WUBRGC'].map((color) => {
       const on = this.colors.includes(color);
       const button = h(
@@ -845,7 +842,7 @@ export class DbView {
             }),
       );
     };
-    const manaWords: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+    const manaWords: Record<string, string> = MANA_NAME;
     const manaType = select('Mana type', Object.keys(manaWords), this.builderMana, (value) => (this.builderMana = value), (value) => manaWords[value] ?? value);
     const slot = h('span.de-builder-slot');
     const picked = (): boolean => this.builderAttr === 'Mana Value';

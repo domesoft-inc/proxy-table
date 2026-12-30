@@ -5,7 +5,7 @@ import { PlaymatSocket } from './playmats.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apply, defaultAnswer, viewFor, waitingOn, type SeatView } from '@proxytable/rules';
 import { scenario, sorcery } from '@proxytable/rules/testing';
-import type { Aim, AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
+import { PERSONAS, type Aim, type AnyClientMsg, type AnyServerMsg } from '@proxytable/shared';
 import { BotSeat, BOT_NAME, botName, COLLEAGUES } from './bot.js';
 import { defaultMove, lastView, NAME_PATTERN, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Peer, Room, RoomRegistry } from './rooms.js';
@@ -395,6 +395,37 @@ describe('a game against it', () => {
   });
 });
 
+describe('the personality of a computer player', () => {
+  it('is the one the host chooses, or drawn again', () => {
+    const { ann } = table();
+    expect(ann.bot({ op: 'add' })).toBeNull();
+    const persona = () => ann.of('room').at(-1)!.bots![0]!.persona;
+    const other = persona() === 'goblin' ? 'saint' : 'goblin';
+    expect(ann.bot({ op: 'set', seat: 1, persona: other })).toBeNull();
+    expect(persona()).toBe(other);
+    expect(ann.bot({ op: 'set', seat: 1, persona: 'nobody' })).toBe('Unknown personality.');
+    expect(persona()).toBe(other);
+    expect(ann.bot({ op: 'set', seat: 1, persona: 'random' })).toBeNull();
+    expect(PERSONAS.map((p) => p.id)).toContain(persona());
+  });
+});
+
+describe('with "Bot chat" off', () => {
+  it('a computer player rings nobody for being slow', () => {
+    const t = table();
+    t.ann.do(cards('S0'));
+    t.ann.do(rulesDeck('S0'));
+    expect(t.ann.bot({ op: 'add' })).toBeNull();
+    expect(t.ann.bot({ op: 'give', seat: 1, msg: cards('S1') })).toBeNull();
+    expect(t.ann.bot({ op: 'give', seat: 1, msg: rulesDeck('S1') })).toBeNull();
+    expect(t.ann.bot({ op: 'options', chat: false, personalities: false })).toBeNull();
+    t.ann.do({ t: 'start' });
+    drift(t, () => t.ann.view.waiting.length === 1 && t.ann.view.waiting[0]!.seat === 0 && t.ann.view.turn.number > 0);
+    t.clock.advance(400_000);
+    expect(t.ann.of('cue')).toEqual([]);
+  });
+});
+
 it('works over a real connection, for the host only', async () => {
   const server = await boot({ rateLimit: { perSecond: 10_000, burst: 10_000 }, rng: seeded(3) });
   const a = await connect(server);
@@ -411,6 +442,19 @@ it('works over a real connection, for the host only', async () => {
   await b.watch(a.room);
   b.send({ t: 'bot', op: 'add' });
   await b.until(() => b.msgs.some((m) => m.t === 'error' && /only watch/.test(m.text)), 'the refusal');
+  a.ws.terminate();
+});
+
+it('refuses a deck list sent to a computer player', async () => {
+  const server = await boot({ rateLimit: { perSecond: 10_000, burst: 10_000 }, rng: seeded(3) });
+  const a = await connect(server);
+  await a.create('Ann', { mode: 'rules' });
+  a.send({ t: 'bot', op: 'add' });
+  await a.until(() => a.view.players.length === 2, 'the computer player');
+  const mark = a.msgs.length;
+  a.send({ t: 'shareDeck', to: 1, deck: { name: 'Zz Deck', format: '', comments: '', entries: [{ name: 'Zz Card', set: 'ZZ', num: '7', count: 3, zone: 'main' }] } });
+  await a.sync();
+  expect(a.errorsSince(mark)).toEqual(['A computer player cannot be sent a deck list.']);
   a.ws.terminate();
 });
 

@@ -1,0 +1,198 @@
+// The workshop's copy of the sets. The library (the synced card folder) is only read. In the work
+// folder (with a second copy of each edited set where the player can reach it): upload/XML's/<file> is the edited copy, base/<file> what it was copied from, and
+// state/<file>.json which card came from where, and groups/<file>.json the player's groups.
+import type { Disk } from '../desktop/disk.js';
+import { md5 } from '../desktop/md5.js';
+import { changed, freshDoc, rebase, type SetDoc } from './doc.js';
+import { noGroups, type Groups } from './groups.js';
+
+/** What a sync brought since the copy was made. */
+export type Incoming = 'none' | 'arrived' | 'conflict';
+
+export interface Workshop {
+  sets(): Promise<{ file: string; changed: boolean; editable: boolean }[]>;
+  open(file: string): Promise<{ doc: SetDoc; incoming: Incoming }>;
+  /** Calls run one at a time, in order. */
+  save(doc: SetDoc): Promise<void>;
+  /** Drops the copy and takes the synced file. */
+  discard(file: string): Promise<SetDoc>;
+  /** A conflict answered "keep mine". */
+  keep(doc: SetDoc): Promise<SetDoc>;
+  /**
+   * Remembers what is to be uploaded, so its arrival is known for your own. `held` are sets whose
+   * shared copy changed: uploading those would undo the change.
+   */
+  offerUpload(): Promise<{ files: string[]; held: string[]; uncopied?: boolean }>;
+  /** The player's groups of a set's cards. */
+  groups(file: string): Promise<Groups>;
+  saveGroups(file: string, groups: Groups): Promise<void>;
+  /** Renames that have not reached every set yet, oldest first. */
+  renames(): Promise<Rename[]>;
+  saveRenames(renames: Rename[]): Promise<void>;
+}
+
+export interface Rename {
+  from: string;
+  to: string;
+  /** The sets still to be gone through. */
+  files: string[];
+}
+
+export const UPLOAD = "upload/XML's";
+const OFFERED_KEPT = 20;
+
+interface State {
+  origins: (number | null)[];
+  deleted?: Record<number, string>;
+  offered: string[];
+  /** Checksums of the copy and base these origins belong to. */
+  copy?: string;
+  from?: string;
+  /** The save before this one, for a copy this one never reached; `base` where it has changed since. */
+  previous?: Pick<State, 'origins' | 'deleted' | 'copy' | 'from'> & { base?: string };
+}
+
+const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+// Without ignoreBOM the mark at the start of a set file would be lost on saving.
+const decode = (bytes: Uint8Array): string => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+
+export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Workshop {
+  /** Whether it was written. A failure never stops a save: the work folder has the edit. */
+  const copyOut = async (file: string, xml: string): Promise<boolean> => copies === undefined || copies.write(file, encode(xml)).then(() => true, () => false);
+  const files = async (disk: Disk, dir: string): Promise<string[]> => (await disk.list(dir)).filter((e) => !e.dir && /\.xml$/i.test(e.name)).map((e) => e.name);
+  const read = async (disk: Disk, path: string): Promise<string | null> => {
+    const at = path.lastIndexOf('/');
+    if (!(await disk.list(path.slice(0, at))).some((e) => e.name === path.slice(at + 1))) return null;
+    const { bytes } = await disk.read(path);
+    try {
+      return decode(bytes);
+    } catch {
+      throw new Error(`${path.slice(at + 1)} is not a UTF-8 text file, so it cannot be edited here.`);
+    }
+  };
+  const readState = async (file: string): Promise<State> => {
+    const raw = await read(work, `state/${file}.json`);
+    return raw === null ? { origins: [], offered: [] } : (JSON.parse(raw) as State);
+  };
+  const drop = async (file: string): Promise<void> => {
+    // The copy first: without it the other two are never read.
+    for (const path of [`${UPLOAD}/${file}`, `base/${file}`, `state/${file}.json`]) await work.remove(path);
+  };
+
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(job: () => Promise<T>): Promise<T> => {
+    const result = queue.then(job, job);
+    queue = result.catch(() => {});
+    return result;
+  };
+
+  const write = async (doc: SetDoc): Promise<void> => {
+    const { offered } = await readState(doc.file);
+    /** Whether Documents holds this set; null when that cannot be told. */
+    const second = copies ? await copies.list('').then((l) => l.some((e) => e.name === doc.file), () => null) : false;
+    const copied = changed(doc) || offered.length > 0 || second !== false ? await copyOut(doc.file, doc.xml) : true;
+    // Something already offered for upload may still arrive, so undoing it has to be remembered.
+    if (!changed(doc) && offered.length === 0) {
+      if (!copied) throw new Error('The copy in Documents could not be reset. Close the file and try again.');
+      return drop(doc.file);
+    }
+    const state: State = { origins: doc.origins, deleted: doc.deleted, offered, copy: md5(encode(doc.xml)), from: md5(encode(doc.base)) };
+    const held = await read(work, `${UPLOAD}/${doc.file}`);
+    const heldBase = await read(work, `base/${doc.file}`);
+    const before = await readState(doc.file);
+    // What is on disk now, in case the copy below is never written.
+    const last = held === null ? undefined : before.copy === md5(encode(held)) ? before : before.previous;
+    // A save kept from before has its own base, which the file may no longer hold.
+    const lastBase = last === before ? heldBase : before.previous?.base ?? heldBase;
+    if (last) state.previous = { origins: last.origins, deleted: last.deleted, copy: last.copy, from: last.from, ...(lastBase !== null && (lastBase !== doc.base || lastBase !== heldBase) ? { base: lastBase } : {}) };
+    await work.write(`state/${doc.file}.json`, encode(JSON.stringify(state)));
+    await work.write(`base/${doc.file}`, encode(doc.base));
+    await work.write(`${UPLOAD}/${doc.file}`, encode(doc.xml));
+  };
+
+  const synced = async (file: string): Promise<string> => {
+    const xml = await read(library, `customsets/${file}`);
+    if (xml === null) throw new Error(`${file} is no longer in the card folder.`);
+    return xml;
+  };
+
+  const open = async (file: string): Promise<{ doc: SetDoc; incoming: Incoming }> => {
+    const copy = await read(work, `${UPLOAD}/${file}`);
+    if (copy === null) return { doc: freshDoc(file, await synced(file)), incoming: 'none' };
+    const theirs = await read(library, `customsets/${file}`);
+    const state = await readState(file);
+    let base = (await read(work, `base/${file}`)) ?? theirs ?? copy;
+    const sum = md5(encode(copy));
+    // The last save did not get as far as the copy: the one before it is what the copy belongs to.
+    const before = state.copy !== sum || state.from !== md5(encode(base)) ? state.previous : undefined;
+    const kept = before?.copy === sum ? before : state;
+    if (before?.copy === sum) base = before.base ?? base;
+    // Unless it is an upload that was undone and has not come back yet.
+    if (copy === theirs && !(base === theirs && state.offered.length > 0)) {
+      await drop(file);
+      return { doc: freshDoc(file, copy), incoming: 'arrived' };
+    }
+    let doc: SetDoc = { file, xml: copy, base, origins: kept.origins, ...(kept.deleted ? { deleted: kept.deleted } : {}) };
+    if (kept.copy !== sum || kept.from !== md5(encode(base))) doc = rebase({ file, xml: copy, base, origins: [] }, base);
+    if (theirs === null || theirs === doc.base) return { doc, incoming: 'none' };
+    if (state.offered.includes(md5(encode(theirs)))) {
+      const next = rebase(doc, theirs);
+      await write(next);
+      return { doc: next, incoming: 'none' };
+    }
+    return { doc, incoming: 'conflict' };
+  };
+
+  return {
+    async sets() {
+      const mine = new Set(await files(work, UPLOAD));
+      const names = [...new Set([...(await files(library, 'customsets')), ...mine])].sort((a, b) => a.localeCompare(b));
+      return Promise.all(names.map(async (file) => {
+        const editable = await read(library, `customsets/${file}`).then(() => true, () => false);
+        // Opening it drops a copy whose upload has arrived.
+        if (mine.has(file)) await inTurn(() => open(file)).catch(() => {});
+        const copy = await read(work, `${UPLOAD}/${file}`).catch(() => '');
+        const changedHere = copy !== null && copy !== (await read(library, `customsets/${file}`).catch(() => null));
+        return { file, changed: changedHere, editable };
+      }));
+    },
+    open: (file) => inTurn(() => open(file)),
+    groups: (file) => inTurn(async () => {
+      const raw = await read(work, `groups/${file}.json`);
+      return raw === null ? noGroups() : (JSON.parse(raw) as Groups);
+    }),
+    saveGroups: (file, groups) => inTurn(() => work.write(`groups/${file}.json`, encode(JSON.stringify(groups)))),
+    save: (doc) => inTurn(() => write(doc)),
+    renames: () => inTurn(async () => JSON.parse((await read(work, 'renames/pending.json')) ?? '[]') as Rename[]),
+    saveRenames: (renames) => inTurn(() => work.write('renames/pending.json', encode(JSON.stringify(renames)))),
+    discard: (file) => inTurn(async () => {
+      const xml = await synced(file);
+      // First, or the second copy would keep what was thrown away with nothing left to mend it.
+      if (copies && (await copies.list('')).some((e) => e.name === file) && !(await copyOut(file, xml))) throw new Error('The copy in Documents could not be reset, so nothing was discarded. Close the file and try again.');
+      await drop(file);
+      return freshDoc(file, xml);
+    }),
+    keep: (doc) => inTurn(async () => {
+      const next = rebase(doc, await synced(doc.file));
+      await write(next);
+      return next;
+    }),
+    offerUpload: () => inTurn(async () => {
+      const offer: { files: string[]; held: string[]; uncopied?: boolean } = { files: [], held: [] };
+      for (const file of (await files(work, UPLOAD)).sort((a, b) => a.localeCompare(b))) {
+        if ((await open(file)).incoming === 'conflict') {
+          offer.held.push(file);
+          continue;
+        }
+        if ((await read(work, `${UPLOAD}/${file}`)) === null) continue;
+        const state = await readState(file);
+        const sum = md5((await work.read(`${UPLOAD}/${file}`)).bytes);
+        state.offered = [...state.offered.filter((s) => s !== sum), sum].slice(-OFFERED_KEPT);
+        await work.write(`state/${file}.json`, encode(JSON.stringify(state)));
+        offer.files.push(file);
+        if (!(await copyOut(file, (await read(work, `${UPLOAD}/${file}`))!))) offer.uncopied = true;
+      }
+      return offer;
+    }),
+  };
+}
