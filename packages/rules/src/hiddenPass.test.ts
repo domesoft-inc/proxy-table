@@ -1,0 +1,104 @@
+// Hidden information, by code path: whatever a player is asked because of cards that only they may know
+// (a hand, a library they look at, a card face down in exile) must look the same to every other seat and
+// to a spectator whether something fits or not, and whichever card it is (CR 400.2, 401.2, 701.20e, 708.5).
+//
+// Each case is played twice or more, alike but for the hidden cards, and what the others are sent after
+// every action (the view, the events, the public log lines) is compared byte for byte. Nothing is left out
+// of the comparison: the games are seeded alike, so even the ids and the event numbers must agree. Where
+// what follows has to differ (a land card is discarded, or none is) the comparison ends with the question.
+import { describe, expect, it } from 'vitest';
+import { describe as logLine } from './log.js';
+import type { Seat } from './state.js';
+import { aimAt, both, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { asCommander, basic, creature, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
+import { eventsFor, viewFor } from './view.js';
+
+const filler = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
+const land = (n: number): CardSpec => basic('Forest', 'Hid Land' + n);
+const beast = (n: number): CardSpec => creature('Hid Beast' + n, '{1}', 2, 2);
+const dud = (n: number): CardSpec => readCard('Hid Dud' + n, 'Enchantment', '{9}{9}', '');
+const ox = creature('Test Ox', '{1}', 2, 2);
+/** Three cards, of which k fit. */
+const some = (fits: (n: number) => CardSpec, k: number): CardSpec[] => Array.from({ length: 3 }, (_x, i) => (i < k ? fits(i) : dud(i)));
+const order = (text: string, cost = '{0}'): CardSpec => readCard('Test Order', 'Sorcery', cost, text);
+const bear = (text: string): CardSpec => readCard('Test Bear', 'Creature — Bear', '{0}', text, '2/2');
+
+/** Everything that every viewer but the seat with the secret is sent, action by action, while go plays. */
+function told(opts: ScenarioOptions, go: (t: PlayTable) => void, secretOf: Seat = 0): { t: PlayTable; heard: string[] } {
+  const t = playTable({ players: 3, libraries: [filler(), filler(), filler()], ...opts });
+  const heard: string[] = [];
+  const { act } = t.d;
+  t.d.act = (seat, action) => {
+    const r = act(seat, action);
+    for (const v of [0, 1, 2, null]) {
+      if (v !== secretOf) heard.push(JSON.stringify([v, viewFor(r.state, t.sc.lib, v), eventsFor(r.state, t.sc.lib, v, r.events), r.events.map((e) => logLine(r.state, t.sc.lib, e, ['A', 'B', 'C']))]));
+    }
+    return r;
+  };
+  go(t);
+  return { t, heard };
+}
+/** No to everything that may be declined, and nothing chosen where nothing need be. */
+const decline: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: false } : p.body.k === 'chooseObjects' && p.body.min === 0 ? { k: 'chooseObjects', objs: [] } : undefined);
+/** Yes, and then the fewest cards. */
+const agree: Chooser = both(say(true), decline);
+/** Passes, answering what is asked with choose, until that seat is asked something of this title. */
+function untilAsked(t: PlayTable, seat: Seat, title: string, choose: Chooser = () => undefined): void {
+  for (let i = 0; i < 60; i++) {
+    const { pending, turn, zones } = t.sc.state;
+    const open = pending?.prompts.find((p, n) => pending.answers[n] === null);
+    if (open?.seat === seat && open.title === title) return;
+    if (open) t.d.act(open.seat, { t: 'answer', prompt: open.id, answer: choose(open, t) ?? open.default as never });
+    else if (zones.stack.length === 0 || turn.priority === null) return;
+    else t.d.pass(turn.priority);
+  }
+}
+const open = (t: PlayTable, title: string) => t.sc.state.pending?.prompts.find((p) => p.title === title);
+/** Where two seats' worth of messages first differ, in a few words, or null when they are the same to the last byte. */
+function difference(a: readonly string[], b: readonly string[]): string | null {
+  const n = a.length === b.length && a.every((x, i) => x === b[i]) ? -1 : Math.max(0, a.findIndex((x, i) => x !== b[i]));
+  if (n < 0) return null;
+  const [x, y] = [a[n] ?? '(nothing more)', b[n] ?? '(nothing more)'];
+  let at = 0;
+  while (at < x.length && x[at] === y[at]) at += 1;
+  return 'message ' + n + ': ' + x.slice(Math.max(0, at - 40), at + 80) + ' | ' + y.slice(Math.max(0, at - 40), at + 80);
+}
+/** The same is heard for each number of cards that fit, and the names of the cards are in none of it. */
+function sameFor(counts: readonly number[], run: (k: number) => { t: PlayTable; heard: string[] }): PlayTable[] {
+  const all = counts.map(run);
+  for (const [i, one] of all.entries()) {
+    expect(difference(one.heard, all[0]?.heard ?? []), counts[i] + ' that fit, against ' + counts[0]).toBeNull();
+    expect(one.heard.join(), counts[i] + ' that fit').not.toContain('Hid ');
+  }
+  return all.map((x) => x.t);
+}
+const inHand = (card: CardSpec, fits: (n: number) => CardSpec, k: number, more: ScenarioOptions = {}): ScenarioOptions => ({ hands: [[card, ...some(fits, k)], [], []], ...more });
+const theirHand = (card: CardSpec, fits: (n: number) => CardSpec, k: number, more: ScenarioOptions = {}): ScenarioOptions => ({ hands: [[card], some(fits, k), []], ...more });
+
+describe('discarding a card of a kind: whoever holds other cards is asked, whatever fits (CR 400.2, 701.9a)', () => {
+  const title = 'choosing what to discard';
+  it('told to: how many fit is not told by the question, nor by its absence', () => {
+    const [none] = sameFor([0, 1, 2, 3], (k) => told(inHand(order('Discard a land card.'), land, k), (t) => { t.put(0, 'Test Order'); untilAsked(t, 0, title); }));
+    expect(open(none as PlayTable, title)?.body).toMatchObject({ from: [], min: 0, max: 0, text: 'No card in your hand can be discarded this way.' });
+    sameFor([0, 1, 2], (k) => told(theirHand(order('Target opponent discards a creature card.'), beast, k), (t) => { t.put(0, 'Test Order', aimAt([1])); untilAsked(t, 1, title); }, 1));
+  });
+  it('each player: all with a hand choose at the same time', () => {
+    const run = (k: number) => told({ hands: [[order('Each player discards a creature card.'), beast(7)], some(beast, k), [dud(8)]] }, (t) => { t.put(0, 'Test Order'); untilAsked(t, 0, title); }, 1);
+    const [none, one] = [run(0), run(1)];
+    expect(difference(one.heard, none.heard)).toBeNull();
+    expect(none.t.sc.state.pending?.prompts.map((p) => p.seat)).toStrictEqual([0, 1, 2]);
+  });
+  it('having said yes: one that fits is asked about like two', () => {
+    sameFor([0, 1, 2], (k) => told(inHand(order('You may discard a land card. If you do, draw a card.'), land, k), (t) => { t.put(0, 'Test Order'); untilAsked(t, 0, title, agree); }));
+  });
+  it('what follows is right: the card that fits goes, or none', () => {
+    const run = (k: number) => told(inHand(order('Discard a land card. If you do, draw two cards.'), land, k), (t) => { t.cast(0, 'Test Order'); }).t;
+    expect([0, 1, 2].map((k) => run(k).hand(0).length)).toStrictEqual([3, 4, 4]);
+    expect(run(1).sc.find('Hid Land0').zone).toBe('graveyard');
+  });
+  it('an empty hand, or a card of no kind, still needs no question', () => {
+    const quiet = (hand: CardSpec[], text: string) => told({ hands: [[order(text), ...hand], [], []] }, (t) => { t.cast(0, 'Test Order'); }).t.asked;
+    expect(quiet([], 'Discard a land card.')).toStrictEqual([]);
+    expect(quiet([dud(1)], 'Discard a card.')).toStrictEqual([]);
+  });
+});

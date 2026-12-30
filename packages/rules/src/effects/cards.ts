@@ -23,6 +23,7 @@ import { began, moveGivenUp, moveNoted, resultLog, setAside } from './results.js
 import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
+import { holdsSecret } from '../hidden.js';
 
 export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = null): Out {
   const { state, lib } = run;
@@ -130,13 +131,15 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
     const asked: Seat[] = [];
     for (const seat of seats) {
       const hand = handOf(seat);
-      if ((!upTo && hand.length <= n) || n === 0 || hand.length === 0) continue;
+      // How many of a hand's cards are of a kind is its player's to know (CR 400.2): asked whatever fits (hidden.ts). What is discarded whole shows itself.
+      const secret = only !== undefined && !(step.op === 'discard' && step.all) && holdsSecret(state, seat);
+      if (n === 0 || (!secret && ((!upTo && hand.length <= n) || hand.length === 0))) continue;
       asked.push(seat);
       const most = Math.min(n, hand.length);
       prompts.push(makePrompt(state, {
         seat, title: 'choosing what to discard', private: true,
-        body: { k: 'chooseObjects', from: hand, min: upTo ? least : n, max: most, text: 'Discard ' + (upTo ? 'up to ' : '') + (most === 1 ? 'a card' : most + ' cards') + '.' },
-        default: { k: 'chooseObjects', objs: hand.slice(0, upTo ? least : n) },
+        body: { k: 'chooseObjects', from: hand, min: upTo ? Math.min(least, most) : most, max: most, text: most === 0 ? 'No card in your hand can be discarded this way.' : 'Discard ' + (upTo ? 'up to ' : '') + (most === 1 ? 'a card' : most + ' cards') + '.' },
+        default: { k: 'chooseObjects', objs: hand.slice(0, upTo ? least : most) },
       }));
     }
     if (prompts.length > 0) {
