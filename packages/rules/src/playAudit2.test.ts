@@ -125,3 +125,16 @@ describe('a commander put into the hand from the command zone (CR 903.9b)', () =
     expect([t.asked.some((p) => p.body.k === 'commanderToCommand'), t.sc.find('Test Chief').zone]).toStrictEqual([true, 'command']);
   });
 });
+
+describe('the monarch dealt combat damage by one creature (CR 726.2)', () => {
+  it('one ability triggers, so there is nothing to order; two creatures make two', () => {
+    const steal = (raiders: string[]): unknown[] => {
+      const t = playTable({ libraries: lands(2), turn: { active: 1, priority: 1 }, battlefield: [[], raiders.map((n) => ox(n))], hands: [[], []] });
+      t.d.act(1, { t: 'fix', op: { op: 'monarch', seat: 0 } });
+      const events = fight(t, raiders.map((n) => [n, 0]));
+      return [events.filter((e) => e.e.k === 'trigger').length, t.asked.filter((p) => p.body.k === 'orderTriggers').length, t.sc.state.monarch];
+    };
+    expect(steal(['Test Ox'])).toStrictEqual([1, 0, 1]);
+    expect(steal(['Test Ox', 'Test Yak'])).toStrictEqual([2, 1, 1]);
+  });
+});
