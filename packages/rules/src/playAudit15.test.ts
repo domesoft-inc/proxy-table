@@ -244,6 +244,39 @@ describe('a spell that may be cast for nothing, and its mana cost (CR 118.9, 601
   });
 });
 
+describe('the proposed payment makes no more mana than it needs, where it can (CR 106.4, 605.3a)', () => {
+  const rock = (name: string, text: string): CardSpec => readCard(name, 'Artifact', '{0}', text);
+  const twin = rock('Test A Twin', '{T}: Add {C}{C}.');
+  const single = rock('Test B Single', '{T}: Add one mana of any color.');
+  const thing = (cost: string): CardSpec => readCard('Test Thing', 'Artifact', cost, 'You gain 1 life.'.replace(/.*/, '{T}: Add {C}.'));
+  /** What is tapped or gone, and what floats, after paying that cost with those. */
+  const paid = (cost: string, ...mine: CardSpec[]): unknown[] => {
+    const t = playTable({ pools: ['', ''], hands: [[thing(cost)], []], battlefield: [mine, []] });
+    const before = t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]?.card);
+    t.cast(0, 'Test Thing');
+    const used = mine.map((c) => c.card.name).filter((name, i) => { const o = t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]).find((x) => x?.card === before[i]); return o === undefined || o.status.tapped || name === ''; });
+    return [used, t.sc.state.players[0]?.pool.length];
+  };
+  it('a one-mana source for a single symbol', () => {
+    expect(paid('{1}', twin, single)).toStrictEqual([['Test B Single'], 0]);
+    expect(paid('{3}', twin, { ...twin, card: { ...twin.card, name: 'Test A Twin Two' } }, single)[1]).toBe(0);
+  });
+  it('the larger one where it is needed, or where there is no other', () => {
+    expect(paid('{2}', twin)).toStrictEqual([['Test A Twin'], 0]);
+    expect(paid('{1}', twin)).toStrictEqual([['Test A Twin'], 1]);
+  });
+  it('a creature is not tapped to spare one mana of an artifact', () => {
+    expect(paid('{1}', twin, readCard('Test Elf', 'Creature — Elf', '{G}', '{T}: Add {G}.', '1/1'))).toStrictEqual([['Test A Twin'], 1]);
+  });
+  it('of Treasures that make two, one that makes one for the last symbol', () => {
+    const drake = readCard('Test Drake', 'Creature — Dragon', '{5}', 'Treasures you control have "{T}, Sacrifice this artifact: Add two mana of any one color."', '4/4');
+    const treasure = (n: string): CardSpec => readCard('Test T' + n, 'Artifact — Treasure', '{0}', '{T}, Sacrifice this artifact: Add one mana of any color.');
+    const [used, floats] = paid('{3}', drake, treasure('1'), treasure('2'), treasure('3'));
+    expect([(used as string[]).length, floats]).toStrictEqual([2, 0]);
+    expect(paid('{1}', drake, treasure('1'))[1]).toBe(0);
+  });
+});
+
 describe('what only one player may know stays with that player (CR 400.2, 701.20e)', () => {
   type Allowed = Record<string, readonly number[] | 'all'>;
   /** Plays, and reads after every action what each seat and a spectator are sent: the names and hidden ids that are not theirs. */
