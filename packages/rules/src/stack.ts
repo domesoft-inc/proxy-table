@@ -4,11 +4,12 @@
 // resolve by themselves are objects with nothing to carry out: permanent spells, and spells and
 // abilities whose effect is empty. Everything else becomes the 'resolveByHand' prompt of docs
 // section 2.6: the controller does what the text says with fixes, then answers Done.
+import { cardOf } from './state.js';
 import { newId } from './rng.js';
 import { castFromHand } from './castRecord.js';
 import { handOn } from './effects/context.js';
 import { grantCast } from './castWays.js';
-import { getDef, isAdventure } from './library.js';
+import { getDef, isAdventure, isRoom } from './library.js';
 import { apartProblem } from './targetChoice.js';
 import { announcedReqs } from './division.js';
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
@@ -250,6 +251,14 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed) dashedEnters(state, now);
     if (now && warped) warpedEnters(state, now);
+    // CR 709.5e: it enters with the door of the half that was cast unlocked, which unlocks that door.
+    const roomCard = now ? cardOf(state, now) : undefined;
+    if (now && roomCard && isRoom(getDef(lib, roomCard.def))) {
+      const door = face === 'back' ? 1 : 0;
+      now.face = 'front';
+      now.unlocked = [door];
+      emit(state, 'public', { k: 'unlocked', obj: now.id, door });
+    }
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
     // CR 702.174b: for a permanent, the gift is given by an ability that triggers as it enters.
     if (now && giftTo !== null) {

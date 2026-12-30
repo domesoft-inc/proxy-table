@@ -1055,6 +1055,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'chapterResolved': return 'Whenever the final chapter ability of a Saga you control resolves';
     case 'tapped': return 'Whenever ' + subject + ' becomes tapped';
     case 'crewed': return 'Whenever ' + subject + ' becomes crewed';
+    case 'unlocks': return 'When you unlock this door';
     case 'attackTriggers': return 'Whenever an attacking ability of a creature you control triggers';
     case 'cast':
       if (f?.nameIsSelf) return 'When you cast ~' + (w.mode === undefined ? '' : ' with its ' + (['first', 'second', 'third', 'fourth'][w.mode] ?? w.mode + 1 + 'th') + ' mode');

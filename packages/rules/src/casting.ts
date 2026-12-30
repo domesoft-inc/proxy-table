@@ -278,6 +278,8 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (who !== null) return who;
   // CR 116.2f, 702.62a: a special action written as an ability (suspend) has its own timing, that of casting the card.
   // CR 116.2b: turning a permanent face up, any time its controller has priority.
+  // CR 709.5e: a door is unlocked any time its controller could cast a sorcery.
+  if (ability.special?.k === 'unlock') return sorcerySpeedProblem(state, seat, 'unlock a door');
   if (ability.special) return ability.special.k === 'turnUp' ? null : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.

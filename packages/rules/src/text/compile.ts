@@ -1889,8 +1889,16 @@ function lowerKeys(r: Record<string, string>): KeywordBook {
  */
 export function twoParts(card: Card): { front: Card; back: Card } | null {
   const layout = card.layout.trim().toLowerCase();
-  if (layout !== 'adventure' && layout !== 'prepare') return null;
   const texts = card.text.split(/\n[ \t]*---[ \t]*\n/);
+  // A Room (CR 709.5): each half is a door, with the Room's own type line.
+  if (/\bRoom\b/.test(card.typeLine)) {
+    const halves = card.name.split(' // ');
+    const prices = card.manaCost.split(' // ');
+    if (texts.length !== 2 || halves.length !== 2 || prices.length !== 2) return null;
+    const door = (i: 0 | 1): Card => ({ ...card, layout: 'room', name: i === 0 ? card.name : halves[1] as string, text: (texts[i] as string).trim(), manaCost: prices[i] as string });
+    return { front: door(0), back: door(1) };
+  }
+  if (layout !== 'adventure' && layout !== 'prepare') return null;
   const names = card.name.split(' // ');
   const types = card.typeLine.split(' // ');
   const costs = card.manaCost.split(' // ');

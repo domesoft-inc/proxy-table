@@ -3,6 +3,7 @@
 // A CardLibrary is built once per game from the card data the players' clients send, and is
 // immutable from then on. It lives OUTSIDE GameState, so it is never cloned, hashed or sent to
 // anyone; state refers to it by DefKey. Every engine function takes (state, lib, ...).
+import { dataSpan } from './ir.js';
 import { parseManaCost } from '@proxytable/shared';
 import type { Card, Color, CostSymbol } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard } from './ir.js';
@@ -258,10 +259,39 @@ export function defByName(lib: CardLibrary, owner: Seat | 'builtin', name: strin
  * 'transform' or 'meld' card, and any layout the engine does not know, is front face up only.
  */
 export function isModalDfc(def: Pick<CardDef, 'layout' | 'faces'>): boolean {
-  return def.faces.length > 1 && /^modal/i.test(def.layout.trim());
+  return def.faces.length > 1 && (/^modal/i.test(def.layout.trim()) || isRoom(def));
 }
 
 /** An adventurer card: two halves, the second an Adventure spell (CR 715.1). */
+/** A Room: a split permanent card whose halves are doors (CR 709.5); compile.ts twoParts gives it this layout. */
+export function isRoom(def: Pick<CardDef, 'layout' | 'faces'>): boolean {
+  return def.faces.length > 1 && def.layout === 'room';
+}
+
+/**
+ * A Room's values outside the stack (CR 709.4, 709.5): a permanent has the name, cost and abilities
+ * of its unlocked doors, and for each locked one the special action that unlocks it; a card that
+ * is not a permanent (unlocked null) has both halves.
+ */
+export function roomValues(def: CardDef, unlocked: readonly number[] | null): CopiableValues {
+  const names = def.name.split(' // ');
+  const doors = [0, 1].filter((i) => unlocked === null || unlocked.includes(i));
+  const base = faceValues(def.faces[0] as FaceDef);
+  const abilities = doors.flatMap((i) => (def.faces[i] as FaceDef).abilities.map((a): AbilityIR => (a.kind === 'triggered' && a.when.ev === 'unlocks' ? { ...a, when: { ...a.when, door: i as 0 | 1 } } : a)));
+  for (const i of [0, 1] as const) {
+    if (unlocked === null || unlocked.includes(i)) continue;
+    const text = 'Unlock ' + (names[i] ?? 'the door');
+    abilities.push({ kind: 'activated', conf: 'understood', span: dataSpan(text), cost: { parts: [], mana: [...(def.faces[i] as FaceDef).manaCost] }, mana: false, timing: 'sorcery', special: { k: 'unlock', door: i }, effect: { steps: [] } });
+  }
+  return {
+    ...base,
+    name: doors.map((i) => names[i] ?? '').join(' // '),
+    manaCost: doors.flatMap((i) => (def.faces[i] as FaceDef).manaCost),
+    colors: sortColors(doors.flatMap((i) => (def.faces[i] as FaceDef).colors)),
+    abilities,
+  };
+}
+
 export function isAdventure(def: Pick<CardDef, 'layout' | 'faces'>): boolean {
   return def.faces.length > 1 && def.layout.trim().toLowerCase() === 'adventure';
 }
@@ -290,7 +320,9 @@ export function printedValues(state: GameState, lib: CardLibrary, obj: GameObjec
   if (obj.card === null) return null;
   const card = state.cards[obj.card];
   if (!card) return null;
-  return faceValues(faceOf(getDef(lib, card.def), obj.face));
+  const def = getDef(lib, card.def);
+  if (isRoom(def) && obj.zone !== 'stack') return roomValues(def, obj.zone === 'battlefield' ? obj.unlocked ?? [] : null);
+  return faceValues(faceOf(def, obj.face));
 }
 
 /** The printed name of an object, or null for an ability or emblem. */

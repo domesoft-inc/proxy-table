@@ -136,7 +136,9 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
        */
       special?: { k: 'suspend'; n: number }
       /** Turning a cloaked creature card face up for its mana cost, any time its controller has priority (CR 701.58b, 116.2b; cloak.ts). */
-        | { k: 'turnUp' } }
+        | { k: 'turnUp' }
+        /** Unlocking a Room's locked door for its mana cost, as a sorcery (CR 709.5e). */
+        | { k: 'unlock'; door: 0 | 1 } }
   /**
    * "When / Whenever / At" (CR 113.3c, 603). ifCond is an intervening "if" (CR 603.4). limit:
    * "This ability triggers only once each turn" (CR 603.2h).
@@ -1224,7 +1226,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'chapterResolved' | 'crewed' | 'attackTriggers'
+    | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
     /* untapped (below) is said only of 'enters'. */
@@ -1270,6 +1272,8 @@ export interface TriggerIR {
   combat?: true;
   /** "When you cycle ~" (CR 702.29c): the discard that paid for the card's own cycling. */
   cycled?: true;
+  /** "When you unlock this door": set as a Room is put together, not by the reader. */
+  door?: 0 | 1;
   /** "Whenever one or more ...": once for everything that happened at the same time (CR 603.2c). */
   oneOrMore?: true;
   /** "attacks alone", "blocks alone": no other creature was declared as an attacker, or as a blocker, with it (CR 506.5). */

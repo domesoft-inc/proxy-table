@@ -94,6 +94,11 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
   if (special.k === 'turnUp') {
     // The players may have given it to somebody else meanwhile: then it is no longer this player's to turn up.
     if (card && controllerOf(state, lib, card) === seat) turnUp(state, card);
+  } else if (special.k === 'unlock') {
+    if (card && card.zone === 'battlefield' && !(card.unlocked ?? []).includes(special.door)) {
+      card.unlocked = [...(card.unlocked ?? []), special.door];
+      emit(state, 'public', { k: 'unlocked', obj: card.id, door: special.door });
+    }
   } else if (card && card.zone === 'hand') {
     const n = special.n;
     const exiled = exileWithTime(state, lib, card.id, n, seat);

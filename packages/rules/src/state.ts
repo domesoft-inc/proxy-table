@@ -265,6 +265,8 @@ export interface GameObject {
   prepared?: true;
   /** The permanent whose ability put this one onto the battlefield, where that ability asks (Kodama's). */
   putBy?: ObjId;
+  /** The unlocked doors of a Room permanent: 0 its left half, 1 its right (CR 709.5). */
+  unlocked?: number[];
   /** An Aura that entered on a card in a graveyard, which alone may be attached off the battlefield (CR 303.4a). */
   onGraveyard?: true;
   /** An Aura that now enchants only the permanent it put onto the battlefield, by that permanent's id (Animate Dead). */

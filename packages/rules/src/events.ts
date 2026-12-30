@@ -210,6 +210,8 @@ export type EventBody =
   | { k: 'crew'; seat: Seat; obj: ObjId; crew: ObjId[] }
   /** A triggered ability of an attacking creature that its attacking set off is on the stack. */
   | { k: 'attackTriggered'; obj: ObjId; source: ObjId }
+  /** A door of a Room was unlocked (CR 709.5). */
+  | { k: 'unlocked'; obj: ObjId; door: number }
   /** A crew ability of this permanent resolved. */
   | { k: 'crewed'; obj: ObjId }
   /** A manual correction (docs section 5.4); always public. */

@@ -391,6 +391,8 @@ interface Fact {
   sacrificed?: true;
   /** For a chapter: the lore counters went from above the first number up to the second (CR 714.2b). */
   lore?: [number, number];
+  /** Which door of a Room was unlocked. */
+  door?: number;
   /** For a block: the creature on the other side, the attacker for "blocks" and the blocker for "becomes blocked". */
   opposing?: Derived | null;
   /** The zone the object came from: for a zone change, a spell cast and a land played. */
@@ -687,6 +689,11 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       else if (target) out.push({ ...base, ev: 'dealtDamage', subject: target, player: target.controller, combat: b.combat, bindings: { ...victim, source: { obj: b.src }, amount, ...(sourceSeat !== undefined ? { sourcePlayer: { player: sourceSeat } } : {}) } });
       return out;
     }
+    case 'unlocked': {
+      const f = objFact('unlocks', b.obj);
+      if (f) f.door = b.door;
+      return f ? [f] : [];
+    }
     case 'attackTriggered': {
       const f = objFact('attackTriggers', b.source);
       if (f) f.bindings.setOff = { obj: b.obj };
@@ -758,6 +765,7 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
 /** Whether a TriggerIR matches a fact, for an ability with this controller and source. lib: needed to count attackers. */
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
+  if (when.door !== undefined && when.door !== fact.door) return false;
   if (when.toBack && (!fact.subject || findObject(state, fact.subject.id)?.face !== 'back')) return false;
   if (when.untapped && (!fact.subject || findObject(state, fact.subject.id)?.status.tapped !== false)) return false;
   if (when.combat && !fact.combat) return false;

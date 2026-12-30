@@ -29,7 +29,7 @@ export function written(name: string, typeLine: string, manaCost: string, text: 
   const whole = { ...card, cmc: 0, printings: [] } as unknown as Card;
   const parts = twoParts(whole);
   if (parts) {
-    const wire = (c: Card): WireCard => ({ ...card, name: c.name, text: c.text, typeLine: c.typeLine, mainType: c.mainType, manaCost: c.manaCost });
+    const wire = (c: Card): WireCard => ({ ...card, name: c.name, text: c.text, typeLine: c.typeLine, mainType: c.mainType, manaCost: c.manaCost, layout: c.layout });
     const read = compileCard(parts.front, null, { back: parts.back });
     return { card: wire(parts.front), extra: read.faces[0]?.abilities ?? [], commander: false, back: { card: { ...wire(parts.back), side: 'back' }, extra: read.faces[1]?.abilities ?? [], commander: false } };
   }
