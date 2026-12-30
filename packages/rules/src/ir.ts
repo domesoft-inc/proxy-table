@@ -327,7 +327,11 @@ export type StepIR =
       /** With rest 'bottom', "in a random order": nobody knows the order of the cards put there. */
       random?: true;
       /** Only the cards taken are revealed ("Look at ... You may reveal a creature card from among them"); reveal shows them all. */
-      revealTaken?: true }
+      revealTaken?: true;
+      /** Put onto the battlefield tapped. */
+      tapped?: true;
+      /** "If you put fewer than N ... this way, proliferate a number of times equal to the difference": once for each short of take. */
+      shortProliferates?: true }
   /**
    * Exile the top n cards of a library; who may play them for the duration ("impulse draw").
    * untilEndOfYourNextTurn: through the cleanup step of that player's next turn (CR 611.2b, 514.2).

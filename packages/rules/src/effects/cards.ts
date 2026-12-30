@@ -428,7 +428,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, take);
   if (!step.filter && chosen.length < Math.min(take, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(take, from.length));
   const rest = top.filter((id) => !chosen.includes(id));
-  const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat } : {});
+  const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && step.to === 'hand') showTo(state, moved, 'all');
   if (step.rest === 'bottom') {
@@ -437,5 +437,6 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     if (step.random) randomizeBottom(state, seat, under);
   } else if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
   memo.them = moved;
-  return 'next';
+  const short = step.shortProliferates ? take - moved.length : 0;
+  return short > 0 ? Array.from({ length: short }, () => ({ op: 'proliferate' as const })) : 'next';
 }

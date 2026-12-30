@@ -489,6 +489,11 @@ const digRead: P<Steps> = alt<P<Steps>[]>(
     ([, n, , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: {}, to, rest: rest as 'bottom' })),
   map(seq(alt(lit('look at'), word('reveal')), topCards, breakWord, lit('you may reveal'), word('a', 'an'), filterPhrase, lit('from among them'), opt(word('and')), word('put'), alt(word('it'), lit('that card')), takeTo, theRest, restWhere),
     ([head, n, , , , f, , , , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: 1, filter: cardFilter(f.f), to, rest: rest as 'bottom', ...(head === 'reveal' ? { reveal: true as const } : { revealTaken: true as const }) })),
+  // "Put up to two land cards from among them onto the battlefield tapped and the rest on the bottom", and what a shortfall does.
+  map(seq(lit('look at'), topCards, breakWord, opt(lit('you may')), lit('put up to'), amount, filterPhrase, lit('from among them onto the battlefield'), opt(word('tapped')), theRest, restWhere,
+    opt(seq(breakWord, lit('if you put fewer than'), number, word('lands', 'cards'), lit('onto the battlefield this way'), punct(','), lit('proliferate a number of times equal to the difference')))),
+    ([, n, , , , take, f, , tapped, , rest, short]) => (short && short[2] !== take ? null
+      : one({ op: 'dig', who: 'you', n, take, filter: cardFilter(f.f), to: 'battlefield', rest: rest as 'bottom', ...(tapped ? { tapped: true as const } : {}), ...(short ? { shortProliferates: true as const } : {}) }))),
   // "Reveal any number of Soldier cards from among them and put them into your hand."
   map(seq(lit('look at'), topCards, breakWord, opt(lit('you may')), lit('reveal any number of'), filterPhrase, lit('from among them'), opt(word('and')), word('put'), word('them'), takeTo, theRest, restWhere),
     ([, n, , , , f, , , , , to, , rest]) => one({ op: 'dig', who: 'you', n, take: n, filter: cardFilter(f.f), to, rest: rest as 'bottom', revealTaken: true })),

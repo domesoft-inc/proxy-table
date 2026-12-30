@@ -779,6 +779,10 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         : s.reveal || s.revealTaken ? 'you may reveal ' + aFilter(s.filter) + ' card from among them and put it' + where
         : 'you may put ' + aFilter(s.filter) + ' card from among them' + where;
       const rest = s.rest === 'bottom' ? 'the rest on the bottom of your library' + (s.random ? ' in a random order' : '') : s.rest === 'graveyard' ? 'the rest into your graveyard' : 'the rest on top of your library';
+      if (s.to === 'battlefield' && s.filter && typeof s.take === 'number' && s.take > 1 && !s.reveal && !s.revealTaken) {
+        return one(top + ', put up to ' + s.take + ' ' + filterText(s.filter).replace(/ ?card$/, '') + ' cards from among them onto the battlefield' + (s.tapped ? ' tapped' : '') + ' and ' + rest
+          + (s.shortProliferates ? '. If you put fewer than ' + s.take + ' cards onto the battlefield this way, proliferate a number of times equal to the difference' : ''));
+      }
       return one(top + ', ' + pick + ' and ' + rest);
     }
     case 'impulse':
