@@ -151,6 +151,8 @@ function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject):
   if (!st) return false;
   const steps = effectSteps(state, lib, obj);
   const reqs = targetReqs(steps, modeLists(steps, st));
+  // Targets that had to share a type and no longer do are all illegal (CR 608.2b).
+  if (reqs.some((r) => r.share) && st.targets.some((list) => list.length > 0) && apartProblem(announcedReqs(state, lib, obj), st.targets) !== null) return true;
   let any = false;
   for (let i = 0; i < st.targets.length; i++) {
     for (const target of st.targets[i] ?? []) {
@@ -208,6 +210,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
   const there = new Set(state.zones.battlefield);
   // CR 707.10: a copy of a spell has the choices made for it, the dash cost paid among them (copySpellOnStack keeps the way).
   const dashedCopy = obj.kind === 'spellCopy' && obj.stack?.way?.tag === DASH_TAG;
+  const warpedCopy = obj.kind === 'spellCopy' && obj.stack?.way?.tag === WARP_TAG;
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).
     // CR 400.7a: what an effect gave the copy, the token it became keeps (spellEffects.ts).
@@ -216,6 +219,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.109a: the token is the permanent that spell became: haste, and it leaves at the next end step (dash.ts).
     const made = token !== undefined && dashedCopy ? findObject(state, token) : undefined;
     if (made) dashedEnters(state, made);
+    const warping = token !== undefined && warpedCopy ? findObject(state, token) : undefined;
+    if (warping) warpedEnters(state, warping);
   } else if (obj.kind === 'ability') {
     noteFinalChapter(state, lib, obj);
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).

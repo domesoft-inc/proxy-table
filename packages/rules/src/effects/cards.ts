@@ -43,16 +43,21 @@ export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null): 
   let n = whole(quantity(run, step.n));
   if (n === null) return MANUAL('Draw the cards (the engine could not work out how many).');
   if (step.upTo && n > 0) {
-    const seat = players(run, step.who, step.whoRef)[0];
-    if (seat === undefined) return 'next';
-    if (!answers) {
+    const seats = players(run, step.who, step.whoRef);
+    const chosen = run.memo.counts ?? [];
+    const a = answers?.[0];
+    if (a) chosen.push(a.k === 'chooseNumber' ? Math.max(0, Math.min(n, Math.floor(a.n))) : n);
+    run.memo.counts = chosen;
+    const seat = seats[chosen.length];
+    if (seat !== undefined) {
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: 'drawing cards',
         body: { k: 'chooseNumber', min: 0, max: n, text: 'Draw how many cards, up to ' + n + '?' }, default: { k: 'chooseNumber', n },
       }));
     }
-    const a = answers[0];
-    n = a && a.k === 'chooseNumber' ? Math.max(0, Math.min(n, Math.floor(a.n))) : n;
+    delete run.memo.counts;
+    seats.forEach((s, i) => drawCards(state, lib, s, chosen[i] ?? n));
+    return 'next';
   }
   for (const seat of players(run, step.who, step.whoRef)) drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
   return 'next';

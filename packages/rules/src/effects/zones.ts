@@ -93,7 +93,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
     const size = (d: (typeof all)[number]): number => (step.greatest === 'manaValue' ? d.manaValue : d.power ?? 0);
     const most = step.greatest ? Math.max(...all.map(size)) : null;
-    return most === null ? all : all.filter((d) => (d.power ?? 0) === most);
+    return most === null ? all : all.filter((d) => size(d) === most);
   };
   const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
     .filter((id) => !cantBeSacrificed(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices

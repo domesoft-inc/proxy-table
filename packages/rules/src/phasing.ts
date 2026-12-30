@@ -23,7 +23,8 @@ export function phaseOut(state: GameState, lib: CardLibrary, ids: readonly ObjId
     removeFromCombat(state, id);
     const obj = getObject(state, id);
     let host = obj;
-    for (let on = host.attachedTo; on && 'obj' in on && out.has(on.obj) && on.obj !== id; on = host.attachedTo) host = getObject(state, on.obj);
+    const seen = new Set([id]);   // a table fix can tie attachments into a loop
+    for (let on = host.attachedTo; on && 'obj' in on && out.has(on.obj) && !seen.has(on.obj); on = host.attachedTo) { seen.add(on.obj); host = getObject(state, on.obj); }
     obj.phasedBy = controllerOf(state, lib, host);
   }
   state.zones.battlefield = state.zones.battlefield.filter((id) => !out.has(id));

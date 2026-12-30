@@ -59,6 +59,8 @@ export interface Memo {
   listed?: true;
   sub: number;
   scr: Json;
+  /** "Draws up to N": what the players asked so far have said. */
+  counts?: number[];
   /** The game as it was when the first instruction began (fingerprint), to tell a resolution that changed nothing; null: no instructions. */
   mark: number | null;
   asked: number | null;
@@ -143,7 +145,7 @@ export function legalTargets(run: Run, i: number): Target[] {
 /** The same by place in the list of chosen targets, for code that looks through all of them. */
 export function chosenAt(run: Run, at: number): Target[] {
   const req = slotsOf(run)[at]?.req ?? null;
-  return (run.st.targets[at] ?? []).filter((target) => isLegalTarget(run.state, run.lib, run.obj, req, target));
+  return (run.st.targets[at] ?? []).filter((target) => !('obj' in target && run.st.lostTargets?.includes(target.obj)) && isLegalTarget(run.state, run.lib, run.obj, req, target));
 }
 
 /** The objects a reference names right now, in a stable order. */

@@ -20,8 +20,8 @@ import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { worksIn } from './ir.js';
-import type { CardLibrary } from './library.js';
-import { faceOf, findDef, manaValueOf, printedValues } from './library.js';
+import type { CardDef, CardLibrary } from './library.js';
+import { faceOf, findDef, isRoom, manaValueOf, printedValues } from './library.js';
 import { chosenFor, chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
@@ -455,11 +455,23 @@ function sourcesOf(state: GameState, lib: CardLibrary): ObjId[] {
 
 /** The abilities among an object's copiable values, without building anything. */
 function abilitiesOf(state: GameState, lib: CardLibrary, o: GameObject): readonly AbilityIR[] {
+  // Either door of a Room may hold the ability (CR 709.5): which are unlocked is asked of its values afterwards.
+  const room = (o.copyOf ?? o.tokenDef?.values)?.room;
+  if (room !== undefined) return doors(findDef(lib, room));
   if (o.copyOf) return o.copyOf.abilities;
   if (o.tokenDef) return ((o.face === 'back' && o.tokenDef.back) || o.tokenDef.values).abilities;
   const card = o.card === null ? undefined : state.cards[o.card];
   const def = card ? findDef(lib, card.def) : undefined;
+  if (def && isRoom(def)) return doors(def);
   return def ? faceOf(def, o.face).abilities : NONE;
+}
+
+const DOORS = new WeakMap<CardDef, readonly AbilityIR[]>();
+function doors(def: CardDef | undefined): readonly AbilityIR[] {
+  if (!def) return NONE;
+  let both = DOORS.get(def);
+  if (both === undefined) DOORS.set(def, both = def.faces.flatMap((f) => f.abilities));
+  return both;
 }
 const NONE: readonly AbilityIR[] = [];
 

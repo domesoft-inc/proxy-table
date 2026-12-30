@@ -103,6 +103,8 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
     const n = answer?.k === 'chooseNumber' ? Math.min(MOST_TIMES, Math.max(0, Math.trunc(answer.n))) : 0;
     if (n > 0) st.times = n;
     else delete st.times;
+    // CR 702.33c: a spell whose multikicker was paid is kicked; squad and replicate are not kickers.
+    if (n > 0 && repeatable(state, lib, id)?.name === 'Multikicker') st.kicked = [0];
     return;
   }
   const way = repeatable(state, lib, id);

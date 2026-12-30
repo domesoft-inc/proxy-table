@@ -354,7 +354,13 @@ function numberEffect(effect: EffectIR): EffectIR {
     const { other: _o, ...filter } = req.filter;
     return { ...req, filter, apart: true };
   };
-  const ref = (r: Ref): Ref => (r.t === 'target' ? { ...r, req: apart(r.req), i: next++ } : numberOthers(r, () => next++));
+  // The very same reference said twice ("copy target spell, then return it") is one target.
+  const said = new Map<Ref, Ref>();
+  const ref = (r: Ref): Ref => {
+    let n = said.get(r);
+    if (n === undefined) said.set(r, n = r.t === 'target' ? { ...r, req: apart(r.req), i: next++ } : numberOthers(r, () => next++));
+    return n;
+  };
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -412,6 +418,9 @@ function numberEffect(effect: EffectIR): EffectIR {
         return drop({ ...s, cond: { ...s.cond, what }, then: branch(s.then), otherwise: s.otherwise === undefined ? undefined : branch(s.otherwise) });
       }
       case 'doubleCounters': return { ...s, on: ref(s.on) };
+      case 'phaseOut': case 'changeTarget': case 'colorShield': return { ...s, what: ref(s.what) };
+      case 'unattach': return { ...s, from: ref(s.from) };
+      case 'tapByControl': return { ...s, each: s.each.map(ref) };
       case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': return { ...s, what: ref(s.what) };
       case 'combatRule': { const what = ref(s.what); return s.rule.k === 'mustBlock' && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }

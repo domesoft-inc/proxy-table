@@ -256,7 +256,8 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const x = sd.x ?? 0;
   let base: CostIR = { parts: [] };
   if (sd.kind === 'spell') {
-    if (obj.kind !== 'spellCopy' || sd.prepared) {
+    // A copy that is cast pays the card's additional costs like any spell (CR 601.2b, 707.12).
+    if (obj.kind !== 'spellCopy' || sd.prepared || state.casting?.obj === id) {
       const d = chars(state, lib, id);
       // CR 601.2b, 118.9: the way it is cast says what is paid: the mana cost, another cost
       // (flashback, escape, spectacle), or nothing in its place (castWays.ts).

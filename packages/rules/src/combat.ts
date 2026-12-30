@@ -270,6 +270,12 @@ function askDeclarationCost(state: GameState, lib: CardLibrary, seat: Seat, cost
   ask(state, prompt, back);
 }
 
+/** Whether one more creature may attack target beside these, under "no more than N creatures can attack ~". */
+function roomFor(rb: ReturnType<typeof ruleBoard>, attacks: AnswerOf<'attackers'>['attacks'], target: Target): boolean {
+  if (!('obj' in target)) return true;
+  return rb.mods.every((m) => m.rule.k !== 'attackLimit' || m.src.id !== target.obj || attacks.filter((a) => sameTarget(a.target, target)).length < m.rule.n);
+}
+
 /** Why an attack declaration is illegal, or null (CR 508.1a-d). */
 function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf<'attackers'>, answer: AnswerOf<'attackers'>): string | null {
   const b = board(state, lib);
@@ -295,8 +301,12 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
     const limit = m.rule.n;
     if (answer.attacks.filter((a) => 'obj' in a.target && a.target.obj === m.src.id).length > limit) return 'No more than ' + limit + ' can attack ' + m.src.name + ' each combat.';
   }
+  // CR 508.1d: as many requirements as the limits allow (CR 508.1c): a creature is excused only when
+  // everything it could attack is already full of others that had to attack.
+  const taken = answer.attacks.filter((a) => body.must.includes(a.id));
   for (const id of body.must) {
-    if (now.some((o) => o.id === id) && !seen.has(id)) return nameOf(b, id) + ' attacks this combat if able.';   // CR 508.1d
+    const able = now.find((o) => o.id === id);
+    if (able && !seen.has(id) && able.targets.some((t) => roomFor(rb, taken, t))) return nameOf(b, id) + ' attacks this combat if able.';
   }
   return null;
 }
@@ -313,11 +323,18 @@ function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareA
   const b = board(state, lib);
   const rb = ruleBoard(state, lib, Object.values(b));
   const must: ObjId[] = mustAttack(state, b, rb, options);
+  const forced: AnswerOf<'attackers'>['attacks'] = [];
+  for (const id of must) {
+    const o = options.find((x) => x.id === id);
+    if (!o) continue;
+    const free = freeTarget({ ...o, targets: o.targets.filter((t) => roomFor(rb, forced, t)), ...(o.costs ? { costs: o.costs.filter((_c, i) => roomFor(rb, forced, o.targets[i] as Target)) } : {}) });
+    if (free) forced.push({ id, target: { ...free } });
+  }
   const prompt = makePrompt(state, {
     seat: state.turn.active,
     title: 'declaring attackers',
     body: { k: 'attackers', options, must },
-    default: { k: 'attackers', attacks: must.flatMap((id) => { const o = options.find((x) => x.id === id); const to = o ? freeTarget(o) : undefined; return to ? [{ id, target: { ...to } }] : []; }) },
+    default: { k: 'attackers', attacks: forced },
   });
   ask(state, prompt, { k: 'declareAttackers', stage: task.stage + 1, memo: {} });
 }

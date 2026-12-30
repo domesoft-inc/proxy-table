@@ -42,7 +42,12 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boole
     able.sort((a, b) => Number(chars(state, lib, a).types.includes('creature')) - Number(chars(state, lib, b).types.includes('creature')));
     for (let k = 0; k <= able.length; k++) {
       const { waterbend: _w, ...less } = waterbendReduce(cost, k, 0).cost;
-      if ((less.mana ?? []).length > 0 && planPayment(state, lib, seat, less, { x: null, forObj: null }) === null) continue;
+      // The mana is planned with those already tapped: one permanent can't do both.
+      const taps = able.slice(0, k).flatMap((id) => findObject(state, id) ?? []);
+      for (const o of taps) o.status.tapped = true;
+      const short = (less.mana ?? []).length > 0 && planPayment(state, lib, seat, less, { x: null, forObj: null }) === null;
+      for (const o of taps) o.status.tapped = false;
+      if (short) continue;
       for (const id of able.slice(0, k)) {
         const o = findObject(state, id);
         if (!o) continue;

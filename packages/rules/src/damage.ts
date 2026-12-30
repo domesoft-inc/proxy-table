@@ -82,6 +82,7 @@ function staticPreventions(state: GameState, board: readonly Derived[], hit: Hit
 function prevention(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { all: boolean; stop: number } {
   const ALL = { all: true, stop: 0 };
   if (target && protectedFrom(state, target, hit.src)) return ALL;
+  if ('player' in hit.to && (isProtected(state, hit.to.player) || protectedByStatic(board, hit.to.player, hit.src))) return ALL;
   let stop = 0;
   for (const p of staticPreventions(state, board, hit, target, combat)) {
     if (p.n === 'all') return ALL;

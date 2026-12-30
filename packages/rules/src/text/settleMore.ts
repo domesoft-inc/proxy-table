@@ -14,6 +14,7 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 export function numberOthers(r: Ref, next: () => number): Ref {
   // "target player's graveyard": the player is the target, and takes its own number.
   if (r.t === 'each' && r.of?.t === 'target') return { ...r, of: { ...r.of, i: next() } };
+  if (r.t === 'each' && r.by?.t === 'target') return { ...r, by: { ...r.by, i: next() } };
   if (r.t !== 'each' || r.filter.notRef?.t !== 'target') return r;
   return { ...r, filter: { ...r.filter, notRef: { ...r.filter.notRef, i: next() } } };
 }

@@ -335,10 +335,12 @@ const unattachAll: P<Steps> = alt(
   map(lit('~ becomes prepared'), () => one({ op: 'prepare', what: { t: 'self' } })),
 );
 
+/** A printed +N/+N: an X in it is not read here. */
+const fixedPt = tok((tk) => (tk.k === 'pt' && /^[+-]\d+$/.test(tk.p) && /^[+-]\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] : null));
 // "Exile target Equipment, or creatures ... get -3/-0": the one target is optional, and without it the other thing is done.
 // The other thing is read where it is a pump of its own, or any other one instruction.
 const otherThing: P<Steps> = alt<P<Steps>[]>(
-  map(seq(filterPhrase, word('get', 'gets'), tok((tk) => (tk.k === 'pt' ? [Number(tk.p), Number(tk.t)] : null)), lit('until end of turn')), ([f, , [p, t]]) =>
+  map(seq(filterPhrase, word('get', 'gets'), fixedPt, lit('until end of turn')), ([f, , [p, t]]) =>
     one({ op: 'pump', what: { t: 'each', filter: f.f }, p: (p as number) + 0, t: (t as number) + 0, dur: 'untilEOT' })),
   lazy(() => clause),
 );
@@ -356,7 +358,7 @@ const poisonLines: P<Steps> = alt<P<Steps>[]>(
     const what: Ref = { t: 'target', i: 0, req: { what: 'object', filter: { zone: 'stack' }, min: 1, max: 1, text: 'target spell' } };
     return one({ op: 'if', cond: { c: 'controllerPoisoned', what }, then: { steps: [{ op: 'counter', what }] } });
   }),
-  map(seq(lit('each creature your opponents control gets'), tok((tk) => (tk.k === 'pt' ? [Number(tk.p), Number(tk.t)] : null)), lit('until end of turn for each poison counter its controller has')), ([, pt]) => {
+  map(seq(lit('each creature your opponents control gets'), fixedPt, lit('until end of turn for each poison counter its controller has')), ([, pt]) => {
     const [p, t] = pt as number[];
     return one({ op: 'pump', what: { t: 'each', filter: { types: ['creature'], controller: 'opponent' } }, p: p as number, t: t as number, dur: 'untilEOT', perPoison: true });
   }),

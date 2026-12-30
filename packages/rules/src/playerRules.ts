@@ -301,7 +301,10 @@ export function ruledUncounterable(state: GameState, lib: CardLibrary, id: ObjId
 export function targetForbidden(state: GameState, lib: CardLibrary, target: Target, by: GameObject): boolean {
   if ('player' in target) {
     if (isProtected(state, target.player)) return true;
-    if (cants(state, lib, target.player, 'protected').some(({ rule }) => rule.filter?.types?.some((type) => chars(state, lib, by.id).types.includes(type)))) return true;
+    // CR 702.16b: an ability is what its source is, as it is or last was.
+    const source = by.stack && by.stack.kind !== 'spell' ? by.stack.source : by.id;
+    const types = (source !== null && findObject(state, source) ? chars(state, lib, source) : by.stack?.sourceLki)?.types ?? [];
+    if (cants(state, lib, target.player, 'protected').some(({ rule }) => rule.filter?.types?.some((type) => types.includes(type)))) return true;
     return cants(state, lib, target.player, 'beTargeted').some(({ rule }) => rule.by !== 'opponents' || by.controller !== target.player);
   }
   const it = findObject(state, target.obj);

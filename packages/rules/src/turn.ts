@@ -365,7 +365,7 @@ export function endTheTurn(state: GameState, lib: CardLibrary): void {
   const t = state.turn;
   exileStack(state, lib);
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && d.turn <= t.number);
-  emptyPools(state, false);
+  emptyPools(state, false, true);
   t.combat = null;
   endThisCombat(state);
   dropExtraPhases(state);
@@ -383,7 +383,7 @@ export function endTheCombat(state: GameState, lib: CardLibrary): void {
   if (phaseOf(t.step) !== 'combat') return;
   exileStack(state, lib);
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && phaseOf(d.untilStep) === 'combat' && d.turn <= t.number);
-  emptyPools(state, false);
+  emptyPools(state, false, true);
   t.combat = null;
   endThisCombat(state);
   leavePhase(state, lib, 'main2');
@@ -486,7 +486,8 @@ function cleanup(state: GameState, lib: CardLibrary, t: TaskOf<'cleanup'>): void
   }
 
   // CR 514.2: at once, damage wears off and "until end of turn" and "this turn" effects end.
-  for (const obj of objectsIn(state, 'battlefield')) {
+  // What is phased out loses its damage too (CR 514.2).
+  for (const obj of [...objectsIn(state, 'battlefield'), ...objectsIn(state, 'phased')]) {
     obj.damage = 0;
     obj.deathtouched = false;
   }
