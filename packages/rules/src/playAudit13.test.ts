@@ -206,3 +206,31 @@ describe('the proposed payment sacrifices no more Treasures than it needs (CR 60
     expect(left('{W}{W}', drake, basic('Plains'), basic('Plains'))).toBe(3);
   });
 });
+
+describe('a question says what a yes leads to and what a choice is for (CR 608.2d)', () => {
+  const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
+  const asked = (text: string, board: CardSpec[] = [], hand: CardSpec[] = []): string[] => {
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Lesson', 'Sorcery', '{1}', text), ...hand], []], battlefield: [board, []] });
+    t.cast(0, 'Test Lesson', yes);
+    return t.asked.flatMap((p) => (p.body.k === 'yesNo' || p.body.k === 'chooseObjects' ? [p.body.text] : []));
+  };
+  const tokens = [token('Test Bug', 1, 1), token('Test Cow', 2, 2)];
+  it('"if you do", "when you do" and "if you don\'t"', () => {
+    expect(asked('You may discard a card. If you do, draw two cards.', [], [basic('Plains')])).toStrictEqual(['You may: discard a card. If you do: draw two cards.']);
+    expect(asked('You may sacrifice a creature. When you do, you gain 3 life.', [creature('Test Ox', '{1}', 2, 2)])[0]).toBe('You may: sacrifice a creature. If you do: gain 3 life.');
+    expect(asked("You may discard a card. If you don't, you lose 2 life.", [], [basic('Plains')])).toStrictEqual(['You may: discard a card. If you do not: lose 2 life.']);
+    expect(asked('You may gain 2 life.')).toStrictEqual(['You may: gain 2 life']);
+  });
+  it('with demonstrate, that an opponent copies the spell too (CR 702.144a)', () => {
+    expect(asked('Demonstrate\nYou gain 1 life.')[0]).toBe('You may: copy Test Lesson. You may choose new targets for the copy. If you do: choose an opponent, then that player copies Test Lesson. They may choose new targets for the copy.');
+  });
+  it('another player reads whose cards they are', () => {
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Lesson', 'Sorcery', '{1}', 'Target opponent may draw a card. If they do, you draw two cards.')], []] });
+    t.cast(0, 'Test Lesson', yes);
+    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text]] : []))).toStrictEqual([[1, 'You may: draw a card. If you do: Seat 1 draws two cards.']]);
+  });
+  it('a token chosen for others to become copies of, and for populate (CR 701.36a)', () => {
+    expect(asked('You may choose a token you control. If you do, each other token you control becomes a copy of that token.', tokens)).toStrictEqual(['You may: choose a token you control. If you do: each token you control other than it becomes a copy of it.', 'Choose one of these to copy.']);
+    expect(asked('Populate.', tokens)).toStrictEqual(['Choose one of these to copy.']);
+  });
+});

@@ -128,7 +128,7 @@ describe('questions say how much they are about (CR 608.2d)', () => {
     return texts(t, 'yesNo');
   };
   it('how many cards, also when it is one or none', () => {
-    expect([shape(2), shape(1), shape(0)]).toStrictEqual([['You may: draw two cards'], ['You may: draw a card'], ['You may: draw zero cards']]);
+    expect([shape(2), shape(1), shape(0)]).toStrictEqual([['You may: draw two cards. If you do: discard a card.'], ['You may: draw a card. If you do: discard a card.'], ['You may: draw zero cards. If you do: discard a card.']]);
   });
   it('a number that a hidden hand gives is not said: others see the question', () => {
     const seer = being('Test Seer', 'Wizard', '1/1', 'When this creature enters, you may draw a card for each creature card in your hand.');

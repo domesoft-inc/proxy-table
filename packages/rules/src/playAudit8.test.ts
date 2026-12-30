@@ -86,7 +86,7 @@ describe('questions say what for, which and how many (CR 608.2d)', () => {
     const rite = thing('Test Rite', 'Enchantment', 'At the beginning of your end step, you may exile target creature card from a graveyard. If you do, you gain 1 life.');
     const t = playTable({ libraries: lands(2), graveyards: [[], [ox('Test Elk')]], battlefield: [[rite], []] });
     advance(t, mainOf(1, 3), say(true));
-    expect([questions(t), exiled(t), t.life(0)]).toStrictEqual([['You may: exile target creature card from a graveyard (Test Elk)'], ['Test Elk'], 41]);
+    expect([questions(t), exiled(t), t.life(0)]).toStrictEqual([['You may: exile target creature card from a graveyard (Test Elk). If you do: gain 1 life.'], ['Test Elk'], 41]);
   });
   it('"you may move a counter from target creature onto a second target creature" names both; with no counter to move it is not asked (CR 122.5)', () => {
     const guide = being('Test Guide', 'Warrior', '3/3', 'At the beginning of combat on your turn, you may move a counter from target creature you control onto a second target creature you control.');
