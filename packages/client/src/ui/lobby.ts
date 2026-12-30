@@ -13,6 +13,7 @@ import { isDesktopApp, serverChoice, socketUrl } from '../net/serverAddress.js';
 import { createRoomClient, type RoomClient } from '../net/roomClient.js';
 import type { Connection } from '../net/connection.js';
 import { profileOf, type DeckProfile } from '@proxytable/shared';
+import { songFor } from '../audio/music.js';
 import { playMusic } from '../audio/musicPlayer.js';
 import type { GameResultMsg } from '../progress/profile.js';
 import { openRoomFeed, type RoomFeed } from '../net/roomFeed.js';
@@ -454,7 +455,8 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     // A rules game is drawn once the engine's first view is in (it follows the start's state).
     if (view?.started && (view.settings.mode !== 'rules' || rulesView)) {
       endWaiting();
-      playMusic('game');
+      // A game against the computer is nobody else's to hear, and its room is always called the same.
+      playMusic('game', offline ? undefined : songFor(room));
       atTable = true;
       let shown = view;
       let rules: RulesController | undefined;

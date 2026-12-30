@@ -568,8 +568,9 @@ nobody hosting.
   gets on your nerves, tick **Mute** beside **Button press** in **Settings** > **Display and Sound**
   (that only changes it for you). Set the other volumes there too, or use your own sound files.
 - There is quiet music on the home screen and in the deck editor, and a lighter tune while you wait
-  in a room for the game to start. In a game it plays one of three songs,
-  picked at random, that starts calm and grows more dramatic when there are attacks, big hits or lots of cards heading to graveyards and exile, then settles again. A heartbeat
+  in a room for the game to start. In a game it plays one of eight songs,
+  and everyone in the room hears the same one, watchers too (a game against the computer picks its own
+  at random). It starts calm and grows more dramatic when there are attacks, big hits or lots of cards heading to graveyards and exile, then settles again. A heartbeat
   joins at 5 life or less (or when poison or commander damage is nearly fatal), and at 0 or less, while
   you are still in the game, the music turns heavenly. If you are watching, you hear what the player you
   are watching hears. It starts after your first click if your
