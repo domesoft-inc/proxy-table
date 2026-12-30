@@ -316,7 +316,7 @@ export function faceValues(face: FaceDef): CopiableValues {
  */
 export function printedValues(state: GameState, lib: CardLibrary, obj: GameObject): CopiableValues | null {
   if (obj.copyOf) return obj.copyOf;
-  if (obj.tokenDef) return obj.tokenDef.values;
+  if (obj.tokenDef) return (obj.face === 'back' && obj.tokenDef.back) || obj.tokenDef.values;
   if (obj.card === null) return null;
   const card = state.cards[obj.card];
   if (!card) return null;

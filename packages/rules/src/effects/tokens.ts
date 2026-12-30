@@ -1,4 +1,5 @@
 // Creating tokens (CR 111, 707.2).
+import { PREDEFINED_BACKS } from '../builtin.js';
 import { PREDEFINED_TOKENS } from '../builtin.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
@@ -76,7 +77,8 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   if (spec.predefined !== undefined && Object.hasOwn(PREDEFINED_TOKENS, spec.predefined)) {
     // CR 111.10: the rules say what it is; an entry of the same name and types only lends its picture.
     const values = clone(PREDEFINED_TOKENS[spec.predefined]) as CopiableValues;
-    return { values, def: given?.key ?? tokenEntryFor(lib, values, { ...how, abilities: false })?.key ?? null };
+    const back = PREDEFINED_BACKS[spec.predefined];
+    return { values, def: given?.key ?? tokenEntryFor(lib, values, { ...how, abilities: false })?.key ?? null, ...(back ? { back: clone(back) as CopiableValues } : {}) };
   }
   if (given && given.faces[0]) return { values: clone(faceValues(given.faces[0])) as CopiableValues, def: given.key };
   if (spec.types.length === 0) {

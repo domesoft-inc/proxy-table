@@ -223,10 +223,11 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     const token = known && obj.kind === 'token' && obj.tokenDef && !obj.copyOf ? obj.tokenDef : null;
     const entry = token?.def ? findDef(lib, token.def) : undefined;
     const stat = (s: { n: number; star: boolean } | null): string => (s === null ? '' : s.star ? '*' : String(s.n));
-    const made: TokenPrint | null = token ? {
-      supertypes: [...token.values.supertypes], types: [...token.values.types], subtypes: [...token.values.subtypes], colors: [...token.values.colors],
-      pt: token.values.power !== null && token.values.toughness !== null ? stat(token.values.power) + '/' + stat(token.values.toughness) : null,
-      text: token.values.abilities.map((a) => a.span.text),
+    const up = token ? (obj.face === 'back' && token.back) || token.values : null;
+    const made: TokenPrint | null = up ? {
+      supertypes: [...up.supertypes], types: [...up.types], subtypes: [...up.subtypes], colors: [...up.colors],
+      pt: up.power !== null && up.toughness !== null ? stat(up.power) + '/' + stat(up.toughness) : null,
+      text: up.abilities.map((a) => a.span.text),
     } : null;
     return {
       id: obj.id,

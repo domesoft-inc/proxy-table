@@ -133,6 +133,8 @@ export interface CopiableValues {
  */
 export interface TokenDef {
   values: CopiableValues;
+  /** The other face of a double-faced token (an Incubator, CR 111.10i, 712.1). */
+  back?: CopiableValues;
   def: DefKey | null;
 }
 

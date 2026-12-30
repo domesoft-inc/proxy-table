@@ -66,12 +66,21 @@ const ROLE_TOKENS: Readonly<Record<string, CopiableValues>> = {
   ])])]),
 };
 
+/** The back faces of the predefined tokens that are double-faced (CR 111.10i). */
+export const PREDEFINED_BACKS: Readonly<Record<string, CopiableValues>> = deepFreeze({
+  Incubator: { name: 'Phyrexian', manaCost: [], colors: [], supertypes: [], types: ['artifact', 'creature'], subtypes: ['Phyrexian'], power: { n: 0, star: false }, toughness: { n: 0, star: false }, loyalty: null, abilities: [] },
+});
+
 /** The predefined tokens the engine can make by name, with their abilities (CR 111.10). */
 export const PREDEFINED_TOKENS: Readonly<Record<string, CopiableValues>> = deepFreeze({
   ...ROLE_TOKENS,
   // CR 111.10a.
   Treasure: artifactToken('Treasure', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{T}, Sacrifice this artifact: Add one mana of any color.', {
     kind: 'activated', cost: { tap: true, parts: [SAC_SELF] }, effect: { steps: [{ op: 'addMana', choices: 'anyColor', n: 1 }] }, mana: true, timing: 'instant',
+  })]),
+  // CR 111.10i: its other face is in PREDEFINED_BACKS.
+  Incubator: artifactToken('Incubator', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{2}: Transform this artifact.', {
+    kind: 'activated', cost: { mana: generic(2), parts: [] }, effect: { steps: [{ op: 'transform', what: { t: 'self' } }] }, mana: false, timing: 'instant',
   })]),
   // CR 111.10b.
   Food: artifactToken('Food', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{2}, {T}, Sacrifice this artifact: You gain 3 life.', {

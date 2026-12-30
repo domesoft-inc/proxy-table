@@ -450,7 +450,7 @@ function sourcesOf(state: GameState, lib: CardLibrary): ObjId[] {
 /** The abilities among an object's copiable values, without building anything. */
 function abilitiesOf(state: GameState, lib: CardLibrary, o: GameObject): readonly AbilityIR[] {
   if (o.copyOf) return o.copyOf.abilities;
-  if (o.tokenDef) return o.tokenDef.values.abilities;
+  if (o.tokenDef) return ((o.face === 'back' && o.tokenDef.back) || o.tokenDef.values).abilities;
   const card = o.card === null ? undefined : state.cards[o.card];
   const def = card ? findDef(lib, card.def) : undefined;
   return def ? faceOf(def, o.face).abilities : NONE;

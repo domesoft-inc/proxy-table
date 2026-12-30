@@ -185,6 +185,8 @@ const create: P<Steps> = alt(
     one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: r }, n: 1 })),
   map(word('proliferate'), () => one({ op: 'proliferate' })),
   map(lit('flip a coin'), () => one({ op: 'flip' })),
+  // CR 701.53a: an Incubator token with that many +1/+1 counters.
+  map(seq(word('incubate'), amount), ([, n]): Steps => [{ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Incubator'], abilities: [], predefined: 'Incubator' }, n: 1 }, { op: 'counters', kind: '+1/+1', n, on: { t: 'it' } }]),
   map(word('investigate'), () => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1 })),
 );
 

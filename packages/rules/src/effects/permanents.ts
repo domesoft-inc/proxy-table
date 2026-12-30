@@ -211,9 +211,9 @@ export function attachStep(run: Run, step: StepOf<'attach'>): Out {
 /** CR 701.27: turns a two-faced permanent over; anything else stays as it is. */
 export function turnOver(run: Run, id: ObjId): void {
   const o = findObject(run.state, id);
-  if (!o || o.card === null) return;
-  const card = run.state.cards[o.card];
-  if (!card || getDef(run.lib, card.def).faces.length < 2) return;
+  if (!o) return;
+  const card = o.card === null ? undefined : run.state.cards[o.card];
+  if (!o.tokenDef?.back && (!card || getDef(run.lib, card.def).faces.length < 2)) return;
   o.face = o.face === 'front' ? 'back' : 'front';
   emit(run.state, 'public', { k: 'transform', obj: id });
   // CR 306.5b speaks only of entering: a permanent that turns into a planeswalker has no loyalty
