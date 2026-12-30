@@ -443,7 +443,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     const all = [...now.filter((_, i) => i !== at), ...others().flatMap((o) => o.cards)];
     const taken = (name: string): boolean => all.some((c) => c.name.trim().toLowerCase() === name.trim().toLowerCase());
     const alone = !taken(from) && !taken(to);
-    const here = alone ? relinkXml(xml, from, to) : { xml, cards: [] };
+    const here = alone ? relinkXml(xml, from, to, all.map((c) => c.name)) : { xml, cards: [] };
     xml = here.xml;
     const announce = (cards: string[]): void => {
       const said = [...(renamed === mine ? [] : ['its own rules text']), ...(cards.length > 0 ? [`links and mentions on ${cards.join(', ')}`] : [])];
