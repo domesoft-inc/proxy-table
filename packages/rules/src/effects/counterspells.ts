@@ -38,9 +38,14 @@ function canPayNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): bo
 function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boolean {
   const { state, lib } = run;
   if (cost.waterbend) {
-    // CR 701.67a: mana first, and only as many taps as the mana falls short of; artifacts that are no creature before creatures.
+    // CR 701.67a: mana first, and only as many taps as the mana falls short of; artifacts that are no creature before creatures,
+    // and before either whatever could give mana instead.
     const able = waterbenders(state, lib, seat);
-    able.sort((a, b) => Number(chars(state, lib, a).types.includes('creature')) - Number(chars(state, lib, b).types.includes('creature')));
+    const keep = (id: ObjId): number => {
+      const d = chars(state, lib, id);
+      return (d.abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana) ? 2 : 0) + (d.types.includes('creature') ? 1 : 0);
+    };
+    able.sort((a, b) => keep(a) - keep(b));
     for (let k = 0; k <= able.length; k++) {
       const { waterbend: _w, ...less } = waterbendReduce(cost, k, 0).cost;
       // The mana is planned with those already tapped: one permanent can't do both.
