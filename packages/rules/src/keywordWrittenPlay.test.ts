@@ -42,6 +42,21 @@ describe('keywords written out', () => {
     expect(names(t, 'graveyard')).toContain('Hungry Fog');
   });
 
+  it('asks one more for each upkeep paid (CR 702.24a)', () => {
+    const woods = [0, 1, 2].map((i) => written('Deep Wood ' + i, 'Basic Land — Forest', '', ''));
+    const t = playTable({ hands: [[upkeeper], []], battlefield: [woods, []], libraries });
+    t.cast(0, 'Hungry Fog');
+    const asked: string[] = [];
+    for (let i = 0; i < 200 && (t.sc.find('Hungry Fog').counters.age ?? 0) < 2; i++) {
+      t.settle((p) => { if (p.body.k !== 'yesNo') return undefined; asked.push(p.body.text); return { k: 'yesNo', yes: true }; });
+      if (t.sc.state.turn.priority !== null) t.d.pass(t.sc.state.turn.priority);
+    }
+    t.settle((p) => { if (p.body.k !== 'yesNo') return undefined; asked.push(p.body.text); return { k: 'yesNo', yes: true }; });
+    expect(t.sc.find('Hungry Fog').counters.age).toBe(2);
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).not.toBe(asked[1]);
+  });
+
   it('brings an unearthed creature back until the end step, then exiles it', () => {
     const t = playTable({ graveyards: [[riser], []], libraries });
     t.activate(0, 'Old Bones', 0);

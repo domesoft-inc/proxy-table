@@ -123,7 +123,7 @@ export function foldCopies(steps: StepIR[], whole?: string): StepIR[] {
     }
     // "Copy target spell, then return it": "it" is the spell that was targeted, not the copy just made.
     const copied = out[out.length - 1];
-    out.push(s.op === 'returnToHand' && s.what.t === 'it' && copied?.op === 'copySpell' && copied.what.t === 'target' ? { ...s, what: copied.what } : s);
+    out.push(s.op === 'returnToHand' && s.what.t === 'it' && copied?.op === 'copySpell' && copied.what.t === 'target' ? { ...s, what: { ...copied.what, i: -1 } } : s);
   }
   // "Otherwise, B." after a payment with its "if they do".
   const n = out.length;

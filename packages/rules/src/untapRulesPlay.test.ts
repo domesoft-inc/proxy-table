@@ -31,6 +31,13 @@ describe('untap step rules', () => {
     expect(tapped(t, 'Idle Stone')).toBe(true);
   });
 
+  it('holds a tapped creature of power 3 down, and not a smaller one', () => {
+    const t = playTable({ hands: [[], []], battlefield: [[heavy], [ox, cub]], libraries: [[cub0, cub0], [cub0, cub0]] });
+    for (const name of ['Plain Ox', 'Plain Cub']) (t.sc.find(name, { zone: 'battlefield' }) as { status: { tapped: boolean } }).status.tapped = true;
+    nextTurn(t);
+    expect([tapped(t, 'Plain Ox'), tapped(t, 'Plain Cub')]).toEqual([true, false]);
+  });
+
   it('keeps what the target player controls tapped through their next untap step only', () => {
     const t = playTable({ hands: [[sap], []], battlefield: [[], [cub]], libraries: [[cub0, cub0, cub0], [cub0, cub0, cub0]] });
     t.cast(0, 'Sap Strength');

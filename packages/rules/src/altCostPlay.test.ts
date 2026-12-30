@@ -14,11 +14,15 @@ describe('a cost other than mana', () => {
 });
 
 describe('flash for the rest of the turn', () => {
-  it('is a rule of the player until the turn ends', () => {
+  it('lets a creature be cast at another time, until the turn ends', () => {
     const gust = written('Open Gate', 'Instant', '{U}', 'You may cast spells this turn as though they had flash.');
-    const t = playTable({ hands: [[gust, pup], []], battlefield: [[], []] });
+    const t = playTable({ hands: [[gust, pup], []], battlefield: [[written('Plain Wood', 'Basic Land — Forest', '', '')], []] });
     t.cast(0, 'Open Gate');
-    expect(t.sc.state.playerRules?.length ?? 0).toBeGreaterThan(0);
+    for (let i = 0; i < 20 && t.sc.state.turn.step !== 'end'; i++) t.d.pass(t.sc.state.turn.priority!);
+    t.cast(0, 'Pup');
+    expect(t.sc.state.zones.battlefield).toHaveLength(2);
+    for (let i = 0; i < 20 && t.sc.state.turn.active === 0; i++) t.d.pass(t.sc.state.turn.priority!);
+    expect(t.sc.state.playerRules ?? []).toEqual([]);
   });
 });
 

@@ -354,12 +354,12 @@ function numberEffect(effect: EffectIR): EffectIR {
     const { other: _o, ...filter } = req.filter;
     return { ...req, filter, apart: true };
   };
-  // The very same reference said twice ("copy target spell, then return it") is one target.
-  const said = new Map<Ref, Ref>();
+  let last: Ref | null = null;
   const ref = (r: Ref): Ref => {
-    let n = said.get(r);
-    if (n === undefined) said.set(r, n = r.t === 'target' ? { ...r, req: apart(r.req), i: next++ } : numberOthers(r, () => next++));
-    return n;
+    if (r.t !== 'target') return numberOthers(r, () => next++);
+    // i -1: the reader means the target just numbered again ("copy target spell, then return it").
+    if (r.i === -1 && last !== null) return last;
+    return last = { ...r, req: apart(r.req), i: next++ };
   };
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));

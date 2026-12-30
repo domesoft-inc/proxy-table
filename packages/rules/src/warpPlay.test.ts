@@ -15,7 +15,8 @@ describe('warp (CR 702.185a)', () => {
     t.settle();
     expect([t.sc.state.zones.battlefield.length, t.sc.state.zones.exile.length]).toEqual([0, 1]);
     const id = t.sc.state.zones.exile[0]!;
-    expect(() => t.d.act(0, { t: 'cast', obj: id, face: 'front' })).toThrow();
+    // Refused for being the same turn, not for the time of the turn.
+    expect(() => t.d.act(0, { t: 'cast', obj: id, face: 'front' })).toThrow(/not a card you can cast|only from your hand/);
     const turn = t.sc.state.turn.number;
     for (let i = 0; i < 200 && !(t.sc.state.turn.number > turn && t.sc.state.turn.active === 0 && t.sc.state.turn.step === 'main1'); i++) {
       const waiting = waitingOn(t.sc.state)[0];
