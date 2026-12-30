@@ -707,6 +707,12 @@ export type StepIR =
    * this turn". The players are those who names as the effect resolves; the rule's own who is the same word.
    */
   /** theirNextTurn: only during each named player's own next turn ("during that player's next turn"). */
+  /** Each player keeps one card of each color from their revealed hand and discards the other nonland cards. */
+  | { op: 'keepOnePerColor' }
+  /** Up to four differently named lands are found; an opponent puts two in the graveyard, the rest enter tapped. */
+  | { op: 'opponentSplits' }
+  /** The tempting offer of land searches. */
+  | { op: 'temptingLands' }
   | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' }
   /**
    * "Take an extra turn after this one" (CR 500.7): each player of who gets n (1 when absent) extra

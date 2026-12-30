@@ -1544,6 +1544,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\bexiles the top card of their library face down\. You may look at and play those cards for as long as they remain exiled, and (?:you may spend mana as though it were mana of any color to cast those spells|mana of any type can be spent to cast (?:them|those spells))\./g, 'exiles the top card of their library face down. You may play those cards for as long as they remain exiled, and mana of any type can be spent to cast them.'],
   // Leaving the battlefield unattaches it too, and only the other words can still see what it was on.
   [/^Whenever (~|this Equipment) becomes unattached from a permanent, sacrifice that permanent\.$/gim, 'Whenever $1 becomes unattached from a permanent, sacrifice that permanent.\nWhen $1 leaves the battlefield, sacrifice equipped creature.'],
+  [/\bTempting offer — (?=Search your library for a land card)/g, ''],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],

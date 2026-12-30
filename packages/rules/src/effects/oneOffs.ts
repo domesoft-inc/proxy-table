@@ -1,0 +1,160 @@
+// Instructions that are one sentence long each but ask several players in turn, so each is a step of
+// its own: what was answered so far is kept in the step's memo between questions.
+import { makePrompt } from '../agenda.js';
+import { chars } from '../characteristics.js';
+import { searchForbidden } from '../playerRules.js';
+import type { Answer } from '../prompts.js';
+import type { ObjId, Seat } from '../state.js';
+import { COLORS, hasType, zoneList } from '../state.js';
+import * as zones from '../zones.js';
+import type { Out, Run, StepOf } from './context.js';
+import { askFor, chosenOf, moveAll, players, showTo } from './context.js';
+
+const memoOf = <T extends object>(run: Run, start: T): T => {
+  const kept = run.memo.scr;
+  if (typeof kept === 'object' && kept !== null && !Array.isArray(kept)) return kept as unknown as T;
+  run.memo.scr = start as never;
+  return start;
+};
+
+const pick = (run: Run, seat: Seat, from: ObjId[], min: number, max: number, text: string, answersDefault: ObjId[]): Out =>
+  askFor(run, makePrompt(run.state, {
+    seat, for: run.self ?? run.obj.id, title: 'choosing cards', private: true,
+    body: { k: 'chooseObjects', from, min, max, text },
+    default: { k: 'chooseObjects', objs: answersDefault },
+  }));
+
+const COLOR_WORD: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+
+/** "Each player reveals their hand, chooses one card of each color from it, then discards all other nonland cards." */
+export function keepOnePerColor(run: Run, _step: StepOf<'keepOnePerColor'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const order = players(run, 'eachPlayer');
+  const memo = memoOf(run, { at: 0, color: 0, kept: [] as ObjId[] });
+  if (memo.at === 0 && memo.color === 0 && !answers) showTo(state, order.flatMap((s) => zoneList(state, 'hand', s)), 'all');
+  if (answers) {
+    memo.kept.push(...chosenOf(answers, 0).slice(0, 1));
+    memo.color += 1;
+  }
+  for (; memo.at < order.length; memo.at += 1, memo.color = 0) {
+    const seat = order[memo.at] as Seat;
+    for (; memo.color < COLORS.length; memo.color += 1) {
+      const color = COLORS[memo.color] as string;
+      const of = zoneList(state, 'hand', seat).filter((id) => (chars(state, lib, id).colors as readonly string[]).includes(color));
+      if (of.length === 0) continue;
+      if (of.length === 1) { memo.kept.push(of[0] as ObjId); continue; }
+      return pick(run, seat, of, 1, 1, 'Choose a ' + COLOR_WORD[color] + ' card to keep.', of.slice(0, 1));
+    }
+  }
+  const gone = order.flatMap((s) => zoneList(state, 'hand', s).filter((id) => !memo.kept.includes(id) && !hasType(chars(state, lib, id), 'land')));
+  run.memo.them = moveAll(run, gone, 'graveyard', 'discard');
+  return 'next';
+}
+
+const landsIn = (run: Run, seat: Seat): ObjId[] =>
+  zoneList(run.state, 'library', seat).filter((id) => hasType(chars(run.state, run.lib, id), 'land'));
+
+/** Cards with different names, the first of each name kept. */
+function distinctNames(run: Run, ids: readonly ObjId[]): ObjId[] {
+  const seen = new Set<string>();
+  return ids.filter((id) => {
+    const name = chars(run.state, run.lib, id).name.toLowerCase();
+    if (seen.has(name)) return false;
+    seen.add(name);
+    return true;
+  });
+}
+
+/**
+ * "Search your library for up to four land cards with different names and reveal them. An opponent
+ * chooses two of those cards. Put the chosen cards into your graveyard and the rest onto the
+ * battlefield tapped, then shuffle."
+ */
+export function opponentSplits(run: Run, _step: StepOf<'opponentSplits'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const you = run.you;
+  const memo = memoOf(run, { stage: 0, found: [] as ObjId[], foe: null as Seat | null });
+  const finish = (graveyard: ObjId[]): Out => {
+    moveAll(run, graveyard, 'graveyard', 'effect');
+    run.memo.them = moveAll(run, memo.found.filter((id) => !graveyard.includes(id)), 'battlefield', 'effect', { controller: you, tapped: true });
+    zones.shuffleLibrary(state, lib, you);
+    return 'next';
+  };
+  if (searchForbidden(state, lib, you)) return finish([]);
+  if (memo.stage === 0) {
+    const lands = landsIn(run, you);
+    if (!answers) {
+      if (lands.length === 0) return finish([]);
+      showTo(state, lands, [you]);
+      return pick(run, you, lands, 0, Math.min(4, lands.length), 'Choose up to four land cards with different names.', distinctNames(run, lands).slice(0, 4));
+    }
+    memo.found = distinctNames(run, chosenOf(answers, 0).filter((id) => lands.includes(id))).slice(0, 4);
+    showTo(state, memo.found, 'all');
+    memo.stage = 1;
+    answers = null;
+  }
+  const foes = players(run, 'eachOpponent');
+  if (memo.found.length === 0 || foes.length === 0) return finish([]);
+  if (memo.stage === 1) {
+    if (foes.length === 1) memo.foe = foes[0] as Seat;
+    else if (!answers) return askFor(run, makePrompt(state, { seat: you, for: run.self ?? run.obj.id, title: 'choosing an opponent', body: { k: 'choosePlayer', options: foes, text: 'Which opponent chooses two of the cards?' }, default: { k: 'choosePlayer', seat: foes[0] as Seat } }));
+    else memo.foe = answers[0]?.k === 'choosePlayer' && foes.includes(answers[0].seat) ? answers[0].seat : (foes[0] as Seat);
+    memo.stage = 2;
+    answers = null;
+  }
+  const n = Math.min(2, memo.found.length);
+  if (!answers) return pick(run, memo.foe as Seat, memo.found, n, n, 'Choose ' + n + ' cards to put into the graveyard.', memo.found.slice(0, n));
+  return finish(chosenOf(answers, 0).filter((id) => memo.found.includes(id)).slice(0, n));
+}
+
+/**
+ * "Search your library for a land card and put it onto the battlefield. Each opponent may search
+ * their library for a land card and put it onto the battlefield. For each opponent who searches a
+ * library this way, search your library for a land card and put it onto the battlefield. Then each
+ * player who searched a library this way shuffles."
+ */
+export function temptingLands(run: Run, _step: StepOf<'temptingLands'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const you = run.you;
+  const foes = players(run, 'eachOpponent');
+  // at: -1 is your first search, 0..n-1 the opponents, n your searches for those who did.
+  const memo = memoOf(run, { at: -1, asked: false, searched: [] as Seat[] });
+  const put = (seat: Seat, ids: ObjId[]): void => { moveAll(run, ids, 'battlefield', 'effect', { controller: seat }); };
+  const search = (seat: Seat, max: number): Out => {
+    const lands = landsIn(run, seat);
+    showTo(state, lands, [seat]);
+    return pick(run, seat, lands, 0, Math.min(max, lands.length), 'Choose a land card to put onto the battlefield.', lands.slice(0, max));
+  };
+  if (memo.at === -1) {
+    if (!searchForbidden(state, lib, you) && landsIn(run, you).length > 0) {
+      if (!answers) return search(you, 1);
+      put(you, chosenOf(answers, 0).slice(0, 1));
+      answers = null;
+    }
+    memo.at = 0;
+  }
+  for (; memo.at < foes.length; memo.at += 1, memo.asked = false) {
+    const seat = foes[memo.at] as Seat;
+    if (searchForbidden(state, lib, seat)) continue;
+    if (!memo.asked) {
+      if (!answers) return askFor(run, makePrompt(state, { seat, for: run.self ?? run.obj.id, title: 'a tempting offer', body: { k: 'yesNo', text: 'Search your library for a land card and put it onto the battlefield?' }, default: { k: 'yesNo', yes: false } }));
+      const said = answers[0];
+      answers = null;
+      if (said?.k !== 'yesNo' || !said.yes) continue;
+      memo.searched.push(seat);
+      memo.asked = true;
+    }
+    if (landsIn(run, seat).length > 0) {
+      if (!answers) return search(seat, 1);
+      put(seat, chosenOf(answers, 0).slice(0, 1));
+      answers = null;
+    }
+  }
+  const more = memo.searched.length;
+  if (more > 0 && !searchForbidden(state, lib, you) && landsIn(run, you).length > 0) {
+    if (!answers) return search(you, more);
+    put(you, chosenOf(answers, 0).slice(0, more));
+  }
+  for (const seat of [you, ...memo.searched]) zones.shuffleLibrary(state, lib, seat);
+  return 'next';
+}

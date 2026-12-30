@@ -61,6 +61,7 @@ import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
 import { cascade, changeTarget, copySpell } from './effects/copies.js';
+import { keepOnePerColor, opponentSplits, temptingLands } from './effects/oneOffs.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL, PAY_LIFE } from './enterReveal.js';
 import { cloak } from './cloak.js';
@@ -279,6 +280,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   replace,
   copySpell,
   changeTarget,
+  keepOnePerColor, opponentSplits, temptingLands,
   cascade,
   suspend, castSuspended,
   cloak, meld,

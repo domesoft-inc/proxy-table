@@ -696,6 +696,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt this turn'
       + (s.what ? (s.side === 'to' ? ' to ' : s.side === 'by' ? ' by ' : ' to and dealt by ') + refText(s.what) : ''));
     case 'tapByControl': return one('choose ' + s.each.map((r, i) => (i === s.each.length - 1 ? 'and ' : '') + refText(r)).join(', ') + ". Untap the chosen permanents you control. Tap the chosen permanents you don't control");
+    case 'keepOnePerColor': return one('each player reveals their hand, chooses one card of each color from it, then discards all other nonland cards');
+    case 'opponentSplits': return one('search your library for up to four land cards with different names and reveal them. An opponent chooses two of those cards. Put the chosen cards into your graveyard and the rest onto the battlefield tapped, then shuffle');
+    case 'temptingLands': return one('search your library for a land card and put it onto the battlefield. Each opponent may search their library for a land card and put it onto the battlefield. For each opponent who searches a library this way, search your library for a land card and put it onto the battlefield. Then each player who searched a library this way shuffles');
     case 'changeTarget': return one('change the target of ' + refText(s.what));
     case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : ''));
     case 'look': return one(lookText(s, { filterText, amountText, article }));
