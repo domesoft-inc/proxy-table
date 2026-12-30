@@ -32,6 +32,8 @@ export function seatKey(table?: string): string {
 
 /** The server gave a seat at `table`: remember the key that got it. */
 export function keepKey(table: string): void {
+  // A key left over from a table that was never opened does not replace one already saved.
+  if (!asked.has(table) && keys().some(([id]) => id === table)) return;
   const from = asked.has(table) ? table : '';
   const key = asked.get(from);
   if (key === undefined) return;

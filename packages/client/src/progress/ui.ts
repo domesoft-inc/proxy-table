@@ -289,7 +289,11 @@ export function challengeBoard(hideLocked = false): HTMLElement {
     head.append(make('h2', '', 'Challenge board'));
     if (p.level < BOARD_LEVEL) {
       // Another open copy can put an earlier profile back.
-      if (all) close();
+      if (all) {
+        close();
+        // The board and its button are gone: the keyboard goes to what is still there.
+        [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => !root.contains(b) && b.offsetParent)?.focus();
+      }
       root.replaceChildren(head, make('p', 'pg-dim', `🔒 Unlocks at level ${BOARD_LEVEL}.`));
       return;
     }

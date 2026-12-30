@@ -11,6 +11,7 @@ vi.mock('../progress/profile.js', async (original) => ({
 vi.mock('../net/serverAddress.js', () => ({ findServer: async () => 'ws://table/ws' }));
 vi.mock('./sound.js');
 
+import { openBattleship } from './battleship.js';
 import { openDuel } from './duel.js';
 import { useFakeDom } from '../testing/tableKit.js';
 import type { FakeElement } from '../testing/fakeDom.js';
@@ -53,4 +54,26 @@ describe('a duel wager left open', () => {
     expect((root as unknown as FakeElement).button('Ready').disabled).toBe(true);
     vi.unstubAllGlobals();
   });
+
+  it('takes a Ready back when the fleet changes, even before the table has answered it', async () => {
+    held.profile = { ...freshProfile(), rolls: 100 };
+    let socket!: { onopen: () => void; onmessage: (event: { data: string }) => void };
+    const sent: { a: string; ready?: boolean }[] = [];
+    vi.stubGlobal('WebSocket', class { constructor() { socket = this as never; } send(data: string): void { sent.push(JSON.parse(data) as never); } close(): void {} });
+    const root = document.createElement('div');
+    document.body.append(root);
+    openBattleship(root, () => {});
+    const page = root as unknown as FakeElement;
+    page.button('Play a friend').click();
+    await settle();
+    socket.onopen();
+    const player = { ready: false, here: true };
+    socket.onmessage({ data: JSON.stringify({ t: 'duelTable', id: 'b3-xyz', seat: 0, match: 0, phase: 'setup', wager: 0, winner: null, players: [{ name: 'Ann', ...player }, { name: 'Bo', ...player }] }) });
+    page.button('Place them for me').click();
+    page.button('Ready').click();
+    page.button('Clear').click();
+    expect(sent.at(-1)).toMatchObject({ a: 'ready', ready: false });
+    vi.unstubAllGlobals();
+  });
 });
+

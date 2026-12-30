@@ -269,7 +269,8 @@ const screen: DuelGameScreen = {
     // A fleet changed after Ready is not the one the server holds: take the Ready back.
     const changed = (): void => {
       const t = friend.table;
-      if (t?.players[t.seat]?.ready) friend.say({ a: 'ready', ready: false, wager: t.wager });
+      // Sent whether or not the table shows us ready yet: a Ready may still be on its way there.
+      if (t) friend.say({ a: 'ready', ready: false, wager: t.wager });
     };
     let place = placing(changed);
     const target = sea('Enemy waters: click to fire', (cell) => friend.say({ a: 'shot', cell }));

@@ -263,6 +263,7 @@ export class DuelHall<T> {
       me.conn.send({
         t: 'duelTable', id: table.id, game: table.game, seat: seat as 0 | 1, phase: table.phase, match: table.match, wager: table.wager, players, winner: table.winner,
         ...(sea ? { sea } : {}),
+        ...(me.last ? { last: me.last } : {}),
         ...(table.game === 'airhockey' ? { rink: table.rink } : {}),
       });
     });
