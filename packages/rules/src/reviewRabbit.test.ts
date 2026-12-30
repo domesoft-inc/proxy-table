@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { written, playTable, readings } from './testing/play.js';
 import { chars } from './characteristics.js';
 import { mostForced } from './combat.js';
+import { waterbendReduce } from './convoke.js';
 
 const page = written('Page', 'Sorcery', '{G}', 'You gain 1 life.');
 const yes = (p: { body: { k: string } }) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes: true } : undefined);
@@ -89,5 +90,39 @@ describe('a source that leaves (CR 608.2h)', () => {
     t.d.pass(1);
     t.cast(0, 'Zap', at({ obj: id }));
     expect(t.sc.state.players[1]!.life).toBe(36);
+  });
+});
+
+describe('winning instead of an empty draw (CR 614.1a, 104.2b)', () => {
+  it('wins at once, before the rest of the spell', () => {
+    const sage = written('Last Sage', 'Creature — Wizard', '{U}', 'If you would draw a card while your library has no cards in it, you win the game instead.', { pt: '1/1' });
+    const gulp = written('Gulp', 'Sorcery', '{U}', 'Draw a card. You lose 50 life.');
+    const t = playTable({ hands: [[gulp], []], battlefield: [[sage], []] });
+    t.cast(0, 'Gulp');
+    expect(t.sc.state.result?.winners).toEqual([0]);
+  });
+});
+
+describe('a protection color of your choice (CR 702.16a)', () => {
+  it('offers each color by name', () => {
+    const bless = written('Bless', 'Instant', '{W}', 'Target creature you control gains protection from the color of your choice until end of turn.');
+    const ox = written('Ox', 'Creature — Ox', '{G}', '', { pt: '2/2' });
+    const t = playTable({ hands: [[bless], []], battlefield: [[ox], []] });
+    let options: readonly string[] = [];
+    t.cast(0, 'Bless', (p) => {
+      if (p.body.k === 'targets') return { k: 'targets', chosen: [[{ obj: t.sc.id('Ox') }]] };
+      if (p.body.k !== 'chooseType') return undefined;
+      options = p.body.options;
+      return { k: 'chooseType', type: 'protection from red' };
+    });
+    expect(options).toHaveLength(5);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Ox')).abilities.map((a) => a.ir)).toContainEqual(expect.objectContaining({ kw: 'protection', filter: { colors: ['R'] } }));
+  });
+});
+
+describe('a waterbend discount over two generic symbols (CR 601.2f)', () => {
+  it('takes from all of them', () => {
+    const { cost, used } = waterbendReduce({ mana: [{ kind: 'generic', n: 1 }, { kind: 'generic', n: 3 }], waterbend: [{ kind: 'generic', n: 3 }], parts: [] }, 3, 0);
+    expect([used, cost.mana]).toEqual([3, [{ kind: 'generic', n: 1 }]]);
   });
 });
