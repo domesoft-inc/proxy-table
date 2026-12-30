@@ -33,7 +33,7 @@ import { ifYouDid, joinTokenFollowers, tokenHaving } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
 import { moreClauses } from './others.js';
 import { controlClauses } from './control.js';
-import { castClauses, castPermission, castsAcross } from './casts.js';
+import { castClauses, castPermission, castsAcross, gainsFlashback, ownGraveyardCard } from './casts.js';
 import { subjectClauses } from './subjects.js';
 import { eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
 import { preventNext, shieldTrigger, whenPrevented } from './shields.js';
@@ -188,6 +188,7 @@ const create: P<Steps> = alt(
     const n = r.spec.copyOf || r.attachTo || r.attackingPlayer ? null : withForEach(r.n, each);
     return n === null ? null : one({ op: 'token', spec: r.spec, n, ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}) });
   }),
+  lazy(() => aimAtTarget),
   map(seq(opt(who), word('create', 'creates'), alt(tokenPhrase, poolToken)), ([p, , r]) => {
     const s: StepIR = { op: 'token', spec: r.spec, n: r.n, ...(p !== undefined && p !== 'you' ? { under: p } : {}), ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}),
       ...(r.attackingPlayer ? { attackingPlayer: true as const } : {}), ...(r.attachTo ? { attachTo: r.attachTo } : {}) };
@@ -546,7 +547,10 @@ function cardFilter(f: NonNullable<Extract<StepIR, { op: 'dig' }>['filter']>): N
 }
 
 /** Instructions that run over a full stop; effectBody tries them at the start of each sentence. */
-const acrossSentences: P<Steps> = alt(keepsOfEachKind, exileSacrificeReturn, youAndOpponentDraw, manaAcross, castsAcross, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
+/** "Choose target creature." (CR 115.1): what follows speaks of it. */
+const aimAtTarget: P<Steps> = map(seq(opt(word('you')), word('choose'), target, ahead(alt(punct('.'), end))), ([, , what]) => one({ op: 'aim', what }));
+
+const acrossSentences: P<Steps> = alt(gainsFlashback, keepsOfEachKind, exileSacrificeReturn, youAndOpponentDraw, manaAcross, castsAcross, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1061,7 +1065,11 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
   const all = toks.slice(0, to);
   // "Round down each time" (CR 107.1a), a sentence of its own somewhere in these words.
   const rounding = (['down', 'up'] as const).find((w) => all.some((_t, k) => k >= from && lit('round ' + w + ' each time')(all, k, given) !== null));
-  const c: ParseCtx = rounding ? { ...given, round: rounding } : given;
+  const c0: ParseCtx = rounding ? { ...given, round: rounding } : given;
+  // "Choose target ..." as a sentence of its own, once in the text: "the chosen creature" is that target from there on.
+  const aims = all.flatMap((_t, k) => { const r = k >= from ? aimAtTarget(all, k, c0) : null; return r && r.v[0]?.op === 'aim' && r.v[0].what.t === 'target' ? [r.v[0].what] : []; });
+  const aimed = aims.length === 1 ? aims[0] : undefined;
+  const c: ParseCtx = aimed && aimed.t === 'target' ? { ...c0, aimed: { ref: aimed, many: aimed.req.max > 1 } } : c0;
   let skipTo = from;
   /** Where the steps of the sentence before begin, and of this one (for "... instead"). */
   let prevFrom = 0;
@@ -1185,6 +1193,16 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);
     if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
+    // "You may cast that card. If you do, ..." (CR 608.2g): whether it was cast.
+    const ifCast = at(t, s, seq(lit('if you do'), opt(punct(','))), c);
+    const lastCast = out.steps[out.steps.length - 1];
+    const holds = lastCast?.op === 'if' && !lastCast.otherwise ? lastCast.then?.steps[lastCast.then.steps.length - 1] : lastCast;
+    if (ifCast !== null && holds?.op === 'castNow' && holds.optional && !holds.any && !holds.play && lastCast) {
+      const then: StepIR = { op: 'if', cond: { c: 'result', of: 'cast' }, then: body(ifCast) };
+      if (lastCast.op === 'if') out.steps[out.steps.length - 1] = { ...lastCast, then: { steps: [...(lastCast.then?.steps ?? []), then] } };
+      else out.steps.push(then);
+      return;
+    }
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win ? { ...l, win: body(won) } : null))) return;
@@ -1412,6 +1430,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     }
   }
   out.steps = foldCopies(joinTokenFollowers(drawnForDiscarded(out.steps)), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
+  // "Choose target card in an opponent's graveyard. You may cast that card this turn": the leave to cast is only for a card of your own (grammar/casts.ts).
+  if (out.steps[0]?.op === 'aim' && !ownGraveyardCard(out.steps[0].what) && out.steps.some((s) => s.op === 'mayCast')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };
   return out;
 }
 

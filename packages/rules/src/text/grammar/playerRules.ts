@@ -56,6 +56,7 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(lit('search libraries'), () => ({ what: 'search' as const })),
   map(seq(word('get'), counterKind, word('counters')), ([, kind]) => ({ what: 'getCounters' as const, counterKind: kind })),
   map(seq(lit('cast more than'), number, word('spell', 'spells'), lit('each turn')), ([, n]) => ({ what: 'cast' as const, limitPerTurn: n })),
+  map(lit('cast additional spells'), () => ({ what: 'cast' as const })),
   map(seq(word('cast'), spells), ([, f]) => withFilter('cast', f)),
   map(alt(lit("activate planeswalkers' loyalty abilities"), lit('activate loyalty abilities of planeswalkers'), lit('activate loyalty abilities')), () => ({ what: 'activate' as const, loyalty: true as const })),
   map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? withFilter('activate', withoutZone(f.f)) : null)),

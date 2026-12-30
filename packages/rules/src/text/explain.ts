@@ -179,7 +179,7 @@ const isNum = (q: Quantity): q is number => typeof q === 'number';
 
 const RESULT_WORDS: Readonly<Record<string, string>> = {
   destroyed: 'destroyed', sacrificed: 'sacrificed', discarded: 'discarded', countered: 'countered', exiled: 'exiled', milled: 'milled',
-  returned: "returned to its owner's hand", tapped: 'tapped', untapped: 'untapped', died: 'that died',
+  returned: "returned to its owner's hand", tapped: 'tapped', untapped: 'untapped', died: 'that died', cast: 'cast',
 };
 /** "creature sacrificed", "cards discarded": what "this way" is said of. */
 function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean): string {
@@ -577,6 +577,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     case 'regenerate': return one('regenerate ' + refText(s.what));
     case 'phaseOut': return one(refText(s.what) + (/^(?:~|it|target|another target|enchanted|equipped)\b/.test(refText(s.what)) && !(s.what.t === 'target' && s.what.req.max > 1) ? ' phases out' : ' phase out'));
+    case 'aim': return one('choose ' + refText(s.what));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)
       + (s.op === 'destroy' && s.andSameName ? ' and all other permanents with the same name' : '') + (s.op === 'destroy' && s.noRegenerate ? ". It can't be regenerated" : '')
       + (s.op === 'exile' && s.faceDown ? ' face down' : '') + (s.op === 'exile' && s.until ? ' until ' + (s.holder ? refText(s.holder) : '~') + ' leaves the battlefield' : '')
@@ -1416,6 +1417,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'manual': return r.text;
     case 'cantBeCountered': return "~ can't be countered";
     case 'additionalCost': return 'As an additional cost to cast ~, ' + (r.optional ? 'you may ' : '') + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + (r.or ? ' or ' + costText(r.or).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) : '');
+    case 'yardFlashback': return 'Each of the ' + filterText(r.cards, true) + " in your graveyard has flashback, for that card's mana cost";
     case 'flashFor': return 'You may cast ' + filterText({ ...r.spells, zone: 'stack' }, true) + ' as though they had flash';
     case 'lookAtTop': return 'You may look at the top card of your library any time';
     case 'altCost':
@@ -1542,6 +1544,7 @@ function replacementText(r: ReplacementIR): string {
 export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string {
   const name = KEYWORDS[a.kw].name;
   if (a.kw === 'partnerWith') return 'Partner with ' + (a.arg ?? '');
+  if (a.ownManaCost) return name + ' for its mana cost';
   if (a.kw === 'crew') return 'Crew ' + (a.n ?? 0);
   if (a.kw === 'suspend' || a.kw === 'impending') return name + (a.n !== undefined ? ' ' + a.n : '') + (a.cost ? '—' + costText(a.cost) : '');
   if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway' || a.kw === 'devour' || a.kw === 'dredge' || a.kw === 'backup' || a.kw === 'annihilator' || a.kw === 'afflict' || a.kw === 'bushido') && a.n !== undefined) return name + ' ' + a.n;

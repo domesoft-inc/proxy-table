@@ -80,6 +80,7 @@ export function began(run: Run, ...kinds: (Recorded | ResultAmount)[]): void {
 /** Notes something done to an object that stays where it is (tapped, untapped); began comes first. */
 export function noteHere(run: Run, of: Recorded, id: ObjId): void {
   const log = resultLog(run);
+  if (of === 'cast') { log.objs.push({ of, was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: 'stack', at: log.seq }); return; }
   log.objs.push({ of, was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: 'battlefield', at: log.seq });
 }
 
@@ -118,7 +119,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
 
 /** Where an instruction of each kind must have put the object for the word to be true; null: anywhere (a replaced move still was one, CR 614.6). */
 const MUST_ARRIVE: Readonly<Record<Recorded, ZoneName | null>> = {
-  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null,
+  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null,
 };
 
 /** An item as it is now: a commander that was waiting for its owner is where its card is. */

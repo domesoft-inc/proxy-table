@@ -143,7 +143,9 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
    */
   onlyIfWord?: string } & (
   /** A keyword ability (CR 702): "Flying", "Ward {2}" (cost), "Equip {3}" (cost), "Crew 2" (n), "Protection from red" (filter), "Partner with X" (arg). */
-  | { kind: 'keyword'; kw: KeywordId; n?: number; cost?: CostIR; filter?: ObjectFilter; arg?: string;
+  | { kind: 'keyword'; kw: KeywordId; n?: number; cost?: CostIR;
+      /** Flashback only: "the flashback cost is equal to its mana cost" (CR 702.34a); a card without a mana cost cannot be cast so (CR 118.6). */
+      ownManaCost?: true; filter?: ObjectFilter; arg?: string;
       /** Backup only: the abilities printed below it, which it gives (CR 702.165a). */
       gives?: AbilityIR[] }
   /** The body of an instant or sorcery (CR 113.3a). */
@@ -338,6 +340,8 @@ export type StepIR =
   | { op: 'doubleCounters'; on: Ref; kind?: string }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
   | { op: 'moveCounters'; from: Ref; to: Ref; kind?: string; all?: true }
+  /** "Choose target creature." and nothing more: what the next instructions call "that creature", "it" or "the chosen creature" (CR 115.1, 608.2c). */
+  | { op: 'aim'; what: Ref }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
   | { op: 'spreadCounters'; from: Ref; kind: string; onto: ObjectFilter }
   /**
@@ -730,7 +734,7 @@ export type StepIR =
    */
   | { op: 'revealUntil'; who: PlayerRef; whoRef?: Ref; until: ObjectFilter; /** Until this many of them are revealed, all of which go to to; one without it. */ n?: Quantity; to: 'hand' | 'battlefield' | 'exile'; tapped?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
-  | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR }
+  | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR }
   | { op: 'delayed'; when: TriggerIR; body: EffectIR;
       /** "When ... this turn": it triggers every time until the turn ends, not once (CR 603.7b). */
       /**
@@ -809,6 +813,8 @@ export interface BecomeMod { layer: Layer; modify: Modification }
 
 /** The number a reader gives a whoRef that means the players the step before it chose, not new targets (CR 115.1); numberTargets (text/compile.ts) puts theirs in its place. */
 export const SAME_PLAYERS = -1;
+/** The same for "the chosen creature", "that card" after "choose target ..." (StepIR aim): that target, not a new one. */
+export const SAME_AIM = -2;
 
 /** Which object or player an instruction acts on. */
 export type Ref =
@@ -850,7 +856,9 @@ export type Ref =
  * What an instruction of the resolving effect really did to objects, for "this way" (CR 608.2c,
  * 609.3): never what it attempted. died: destroyed or sacrificed and put into a graveyard (CR 700.4).
  */
-export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'died';
+export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'died'
+  /** Cast by "you may cast that card" while the effect resolves (StepIR castNow, CR 608.2g). */
+  | 'cast';
 /** Amounts an instruction of the resolving effect really caused (CR 119, 120.10, 122). */
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged'
   /** Counters put on creatures (CR 122.6); the players who drew a card (CR 121.1). */
@@ -1492,6 +1500,8 @@ export type RuleModIR =
   | { k: 'tapBonus'; on: 'enchanted' | 'yours'; add: (Color | 'C')[] | 'produced' }
   /** "You may cast creature spells as though they had flash" (CR 601.3b). */
   | { k: 'flashFor'; spells: ObjectFilter; who: PlayerRef }
+  /** "Each instant and sorcery card in your graveyard has flashback. The flashback cost is equal to that card's mana cost" (CR 702.34a). */
+  | { k: 'yardFlashback'; cards: ObjectFilter; who: PlayerRef }
   /** "You may look at the top card of your library any time" (CR 401.5): only those players see it (view.ts). */
   | { k: 'lookAtTop'; who: PlayerRef }
   /** "Play with the top card of your library revealed" (CR 701.20): everyone sees it. */
@@ -1757,7 +1767,7 @@ export function dataSpan(text: string): Span {
 }
 
 /** A keyword ability given as data, fully understood. */
-export function keywordAbility(kw: KeywordId, extra: { n?: number; cost?: CostIR; filter?: ObjectFilter; arg?: string } = {}): AbilityOf<'keyword'> {
+export function keywordAbility(kw: KeywordId, extra: { n?: number; cost?: CostIR; filter?: ObjectFilter; arg?: string; ownManaCost?: true } = {}): AbilityOf<'keyword'> {
   return { kind: 'keyword', kw, conf: 'understood', span: dataSpan(kw), ...extra };
 }
 

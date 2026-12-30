@@ -22,6 +22,8 @@ export interface ParseCtx {
   readonly round?: 'up' | 'down';
   /** What the card's own text says about linked abilities (text/links.ts linkWords): "the chosen creature" somewhere on it. */
   readonly links?: { readonly chosen?: true };
+  /** "Choose two target creature cards ...", a sentence of the same text: what "the chosen cards" are in it. */
+  readonly aimed?: unknown;
 }
 
 export const PLAIN_CTX: ParseCtx = { ownSubtypes: [], compileQuoted: () => [] };

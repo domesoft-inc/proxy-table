@@ -26,6 +26,13 @@ describe('each player does something by themselves', () => {
     expect([0, 1, 2].map((s) => t.hand(s).length)).toStrictEqual([5, 5, 1]);
     expect([0, 1, 2].map((s) => (life[s] ?? 0) - t.life(s))).toStrictEqual([0, 5, 0]);
   });
+  it('all decide before anybody does anything, in turn order (CR 101.4)', () => {
+    const t = playTable({ players: 3, pools: ['R', '', ''], hands: [[spell('Each player may discard their hand and draw five cards.'), basic('Plains')], [basic('Plains')], [basic('Plains')]], libraries: [deck(), deck(), deck()] });
+    const seen: [number, number[]][] = [];
+    t.cast(0, 'Test Order', (p, on) => { if (p.body.k === 'yesNo') seen.push([p.seat, [0, 1, 2].map((s) => on.hand(s).length)]); return yes(0, 2)(p, on); });
+    expect(seen).toStrictEqual([[0, [1, 1, 1]], [1, [1, 1, 1]], [2, [1, 1, 1]]]);
+    expect([0, 1, 2].map((s) => t.hand(s).length)).toStrictEqual([5, 1, 5]);
+  });
   it('only players of whom it is true draw, judged before anything changes', () => {
     const t = playTable({ pools: ['R', ''], hands: [[spell('Each player who controls a creature with power 4 or greater draws a card. Then destroy all creatures.')], []], battlefield: [[bear('Small')], [bear('Big', '4/4')]], libraries: [deck(), deck()] });
     t.cast(0, 'Test Order');

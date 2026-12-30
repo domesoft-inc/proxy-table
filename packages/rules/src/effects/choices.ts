@@ -79,6 +79,9 @@ function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
   });
 }
 
+/** What the player is asked. */
+export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' + offered(run, step, step.body) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '');
+
 export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Out {
   const { state } = run;
   const seat = players(run, step.who, step.whoRef)[0];
@@ -100,10 +103,11 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
     const of = lone === undefined ? undefined : DONE_AS[lone.op];
     return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];
   }
+  if (step.said !== undefined) answers = [{ k: 'yesNo', yes: step.said }];
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to do something optional',
-      body: { k: 'yesNo', text: 'You may: ' + offered(run, step, step.body) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '') }, default: { k: 'yesNo', yes: false },
+      body: { k: 'yesNo', text: offerText(run, step) }, default: { k: 'yesNo', yes: false },
     }));
   }
   const a = answers[0];

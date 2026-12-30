@@ -2,6 +2,7 @@
 // read, the clause fails, and compile.ts marks the ability 'none' (docs section 3.1).
 import { enchantedRef, thatRef } from './referents.js';
 import type { ObjectFilter, Quantity, Ref, TargetReq } from '../../ir.js';
+import { SAME_AIM } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, not, number, opt, punct, seq, word } from './kit.js';
@@ -173,7 +174,22 @@ const othersThanTarget: P<Ref> = map(seq(opt(word('each', 'all')), filterPhrase,
 const oneOfThem: P<Ref> = map(seq(lit('one of'), alt(word('them'), seq(word('those'), word('cards', 'creatures', 'permanents', 'lands')))), () => ({ t: 'oneOf' as const, of: { t: 'it' as const } }));
 
 /** Any reference to objects an instruction can act on. */
+/** "The chosen creature", "the chosen cards" after "choose target ..." in the same text (ParseCtx.aimed). */
+const theChosen: P<Ref> = (t, i, c) => {
+  const said = c.aimed as { ref: Ref; many: boolean } | undefined;
+  if (!said) return null;
+  const r = lit(said.many ? 'the chosen (cards|creatures|permanents|artifacts|enchantments|lands)' : 'the chosen (card|creature|permanent|artifact|enchantment|land)')(t, i, c);
+  return r && said.ref.t === 'target' ? { v: { ...said.ref, i: SAME_AIM }, i: r.i } : null;
+};
+/** "That card" right after "choose target card in your graveyard". */
+export const aimedCard: P<Ref> = (t, i, c) => {
+  const said = c.aimed as { ref: Ref; many: boolean } | undefined;
+  const r = said && !said.many ? lit('that card')(t, i, c) : null;
+  return said && r && said.ref.t === 'target' ? { v: { ...said.ref, i: SAME_AIM }, i: r.i } : null;
+};
+
 export const objectRef: P<Ref> = alt<P<Ref>[]>(
+  theChosen,
   map(lit('~'), () => ({ t: 'self' as const })),
   enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),

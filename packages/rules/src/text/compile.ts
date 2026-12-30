@@ -10,7 +10,7 @@ import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
 import type { ManaType } from '../state.js';
-import { minConfidence, SAME_PLAYERS } from '../ir.js';
+import { minConfidence, SAME_AIM, SAME_PLAYERS } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
 import { parseTypeLine } from '../typeLine.js';
@@ -358,7 +358,8 @@ function numberTargets(body: AbilityBody): AbilityBody {
  */
 function numberEffect(effect: EffectIR): EffectIR {
   let next = 0;
-  const later = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : numberEffect(e));
+  // ("The chosen creature" in an ability of its own, put on the stack later, would be that target no more: left to the players.)
+  const later = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : JSON.stringify(e).includes('"i":' + SAME_AIM + ',') ? { steps: [{ op: 'manual', text: 'What was chosen before' }] } : numberEffect(e));
   // "Another target creature" after an earlier target of the same effect: not what was chosen for
   // those (CR 115.3, TargetReq.apart). With no target before it, "another" is "other than this permanent".
   const apart = (req: TargetReq): TargetReq => {
@@ -366,7 +367,8 @@ function numberEffect(effect: EffectIR): EffectIR {
     const { other: _o, ...filter } = req.filter;
     return { ...req, filter, apart: true };
   };
-  const ref = (r: Ref): Ref => (r.t === 'target' ? { ...r, req: apart(r.req), i: next++ } : numberOthers(r, () => next++));
+  let aimed: Ref | null = null;
+  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' ? { ...r, req: apart(r.req), i: next++ } : numberOthers(r, () => next++));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -433,6 +435,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;
       case 'damage': return s.from ? { ...s, from: ref(s.from), to: ref(s.to) } : { ...s, to: ref(s.to) };
       case 'exile': { const what = ref(s.what); return s.holder ? { ...s, what, holder: ref(s.holder) } : { ...s, what }; }
+      case 'aim': return { ...s, what: (aimed = ref(s.what)) };
       case 'destroy': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad': case 'phaseOut':
         return { ...s, what: ref(s.what) };
       // "Target opponent gains control of target creature": the player first, as the words go.

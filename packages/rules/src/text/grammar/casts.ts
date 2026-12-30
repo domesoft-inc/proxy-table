@@ -14,6 +14,7 @@
 // keyword.ts, static.ts, effect.ts, condition.ts and compile.ts each list theirs with one line.
 import type { CostSymbol } from '@proxytable/shared';
 import type { ConditionIR, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
+import { keywordAbility } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, opt, punct, seq, word } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
@@ -22,7 +23,8 @@ import { filterPhrase, sortFilter } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { amount, equalTo } from './quantity.js';
 import { counterKind } from './counterWords.js';
-import { target } from './target.js';
+import { duration } from './duration.js';
+import { aimedCard, objectRef, target } from './target.js';
 
 type Steps = StepIR[];
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn';
@@ -56,7 +58,16 @@ function spellsFromYard(f: ObjectFilter): ObjectFilter | null {
 }
 
 /** Static abilities about what their controller may cast and see. */
+const ownFlashbackCost = seq(punct('.'), lit('the flashback cost is equal to'), alt(word('its'), lit("that card's"), lit("the card's")), lit('mana cost'));
+/** "Each instant and sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost" (CR 702.34a, 611.2c). */
+export const gainsFlashback: P<StepIR[]> = map(seq(objectRef, word('gain', 'gains'), word('flashback'), duration, ownFlashbackCost), ([what, , , dur]) =>
+  ((what.t === 'each' && what.filter.zone === 'graveyard') || (what.t === 'target' && what.req.filter?.zone === 'graveyard') ? [{ op: 'grant', what, abilities: [keywordAbility('flashback', { ownManaCost: true })], dur }] : null));
+
 export const castStatics: P<StaticRead>[] = [
+  map(seq(word('each'), filterPhrase, word('has'), word('flashback'), ownFlashbackCost), ([, f]) => {
+    const { zone, controller, ...cards } = f.f;
+    return zone === 'graveyard' && controller === 'you' ? { mods: [rule({ k: 'yardFlashback', cards: sortFilter(cards), who: 'you' })] } : null;
+  }),
   // CR 601.3b. ("as though it had flash" of several spells is a slip the group makes.)
   map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash'), lazy(() => asLongAs)), ([, f, , , , cond]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })], cond })),
   map(seq(lit('you may cast'), spells, lit('as though'), word('it', 'they'), lit('had flash')), ([, f]) => ({ mods: [rule({ k: 'flashFor', spells: f, who: 'you' })] })),
@@ -170,7 +181,7 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
 );
 
 /** A card of its controller's own graveyard, as a target. */
-function ownGraveyardCard(r: Ref): boolean {
+export function ownGraveyardCard(r: Ref): boolean {
   return r.t === 'target' && r.req.what === 'object' && r.req.min === 1 && r.req.max === 1 && r.req.filter?.zone === 'graveyard' && r.req.filter.controller === 'you';
 }
 
@@ -196,7 +207,7 @@ const kindToCast: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, opt(a
  * "you may cast a spell with mana value 4 or less from your hand without paying its mana cost":
  * cast while this resolves (CR 608.2g), with where the spell goes afterwards when that is said.
  */
-const castFromZone: P<Steps> = map(seq(lit('you may'), word('cast', 'play'), alt(target, map(kindToCast, (filter): Ref => ({ t: 'each', filter }))), opt(unpaid), opt(exiledAfter)), ([, verb, what, free, exile]): Steps | null => {
+const castFromZone: P<Steps> = map(seq(lit('you may'), word('cast', 'play'), alt(target, aimedCard, map(kindToCast, (filter): Ref => ({ t: 'each', filter }))), opt(unpaid), opt(exiledAfter)), ([, verb, what, free, exile]): Steps | null => {
   // A land is played only where one could be (CR 305.2), from among a kind said by its card types it is not offered.
   if (verb === 'play' && what.t !== 'target') return null;
   if (what.t === 'target' && !(what.req.what === 'object' && what.req.max === 1 && what.req.filter?.zone === 'graveyard')) return null;

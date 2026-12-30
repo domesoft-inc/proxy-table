@@ -193,6 +193,7 @@ function leaves(s: StepIR): Kind[] {
     case 'move': return s.to === 'hand' ? ['returned'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
+    case 'castNow': return ['cast'];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
     case 'counters': return s.remove ? ['countersRemoved'] : s.divide ? [] : ['countersPut'];
