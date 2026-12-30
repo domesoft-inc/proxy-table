@@ -2,7 +2,7 @@
 import { onServerMessage } from '../net/serverBus.js';
 import { registerTableFeature, type TableFeature } from '../ui/tableFeatures.js';
 import type { Ui } from '../ui/uiTypes.js';
-import { MoodTracker, noHeat, phasesPlayed, standingOf, stirOf, type Mood } from './mood.js';
+import { MoodTracker, lossesOf, noHeat, phasesPlayed, standingOf, stirOf, type Mood } from './mood.js';
 import { mixMusic } from './musicPlayer.js';
 
 export function createMusicFeature(ui: Ui, send: (mood: Mood) => void): TableFeature {
@@ -31,7 +31,8 @@ export function createMusicFeature(ui: Ui, send: (mood: Mood) => void): TableFea
       for (const p of view.players) if (!trackers.has(p.seat)) trackers.set(p.seat, new MoodTracker());
       // A watcher's view changes seat with their side; what happened at the table does not.
       const before = previous && { ...previous, seat: view.seat };
-      for (const [seat, tracker] of trackers) tracker.note(stirOf(before, view, seat), phasesPlayed(view.turn));
+      const losses = lossesOf(before, view);
+      for (const [seat, tracker] of trackers) tracker.note(stirOf(losses, seat), phasesPlayed(view.turn));
       mix();
     },
     destroy() {

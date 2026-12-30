@@ -2,7 +2,7 @@
 // Every attack, hit and card put away adds heat; heat cools off as the turn moves on (never by the
 // clock, so a long think does not calm a fierce fight); the heat picks the level.
 import { PHASES, type PlayerSummary, type PlayerView } from '@proxytable/shared';
-import { newLogLines } from './events.js';
+import { isUndo, newLogLines } from './events.js';
 
 /** 0 calm, 1 tense, 2 battle, 3 onslaught, 4 cataclysm. */
 export type Level = 0 | 1 | 2 | 3 | 4;
@@ -92,30 +92,37 @@ export function standingOf(p: Pick<PlayerSummary, 'life' | 'counters'> | undefin
   return { heaven, heart: !heaven && (p.life <= 5 || poison >= 8 || commander >= 17) };
 }
 
-/** Life lost and cards put away between two views. Attacks are told apart, by the server's cue. */
-export function stirOf(prev: PlayerView | null, next: PlayerView, me: number | null): Stir {
-  const stir = noHeat();
-  if (!prev?.started || !next.started || prev.seat !== next.seat) return stir;
-  // An undo puts cards and totals back; that is not anything happening.
-  const lines = newLogLines(prev.log, next.log);
-  if (next.players.some((p) => lines.includes(`${p.name} undoes their last action`))) return stir;
-  const away = (view: PlayerView): Set<string> => new Set(view.players.flatMap((p) => [...p.zones.graveyard, ...p.zones.exile].map((c) => c.iid)));
-  const before = away(prev);
+/** For each seat, the life it lost and the cards of its own put away between two views. */
+export type Losses = ReadonlyMap<number, { life: number; cards: number }>;
+
+/** Worked out once for the whole table; `stirOf` says what it is to one player. Attacks are told apart, by the server's cue. */
+export function lossesOf(prev: PlayerView | null, next: PlayerView): Losses {
+  const losses = new Map<number, { life: number; cards: number }>();
+  if (!prev?.started || !next.started || prev.seat !== next.seat) return losses;
+  if (isUndo(newLogLines(prev.log, next.log), next.players)) return losses;
+  const before = new Set(prev.players.flatMap((p) => [...p.zones.graveyard, ...p.zones.exile].map((c) => c.iid)));
   // Every seat's battlefield: a token that changes controller has not left.
   const left = new Set(next.players.flatMap((p) => p.zones.battlefield.map((c) => c.iid)));
   for (const p of next.players) {
     const old = prev.players.find((x) => x.seat === p.seat);
     if (!old) continue;
-    const lost = Math.max(0, old.life - p.life);
     const cards = [...p.zones.graveyard, ...p.zones.exile].filter((c) => !before.has(c.iid)).length;
     // A token that dies shows up nowhere.
     const tokens = old.zones.battlefield.filter((c) => c.token && !left.has(c.iid)).length;
-    if (p.seat === me) {
-      stir.myLoss += lost;
-      stir.myCards += cards + tokens;
+    losses.set(p.seat, { life: Math.max(0, old.life - p.life), cards: cards + tokens });
+  }
+  return losses;
+}
+
+export function stirOf(losses: Losses, me: number | null): Stir {
+  const stir = noHeat();
+  for (const [seat, { life, cards }] of losses) {
+    if (seat === me) {
+      stir.myLoss += life;
+      stir.myCards += cards;
     } else {
-      stir.otherLoss += lost;
-      stir.otherCards += cards + tokens;
+      stir.otherLoss += life;
+      stir.otherCards += cards;
     }
   }
   return stir;

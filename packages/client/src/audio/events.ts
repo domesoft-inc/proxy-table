@@ -1,6 +1,6 @@
 // Which sounds a change between two views calls for. Pure: no DOM, no audio. Only what the viewer
 // can already see (public zones, counts, the log, their own hand) is read.
-import { parseManaSource, type CardView, type PlayerSummary, type PlayerView, type Zone } from '@proxytable/shared';
+import { parseManaSource, undoLine, type CardView, type PlayerSummary, type PlayerView, type Zone } from '@proxytable/shared';
 import type { CardIndex } from '../data/cardIndex.js';
 import { commanderIdentity } from '../ui/castable.js';
 import type { Overrides } from '../ui/overrides.js';
@@ -61,6 +61,9 @@ export function newLogLines(prev: readonly string[], next: readonly string[]): s
   return [...next];
 }
 
+/** Whether these new lines say that a player took an action back: cards and totals put back are not things happening. */
+export const isUndo = (lines: readonly string[], players: readonly Pick<PlayerSummary, 'name'>[]): boolean => players.some((p) => lines.includes(undoLine(p.name)));
+
 const PUBLIC = ['battlefield', 'graveyard', 'exile', 'command'] as const;
 type Where = (typeof PUBLIC)[number] | 'hand' | 'looking';
 type Places = Map<string, { where: Where; card: CardView }>;
@@ -85,8 +88,7 @@ export function diffEvents(prev: PlayerView | null, next: PlayerView, ctx: DiffC
   if (!prev.started) return myTurn ? ['yourTurn'] : [];
 
   const lines = newLogLines(prev.log, next.log);
-  // An undo puts cards and totals back; that is not anything happening.
-  if (next.players.some((p) => lines.includes(`${p.name} undoes their last action`))) return [];
+  if (isUndo(lines, next.players)) return [];
 
   const events: SlotId[] = [];
   if (prev.turn && next.turn && next.turn.number > prev.turn.number) events.push(myTurn ? 'yourTurn' : 'turnEnd');

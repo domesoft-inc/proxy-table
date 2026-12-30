@@ -36,7 +36,7 @@ export type {
   TurnInfo,
   Zone,
 } from './protocol.js';
-export { AIM_ZONES, DEFAULT_SETTINGS, LIMITS, PHASES, PUBLIC_ZONES, ROOM_GONE, ZONES } from './protocol.js';
+export { AIM_ZONES, DEFAULT_SETTINGS, LIMITS, PHASES, PUBLIC_ZONES, ROOM_GONE, undoLine, ZONES } from './protocol.js';
 export type { SharedDeck, ReceiptRow } from './protocol.js';
 export type { BotOptions } from './rulesProtocol.js';
 export type {
