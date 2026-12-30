@@ -54,3 +54,10 @@ describe('playOut', () => {
     expect(playOut(rows)).toEqual(playOut(rows));
   });
 });
+
+describe('a rock that enters tapped', () => {
+  it('makes no mana the turn it is cast', () => {
+    const stones = (text: string) => playOut([plains(60), row('Stone', 'Artifact', 1, 39, text)]).mana[0]!;
+    expect(stones('Stone enters tapped.\n{T}: Add {C}.')).toBeLessThan(stones('{T}: Add {C}.'));
+  });
+});

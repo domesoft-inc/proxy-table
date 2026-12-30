@@ -37,6 +37,8 @@ interface Sim {
   /** Mana it makes once on the battlefield; 0 for a card that makes none. */
   makes: number;
   creature: boolean;
+  /** Entered tapped, or a creature: its mana starts next turn. */
+  waits: boolean;
   power: number;
   commander: boolean;
 }
@@ -61,6 +63,7 @@ export function playOut(rows: readonly ReportRow[], identity?: readonly Color[])
       cost: manaValueOf(card),
       makes: land ? 0 : made,
       creature: !land && /\bCreature\b/.test(front),
+      waits: !land && (/\bCreature\b/.test(front) || tappedKind(card) === 'always'),
       power: Number.isFinite(power) ? Math.max(0, power) : 0,
       commander: commander === true,
     };
@@ -108,10 +111,9 @@ export function playOut(rows: readonly ReportRow[], identity?: readonly Color[])
         if (pick < 0) break;
         const c = hand.splice(pick, 1)[0]!;
         free -= c.cost;
-        if (c.creature) {
-          board += c.power;
-          waking += c.makes;
-        } else {
+        if (c.creature) board += c.power;
+        if (c.waits) waking += c.makes;
+        else {
           free += c.makes;
           fromOthers += c.makes;
         }
