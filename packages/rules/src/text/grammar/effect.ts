@@ -218,6 +218,14 @@ const ptChange: P<[Quantity, Quantity]> = tok((tk) => {
 /** "up to two target creatures each get ...": the word adds nothing. */
 const each_ = opt(word('each'));
 
+// "Target creature becomes a Treasure artifact with '...' and loses all other card types and abilities" (CR 205.1a, 613.1d, 613.1f): its supertypes stay.
+const becomesTreasure: P<Steps> = map(seq(objectRef, word('becomes'), lit('a treasure artifact with'), lazy(() => quotedAbilities), lit('and loses all other card types and abilities')), ([what, , , abilities]): Steps =>
+  one({ op: 'become', what, dur: 'permanent', mods: [
+    { layer: '4', modify: { k: 'setTypes', supertypes: null, types: ['artifact'], subtypes: ['Treasure'] } },
+    { layer: '6', modify: { k: 'removeAbilities', which: 'all' } },
+    { layer: '6', modify: { k: 'addAbilities', abilities } },
+  ] }));
+
 const quoted: P<string> = tok((tk) => (tk.k === 'quote' ? tk.text : null));
 
 /** A quoted ability, read. */
@@ -614,7 +622,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
-  zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, putSelfIn, handLines, poisonLines, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
+  becomesTreasure, zoneMoves, sacrifice, fight, control, search, shuffle, attach, goad, putSelfIn, handLines, poisonLines, phasesOut, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, transform, choices,
   ...moreClauses,
   ...controlClauses,
   ...castClauses,
