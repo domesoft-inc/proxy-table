@@ -88,6 +88,33 @@ describe('the work an edit costs', () => {
     expect(tiles()[0]).toBe('10cards');
   });
 
+  it('deals the sample games once for the same cards, and again when they change', () => {
+    const made = makeCtx();
+    lands(made, 10);
+    made.state.add(cardNamed('Dawn Recruit'), MAIN);
+    made.state.add(cardNamed('Stormcrown Titan'), SIDE);
+    const { view, el, tiles } = shown(made);
+    const odds = (): string => el.find('odds', (x) => x.classList.contains('de-an-section') && x.dataset.section === 'odds').textContent;
+    const [games, first] = [work.games, odds()];
+    made.state.apply(setName(made.state.deck, 'Another name'));
+    view.draw();
+    const include = el.find('Include Sideboard', (x) => x.getAttribute('type') === 'checkbox' || (x as unknown as { type?: string }).type === 'checkbox');
+    (include as unknown as { checked: boolean }).checked = true;
+    include.dispatch('change');
+    // The sideboard is counted now, but it is not in the games: those stand as they were dealt.
+    expect(tiles()[0]).toBe('12cards');
+    expect(work.games).toBe(games);
+    expect(odds()).toBe(first);
+    made.state.add(cardNamed('Ember Volley'), MAIN);
+    view.draw();
+    // Both kinds of game, casting on time and playing out, each once.
+    expect(work.games - games).toBe(2);
+    expect(odds()).not.toBe(first);
+    made.state.undo();
+    view.draw();
+    expect(odds()).toBe(first);
+  });
+
   it('redraws only the curve when it is split another way', () => {
     const made = makeCtx();
     lands(made, 3);

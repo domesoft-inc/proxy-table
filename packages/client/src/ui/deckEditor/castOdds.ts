@@ -5,7 +5,7 @@ import { isLand, parseManaCost, parseManaSource, type Color, type CostSymbol } f
 import { TURNS, frontType, type ReportRow } from './deckReport.js';
 import { tappedKind } from './playSim.js';
 import { seeded } from '../../set/worlds/scene.js';
-import { shuffle } from './deckReport.js';
+import { shuffle, work } from './deckReport.js';
 
 const DEALS = 4000;
 const LETTERS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -184,6 +184,7 @@ function costValue(raw: string): number {
 }
 
 export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Color[]): CastOdds {
+  work.games += 1;
   /** One entry per card that can be drawn: its name, and for a land the colors it makes. */
   const library: { name: string; land: Omit<Land, 'drawn'> | null; spare?: boolean }[] = [];
   const spells = new Map<string, { need: Need; turn: number; copies: number; hits: number }>();
