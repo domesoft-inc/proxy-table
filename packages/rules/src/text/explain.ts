@@ -117,7 +117,7 @@ const CMP_WORDS: Readonly<Record<string, string>> = { '>=': ' or greater', '<=':
 function suffixes(f: ObjectFilter, many: boolean): string[] {
   const out: string[] = [];
   if (f.controller === 'you' && f.zone !== 'graveyard' && f.zone !== 'hand') out.push(f.zone === 'exile' && !f.linkedTo ? 'you own in exile' : 'you control');
-  if (f.controller === 'opponent') out.push(many ? 'your opponents control' : 'an opponent controls');
+  if (f.controller === 'opponent') out.push(f.zone === 'exile' && !f.linkedTo ? (many ? 'your opponents own in exile' : 'an opponent owns in exile') : many ? 'your opponents control' : 'an opponent controls');
   if (f.controller === 'defendingPlayer') out.push('defending player controls');
   if (f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') out.push('that player controls');
   if (f.power) out.push('with power ' + f.power[1] + (CMP_WORDS[f.power[0]] ?? ''));
@@ -199,7 +199,7 @@ const RESULT_WORDS: Readonly<Record<string, string>> = {
 };
 /** "creature sacrificed", "cards discarded": what "this way" is said of. */
 function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean): string {
-  const bare = of === 'discarded' || of === 'milled' || of === 'revealed' ? 'card' : of === 'countered' ? 'spell' : 'permanent';
+  const bare = of === 'discarded' || of === 'milled' || of === 'revealed' ? 'card' : of === 'countered' || of === 'cast' ? 'spell' : 'permanent';
   const { zone: _z, ...rest } = f ?? {};
   const noun = Object.keys(rest).length === 0 ? bare + (many ? 's' : '') : filterText(rest as ObjectFilter, many) + (bare === 'card' && !/\bcards?$/.test(filterText(rest as ObjectFilter, many)) ? (many ? ' cards' : ' card') : '');
   return noun + ' ' + (RESULT_WORDS[of] ?? of);
@@ -391,6 +391,35 @@ function timesText(q: Quantity): string {
 function oneFromHand(f: ObjectFilter): string {
   const { zone: _z, controller: _c, ...what } = f;
   return article(filterText({ ...what, zone: 'stack' })) + ' from your hand';
+}
+
+/** "Up to one creature card", "a land card", "two cards": cards of a zone that is said after them. */
+function cardsOf(f: ObjectFilter, n: Quantity, upTo: boolean): string {
+  const many = n !== 1;
+  const { zone: _z, controller: _c, ...what } = f;
+  const plain = filterText({ ...what, zone: 'hand' }, many);
+  const words = /\bcards?\b/.test(plain) ? plain : plain.replace(/(?= with(?:out)? | that | named |$)/, many ? ' cards' : ' card');
+  return (upTo ? 'up to ' : '') + (many ? countText(n) + ' ' + words : upTo ? 'one ' + words : article(words));
+}
+
+/**
+ * A choice that is not simply yours (CR 608.2d): another player's, of their own things or of yours ("a
+ * nonland card in your graveyard"), or one you make, or chance makes, for each of them. null for one said elsewhere.
+ */
+function othersChoiceText(s: Extract<StepIR, { op: 'chooses' }>, next?: StepIR): { text: string; used: number } | null {
+  if (s.who === 'you' || s.kinds || s.among || s.aside || s.greatest || s.atMost || s.n === 99 || typeof s.n !== 'number') return null;
+  const told = s.by === 'you' || s.random === true;
+  const inCards = s.filter.zone === 'graveyard' || s.filter.zone === 'hand';
+  const what = inCards ? cardsOf(s.filter, s.n, s.upTo === true) : (s.upTo ? 'up to ' + countText(s.n) + ' ' : s.n === 1 ? '' : countText(s.n) + ' ') + (s.n === 1 && !s.upTo ? aFilter(s.filter) : filterText(s.filter, s.n !== 1));
+  const whose = told ? "that player's" : 'their';
+  const where = s.filter.zone === 'graveyard' ? (s.filter.controller === 'you' ? ' in your graveyard' : s.any ? ' in a graveyard' : ' in ' + whose + ' graveyard') : s.filter.zone === 'hand' ? ' from ' + whose + ' hand'
+    : s.any || s.filter.controller ? '' : told ? ' that player controls' : ' they control';
+  if (told) return { text: 'for ' + PLAYER_WORDS[s.who] + ', choose ' + what + where + (s.random ? ' at random' : ''), used: 1 };
+  // "Each other player may put a creature card from their hand onto the battlefield": chosen and put there in one instruction.
+  const lead = 'return it to the battlefield';
+  const moved = s.filter.zone === 'hand' && next?.op === 'move' && next.to === 'battlefield' && next.what.t === 'it' && !next.from && !next.pick ? stepWords(next).text : '';
+  if (moved.startsWith(lead)) return { text: PLAYER_WORDS[s.who] + (s.upTo && s.n === 1 ? ' may put ' + cardsOf(s.filter, 1, false) : (s.upTo ? ' may put ' : ' puts ') + what) + where + ' onto the battlefield' + moved.slice(lead.length), used: 2 };
+  return { text: PLAYER_WORDS[s.who] + ' chooses ' + what + where, used: 1 };
 }
 
 /** "An instant or sorcery spell with mana value 4 or less from your graveyard": one of the cards there. */
@@ -616,14 +645,21 @@ function durText(d: string): string {
   return w === '' || w === undefined ? '' : ' ' + w;
 }
 
-function stepText(s: StepIR, next?: StepIR): { text: string; used: number } {
+function stepText(s: StepIR, next?: StepIR, after?: StepIR): { text: string; used: number } {
   const outer = pendingX;
   pendingX = null;
-  const r = stepWords(s, next);
+  const r = bothFromHand(s, next, after) ?? stepWords(s, next);
   // An amount written as X is defined after its use (CR 107.3).
   const out = pendingX === null ? r : { text: r.text + ', where X is ' + quantityText(pendingX), used: r.used };
   pendingX = outer;
   return out;
+}
+
+/** "Put a creature card and/or a land card from your hand onto the battlefield": up to one of each, put there together. */
+function bothFromHand(s: StepIR, next?: StepIR, after?: StepIR): { text: string; used: number } | null {
+  if (s.op !== 'chooses' || next?.op !== 'chooses' || !next.plus || after?.op !== 'move' || after.to !== 'battlefield' || after.what.t !== 'it') return null;
+  if (![s, next].every((c) => c.who === 'you' && c.filter.zone === 'hand' && c.n === 1 && c.upTo && !c.orYard)) return null;
+  return { text: 'put ' + cardsOf(s.filter, 1, false) + ' and/or ' + cardsOf(next.filter, 1, false) + ' from your hand onto the battlefield' + stepWords(after).text.slice('return it to the battlefield'.length), used: 3 };
 }
 
 /** An instruction that starts with what the player does ("draw ..."), not with who else does it ("that player discards ..."). */
@@ -880,6 +916,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const put = s.n === 1 ? aFilter(s.filter) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + filterText(s.filter, true);
         if (moved.startsWith(lead)) return { text: 'put ' + put + ' onto the battlefield' + moved.slice(lead.length), used: 2 };
       }
+      const others = othersChoiceText(s, next);
+      if (others !== null) return others;
       const acted = chosenVerbText(s, next, { filterText, amountText, article });
       if (acted !== null) return { text: acted, used: 2 };
       const put = s.filter.zone === 'hand' && s.who === 'you' && next?.op === 'move' && next.to === 'battlefield' && next.what.t === 'it';
@@ -978,7 +1016,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'mayCast': return one('you may ' + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : ' for as long as it remains exiled') + (s.free ? ' without paying its mana cost' : '') + (s.anyMana ? ', and mana of any type can be spent to cast it' : '') + (s.after ? '. If that spell would be put into a graveyard, ' + (s.after === 'exile' ? 'exile it instead' : "put it on the bottom of its owner's library instead") : ''));
     case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
-    case 'castNow': return one((s.by ? PLAYER_WORDS[s.by] + ' may ' : s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + (s.what.t === 'aside' ? castAsideText(s, filterText) : s.what.t === 'each' && s.what.filter.zone === 'hand' && s.what.filter.controller === 'you' ? oneFromHand(s.what.filter) : s.what.t === 'each' && s.what.filter.zone === 'graveyard' && s.what.filter.controller === 'you' ? oneFromYard(s.what.filter) : refText(s.what)) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : '') + (s.mv ? " if that spell's mana value is " + (typeof s.mv.n === 'number' ? s.mv.n + ' or less' : 'less than or equal to ' + quantityText(s.mv.n)) : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
+    case 'castNow': return one((s.by ? (s.byRef?.t === 'target' ? s.byRef.req.text : PLAYER_WORDS[s.by]) + ' may ' : s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + (s.what.t === 'aside' ? castAsideText(s, filterText) : s.what.t === 'each' && s.what.filter.zone === 'hand' && s.what.filter.controller === 'you' ? oneFromHand(s.what.filter).replace(/your hand$/, s.by && s.by !== 'you' ? 'their hand' : 'your hand') : s.what.t === 'result' && (s.any || s.only) ? (s.any ? 'any number of ' + filterText({ ...s.only, zone: 'stack' }, true) : article(filterText({ ...s.only, zone: 'stack' }))) + ' from among the cards ' + (RESULT_WORDS[s.what.of] ?? s.what.of) + ' this way' : s.what.t === 'each' && s.what.filter.zone === 'graveyard' && s.what.filter.controller === 'you' ? oneFromYard(s.what.filter) : refText(s.what)) + (s.transformed ? ' transformed' : '') + (s.free ? (s.any && s.what.t === 'result' ? ' without paying their mana costs' : ' without paying its mana cost') : '') + (s.anyMana ? ', and mana of any type can be spent to cast it' : '') + (s.mv ? " if that spell's mana value is " + (typeof s.mv.n === 'number' ? s.mv.n + ' or less' : 'less than or equal to ' + quantityText(s.mv.n)) : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
     case 'putRest': return one(putRestText(s));
     case 'recall': return one('take the card sacrificed for this');
     case 'piles': return one('that player separates those cards into two piles, and you put one pile into your ' + s.one + ' and the other into your ' + s.other);
@@ -1079,7 +1117,7 @@ export function chainText(all: readonly StepIR[]): string {
   const steps = conniving(all);
   const parts: string[] = [];
   for (let i = 0; i < steps.length;) {
-    const r = stepText(steps[i] as StepIR, steps[i + 1]);
+    const r = stepText(steps[i] as StepIR, steps[i + 1], steps[i + 2]);
     if (r.text !== '') parts.push(r.text);
     i += r.used;
   }
@@ -1092,7 +1130,7 @@ export function effectText(e: EffectIR): string {
   const steps = conniving(e.steps);
   for (let i = 0; i < steps.length;) {
     const s = steps[i] as StepIR;
-    const r = stepText(s, steps[i + 1]);
+    const r = stepText(s, steps[i + 1], steps[i + 2]);
     // Unread words are kept exactly as written, capitals included.
     let text = s.op === 'manual' ? r.text : cap(r.text);
     if (text !== '') sentences.push(text);
