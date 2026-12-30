@@ -5,7 +5,7 @@ import { make } from '../progress/ui.js';
 
 const n = (x: number): string => x.toLocaleString('en-US');
 
-const PLAYED: Record<CasinoGame, string> = { slots: 'Times spun', blackjack: 'Hands played', plinko: 'Rolls dropped', scratch: 'Cards scratched', hilo: 'Runs played', wheel: 'Wheel spins' };
+const PLAYED: Record<CasinoGame, string> = { slots: 'Times spun', blackjack: 'Hands played', plinko: 'Rolls dropped', scratch: 'Cards scratched', hilo: 'Runs played', wheel: 'Wheel spins', mines: 'Games played' };
 
 export function statsPanel(game: CasinoGame): { element: HTMLElement; draw(): void } {
   const element = make('section', 'pg-card cs-stats');
@@ -24,7 +24,7 @@ export function statsPanel(game: CasinoGame): { element: HTMLElement; draw(): vo
       rows.replaceChildren(
         row(PLAYED[game], n(plays)),
         // Cards are free: there is nothing spent to set the gain against.
-        ...(game === 'scratch' ? [row('Pizza Roll wins', n(money)), row('Cosmetic wins', n(items)), row('No win', n(Math.max(0, plays - money - items))), row('Pizza Rolls gained', n(gained))] : [row('Pizza Rolls spent', n(spent)), row('Pizza Rolls gained', n(gained)), row('Up or down', `${net > 0 ? '+' : ''}${n(net)}`)]),
+        ...(game === 'mines' ? [row('Fields cleared', n(money)), row('Pizza Rolls gained', n(gained))] : game === 'scratch' ? [row('Pizza Roll wins', n(money)), row('Cosmetic wins', n(items)), row('No win', n(Math.max(0, plays - money - items))), row('Pizza Rolls gained', n(gained))] : [row('Pizza Rolls spent', n(spent)), row('Pizza Rolls gained', n(gained)), row('Up or down', `${net > 0 ? '+' : ''}${n(net)}`)]),
       );
     },
   };

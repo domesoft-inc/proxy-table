@@ -19,7 +19,7 @@ export interface Spin {
   win: number;
 }
 
-export const CASINO_GAMES = ['slots', 'blackjack', 'plinko', 'scratch', 'hilo', 'wheel'] as const;
+export const CASINO_GAMES = ['slots', 'blackjack', 'plinko', 'scratch', 'hilo', 'wheel', 'mines'] as const;
 export type CasinoGame = (typeof CASINO_GAMES)[number];
 
 /** One game's running totals: times played, rolls put in and rolls paid back. */

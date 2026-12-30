@@ -178,3 +178,18 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-scratch-room .cs-play > .cs-bet, .cs-scratch-room .cs-play > .cs-spin { height: 46px; flex: none; }
 .cs-scratch-room .cs-pile { width: 100%; height: 70px; flex: none; align-content: flex-start; }
 .cs-scratch-room .cs-said { height: 2.4em; margin: 4px 0 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+/* Minesweeper: the field scrolls inside its box, however big it is. */
+.cs-mines-room .cs-stage { flex-basis: 720px; }
+.cs-mines-room .cs-board { max-width: 720px; }
+.cs-mines-left { min-width: 120px; }
+.cs-flagging { padding: 0 14px; }
+.cs-mines-box { max-width: 100%; max-height: min(520px, 50vh); overflow: auto; border-radius: 10px; border: 3px solid #e8b64a; background: #3b4554; }
+.cs-mines { display: grid; grid-template-columns: repeat(var(--side), 26px); grid-auto-rows: 26px; gap: 1px; width: max-content; padding: 4px; }
+.cs-mine { position: relative; padding: 0; border: 2px solid; border-color: #f4f7fb #7d8a9c #7d8a9c #f4f7fb; background: #c3ccd8; font: inherit; font-size: 15px; font-weight: 900; line-height: 1; cursor: pointer; }
+.cs-mine.open { border: 1px solid #b9b09c; background: #f4ecd8; cursor: default; }
+.cs-mine.n1 { color: #1d4ed8; } .cs-mine.n2 { color: #15803d; } .cs-mine.n3 { color: #dc2626; } .cs-mine.n4 { color: #6d28d9; }
+.cs-mine.n5 { color: #92400e; } .cs-mine.n6 { color: #0e7490; } .cs-mine.n7 { color: #111; } .cs-mine.n8 { color: #555; }
+.cs-mine.flag::after { content: ''; position: absolute; left: 7px; top: 4px; width: 11px; height: 9px; background: #e11d48; clip-path: polygon(0 0, 100% 50%, 0 100%); box-shadow: 0 0 0 1px #000; }
+.cs-mine.flag::before { content: ''; position: absolute; left: 6px; top: 4px; width: 2px; height: 15px; background: #16181d; }
+.cs-mine.mine::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9aa4b5, #16181d 60%); box-shadow: 0 0 0 2px #16181d; }
+.cs-mine.boom { background: #ff5a3c; }

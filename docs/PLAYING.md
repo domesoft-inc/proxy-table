@@ -475,6 +475,9 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   three money bags win the rolls, about one card in five. About one card in five is themed (Magic,
   Skyrim, NBA or America), and three treasure chests on one of those win something out of that chest.
   That happens to about one card in a hundred.
+- **Minesweeper:** free to play. Clear every square that has no mine. The fields are 9×9 (pays 15),
+  16×16 (30), 30×30 (50), 50×50 (70) and 100×100 (100). Right-click, or press **Flag**, to mark a mine.
+  On the biggest fields you will sometimes have to guess.
 - **Higher or lower:** guess whether the next card is higher or lower. Each right guess grows the pot.
   Cash out whenever you like; one wrong guess (an equal card too) loses it.
 - **Wheel of Fortune:** bet at least 50 and spin. It can multiply your bet, give some or none of it

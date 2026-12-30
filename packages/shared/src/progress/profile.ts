@@ -4,6 +4,7 @@ import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, i
 import { deal, handOf, hit, stand, type Hand } from './blackjack.js';
 import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Spin } from './casino.js';
 import { dropBall, type Drop } from './plinko.js';
+import { mineSize } from './mines.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
 import { WHEEL_BETS, WHEEL_PRIZES, guessHiLo, hiloOf, startHiLo, turnWheel, type Guess, type HiLo } from './games.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
@@ -296,6 +297,7 @@ export type ProfileAction =
   | { k: 'bj'; move: 'hit' | 'stand' | 'double'; hand: number; cards: number }
   | { k: 'plinko'; bet: number }
   | { k: 'scratch'; card: string }
+  | { k: 'mines'; size: string; won: boolean }
   | { k: 'hilodeal'; bet: number }
   /** `run` and `step`: which run and how far into it, as for blackjack. */
   | { k: 'hilo'; move: Guess | 'cash'; run: number; step: number }
@@ -387,6 +389,16 @@ export function dropCards(p: Profile, id: string, score: number, won: boolean, r
   const cards = Array.from({ length: count }, (_, i) => dropCard(`${id}-${i}`, random));
   p.scratchCards = [...(p.scratchCards ?? []), ...cards].slice(-CARDS_KEPT);
   return count;
+}
+
+/** A game of Minesweeper, over. */
+function mines(p: Profile, size: string, won: boolean): ActionResult {
+  const played = mineSize(size);
+  if (!played) return no('That is not a field size.');
+  const pay = won ? played.pays : 0;
+  p.rolls += pay;
+  tally(p, 'mines', 1, 0, pay, { money: won ? 1 : 0 });
+  return { ok: true };
 }
 
 function scratch(p: Profile, id: string, random: () => number): ActionResult {
@@ -489,6 +501,8 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return playHand(p, action);
     case 'plinko':
       return plinko(p, action.bet, random);
+    case 'mines':
+      return mines(p, action.size, action.won);
     case 'scratch':
       return scratch(p, action.card, random);
     case 'hilodeal':
