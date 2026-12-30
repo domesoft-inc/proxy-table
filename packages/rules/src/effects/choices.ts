@@ -12,6 +12,7 @@ import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
+import { seatWord } from '../turnOrder.js';
 import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
@@ -42,7 +43,7 @@ function villainous(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): 
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: VILLAINOUS_TITLE,
-      body: { k: 'modes', min: 1, max: 1, texts: step.texts ?? step.modes.map((m) => describe(m)) }, default: { k: 'modes', modes: [0] },
+      body: { k: 'modes', min: 1, max: 1, texts: step.modes.map((m) => facedWords(run, m)) }, default: { k: 'modes', modes: [0] },
     }));
   }
   const a = answers[0];
@@ -50,7 +51,20 @@ function villainous(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): 
 }
 
 /** What the prompt is called; the computer player knows by it that the options are another player's words (bot/mind.ts). */
-export const VILLAINOUS_TITLE = 'facing a villainous choice ("they" and "that player" are you)';
+export const VILLAINOUS_TITLE = 'facing a villainous choice';
+
+/** One option of a villainous choice, said to the player who faces it (CR 701.55a): what they do themself, and what the player who set the choice does, by name. */
+function facedWords(run: Run, e: EffectIR): string {
+  const foe = seatWord(run.you);
+  const parts = e.steps.map((s): string => {
+    const who = 'who' in s && !('whoRef' in s && s.whoRef) ? s.who : undefined;
+    if (who === 'thatPlayer') return chainText([{ ...s, who: 'you' } as StepIR]).replace(/^you /, '');
+    if (who === 'you') return chainText([{ ...s, who: 'thatPlayer' } as StepIR]).replace(/\byour\b/g, 'their').replace(/\bthat player\b/g, foe);
+    return foe + ': ' + inWords(run, { steps: [s] }).replace(/\bthat player\b/g, 'you');
+  });
+  const text = parts.join(', and ');
+  return text.replace(/^[a-z]/, (c) => c.toUpperCase()) + '.';
+}
 
 export function modal(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): Out {
   if (step.who !== undefined) return villainous(run, step, answers);

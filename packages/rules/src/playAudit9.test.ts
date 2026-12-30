@@ -89,3 +89,21 @@ describe('"look at the top card of your library. If it\'s a land card, you may p
     expect(no.sc.find('Test Bog').zone).toBe('hand');
   });
 });
+
+describe('a villainous choice says what each option takes (CR 701.55a, 608.2d)', () => {
+  const faced = (options: string, chosen = 0): [string[], PlayTable] => {
+    const keep = being('Test Keep', 'Construct', '5/5', 'Flying, deathtouch\nWhenever Test Keep deals combat damage to a player, that player faces a villainous choice — ' + options);
+    const t = playTable({ libraries: lands(2), battlefield: [[keep], [ox()]] });
+    fight(t, [['Test Keep', 1]], [], modes(chosen));
+    return [texts(t), t];
+  };
+  it('what they do and how much, and what the other player does, by name', () => {
+    const [said, t] = faced('They sacrifice a nontoken creature of their choice, or they lose 2 life and you draw two cards.', 1);
+    expect(said).toStrictEqual(['Sacrifice a nontoken creature.', 'Lose 2 life, and Seat 1 draws two cards.']);
+    expect([lives(t), t.hand(0).length, countNamed(t, 'Test Ox')]).toStrictEqual([[40, 33], 2, 1]);
+  });
+  it('also of what is done to them, and with the other player\'s things', () => {
+    expect(faced('They discard two cards, or this creature deals 3 damage to that player.')[0]).toStrictEqual(['Discard two cards.', 'Seat 1: Test Keep deals 3 damage to you.']);
+    expect(faced('They mill three cards, or you create a Treasure token.')[0]).toStrictEqual(['Mill three cards.', 'Seat 1: create a Treasure token.']);
+  });
+});

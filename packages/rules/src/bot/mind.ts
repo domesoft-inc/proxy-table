@@ -542,7 +542,7 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     case 'targets': return aimAt(t, p, b);
     case 'modes': {
-      // Another player's words, in which "they" is the computer player: the option that gives that player least (CR 701.55).
+      // What the computer player does, and what the player who set the choice does: the option that gives that player least (CR 701.55).
       if (p.title === VILLAINOUS_TITLE) {
         const cost = (s: string): number => gainIn(s) + (/sacrifices? /.test(s) && /creature/.test(s) && creaturesOf(t, t.me).length === 0 ? -3 : 0);
         return { k: 'modes', modes: [top(b.texts.map((s, i) => ({ s, i })), 1, (x) => -cost(plain(x.s)))[0]?.i ?? 0] };
