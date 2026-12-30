@@ -386,11 +386,11 @@ describe('countering a spell that targets you', () => {
 describe('copying a spell and sending the original home', () => {
   it('leaves the original in hand and resolves the copy', () => {
     const cheer = written('Cheer', 'Instant', '{W}', 'You gain 5 life.');
-    const turn = written('Turnabout', 'Instant', '{U}', "Copy target instant or sorcery spell, then return it to its owner's hand. You may choose new targets for the copy.");
+    const turn = written('Back Turn', 'Instant', '{U}', "Copy target instant or sorcery spell, then return it to its owner's hand. You may choose new targets for the copy.");
     const t = playTable({ hands: [[cheer], [turn]] });
     t.put(0, 'Cheer');
     t.d.pass(0);
-    t.cast(1, 'Turnabout');
+    t.cast(1, 'Back Turn');
     t.settle();
     expect([t.sc.find('Cheer', { zone: 'hand' }) !== undefined, t.life(1), t.life(0)]).toEqual([true, 45, 40]);
   });
@@ -547,7 +547,7 @@ describe('protection from cheap things', () => {
 
 describe('spells cast out of turn', () => {
   it('makes a token only for one cast on somebody else\'s turn', () => {
-    const horn = written('War Horn', 'Enchantment', '{G}', "Whenever an opponent casts a spell, if it's not their turn, create a 3/3 green Elephant creature token.");
+    const horn = written('Herd Horn', 'Enchantment', '{G}', "Whenever an opponent casts a spell, if it's not their turn, create a 3/3 green Elephant creature token.");
     const quip = written('Quip', 'Instant', '{U}', 'Draw a card.');
     const later = written('Later Quip', 'Instant', '{U}', 'Draw a card.');
     const card = (n: string) => written(n, 'Sorcery', '{W}', 'You gain 1 life.');
@@ -560,7 +560,7 @@ describe('spells cast out of turn', () => {
     expect(herd()).toBe(0);
   });
   it('sees an instant on another turn', () => {
-    const horn = written('War Horn', 'Enchantment', '{G}', "Whenever an opponent casts a spell, if it's not their turn, create a 3/3 green Elephant creature token.");
+    const horn = written('Herd Horn', 'Enchantment', '{G}', "Whenever an opponent casts a spell, if it's not their turn, create a 3/3 green Elephant creature token.");
     const quip = written('Quip', 'Instant', '{U}', 'You gain 1 life.');
     const t = playTable({ hands: [[], [quip]], battlefield: [[horn], []] });
     t.d.pass(0);

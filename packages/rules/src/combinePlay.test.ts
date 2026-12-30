@@ -12,7 +12,7 @@ describe('combining into one token and coming apart (CR 603.7c, 607.2a)', () => 
     const ids = bots.map((_b, i) => t.sc.id('Bot ' + (i + 1)));
     t.activate(0, 'Frame Core', 0, (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: ids } : undefined));
     const field = () => t.sc.state.zones.battlefield.map((id) => [chars(t.sc.state, t.sc.lib, id).name, t.sc.state.objects[id]!.status.tapped]);
-    expect(field()).toEqual([['Mechtitan', false]]);
+    expect(field()).toEqual([['Frame', false]]);
     const token = t.sc.state.zones.battlefield[0]!;
     t.cast(0, 'Snip', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: token }]] } : undefined));
     expect(field().sort()).toEqual([['Bot 1', true], ['Bot 2', true], ['Bot 3', true], ['Bot 4', true]]);

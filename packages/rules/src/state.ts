@@ -271,7 +271,7 @@ export interface GameObject {
   unlocked?: number[];
   /** An Aura that entered on a card in a graveyard, which alone may be attached off the battlefield (CR 303.4a). */
   onGraveyard?: true;
-  /** An Aura that now enchants only the permanent it put onto the battlefield, by that permanent's id (Animate Dead). */
+  /** An Aura that now enchants only the permanent it put onto the battlefield, by that permanent's id (CR 303.4). */
   enchantsPut?: ObjId;
   /** Soulbond: the creature this one is paired with, and who controlled both as they paired (CR 702.95). */
   paired?: { with: ObjId; seat: Seat };

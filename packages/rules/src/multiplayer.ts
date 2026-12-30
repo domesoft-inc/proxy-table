@@ -62,7 +62,7 @@ export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: re
   checkGameEnd(state);
 }
 
-/** Lich's Mirror's new start: hand, graveyard and every permanent the seat owns go into the library. */
+/** A new start in place of losing: hand, graveyard and every permanent the seat owns go into the library. */
 function startOver(state: GameState, lib: CardLibrary, seat: Seat): void {
   const ids = [...zoneList(state, 'hand', seat), ...zoneList(state, 'graveyard', seat), ...objectsIn(state, 'battlefield').filter((o) => o.owner === seat).map((o) => o.id)];
   zones.moveObjects(state, lib, ids.map((id) => makeMoveRequest(id, 'library', 'effect', { commanderChoiceMade: true })));

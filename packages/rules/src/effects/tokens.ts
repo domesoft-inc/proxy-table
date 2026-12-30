@@ -73,6 +73,8 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   // The card-database entries the creating card is linked to come first, then its owner's and its controller's.
   const maker = sourceDefOf(run);
   const how = { prefer: maker?.related ?? [], seats: [run.obj.owner, run.you] };
+  // "Create ~, a legendary ... token": named what the card calls itself, its name up to a comma or its first word (CR 111.4).
+  if (spec.name === '~') spec = { ...spec, name: maker?.name.split(maker.name.includes(',') ? ',' : ' ')[0] ?? 'Token' };
   if (spec.predefined !== undefined && Object.hasOwn(PREDEFINED_TOKENS, spec.predefined)) {
     const made = statedToken(lib, spec, how, () => null);
     return given ? { ...made, def: given.key } : made;
