@@ -92,7 +92,7 @@ describe('Combos', () => {
 
 describe('moving a copy known only by its uuid', () => {
   it('leaves a different printing in the maybeboard alone', () => {
-    const deck = { ...emptyDeck('d'), entries: [{ name: 'Plains', set: '', num: '', uuid: 'a', count: 1, zone: 'side' as const }] };
+    const deck = { ...emptyDeck('d'), entries: [{ name: 'Plains', set: '', num: '', uuid: 'a', count: 1, zone: 'maybe' as const }] };
     const rows = addCard(deck, { name: 'Plains', set: '', num: '', uuid: 'b', isToken: false }, MAYBE)!.deck.entries;
     expect(rows.map((e) => e.uuid)).toEqual(['a', 'b']);
   });
