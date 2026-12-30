@@ -2,7 +2,7 @@
 // deck many times. Lands only: mana rocks and creatures are not counted. Pure, and seeded, so a deck
 // always shows the same numbers.
 import { isLand, parseManaCost, parseManaSource, type Color, type CostSymbol } from '@proxytable/shared';
-import { TURNS, type ReportRow } from './deckReport.js';
+import { TURNS, frontType, type ReportRow } from './deckReport.js';
 import { tappedKind } from './playSim.js';
 import { seeded } from '../../set/worlds/scene.js';
 import { shuffle } from './deckReport.js';
@@ -10,6 +10,8 @@ import { shuffle } from './deckReport.js';
 const DEALS = 4000;
 const LETTERS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const bit = (letter: string): number => 1 << LETTERS.indexOf(letter);
+/** Set as well on the mana of a snow land: the only mana that pays {S}. */
+const SNOW = 1 << LETTERS.length;
 
 export interface CastOdds {
   /** For turns 1..TURNS on the play. */
@@ -34,7 +36,7 @@ export function needOf(raw: string): Need | null {
   const need: Need = { lands: 0, pips: [], either: [] };
   for (const s of symbols) {
     if (s.kind === 'generic') need.lands += s.n;
-    else if (s.kind === 'snow') need.lands += 1;
+    else if (s.kind === 'snow') need.pips.push(SNOW);
     else if (s.kind === 'color' || s.kind === 'colorless') need.pips.push(bit(s.kind === 'color' ? s.c : 'C'));
     else if (s.kind === 'hybrid') {
       const generic = s.options.find((o): o is number => typeof o === 'number');
@@ -171,7 +173,15 @@ function castable(need: Need, turn: number, lands: readonly Land[]): boolean {
 }
 
 /** A card's mana value: as its file says, or counted from its cost where the file says nothing. */
-export const manaValueOf = (card: { cmc: number; manaCost: string }): number => Math.max(0, Math.trunc(card.cmc) || needOf(card.manaCost)?.lands || 0);
+export const manaValueOf = (card: { cmc: number; manaCost: string }): number => Math.max(0, Math.trunc(card.cmc) || costValue(card.manaCost));
+
+/** The mana value of a cost's first half. Unlike what it asks of lands, symbols that life can pay count. */
+function costValue(raw: string): number {
+  const need = needOf(raw);
+  if (!need) return 0;
+  const life = parseManaCost((raw.split(' // ')[0] ?? '').trim())!.reduce((sum, s) => sum + (s.kind === 'phyrexian' ? (s.options?.find((o): o is number => typeof o === 'number') ?? 1) : 0), 0);
+  return need.lands + life;
+}
 
 export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Color[]): CastOdds {
   /** One entry per card that can be drawn: its name, and for a land the colors it makes. */
@@ -194,7 +204,8 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
       const source = parseManaSource(card, identity);
       const choices = source.kind === 'known' ? source.choices : [];
       // A land whose mana cannot be read is still a land: one mana of no color.
-      makes = { ways: choices.length > 0 ? choices.map((c) => c.map(bit)) : [[0]], tapped: tappedKind(card) === 'always' };
+      const snow = /\bSnow\b/.test(frontType(card.typeLine)) ? SNOW : 0;
+      makes = { ways: choices.length > 0 ? choices.map((c) => c.map((x) => bit(x) | snow)) : [[snow]], tapped: tappedKind(card) === 'always' };
     }
     // One copy of each spell is the one in hand when its own chance is worked out.
     const spare = need !== null && !spells.has(card.name);
@@ -207,15 +218,18 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
   }
 
   const random = seeded(1);
-  /** The lands among the first `n` cards, not counting `held`'s copy. */
+  /** Where the held card sits among those seen; its own source, so that the deals stay as they were. */
+  const slots = seeded(3);
+  /** The lands among the first `n` cards, not counting `held`'s copy, which has one of the `n + 1` slots. */
   const landsSeen = (n: number, held?: string): Land[] => {
     const lands: Land[] = [];
+    const at = held === undefined ? Infinity : Math.floor(slots() * (n + 1));
     for (let i = 0, seen = 0; i < library.length && seen < n; i++) {
       const c = library[i]!;
       if (c.spare && c.name === held) continue;
       seen++;
       // Seven in hand on turn 1, then one a turn.
-      if (c.land !== null) lands.push({ ...c.land, drawn: Math.max(1, seen - 6) });
+      if (c.land !== null) lands.push({ ...c.land, drawn: Math.max(1, seen + (seen > at ? 1 : 0) - 6) });
     }
     return lands;
   };

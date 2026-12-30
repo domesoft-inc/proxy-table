@@ -20,11 +20,11 @@ export function answersOf(card: Pick<IndexCard, 'text'>): AnswerKind[] {
   const text = card.text.toLowerCase();
   const found = new Set<AnswerKind>();
   const note = (kinds: readonly AnswerKind[]): void => kinds.forEach((k) => found.add(k));
-  // Up to the end of the phrase; a card in a graveyard is not a permanent.
-  for (const m of text.matchAll(/\b(?:destroy|exile) (?:up to \w+ |any number of )?(?:other |another )?(?:target|all|each) ([^.,;]*)/g)) {
+  // Up to the end of the phrase, past the commas of a list of types ("artifact, creature, or enchantment"); a card in a graveyard is not a permanent.
+  for (const m of text.matchAll(/\b(?:destroy|exile) (?:up to \w+ |any number of )?(?:other |another )?(?:target|all|each) ((?:(?:artifact|creature|enchantment|planeswalker|land|battle), (?=(?:(?:artifact|creature|enchantment|planeswalker|land|battle), )*(?:and\/)?or ))*(?:(?:and\/)?or )?[^.,;]*)/g)) {
     if (!/\bcards?\b|\bgraveyard/.test(m[1] as string)) note(kindsNamed((m[1] as string).split(/ (?:you|that|with|unless|until|an opponent) /)[0] as string));
   }
-  for (const m of text.matchAll(/\bcounter target ([^.,;]*?)spells?\b/g)) {
+  for (const m of text.matchAll(/\bcounter target ((?:(?:artifact|creature|enchantment|planeswalker|land|battle), (?=(?:(?:artifact|creature|enchantment|planeswalker|land|battle), )*(?:and\/)?or ))*(?:(?:and\/)?or )?[^.,;]*?)spells?\b/g)) {
     const words = (m[1] as string).trim();
     if (words === '') note(ANSWER_KINDS);
     else {

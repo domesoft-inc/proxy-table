@@ -1,7 +1,7 @@
 // The chance of having the lands and colors for a card in time.
 import { describe, expect, it } from 'vitest';
 import { indexCard } from '../../testing/tableKit.js';
-import { buildCastOdds } from './castOdds.js';
+import { buildCastOdds, manaValueOf } from './castOdds.js';
 import { playOut } from './playSim.js';
 import type { ReportRow } from './deckReport.js';
 
@@ -141,5 +141,31 @@ describe('a card the card database does not have', () => {
     expect(known).toBe(1);
     expect(among).toBeLessThan(0.75);
     expect(() => playOut([plains, missing])).not.toThrow();
+  });
+});
+
+describe('a snow cost', () => {
+  it('is paid only by snow lands', () => {
+    const captain = row('Captain', 'Legendary Creature', '{S}', 1, true);
+    const lands = (type: string) => ({ card: indexCard('Field', type, '', '({T}: Add {W}.)', {}), set: '', num: '', count: 99 });
+    expect(buildCastOdds([lands('Basic Land — Plains'), captain]).commanders[0]!.chances[0]).toBe(0);
+    expect(buildCastOdds([lands('Basic Snow Land — Plains'), captain]).commanders[0]!.chances[0]).toBe(1);
+  });
+});
+
+describe('a cost the card file gives no mana value for', () => {
+  it('counts the symbols that life can pay', () => {
+    expect(manaValueOf({ cmc: 0, manaCost: '{1}{W/P}' })).toBe(2);
+    expect(manaValueOf({ cmc: 0, manaCost: '{2/P}{G}' })).toBe(3);
+  });
+});
+
+describe('a tapped land drawn after the opening hand, with the spell held', () => {
+  it('cannot be used the turn it is drawn', () => {
+    const gate = { card: indexCard('White Gate', 'Land', '', 'White Gate enters tapped.\n{T}: Add {W}.', {}), set: '', num: '', count: 1 };
+    const island = { card: indexCard('Island', 'Basic Land — Island', '', '({T}: Add {U}.)', {}), set: '', num: '', count: 8 };
+    const chance = buildCastOdds([gate, island, row('Scout', 'Creature', '{1}{W}', 1)]).hardest[0]!.chance;
+    expect(chance).toBeGreaterThan(0.66);
+    expect(chance).toBeLessThan(0.70);
   });
 });

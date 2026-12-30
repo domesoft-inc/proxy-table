@@ -11,6 +11,9 @@ describe('answers', () => {
   it('reads which kinds of permanent a card can deal with', () => {
     expect(hits('Destroy target creature.')).toEqual(['Creatures']);
     expect(hits('Exile up to one target artifact or enchantment.')).toEqual(['Artifacts', 'Enchantments']);
+    expect(hits('Destroy target artifact, creature, or enchantment.')).toEqual(['Creatures', 'Artifacts', 'Enchantments']);
+    expect(hits('Counter target artifact, creature, or planeswalker spell.')).toEqual(['Creatures', 'Artifacts', 'Planeswalkers']);
+    expect(hits('Destroy target creature, then you gain 2 life.')).toEqual(['Creatures']);
     expect(hits('Destroy target nonland permanent.')).toEqual(['Creatures', 'Artifacts', 'Enchantments', 'Planeswalkers']);
     expect(hits('Destroy target noncreature permanent.')).toEqual(['Artifacts', 'Enchantments', 'Planeswalkers']);
     expect(hits('Sparks deals 3 damage to any target.')).toEqual(['Creatures', 'Planeswalkers']);
