@@ -5,7 +5,7 @@ import './wagers.css';
 import { testRefill } from '../casino/refill.js';
 import {
   MARKETS, WAGER_KINDS, WAGER_STATS, chance, describeWager, rangesFor, seenFor, timesFor,
-  type GameFacts, type Market, type Profile, type ServerMsg, type Wager, type WagerKind,
+  wagerWon, type GameFacts, type Market, type Profile, type ServerMsg, type Wager, type WagerKind,
 } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
 import { getPref, setPref } from '../prefs.js';
@@ -318,21 +318,59 @@ let result: Extract<ServerMsg, { t: 'gameResult' }> | null = null;
 let receipts: Extract<ServerMsg, { t: 'tableReceipts' }> | null = null;
 let waiting: ReturnType<typeof setTimeout> | undefined;
 
-async function settle(room: string, facts: GameFacts, final: boolean): Promise<void> {
-  const before = profile().rolls;
-  const open = betsIn(room).length;
-  if (!open) return;
-  const came = await act({ k: 'wagerSettle', room, facts, final });
-  const back = profile().rolls - before;
-  const judged = open - betsIn(room).length;
-  if (!judged) return;
-  note = !came.ok ? (came.reason ?? '') : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls!` : 'No wager came in this time.';
-  const toast = make('div', 'wg-toast', note);
-  toast.setAttribute('role', 'status');
-  document.body.append(toast);
-  setTimeout(() => toast.remove(), 7000);
-  chipDrawn = '';
-  drawChip();
+/** How the bets on one game have gone: won less staked, and how many are still to be judged. */
+export interface WagerOutcome {
+  net: number;
+  judged: number;
+  pending: number;
+}
+const outcomes = new Map<string, WagerOutcome>();
+const watchers = new Set<() => void>();
+
+/** For the end-of-match screen; null when nothing was bet on the game. */
+export function wagerOutcome(gameId: string): WagerOutcome | null {
+  const came = outcomes.get(gameId);
+  if (came) return came;
+  const riding = (profile().wagers ?? []).filter((w) => w.locked).length;
+  return riding ? { net: 0, judged: 0, pending: riding } : null;
+}
+
+export function onWagerOutcome(fn: () => void): () => void {
+  watchers.add(fn);
+  return () => void watchers.delete(fn);
+}
+
+/** One at a time: two at once would each count the same bets. */
+let settling: Promise<void> = Promise.resolve();
+
+function settle(room: string, facts: GameFacts, final: boolean, gameId?: string): Promise<void> {
+  settling = settling.then(async () => {
+    const before = betsIn(room);
+    if (!before.length) return;
+    const came = await act({ k: 'wagerSettle', room, facts, final });
+    const left = betsIn(room);
+    const judged = before.filter((w) => !left.some((o) => o.id === w.id));
+    if (!judged.length) return;
+    // Worked out from the bets themselves: the game's own pay lands in the purse about now too.
+    const back = judged.reduce((sum, w) => {
+      const hit = wagerWon(w, facts);
+      return sum + (hit === null ? w.amount : hit ? pays(w) : 0);
+    }, 0);
+    const net = back - judged.reduce((sum, w) => sum + w.amount, 0);
+    if (gameId) {
+      const was = outcomes.get(gameId);
+      outcomes.set(gameId, { net: (was?.net ?? 0) + net, judged: (was?.judged ?? 0) + judged.length, pending: left.length });
+      for (const fn of [...watchers]) fn();
+    }
+    note = !came.ok ? (came.reason ?? '') : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls!` : 'No wager came in this time.';
+    const toast = make('div', 'wg-toast', note);
+    toast.setAttribute('role', 'status');
+    document.body.append(toast);
+    setTimeout(() => toast.remove(), 7000);
+    chipDrawn = '';
+    drawChip();
+  });
+  return settling;
 }
 
 function judge(): void {
@@ -351,9 +389,10 @@ function judge(): void {
   };
   const all = facts.stats.every(Boolean);
   clearTimeout(waiting);
-  void settle(at.room, facts, all);
+  const { gameId } = result;
+  void settle(at.room, facts, all, gameId);
   // A player whose figures never come (a computer player has none) must not hold the bets for good.
-  if (!all) waiting = setTimeout(() => void settle(at.room, facts, true), WAIT_MS);
+  if (!all) waiting = setTimeout(() => void settle(at.room, facts, true, gameId), WAIT_MS);
 }
 
 onServerMessage((message: ServerMsg) => {

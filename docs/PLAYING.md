@@ -1056,5 +1056,6 @@ Each outcome shows its chance, what it multiplies your stake by and what you wou
 from the games your profile remembers, so early on they are mostly a plain guess. A bet nobody can
 judge (for example the figures of a computer player) gives your stake back.
 
-A rules game settles your bets by itself. At the free table, click the **wagers locked** button at
+A rules game settles your bets by itself, and the end screen adds them to your Pizza Roll payout:
+what you won or lost, and what the game came to altogether, which can be less than nothing. At the free table, click the **wagers locked** button at
 the bottom left after everyone's second turn, press **The game is over** and say who won.

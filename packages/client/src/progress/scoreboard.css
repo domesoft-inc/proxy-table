@@ -107,3 +107,9 @@ body:has(> .pt-over) .sb-scroll { padding-top: 62px; }
 .sb-players .sb-player.on { outline: 2px solid #ffd76a; }
 .sb-players .sb-lv { display: inline; }
 .sb-practice { margin: 8px 0 0; text-align: center; opacity: 0.8; }
+
+/* What the bets on the game did to its pay. Shown at once: they can arrive after the rest has. */
+.sb-over .sb-line.wager { animation: none; opacity: 1; }
+.sb-over .sb-line.wager.up b { color: #7dff8a; }
+.sb-over .sb-line.wager.down b { color: #ff6b7a; }
+.sb-over .sb-line.wager.sum { font-size: 1.15em; font-weight: 900; border-top: 2px solid rgba(232, 182, 74, 0.6); }

@@ -3,6 +3,7 @@
 import './scoreboard.css';
 import { MANA, manaTotal, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
 import { onReceipts, tableReceipts } from './social.js';
+import { onWagerOutcome, wagerOutcome } from './wagers.js';
 import { backUrl } from '../store/apply.js';
 import type { BACKS } from '../store/content/backs.js';
 import { motionLevel } from '../ui/motion.js';
@@ -204,7 +205,25 @@ function mvpPanel(match: MatchReport): HTMLElement {
   return panel('sb-mvp', mvp.token ? 'Your standout token' : 'Your standout card', stage, ribbon, make('div', 'sb-name', mvp.name), mvp.title ? make('div', 'sb-badge', mvp.title) : null, feats);
 }
 
-function xpPanel(r: Receipt, still: boolean): HTMLElement {
+/** The bets on this game, under its pay: what they won or lost, and what the game came to with them. */
+function wagerLines(box: HTMLElement, earned: number, gameId: string): void {
+  const came = wagerOutcome(gameId);
+  if (!came) return void box.replaceChildren();
+  const signed = (x: number): string => `${x < 0 ? '−' : '+'}${n(Math.abs(x))} 🍕`;
+  const line = (label: string, value: string, tone: string): HTMLElement => {
+    const el = make('div', `sb-line wager ${tone}`);
+    el.append(make('span', '', label), make('b', '', value));
+    return el;
+  };
+  const tone = (x: number): string => (x < 0 ? 'down' : 'up');
+  const lines: HTMLElement[] = [];
+  if (came.judged) lines.push(line(`Wagers (${came.judged} settled)`, signed(came.net), tone(came.net)));
+  if (came.pending) lines.push(line(`${came.pending} wager${came.pending === 1 ? '' : 's'} still being judged`, '…', 'up'));
+  if (came.judged) lines.push(line('Pizza Rolls from this game', signed(earned + came.net), `sum ${tone(earned + came.net)}`));
+  box.replaceChildren(...lines);
+}
+
+function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement {
   let row = 0;
   const delay = (): number => 500 + row * 120;
   const root = panel('sb-receipt', 'Experience receipt');
@@ -240,6 +259,7 @@ function xpPanel(r: Receipt, still: boolean): HTMLElement {
   line('Total XP', r.totalXp, (x) => `${n(x)} XP`, 'total');
   const rolls = line(`${n(p.rolls)} for placing + ${n(r.score)} score`, r.rolls, (x) => `+${n(x)} 🍕`, 'rolls');
   rolls.prepend(make('em', '', 'Pizza Roll payout'));
+  if (wagers) root.append(wagers);
   if (r.cards) note(`${r.cards} scratch card${r.cards === 1 ? '' : 's'}: scratch ${r.cards === 1 ? 'it' : 'them'} in the Casino`, '🎟');
   // A huge challenge can be worth a hundred levels: sum them up instead of listing each.
   const many = r.levels.length > 6;
@@ -376,7 +396,12 @@ export function showScoreboard(r: Receipt, onClose: () => void = () => {}, match
   bar.append(xpBar());
   const main = make('div', `sb-main${match ? '' : ' solo'}`);
   if (match) main.append(mvpPanel(match));
-  main.append(xpPanel(r, still));
+  const wagers = make('div', 'sb-wagers');
+  const gameId = match?.gameId;
+  const bets = (): void => wagerLines(wagers, r.rolls, gameId!);
+  if (gameId) bets();
+  const rebet = gameId ? onWagerOutcome(bets) : null;
+  main.append(xpPanel(r, still, wagers));
 
   const everyone = match?.gameId ? everyonePanel(match.gameId) : null;
   // Levels beside the names fill in when the room's list arrives.
@@ -388,6 +413,7 @@ export function showScoreboard(r: Receipt, onClose: () => void = () => {}, match
   const close = (): void => {
     everyone?.stop();
     relevel?.();
+    rebet?.();
     root.remove();
     onClose();
   };
