@@ -218,3 +218,58 @@ describe('triggers with the same words are told apart, or not asked about when t
     expect(orders(t)).toStrictEqual([['Whenever you cast an instant spell, you gain 1 life.', 'Whenever you cast an instant spell, draw a card.']]);
   });
 });
+
+describe('a vote says what is voted on and what comes of it (CR 701.38a)', () => {
+  const texts = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.title === 'voting' && (p.body.k === 'chooseType' || p.body.k === 'chooseObjects') ? [p.body.text] : []));
+  it('for words: to the player whose spell it is, and to the others, to whom "you" is that player', () => {
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Council', "Council's dilemma — Starting with you, each player votes for tide or ember. Draw a card for each tide vote. Test Council deals 2 damage to each opponent for each ember vote.")], []] });
+    t.cast(0, 'Test Council');
+    const [mine, theirs] = texts(t);
+    expect(mine).toMatch(/^Vote for tide or ember\. Then: .*draw a card for each tide vote.*Test Council deals 2 damage to each opponent for each ember vote.*\.$/i);
+    expect(theirs).toMatch(/^Vote for tide or ember\. Then \("you" is Seat 1\): .*draw a card for each tide vote.*ember vote.*\.$/i);
+  });
+  it('for a permanent', () => {
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Verdict', 'Will of the council — Starting with you, each player votes for a creature you don\'t control. Exile each creature with the most votes or tied for most votes.')], []], battlefield: [[], [ox('Ox A'), ox('Ox B')]] });
+    t.cast(0, 'Test Verdict');
+    expect(texts(t)[0]).toMatch(/^Vote for one of these\. Then: exile each .*most votes.*\.$/i);
+    expect(board(t)).toStrictEqual(['Ox B']);
+  });
+});
+
+describe('no seat learns of a card it may not know (CR 400.2, 701.20e)', () => {
+  /** The seats (null: a spectator) whose view, or whose events, name the card. */
+  const seen = (t: PlayTable, name: string): (number | null)[] => [0, 1, 2, null].filter((seat) => JSON.stringify([viewFor(t.sc.state, t.sc.lib, seat), eventsFor(t.sc.state, t.sc.lib, seat, t.sc.state.events)]).includes(name));
+  const sage = being('Test Sage', 'Human Wizard', '2/2', 'Magecraft — Whenever you cast or copy an instant or sorcery spell, look at the top three cards of your library. You may reveal a land card from among them and put that card into your hand. Put the rest on the bottom of your library in any order.');
+  const library = [ox('Secret A'), basic('Island', 'Secret Isle'), ox('Secret B'), ox('Secret C')];
+  it('look at three, reveal one, the rest to the bottom: at every question and after it', () => {
+    for (const take of [true, false]) {
+      const t = playTable({ players: 3, libraries: [library, [], []], hands: [[spell('Test Drop', 'You gain 1 life.')], [], []], battlefield: [[sage], [], []] });
+      let asked = 0;
+      t.cast(0, 'Test Drop', (p) => {
+        if (p.body.k !== 'chooseObjects') return undefined;
+        asked += 1;
+        expect([seen(t, 'Secret A'), seen(t, 'Secret B'), seen(t, 'Secret C')]).toStrictEqual([[0], [0], []]);
+        if (asked === 1) expect(seen(t, 'Secret Isle')).toStrictEqual([0]);
+        return asked === 1 && take ? pick('Secret Isle')(p, t) : undefined;
+      });
+      expect([asked, seen(t, 'Secret A'), seen(t, 'Secret B'), seen(t, 'Secret C')]).toStrictEqual([2, [0], [0], []]);
+      expect(seen(t, 'Secret Isle')).toStrictEqual(take ? [0, 1, 2, null] : [0]);
+    }
+  });
+  it('a land discarded to cast a card from the graveyard: not named before it is paid, nor after a cancel', () => {
+    const echo = spell('Test Echo', 'You gain 1 life.\nRetrace', '{1}');
+    const t = playTable({ players: 3, libraries: lands(3), hands: [[basic('Island', 'Secret Isle'), basic('Swamp', 'Secret Bog'), ox('Secret Ox')], [], []], graveyards: [[echo], [], []] });
+    const names = ['Secret Isle', 'Secret Bog', 'Secret Ox'];
+    const only = (): void => { for (const n of names) expect(seen(t, n)).toStrictEqual([0]); };
+    t.d.act(0, { t: 'cast', obj: t.sc.id('Test Echo'), face: 'front' });
+    only();
+    while (t.sc.state.pending?.prompts[0] && t.sc.state.pending.prompts[0].body.k !== 'pay') {
+      const p = t.sc.state.pending.prompts[0];
+      t.d.act(0, { t: 'answer', prompt: p.id, answer: p.default });
+      only();
+    }
+    t.d.act(0, { t: 'cancel' });
+    only();
+    expect(yard(t)).toStrictEqual(['Test Echo']);
+  });
+});

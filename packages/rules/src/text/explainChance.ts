@@ -7,7 +7,7 @@ import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
 import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, ROLLED } from './grammar/chanceWords.js';
 
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
-const orList = (items: readonly string[]): string =>
+export const orList = (items: readonly string[]): string =>
   (items.length <= 1 ? items[0] ?? '' : items.length === 2 ? items[0] + ' or ' + items[1] : items.slice(0, -1).join(', ') + ', or ' + items[items.length - 1]);
 
 /** "A +1/+1 counter or two charge counters": the kinds to choose from, each with how many of it. */

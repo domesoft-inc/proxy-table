@@ -708,6 +708,13 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   }
   const s = plain(askedOf(b.text));
   const seen = b.from.flatMap((id) => find(t, id) ?? []);
+  // A vote (CR 701.38): for the best of the others' when it is lost to them, the best of his own when that is good for it, else for none or the least.
+  if (p.title === 'voting') {
+    const harm = /exile|destroy|sacrifice|return|damage|tap/.test(s);
+    const good = (o: ObjectView): number => (((o.zone === 'battlefield' ? o.controller : o.owner) === t.me) === harm ? -1 : 1) * worthOf(o);
+    const best = top(seen, 1, good)[0];
+    return { k: 'chooseObjects', objs: best === undefined || (b.min === 0 && good(best) < 0) ? [] : [best.id] };
+  }
   // Enlist: the strongest of those that stayed home, when it adds anything.
   if (p.title === ENLIST_TITLE) return { k: 'chooseObjects', objs: top(seen.filter((c) => power(c) > 0), 1, power).map((c) => c.id) };
   if (b.totalPower !== undefined) {
