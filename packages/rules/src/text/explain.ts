@@ -1421,7 +1421,7 @@ function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean
   switch (r.what) {
     case 'ignoreHexproof': return HEXPROOF_SEEN;
     case 'startOver': return 'start over instead of losing the game';
-    case 'protected': return 'gain protection from everything';
+    case 'protected': return r.filter?.types ? 'have protection from ' + r.filter.types.map((type) => (type === 'sorcery' ? 'sorceries' : type + 's')).join(' and from ') : 'gain protection from everything';
     case 'gainLife': return "can't gain life";
     case 'becomeMonarch': return "can't become the monarch";
     case 'drawCards': return r.limitPerTurn === undefined ? "can't draw cards" : "can't draw more than " + r.limitPerTurn + (r.limitPerTurn === 1 ? ' card' : ' cards') + ' each turn';

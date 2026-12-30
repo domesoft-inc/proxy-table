@@ -56,7 +56,7 @@ function plainChoice(body: string): Choice | null {
 /** "Dawn or Dusk", "Dawn, Dusk, or Night": the words, as written; null for anything else. */
 function wordOptions(written: string): string[] | null {
   const items = written.split(/\s*,\s*(?:or\s+)?|\s+or\s+/).map((x) => x.trim());
-  if (items.length < 2 || items.length > 4 || !items.every((x) => WORD.test(x))) return null;
+  if (items.length < 2 || items.length > 8 || !items.every((x) => WORD.test(x))) return null;
   return new Set(items.map((x) => x.toLowerCase())).size === items.length ? items : null;
 }
 

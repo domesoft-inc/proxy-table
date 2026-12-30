@@ -306,6 +306,7 @@ export function ruledUncounterable(state: GameState, lib: CardLibrary, id: ObjId
 export function targetForbidden(state: GameState, lib: CardLibrary, target: Target, by: GameObject): boolean {
   if ('player' in target) {
     if (isProtected(state, target.player)) return true;
+    if (cants(state, lib, target.player, 'protected').some(({ rule }) => rule.filter?.types?.some((type) => chars(state, lib, by.id).types.includes(type)))) return true;
     return cants(state, lib, target.player, 'beTargeted').some(({ rule }) => rule.by !== 'opponents' || by.controller !== target.player);
   }
   const it = findObject(state, target.obj);
@@ -331,6 +332,10 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
 
 /** Whether the player has protection from everything, by an effect that gave it for a time (CR 702.16j). */
 export const isProtected = (state: GameState, seat: Seat): boolean => (state.playerRules ?? []).some((e) => e.rule.k === 'playerCant' && e.rule.what === 'protected' && e.seats.includes(seat));
+
+/** Whether an ability on the battlefield gives the player protection from what the source is (CR 702.16e). */
+export const protectedByStatic = (board: readonly Derived[], seat: Seat, src: Derived | null): boolean => board.some((d) => d.controller === seat && d.abilities.some(({ ir }) =>
+  ir.kind === 'static' && ir.mods.some((m) => 'rule' in m && m.rule.k === 'playerCant' && m.rule.what === 'protected' && (m.rule.filter?.types ?? []).some((type) => src?.types.includes(type)))));
 
 /** Whether a rule stops the seat from gaining control of this permanent ("opponents can't gain control of permanents you own"). */
 export function controlForbidden(state: GameState, lib: CardLibrary, obj: GameObject, to: Seat): boolean {

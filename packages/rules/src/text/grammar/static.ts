@@ -3,6 +3,7 @@
 // changes ("~ can't block", "~ can't be blocked", CR 613.11) and the enters replacements ("~ enters
 // tapped", "~ enters with two +1/+1 counters on it", CR 614.1c-d).
 import { enchantedRef } from './referents.js';
+import type { CardType } from '../../state.js';
 import type { AbilityIR, ConditionIR, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { castSpellRules, castStatics } from './casts.js';
@@ -237,6 +238,13 @@ const lifeAndLimb: P<StaticRead> = map(lit('all forests and all saprolings are 1
   ] };
 });
 
+const PROTECTED_TYPES: readonly [string, string, CardType][] = [['artifacts', 'artifact', 'artifact'], ['creatures', 'creature', 'creature'], ['enchantments', 'enchantment', 'enchantment'], ['instants', 'instant', 'instant'], ['lands', 'land', 'land'], ['planeswalkers', 'planeswalker', 'planeswalker'], ['sorceries', 'sorcery', 'sorcery'], ['battles', 'battle', 'battle']];
+/** "You and creatures you control have protection from artifacts" (CR 702.16). */
+const allProtected: P<StaticRead> = alt<P<StaticRead>[]>(...PROTECTED_TYPES.map(([many, , type]) => map(lit('you and creatures you control have protection from ' + many), (): StaticRead => ({ mods: [
+  { layer: '6', affected: { filter: { types: ['creature'], controller: 'you' } }, modify: { k: 'addAbilities', abilities: [{ kind: 'keyword', kw: 'protection', conf: 'understood', span: { line: 0, from: 0, to: 0, text: '' }, filter: { types: [type] } }] } },
+  rule({ k: 'playerCant', who: 'you', what: 'protected', filter: { types: [type] } }),
+] }))));
+
 /** "As long as your devotion to white is less than five, ~ isn't a creature" (CR 700.5, 205.1b). */
 const littleDevotion: P<StaticRead> = map(
   seq(lit('as long as your devotion to'), word('white', 'blue', 'black', 'red', 'green'), lit('is less than'), number, punct(','), lit("~ isn't a creature")),
@@ -273,7 +281,7 @@ const noActivating: P<StaticRead> = map(
   seq(lit('activated abilities of'), filterPhrase, lit("can't be activated"), opt(lit("unless they're mana abilities"))),
   ([, f, , except]): StaticRead => ({ mods: [rule({ k: 'cantActivate', affected: { filter: f.f }, ...(except !== undefined ? { exceptMana: true as const } : {}) })] }));
 
-export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, asleep, littleDevotion, notCreature, attachedAsleep, lifeAndLimb, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, attackedByFew, drawInOthers, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, asleep, littleDevotion, notCreature, attachedAsleep, lifeAndLimb, allProtected, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
