@@ -119,3 +119,23 @@ describe('a spell cast with flashback is exiled however it leaves the stack (CR 
     expect([leaves("Return target spell to its owner's hand.", 'graveyard'), leaves("Return target spell to its owner's hand.", 'hand')]).toStrictEqual(['exile', 'hand']);
   });
 });
+
+describe('two effects that have damage dealt to one creature instead (CR 614.5, 614.9, 616.1f)', () => {
+  const stand = (name: string): CardSpec => readCard(name, 'Instant', '{0}', 'Choose target creature you control. Until end of turn, all damage that would be dealt to you and creatures you control is dealt to the chosen creature instead.');
+  /** Three damage to this while two such effects, for A and then for B, are in force: what A and B are dealt. */
+  const hit = (at: string | 0, second: boolean): number[] => {
+    const t = playTable({ libraries: lands(2), battlefield: [[ox('Ox A', 2, 9), ox('Ox B', 2, 9), ox('Ox C', 2, 9)], []], hands: [[stand('Stand A'), stand('Stand B')], [zap]] });
+    t.cast(0, 'Stand A', aimAt(['Ox A']));
+    if (second) t.cast(0, 'Stand B', aimAt(['Ox B']));
+    t.d.pass(0);
+    t.cast(1, 'Test Zap', aimAt([at]));
+    return [t.life(0), ...['Ox A', 'Ox B', 'Ox C'].map((n) => t.sc.find(n).damage)];
+  };
+  it('each applies once, so the damage of one of the two comes back to it', () => {
+    expect(hit('Ox A', true)).toStrictEqual([40, 3, 0, 0]);
+    expect(hit('Ox B', true)).toStrictEqual([40, 0, 3, 0]);
+  });
+  it('one alone takes all of it', () => {
+    expect([hit(0, false), hit('Ox C', false), hit('Ox A', false)]).toStrictEqual([[40, 3, 0, 0], [40, 3, 0, 0], [40, 3, 0, 0]]);
+  });
+});

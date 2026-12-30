@@ -16,7 +16,7 @@ import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { countersForbidden, damageUnpreventable, damagedAsWither, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
 import { protectedFrom } from './rules.js';
-import type { Derived, GameObject, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
+import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
 import { tokensAtOnce } from './zones.js';
 import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from './state.js';
 
@@ -143,16 +143,25 @@ function shieldPlan(state: GameState, board: readonly Derived[], byId: ReadonlyM
  * (CR 614.9): the hit with the creature it goes to. Nothing changes when that is no longer a creature
  * on the battlefield, or when the damage would be prevented where it was (its player would have that applied first, CR 616.1).
  */
-function redirected(state: GameState, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hit: Hit, combat: boolean): Hit {
-  const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
-  for (const r of state.redirects ?? []) {
-    const to = byId.get(r.to);
-    if (r.turn !== state.turn.number || !to || !hasType(to, 'creature') || target?.id === r.to) continue;
-    if (!('player' in hit.to ? hit.to.player === r.seat : target !== null && hasType(target, 'creature') && target.controller === r.seat)) continue;
-    if (!hit.unpreventable && prevention(state, board, hit, target, combat).all) return hit;
-    return { ...hit, to: { obj: r.to } };
+function redirected(state: GameState, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: Hit, combat: boolean): Hit {
+  // Each such effect once, and again asked of where the damage goes now (CR 614.5, 616.1f).
+  let hit = given;
+  const left = [...(state.redirects ?? [])];
+  for (;;) {
+    const k = left.findIndex((r) => redirectedBy(state, board, byId, hit, combat, r) !== null);
+    if (k < 0) return hit;
+    hit = redirectedBy(state, board, byId, hit, combat, left.splice(k, 1)[0] as DamageRedirect) as Hit;
   }
-  return hit;
+}
+
+/** The hit as one of those effects changes it, or null where it does not apply. */
+function redirectedBy(state: GameState, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hit: Hit, combat: boolean, r: DamageRedirect): Hit | null {
+  const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
+  const to = byId.get(r.to);
+  if (r.turn !== state.turn.number || !to || !hasType(to, 'creature') || target?.id === r.to) return null;
+  if (!('player' in hit.to ? hit.to.player === r.seat : target !== null && hasType(target, 'creature') && target.controller === r.seat)) return null;
+  if (!hit.unpreventable && prevention(state, board, hit, target, combat).all) return null;
+  return { ...hit, to: { obj: r.to } };
 }
 
 /**
