@@ -21,6 +21,9 @@ describe('an insult in the chat', () => {
   it('said to him by name gets a run of bells', () => {
     expect(bellsAfter('you suck, ' + BOT_NAME).length).toBeGreaterThanOrEqual(3);
   });
+  it('said of him by name gets one too', () => {
+    expect(bellsAfter(BOT_NAME + ' sucks').length).toBeGreaterThanOrEqual(3);
+  });
   it('said to nobody in particular gets none', () => {
     expect(bellsAfter('you suck')).toStrictEqual([]);
   });

@@ -233,7 +233,14 @@ export const VOICES: Record<string, Voice> = {
 const WHOM = "(?:you|u|ya|ur|bot|robot|computer|machine)";
 const HARD = '(?:stupid|idiot\\w*|loser|noob|dumb\\w*|pathetic|moron\\w*|useless|worthless|ugly|trash|garbage|awful|terrible|bad|worst|crap\\w*|shit\\w*)';
 const EXTRA = "(?:(?:so|such|really|just|a|an|the|total|complete|absolute|fucking|pretty|very|too|kind of|all) )*";
+/** What the listener's own name is read as (hearing). */
+const NAMED = 'thisplayer';
 const INSULTS: readonly RegExp[] = [
+  // The same said of the listener by name. "Bad" and the like need an "is": "my bad J.A.R.V.I.S." and "J.A.R.V.I.S. bad luck" are table talk.
+  new RegExp('\\b(?:fuck|screw|hate|damn) ' + NAMED + '\\b'),
+  new RegExp('\\b' + NAMED + "(?:'s \\w+(?: \\w+)?)? (?:is|was) " + EXTRA + HARD + '\\b'),
+  new RegExp('\\b' + NAMED + "(?:'s \\w+(?: \\w+)?)? (?:really |totally |all )?(?:suck|stink|blow)s?\\b"),
+  new RegExp('\\b(?:stupid|dumb\\w*|pathetic|useless|worthless) ' + NAMED + '\\b'),
   // "fuck you", "I hate you", "screw this bot"
   new RegExp('\\b(?:fuck|screw|hate|damn) (?:(?:this|the|that) )?' + WHOM + '\\b'),
   /\bfuck off\b/,
@@ -250,9 +257,10 @@ const INSULTS: readonly RegExp[] = [
   /^\W*(?:you |u )?(?:stupid|idiot\w*|loser|noob|dumb\w*|pathetic|moron\w*)\W*$/,
 ];
 
-/** What a chat line sounds like, roughly. */
-export function hearing(text: string): Heard {
-  const t = text.toLowerCase().replace(/[‘’]/g, "'");
+/** What a chat line sounds like, roughly. name: the listener's own, also written without its dots. */
+export function hearing(text: string, name = ''): Heard {
+  const me = name.toLowerCase();
+  const t = [me, me.replaceAll('.', '')].reduce((s, n) => (n === '' ? s : s.replaceAll(n, NAMED)), text.toLowerCase().replace(/[‘’]/g, "'"));
   if (INSULTS.some((re) => re.test(t))) return 'insult';
   // "Good luck" and "nice to meet you" open a game; any other kind word is praise, also after a hello.
   const rest = t.replace(/\bgood luck\b|\bnice to (?:meet|see) (?:you|u|ya|y'all|everyone)\b/g, ' hello ');

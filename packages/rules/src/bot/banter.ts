@@ -146,10 +146,10 @@ export function dinged(from: string, talk: TalkMemory, o: TalkOptions): string {
 }
 
 /** An answer to something `from` wrote in the chat. */
-/** `card`: the name of one everyone can see, for the lines that bring one up. */
-export function answer(text: string, from: string, talk: TalkMemory, o: TalkOptions, card?: string): string {
+/** `card`: the name of one everyone can see, for the lines that bring one up. `me`: the speaker's own name. */
+export function answer(text: string, from: string, talk: TalkMemory, o: TalkOptions, card?: string, me?: string): string {
   const who = o.persona ?? 'butler';
-  const heard = hearing(text);
+  const heard = hearing(text, me);
   const built = [...(VOICES[who] ?? VOICES['butler']!).replies[heard], ...(RIFFS[who]?.replies[heard] ?? [])];
   const line = pick(built, 'reply ' + heard, talk, o, true, card === undefined ? '{card}' : undefined);
   return line.replaceAll('{you}', () => from).replaceAll('{card}', () => card ?? 'that');

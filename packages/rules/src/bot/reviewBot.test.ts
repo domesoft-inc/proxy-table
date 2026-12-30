@@ -7,6 +7,7 @@ import { basic, creature, scenario, sorcery, type CardSpec } from '../testing/sc
 import { written } from '../testing/play.js';
 import { viewFor } from '../view.js';
 import { decide, hearing, newMemory, refused, type BotMemory } from './index.js';
+import { drawsIn } from './words.js';
 
 const forests = (n: number, tag = 'Wood'): CardSpec[] => Array.from({ length: n }, (_, i) => basic('Forest', tag + ' ' + i));
 const fresh = (more: Partial<BotMemory> = {}): BotMemory => Object.assign(newMemory(), { stopsSet: true }, more);
@@ -61,6 +62,33 @@ describe('drawing from a library that has too few cards', () => {
     expect(withPriority(study(), 3)).toMatchObject({ t: 'cast' });
     expect(withPriority(study(), 2)).toStrictEqual({ t: 'pass' });
   });
+  it('casts a modal spell when he can choose modes that draw nothing, and only then', () => {
+    const modal = (head: string, ...modes: string[]) => written('Test Study', 'Sorcery', '{1}{G}', head + ' —\n' + modes.map((m) => '• ' + m).join('\n'));
+    const [life, draw] = ['You gain 12 life.', 'Draw a card.'];
+    expect(withPriority(modal('Choose one', life, draw), 0)).toMatchObject({ t: 'cast' });
+    expect(withPriority(modal('Choose one or both', life, draw), 0)).toMatchObject({ t: 'cast' });
+    expect(withPriority(modal('Choose two', life, draw), 0)).toStrictEqual({ t: 'pass' });
+    expect(withPriority(modal('Choose one', draw, 'Draw two cards.'), 0)).toStrictEqual({ t: 'pass' });
+    // The other mode has nothing to destroy: he would be left with the draw.
+    expect(withPriority(modal('Choose one', 'Destroy target creature.', draw), 0)).toStrictEqual({ t: 'pass' });
+    expect(castAs(modal('Choose one', draw, life), []).state.players[0]).toMatchObject({ status: 'playing', life: 52 });
+  });
+  it('the same for the modes of an ability', () => {
+    const relic = (modes: string) => written('Test Relic', 'Artifact', '{1}', '{G}: Choose one —\n' + modes);
+    const move = (card: CardSpec) => {
+      const sc = scenario({ players: 2, battlefield: [[card], []], pools: ['GGGG', ''], libraries: [[], forests(3, 'Far Wood')] });
+      return decide(viewFor(sc.state, sc.lib, 0), fresh(), { level: 'steady', own: ownOf(card), dice: () => 0.99 });
+    };
+    expect(move(relic('• You gain 12 life.\n• Draw a card.'))).toMatchObject({ t: 'activate' });
+    expect(move(relic('• Draw two cards.\n• Draw a card.'))).toStrictEqual({ t: 'pass' });
+  });
+  it('a card its controller or owner draws is not his', () => {
+    expect(['Its controller draws a card.', 'Its owner draws two cards.', "That creature's controller may draw a card.", 'That player may draw a card.', 'Each opponent may draw a card.'].map(drawsIn)).toStrictEqual([0, 0, 0, 0, 0]);
+    expect(['Draw a card.', 'You may draw a card.', 'Each player draws two cards.', 'You and that player each draw a card.'].map(drawsIn)).toStrictEqual([1, 1, 2, 1]);
+    const swap = written('Test Swap', 'Sorcery', '{1}{G}', 'Exile target creature. Its controller draws a card.');
+    const sc = scenario({ players: 2, hands: [[swap], []], pools: ['GGGG', ''], battlefield: [[], [creature('Vast Beast', '{5}{G}{G}', 7, 7)]], libraries: [[], forests(3, 'Far Wood')] });
+    expect(decide(viewFor(sc.state, sc.lib, 0), fresh(), { level: 'steady', own: ownOf(swap), dice: () => 0.99 })).toMatchObject({ t: 'cast' });
+  });
   it('does not choose the mode that draws them', () => {
     const sc = scenario({ players: 2, libraries: [[], forests(3, 'Far Wood')] });
     const view = viewFor(sc.state, sc.lib, 0);
@@ -87,6 +115,12 @@ describe('what a chat line sounds like', () => {
     'your deck is garbage', 'your deck sucks', 'ur the worst', 'YOU ARE A LOSER',
   ])('"%s" is an insult', (line) => {
     expect(hearing(line)).toBe('insult');
+  });
+  it.each(['J.A.R.V.I.S. sucks', 'jarvis is trash', 'J.A.R.V.I.S. is so bad', 'stupid JARVIS', 'I hate J.A.R.V.I.S.', "J.A.R.V.I.S.'s deck is garbage", 'you suck, J.A.R.V.I.S.'])('"%s" insults the player of that name', (line) => {
+    expect(hearing(line, 'J.A.R.V.I.S.')).toBe('insult');
+  });
+  it.each(['not bad, J.A.R.V.I.S.', 'my bad J.A.R.V.I.S.', 'bad luck JARVIS', 'J.A.R.V.I.S. bad luck', 'J.A.R.V.I.S. is not bad'])('"%s" does not', (line) => {
+    expect(hearing(line, 'J.A.R.V.I.S.')).not.toBe('insult');
   });
   it('praise after a greeting is praise, and a greeting alone is a greeting', () => {
     expect([hearing('hey nice play'), hearing('hello there'), hearing('hi, good luck'), hearing('gg'), hearing('what does that do?'), hearing('ok')]).toStrictEqual(['praise', 'greet', 'greet', 'praise', 'question', 'other']);

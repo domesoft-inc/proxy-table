@@ -12,7 +12,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { aimOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, ramps, sparesMe, sweeps } from './words.js';
+import { aimOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
 export type BotLevel = 'gentle' | 'steady';
@@ -75,6 +75,20 @@ const STOPS: Omit<StopPrefs, 'passUntil'> = {
  * (CR 704.5b). The count is his own seat's, as his view gives it.
  */
 const decksMe = (t: Table, text: string): boolean => drawsIn(text) > (t.view.players.find((p) => p.seat === t.me)?.libraryCount ?? 0);
+
+/**
+ * The same before the modes are chosen (CR 601.2b): only when there are too few modes he could choose
+ * instead. One with nothing for him to point it at is none of them.
+ */
+function mustDeckMe(t: Table, text: string): boolean {
+  const choice = modesIn(text);
+  if (!choice || !choice.modes.some((m) => decksMe(t, choice.rest + '\n' + m))) return decksMe(t, choice ? choice.rest : text);
+  const open = choice.modes.filter((m) => {
+    const aim = aimOf(m);
+    return !decksMe(t, choice.rest + '\n' + m) && (aim === 'harm' ? prey(t, m) > 0 : aim !== 'help' || creaturesOf(t, t.me).length > 0);
+  });
+  return open.length < choice.least;
+}
 
 const key = (a: Action): string => (a.t === 'cast' || a.t === 'playLand' ? a.t + ' ' + a.obj + ' ' + a.face : a.t === 'activate' ? a.t + ' ' + a.obj + ' ' + a.ability : a.t);
 
@@ -240,7 +254,7 @@ function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boo
   if (!lasting && card.rules?.conf === 'none') return 0;
 
   // Not a spell that draws him out of the game, nor a permanent that does so as it enters.
-  if (decksMe(t, lasting ? plain(text).split(/[.\n]/).filter((s) => /^\s*when [^,]*\benters\b/.test(s) && !/you may/.test(s)).join('. ') : text)) return 0;
+  if (mustDeckMe(t, lasting ? plain(text).split(/[.\n]/).filter((s) => /^\s*when [^,]*\benters\b/.test(s) && !/you may/.test(s)).join('. ') : text)) return 0;
 
   const aim = aimOf(text);
   let score = 0;
@@ -344,7 +358,7 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
     return !main ? 0 : /\bif\b/.test(effect) ? (v.turn.step === 'main2' ? 2 : 0) : 8;
   }
 
-  if (decksMe(t, effect)) return 0;
+  if (mustDeckMe(t, effect)) return 0;
   const loyal = /^\s*\[?([+-]?\d+|0)\]?$/.exec(cost);
   let score = Math.max(0, gainIn(effect));
   const aim = aimOf(effect);

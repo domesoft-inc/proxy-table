@@ -47,12 +47,27 @@ export function damageIn(text: string): number | null {
 
 /**
  * How many cards these words have whoever says them draw: "draw two cards", "each player draws a card",
- * a bare "draw" (as a question is sometimes put). What an opponent or a named player draws is not counted.
+ * a bare "draw" (as a question is sometimes put). What an opponent, a named player or the controller of
+ * something else draws is not counted.
  */
 export function drawsIn(text: string): number {
   let n = 0;
-  for (const m of plain(text).matchAll(/(?<!opponent )(?<!opponents )(?<!target player )(?<!that player )(?<!other player )(?<!they )\bdraws?\b(?! step)(?: (x|\d+|an?|one|two|three|four|five|six|seven) (?:more |additional )?cards?)?/g)) n += amount(m[1]);
+  for (const m of plain(text).matchAll(/(?<!\b(?:opponents?|target player|that player|other player|they|controller|owner)(?: may)? )\bdraws?\b(?! step)(?: (x|\d+|an?|one|two|three|four|five|six|seven) (?:more |additional )?cards?)?/g)) n += amount(m[1]);
   return n;
+}
+
+/** The modes of words that ask to choose among some (CR 700.2), how many must be chosen, and the words around them; null when they ask for no such choice. */
+export function modesIn(text: string): { least: number; modes: string[]; rest: string } | null {
+  const m = /\bchoose (one or both|one or more|any number|one|two|three)\b([^\n•]*)\n?/.exec(plain(text));
+  if (!m) return null;
+  const lines = plain(text).slice(m.index + m[0].length).split(/\n|(?=•)/).map((l) => l.trim()).filter((l) => l !== '');
+  const bulleted = lines.some((l) => l.startsWith('•'));
+  // Modes without bullets: the lines under a header that ends with a dash (text/split.ts).
+  if (!bulleted && !/[—-]\s*$/.test(m[2] ?? '')) return null;
+  const modes = bulleted ? lines.filter((l) => l.startsWith('•')) : lines;
+  if (modes.length === 0) return null;
+  const least = m[1] === 'any number' ? 0 : m[1] === 'two' ? 2 : m[1] === 'three' ? 3 : 1;
+  return { least, modes, rest: [plain(text).slice(0, m.index), ...lines.filter((l) => !modes.includes(l))].join('\n') };
 }
 
 export const sweeps = (text: string): boolean => /(?:destroy|exile) (?:all|each)|all creatures get -|damage to each creature|return all [^.]*owners?' hands?/.test(plain(text));
