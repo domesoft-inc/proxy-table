@@ -6,14 +6,16 @@
 // Who of them did it ("each player who discarded a card this way") is kept in the resolution's memo
 // for a later eachDoes. What all of them did together is one "this way" afterwards (results.ts).
 import { makePrompt } from '../agenda.js';
+import { chars } from '../characteristics.js';
 import type { ResultOf, StepIR } from '../ir.js';
 import type { Answer } from '../prompts.js';
 import type { Seat } from '../state.js';
+import { findObject } from '../state.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { offerText } from './choices.js';
 import { searchedTogether } from './cards.js';
-import { askFor, objectsOf, players } from './context.js';
+import { askFor, leftAs, objectsOf, players } from './context.js';
 import { resultLog } from './results.js';
 
 /** What an instruction must really have done for a player to have "done" it (CR 118.12, 608.2c). */
@@ -95,7 +97,17 @@ export function inTurn(run: Run, step: StepOf<'_inTurn'>): Out {
 /** "Each creature that convoked this spell connives": the body once for each of them, which is "it" meanwhile. */
 export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
   const before = run.st.bindings.it ?? null;
-  return [...objectsOf(run, step.what).flatMap((id): QStep[] => [{ op: '_it', binding: { obj: id } }, ...step.body.steps]), { op: '_it', binding: before }];
+  // CR 701.50b: a creature that convoked the spell and has left since connives as it last was.
+  const each = step.what.t === 'convoked' ? (run.obj.stack?.convoked ?? []).filter((id) => findObject(run.state, id)?.zone !== 'phased') : objectsOf(run, step.what);
+  const player = run.st.bindings.player ?? null;
+  return [...each.flatMap((id): QStep[] => {
+    const one: QStep = { op: '_it', binding: { obj: id } };
+    // CR 701.50a: the one who controls the creature, or last did, draws and discards; another player may have taken it since it convoked the spell.
+    const seat = (findObject(run.state, id) ? chars(run.state, run.lib, id) : leftAs(run.state, id))?.controller ?? run.you;
+    if (seat === run.you) return [one, ...step.body.steps];
+    const theirs = step.body.steps.map((s): StepIR => ((s.op === 'draw' || s.op === 'discard') && s.who === 'you' ? { ...s, who: 'thatPlayer' } : s));
+    return [one, { op: '_player', binding: { player: seat } }, ...theirs, { op: '_player', binding: player }];
+  }), { op: '_it', binding: before }];
 }
 
 export function setIt(run: Run, step: StepOf<'_it'>): Out {

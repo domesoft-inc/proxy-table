@@ -1625,8 +1625,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const made: StepIR = { op: 'if', cond: cnd.v[1], then: spellDeals(cnd.v[1], t, cnd.i, body(cnd.i)) };
       // The same in one sentence, where its clauses do not read one by one ("... until they exile a nonland card, then they may cast that card").
       if (wide && wide.i === e && made.then.steps.some((x) => x.op === 'manual')) made.then = { steps: wide.v };
-      // "If it's a land card, create ... . If it's a nonland card, create ...": the second asks about the same card, not about what the first made.
-      if (last?.op === 'if' && !last.otherwise && opposite(last.cond, made.cond)) out.steps = [...out.steps.slice(0, -1), { ...last, otherwise: made.then }];
+      // "If it's a land card, create ... . If it's a nonland card, create ...": the second asks about the same card, not about what the first made. It is asked, not taken as read: with no card at all neither is true (CR 608.2c).
+      if (last?.op === 'if' && !last.otherwise && opposite(last.cond, made.cond)) out.steps = [...out.steps.slice(0, -1), { ...last, otherwise: { steps: [made] } }];
       else out.steps.push(made);
       return;
     }

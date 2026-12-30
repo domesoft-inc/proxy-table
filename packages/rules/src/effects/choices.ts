@@ -403,10 +403,12 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
     memo.scr = picked;
     const max = Math.min(n, from.length);
     const limit = limitOf(from);
+    // "... and sacrifices the rest": the question says that it is about what stays.
+    const kept = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true) ? ' to keep' : '';
     return askFor(run, makePrompt(state, {
-      seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: 'choosing for an effect',
+      seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: kept ? 'choosing what is kept' : 'choosing for an effect',
       body: { k: 'chooseObjects', from, min: min(from), max, ...(limit ? { atMost: limit } : {}),
-        text: limit ? 'Choose any number of these with total ' + (limit.stat === 'manaValue' ? 'mana value' : limit.stat) + ' ' + limit.n + ' or less.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (n === 1 ? 'one of these' : n + ' of these') + '.' },
+        text: limit ? 'Choose any number of these with total ' + (limit.stat === 'manaValue' ? 'mana value' : limit.stat) + ' ' + limit.n + ' or less' + kept + '.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (n === 1 ? 'one of these' : n + ' of these') + kept + '.' },
       default: { k: 'chooseObjects', objs: limit ? fitting(from, limit) : step.upTo ? [] : from.slice(0, max) },
     }));
   }
