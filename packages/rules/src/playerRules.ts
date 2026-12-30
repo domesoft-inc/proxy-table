@@ -32,7 +32,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'costChange', 'extraLandDrops'];
+const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'costChange', 'extraLandDrops', 'keepsMana'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -199,6 +199,11 @@ export function lifeLocked(state: GameState, lib: CardLibrary, seat: Seat, dir: 
     return true;
   }
   return false;
+}
+
+/** Whether mana of this type stays in the seat's pool as a step or phase ends (CR 500.5, 106.4). */
+export function keepsMana(force: InForce[], seat: Seat, type: string): boolean {
+  return force.some((f) => f.rule.k === 'keepsMana' && names(f, f.rule.who, seat) && (f.rule.color === undefined || f.rule.color === type));
 }
 
 /** Whether damage to the seat is dealt as though its source had infect (CR 702.90b). */

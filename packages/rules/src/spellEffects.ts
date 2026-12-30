@@ -27,6 +27,8 @@ export function addEnterCounters(state: GameState, id: ObjId, kind: string, n: n
 
 /** "That creature enters with two additional +1/+1 counters on it", of a spell just cast. */
 export function enterWith(run: Run, step: StepOf<'enterWith'>): Out {
+  // Countered or resolved since: nothing is left to say of how it enters.
+  if (!objectsOf(run, step.what).some((id) => isSpellOnStack(run.state, id))) return 'next';
   const n = whole(quantity(run, step.n));
   if (n === null) return MANUAL('It enters with counters (the engine could not work out how many).');
   for (const id of objectsOf(run, step.what)) addEnterCounters(run.state, id, step.kind, n);

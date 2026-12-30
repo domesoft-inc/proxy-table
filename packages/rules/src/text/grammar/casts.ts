@@ -303,8 +303,11 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
 /** "that creature enters with two additional +1/+1 counters on it", "it enters with a number of additional ... equal to ...": of the spell spoken of (settleCast.ts keeps it to one). */
 const spellEnters: P<Steps> = map(seq(alt(word('it'), lit('that (creature|permanent)')), lit('enters with'), alt(map(lit('a number of additional'), () => 0 as Quantity), map(lit('an additional'), () => 1 as Quantity), map(seq(amount, word('additional')), ([n]) => n)), counterKind, word('counter', 'counters'), lit('on it'), opt(equalTo)), ([, , n, kind, , , q]): Steps | null =>
   ((n === 0) === (q !== undefined) ? [{ op: 'enterWith', what: IT, kind, n: q ?? n }] : null));
+/** "Whenever you cast an artifact creature spell, it gains sunburst" (CR 702.44a): what that does to the permanent it becomes. */
+const gainsSunburst: P<Steps> = map(lit('it gains sunburst'), () => [{ op: 'enterWith', what: IT, kind: '+1/+1', n: { spent: 'colors', of: 'spell' } }]);
 export const castClauses: P<Steps>[] = [
   spellEnters,
+  gainsSunburst,
   map(seq(word('sacrifice'), alt(word('it'), lit('~')), word('unless'), alt(word('it'), lit('~')), word('escaped')), (): Steps =>
     [{ op: 'if', cond: { c: 'not', cond: { c: 'escaped' } }, then: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] } }]),
 ];

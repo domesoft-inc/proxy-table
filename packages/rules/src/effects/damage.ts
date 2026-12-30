@@ -15,7 +15,7 @@ import { hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, derivedOf, objectsOf, players, playersOfRef, quantity, sourceDerived, whole } from './context.js';
 import { began, resultLog } from './results.js';
-import { hasDeathtouch } from '../keywords.js';
+import { hasDeathtouch, hasTrample } from '../keywords.js';
 import { countersOn, findObject } from '../state.js';
 import type { Applicable } from '../replace.js';
 import { amountPlan, lifeGainEffects, markUsed, orderPrompt } from '../replace.js';
@@ -74,6 +74,24 @@ function askShields(run: Run, hits: readonly Hit[], picks: number[]): Out | null
   if (!q) return null;
   run.memo.scr = picks;
   return askFor(run, q);
+}
+
+/**
+ * "Excess damage is dealt to that creature's controller instead" (CR 120.4a): before anything is dealt or
+ * prevented, what each creature, planeswalker or battle is hit with beyond what is enough is dealt to its
+ * controller by the same source. when 'trample': only where the source has it.
+ */
+function spillOver(run: Run, hits: Hit[], pre: ReadonlyMap<ObjId, { left: number | null; walker: number | null }>, when: 'always' | 'trample'): void {
+  for (const h of [...hits]) {
+    const was = 'obj' in h.to ? pre.get(h.to.obj) : undefined;
+    if (!was || !('obj' in h.to) || (when === 'trample' && !hasTrample(h.src.keywords))) continue;
+    const enough = [...(was.left === null ? [] : [hasDeathtouch(h.src.keywords) ? Math.min(was.left, 1) : was.left]), ...(was.walker === null ? [] : [was.walker])];
+    // Both creature and planeswalker: the greater excess (CR 120.4a).
+    const over = enough.length === 0 ? 0 : Math.max(0, h.n - Math.min(...enough));
+    if (over <= 0) continue;
+    h.n -= over;
+    hits.push({ ...h, to: { player: chars(run.state, run.lib, h.to.obj).controller }, n: over });
+  }
 }
 
 export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | null = null): Out {
@@ -152,6 +170,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
       walker: hasType(d, 'planeswalker') ? countersOn(o, 'loyalty') : hasType(d, 'battle') ? countersOn(o, 'defense') : null,
     });
   }
+  if (step.spill) spillOver(run, hits, pre, step.spill);
   const picks = shieldPicks(run, answers);
   const asked = askShields(run, hits, picks);
   if (asked) return asked;

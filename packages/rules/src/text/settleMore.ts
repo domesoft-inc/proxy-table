@@ -5,6 +5,7 @@
 // instruction by hand. compile.ts calls settleMore as an ability is finished.
 import type { ConditionIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../ir.js';
 import { effectText } from './explain.js';
+import { counterMovesFit } from './settleCounterMoves.js';
 import { DIFFERENCE, SACRIFICED, TAPPED } from './grammar/quantity.js';
 
 type Rec = Record<string, unknown>;
@@ -215,6 +216,7 @@ const WORDS = /"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|manaVa
  * stands, and the whole ability is then left unread.
  */
 export function settleMore<T extends { kind: string }>(body: T, text = ''): T | null {
+  if (!counterMovesFit(body)) return null;
   if (!WORDS.test(JSON.stringify(body))) return body;
   // "for each Aura attached to it": the source, where the sentence is about nothing else.
   if (JSON.stringify(body).includes('"attachedTo":"it"')) {

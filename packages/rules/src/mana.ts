@@ -26,7 +26,7 @@ import type { CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task } from './state.js';
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
-import { activateForbidden, cantBeSacrificed, countersForbidden, lifeLocked } from './playerRules.js';
+import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, rulesInForce } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
 import { activationLimitProblem } from './restrictions.js';
 import { assignUnits, requirementsOf } from './payment.js';
@@ -685,7 +685,9 @@ export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]
   for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: true as const } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
-export function emptyPools(state: GameState, all = true): void {
-  for (const p of state.players) p.pool = all ? [] : p.pool.filter((u) => u.keep === true);
+/** Mana empties as a step or phase ends (CR 500.5); all: also what an effect lets a player keep until the turn ends. lib: with it, the rules that keep mana are asked. */
+export function emptyPools(state: GameState, all = true, lib: CardLibrary | null = null): void {
+  const force = lib !== null && state.players.some((p) => p.pool.length > 0) ? rulesInForce(state, lib) : [];
+  for (const p of state.players) p.pool = p.pool.filter((u) => (!all && u.keep === true) || keepsMana(force, p.seat, u.type));
 }
 

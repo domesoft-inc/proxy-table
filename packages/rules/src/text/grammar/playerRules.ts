@@ -96,6 +96,9 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(lit("your life total can't be reduced by sources other than combat damage"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, exceptCombatDamage: true as const })),
   map(lit("you don't lose the game for having 0 or less life"), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'loseToLife' as const })),
   map(lit('all damage is dealt to you as though its source had infect'), () => ({ k: 'damageAsInfect' as const, who: 'you' as const })),
+  // CR 106.4, 500.5; "a player", "players" are everybody.
+  map(seq(alt(map(lit("you don't lose unspent"), () => 'you' as const), map(lit("players don't lose unspent"), () => 'eachPlayer' as const)), opt(word('white', 'blue', 'black', 'red', 'green')), lit('mana as steps and phases end')), ([who, color]) =>
+    ({ k: 'keepsMana' as const, who, ...(color !== undefined ? { color: ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[color as 'red'] } : {}) })),
   map(lit("your life total can't change"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const })),
   map(alt(lit("players' life totals can't change"), lit("each player's life total can't change"), lit("life totals can't change")), () => ({ k: 'lifeCantChange' as const, who: 'eachPlayer' as const })),
 );

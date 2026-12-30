@@ -77,6 +77,9 @@ export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
     kind: 'triggered', controller: run.you, source: run.st.source ?? (run.st.kind === 'spell' ? run.obj.id : null), ability, abilityIndex: null,
     text: step.text, confidence: run.st.confidence, bindings, sourceLki: sourceDerived(run),
   });
+  // "Pay {X}. When you do, ... X": the X just chosen.
+  const st = state.objects[made]?.stack;
+  if (st && run.st.x !== null) st.x = run.st.x;
   emit(state, 'public', { k: 'trigger', obj: made, controller: run.you });
   pushTask(state, { k: 'custom', module: 'triggers', name: 'targets', stage: 0, memo: { obj: made } });
   return 'next';
@@ -124,7 +127,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self,
-    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' ? 'untilEOT' : 'permanent', confidence: run.st.confidence,
+    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' ? 'untilEOT' : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
     text: describe(step.body), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
   return 'next';

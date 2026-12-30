@@ -1,0 +1,27 @@
+// Counters that go from one permanent to another as they are (CR 122.5, 122.8), and a choice among the
+// permanents the instruction before put counters on.
+import type { StepIR } from '../../ir.js';
+import type { P } from './kit.js';
+import { alt, lit, map, opt, seq, word } from './kit.js';
+import { counterKind } from './counterWords.js';
+import { filterPhrase } from './filter.js';
+import { objectRef, target } from './target.js';
+
+type Steps = StepIR[];
+
+/**
+ * "Put its counters on target creature", "put those counters on ...": as many of each kind as the
+ * permanent that left had (CR 122.8; text/settleMore.ts keeps it to an ability about one that left).
+ */
+const putThose: P<Steps> = map(seq(word('put'), alt(lit('those counters'), lit('its counters')), word('on'), target), ([, , , on]) =>
+  (on.t === 'target' && on.req.what === 'object' && on.req.max === 1 ? [{ op: 'counters', kind: '*', n: 0, on, like: { t: 'it' } }] : null));
+
+/** "Move any number of counters from target permanent you control onto a second target permanent you control" (CR 122.5, 608.2d). */
+const moveAny: P<Steps> = map(seq(lit('move any number of'), opt(counterKind), word('counters'), word('from'), objectRef, word('onto', 'to'), objectRef), ([, kind, , , from, , to]) =>
+  (from.t === 'each' || to.t === 'each' ? null : [{ op: 'moveCounters', from, to, ...(kind !== undefined ? { kind } : {}), any: true }]));
+
+/** "Choose any number of permanents you control that had a counter put on them this way" (CR 608.2d): the instructions after it speak of those. */
+const chooseAmong: P<Steps> = map(seq(opt(word('then')), lit('choose any number of'), filterPhrase, lit('that had'), alt(lit('a counter'), lit('one or more counters')), lit('put on them this way')), ([, , f]) =>
+  (f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield') ? [{ op: 'chooses', who: 'you', filter: f.f, n: 99, upTo: true, among: true }] : null));
+
+export const counterMoves: P<Steps> = alt(putThose, moveAny, chooseAmong);

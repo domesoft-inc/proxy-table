@@ -276,6 +276,8 @@ export type StepIR =
   | { op: 'damage'; n: Quantity; to: Ref; from?: Ref;                                   // CR 120
       /** "This damage can't be prevented" (CR 615.12): prevention effects and protection do not stop it. */
       unpreventable?: true;
+      /** "Excess damage is dealt to that creature's controller instead" (CR 120.4a): always, or only when the source has trample. */
+      spill?: 'always' | 'trample';
       /**
        * "n damage divided as you choose among ...": n is the whole amount and to is one target
        * requirement; how it is split is announced with the targets (CR 601.2d, StackData.division),
@@ -350,7 +352,11 @@ export type StepIR =
   /** "Double the number of +1/+1 counters on it"; no kind: of every kind (CR 701.10e). */
   | { op: 'doubleCounters'; on: Ref; kind?: string }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
-  | { op: 'moveCounters'; from: Ref; to: Ref; kind?: string; all?: true }
+  | { op: 'moveCounters'; from: Ref; to: Ref; kind?: string; all?: true;
+      /** "Move any number of counters": how many of each kind (or of kind) is chosen as it is done (CR 608.2d). */
+      any?: true }
+  /** "Behold a Dragon" (CR 701.4a): one such permanent of the player's is chosen, or one such card in hand is revealed. */
+  | { op: 'behold'; filter: ObjectFilter }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
   | { op: 'spreadCounters'; from: Ref; kind: string; onto: ObjectFilter }
   /**
@@ -362,6 +368,8 @@ export type StepIR =
       x?: Quantity;
       /** "unless all players pay a combined cost of {5}": the players of who pay it between them, each what they offer in turn order (CR 101.4). */
       together?: true;
+      /** "pay any amount of {R}": the {X} of cost is that much mana of this color; the amount paid is "that much" in what follows. */
+      xIn?: Color;
       /**
        * "Each opponent may pay {2}. For each opponent who doesn't, ...": every player of who decides, in
        * turn order and before anything happens (CR 101.4); then is carried out once for each who paid
@@ -523,6 +531,8 @@ export type StepIR =
       amounts?: number[];
       /** "distribute n counters among ...": as damage.divide (CR 601.2d); on is one target requirement. */
       divide?: true;
+      /** "Put its counters on ...": as many of each kind as this one had as it left (CR 122.8); kind and n are then not used. */
+      like?: Ref;
       /** "on each other creature you control equal to that creature's toughness": for each of them its own power or toughness as the instruction begins; n is then 0. */
       own?: 'power' | 'toughness' }                                                       // CR 122
   | { op: 'token'; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
@@ -790,7 +800,7 @@ export type StepIR =
       /** With watch 'object': "when that creature dies this turn", "when it becomes tapped this turn": only that permanent is watched (CR 603.7c). */
       on?: Ref;
       /** How long it waits: this turn, or ('check') only until state-based actions are next checked, which is when damage destroys (CR 704.5g, 120.6). Absent: until it triggers once. */
-      dur?: 'untilEOT' | 'check';
+      dur?: 'untilEOT' | 'endOfCombat' | 'check';
       /** With dur: "when you next cast a spell this turn" triggers once, if it does before the turn ends. */
       once?: true }                                    // CR 603.7
   /** pick: one of what the each there names: "an Equipment you control", "to a creature you control", chosen as it is carried out (CR 608.2d). */
@@ -913,7 +923,9 @@ export type TotalStat = 'power' | 'toughness' | 'manaValue';
  */
 export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'died'
   /** Cast by "you may cast that card" while the effect resolves (StepIR castNow, CR 608.2g). */
-  | 'cast';
+  | 'cast'
+  /** Chosen or revealed by behold (CR 701.4a). */
+  | 'beheld';
 /** Amounts an instruction of the resolving effect really caused (CR 119, 120.10, 122). */
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged'
   /** Counters put on creatures (CR 122.6); the players who drew a card (CR 121.1). */
@@ -1146,7 +1158,7 @@ export type Quantity =
    * activate this ability; 'source': to cast the permanent that is the source ("the amount of
    * mana spent to cast it" in an enters ability), which is nothing when it was not cast.
    */
-  | { spent: Color | 'C' | 'any' | 'colors'; of: 'this' | 'source' };
+  | { spent: Color | 'C' | 'any' | 'colors'; /** spell: the spell "it" is, on the stack or resolved since. */ of: 'this' | 'source' | 'spell' };
 
 /** A condition: an intervening "if" (CR 603.4) or "as long as" (CR 611.3a). */
 /** What the turn's log counts (state.ts TurnLog). */
@@ -1573,6 +1585,8 @@ export type RuleModIR =
    * "Your life total can't change" (CR 119.7, 119.8). only: just gains or just losses.
    * exceptCombatDamage: combat damage still takes life ("can't be reduced by sources other than combat damage").
    */
+  /** "You don't lose unspent red mana as steps and phases end" (CR 106.4, 500.5): mana of this color, or all of it. */
+  | { k: 'keepsMana'; who: PlayerRef; color?: Color }
   | { k: 'lifeCantChange'; who: PlayerRef; only?: 'gain' | 'lose'; exceptCombatDamage?: true }
   | { k: 'maxHandSize'; who: PlayerRef; n: number | null }                              // CR 402.2; null is no maximum
   /** "Skip your draw step", "players skip their untap steps" (CR 500.11, 614.10): each such step or phase of those players does not happen. */

@@ -3,6 +3,7 @@ import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import * as costs from '../costs.js';
+import type { Color, CostSymbol } from '@proxytable/shared';
 import type { CostIR, StepIR } from '../ir.js';
 import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
@@ -10,7 +11,7 @@ import { planPayment } from '../payment.js';
 import { ruledUncounterable } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
-import { costText as wholeCost } from '../text/explain.js';
+import { costText as wholeCost, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying } from '../state.js';
 import type { Out, QStep, Run } from './context.js';
@@ -109,9 +110,9 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   return 'next';
 }
 
-/** A cost with its {X} given a value (CR 107.3c): X generic mana. */
-function withX(cost: CostIR, x: number): CostIR {
-  const mana = (cost.mana ?? []).flatMap((s) => (s.kind === 'x' ? (x > 0 ? [{ kind: 'generic' as const, n: x }] : []) : [s]));
+/** A cost with its {X} given a value (CR 107.3c): X generic mana, or X of one color. */
+function withX(cost: CostIR, x: number, color?: Color): CostIR {
+  const mana = (cost.mana ?? []).flatMap((s): CostSymbol[] => (s.kind === 'x' && color !== undefined ? Array.from({ length: x }, (): CostSymbol => ({ kind: 'color', c: color })) : s.kind === 'x' ? (x > 0 ? [{ kind: 'generic' as const, n: x }] : []) : [s]));
   return { ...cost, ...(cost.mana ? { mana } : {}) };
 }
 
@@ -132,6 +133,12 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && 'bound' in p.n ? { ...p, n: whole(quantity(run, p.n)) } : p));
     if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
+  }
+  // "You may pay {X}" with nothing that says what X is: the payer chooses it (CR 107.3f).
+  if ((cost.mana ?? []).some((s) => s.kind === 'x')) {
+    if (run.st.x !== null) cost = withX(cost, run.st.x, step.xIn);
+    else if (step.together || step.each || seats.length > 1) return MANUAL('Offer the payment (the engine cannot ask several players for X).');
+    else return payChosen(run, step, cost, seats[0], answers);
   }
   if (step.together) return payTogether(run, step, cost, seats, answers);
   if (step.each) return payEach(run, step, cost, seats, answers);
@@ -162,6 +169,36 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     done += 1;
     memo.scr = done;
   }
+}
+
+/** "You may pay {X}. If you do, ...": whether, then how much; X is that number for the rest of this ability. */
+function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, seat: Seat | undefined, answers: Answer[] | null): Out {
+  const { state } = run;
+  const refused = step.otherwise?.steps ?? 'next';
+  const able = (x: number): boolean => seat !== undefined && canPayNow(run, seat, withX(cost, x, step.xIn), run.self);
+  if (seat === undefined || !able(0)) return refused;
+  let max = 0;
+  while (max < 99 && able(max + 1)) max += 1;
+  const a = answers?.[0];
+  if (!a) {
+    return askFor(run, makePrompt(state, {
+      seat, for: run.obj.id, title: 'deciding whether to pay',
+      body: { k: 'yesNo', text: 'Pay ' + payText(step) + '?' }, default: { k: 'yesNo', yes: false },
+    }));
+  }
+  if (a.k === 'yesNo') {
+    if (!a.yes) return refused;
+    if (max > 0) {
+      return askFor(run, makePrompt(state, {
+        seat, for: run.obj.id, title: 'choosing X',
+        body: { k: 'chooseNumber', min: 0, max, text: 'Choose how much mana X is, from 0 to ' + max + '.' }, default: { k: 'chooseNumber', n: 0 },
+      }));
+    }
+  }
+  const x = a.k === 'chooseNumber' ? Math.max(0, Math.min(max, Math.floor(a.n))) : 0;
+  if (!payNow(run, seat, withX(cost, x, step.xIn), run.self)) return refused;
+  run.st.x = x;
+  return step.then?.steps ?? 'next';
 }
 
 /**

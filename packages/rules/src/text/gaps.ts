@@ -34,8 +34,11 @@
 // a token that says its own size, "attacking one of your opponents", "can block only creatures with flying", a discard
 // unless another card is discarded, equip abilities given to Equipment; cards exiled or revealed until one of a kind and
 // what is done with it and with the rest over several sentences (grammar/aside.ts), cards and targets under a limit on
-// their total (grammar/together.ts), split second, tiered, "X can't be greater than". Still by hand: a cost that removes
-// a counter from any permanent you control, a life total exchanged with a toughness.
+// their total (grammar/together.ts), split second, tiered, "X can't be greater than"; exert as a creature attacks (not "if you
+// do"), counters removed from among your permanents as a cost, life totals exchanged with each other or a toughness, what
+// was sacrificed told to a "When you do", land cards put into your graveyard for the first time each turn, any amount
+// of mana paid inside an effect, mana not lost as steps end, excess damage dealt to the controller instead, behold as an
+// instruction (not as a cost), "put those counters on", any number of counters moved, a creature watched for the combat.
 // Closed in Stage 4: payments inside an effect, enters tapped unless a condition, activation
 // conditions and limits, trigger limits, looking at the top cards, playing exiled cards, one-shot
 // rule changes on objects, the attached creature as a trigger's subject, two types at once in a
@@ -259,7 +262,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'other-trigger-events',
-    what: 'Trigger events still without a reading: an event on its first, second or Nth time in a turn ("loses life for the first time each turn"), an activation that is not of a mana ability ("activate an ability that isn\'t a mana ability"), a creature "activating" an ability, "enters from your hand" (a creature that is cast enters from the stack: the author says which is meant), "attacks another player", and a list of events whose effect speaks of "it", "that creature" or "they", or that ends in "during your turn". (Read: sacrifices, discards, counters put on and removed, cards exiled, leaving a graveyard or put into one from a library, life lost, abilities activated, lands played, spells and lands played from exile, "enters from exile", attacks counted or told from the defending side, noncombat damage, "X or Y" lists of events, and "When ... this turn" inside an effect: grammar/triggerEvents.ts.)',
+    what: 'Trigger events still without a reading: an event on its first, second or Nth time in a turn ("loses life for the first time each turn"; read of cards of a kind put into your graveyard), an activation that is not of a mana ability ("activate an ability that isn\'t a mana ability"), a creature "activating" an ability, "enters from your hand" (a creature that is cast enters from the stack: the author says which is meant), "attacks another player", and a list of events whose effect speaks of "it", "that creature" or "they", or that ends in "during your turn". (Read: sacrifices, discards, counters put on and removed, cards exiled, leaving a graveyard or put into one from a library, life lost, abilities activated, lands played, spells and lands played from exile, "enters from exile", attacks counted or told from the defending side, noncombat damage, "X or Y" lists of events, and "When ... this turn" inside an effect: grammar/triggerEvents.ts.)',
     example: "Whenever you activate an ability that isn't a mana ability, put a +1/+1 counter on ~.",
     survey: 4,
     compiledAs: 'partial: the first event is the trigger and the words after it are a manual step; unread when no event reads',

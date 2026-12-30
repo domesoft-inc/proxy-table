@@ -145,7 +145,7 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
   // CR 500.5: effects that last until the end of this step end, then mana pools empty.
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && d.untilStep === ending && d.turn <= t.number);
   // Mana an effect lets a player keep stays until the turn ends.
-  emptyPools(state, ending === 'cleanup');
+  emptyPools(state, ending === 'cleanup', lib);
 
   switch (ending) {
     case 'cleanup':
@@ -370,7 +370,7 @@ export function endTheTurn(state: GameState, lib: CardLibrary): void {
   const t = state.turn;
   exileStack(state, lib);
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && d.turn <= t.number);
-  emptyPools(state, false);
+  emptyPools(state, false, lib);
   t.combat = null;
   endThisCombat(state);
   dropExtraPhases(state);
@@ -388,7 +388,7 @@ export function endTheCombat(state: GameState, lib: CardLibrary): void {
   if (phaseOf(t.step) !== 'combat') return;
   exileStack(state, lib);
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && phaseOf(d.untilStep) === 'combat' && d.turn <= t.number);
-  emptyPools(state, false);
+  emptyPools(state, false, lib);
   t.combat = null;
   endThisCombat(state);
   leavePhase(state, lib, 'main2');

@@ -125,6 +125,8 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `control.ts` | control, exchangeControl |
 | `become.ts` | become: "becomes a 3/3 Elk creature", "loses all abilities", base power and toughness, switching them: one continuous effect per layer it changes (CR 613.1d-f, 613.4b, 613.4d) |
 | `counters.ts` | counters, proliferate |
+| `behold.ts` | behold (CR 701.4) |
+| `exchangeLife.ts` | life totals exchanged (CR 701.12) |
 | `tokens.ts` | token |
 | `mana.ts` | addMana |
 | `damage.ts` | gainLife, loseLife, damage, fight, prevent (all damage for the turn, or a shield that is used up) |
@@ -1137,6 +1139,18 @@ Rules knowingly simplified in this batch:
   of X (not yet acted on when C is looked at). Short forms take the rest from X: "it deals 4
   damage instead", "create two instead", "it gains double strike instead". Anywhere else the
   sentence is one by-hand step inside the "if", so Y is never done on top of X.
+- Payments, counters and damage told apart by what was done: "you may pay {X}" and "you may pay any
+  amount of {R}" ask yes or no and then for the number (`effects/counterspells.ts` payChosen; `xIn`
+  is the only colour that counts), which the rest of the effect has as X. "When you do" after a
+  payment is a reflexive ability whose targets are chosen once it is paid (CR 603.12a); "If you do"
+  has its targets from the start. "Excess damage is dealt to that creature's controller instead"
+  (`damage.spill`, CR 120.4a) splits the hit before anything is prevented. "Put its counters on"
+  (`counters.like`) copies what a permanent had as it left (CR 122.8), "choose any number of ...
+  that had a counter put on them this way" (`chooses.among` with `controller: 'you'`) is read only
+  right after the counters were put.
+- Exert (`exert.ts`, CR 701.43) is a question asked as attackers are declared; the permanent then
+  stays tapped through its controller's next untap step. An exchange of life totals, or of one with
+  a toughness (`effects/exchangeLife.ts`, CR 701.12), happens whole or not at all.
 - Later times, graveyard abilities and restrictions (`later.ts`, `restrictions.ts`,
   `text/grammar/laterTimes.ts`, `text/grammar/activateOnly.ts`): a delayed trigger may name whose
   step it waits for (`TriggerIR.of`, settled to a seat when it is made: the controller of the

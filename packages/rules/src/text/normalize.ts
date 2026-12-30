@@ -267,6 +267,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
     .replace(/\b(?:his|her)\b/gi, 'its').replace(/\b(?:he|she)(?='s\b)/gi, 'it').replace(/\b(?:he|she)\b/gi, 'it').replace(/\bon him\b/gi, 'on it'));
   // Pronouns in a self-reference position (the group writes "him" and "her" for the card).
   out = out.replace(/\bher(?= (?:power|toughness|mana value)\b)/gi, "~'s");
+  out = out.replace(/\b(in addition to )(?:his|her)(?= other\b)/gi, '$1its');
   out = out.replace(/\b(?:him|her)self\b/gi, 'itself').replace(/\bhis\b/gi, "~'s").replace(/\b(?:he|she)\b/gi, '~').replace(/\b(?:him|her)\b/gi, '~');
   return out;
 }
