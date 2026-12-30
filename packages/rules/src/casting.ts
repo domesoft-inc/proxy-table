@@ -529,6 +529,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       }
       if (stage === 1) {
         st.modes = [...new Set(takeAnswer(state, 'modes').modes)].sort((a, b) => a - b);
+        if (st.modes.length === 0) st.noModes = true;
         stage = 2;
       }
       if (stage === 2) {

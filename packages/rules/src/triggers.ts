@@ -1197,6 +1197,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   if (phase === 'modes' && answers) {
     const a = answers[0];
     if (a?.k === 'modes') st.modes = [...new Set(a.modes)].sort((x, y) => x - y);
+    if (a?.k === 'modes' && st.modes.length === 0) st.noModes = true;
     noteModes(state, st);
   } else if (phase !== 'targets') {
     const modal = steps.find((s) => s.op === 'modal');

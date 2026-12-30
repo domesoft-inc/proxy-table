@@ -1196,6 +1196,9 @@ Rules knowingly simplified in this batch:
   carried out. An override cannot leave the header line out.
 - "If <condition>, you may choose both" under the modes is `modal.maxIf`, looked at when the
   modes are chosen (`casting.modalMax`, CR 601.2b).
+- How many modes the header asks for ("choose two", "one or both", "up to two") is read the same way
+  on a spell and on a triggered or activated ability (CR 700.2). An answer of none is kept
+  (`StackData.noModes`), so the question is not put again on resolution.
 - Labels (CR 207.2c): numbered ("3. NAME — ..."), with quotation marks or abbreviations, and
   with no dash in front of a cost or of the card's own name. A label is only dropped when what
   follows starts as an ability does.

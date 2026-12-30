@@ -708,7 +708,7 @@ function unread(text: string, span: Span, why?: string): AbilityIR {
 // One ability
 // ---------------------------------------------------------------------------------------------
 
-const MODAL = /^(?:(.*?)[,.]?\s+)?choose (one|two|three|one or both|one or more|any number)(?: of them)?\s*[—:.-]?\s*$/i;
+const MODAL = /^(?:(.*?)[,.]?\s+)?choose (one|two|three|one or both|one or more|any number|up to (?:one|two|three))(?: of them)?\s*[—:.-]?\s*$/i;
 /** "Choose one and pay the additional cost. If <condition>, cast it without paying the additional cost." (the modes carry the costs). */
 const PAID_MODES = /^choose (one|two|three|one or both|one or more|any number) and pay the additional cost\.?(?:\s*if (.+?)[,.]\s*cast (?:it|~|this spell) without paying the additional cost)?\.?$/i;
 /** "• Name — {1} — Draw a card.": a mode's flavour name, its additional cost, its text. */
@@ -752,9 +752,11 @@ function settleOwnWords(body: AbilityBody): AbilityBody {
 }
 
 /** "Choose one —" left as words by the effect grammar, and nothing else: the header of the modes under it. Words before it are kept. */
-const modeHeader = (s: StepIR): boolean => s.op === 'manual' && /^choose (?:one|two|three|one or both|one or more|any number)(?: of them)?\s*[—:.-]?\s*$/i.test(s.text.trim());
+const modeHeader = (s: StepIR): boolean => s.op === 'manual' && /^choose (?:one|two|three|one or both|one or more|any number|up to (?:one|two|three))(?: of them)?\s*[—:.-]?\s*$/i.test(s.text.trim());
 
+/** The least and the most modes to choose of n (CR 700.2). */
 function howMany(how: string, n: number): [number, number] {
+  if (how.startsWith('up to ')) return [0, howMany(how.slice('up to '.length), n)[1]];
   return how === 'one' ? [1, 1] : how === 'two' ? [2, 2] : how === 'three' ? [3, 3] : how === 'one or both' ? [1, 2] : how === 'one or more' ? [1, n] : [0, n];
 }
 
@@ -769,6 +771,12 @@ function modalStep(head: string, modes: readonly string[], c: ParseCtx): StepIR 
   const m = MODAL.exec(head);
   const [min, max] = howMany((m?.[2] ?? 'one').toLowerCase(), modes.length);
   return { op: 'modal', min, max, modes: modes.map((raw) => { const t = modeText(raw); const toks = lex(t); return { steps: effectBody(t, toks, c).steps }; }) };
+}
+
+/** The modes under a triggered or activated ability take the place of the header among its instructions, which says how many are chosen (CR 700.2). */
+function underHeader(steps: readonly StepIR[], modes: readonly string[], c: ParseCtx): StepIR[] {
+  const head = steps.find(modeHeader);
+  return unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep(head?.op === 'manual' ? head.text.trim() : 'choose one', modes, c)]);
 }
 
 /** A modal spell whose modes each have an additional cost (CR 601.2b, 700.2); null when the head or a cost does not read. */
@@ -872,7 +880,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     pieces = { ...pieces, parts: [...pieces.parts, ...unreadParts] };
   }
   const eff = effectBody(text, toks, c, colon + 1);
-  const steps = modes.length > 0 ? unchosenModes([...eff.steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]) : eff.steps;
+  const steps = modes.length > 0 ? underHeader(eff.steps, modes, c) : eff.steps;
   const effect: EffectIR = { steps };
   // "Tap X untapped tokens you control: Add X mana": mana.ts cannot ask which to tap, so it is carried out as any other ability is
   // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
@@ -972,7 +980,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const [when, , cond] = th.v;
     const eff = effectBody(text, toks, c, th.i);
     let steps = eff.steps;
-    if (modes.length > 0) steps = unchosenModes([...steps.filter((s) => !modeHeader(s)), modalStep('choose one', modes, c)]);
+    if (modes.length > 0) steps = underHeader(steps, modes, c);
     // "triggers only twice each turn"; "if ..., A. Otherwise, B." (grammar/triggerLimits.ts).
     const limited = takeTriggerLimit(steps);
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;

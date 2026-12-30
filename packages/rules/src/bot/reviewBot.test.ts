@@ -7,7 +7,7 @@ import { basic, creature, scenario, sorcery, type CardSpec } from '../testing/sc
 import { written } from '../testing/play.js';
 import { viewFor } from '../view.js';
 import { decide, hearing, newMemory, refused, type BotMemory } from './index.js';
-import { drawsIn } from './words.js';
+import { drawsIn, modesIn } from './words.js';
 
 const forests = (n: number, tag = 'Wood'): CardSpec[] => Array.from({ length: n }, (_, i) => basic('Forest', tag + ' ' + i));
 const fresh = (more: Partial<BotMemory> = {}): BotMemory => Object.assign(newMemory(), { stopsSet: true }, more);
@@ -297,5 +297,25 @@ describe('the card a hideaway land hid', () => {
   });
   it('is left alone after an attack with two', () => {
     expect(afterCombat(2)).toStrictEqual({ t: 'pass' });
+  });
+});
+
+// CR 700.2: how many modes he must take, as he reads it off a card.
+describe('the least number of modes', () => {
+  const list = '\n• Draw two cards.\n• You gain 2 life.\n• Draw a card.';
+  it.each<[string, number, boolean]>([
+    ['Choose up to two —', 0, false], ['Choose up to one —', 0, false], ['Choose up to three of them —', 0, false], ['Choose any number —', 0, false],
+    ['Choose one —', 1, false], ['Choose one or both —', 1, false], ['Choose one or more —', 1, false], ['Choose two —', 2, false], ['Choose three —', 3, false],
+    ['When Test Envoy enters, choose up to two —', 0, false], ['Choose two at random —', 2, true], ['Choose one at random —', 1, true],
+  ])('%s', (header, least, random) => {
+    expect(modesIn(header + list)).toMatchObject({ least, random, modes: { length: 3 } });
+  });
+  it.each(['Choose up to two target creatures. Tap them.', 'Choose up to one target creature.' + list])('no choice of modes: %s', (text) => {
+    expect(modesIn(text)).toBeNull();
+  });
+  it('up to two modes with one card left: he casts it and takes what he can', () => {
+    const card = written('Test Menu', 'Sorcery', '{G}', 'Choose up to two —\n• Draw two cards.\n• You gain 2 life.\n• Draw three cards.');
+    const r = castAs(card, forests(1));
+    expect([r.state.players[0]!.life - r.state.players[1]!.life, r.hand, r.state.stage]).toStrictEqual([2, 0, 'playing']);
   });
 });

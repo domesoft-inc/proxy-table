@@ -18,6 +18,7 @@ export function modal(run: Run, step: StepOf<'modal'>, answers: Answer[] | null)
   const { state, lib } = run;
   // CR 700.2: modes are chosen as the spell is cast; a triggered ability's are asked here.
   let modes = run.st.modes;
+  if (run.st.noModes) return [];
   if (answers) {
     const a = answers[0];
     if (a?.k === 'modes') run.st.modes = modes = [...new Set(a.modes)].sort((x, y) => x - y);
