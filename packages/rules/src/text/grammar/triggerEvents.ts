@@ -338,7 +338,7 @@ export const delayedThisTurn: P<TriggerIR> = map(seq(word('when', 'whenever'), o
  * instructions before spoke of is watched until the turn ends (CR 603.7b-c). on: what is meant.
  */
 export const watchedThisTurn: P<{ when: TriggerIR; on: Ref }> = map(
-  seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent', 'planeswalker', 'artifact', 'land', 'token'), map(word('it'), () => ({ t: 'it' as const }))),
+  seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent', 'planeswalker', 'artifact', 'land', 'token'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))),
     alt(map(word('dies'), () => 'dies' as const), map(lit('becomes tapped'), () => 'tapped' as const)), lit('this turn')),
   ([, on, ev]) => ({ when: { ev }, on }),
 );

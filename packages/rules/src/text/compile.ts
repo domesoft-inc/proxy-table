@@ -59,8 +59,12 @@ import { COMPILED_TEMPLATES } from './templates/table.js';
 import { playerHasAbility, stateTrigger } from './grammar/designations.js';
 import { settleDesignations, settleEnchantPlayer } from './settleDesignations.js';
 
-/** Bumped whenever the same text may compile differently. */
-export const COMPILER_VERSION = 19;
+/**
+ * Bumped whenever the same text may compile differently. fixtures.node.test.ts pins this number
+ * together with a hash of what the invented fixture cards and example lines compile to, so a
+ * change of reading that forgets the number fails there.
+ */
+export const COMPILER_VERSION = 20;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -363,7 +367,33 @@ function numberEffect(effect: EffectIR): EffectIR {
     return { ...s, whoRef: playerTarget };
   };
   const drop = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+  // "The number of creatures target player controls": the player inside an amount is a target of
+  // the effect like any other (CR 115.1) and takes the next number, after the instruction's own.
+  // "Draw X cards and gain X life, where X is ...": one phrase, so one target however often X is said.
+  // The effects an instruction holds were numbered as they were read, and quoted abilities are
+  // abilities of their own.
+  let phrases = new Map<string, number>();
+  const counted = (v: unknown, key = ''): unknown => {
+    if (Array.isArray(v)) return key === 'abilities' ? v : v.map((x) => counted(x));
+    if (typeof v !== 'object' || v === null) return v;
+    const rec = v as Record<string, unknown>;
+    if (Array.isArray(rec.steps)) return v;
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(rec)) out[k] = counted(x, k);
+    const of = out.of as Ref | undefined;
+    if (out.count !== undefined && typeof of === 'object' && of.t === 'target') {
+      const phrase = JSON.stringify(rec);
+      const i = phrases.get(phrase) ?? next++;
+      phrases.set(phrase, i);
+      out.of = { ...of, i };
+    }
+    return out;
+  };
   const step = (s: StepIR): StepIR => {
+    const read = own(s);
+    return JSON.stringify(read).includes('"count"') ? Object.fromEntries(Object.entries(read).map(([k, x]) => [k, counted(x, k)])) as unknown as StepIR : read;
+  };
+  const own = (s: StepIR): StepIR => {
     switch (s.op) {
       case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }
@@ -409,7 +439,8 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
       case 'removeFromCombat': case 'suspend': case 'shuffleInto': return { ...s, what: ref(s.what) };
       case 'flip': return drop({ ...s, win: opt(s.win), lose: opt(s.lose) });
-      case 'modal': return { ...s, modes: s.modes.map(steps) };
+      // Each mode is a text of its own: a phrase in one is no phrase of another.
+      case 'modal': return { ...s, modes: s.modes.map((m) => { phrases = new Map(); return steps(m); }) };
       case 'delayed': return { ...s, ...(s.on ? { on: ref(s.on) } : {}), body: later(s.body) as EffectIR };
       default: return s;
     }
@@ -780,7 +811,8 @@ function colonAt(toks: readonly Token[]): number {
 
 /** Reads "cost: effect". null when the part before the colon is not a cost. */
 /** "This ability costs {1} less to activate for each ..." or "... if ...": the sentence of its own after an activated ability's effect. */
-const LESS_TO_ACTIVATE = /\s*(?:this ability|~) costs (\{\d+\}) less to activate (if|for each) ([^.]+)\./i;
+// Only outside quotation marks: one inside a quoted ability belongs to that ability, which is read by itself (CR 113.3).
+const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}) less to activate (if|for each) ([^."]+)\.(?=\s|$)/i;
 
 /** That sentence read as the same cost change said of a spell (grammar/playerRules.ts), or null when it is not read whole. */
 function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR } | null {
@@ -795,9 +827,9 @@ function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n:
 
 function readActivated(printed: string, lexed: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody | null {
   const said = LESS_TO_ACTIVATE.exec(printed);
-  const less = said ? abilityLess(said[1] as string, said[2] as string, said[3] as string, c) : null;
+  const less = said ? abilityLess(said[2] as string, said[3] as string, said[4] as string, c) : null;
   if (said && !less) return null;
-  const text = said ? printed.replace(LESS_TO_ACTIVATE, '') : printed;
+  const text = said ? (said[1] as string) + printed.slice(said[0].length) : printed;
   const toks = said ? lex(text) : lexed;
   const before = toks.slice(0, colon);
   const first = before[0];

@@ -1,6 +1,7 @@
 // Effect clauses: what a spell or ability does (CR 608.2c, 701). A sentence is a chain of
 // clauses joined by ", then", "and", "," and the full stop; effectBody reads a whole effect and
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
+import { clone } from '../../clone.js';
 import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, EffectIR, StepIR, TriggerIR, TargetReq } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { Token } from '../lexer.js';
@@ -173,7 +174,13 @@ const create: P<Steps> = alt(
 );
 
 /** "each of them": what the instruction before was about. */
-const onWhat: P<Ref> = alt<P<Ref>[]>(map(alt(lit('each of them'), lit('each of those creatures')), () => ({ t: 'it' as const })), objectRef);
+// The noun is noted so that settleThat judges it: with nothing named before, or after the things were
+// destroyed or moved away, nobody can say what gets the counter (CR 608.2c).
+const onWhat: P<Ref> = alt<P<Ref>[]>(
+  map(lit('each of them'), (): Ref => ({ t: 'it', noun: 'permanent', each: true })),
+  map(lit('each of those creatures'), (): Ref => ({ t: 'it', noun: 'creature', each: true })),
+  objectRef,
+);
 const counters: P<Steps> = alt(
   map(seq(word('put'), thatMany, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on]) => one({ op: 'counters', kind, n, on })),
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), onWhat, opt(forEach)), ([, n, kind, , , on, each]) => {
@@ -415,6 +422,24 @@ function cardFilter(f: NonNullable<Extract<StepIR, { op: 'dig' }>['filter']>): N
 /** Instructions that run over a full stop; effectBody tries them at the start of each sentence. */
 const acrossSentences: P<Steps> = alt(youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
+/**
+ * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
+ * (CR 115.1), so the marks that tell printed phrases apart (quantity.ts, "target player controls")
+ * are made different for each time and stay alike within it. Quoted abilities are finished already.
+ */
+function doneAt(steps: readonly StepIR[], time: number): StepIR[] {
+  const copy = (v: unknown, key = ''): unknown => {
+    if (Array.isArray(v)) return key === 'abilities' ? clone(v) : v.map((x) => copy(x));
+    if (typeof v !== 'object' || v === null) return v;
+    const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x, k)]));
+    const of = out.of as Ref | undefined;
+    // More than any text has words, so that no two marks meet, also in an action that does another.
+    if (out.count !== undefined && typeof of === 'object' && of.t === 'target') out.of = { ...of, i: -((Math.abs(of.i) + 1) * 4096 + time) };
+    return out;
+  };
+  return copy(steps) as StepIR[];
+}
+
 /** An invented keyword action the cards explain in reminder text: "loot", "recruit twice". */
 const actionWord: P<Steps> = (toks, i, c) => {
   const tk = toks[i];
@@ -423,8 +448,7 @@ const actionWord: P<Steps> = (toks, i, c) => {
   if (!steps) return null;
   const twice = toks[i + 1];
   const again = twice !== undefined && twice.k === 'word' && twice.w === 'twice';
-  const copy = (): StepIR[] => JSON.parse(JSON.stringify(steps)) as StepIR[];
-  return { v: again ? [...copy(), ...copy()] : copy(), i: i + (again ? 2 : 1) };
+  return { v: again ? [...doneAt(steps, 2 * i), ...doneAt(steps, 2 * i + 1)] : doneAt(steps, 2 * i), i: i + (again ? 2 : 1) };
 };
 
 const THIS_TURN = lit('this turn');
@@ -463,7 +487,7 @@ const preventAll: P<Steps> = alt(
 );
 
 /** The targets "that player controls" of a clause said once for each of several players; null when it has none. */
-function perController(steps: Steps, onePer: 'opponent' | 'player'): Steps | null {
+function perController(steps: Steps, onePer: 'opponent' | 'player', anyNumber = false): Steps | null {
   let found = 0;
   let many = false;
   const walk = (v: unknown): unknown => {
@@ -474,7 +498,10 @@ function perController(steps: Steps, onePer: 'opponent' | 'player'): Steps | nul
       // Only one each: other bounds per player are not kept (division.ts).
       if (req.max > 1) { many = true; return req; }
       found++;
-      return { ...req, min: 0, onePer, filter: { ...req.filter, controller: onePer === 'opponent' ? 'opponent' : 'any' }, text: req.text + ' (one for each ' + onePer + ')' };
+      // The printed least stays: "target" is one of each such player's who has a legal one, "up to
+      // one target" may be none (CR 601.2c; division.ts counts the players). "For any number of
+      // opponents" leaves each of them out or in.
+      return { ...req, min: anyNumber ? 0 : req.min, onePer, filter: { ...req.filter, controller: onePer === 'opponent' ? 'opponent' : 'any' }, text: req.text + (anyNumber ? ' (for any number of opponents)' : ' (for each ' + onePer + ')') };
     }
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
   };
@@ -485,8 +512,8 @@ function perController(steps: Steps, onePer: 'opponent' | 'player'): Steps | nul
 /** One clause; the longest reading wins. */
 export const clause: P<Steps> = longest<P<Steps>[]>(
   actionWord, preventAll, movesThisWay, lifeOfTargets,
-  map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'opponent' as const), map(lit('for each player'), () => 'player' as const)), punct(','), lazy(() => clause)),
-    ([onePer, , steps]) => perController(steps, onePer)),
+  map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'some' as const), map(lit('for each player'), () => 'player' as const)), punct(','), lazy(() => clause)),
+    ([onePer, , steps]) => (onePer === 'some' ? perController(steps, 'opponent', true) : perController(steps, onePer))),
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
   map(seq(lit('for each player'), punct(','), lazy(() => clause), lit('until ~ leaves the battlefield')), ([, , steps]) =>
     (steps.length === 1 && steps[0]?.op === 'exile' && !steps[0].until ? perController([{ ...steps[0], until: 'sourceLeaves' }], 'player') : null)),
@@ -935,13 +962,21 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     if (lost !== null && continues((l) => (l.op === 'flip' && !l.lose ? { ...l, lose: body(lost) } : null))) return;
     const else_ = at(t, s, otherwise, c);
     if (else_ !== null && last && last.op === 'if' && !last.otherwise) {
-      // "Otherwise, put that card into your hand and draw a card if you control another Dragon": a condition
-      // at the end is said of the last instruction alone; the one before it is what "otherwise" does.
+      // "Otherwise, put that card into your hand, then draw a card if you control another Dragon": a
+      // condition at the end is said of the last instruction alone when a comma or "then" sets the one
+      // before it apart, as it is without "otherwise" ("A, then B if C"). With only "and" between
+      // them ("A and B if C") nobody can say whether A is conditional too: by hand, never guessed.
       for (let u = else_ + 1; u < e; u++) {
         const r = seq(opt(punct(',')), effectIf)(t, u, c);
         if (!r || r.i !== e) continue;
         let k = u - 1;
         while (k > else_ && !((toks[k] as Token).k === 'word' && ['and', 'then'].includes((toks[k] as Extract<Token, { k: 'word' }>).w))) k--;
+        const joint = toks[k] as Token;
+        const before = toks[k - 1] as Token | undefined;
+        if (k > else_ && !(joint.k === 'word' && joint.w === 'then') && !(before?.k === 'punct' && before.p === ',')) {
+          out.steps[out.steps.length - 1] = { ...last, otherwise: { steps: [{ op: 'manual', text: sliceText(text, toks, else_, e) }] } };
+          return;
+        }
         const first = k > else_ ? chain(text, toks, else_, k, c) : [];
         // Read as one sentence, so that "target opponent discards a card and draws a card" is that player's to the end.
         const whole = chain(text, toks, else_, u, c);

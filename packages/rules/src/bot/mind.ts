@@ -12,7 +12,7 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { aimOf, counters, damageIn, endsGame, gainIn, isTrick, ramps, sparesMe, sweeps } from './words.js';
+import { aimOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
 export type BotLevel = 'gentle' | 'steady';
@@ -42,9 +42,11 @@ export interface BotMemory {
   /** The move it is in the middle of: a cast or an activation, for a refusal or a cancel to shelve. */
   doing: string | null;
   last: Action | null;
+  /** How many creatures he declared as attackers this turn (CR 508.1): the view says so only while the combat lasts. */
+  attacked: number;
 }
 
-export const newMemory = (): BotMemory => ({ turn: -1, shelved: [], used: {}, moves: 0, stopsSet: false, cast: false, resting: false, doing: null, last: null });
+export const newMemory = (): BotMemory => ({ turn: -1, shelved: [], used: {}, moves: 0, stopsSet: false, cast: false, resting: false, doing: null, last: null, attacked: 0 });
 
 const MAX_PER_TURN = 220;
 /** The least an opponent's permanent must matter before a removal spell is spent on it. */
@@ -68,24 +70,117 @@ const STOPS: Omit<StopPrefs, 'passUntil'> = {
   own: ['main1', 'declareBlockers', 'main2'], opponents: ['end'], onOpponentStack: true, whenAttacked: true, skipWhenNothingToDo: false, autoCommanderToCommand: true,
 };
 
+const libraryOf = (t: Table): number => t.view.players.find((p) => p.seat === t.me)?.libraryCount ?? 0;
+
+/**
+ * How many cards these words would have him draw. "Its controller" is he unless he has something of
+ * an opponent's to point them at, and "target player" is he when being chosen is good (aimAt).
+ */
+function drawsFor(t: Table, text: string): number {
+  if (drawsIn(text, ['holder', 'player']) === drawsIn(text)) return drawsIn(text);
+  const s = plain(text);
+  const harm = aimOf(text) === 'harm';
+  const mine = /\btarget [^.]*\byou (?:control|own)\b/.test(s);
+  const theirs = /\btarget [^.]*(?:\bopponents? controls?|\byou don't control)\b/.test(s) || (harm && canHit(t, text));
+  return drawsIn(text, [...(mine || !theirs ? ['holder' as const] : []), ...(/\btarget player\b/.test(s) && !harm ? ['player' as const] : [])]);
+}
+
+/**
+ * Whether an opponent has anything these words could target (CR 601.2c), as far as he can tell. What
+ * that would be worth is another question (prey): damage may be dealt to a creature that survives it.
+ */
+function canHit(t: Table, text: string): boolean {
+  const s = plain(text);
+  if (!/\btarget\b/.test(s) || /\bany target\b|\btarget (?:player|opponent)\b/.test(s)) return true;
+  const fits = (o: ObjectView): boolean =>
+    /\btarget [^.]*\bpermanent/.test(s) ? !(is(o, 'land') && /\bnonland\b/.test(s))
+      : (['creature', 'artifact', 'enchantment', 'planeswalker', 'land'] as const).some((kind) => is(o, kind) && new RegExp('\\btarget [^.]*\\b' + kind).test(s));
+  return t.foes.some((seat) => boardOf(t, seat).some((o) => !has(o, 'hexproof') && !has(o, 'shroud') && fits(o)));
+}
+
+/** Whether a mode has something for him to point it at, as far as he can tell. */
+const canPoint = (t: Table, mode: string): boolean => {
+  const aim = aimOf(mode);
+  return aim === 'harm' ? canHit(t, mode) : aim !== 'help' || creaturesOf(t, t.me).length > 0 || /\btarget player\b/.test(plain(mode));
+};
+
+/** The fewest cards that n of these modes draw together; Infinity when there are not so many. */
+const fewest = (draws: readonly number[], n: number): number => (draws.length < n ? Infinity : [...draws].sort((a, b) => a - b).slice(0, n).reduce((sum, d) => sum + d, 0));
+
+/**
+ * Whether these words must have him draw more cards than his library holds, which loses the game
+ * (CR 704.5b). Of modes still to be chosen (CR 700.2) he takes ones that together leave him enough,
+ * if there are such; of modes picked at random the worst is expected.
+ */
+function decksMe(t: Table, text: string): boolean {
+  const choice = modesIn(text);
+  if (!choice) return drawsFor(t, text) > libraryOf(t);
+  const left = libraryOf(t) - drawsFor(t, choice.rest);
+  const draws = choice.modes.map((m) => drawsFor(t, m));
+  if (draws.reduce((sum, d) => sum + d, 0) <= left) return false;
+  if (choice.random) return -fewest(draws.map((d) => -d), Math.min(draws.length, Math.max(1, choice.least))) > left;
+  return fewest(draws.filter((_d, i) => canPoint(t, choice.modes[i] as string)), choice.least) > left;
+}
+
+/** The words without the modes that draw more than he has left: what they offer him is nothing he can take, so it adds no worth. */
+function withinReach(t: Table, text: string): string {
+  const choice = modesIn(text);
+  if (!choice || choice.random) return text;
+  const left = libraryOf(t) - drawsFor(t, choice.rest);
+  const open = choice.modes.filter((m) => drawsFor(t, m) <= left);
+  return open.length === choice.modes.length ? text : [choice.rest, ...open].join('\n');
+}
+
+/** The modes he takes, best first, as long as all of them together do not draw him out of the game and the least number can still be reached. */
+function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, scores: readonly { i: number; score: number }[], rest: string): number[] {
+  const draws = b.texts.map((text) => drawsFor(t, text));
+  const usable = b.texts.map((text) => canPoint(t, text));
+  // First counting only on modes he has something to point at, then on any: he may be wrong about those.
+  for (const sure of [true, false]) {
+    let left = libraryOf(t) - drawsFor(t, rest);
+    const taken: number[] = [];
+    for (const { i, score } of scores) {
+      if (taken.length >= b.max || (taken.length >= b.min && score <= 0.3)) break;
+      const others = draws.filter((_d, j) => j !== i && (usable[j] || !sure) && !taken.includes(j));
+      if ((sure && !usable[i]) || (draws[i] ?? 0) + fewest(others, Math.max(0, b.min - taken.length - 1)) > left) continue;
+      taken.push(i);
+      left -= draws[i] ?? 0;
+    }
+    if (taken.length >= b.min) return taken;
+  }
+  // No choice leaves him enough cards: the best ones, as they come.
+  return scores.slice(0, b.min).map((s) => s.i);
+}
+
 const key = (a: Action): string => (a.t === 'cast' || a.t === 'playLand' ? a.t + ' ' + a.obj + ' ' + a.face : a.t === 'activate' ? a.t + ' ' + a.obj + ' ' + a.ability : a.t);
 
-/** The engine refused the last action: do not try it again this turn. */
+/**
+ * The engine refused the last action: do not try it again this turn. A refused answer is marked as
+ * that answer, also in the middle of a cast or an activation, so that the next try is the default
+ * and not the same answer again; refused twice, the question is marked as one to back out of.
+ */
 export function refused(memory: BotMemory): void {
-  if (memory.doing) memory.shelved.push(memory.doing);
-  else if (memory.last) memory.shelved.push(memory.last.t === 'answer' ? 'answer ' + memory.last.prompt : key(memory.last));
+  const last = memory.last;
+  if (last?.t === 'answer' && last.answer.k === 'attackers') memory.attacked = Math.max(0, (memory.attacked ?? 0) - last.answer.attacks.length);
+  if (last?.t === 'answer') {
+    const once = 'answer ' + last.prompt;
+    memory.shelved.push(memory.shelved.includes(once) ? 'again ' + last.prompt : once);
+  } else if (memory.doing) memory.shelved.push(memory.doing);
+  else if (last) memory.shelved.push(key(last));
 }
 
 /** What to do now, or null when nothing is asked of this seat. */
 export function decide(view: SeatView, memory: BotMemory, options: BotOptions): Action | null {
   if (view.viewer === null || view.stage === 'over') return null;
   const t = tableOf(view, view.viewer, options.own);
-  if (memory.turn !== view.turn.number) Object.assign(memory, { turn: view.turn.number, shelved: [], used: {}, moves: 0, doing: null, cast: false, resting: false });
+  if (memory.turn !== view.turn.number) Object.assign(memory, { turn: view.turn.number, shelved: [], used: {}, moves: 0, doing: null, cast: false, resting: false, attacked: 0 });
   const action = view.myPrompt ? answerTo(t, view.myPrompt, memory, options) : view.turn.priority === t.me && view.waiting.some((w) => w.seat === t.me) ? play(t, memory, options) : null;
   if (action) {
     memory.moves += 1;
     memory.last = action;
     if (action.t === 'cast') memory.cast = true;
+    // His own declaration, as he sends it; one the engine refuses is taken back (refused).
+    if (action.t === 'answer' && action.answer.k === 'attackers') memory.attacked = (memory.attacked ?? 0) + action.answer.attacks.length;
     if (action.t === 'cast' || action.t === 'activate') memory.doing = key(action);
     else if (action.t === 'pass' || action.t === 'cancel') memory.doing = null;
   }
@@ -192,7 +287,7 @@ function prey(t: Table, text: string, phrase = text): number {
 function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boolean, o: BotOptions): number {
   const v = t.view;
   const own = card.def ? t.own(card.def.name) : undefined;
-  const text = own?.text ?? card.rules?.abilities.map((a) => a.text).join('\n') ?? '';
+  let text = own?.text ?? card.rules?.abilities.map((a) => a.text).join('\n') ?? '';
   const line = (own?.typeLine ?? card.rules?.types.join(' ') ?? '').toLowerCase();
   const cost = manaValue(own?.manaCost ?? '');
   const creature = line.includes('creature');
@@ -219,6 +314,10 @@ function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boo
 
   // The engine could not read it: a spell like that would ask the table to do everything by hand.
   if (!lasting && card.rules?.conf === 'none') return 0;
+
+  // Not a spell that draws him out of the game, nor a permanent that does so as it enters.
+  if (decksMe(t, lasting ? plain(text).split(/[.\n]/).filter((s) => /^\s*when [^,]*\benters\b/.test(s) && !/you may/.test(s)).join('. ') : text)) return 0;
+  if (!lasting) text = withinReach(t, text);
 
   const aim = aimOf(text);
   let score = 0;
@@ -294,7 +393,7 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
   const words = plain(h.label);
   const at = words.indexOf(':');
   const cost = at > 0 ? words.slice(0, at) : words;
-  const effect = at > 0 ? words.slice(at + 1) : words;
+  let effect = at > 0 ? words.slice(at + 1) : words;
   const conf = h.action.t === 'activate' ? obj.rules?.abilities.find((a) => h.action.t === 'activate' && a.i === h.action.ability)?.conf : undefined;
   if (conf === 'none' || v.stack.length > 0) return 0;
 
@@ -315,12 +414,15 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
     if (times > 0 || v.turn.active !== t.me) return 0;
     const need = /attacked with (\w+) or more creatures/.exec(effect)?.[1];
     if (need !== undefined) {
-      const mine = v.combat?.attackers.filter((a) => find(t, a.id)?.controller === t.me).length ?? 0;
-      return mine >= (COUNT_WORDS[need] ?? Number(need)) ? 8 : 0;
+      // What he declared, remembered: the combat and its attackers are gone from the view after it, and a
+      // creature put onto the battlefield attacking was not attacked with (CR 508.1, 506.4).
+      return (memory.attacked ?? 0) >= (COUNT_WORDS[need] ?? Number(need)) ? 8 : 0;
     }
     return !main ? 0 : /\bif\b/.test(effect) ? (v.turn.step === 'main2' ? 2 : 0) : 8;
   }
 
+  if (decksMe(t, effect)) return 0;
+  effect = withinReach(t, effect);
   const loyal = /^\s*\[?([+-]?\d+|0)\]?$/.exec(cost);
   let score = Math.max(0, gainIn(effect));
   const aim = aimOf(effect);
@@ -375,6 +477,8 @@ function answerTo(t: Table, p: Prompt, memory: BotMemory, o: BotOptions): Action
   if (p.body.k === 'confirmReading') return give({ k: 'confirmReading', apply: false });
   // Nor is a spell with nothing to pay X with cast for nothing because the turn has been long (think, 'x').
   if (memory.moves > MAX_PER_TURN && p.body.k === 'x' && !(p.body.max !== null && p.body.max > 0) && canCancel) return back();
+  // The default was refused too: take the spell or ability back, when that can be done.
+  if (memory.shelved.includes('again ' + p.id) && canCancel) return back();
   // Refused once, or too long about it: take the answer that is always legal.
   if (memory.shelved.includes('answer ' + p.id) || memory.moves > MAX_PER_TURN) {
     return p.body.k === 'pay' && p.body.plan === null && canCancel ? back() : give(p.default);
@@ -423,8 +527,7 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     case 'targets': return aimAt(t, p, b);
     case 'modes': {
       const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).sort((x, y) => y.score - x.score);
-      const n = Math.max(b.min, Math.min(b.max, scores.filter((s) => s.score > 0.3).length));
-      return { k: 'modes', modes: scores.slice(0, n).map((s) => s.i).sort((x, y) => x - y) };
+      return { k: 'modes', modes: chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y) };
     }
     // All he can pay (the engine says how much that is). An X of nothing is not worth the card: think again.
     case 'x': return b.max !== null && b.max > 0 ? { k: 'x', x: b.max } : 'back';
@@ -437,6 +540,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     case 'yesNo': {
       if (endsGame(b.text)) return null;
       const s = plain(b.text);
+      // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
+      if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };
       const life = /pay (\d+) life|lose (\d+) life/.exec(s);
       if (life && lifeOf(t, t.me) - Number(life[1] ?? life[2]) < 8) return { k: 'yesNo', yes: false };
       if (/sacrifice/.test(s)) return { k: 'yesNo', yes: gainIn(s) > 3 };
@@ -457,7 +562,15 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       if (/protection|prevent/.test(plain(b.text)) && foe !== null) for (const c of [...seen.keys()]) seen.set(c, creaturesOf(t, foe).filter((x) => x.rules?.colors.includes(c)).length);
       return { k: 'chooseColor', color: top(b.options, 1, (c) => seen.get(c) ?? 0)[0] ?? b.options[0] ?? 'W' };
     }
-    case 'chooseNumber': return { k: 'chooseNumber', n: /pay|lose|life|damage to you/.test(plain(b.text)) ? b.min : b.max > b.min + 20 ? b.min : b.max };
+    case 'chooseNumber': {
+      const s = plain(b.text);
+      // A payment the players share (effects/counterspells.ts): all he can when what is at stake is his own,
+      // nothing for somebody else's. Nobody pays anything unless it is paid in full.
+      if (/between them/.test(s) && /how much of it do you pay/.test(s)) return { k: 'chooseNumber', n: stakeIsMine(t, p) ? b.max : b.min };
+      // Life to gain is taken, before the bare word "life" is read as a price.
+      if (/\byou gain\b|life to gain/.test(s) && !/\bpay|\blose/.test(s)) return { k: 'chooseNumber', n: b.max };
+      return { k: 'chooseNumber', n: /pay|lose|life|damage to you/.test(s) ? b.min : b.max > b.min + 20 ? b.min : b.max };
+    }
     case 'chooseType': {
       const seen = new Map<string, number>();
       for (const c of [...v.hand, ...boardOf(t, t.me), ...v.command.filter((x) => x.owner === t.me)]) for (const s of is(c, 'creature') ? c.rules?.subtypes ?? [] : []) seen.set(s.toLowerCase(), (seen.get(s.toLowerCase()) ?? 0) + 1);
@@ -473,6 +586,16 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     case 'resolveByHand': return { k: 'resolveByHand', done: true };
     default: return null;
   }
+}
+
+/**
+ * Whether the spell or ability that asks is another player's and points at something of his: his spell
+ * on the stack, his permanent, or himself. All of it is on the table for everyone to see.
+ */
+function stakeIsMine(t: Table, p: Prompt): boolean {
+  const item = p.for === null ? undefined : t.view.stack.find((s) => s.id === p.for);
+  if (!item || item.controller === t.me) return false;
+  return item.targets.flat().some((x) => (isObj(x) ? (t.view.stack.find((s) => s.id === x.obj)?.controller ?? find(t, x.obj)?.controller) === t.me : x.player === t.me));
 }
 
 function bottomWorth(t: Table, id: ObjId, lands: number): number {
@@ -554,6 +677,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     if (hiding) return is(o, 'land') ? 0 : 1 + manaValue((o.def && t.own(o.def.name)?.manaCost) ?? '');
     if (o.zone === 'hand' && o.owner === t.me) return keepWorth(t, o);
     if (o.zone === 'battlefield') return worthOf(o) + (o.tapped ? -0.1 : 0);
+    // Another player's card he is shown (a revealed hand): what it would be worth on the table.
+    if (o.owner !== t.me) return o.rules ? worthOf({ ...o, zone: 'battlefield' }) : 1;
     // Searching or looking at cards: land while I need it, else the best card.
     const lands = boardOf(t, t.me).filter((x) => is(x, 'land')).length;
     return is(o, 'land') ? (lands < 5 ? 4 : 1) + (o.def ? colorsFrom(t.own(o.def.name)?.text ?? '', t.own(o.def.name)?.typeLine ?? '').size * 0.2 : 0) : keepWorth(t, o) + 1;
@@ -561,7 +686,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   const about = s + ' ' + plain(p.title);
   // ("The rest go on the bottom" is of the others: the one chosen is kept.)
   const giving = !hiding && (/sacrifice|discard|(?:on|to) the bottom|into (?:your|their) graveyard|return [^.]* you control|tap (?:an|two|any)/.test(about) || (/exile/.test(about) && seen.every((o) => o.owner === t.me && o.zone !== 'library')));
-  const theirs = seen.length > 0 && seen.every((o) => o.zone === 'battlefield' && o.controller !== t.me);
+  // Everything offered is another player's, wherever it is: their permanents, or the cards of a hand they reveal.
+  const theirs = seen.length > 0 && seen.every((o) => (o.zone === 'battlefield' ? o.controller : o.owner) !== t.me);
   const n = giving && !theirs ? b.min : b.max;
   const ranked = [...b.from].sort((x, y) => (giving && !theirs ? worth(x) - worth(y) : worth(y) - worth(x)));
   // "that each have different names" (CR 201.2a): the best card of each name, or the answer is refused.

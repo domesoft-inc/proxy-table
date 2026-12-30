@@ -73,8 +73,12 @@ His mat comes the same way (`ownMat`): a picture named `J.A.R.V.I.S. <name>` fro
     is missing.
 - An X he announces is the most he can pay (the engine gives the maximum with the question); with
   nothing to pay X with he takes the spell back and does not try it again that turn.
-- After a refusal he does not try that move again that turn. After six in a row the game gives his
-  default answer, as the away timer does for a person.
+- After a refusal he does not try that move again that turn. A refused answer, also in the middle of
+  a cast, is followed by the engine's default answer, and if that is refused too he takes the spell
+  back. After six refusals in a row the game gives his default answer, as the away timer does for a
+  person.
+- He does not draw from a library that is too small: he says no to "you may draw", and does not
+  cast or choose what would draw more cards than his library holds (the count in his own view).
 - He waits a moment before each move (`PACE`). If the table changes in that moment he thinks again.
 - With nobody connected he does nothing, and he does not count as a player who keeps a room open. If the
   host leaves the lobby he leaves too, so he is never the host.

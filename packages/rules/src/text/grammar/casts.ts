@@ -62,8 +62,13 @@ export const castStatics: P<StaticRead>[] = [
   // CR 401.5.
   map(seq(lit('you may look at the top card of your library'), opt(alt(lit('any time'), lit('at any time')))), () => ({ mods: [rule({ k: 'lookAtTop', who: 'you' })] })),
   map(lit('play with the top card of your library revealed'), () => ({ mods: [rule({ k: 'revealTop', who: 'you' })] })),
-  map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('by paying life equal to its mana value rather than paying its mana cost')), ([, , , , f]) =>
-    ({ mods: [rule({ k: 'castFrom', zone: 'hand', cards: sortFilter({ ...f.f, zone: undefined }), who: 'you', oncePerTurn: true, yourTurn: true, payLife: true })] })),
+  // Only a spell cast from where spells are cast from (the hand, CR 601.2a): the description takes a
+  // "from your graveyard" with it as a zone of its own, and that permission is not this one.
+  map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('by paying life equal to its mana value rather than paying its mana cost')), ([, , , , f]) => {
+    if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;
+    const { zone: _zone, ...cards } = f.f;
+    return { mods: [rule({ k: 'castFrom', zone: 'hand', cards: sortFilter(cards), who: 'you', oncePerTurn: true, yourTurn: true, payLife: true })] };
+  }),
   // "Once during each of your turns, you may cast a Dragon creature spell from your graveyard" (CR 601.2a): one spell a turn by this permission.
   // (The description takes "from your graveyard" with it, as the zone of your own cards.)
   map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase), ([, , , , f]) => {

@@ -41,7 +41,7 @@ import { collect, condition } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { convokeReduce, convokers, convokeTask, runConvoke } from './convoke.js';
+import { convokers, convokeWays, convokeTask, runConvoke } from './convoke.js';
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
@@ -468,17 +468,31 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
 // The sub-steps (CR 601.2b-i, 602.2b)
 // ---------------------------------------------------------------------------------------------
 
+/** The questions asked as a spell is cast that are custom tasks of this module, by the name they are queued with. */
+const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrary, t: Task) => void>> = {
+  way: runWay,         // castWays.ts: which way it is cast
+  extra: runExtra,     // castWays.ts: whether an optional additional cost is paid
+  kicker: runKicker,   // kicker.ts
+  times: runTimes,
+  gift: runGift,
+  either: runEither,
+  convoke: (state, lib, t) => {
+    const spell = findObject(state, String(t.memo.obj));
+    const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)).mana ?? [] : [];
+    runConvoke(state, lib, t, cost);
+  },
+};
+
 export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
   // The custom task is the question whether the spell is kicked (kicker.ts).
   // Or which way it is cast, or whether an optional additional cost is paid (castWays.ts).
-  if ((t as Task).k === 'custom') {
-    const name = (t as unknown as { name: string }).name;
-    if (name === 'convoke') {
-      const spell = findObject(state, String((t as Task).memo.obj));
-      const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)).mana ?? [] : [];
-      return runConvoke(state, lib, t as Task, cost);
-    }
-    return name === 'way' ? runWay(state, lib, t as Task) : name === 'extra' ? runExtra(state, lib, t as Task) : name === 'times' ? runTimes(state, lib, t as Task) : name === 'gift' ? runGift(state, lib, t as Task) : name === 'either' ? runEither(state, lib, t as Task) : runKicker(state, lib, t as Task);
+  const asked = t as Task;
+  if (asked.k === 'custom') {
+    const run = Object.hasOwn(CAST_QUESTIONS, asked.name) ? CAST_QUESTIONS[asked.name] : undefined;
+    // A name no question has is a mistake in the code that queued it: said at once (apply refuses the
+    // action and leaves the game as it was), not answered as if it were the kicker question.
+    if (!run) throw new Error('casting: no question named ' + asked.name);
+    return run(state, lib, asked);
   }
   const obj = findObject(state, t.obj);
   const st = obj?.stack;
@@ -674,7 +688,10 @@ function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: r
   const convoked = obj.stack?.convoked ?? [];
   if (convoked.length > 0 && cost.mana) {
     const creatures = convoked.map((id) => ({ id, colors: chars(state, lib, id).colors }));
-    return { ...cost, mana: convokeReduce(obj.stack?.way?.anyMana ? payableWith(obj.stack.way, cost.mana) : cost.mana, creatures).mana };
+    // Every creature tapped pays for something; of the ways to share it out, the first whose rest can be paid.
+    const ways = convokeWays(obj.stack?.way?.anyMana ? payableWith(obj.stack.way, cost.mana) : cost.mana, creatures).filter((w) => w.paid.length === creatures.length);
+    const rest = ways.map((w) => ({ ...cost, mana: w.mana }));
+    return rest.find((left) => costs.couldPayFor(state, lib, obj.controller, left, obj.id, obj.stack?.x ?? 0)) ?? rest[0] ?? cost;
   }
   return obj.stack?.way?.anyMana && cost.mana ? { ...cost, mana: payableWith(obj.stack.way, cost.mana) } : cost;
 }
@@ -785,10 +802,10 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
   }
   const payable = (x: number): boolean => {
     st.x = x;
-    let cost = wholeCost(state, lib, obj, steps);
+    const cost = wholeCost(state, lib, obj, steps);
     // CR 702.51a: untapped creatures may pay part of it, X included.
-    if (cost.mana && chars(state, lib, obj.id).keywords.includes('convoke')) cost = { ...cost, mana: convokeReduce(cost.mana, convokers(state, lib, seat)).mana };
-    return costs.couldPayFor(state, lib, seat, cost, obj.id, x);
+    const manas = cost.mana && chars(state, lib, obj.id).keywords.includes('convoke') ? convokeWays(cost.mana, convokers(state, lib, seat)).map((w) => w.mana) : [cost.mana];
+    return manas.some((mana) => costs.couldPayFor(state, lib, seat, mana ? { ...cost, mana } : cost, obj.id, x));
   };
   // Seldom is X above the mana there could be and a little that cost reductions take off: looked for there first.
   const made = manaSources(state, lib, seat).reduce((n, s) => n + Math.max(0, ...s.produces.map((p) => p.length)), 0);
@@ -976,13 +993,27 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
 }
 
 /**
+ * Whether what a requirement needs is there to be targeted (CR 601.2c). without: what its caster
+ * could not pay for targeting (dearTargets, dearBefore) is no target to count on. "For each
+ * opponent, ... target ..." needs one for each such player who has a legal one, so nothing when
+ * nobody has (division.ts announcedReqs asks for that many).
+ */
+export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, req: TargetReq, without: readonly ObjId[] = []): boolean {
+  if (req.min === 0) return true;
+  const legal = targetCandidates(state, lib, as, req);
+  const open = legal.filter((c) => !('obj' in c && without.includes(c.obj)));
+  if (!req.onePer) return open.length >= req.min;
+  const players = (list: readonly Target[]): number => new Set(list.flatMap((c) => ('obj' in c ? [chars(state, lib, c.obj).controller] : []))).size;
+  return players(open) === players(legal);
+}
+
+/**
  * The modes the suggestion takes (CR 700.2): the first ones whose own targets are there, so that
  * the default answer can be carried through whenever any choice can; else simply the first.
  */
 export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, without: readonly ObjId[] = []): number[] {
   const min = Math.min(modal.min, modal.modes.length);
-  // without: what its caster could not pay for targeting (dearTargets, dearBefore) is no target a mode can count on.
-  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => req.min === 0 || targetCandidates(state, lib, as, req).filter((c) => !('obj' in c && without.includes(c.obj))).length >= req.min);
+  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => targetsFor(state, lib, as, req, without));
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);
   if (able.length >= min) return able.slice(0, min);
@@ -1197,14 +1228,17 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   const caster = { ...as, controller: seat };
   const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal, without) : [];
   const reqs = targetReqs(steps, modes);
-  // without: what its caster could not pay for targeting (dearBefore).
+  if (!reqs.every((req) => targetsFor(state, lib, caster, req, without))) return false;
+  if (!reqs.some((req) => req.apart)) return true;
+  // CR 601.2c, 115.3: with "another target", there must be different ones to choose.
   const candidates = (req: TargetReq): Target[] => {
     const all = targetCandidates(state, lib, caster, req);
     return without.length === 0 ? all : all.filter((c) => !('obj' in c && without.includes(c.obj)));
   };
-  if (!reqs.some((req) => req.apart)) return reqs.every((req) => req.min === 0 || candidates(req).length >= req.min);
-  // CR 601.2c, 115.3: with "another target", there must be different ones to choose.
-  return firstTargets(reqs, reqs.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
+  // "For each opponent, ... another target ...": as many as there are opponents with a legal one (division.ts).
+  const announced = reqs.some((req) => req.onePer) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes } }) : reqs;
+  const needed = reqs.map((req, i) => (req.onePer ? announced[i] ?? req : req));
+  return firstTargets(needed, needed.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
 }
 
 /**
@@ -1228,7 +1262,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
     const help = asCast.keywords.includes('convoke') ? convokers(at, lib, seat) : [];
-    return manas.map((mana) => (help.length > 0 ? convokeReduce(mana, help).mana : mana)).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
+    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));
   });
 }
 

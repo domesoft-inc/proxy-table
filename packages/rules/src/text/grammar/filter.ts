@@ -138,9 +138,11 @@ const nounGroup: P<Noun> = map(many(noun, nounJoin, 1), (input) => {
     const last = ns[ns.length - 1] as Noun;
     return { ...last, subtypes: ns.map((n) => n.subtypes[0] as string), plural: ns.some((n) => n.plural) };
   }
-  // "Dragon creature or planeswalker": what stands before the first card type is said of each, as "legendary" is.
+  // "Dragon creature or planeswalker", "Wall creature or artifact": the subtype belongs to the card
+  // type it stands before (CR 205.3); the other card type is a whole description of its own (anyOf).
+  // It is never spread over the second card type: an artifact that is no Wall is meant too.
   if (first.types.length === 1 && first.subtypes.length === 1 && ns.slice(1).every((n) => n.types.length === 1 && n.subtypes.length === 0 && n.token === first.token)) {
-    return { ...first, types: ns.map((n) => n.types[0] as CardType), plural: ns.some((n) => n.plural) };
+    return { ...first, types: [], subtypes: [], plural: ns.some((n) => n.plural), anyOf: [{ types: first.types, subtypes: first.subtypes }, ...ns.slice(1).map((n) => ({ types: n.types }))] };
   }
   // "Zombies and/or artifacts": a subtype or a card type, each a whole description (anyOf).
   if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && n.zone === undefined && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && ns.every((n) => n.plural)) {
@@ -197,7 +199,7 @@ const thatIs: P<Suffix> = (t, i, c) => alt<P<Suffix>[]>(
 const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
-  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) ? titleCase(singular(tk.w).w) : null))), ([, s]) => s), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
+  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c)), ([, s]) => s.subtype), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
   map(lit('with base power or toughness 1'), () => ({ baseEither: 1 })),
   map(lit('you control'), () => ({ controller: 'you' as const })),
   map(lit("you don't control"), () => ({ controller: 'opponent' as const })),
