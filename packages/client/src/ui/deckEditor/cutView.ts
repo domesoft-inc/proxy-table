@@ -80,7 +80,7 @@ export class CutView {
     if (!entry) return;
     const less = changeCount(state.deck, key, -1);
     if (!less) return;
-    const moved = addCard(less.deck, { name: entry.name, set: entry.set, num: entry.num, isToken: false }, MAYBE);
+    const moved = addCard(less.deck, { name: entry.name, set: entry.set, num: entry.num, isToken: false, ...(entry.uuid ? { uuid: entry.uuid } : {}) }, MAYBE);
     this.pair = [];
     state.apply({ deck: moved?.deck ?? less.deck, reason: 'Cut 1 × "' + entry.name + '" to the maybeboard' });
   }
