@@ -656,7 +656,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     }
     case 'prevented':
       // A shield that is used up prevented damage (CR 615.13): only the delayed trigger made for that shield listens (when.objs).
-      return [{ ...base, ev: 'prevented', subject: null, player: 'player' in b.to ? b.to.player : null, was: b.shield, bindings: {} }];
+      return [{ ...base, ev: 'prevented', subject: null, player: 'player' in b.to ? b.to.player : null, was: b.shield, bindings: { amount: { n: b.n } } }];
     case 'landPlayed': {
       // CR 305.1.
       const subject = find(b.obj);

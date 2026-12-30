@@ -977,7 +977,7 @@ export interface PreventionShield {
   side: 'to' | 'by' | 'both';
   /** A shield that is used up (CR 615.7): how much damage it still prevents. Absent: all of it. */
   left?: number;
-  /** With left: what the shield is called by the delayed trigger that waits on it and in the 'prevented' event. */
+  /** What the shield is called by the delayed trigger that waits on it and in the 'prevented' event. */
   id?: string;
   /** With left: damage that would be dealt to these players is prevented too. */
   seats?: Seat[];

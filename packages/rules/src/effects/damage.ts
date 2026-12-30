@@ -210,7 +210,10 @@ export function prevent(run: Run, step: StepOf<'prevent'>): Out {
   // CR 615.1: lasts for this turn; shields of earlier turns are dropped as a new one is made.
   const objs = step.what ? objectsOf(run, step.what) : null;
   if (objs !== null && objs.length === 0) return 'next';
+  const id = step.told ? newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x)) : null;
+  memo.shield = id;
   state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
+    ...(id ? { id } : {}),
     turn: state.turn.number, combat: step.combat === true, objs, side: step.side ?? 'both',
     ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
     ...(step.thisCombat ? { thisCombat: true as const } : {}),

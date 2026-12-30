@@ -484,7 +484,9 @@ export type StepIR =
       /** "by sources you don't control", "by creatures with power 3 or less": only damage from such a source, judged as it is dealt (CR 609.7b). */
       sources?: ObjectFilter;
       /** "this combat": it ends with the combat phase, not with the turn (CR 611.2a). */
-      thisCombat?: true }
+      thisCombat?: true;
+      /** A shield that stops everything and that "when damage is prevented this way" waits on: it says how much it stopped. */
+      told?: true }
   /**
    * "Flip a coin. If you win the flip, ... If you lose the flip, ...": the controller flips (CR 705).
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding

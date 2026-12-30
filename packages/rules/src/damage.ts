@@ -91,6 +91,14 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
   return { all: false, stop };
 }
 
+/** "When damage is prevented this way", of a shield over a player that stops everything (CR 615.13). */
+function tellShields(state: GameState, seat: Seat, n: number, combat: boolean): void {
+  for (const s of state.shields ?? []) {
+    if (s.left !== undefined || !s.id || s.turn !== state.turn.number || (s.combat && !combat) || !s.seats?.includes(seat)) continue;
+    emit(state, 'public', { k: 'prevented', shield: s.id, to: { player: seat }, n });
+  }
+}
+
 /** The counters a static prevention puts on what it protects, and whose ability it is; null when none does. */
 function preventionCounters(state: GameState, board: readonly Derived[], hit: Hit, target: Derived): { kind: string; src: ObjId } | null {
   for (const src of board) {
@@ -224,6 +232,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (target && !(hasType(target, 'creature') || hasType(target, 'planeswalker') || hasType(target, 'battle'))) { dealt.push(0); continue; }   // CR 120.1
     const whole = n;
     if (!hit.unpreventable) n -= shielded ? shielded.stop[dealt.length] ?? 0 : prevented(state, board, hit, target, combat);
+    if (n < whole && 'player' in hit.to) tellShields(state, hit.to.player, whole - Math.max(0, n), combat);
     // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
     const rider = target && n < whole ? preventionCounters(state, board, hit, target) : null;
     if (rider && target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, whole - Math.max(0, n), undefined, 0, rider.src);

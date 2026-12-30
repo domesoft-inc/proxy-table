@@ -1526,6 +1526,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/has protection from the chosen color\. This effect doesn't remove this Aura\./g, 'has protection from the chosen color but not from this Aura.'],
   [/^When (this creature|~|[^.]+?) enters and whenever an opponent draws a card except the first one they draw in each of their draw steps, (.+)$/gm, 'When $1 enters, $2\nWhenever an opponent draws a card except the first one they draw in each of their draw steps, $2'],
   [/(leaves the battlefield)\. Tap that creature as it phases in this way\./g, '$1, tapped as it phases in.'],
+  [/For each 1 damage prevented this way, create an? ([^.]*?creature) token( with [^.]+)?\./g, 'When damage is prevented this way, create that many $1 tokens$2.'],
   // Two events, each an ability of its own with the same effect (CR 603.2).
   [/^When a player casts a spell or a creature attacks, (.+)$/gm, 'Whenever a player casts a spell, $1\nWhenever a creature attacks, $1'],
   [/(an opponent owns enters(?: the battlefield)? under your control, )they lose/g, '$1its owner loses'],
