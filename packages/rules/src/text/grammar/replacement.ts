@@ -123,6 +123,9 @@ const playerPuts: P<Rep> = alt(
 /** Proliferating twice (CR 701.34). */
 const proliferatesTwice: P<Rep> = map(seq(lit('if you would proliferate'), punct(','), lit('proliferate'), punct(','), lit('then proliferate instead')), (): Rep => ({ event: 'proliferate', match: {}, apply: { k: 'change', by: 0, times: 2 } }));
 
+const takesCounters: P<Rep> = map(seq(lit('as ~ enters'), punct(','), lit('remove all counters from all permanents'), punct('.'), lit('~ enters with a +1/+1 counter on it for each counter removed this way')), (): Rep =>
+  ({ event: 'enter', match: { what: 'self' }, apply: { k: 'takesCounters', kind: '+1/+1' } }));
+
 /** "Prevent all damage that would be dealt to you." (CR 615.1) */
 const preventAllToYou: P<Rep> = map(lit('prevent all damage that would be dealt to you'), (): Rep =>
   ({ event: 'damage', match: { recipient: 'player', player: 'you' }, apply: { k: 'prevent', n: 'all' } }));
@@ -222,7 +225,7 @@ const drawnAgain: P<Rep> = map(seq(lit('if a player drawing a card causes a trig
   ({ event: 'triggerFires', match: { source, drawn: true }, apply: { k: 'change', by: 1 } }));
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(diesForLife, wouldDie, fromAnywhere, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, proliferatesTwice, preventAllToYou, wouldDeal, doubleAll, preventForCounters, lifeGained, gainIsLoss, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(diesForLife, wouldDie, fromAnywhere, diesForToken, tokensCreated, countersPut, anyCountersPut, playerPuts, proliferatesTwice, takesCounters, preventAllToYou, wouldDeal, doubleAll, preventForCounters, lifeGained, gainIsLoss, cardDrawn, millTwice, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, causedAgain, noTrigger), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

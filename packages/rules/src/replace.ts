@@ -464,6 +464,8 @@ interface Entering { tapped: boolean; counters: Record<string, number>;
   untapped?: true;
   /** "You may pay N life. If you don't, it enters tapped" (enterReveal.ts). */
   payLife?: number;
+  /** Every counter on every permanent is taken off as it enters (its own counters are counted in already). */
+  strip?: true;
   /** Counters whose number two or more effects change: put as they are, and their controller is asked about the order next (replaceTasks.ts). */
   later: { kind: string; n: number }[] }
 
@@ -496,6 +498,11 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersTapped' && rep.unlessPayLife !== undefined) out.payLife = rep.unlessPayLife;
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersUntapped') out.untapped = true;
+    else if (rep.apply.k === 'takesCounters') {
+      out.strip = true;
+      const n = state.zones.battlefield.reduce((sum, id) => sum + Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), 0);
+      if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
+    }
     else if (rep.apply.k === 'entersWithCounters') {
       const n = amount(state, lib, rep.apply.n, from, controller, d.id);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
@@ -550,6 +557,17 @@ export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObj
   const controller = req.controller ?? obj.owner;
   const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj);
   if (changes.untapped) req = { ...req, tapped: false };
+  if (changes.strip) {
+    for (const id of state.zones.battlefield) {
+      const o = state.objects[id];
+      if (!o) continue;
+      for (const [kind, n] of Object.entries(o.counters)) {
+        if (n <= 0) continue;
+        delete o.counters[kind];
+        emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: -n });
+      }
+    }
+  }
   if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal, payLife: changes.payLife };
   const counters = { ...req.counters };
   for (const [kind, n] of Object.entries(changes.counters)) counters[kind] = (counters[kind] ?? 0) + n;

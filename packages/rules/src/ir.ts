@@ -1493,6 +1493,8 @@ export type ReplacementOutcome =
   | { k: 'loseInstead' }
   /** "Gates you control enter untapped": whatever would have it enter tapped (its controller applies this last, CR 616.1). */
   | { k: 'entersUntapped' }
+  /** "As ~ enters, remove all counters from all permanents. ~ enters with a counter of this kind for each removed" (CR 614.1c, 122). */
+  | { k: 'takesCounters'; kind: string }
   | { k: 'moveInstead'; to: ZoneName;                  // "exile it instead", commander to the command zone
       /** Another ability of the same card speaks of the cards "exiled with ~" (CR 607.2a): the source remembers what this effect exiled. */
       linked?: true;

@@ -1420,6 +1420,7 @@ function replacementText(r: ReplacementIR): string {
   const more = replacementMore(r, REPLACE_WORDS);
   if (more !== null) return more;
   // "Prevent all combat damage that would be dealt to ~" (CR 615).
+  if (r.apply.k === 'takesCounters') return 'As ~ enters, remove all counters from all permanents. ~ enters with a +1/+1 counter on it for each counter removed this way';
   if (r.event === 'proliferate') return 'If you would proliferate, proliferate, then proliferate instead';
   if (r.event === 'counters' && r.match.by === 'you') return 'If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead';
   if (r.event === 'counters' && r.match.by === 'opponent') return 'If an opponent would put one or more counters on a permanent or player, they put half that many of each of those kinds of counters on that permanent or player instead, rounded down';

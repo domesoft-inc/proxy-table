@@ -34,11 +34,12 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
   if (rep.optional && a.k !== 'entersAsCopy') return rep.event === 'draw' && (a.k === 'untapInstead' || a.k === 'revealKindInstead');
   const fixed = a.k === 'change' && typeof a.by === 'number';
   switch (rep.event) {
-    case 'enter': return a.k === 'entersTapped' || a.k === 'entersUntapped' || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self') || (a.k === 'entersAsCopy' && rep.match.what === 'self');
+    case 'enter': return a.k === 'entersTapped' || a.k === 'entersUntapped' || (a.k === 'takesCounters' && rep.match.what === 'self') || a.k === 'entersWithCounters' || (a.k === 'chooseAsEnters' && (rep.match.what === undefined || rep.match.what === 'self')) || (a.k === 'entersUnder' && rep.match.what === 'self') || (a.k === 'entersAsCopy' && rep.match.what === 'self');
     case 'zoneChange': return a.k === 'moveInstead' || a.k === 'returnInstead';
     case 'damage': return a.k === 'prevent' || fixed;
     case 'token': return (a.k === 'change' && a.by === 0) || (a.k === 'also' && nested(a.token.abilities)) || (a.k === 'otherTokens' && a.tokens.every((t) => nested(t.abilities)));
-    case 'counters': return fixed && rep.match.what !== undefined;
+    case 'counters': return fixed && (rep.match.what !== undefined || rep.match.by !== undefined);
+    case 'proliferate': return fixed;
     case 'life': return (fixed && rep.match.life === 'gain') || a.k === 'loseInstead';
     case 'draw': return fixed && a.by === 0;
     case 'mill': return fixed && a.by === 0;
