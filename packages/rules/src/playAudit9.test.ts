@@ -144,3 +144,20 @@ describe('"you may destroy target artifact" says which was chosen (CR 608.2d)', 
     expect(countNamed(enter(false), 'Test Stone')).toBe(1);
   });
 });
+
+describe('"you may have it connive" says which creature (CR 608.2d, 701.50a)', () => {
+  const boss = readCard('Test Boss', 'Legendary Creature — Human Villain', '{3}', 'Whenever another Villain you control enters, you may have it connive. ' + conn, '3/3');
+  const crook = being('Test Crook', 'Villain', '1/1');
+  it('by name, and it is that creature that gets the counter', () => {
+    const t = playTable({ libraries: [Array.from({ length: 4 }, () => ox()), []], hands: [[crook], []], battlefield: [[boss], []] });
+    t.put(0, 'Test Crook');
+    t.settle(say(true));
+    expect([questions(t), countersOf(t, 'Test Crook', '+1/+1'), countersOf(t, 'Test Boss', '+1/+1')]).toStrictEqual([['You may: have it connive (Test Crook)'], 1, 0]);
+  });
+  it('no does nothing', () => {
+    const t = playTable({ libraries: [Array.from({ length: 4 }, () => ox()), []], hands: [[crook], []], battlefield: [[boss], []] });
+    t.put(0, 'Test Crook');
+    t.settle(say(false));
+    expect([countersOf(t, 'Test Crook', '+1/+1'), t.hand(0).length]).toStrictEqual([0, 0]);
+  });
+});

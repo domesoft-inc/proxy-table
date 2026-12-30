@@ -140,7 +140,7 @@ export function inWords(run: Run, e: EffectIR, asked?: Seat): string {
   const said = named === null ? words : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
   // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
   let quotes = 0;
-  return bareVerb(said).replace(/^you /, '').replace(/ ?"|~/g, (m) => {
+  return bareVerb(said).replace(/^you /, '').replace(/^it connives\b/, 'have it connive').replace(/ ?"|~/g, (m) => {
     if (m !== '~') { quotes += m === '"' ? -1 : 1; return m; }
     return quotes > 0 ? 'this permanent' : sourceDerived(run)?.name ?? 'this card';
   });
@@ -182,6 +182,13 @@ function whichIt(run: Run, e: EffectIR): string {
   const aimed = first !== undefined && 'what' in first && typeof first.what === 'object' && first.what.t === 'target' && first.what.req.what === 'object' ? announcedTargets(run, first.what.i) : [];
   const names = aimed.flatMap((x) => ('obj' in x && x.obj !== run.self ? [openName(run, x.obj)] : [])).filter((x) => x !== '');
   if (names.length > 0) return ' (' + names.join(', ') + ')';
+  // Connive begins with a card drawn (CR 701.50a): who connives is said at its end.
+  const acted = e.steps.find((s) => s.op === 'acted');
+  if (acted?.op === 'acted' && (acted.what.t === 'it' || acted.what.t === 'bound')) {
+    const who = objectsOf(run, acted.what);
+    const actor = who.length === 1 && who[0] !== run.self ? openName(run, who[0] as ObjId) : '';
+    return actor === '' ? '' : ' (' + actor + ')';
+  }
   const it = first === undefined || NAMES_NEW.has(first.op) || !JSON.stringify(first).includes('"t":"it"') ? [] : objectsOf(run, { t: 'it' });
   const name = it.length === 1 && it[0] !== run.self ? openName(run, it[0] as ObjId) : '';
   return name === '' ? '' : ' (' + name + ')';
