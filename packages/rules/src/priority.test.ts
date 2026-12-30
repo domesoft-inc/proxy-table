@@ -230,7 +230,7 @@ describe('auto-passing by stops (CR 733.1)', () => {
   });
 
   it('"pass until your turn" lets you answer what is on the stack once your turn has begun', () => {
-    const t = table({ hands: [[blank('Nothing')], []], manaPool: rich(2) }, false);
+    const t = table({ hands: [[blank('Nothing')], []], pools: rich(2) }, false);
     const turn = t.sc.state.turn.number;
     (t.sc.state.players[0] as GameState['players'][number]).stops = { ...defaultStops(), passUntil: { k: 'myTurn', turn: turn - 1 } };
     cast(t, 0, 'Nothing');

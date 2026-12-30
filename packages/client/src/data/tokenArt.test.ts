@@ -46,7 +46,7 @@ describe('random token art sent with a deck', () => {
 });
 
 describe('piles of tokens with one name', () => {
-  const view = (set: string, iid: string) => ({ iid, ref: { name: 'Gremlin', set, num: '1' }, owner: 0, tapped: false, faceDown: false, counters: {}, token: true, commander: false });
+  const view = (set: string, iid: string) => ({ iid, ref: { name: 'Gremlin', set, num: set === 'AAA' ? '1' : '2' }, owner: 0, tapped: false, faceDown: false, counters: {}, token: true, commander: false });
   const data = (pt: string) => ({ ...card, pt });
   const index = (second: string) => ({ findCard: (ref: { set: string }) => data(ref.set === 'AAA' ? '1/1' : second), byName: new Map() }) as never;
 
