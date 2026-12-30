@@ -384,7 +384,8 @@ export function settleThisWay<T extends Body>(body: T, tools: SettleTools): T {
         merge(seen, ...each);
         break;
       }
-      case 'delayed': out = { ...out, body: fresh(out.body) as EffectIR }; break;
+      // "Whenever ... this turn, copy the exiled card": the cards are handed on to it (effects/flow.ts delayed).
+      case 'delayed': out = { ...out, body: (out.body.steps.every((x) => x.op === 'castNow' && x.copy) ? eff(out.body, copy(seen)) : fresh(out.body)) as EffectIR }; break;
       // Each player's turn is one instruction together (effects/inTurn.ts).
       case 'eachDoes': case 'eachOne': out = { ...out, body: eff(out.body, seen) as EffectIR }; break;
       default:

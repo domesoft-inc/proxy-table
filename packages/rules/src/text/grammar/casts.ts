@@ -314,6 +314,11 @@ const exiledLeave: P<Steps> = alt<P<Steps>[]>(
 
 /** Instructions of several sentences (effect.ts acrossSentences tries them before its own). */
 export const castsAcross: P<Steps> = alt<P<Steps>[]>(
+  // "Exile target instant or sorcery card from your graveyard and copy it. You may cast the copy without paying its mana cost" (CR 707.12):
+  // of what this effect exiled (settleThisWay sees that it did), or of one of those.
+  map(seq(alt(map(seq(word('copy'), alt(word('it'), lit('that card'), lit('the exiled card'))), () => ({})), map(lit('choose one of them at random and copy it'), () => ({ random: true as const }))), punct('.'), lit('you may cast the copy'),
+    alt(map(unpaid, () => ({ free: true as const })), map(seq(lit('by paying'), manaRun, lit('rather than paying its mana cost')), ([, mana]) => ({ instead: { mana, parts: [] } })))),
+    ([one, , , pay]): Steps => [{ op: 'castNow', what: { t: 'result', of: 'exiled' }, optional: true, copy: true, ...one, ...pay }]),
   exiledLeave,
   castFromZone,
   // "You may tap X untapped Myr you control. If you do, ~ gets +X/+0 ... and deals X damage to the player or planeswalker it's attacking."

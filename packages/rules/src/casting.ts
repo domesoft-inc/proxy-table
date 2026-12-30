@@ -26,7 +26,7 @@ import { chosenSteps, modalsOf, modeLists, modesFor, nextList, onlyModes, settle
 import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { minConfidence, namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
-import { choosesFace, faceOf, getDef, halfCosts, manaValueOf } from './library.js';
+import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
 import { manaSources, paidManaSources, slowMana, xManaSources } from './mana.js';
@@ -36,7 +36,7 @@ import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
 import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
-import type { CardType, CastStage, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
+import type { CardType, CastStage, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
   permanentsOf, playerOf, sameTarget, task,
@@ -609,10 +609,10 @@ export function partPrompt(state: GameState, lib: CardLibrary, seat: Seat, id: O
  * the caller has asked.
  */
 export function castDuringResolution(
-  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean },
+  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean; /** A copy of the card is cast, not the card (CR 707.12). */ copy?: boolean; /** Paid in place of its mana cost (CR 118.9). */ instead?: CostIR },
   resume: (spell: ObjId) => Task, declined: Task,
 ): Refusal | { ok: true; spell: ObjId } {
-  const problem = castNowProblem(state, lib, seat, id, opts);
+  const problem = castNowProblem(state, lib, seat, id, { ...opts, free: opts.free === true || opts.instead !== undefined });
   if (problem !== null) return no(problem);
   const face = opts.face ?? 'front';
   const card = getObject(state, id);
@@ -621,7 +621,7 @@ export function castDuringResolution(
   const foretold = isForetold(card);
   const printed = chars(state, lib, id);
   const aura = asBestowed(printed);
-  const bestowed = opts.free || face !== 'front' || castForbidden(state, lib, seat, aura, from) !== null || !(opts.fits?.(aura) ?? true) || !couldEnchant(state, lib, seat, card) ? []
+  const bestowed = opts.free || opts.instead || opts.copy || face !== 'front' || castForbidden(state, lib, seat, aura, from) !== null || !(opts.fits?.(aura) ?? true) || !couldEnchant(state, lib, seat, card) ? []
     : printed.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'bestow' && a.ir.cost ? [a.ir.cost] : []));
   // What has happened in this resolution so far is looked at for triggers now (CR 603.2): taking
   // the cast back skips the trigger cursor past the undone events (endCast), and must not skip these.
@@ -630,22 +630,33 @@ export function castDuringResolution(
   pushTask(state, declined);
   const checkpoint = clone(state);
   state.agenda.pop();
-  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'stack', 'cast', { commanderChoiceMade: true }));
-  if (moved.k !== 'moved' || moved.obj === null) throw new Error('castDuringResolution: ' + id + ' did not move to the stack');
-  const spell = getObject(state, moved.obj);
+  const stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
+  let made: ObjId;
+  if (opts.copy) {
+    // CR 707.12: the copy is made where the card is and cast from there; its caster owns it (CR 108.3a). Of a split card only the half that is cast.
+    const values = printedValues(state, lib, { ...card, face, ...(castAsPart(state, lib, card, 'split') ? { half: true as const } : {}) }) as CopiableValues;
+    made = zones.createSpellCopy(state, { values, face, controller: seat, stack: { ...stack, castCopy: true, copy: { def: cardOf(state, card)?.def ?? null } } });
+  } else {
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'stack', 'cast', { commanderChoiceMade: true }));
+    if (moved.k !== 'moved' || moved.obj === null) throw new Error('castDuringResolution: ' + id + ' did not move to the stack');
+    made = moved.obj;
+  }
+  const spell = getObject(state, made);
   spell.face = face;
-  if (castAsPart(state, lib, spell, 'split')) spell.half = true;
+  if (!opts.copy && castAsPart(state, lib, spell, 'split')) spell.half = true;
   spell.controller = seat;
-  spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
-  if (foretold) spell.stack.foretold = true;
-  if (castInMain(state, lib, spell)) spell.stack.castInMain = true;
+  if (!opts.copy) spell.stack = stack;
+  const said = spell.stack as StackData;
+  if (foretold && !opts.copy) said.foretold = true;
+  if (castInMain(state, lib, spell)) said.castInMain = true;
   const via = opts.via ?? undefined;
-  if (opts.free) spell.stack.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
-  else if (via !== undefined || opts.exile || opts.anyMana) spell.stack.way = { cost: 'normal', label: opts.anyMana ? 'mana of any type can be spent' : '', ...(via !== undefined ? { via } : {}), ...(opts.anyMana ? { anyMana: true as const } : {}) };
-  if (opts.exile && spell.stack.way) spell.stack.way.exile = true;
+  if (opts.instead) said.way = { cost: 'alt', alt: clone(opts.instead), tag: 'alternative', label: 'for ' + costText(opts.instead) + ' rather than its mana cost', ...(via !== undefined ? { via } : {}) };
+  else if (opts.free) said.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
+  else if (via !== undefined || opts.exile || opts.anyMana) said.way = { cost: 'normal', label: opts.anyMana ? 'mana of any type can be spent' : '', ...(via !== undefined ? { via } : {}), ...(opts.anyMana ? { anyMana: true as const } : {}) };
+  if (opts.exile && said.way) said.way.exile = true;
   state.casting = { obj: spell.id, seat, checkpoint, nested: true };
   pushTask(state, resume(spell.id));
-  const usual = spell.stack.way ?? null;
+  const usual = said.way ?? null;
   queueCast(state, lib, spell.id, bestowed.length === 0 ? [] : [{ way: usual, text: 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost))]);
   return { ok: true, spell: spell.id };
 }

@@ -466,6 +466,15 @@ export type StepIR =
   | { op: 'castNow'; what: Ref; free?: true; optional?: true; transformed?: true;
       /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), as it resolves or is countered. */
       exile?: true;
+      /**
+       * "Copy it. You may cast the copy without paying its mana cost": a copy of the card, wherever that lies, is cast in
+       * its place (CR 707.12); the card stays there, and one that is not cast is never made (CR 707.12a, 704.5e).
+       */
+      copy?: true;
+      /** "By paying {3} rather than paying its mana cost" (CR 118.9). */
+      instead?: CostIR;
+      /** "Choose one of them at random": the seeded generator picks which of them is meant, before anything is asked. */
+      random?: true;
       /** Any number of them, one after another; another player's cards that lie face up in exile too. */
       any?: true;
       /** "Up to two spells": with any, no more than this many. */

@@ -782,7 +782,9 @@ function perController(steps: Steps, onePer: 'opponent' | 'player', anyNumber = 
 }
 
 /** "For each opponent, ...", "for any number of opponents, ...", "for each player, ...": what the clause after it is said once for. */
-const forEachOf: P<'opponent' | 'some' | 'player'> = map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'some' as const), map(lit('for each player'), () => 'player' as const)), punct(',')), ([who]) => who);
+const forEachOf: P<'opponent' | 'some' | 'player'> = map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'some' as const), map(lit('for each player'), () => 'player' as const),
+  // "For each graveyard with an instant or sorcery card in it, exile target instant or sorcery card from that graveyard": a graveyard with none has no target anyway (CR 601.2c).
+  map(seq(lit('for each graveyard with'), word('a', 'an'), filterPhrase, lit('in it')), ([, , f]) => (!f.plural && f.f.controller === undefined ? 'player' as const : null))), punct(',')), ([who]) => who);
 
 /** "Each opponent loses life equal to the life that player lost this turn": an amount of each one's own, which one instruction for all of them cannot have (inTurn.ts reads it). */
 const ownAmounts = (steps: Steps): boolean => steps.some((s) => ('who' in s && (s.who === 'eachOpponent' || s.who === 'eachPlayer') || (s.op === 'damage' && s.to.t === 'player' && (s.to.p === 'eachOpponent' || s.to.p === 'eachPlayer')))
@@ -1685,6 +1687,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (reflex && reflex.i < e && reflex.v[2].c === 'result') { out.steps.push({ op: 'if', cond: reflex.v[2], then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(reflex.i) }] } }); return; }
     // "When you sacrifice a Food this turn, ...": a delayed trigger that lasts the turn (CR 603.7b).
     const soon = seq(delayedThisTurn, opt(punct(',')))(t, s, c);
+    const soonAll = soon && soon.i < e ? acrossSentences(all, soon.i, c) : null;
+    if (soon && soonAll && soonAll.i > e && boundary(soonAll.i)) { out.steps.push({ op: 'delayed', when: soon.v[0], body: { steps: soonAll.v }, dur: 'untilEOT' }); skipTo = soonAll.i; return; }
     if (soon && soon.i < e) { out.steps.push({ op: 'delayed', when: soon.v[0], body: body(soon.i), dur: 'untilEOT' }); return; }
     // "Until end of turn, whenever a player casts a spell, ..." (CR 603.7b).
     const forTurn = seq(untilEotWhenever, opt(punct(',')))(t, s, c);
