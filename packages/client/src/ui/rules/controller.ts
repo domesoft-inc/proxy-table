@@ -671,7 +671,9 @@ export class RulesController {
         break;
       }
       case 'rulesSummary':
-        // In a game this comes only with a new connection: what the old one left unanswered stays so.
+        // This comes with a new connection, whose old answers will never arrive, and also when another
+        // player's name changes. The list is cleared for both: a fix still unanswered at that moment and
+        // then refused stays in the card report, which the player can see and take out by hand.
         this.sentFixes = [];
         break;
       case 'rulesUndone':
