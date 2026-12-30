@@ -218,6 +218,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
   const fromList = zoneList(state, from, old.owner);
   const at = fromList.indexOf(old.id);
   if (at >= 0) fromList.splice(at, 1);
+  if (from === 'stack') rememberSpell(state, lib, old);
   delete state.objects[old.id];
 
   const card = cardOf(state, old);
@@ -283,6 +284,21 @@ function rememberValues(state: GameState, obj: GameObject, values: CopiableValue
   const keys = Object.keys(left);
   for (const k of keys.slice(0, Math.max(0, keys.length - MAX_LEFT_VALUES))) delete left[k];
   state.leftValues = left;
+}
+
+/**
+ * A spell leaves the stack: when an ability there or about to go there is still to copy it ("whenever
+ * you cast a spell, copy it", storm), it is kept as it last was (CR 608.2h, 707.10). Once nothing is
+ * on the stack nothing is kept.
+ */
+function rememberSpell(state: GameState, lib: CardLibrary, old: GameObject): void {
+  if (old.stack?.kind === 'spell' && old.stack.complete && (old.kind === 'card' || old.kind === 'spellCopy') && !old.status.faceDown) {
+    const waiting = [...state.pendingTriggers, ...state.zones.stack.flatMap((id) => (id === old.id ? [] : findObject(state, id)?.stack ?? []))]
+      .some((t) => (t.source === old.id || Object.values(t.bindings).some((b) => 'obj' in b && b.obj === old.id)) && JSON.stringify(t.ability).includes('"copySpell"'));
+    const values = waiting ? printedValues(state, lib, old) : null;
+    if (values) state.leftSpells = { ...(state.leftSpells ?? {}), [old.id]: { ...clone(old), copyOf: clone(values) as CopiableValues } };
+  }
+  if (state.zones.stack.length === 0 && state.pendingTriggers.length === 0) delete state.leftSpells;
 }
 
 /** The object's last known information (CR 603.10, 608.2h), taken before it moves. */

@@ -151,3 +151,39 @@ describe('two permissions to cast a card for the same cost are told apart (CR 60
     expect(ways(t)).toStrictEqual([]);
   });
 });
+
+describe('"copy that spell" when the spell has left the stack: the copy is of what it last was (CR 608.2h, 707.10)', () => {
+  const owl = being('Test Owl', 'Bird Wizard', '3/3', 'Whenever you cast your first spell with {X} in its mana cost each turn, you may copy it. You may choose new targets for the copy.');
+  const run = (card: CardSpec, choose: Chooser, own: CardSpec[] = [owl]): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[card], [nope]], battlefield: [own, []] });
+    t.put(0, card.card.name, choose);
+    respond(t, 1, 'Test Nope', aimAt([card.card.name]));
+    t.settle(both(say(true), choose));
+    return t;
+  };
+  it('a spell that was countered, with its X and its target', () => {
+    const t = run(jet(), both(x(3), aimAt([1])));
+    expect([lives(t), yard(t), kinds(t)]).toStrictEqual([[40, 37], ['Test Jet'], expect.not.arrayContaining(['resolveByHand'])]);
+  });
+  it('a permanent spell: the token enters with that X', () => {
+    const t = run(being('Test Hydra', 'Hydra', '0/0', 'Test Hydra enters with X +1/+1 counters on it.', '{X}{G}'), x(4));
+    expect([board(t), t.sc.all('Test Hydra').find((o) => o.zone === 'battlefield')?.counters]).toStrictEqual([['Test Hydra', 'Test Owl'], { '+1/+1': 4 }]);
+  });
+  it('storm and replicate, whose source is the spell itself', () => {
+    const storm = playTable({ libraries: lands(2), hands: [[spell('Test Drop', 'You gain 1 life.'), spell('Test Gale', 'Test Gale deals 2 damage to any target.\nStorm')], [nope]] });
+    storm.cast(0, 'Test Drop');
+    storm.put(0, 'Test Gale', aimAt([1]));
+    respond(storm, 1, 'Test Nope', aimAt(['Test Gale']));
+    storm.settle(aimAt([1]));
+    expect([lives(storm), kinds(storm).includes('resolveByHand')]).toStrictEqual([[41, 38], false]);
+  });
+  it('declined, no copy; and a spell nothing copies leaves nothing behind', () => {
+    const t = playTable({ libraries: lands(2), hands: [[jet()], [nope]], battlefield: [[owl], []] });
+    t.put(0, 'Test Jet', both(x(3), aimAt([1])));
+    respond(t, 1, 'Test Nope', aimAt(['Test Jet']));
+    t.settle(say(false));
+    expect(lives(t)).toStrictEqual([40, 40]);
+    const plain = run(jet(), both(x(3), aimAt([1])), []);
+    expect([lives(plain), plain.sc.state.leftSpells]).toStrictEqual([[40, 40], undefined]);
+  });
+});
