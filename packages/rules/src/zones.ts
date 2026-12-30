@@ -544,6 +544,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       timestamp: stamp(state), tokenDef: clone(def), controlSinceTurn: state.turn.number,
     });
     if (cast?.times !== undefined && cast.times > 0) obj.paidTimes = cast.times;
+    if (cast?.timesEach !== undefined) obj.paidEach = clone(cast.timesEach);
     if (typeof cast?.x === 'number') obj.announcedX = cast.x;
     // A token that "may enter as a copy" settles that first, like a card (enterCopy.ts).
     state.objects[obj.id] = obj;

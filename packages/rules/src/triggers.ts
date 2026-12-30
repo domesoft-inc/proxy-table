@@ -14,7 +14,7 @@
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers } from './replace.js';
 import { hasBlessing } from './blessing.js';
-import { onlyIfPaid } from './copyKeywords.js';
+import { SQUAD, onlyIfPaid } from './copyKeywords.js';
 import { castBy, castFromZone } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
@@ -51,7 +51,7 @@ import { newId, nextInt } from './rng.js';
 import { seatWord } from './turnOrder.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { wasGifted, wasKicked } from './kicker.js';
+import { paidForInstance, wasGifted, wasKicked } from './kicker.js';
 import { isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -496,6 +496,8 @@ interface Fact {
   aimedAt?: number;
   /** For a cast or an entering: how often squad or replicate was paid. */
   paid?: number;
+  /** The same for each instance of squad or replicate, where it had several. */
+  paidEach?: readonly { kw: string; n: number }[];
   /** For a cast or an entering: the X announced for the spell (CR 107.3); for a cycling, a monstrosity or a turning up: that of its cost. */
   x?: number;
   /** cast: how much mana the spell was cast with. */
@@ -670,7 +672,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (b.to === 'battlefield' && b.new !== null) {
         const f = objFact('enters', b.new);
         if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
-        if (f) { f.from = b.from; f.zoneOwner = b.seat; const now = b.new === null ? undefined : findObject(around.state, b.new); if (now?.paidTimes !== undefined) f.paid = now.paidTimes; if (now?.announcedX !== undefined) f.x = now.announcedX; out.push(f); }
+        if (f) { f.from = b.from; f.zoneOwner = b.seat; const now = b.new === null ? undefined : findObject(around.state, b.new); if (now?.paidTimes !== undefined) f.paid = now.paidTimes; if (now?.paidEach) f.paidEach = now.paidEach; if (now?.announcedX !== undefined) f.x = now.announcedX; out.push(f); }
         if (f) out.push(...enteredWith(f, e.seq, around));
         // CR 715.3a: a Saga enters with a lore counter, which is its first chapter.
         const lore = f?.subject?.counters.lore ?? 0;
@@ -713,6 +715,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // A copy of a spell became this token: how often it was kicked, and its X (CR 707.10, 107.3m).
       const now = f ? findObject(around.state, b.obj) : undefined;
       if (f && now?.paidTimes !== undefined) f.paid = now.paidTimes;
+      if (f && now?.paidEach) f.paidEach = now.paidEach;
       if (f && now?.announcedX !== undefined) f.x = now.announcedX;
       const made: Fact[] = f && !b.copied ? [{ ...f, ev: 'createsToken', player: b.controller, bindings: { ...f.bindings, player: { player: b.controller } } }] : [];
       return f ? [f, ...made, ...enteredWith(f, e.seq, around)] : [];
@@ -802,7 +805,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const modes = cast?.modes ?? [];
       const words = !cast ? 0 : modalsOf((subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])))
         .reduce((n, s, list) => n + modesFor(cast, list).reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0), 0);
-      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, aimedAt: cast?.targets.flat().length ?? 0, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
+      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, aimedAt: cast?.targets.flat().length ?? 0, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), ...(cast?.timesEach === undefined ? {} : { paidEach: cast.timesEach }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
     }
     case 'activate': {
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.
@@ -1322,7 +1325,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             if (once.has(key)) return;
             once.add(key);
           }
-          if (onlyIfPaid(ir) && !fact.paid) return;
+          // CR 702.56b, 702.157b: each instance of replicate and squad counts the payments made for it.
+          const paid = onlyIfPaid(ir) && fact.paidEach ? paidForInstance(c.d.abilities, index, ir === SQUAD[0] ? 'squad' : 'replicate', fact.paidEach) : fact.paid;
+          if (onlyIfPaid(ir) && !paid) return;
           const limited = ir.limit === 'oncePerTurn' ? findObject(state, c.d.id) : undefined;
           if (limited && limited.usedAbilities.includes(index)) return;
           // "triggers only twice each turn", "For each opponent, ... only once each turn" (CR 603.2h; turnFacts.ts).
@@ -1416,7 +1421,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
                 // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
                 ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),
-                ...castBindings(when.opposing && fact.opposing ? { ...fact, bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : fact, ir),
+                ...castBindings({ ...fact, ...(paid === undefined ? {} : { paid }), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
                 // "That much", "the damage dealt" by one or more: what they dealt that player together.
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
                 // The player the intervening "if" spoke of, not the one whose step it is.

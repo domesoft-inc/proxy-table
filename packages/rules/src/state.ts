@@ -338,6 +338,8 @@ export interface GameObject {
   echoTurn?: number;
   /** How often the squad or multikicker cost of the spell that became it was paid (CR 702.157a, 702.33c). */
   paidTimes?: number;
+  /** The same for each instance of such a keyword, where it had several (StackData.timesEach). */
+  paidEach?: { kw: string; n: number }[];
   /** The X announced for the spell that became it, for its own "when it enters" (CR 107.3m). */
   announcedX?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
@@ -436,6 +438,8 @@ export interface StackData {
   kicked?: number[];
   /** How often squad, replicate or multikicker was paid (CR 702.157a, 702.56a, 702.33c); absent for never. */
   times?: number;
+  /** The same for each instance of such a keyword in the order it has them, where it has several (CR 702.56b, 702.157b). */
+  timesEach?: { kw: string; n: number }[];
   /** Which of the two ways of an "A or B" additional cost was chosen (CR 601.2b). */
   either?: number;
   /** The opponent a gift was promised to (CR 702.174a); null once its caster has declined. */

@@ -80,6 +80,43 @@ describe('a choice among revealed cards says what the chosen one is for (CR 608.
   });
 });
 
+describe('two instances of replicate or squad are paid separately, and each counts its own payments (CR 702.56b, 702.157b)', () => {
+  const first = being('Test Borg', 'Borg', '1/1', 'Artifact spells you cast have replicate {2}{U}.');
+  const second = being('Test Drone', 'Borg', '1/1', 'Artifact spells you cast have replicate {1}{R}.');
+  const run = (paid: number[], givers = [first, second]): { t: PlayTable; asked: string[]; changes: string[] } => {
+    const t = playTable({ libraries: lands(2), hands: [[thing('Test Cog', 'Artifact', 'When this artifact enters, you gain 1 life.', '{1}')], []], battlefield: [givers, []] });
+    const asked: string[] = [];
+    const changes: string[] = [];
+    t.cast(0, 'Test Cog', (p) => {
+      if (p.body.k === 'pay') changes.push(...(p.body.changes ?? []));
+      if (p.body.k !== 'chooseNumber') return undefined;
+      asked.push(p.body.text);
+      return { k: 'chooseNumber', n: paid[asked.length - 1] ?? 0 };
+    });
+    return { t, asked, changes };
+  };
+  const cogs = (t: PlayTable): number => board(t).filter((n) => n === 'Test Cog').length;
+  it('both are asked for, and once each makes two copies, not four', () => {
+    const { t, asked, changes } = run([1, 1]);
+    expect(asked).toStrictEqual(['Replicate: how many times do you pay an additional {2}{U} for Test Cog?', 'Replicate: how many times do you pay an additional {1}{R} for Test Cog?']);
+    expect(changes).toStrictEqual(['replicate: {2}{U} more, 1 time', 'replicate: {1}{R} more, 1 time']);
+    expect(cogs(t)).toBe(3);
+  });
+  it('one of them paid makes that many copies only, whichever it is', () => {
+    expect([cogs(run([0, 2]).t), cogs(run([1, 0]).t), cogs(run([0, 0]).t)]).toStrictEqual([3, 2, 1]);
+  });
+  it('with a single instance nothing changes', () => {
+    const { t, asked } = run([2], [first]);
+    expect([asked.length, cogs(t)]).toStrictEqual([1, 3]);
+  });
+  it('squad: each instance makes tokens for its own payments', () => {
+    const t = playTable({ libraries: lands(2), hands: [[being('Test Trooper', 'Soldier', '1/1', 'Squad {1}\nSquad {2}', '{1}')], []] });
+    const n = [2, 1];
+    t.cast(0, 'Test Trooper', (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: n.shift() ?? 0 } : undefined));
+    expect(board(t).length).toBe(4);
+  });
+});
+
 describe('the words of an ability a token or another permanent was given name it (CR 201.5)', () => {
   /** Every text any seat or a spectator is sent now, and the log. */
   const raw = (t: PlayTable): string[] => JSON.stringify([

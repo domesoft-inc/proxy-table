@@ -10,10 +10,10 @@ import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
-import type { ConditionIR, CostIR, CostPart, EffectIR, StepIR } from './ir.js';
+import type { AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, StepIR } from './ir.js';
 import { namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
-import type { GameObject, GameState, ObjId, Seat, Task } from './state.js';
+import type { GameObject, GameState, ObjId, Seat, StackData, Task } from './state.js';
 import { findObject, opponentsOf } from './state.js';
 import { canPay, partsProblem } from './costs.js';
 import { costText } from './text/explain.js';
@@ -74,12 +74,19 @@ export function runKicker(state: GameState, lib: CardLibrary, t: Task): void {
   ask(state, prompt, { ...t, stage: 1 });
 }
 
-/** The cost of squad, replicate or multikicker, which may be paid any number of times (CR 702.157a, 702.56a, 702.33c); the first, where a card has two. */
-function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; name: string } | null {
-  for (const a of chars(state, lib, id).abilities) {
-    if (a.ir.kind === 'keyword' && (a.ir.kw === 'squad' || a.ir.kw === 'replicate' || a.ir.kw === 'multikicker') && a.ir.cost && readable(a.ir.cost)) return { cost: a.ir.cost, name: a.ir.kw === 'squad' ? 'Squad' : a.ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER };
-  }
-  return null;
+/** The costs of squad, replicate and multikicker, which may be paid any number of times: each instance is paid separately (CR 702.157a-b, 702.56a-b, 702.33c). */
+function repeatable(state: GameState, lib: CardLibrary, id: ObjId): { cost: CostIR; kw: string; name: string }[] {
+  return chars(state, lib, id).abilities.flatMap(({ ir }) => (ir.kind === 'keyword' && (ir.kw === 'squad' || ir.kw === 'replicate' || ir.kw === 'multikicker') && ir.cost && readable(ir.cost)
+    ? [{ cost: ir.cost, kw: ir.kw, name: ir.kw === 'squad' ? 'Squad' : ir.kw === 'replicate' ? 'Replicate' : MULTIKICKER }] : []));
+}
+
+/** How often each of those costs was paid, in their order: kept one by one only for a spell with several. */
+const timesOf = (st: StackData | null | undefined): number[] => (st?.timesEach ? st.timesEach.map((x) => x.n) : [st?.times ?? 0]);
+
+/** How often the instance of squad or replicate an ability stands for was paid: the ability at this place among those the object has (CR 702.56b, 702.157b). */
+export function paidForInstance(abilities: readonly { ir: AbilityIR }[], index: number, kw: 'squad' | 'replicate', each: readonly { kw: string; n: number }[]): number {
+  const nth = abilities.slice(0, index).filter((a) => a.ir === abilities[index]?.ir).length;
+  return each.filter((x) => x.kw === kw)[nth]?.n ?? 0;
 }
 
 const MULTIKICKER = 'Multikicker';
@@ -87,10 +94,11 @@ const MULTIKICKER = 'Multikicker';
 /** The most times offered; mana that is not there is refused when the cost is paid, since it can still be made (CR 601.2g). */
 const MOST_TIMES = 20;
 
-/** How often what is not mana in such a cost could be paid (CR 118.3, 601.2b): "exile four cards from your graveyard" twice takes eight. */
-function timesPayable(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, spell: ObjId): number {
+/** How often what is not mana in such a cost could be paid (CR 118.3, 601.2b), with what was already chosen: "exile four cards from your graveyard" twice takes eight. */
+function timesPayable(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, spell: ObjId, before: readonly CostIR[] = []): number {
   if (cost.parts.length === 0) return MOST_TIMES;
   const parts: CostPart[] = [];
+  for (const c of before) for (const part of clone(c.parts)) addPart(parts, part);
   for (let n = 0; n < MOST_TIMES; n++) {
     for (const part of clone(cost.parts)) addPart(parts, part);
     if (partsProblem(state, lib, seat, { parts: [...parts] }, spell) !== null) return n;
@@ -100,7 +108,7 @@ function timesPayable(state: GameState, lib: CardLibrary, seat: Seat, cost: Cost
 
 /** The task that asks how often squad or replicate is paid (CR 601.2b). */
 export function timesTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
-  return repeatable(state, lib, spell) ? { k: 'custom', module: 'casting', name: 'times', stage: 0, memo: { obj: spell } } : null;
+  return repeatable(state, lib, spell).length > 0 ? { k: 'custom', module: 'casting', name: 'times', stage: 0, memo: { obj: spell } } : null;
 }
 
 export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
@@ -111,25 +119,33 @@ export function runTimes(state: GameState, lib: CardLibrary, t: Task): void {
     if (state.pending !== null && t.stage > 0) state.pending = null;
     return;
   }
-  const way = repeatable(state, lib, id);
+  const ways = repeatable(state, lib, id);
+  const paid = Array.isArray(t.memo.paid) ? t.memo.paid.filter((n): n is number => typeof n === 'number') : [];
+  const most = (): number => { const way = ways[paid.length]; return way ? timesPayable(state, lib, obj.controller, way.cost, id, paid.flatMap((n, i) => Array.from({ length: n }, () => (ways[i] as { cost: CostIR }).cost))) : 0; };
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
-    const most = way ? timesPayable(state, lib, obj.controller, way.cost, id) : 0;
-    const n = answer?.k === 'chooseNumber' ? Math.min(most, Math.max(0, Math.trunc(answer.n))) : 0;
-    if (n > 0) st.times = n;
-    else delete st.times;
-    // CR 702.33c-d: a spell whose multikicker cost was paid at least once was kicked.
-    if (way?.name === MULTIKICKER) st.kicked = n > 0 ? [0] : [];
+    paid.push(answer?.k === 'chooseNumber' ? Math.min(most(), Math.max(0, Math.trunc(answer.n))) : 0);
+  }
+  // One question for each instance; one that cannot be paid even once is not asked for.
+  while (paid.length < ways.length && most() === 0) paid.push(0);
+  const way = ways[paid.length];
+  if (way) {
+    ask(state, makePrompt(state, {
+      seat: obj.controller, for: obj.id, title: 'choosing how often to pay a cost',
+      body: { k: 'chooseNumber', min: 0, max: most(), text: way.name + ': how many times do you pay an additional ' + costText(way.cost) + ' for ' + chars(state, lib, id).name + '?' },
+      default: { k: 'chooseNumber', n: 0 },
+    }), { ...t, stage: 1, memo: { ...t.memo, ...(paid.length > 0 ? { paid } : {}) } });
     return;
   }
-  if (!way) return;
-  const max = timesPayable(state, lib, obj.controller, way.cost, id);
-  if (max === 0) return;
-  ask(state, makePrompt(state, {
-    seat: obj.controller, for: obj.id, title: 'choosing how often to pay a cost',
-    body: { k: 'chooseNumber', min: 0, max, text: way.name + ': how many times do you pay an additional ' + costText(way.cost) + ' for ' + chars(state, lib, id).name + '?' },
-    default: { k: 'chooseNumber', n: 0 },
-  }), { ...t, stage: 1 });
+  if (t.stage === 0) return;
+  const kicks = ways.flatMap((w, i) => (w.name === MULTIKICKER ? [paid[i] ?? 0] : []));
+  // "The number of times it was kicked" speaks of multikicker alone (CR 702.33c).
+  const n = (kicks.length > 0 ? kicks : paid).reduce((a, b) => a + b, 0);
+  if (n > 0) st.times = n;
+  else delete st.times;
+  if (ways.length > 1) st.timesEach = ways.map((w, i) => ({ kw: w.kw, n: paid[i] ?? 0 }));
+  // CR 702.33c-d: a spell whose multikicker cost was paid at least once was kicked.
+  if (kicks.length > 0) st.kicked = n > 0 ? [0] : [];
 }
 
 /** The task that asks whether a gift is promised, and to whom (CR 702.174a). */
@@ -247,9 +263,8 @@ function addPart(parts: CostPart[], part: CostPart): void {
 export function withKicker<C extends CostIR>(state: GameState, lib: CardLibrary, obj: GameObject, cost: C): C {
   const all = kickerCosts(state, lib, obj.id);
   const chosen = (obj.stack?.kicked ?? []).flatMap((i) => (all[i] ? [all[i] as CostIR] : []));
-  const times = obj.stack?.times ?? 0;
-  const way = times > 0 ? repeatable(state, lib, obj.id) : null;
-  if (way) for (let i = 0; i < times; i++) chosen.push(way.cost);
+  const times = timesOf(obj.stack);
+  if (times.some((n) => n > 0)) repeatable(state, lib, obj.id).forEach((way, at) => { for (let i = 0; i < (times[at] ?? 0); i++) chosen.push(way.cost); });
   if (chosen.length === 0) return cost;
   const mana: CostSymbol[] = clone(cost.mana ?? []);
   const parts = [...cost.parts];
@@ -270,11 +285,11 @@ export function kickerNotes(state: GameState, lib: CardLibrary, obj: GameObject 
   const chosen = obj?.stack?.kicked ?? [];
   if (!obj) return [];
   const all = chosen.length > 0 ? kickerCosts(state, lib, obj.id) : [];
-  const times = obj.stack?.times ?? 0;
-  const way = times > 0 ? repeatable(state, lib, obj.id) : null;
+  const times = timesOf(obj.stack);
+  const ways = times.some((n) => n > 0) ? repeatable(state, lib, obj.id) : [];
   return [
     ...chosen.flatMap((i) => (all[i] ? ['kicked: ' + costText(all[i] as CostIR) + ' more'] : [])),
-    ...(way ? [way.name.toLowerCase() + ': ' + costText(way.cost) + ' more, ' + times + (times === 1 ? ' time' : ' times')] : []),
+    ...ways.flatMap((way, i) => { const n = times[i] ?? 0; return n > 0 ? [way.name.toLowerCase() + ': ' + costText(way.cost) + ' more, ' + n + (n === 1 ? ' time' : ' times')] : []; }),
   ];
 }
 
