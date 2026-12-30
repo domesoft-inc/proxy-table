@@ -37,12 +37,16 @@ export const waterbendAmount = (portion: readonly CostSymbol[], x: number): numb
 export function waterbendReduce(cost: CostIR, n: number, x: number): { cost: CostIR; used: number } {
   const portion = waterbendAmount(cost.waterbend ?? [], x);
   const mana = clone(cost.mana ?? []);
-  const i = mana.findIndex((s) => s.kind === 'generic');
-  const g = mana[i];
-  const used = g && g.kind === 'generic' ? Math.max(0, Math.min(n, portion, g.n)) : 0;
-  if (used > 0 && g && g.kind === 'generic') {
-    if (g.n === used) mana.splice(i, 1);
-    else g.n -= used;
+  // The printed generic mana and an additional cost's are one amount (CR 601.2f).
+  let used = 0;
+  const most = Math.max(0, Math.min(n, portion));
+  for (let i = 0; i < mana.length && used < most; i++) {
+    const g = mana[i]!;
+    if (g.kind !== 'generic') continue;
+    const take = Math.min(g.n, most - used);
+    used += take;
+    if (g.n === take) mana.splice(i--, 1);
+    else g.n -= take;
   }
   const { waterbend: _w, ...rest } = cost;
   return { cost: { ...rest, ...(cost.mana ? { mana } : {}), ...(portion > used ? { waterbend: [{ kind: 'generic', n: portion - used }] } : {}) }, used };

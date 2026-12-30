@@ -703,6 +703,10 @@ function finish(unsettled: AbilityBody, span: Span, extraWhy?: string, loose = f
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
   const that = settleThat(numberTargets(settleOwnWords(body)));
   const numbered = inferZone(settleThisWay(settleResults(settleInsteadOf(that.body as AbilityBody)), { conditionText, effectText }));
+  // "Shares a card type with it" with no target before it speaks of something else, which this reading can't hold.
+  const loneShare = (v: unknown): boolean => v !== null && typeof v === 'object'
+    && (((v as { t?: unknown }).t === 'target' && (v as { i?: unknown }).i === 0 && (v as { req?: TargetReq }).req?.shareWithPrevious === true) || Object.values(v).some(loneShare));
+  if (loneShare(numbered)) return unread(span.text, span, '"shares a card type with it" is read only after another target');
   const draft = { ...numbered, conf: 'understood', span } as AbilityIR;
   const conf = confidenceOf(draft);
   const manual = manualTexts(draft);

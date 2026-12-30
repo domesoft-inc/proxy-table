@@ -2,6 +2,7 @@
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
+import { noteBend } from '../bends.js';
 import * as costs from '../costs.js';
 import type { CostIR, StepIR } from '../ir.js';
 import type { CardLibrary } from '../library.js';
@@ -57,7 +58,9 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boole
         o.status.tapped = true;
         emit(state, 'public', { k: 'tap', obj: id });
       }
-      return payNow(run, seat, less, source);
+      const paid = payNow(run, seat, less, source);
+      if (paid) noteBend(state, seat, 'water');
+      return paid;
     }
     return false;
   }

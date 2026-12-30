@@ -12,8 +12,10 @@ import type { Answer, Prompt } from '../prompts.js';
 import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
 import { emit } from '../events.js';
 import { nextInt } from '../rng.js';
-import { drawCards, searchForbidden } from '../playerRules.js';
-import { findObject, getObject, playerOf, zoneList } from '../state.js';
+import { cantLose, drawCards, searchForbidden } from '../playerRules.js';
+import { eliminatePlayers } from '../multiplayer.js';
+import { winsOnEmptyDraw } from '../rules.js';
+import { findObject, getObject, opponentsOf, playerOf, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, filterEnv, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole, objectsOf } from './context.js';
@@ -59,7 +61,13 @@ export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null): 
     seats.forEach((s, i) => drawCards(state, lib, s, chosen[i] ?? n));
     return 'next';
   }
-  for (const seat of players(run, step.who, step.whoRef)) drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
+  for (const seat of players(run, step.who, step.whoRef)) {
+    drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
+    // "You win the game instead" replaces the draw: it ends now, before anything else (CR 614.1a, 104.2b).
+    if (playerOf(state, seat).drewFromEmpty && winsOnEmptyDraw(state, lib, seat)) {
+      eliminatePlayers(state, lib, opponentsOf(state, seat).filter((o) => !cantLose(state, lib, o)).map((o) => ({ seat: o, why: 'effect' as const, rule: '704.5b' as const })));
+    }
+  }
   return 'next';
 }
 

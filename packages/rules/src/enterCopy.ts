@@ -4,6 +4,7 @@
 // is the next thing the agenda runs, before state-based actions and before any trigger is put on
 // the stack. The copy is an effect of layer 1 with the copiable values fixed then (CR 707.2c).
 // What the copied permanent says of its own entering (tapped, counters, a choice) applies too.
+import { emit } from './events.js';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
 import { clone } from './clone.js';
@@ -71,7 +72,12 @@ function become(state: GameState, lib: CardLibrary, id: ObjId, model: ObjId, c: 
   const own = values.abilities.filter((a) => !isCopyAbility(a));
   const entering = enteringChanges(state, lib, now, own, now.controller, null);
   if (entering.tapped) obj.status.tapped = true;
-  for (const [kind, n] of Object.entries(entering.counters)) putCounters(state, lib, id, kind, n);
+  // enteringChanges has already applied what changes the amount (CR 614.16): put as they are.
+  for (const [kind, n] of Object.entries(entering.counters)) {
+    if (n <= 0) continue;
+    obj.counters[kind] = (obj.counters[kind] ?? 0) + n;
+    emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: n });
+  }
   if (now.types.includes('planeswalker')) {
     const loyalty = enteringLoyalty(values.loyalty, null);
     if (loyalty === 'ask') askLoyalty(state, id, 1);

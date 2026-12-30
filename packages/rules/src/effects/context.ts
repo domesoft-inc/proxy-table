@@ -280,7 +280,7 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return b && 'player' in b ? alive([b.player]) : [];
     }
     case 'controllerOfEach':
-      return alive(run.memo.them.flatMap((id) => { const o = findObject(state, id); return o ? [leftAs(state, id)?.controller ?? o.controller] : []; }));
+      return alive(run.memo.them.flatMap((id) => { const o = findObject(state, id); const was = leftAs(state, id)?.controller ?? o?.controller; return was === undefined ? [] : [was]; }));
     case 'controllerOfIt': case 'ownerOfIt': {
       const id = run.memo.them.find((x) => findObject(state, x) !== undefined);
       if (id !== undefined) {

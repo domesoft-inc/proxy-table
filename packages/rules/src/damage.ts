@@ -123,6 +123,7 @@ function tellShields(state: GameState, seat: Seat, n: number, combat: boolean): 
   for (const s of state.shields ?? []) {
     if (s.left !== undefined || !s.id || s.turn !== state.turn.number || (s.combat && !combat) || !s.seats?.includes(seat)) continue;
     emit(state, 'public', { k: 'prevented', shield: s.id, to: { player: seat }, n });
+    return;   // prevented once, so by one effect
   }
 }
 
@@ -269,11 +270,14 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (target && !(hasType(target, 'creature') || hasType(target, 'planeswalker') || hasType(target, 'battle'))) { dealt.push(0); continue; }   // CR 120.1
     const whole = n;
     if (!hit.unpreventable) n -= shielded ? shielded.stop[dealt.length] ?? 0 : prevented(state, board, hit, target, combat);
-    const by = n < whole && !hit.reflected ? avenger(state, board, hit, target, combat) : null;
-    if (by) back.push({ reflected: true, src: by, n: whole - Math.max(0, n), to: byId.get(hit.src.id)?.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
-    if (n < whole && 'player' in hit.to) tellShields(state, hit.to.player, whole - Math.max(0, n), combat);
-    // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
+    // What a shield that is used up stopped is its own; the rest is one other effect's (CR 615.7).
     const byShields = (shielded?.used ?? []).reduce((sum, u) => (u.hit === dealt.length ? sum + u.n : sum), 0);
+    const rest = whole - Math.max(0, n) - byShields;
+    const by = rest > 0 && !hit.reflected ? avenger(state, board, hit, target, combat) : null;
+    // A creature that has left is still a creature as it last was (CR 608.2h): nothing is dealt to it.
+    if (by) back.push({ reflected: true, src: by, n: rest, to: hit.src.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
+    else if (rest > 0 && 'player' in hit.to) tellShields(state, hit.to.player, rest, combat);
+    // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
     for (const rider of target && n < whole ? preventionCounters(state, board, hit, target, combat, whole - Math.max(0, n) - byShields) : []) {
       if (target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, rider.n, undefined, 0, rider.src);
     }

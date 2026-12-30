@@ -3,6 +3,8 @@
 // Stage 1 item E. Players never leave state.players: a player who is out keeps a status and a
 // loss reason, and everything they owned is gone from every zone (their PhysicalCards stay, with
 // obj null, so commander damage they dealt still names a card that exists).
+import { drawCards, lifeLocked } from './playerRules.js';
+import { gainLife } from './replaceTasks.js';
 import { zoneList } from './state.js';
 import { startsOver } from './playerRules.js';
 import { dropPending } from './agenda.js';
@@ -70,10 +72,16 @@ function startOver(state: GameState, lib: CardLibrary, seat: Seat): void {
   const p = playerOf(state, seat);
   p.drewFromEmpty = false;
   emit(state, 'public', { k: 'note', text: 'A player starts over instead of losing the game.' });
+  // The total is set by gaining or losing the difference, which a rule may forbid (CR 119.5, 119.7).
   const delta = 20 - p.life;
-  p.life = 20;
-  emit(state, 'public', { k: 'life', seat, delta, cause: delta >= 0 ? 'gain' : 'loss' });
-  zones.draw(state, lib, seat, 7);
+  if (delta !== 0 && !lifeLocked(state, lib, seat, delta > 0 ? 'gain' : 'lose')) {
+    if (delta > 0) gainLife(state, lib, seat, delta);
+    else {
+      p.life += delta;
+      emit(state, 'public', { k: 'life', seat, delta, cause: 'loss' });
+    }
+  }
+  drawCards(state, lib, seat, 7);
 }
 
 /** Everything CR 800.4a does to the objects, in its order. */

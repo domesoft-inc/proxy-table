@@ -94,7 +94,7 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   let abilities = step.abilities;
   if (step.oneOf && abilities.length > 1) {
     // "Gains your choice of flying, vigilance, or lifelink" (CR 608.2d): chosen now, in front of everyone.
-    const names = abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : a.span.text));
+    const names = abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() + ('filter' in a && a.filter?.colors ? ' from ' + a.filter.colors.map((c) => COLOR_NAMES[c]).join(' and ') : '') : a.span.text));
     if (!answers && ids.length > 0) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing an ability',
@@ -143,6 +143,8 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
   memo.them = ids;
   return 'next';
 }
+
+const COLOR_NAMES = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as const;
 
 /** "~ becomes prepared": it may cast a copy of its spell half (casting.ts). One already prepared stays so. */
 export function prepare(run: Run, step: StepOf<'prepare'>): Out {
