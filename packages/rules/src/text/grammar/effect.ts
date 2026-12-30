@@ -342,6 +342,9 @@ const poisonLines: P<Steps> = alt<P<Steps>[]>(
 
 const handLines: P<Steps> = alt<P<Steps>[]>(
   map(lit("for each opponent who can't, you draw a card"), () => one({ op: 'draw', who: 'you', n: { opponentsWhoCouldNot: true } })),
+  // "discards two cards unless they discard a nonland card": the one card is offered first (CR 118.12a).
+  map(seq(lit('each opponent discards'), count, cards, lit('unless they discard'), word('a', 'an'), filterPhrase), ([, n, , , , f]) => (f.plural ? null
+    : one({ op: 'pay', who: 'eachOpponent', each: true, cost: { parts: [{ k: 'discard', what: { t: 'choose', filter: { ...f.f, zone: 'hand' } }, n: 1 }] }, otherwise: { steps: [{ op: 'discard', who: 'thatPlayer', n }] } }))),
   map(lit('each opponent loses all counters'), () => one({ op: 'loseCounters', who: 'eachOpponent' })),
   map(seq(lit('each opponent loses'), number, lit('life unless they discard'), count, cards), ([, life, , n]) =>
     one({ op: 'pay', who: 'eachOpponent', each: true, cost: { parts: [{ k: 'discard', what: { t: 'choose', filter: { zone: 'hand' } }, n }] }, otherwise: { steps: [{ op: 'loseLife', who: 'thatPlayer', n: life }] } })),
