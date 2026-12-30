@@ -7,7 +7,7 @@ import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Sp
 import { dropBall, type Drop } from './plinko.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
-import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
+import { WAGERS_OPEN, WAGER_KINDS, chance, timesFor, wagerPays, won as wagerWon, type GameFacts, type OddsAsk, type Wager } from './wagers.js';
 import { MOST_MARBLES, marbleBet, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
 import { FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
@@ -709,7 +709,7 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
         if (w.room !== action.room) return null;
         const came = wagerWon(w, action.facts);
         // What nobody can judge waits for more, and at the last gives the stake back.
-        return came === null ? (action.final ? w.amount : null) : came ? Math.floor(w.amount * w.times) : 0;
+        return came === null ? (action.final ? w.amount : null) : came ? wagerPays(w) : 0;
       });
     case 'ttt':
       if (!Object.hasOwn(NOUGHTS_PAYS, action.beat)) return no('That is not a game.');

@@ -217,3 +217,6 @@ export function describeWager(w: Pick<Wager, 'kind' | 'pick' | 'name' | 'startin
   if (w.kind === 'life') return `${w.name} ends on ${label} life`;
   return `${MARKETS[w.kind].title}, ${w.name}: ${label}`;
 }
+
+/** A winning bet's pay, the stake included. In hundredths, as 1.15 as a fraction would pay a roll short. */
+export const wagerPays = (w: Pick<Wager, 'amount' | 'times'>): number => Number((BigInt(w.amount) * BigInt(Math.round(w.times * 100))) / 100n);

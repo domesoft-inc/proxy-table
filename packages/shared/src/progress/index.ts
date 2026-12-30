@@ -19,3 +19,4 @@ export * from './people.js';
 export * from './mvp.js';
 export * from './botKit.js';
 export { FEATURED_HOURS, FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
+export { wagerPays } from './wagers.js';

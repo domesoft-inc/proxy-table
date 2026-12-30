@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, freshProfile, normalizeProfile, type ProfileAction } from './profile.js';
-import { chance, rangesFor, timesFor, type GameFacts, type OddsAsk } from './wagers.js';
+import { chance, rangesFor, timesFor, wagerPays, type GameFacts, type OddsAsk } from './wagers.js';
 
 const random = () => 0.5;
 const ask: OddsAsk = { kind: 'winner', seat: 0, pick: 0, names: ['Ann', 'Bo'], mine: 0, startingLife: 20 };
@@ -97,4 +97,8 @@ it('never gives a new wager the number of an old one', () => {
   act({ k: 'wagerCancel', id: first });
   expect(p.wagers).toHaveLength(1);
   expect(normalizeProfile(p).wagerNo).toBe(p.wagerNo);
+});
+
+it('pays odds such as 1.15 in full', () => {
+  expect(wagerPays({ amount: 100, times: 1.15 })).toBe(115);
 });
