@@ -22,7 +22,7 @@ import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, findDef, manaValueOf, printedValues } from './library.js';
-import { chosenOf, wordHolds } from './chosen.js';
+import { chosenFor, chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
@@ -351,6 +351,11 @@ function abilityEffects(
       modify = { k: 'addAbilities', abilities: theirs };
     }
     // "You control enchanted creature" (CR 613.1b): the controller of the ability's source, whoever that is now.
+    // "Protection from the chosen color": the choice of the object that gives it (CR 702.16, 614.12).
+    if (modify.k === 'addAbilities' && modify.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor)) {
+      const colour = chosenFor(state, obj.id).color;
+      modify = { k: 'addAbilities', abilities: modify.abilities.map((a) => (a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor ? { ...a, filter: { colors: colour ? [colour] : [] } } : a)) };
+    }
     if (modify.k === 'control') modify = { k: 'control', to: you };
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';

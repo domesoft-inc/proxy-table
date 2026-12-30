@@ -144,6 +144,8 @@ export function protectedFrom(state: GameState, d: Derived, from: Derived): bool
   for (const a of d.abilities) {
     if (a.ir.kind !== 'keyword' || a.ir.kw !== 'protection') continue;
     const f: ObjectFilter | undefined = a.ir.filter;
+    // "This effect doesn't remove this Aura": the object that gives the protection is let be (CR 702.16n).
+    if (a.ir.sparesSource && a.origin.k === 'effect' && a.origin.effect.startsWith('s:' + from.id + ':')) continue;
     if (!f || matchBody(state, f, from, d.controller, d.id)) return true;
   }
   return false;

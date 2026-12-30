@@ -15,13 +15,15 @@ import { designationKeywords } from './designations.js';
 import { suspendKeywordReads } from './suspend.js';
 
 /** A keyword with its parameter, as the fields of a keyword AbilityIR. */
-export interface KeywordRead { kw: KeywordId; n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string }
+export interface KeywordRead { kw: KeywordId; n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string; sparesSource?: true }
 
 const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 
 /** CR 702.16a: "from <quality>": a colour, or a kind of object. "everything" has no filter. */
 const protectionQuality: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   tok((tk) => (tk.k === 'word' && COLOR_WORDS[tk.w] ? { colors: [COLOR_WORDS[tk.w]] } as ObjectFilter : null)),
+  // The colour chosen for the object that gives the protection (statics.ts puts it in).
+  map(lit('the chosen color'), (): ObjectFilter => ({ chosenColor: true })),
   map(alt(lit('each color'), lit('all colors')), (): ObjectFilter => ({ colors: ['W', 'U', 'B', 'R', 'G'] })),
   map(seq(lit('mana value'), number, alt(map(lit('or less'), () => '<=' as const), map(lit('or greater'), () => '>=' as const))), ([, n, cmp]): ObjectFilter => ({ manaValue: [cmp, n] })),
   // rules.ts judges the quality with nothing to compare with and no library: counters, damage and colours only.
@@ -57,6 +59,7 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('buyback'), dash, cost), ([, , c]) => ({ kw: 'buyback' as const, cost: c })),
   map(seq(word('overload'), dash, cost), ([, , c]) => ({ kw: 'overload' as const, cost: c })),
   map(seq(word('cleave'), dash, cost), ([, , c]) => ({ kw: 'cleave' as const, cost: c })),
+  map(lit('protection from the chosen color but not from ~'), () => ({ kw: 'protection' as const, filter: { chosenColor: true as const }, sparesSource: true as const })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   // "Enchant player", "Ascend" (designations.ts).
   ...designationKeywords,
@@ -73,6 +76,7 @@ export const keywordRead: P<KeywordRead> = alt<P<KeywordRead>[]>(
 const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
   map(seq(word('ward'), dash, cost), ([, , c]) => ({ kw: 'ward' as const, cost: c })),
   map(seq(word('crew'), number), ([, n]) => ({ kw: 'crew' as const, n })),
+  map(lit('protection from the chosen color but not from ~'), () => ({ kw: 'protection' as const, filter: { chosenColor: true as const }, sparesSource: true as const })),
   map(seq(lit('protection from'), protectionQuality), ([, f]) => ({ kw: 'protection' as const, filter: f })),
   ...moreGrantable,
   map(keywordName, (kw) => (PLAIN_KEYWORDS.has(kw) ? { kw } : null)),

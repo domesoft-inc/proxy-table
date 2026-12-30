@@ -1471,6 +1471,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
     return typed + (onlyMana ? ' ' : '—') + costText(a.cost);
   }
   if (a.filter) {
+    if (a.kw === 'protection' && a.sparesSource) return name + ' from the chosen color but not from ~';
     if (a.kw === 'protection') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? a.filter.colors.map((c) => COLOR_NAMES[c]).join(' and from ') : filterText(a.filter, true));
     return name + ' ' + filterText(a.filter, false);
   }

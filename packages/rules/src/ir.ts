@@ -102,7 +102,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
    */
   onlyIfWord?: string } & (
   /** A keyword ability (CR 702): "Flying", "Ward {2}" (cost), "Equip {3}" (cost), "Crew 2" (n), "Protection from red" (filter), "Partner with X" (arg). */
-  | { kind: 'keyword'; kw: KeywordId; n?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string }
+  | { kind: 'keyword'; kw: KeywordId; n?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR; filter?: ObjectFilter; arg?: string; /** Protection: "this effect doesn't remove" the object that gives it (CR 702.16n). */ sparesSource?: true }
   /** The body of an instant or sorcery (CR 113.3a). */
   /** way: what the spell does when cast for that alternative cost, with its text changed (overload, cleave; CR 702.96, 702.148). */
   | { kind: 'spell'; effect: EffectIR; way?: 'overload' | 'cleave' }

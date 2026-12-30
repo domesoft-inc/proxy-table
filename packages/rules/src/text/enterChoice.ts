@@ -200,6 +200,8 @@ function placed(a: AbilityIR): boolean {
     case 'static':
       if (speaks(a.cond)) return false;
       return a.mods.every((m) => {
+        // Protection from the chosen colour is put in as the grant is made (statics.ts).
+        if (!('rule' in m) && m.modify.k === 'addAbilities' && m.modify.abilities.every((x) => x.kind === 'keyword' && x.kw === 'protection' && x.filter?.chosenColor === true)) return true;
         if (!('rule' in m)) return !speaks(m.modify) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
         if (m.rule.k === 'costChange') return !speaks(m.rule.per) && !speaksOf(m.rule.spells, new Set()).has('player') && m.rule.who !== 'chosenPlayer';
         if (m.rule.k === 'playerCant') return m.rule.what === 'cast' && m.rule.who !== 'chosenPlayer';
