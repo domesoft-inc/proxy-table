@@ -3,7 +3,7 @@ import { chooseAttacked } from './attackWhat.js';
 import { PREDEFINED_TOKENS } from '../builtin.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
-import type { Quantity, StepIR, TokenSpec } from '../ir.js';
+import type { Quantity, Ref, StepIR, TokenSpec } from '../ir.js';
 import type { CardDef } from '../library.js';
 import { defByName, faceValues, findDef, printedValues } from '../library.js';
 import { statedToken, tokenBaseName } from '../tokenDefs.js';
@@ -14,9 +14,10 @@ import { findObject, objectsIn, opponentsOf } from '../state.js';
 import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
+import { tokenHasHost } from './aside.js';
 import { attach } from './permanents.js';
-import type { Out, Run, StepOf } from './context.js';
-import { announcedTargets, MANUAL, askFor, objectsOf, players, quantity, whole } from './context.js';
+import type { Out, QStep, Run, StepOf } from './context.js';
+import { announcedTargets, MANUAL, askFor, derivedOf, objectsOf, players, quantity, whole } from './context.js';
 import type { Answer } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
 
@@ -37,6 +38,21 @@ function statOf(run: Run, q: Quantity | undefined): StatValue | null {
 /** "Except it has no mana cost" (CR 707.9b, 702.129a). */
 const costless = (spec: TokenSpec, v: CopiableValues): CopiableValues => (spec.except?.noManaCost ? { ...v, manaCost: [] } : v);
 
+/**
+ * The id "it" had on the battlefield, when it is what has left there since this spell or ability was made
+ * (CR 608.2h, 707.2); undefined for anything else, null when what it was there is not known (it was face down).
+ */
+function asItLeft(run: Run, ref: Ref): ObjId | null | undefined {
+  const id = objectsOf(run, ref)[0];
+  const here = id === undefined ? undefined : findObject(run.state, id);
+  if (here?.zone === 'battlefield' || here?.zone === 'stack') return undefined;
+  const blind = run.blind;
+  const was = derivedOf(run, ref);
+  run.blind = blind;
+  if (!was || was.zone !== 'battlefield' || was.id === id) return undefined;
+  return run.state.leftValues?.[was.id] ? was.id : was.faceDown ? null : undefined;
+}
+
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
 function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
@@ -46,7 +62,10 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     const chosen = spec.copyOf.t === 'target' ? announcedTargets(run, spec.copyOf.i)[0] : undefined;
     // One that is still there under the same id was not moved: it is an illegal target and nothing copies it (CR 608.2b).
     const gone = chosen && 'obj' in chosen && !findObject(state, chosen.obj) && !run.st.lostTargets?.includes(chosen.obj) ? chosen.obj : undefined;
-    const id = of ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
+    // "Exile target permanent. ... a token that's a copy of it": as it last was there, be it a token that is no more or a card that was a copy of something.
+    const left = of === undefined && spec.copyOf.t === 'it' ? asItLeft(run, spec.copyOf) : undefined;
+    if (left === null) return null;
+    const id = of ?? left ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
     const o = id === undefined ? undefined : findObject(state, id);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
     const values = o ? copiableValuesOf(state, lib, o) : null;
@@ -143,13 +162,13 @@ function tokensPerOpponent(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
 /** One lot of them, counted with the ones made before it ("those tokens"). */
 export function tokenAt(run: Run, step: StepOf<'_tokenAt'>, answers: Answer[] | null): Out {
   const before = [...run.memo.them];
-  const out = makeTokens(run, step.step, answers, step.attacks);
+  const out = makeTokens(run, step.step, answers, step.attacks, before);
   if (out === 'asked') return out;
   run.memo.them = [...before, ...run.memo.them];
   return out;
 }
 
-export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null, attacks: Target | null = null): Out {
+export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null, attacks: Target | null = null, before: readonly ObjId[] = []): Out {
   const { state, lib, memo } = run;
   if (step.eachOpponent && !attacks) return tokensPerOpponent(run, step, answers);
   const n = whole(quantity(run, step.n));
@@ -190,6 +209,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     const host = to === undefined ? undefined : findObject(state, to);
     if (!host || host.zone !== 'battlefield' || !chars(state, lib, host.id).types.includes('creature')) { memo.them = []; return 'next'; }
   }
+  // An Aura among them that is told what it goes on, by this or by the next instruction, is not asked about.
+  const told = step.attachTo !== undefined || memo.q[1]?.op === 'attach';
   const made: ObjId[] = [];
   const byHand: string[] = plans.flatMap((p) => p.byHand);
   for (const [k, seat] of seats.entries()) {
@@ -209,8 +230,10 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     }
     // A token an effect added is only created: "tapped and attacking" is said of the tokens the instruction makes.
     for (const g of plans[k]?.groups ?? []) {
+      // CR 303.4g: a token that is an Aura with nothing to enchant isn't created.
+      if (!told && !tokenHasHost(run, g.def, seat)) continue;
       const left = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);
-      made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking }));
+      made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...before, ...made] }));
     }
   }
   if (step.attachTo) {
@@ -221,5 +244,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // CR 508.4: what each attacks is its controller's choice, unless the instruction says it.
   if (step.attacking && !step.attackingPlayer && !step.attackingWho && !attacks) chooseAttacked(run, made);
   memo.them = made;
-  return byHand.length > 0 ? byHand.map((text) => ({ op: 'manual' as const, text })) : 'next';
+  const loose = told ? [] : made.filter((id) => chars(state, lib, id).subtypes.includes('Aura'));
+  const after: QStep[] = [...(loose.length > 0 ? [{ op: '_auraTokens' as const, ids: loose, beside: [...before, ...made] }] : []), ...byHand.map((text) => ({ op: 'manual' as const, text }))];
+  return after.length > 0 ? after : 'next';
 }

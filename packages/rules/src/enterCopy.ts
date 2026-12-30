@@ -18,6 +18,7 @@ import type { ReplacementIR, ReplacementOutcome } from './ir.js';
 import { matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { printedName } from './library.js';
+import { enteredTogether } from './replace.js';
 import type { Derived, GameObject, GameState, ObjId, StackData, Task } from './state.js';
 import { newId } from './rng.js';
 import { findObject, stamp } from './state.js';
@@ -55,6 +56,11 @@ export function askEnterCopy(state: GameState, id: ObjId, stack: StackData | nul
   else state.agenda.push(t);
 }
 
+/** Tokens one instruction made enter together, in however many lots: those that have yet to settle what they are a copy of are told of the others. */
+export function madeTogether(state: GameState, ids: readonly ObjId[]): void {
+  for (const t of state.agenda) if (t.k === 'custom' && t.name === 'enterCopy' && ids.includes(t.memo.obj as ObjId)) t.memo.beside = [...ids];
+}
+
 /** What the default answer copies: the dearest one, but not a legend its own player already has (CR 704.5j). */
 function suggest(from: readonly Derived[], seat: number, c: AsCopy): Derived | undefined {
   const legend = (d: Derived): boolean => d.controller === seat && d.zone === 'battlefield' && d.supertypes.includes('legendary') && !c.keepName && !(c.except ?? []).some((m) => m.k === 'removeTypes');
@@ -84,16 +90,16 @@ function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjI
 }
 
 /** The 'enterCopy' task: stage 0 asks, stage 1 makes the copy; then enter applies all that is said about how it enters (zones.ts). */
-export function runEnterCopy(state: GameState, lib: CardLibrary, t: Task, enter: (obj: GameObject, stack: StackData | null, more: ReplacementIR[]) => void): void {
-  const memo = (t as Task & { memo: { obj: ObjId; stack: unknown; batch: number | null } }).memo;
+export function runEnterCopy(state: GameState, lib: CardLibrary, t: Task, enter: (obj: GameObject, stack: StackData | null, more: ReplacementIR[], beside: readonly ObjId[]) => void): void {
+  const memo = (t as Task & { memo: { obj: ObjId; stack: unknown; batch: number | null; beside?: ObjId[] } }).memo;
   const obj = findObject(state, memo.obj);
   const answer = (t as Task & { stage: number }).stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
   if (!obj || obj.zone !== 'battlefield') return;
   const d = chars(state, lib, obj.id);
   const c = copyAbility(d);
   // What enters at the same time is not there yet for it to copy (CR 614.12a).
-  const beside = new Set(memo.batch === null ? [] : state.events.flatMap(({ e }) => (e.k === 'zone' && e.to === 'battlefield' && e.batch === memo.batch && e.new !== null ? [e.new] : [])));
-  const from = c === null ? [] : models(state, lib, c, d.controller, obj.id).filter((x) => !beside.has(x.id));
+  const beside = memo.batch === null ? memo.beside ?? [] : enteredTogether(state, memo.batch);
+  const from = c === null ? [] : models(state, lib, c, d.controller, obj.id).filter((x) => !beside.includes(x.id));
   if (answer === undefined && c !== null && from.length > 0) {
     const first = suggest(from, d.controller, c);
     ask(state, makePrompt(state, {
@@ -105,5 +111,5 @@ export function runEnterCopy(state: GameState, lib: CardLibrary, t: Task, enter:
   }
   const chosen = answer?.k === 'chooseObjects' ? answer.objs[0] : undefined;
   const more = c !== null && chosen !== undefined && from.some((x) => x.id === chosen) ? become(state, lib, obj, chosen, c) : [];
-  enter(obj, memo.stack as StackData | null, more);
+  enter(obj, memo.stack as StackData | null, more, beside);
 }

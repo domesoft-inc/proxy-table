@@ -40,6 +40,9 @@ export const SQUAD: readonly AbilityIR[] = made('Squad (when this enters, create
   effect: { steps: [{ op: 'token', n: { bound: TIMES_PAID }, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } } }] },
 });
 
+/** Abilities with "if its squad cost was paid", "if a replicate cost was paid for it" (CR 603.4): with none paid they do not trigger. */
+export const onlyIfPaid = (ir: AbilityIR): boolean => ir === SQUAD[0] || ir === REPLICATE[0];
+
 /** CR 702.69a: a copy for each permanent put into a graveyard from the battlefield this turn, counted as it resolves. */
 export const GRAVESTORM: readonly AbilityIR[] = made('Gravestorm (when you cast this spell, copy it for each permanent put into a graveyard from the battlefield this turn; you may choose new targets for the copies)', {
   kind: 'triggered', when: { ev: 'cast', filter: { nameIsSelf: true }, whose: 'your' }, optional: false,

@@ -236,11 +236,15 @@ export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' 
  * What becomes of what is chosen, for the question: " to destroy", " to play" (CR 608.2d). Read off the next
  * instruction, when that is about what was chosen and nothing else; else nothing, as before.
  */
-function purpose(run: Run, many: boolean): string {
+export function purpose(run: Run, many: boolean): string {
   // "A creature card and/or a land card": both choices are for the instruction after them.
   const next = run.memo.q.slice(1).find((s) => !(s.op === 'chooses' && s.plus));
-  if (next?.op === 'counters' && next.on.t === 'it' && typeof next.n === 'number' && next.kind !== undefined && !next.like && !next.samePut && !next.own) {
-    return ' to put ' + (next.n === 1 ? (/^[aeiou]/.test(next.kind) ? 'an ' : 'a ') + next.kind + ' counter' : next.n + ' ' + next.kind + ' counters') + ' on';
+  if (next?.op === 'counters' && next.on.t === 'it' && next.kind !== undefined && !next.remove && !next.like && !next.samePut && !next.own) {
+    // How many, where that is known before the choice; what the engine cannot say yet is asked of nobody here.
+    const blind = run.blind;
+    const n = typeof next.n === 'number' ? next.n : openAmount(next.n) || 'x' in next.n ? whole(quantity(run, next.n)) : null;
+    run.blind = blind;
+    return ' to put ' + (n === 1 ? (/^[aeiou]/.test(next.kind) ? 'an ' : 'a ') + next.kind + ' counter' : (n === null ? '' : n + ' ') + next.kind + ' counters') + ' on';
   }
   if (!next || !('what' in next) || typeof next.what !== 'object' || next.what.t !== 'it') return '';
   switch (next.op) {
@@ -276,7 +280,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const none = lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
-    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
+    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const [choice, act] = step.body.steps;
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
@@ -318,7 +322,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
-  if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: describe(step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}) });
+  if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}) });
   return [...step.body.steps, ...gate(step.again === undefined ? then : [...then, step])];
 }
 

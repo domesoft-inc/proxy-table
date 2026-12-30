@@ -230,6 +230,12 @@ export function scry(run: Run, step: CountStep, answers: Answer[] | null): Out {
 /** Where a search looks (StepIR search zones); the library alone when the text names no zone. */
 type SearchZone = 'library' | 'hand' | 'graveyard';
 
+/** What becomes of the cards found, for the question which (CR 701.23a, 608.2d); nothing where the searcher is asked that next. */
+function foundFor(s: Extract<StepIR, { op: 'search' }>): string {
+  if (s.split || s.mayEnter) return '';
+  return s.to === 'hand' ? ' to put into your hand' : s.to === 'battlefield' ? ' to put onto the battlefield' : s.to === 'graveyard' ? ' to put into your graveyard' : s.to === 'exile' ? ' to exile' : '';
+}
+
 export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const seat = players(run, step.who)[0];
@@ -278,7 +284,7 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   if (step.filter.name === '~' && ownName === undefined) return MANUAL('Search for the cards with the same name as this one (the engine no longer knows that name).');
   const wanted = ownName === undefined ? step.filter : { ...step.filter, name: ownName };
   // "not named ~": no card with the name the source has, or last had (CR 201.2, 608.2h).
-  const barred = step.notSelfName ? sourceDerived(run)?.name.toLowerCase() : undefined;
+  const barred = typeof step.notSelfName === 'string' ? step.notSelfName.toLowerCase() : step.notSelfName ? sourceDerived(run)?.name.toLowerCase() : undefined;
   if (step.notSelfName && barred === undefined) return MANUAL('Search for the cards with another name than this one (the engine no longer knows that name).');
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
     .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
@@ -323,7 +329,7 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
       const max = Math.min(n, oneOfEach(from).length);
       return askFor(run, makePrompt(state, {
         seat, title: scr.lib ? 'searching their library' : 'searching', private: true,
-        body: { k: 'chooseObjects', from, min: 0, max, text: 'Choose ' + (step.anyNumber ? 'any number' : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
+        body: { k: 'chooseObjects', from, min: 0, max, text: 'Choose ' + (step.anyNumber ? 'any number' : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + foundFor(step) + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
         default: { k: 'chooseObjects', objs: [] },
       }));
     }
@@ -424,7 +430,7 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
         const from = fits(seat);
         return makePrompt(state, {
           seat, for: run.obj.id, title: 'searching their library', private: true,
-          body: { k: 'chooseObjects', from, min: 0, max: Math.min(n, from.length), text: 'Choose ' + (s.anyNumber ? 'any number' : 'up to ' + n) + ' of these from your library.' },
+          body: { k: 'chooseObjects', from, min: 0, max: Math.min(n, from.length), text: 'Choose ' + (s.anyNumber ? 'any number' : 'up to ' + n) + ' of these from your library' + foundFor(s) + '.' },
           default: { k: 'chooseObjects', objs: [] },
         });
       }), 'parallel');

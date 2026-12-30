@@ -14,6 +14,7 @@
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers } from './replace.js';
 import { hasBlessing } from './blessing.js';
+import { onlyIfPaid } from './copyKeywords.js';
 import { castBy, castFromZone } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
@@ -1305,6 +1306,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             if (once.has(key)) return;
             once.add(key);
           }
+          if (onlyIfPaid(ir) && !fact.paid) return;
           const limited = ir.limit === 'oncePerTurn' ? findObject(state, c.d.id) : undefined;
           if (limited && limited.usedAbilities.includes(index)) return;
           // "triggers only twice each turn", "For each opponent, ... only once each turn" (CR 603.2h; turnFacts.ts).

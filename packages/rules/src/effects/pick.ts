@@ -10,6 +10,7 @@ import { chars } from '../characteristics.js';
 import { findObject } from '../state.js';
 import { matchesFilter } from '../triggers.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
+import { purpose } from './choices.js';
 import { MANUAL, askFor, chosenOf, objectsOf } from './context.js';
 
 /** The parts of an instruction that are instructions of their own: they are split when their turn comes. */
@@ -75,7 +76,7 @@ export function pick(run: Run, step: StepOf<'_pick'>, answers: Answer[] | null):
   if (!answers && from.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing one of them',
-      body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose one of these.' },
+      body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose one of these' + purpose(run, false) + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, 1) },
     }));
   }
