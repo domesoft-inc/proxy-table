@@ -49,7 +49,7 @@ import { combatClause, combatSentences, noPrevention, unpreventable } from './co
 import { conditionThisWay, forEachThisWay, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
 import { foldInstead } from './instead.js';
 import type { ActivationRead } from './activateOnly.js';
-import { activateOnly, anyoneMay } from './activateOnly.js';
+import { activateOnly, anyoneMay, whoAndWhen } from './activateOnly.js';
 import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhen, untilEotWhenever } from './laterTimes.js';
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
@@ -1233,6 +1233,27 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
   let prevFrom = 0;
   let thisFrom = 0;
   const outer = c;
+  /** "Put A if C and B if D", with the verb said once. */
+  const eachWithItsIf = (s: number, e: number, c: ParseCtx): StepIR[] | null => {
+    const says = (k: number, w: string): boolean => { const tk = toks[k]; return tk?.k === 'word' && tk.w === w; };
+    if (!says(s, 'put')) return null;
+    const half = (list: readonly Token[], from: number, to: number): StepIR | null => {
+      for (let u = from + 1; u < to; u++) {
+        const r = effectIf(list.slice(0, to), u, c);
+        if (!r || r.i !== to) continue;
+        const then = chain(text, list, from, u, c);
+        return then.some((x) => x.op === 'manual') || r.v.c !== 'is' ? null : { op: 'if', cond: r.v, then: { steps: then } };
+      }
+      return null;
+    };
+    for (let k = s + 2; k < e - 1; k++) {
+      if (!says(k, 'and') || effectIf(toks.slice(0, e), k + 1, c)) continue;
+      const first = half(toks, s, k);
+      const second = first && half([toks[s] as Token, ...toks.slice(k + 1, e)], 0, e - k);
+      if (first && second) return [first, second];
+    }
+    return null;
+  };
   /** One sentence, toks[s, e); true when it also took the sentences up to skipTo. */
   const sentence = (s: number, e: number): void => {
     // A token the effect has just made and named can be spoken of by that name (CR 111.4, named.ts).
@@ -1265,6 +1286,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (told) { out.steps = told; return; }
     const onlyIf = activateOnlyIf(t, s, c);
     if (onlyIf && onlyIf.i === e && out.cond === undefined) { out.cond = onlyIf.v; return; }
+    const both = whoAndWhen(t, s, c);
+    if (both && both.i === e && out.who === undefined && !(Object.keys(both.v.when) as (keyof ActivationRead)[]).some((k) => out[k] !== undefined)) { Object.assign(out, both.v.when); out.who = both.v.who; return; }
     // The other restrictions, and several joined by "and only" (grammar/activateOnly.ts).
     const only = activateOnly(t, s, c);
     if (only && only.i === e && !(Object.keys(only.v) as (keyof ActivationRead)[]).some((k) => out[k] !== undefined) && !(only.v.perTurn !== undefined && out.oncePerTurn) && !(only.v.oncePerTurn && out.perTurn !== undefined)) { Object.assign(out, only.v); return; }
@@ -1631,6 +1654,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "Put a +1/+1 counter on it. If you do, ...": whether any counter was put there (CR 608.2c), by what the instruction changed.
     if (ifYouDo !== null && last && last.op === 'counters') { out.steps.push({ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: body(ifYouDo) }); return; }
     if (ifYouDo !== null && happened) { out.steps.push({ op: 'if', cond: happened, then: body(ifYouDo) }); return; }
+    // "Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker": two instructions, each with its own "if".
+    const twice = eachWithItsIf(s, e, c);
+    if (twice) { out.steps.push(...twice); return; }
     // "..., if <condition>" at the end of the sentence: the whole sentence is conditional.
     for (let u = s + 1; u < e; u++) {
       const r2 = seq(opt(punct(',')), effectIf)(t, u, c);
@@ -1644,7 +1670,17 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps.push(...first, { op: 'if', cond: r2.v[1], then: { steps: then } });
       return;
     }
+    // "You may choose a token you control. If you do, ...": the choice is what may be done, and is "it" in what follows.
+    const choice = seq(opt(word('then')), lit('you may choose'), word('a', 'an'), filterPhrase)(t, s, c);
+    if (choice && choice.i === e && !choice.v[3].plural && choice.v[3].f.controller === 'you' && (choice.v[3].f.zone ?? 'battlefield') === 'battlefield' && lit('if you do')(all, e + 1, c)) {
+      const { controller: _c, ...filter } = choice.v[3].f;
+      out.steps.push({ op: 'may', who: 'you', body: { steps: [{ op: 'chooses', who: 'you', filter, n: 1 }] } });
+      return;
+    }
     const plain = chain(text, toks, s, e, c);
+    // "If you do, each opponent may ... . For each opponent who doesn't, ...": of what was offered there, so only when you did.
+    const who = plain.length === 1 && plain[0]?.op === 'eachDoes' && plain[0].did !== undefined ? plain[0] : null;
+    if (who && continues((l) => { const told = l.op === 'may' ? l.ifYouDo?.steps[l.ifYouDo.steps.length - 1] : undefined; return l.op === 'may' && l.ifYouDo && told?.op === 'eachDoes' && told.did === undefined ? { ...l, ifYouDo: { ...l.ifYouDo, steps: [...l.ifYouDo.steps, who] } } : null; })) return;
     out.steps.push(...(plain.some((x) => x.op === 'manual') ? durationFirst(clause, toks, s, e, c) ?? plain : plain));
   };
   for (const [s0, e0] of sentences(all)) {

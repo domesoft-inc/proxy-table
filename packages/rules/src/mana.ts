@@ -260,7 +260,7 @@ const compare = (cmp: string, a: number, b: number): boolean =>
  * ability's source or controller (controller, other, nameIsSelf) are checked only when ctx
  * gives them. Unknown fields are ignored, never a reason to refuse.
  */
-export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: Seat; source?: ObjId | null } = {}): boolean {
+export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: Seat; source?: ObjId | null; attached?: (f: ObjectFilter, d: Derived) => boolean } = {}): boolean {
   if (f.types && !f.types.some((t) => d.types.includes(t))) return false;
   if (f.subtypes && !f.subtypes.some((s) => isOfSubtype(d, s, askedTypes(f)))) return false;
   if (f.allTypes && !f.allTypes.every((t) => d.types.includes(t))) return false;
@@ -273,6 +273,8 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
   // "a creature with a +1/+1 counter on it", "a damaged creature" (CR 122.1, 120.3).
   if (f.counters && !((n: number) => (f.counters?.n ? ({ '<': n < f.counters.n[1], '<=': n <= f.counters.n[1], '=': n === f.counters.n[1], '>=': n >= f.counters.n[1], '>': n > f.counters.n[1], '!=': n !== f.counters.n[1] })[f.counters.n[0]] : n >= 1))(countersOf(d.counters, f.counters.kind))) return false;
   if (f.damaged && d.damage <= 0) return false;
+  // "a modified creature" (CR 700.9): what is attached is asked of who has the battlefield at hand (costs.ts).
+  if (f.attached && ctx.attached && !ctx.attached(f, d)) return false;
   if (f.not && matchesFilter(f.not, d, ctx)) return false;
   // "Zombies and/or artifacts": one of the descriptions fits.
   if (f.anyOf && !f.anyOf.some((g) => matchesFilter(g, d, ctx))) return false;

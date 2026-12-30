@@ -29,6 +29,7 @@ import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, zoneList }
 import { moveObjects } from './zones.js';
 import { kickerNotes } from './kicker.js';
 import { payableWith, wayCost, wayNotes } from './castWays.js';
+import { hasAttached } from './filterMore.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -324,6 +325,10 @@ function zoneOfPart(part: ObjectPart): ZoneName {
   return part.k === 'discard' ? 'hand' : 'battlefield';
 }
 
+/** "A modified creature" (CR 700.9): whether an Equipment, or an Aura of who controls it, is attached to this permanent. */
+const attachedIn = (state: GameState, lib: CardLibrary) => (f: ObjectFilter, d: Derived): boolean =>
+  f.attached !== undefined && (f.attachedBy === undefined || f.attachedBy === 'itsController') && hasAttached(state, d.id, f.attached, { lib }, f.attachedBy === 'itsController' ? d.controller : undefined);
+
 /** Whether seat may use this object for the part: where it is, whose it is, what it is, whether it is tapped. */
 function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart, source: ObjId | null, id: ObjId, filter: ObjectFilter | null): boolean {
   const obj = findObject(state, id);
@@ -333,7 +338,7 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   if (part.k === 'tapOther' && obj.status.tapped) return false;
   if (part.k === 'sacrifice' && cantBeSacrificed(state, lib, id)) return false;   // CR 614.17b, 701.21
   if (filter === null) return true;
-  return matchesFilter(filter, chars(state, lib, id), { controller: seat, source });
+  return matchesFilter(filter, chars(state, lib, id), { controller: seat, source, attached: attachedIn(state, lib) });
 }
 
 /** Every object seat could pay this part with. */
@@ -366,7 +371,7 @@ export function apart(wants: readonly { from: readonly ObjId[]; n: number }[]): 
 type RemovePart = Extract<CostPart, { k: 'removeCounters' }>;
 /** Where the counters of a "from among" part can come from, with how many each has (CR 118.3). */
 function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: RemovePart, source: ObjId | null): { id: ObjId; has: number }[] {
-  return allChars(state, lib, 'battlefield').filter((d) => controllerOf(state, lib, getObject(state, d.id)) === seat && matchesFilter(part.among ?? {}, d, { controller: seat, source }))
+  return allChars(state, lib, 'battlefield').filter((d) => controllerOf(state, lib, getObject(state, d.id)) === seat && matchesFilter(part.among ?? {}, d, { controller: seat, source, attached: attachedIn(state, lib) }))
     .map((d) => ({ id: d.id, has: getObject(state, d.id).counters[part.kind] ?? 0 })).filter((c) => c.has > 0);
 }
 const sumOf = (list: readonly { has: number }[]): number => list.reduce((n, c) => n + c.has, 0);

@@ -292,7 +292,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       // "with mana value X or less": only with an X in the cost, announced before the targets are chosen (CR 107.3a, 601.2b-c).
       if (moreFields(unquoted(b)).has('manaValueX') && !(cost?.mana ?? []).some((s) => s.kind === 'x')) return null;
       // costs.ts judges what may be paid with mana.ts' small matcher.
-      if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf') || !seenFromSource({ cond: b.cond })) return null;
+      if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf', 'attached') || !seenFromSource({ cond: b.cond })) return null;
       const sacs = (cost?.parts ?? []).filter((p) => p.k === 'sacrifice');
       const effect = itIsSelfInTargets(b.effect as EffectIR);
       return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: sacs.length === 1 && (sacs[0]?.n === undefined || sacs[0]?.n === 1) }) } } as unknown as T;

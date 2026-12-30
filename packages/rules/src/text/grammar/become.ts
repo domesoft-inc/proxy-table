@@ -181,6 +181,9 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
 
 const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abilities')), () => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: 'all' as const } }]);
 const losesKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList), ([, ks]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks } }]);
+/** "lose hexproof and shroud and can't have hexproof or shroud" (CR 113.11): the same keywords twice, or it is not read. */
+const barsKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), keywordList, lit("and can't have"), alt(map(seq(keywordList, word('or'), keywordList), ([a, , b]) => [...a, ...b]), keywordList)), ([, ks, , no]) =>
+  (ks.length === no.length && ks.every((k) => no.includes(k)) ? [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks, barred: true as const } }] : null));
 const setPT = (power: Quantity | null, toughness: Quantity | null): BecomeMod[] => [{ layer: '7b', modify: { k: 'setPT', power, toughness } }];
 const hasBase: P<BecomeMod[]> = alt(
   map(seq(word('has', 'have'), lit('base power and base toughness each equal to (its|their) mana value')), () => {
@@ -203,7 +206,7 @@ const toSpec = (verb: P<string>, still: boolean): P<BecomeMod[]> => map(seq(verb
 
 /** One thing said of the objects, after their name: "loses all abilities", "becomes a 3/3 Elk creature", "has base power and toughness 1/1". */
 const part = (still: boolean): P<BecomeMod[]> => longest(
-  losesAll, losesKeywords, noGrowth, hasBase, sizedBase, lazy(() => replacesAll(word('become', 'becomes'))), toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
+  losesAll, losesKeywords, barsKeywords, noGrowth, hasBase, sizedBase, lazy(() => replacesAll(word('become', 'becomes'))), toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
 );
 /** A sentence that only gives keywords is a grant (StepIR grant), not a become. */
 const notOnlyGains = (mods: BecomeMod[]): BecomeMod[] | null => (mods.every((m) => m.modify.k === 'addAbilities') ? null : mods);

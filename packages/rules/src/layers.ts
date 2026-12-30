@@ -636,8 +636,12 @@ function runLayers(
         if (loop) d.partial = true;
       }
     };
+    // CR 113.11: what can't have an ability has it from no effect, whichever came first: said after all the others.
+    const barred = list.filter((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.barred === true);
+    if (barred.length > 0) list = list.filter((p) => !barred.includes(p));
     if (plan?.ordered[index] || (extra.length > 0 && list.some((p) => p.reads !== 0))) orderLayer(pass, list, index, apply);
     else for (const p of list) apply(p, false);
+    for (const p of barred) apply(p, false);
     afterLayer(state, layer, bf, pass.retype);
     if (layer === '6' && plan) granted = applyGranted(state, lib, bf, plan);
   }

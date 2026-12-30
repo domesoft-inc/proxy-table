@@ -178,8 +178,14 @@
 // chosen color; a creature or a card of your graveyard chosen at random; "with the greatest mana value among"; a copy of
 // each chosen creature, tokens that fight one creature each; a phase after the second main phase; what each player puts
 // from their own hand, asked of all before anything moves (CR 101.4a); modes that must target different players; chapters
-// with modes; "you may choose two —"; bestow; enlist, offered once for each attacker. Still by hand: "until your next turn, whenever any of
-// those creatures", and two replacement effects of the same kind that would hand one event back and forth (CR 614.5).
+// with modes; "you may choose two —"; bestow; enlist, offered once for each attacker. 
+// Also closed: "until your next turn, whenever any of those creatures", a draw another player makes instead, with a
+// record of the replacement effects it has had (CR 614.5); what a permanent exiled, counted, targeted, paid with and
+// cast; compleated, damage as though with wither and damage that can't be prevented; a library each player searches,
+// all at once; bestow on a card an effect lets be cast for its mana cost; "can't have hexproof"; a modified creature as a
+// cost; "shares a card type with" the sacrificed permanent; who may activate an ability together with when. Still by
+// hand: keywords handed on by "the same is true for", choosing an opponent by whom a creature attacked before, mana that
+// can't pay generic costs, companion.
 
 export interface IrGap {
   id: string;
@@ -234,7 +240,7 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'library-look',
     spell: true,
-    what: 'A look that is one side of an "or" written without "choose one" (neither half is read: nothing asks which), cards of two kinds or a number of the player\'s choosing taken from among cards looked at and then divided again, a look at the cards of each of several players, and a kind of card the filters do not know ("shares a card type with the exiled card"). Read: dig and impulse (a fixed number from the top of your own library), a look at or reveal of the top cards of a library or of a hand, yours or another player\'s, with "put them back in any order" (StepIR look), and revealing cards until one of a kind turns up (revealUntil).',
+    what: 'A look that is one side of an "or" written without "choose one" (neither half is read: nothing asks which), cards of two kinds or a number of the player\'s choosing taken from among cards looked at and then divided again, a look at the cards of each of several players, and a kind of card compared with an exiled one ("shares a card type with the exiled card"). Read: dig and impulse (a fixed number from the top of your own library), a look at or reveal of the top cards of a library or of a hand, yours or another player\'s, with "put them back in any order" (StepIR look), and revealing cards until one of a kind turns up (revealUntil).',
     example: "Look at the top five cards of your library and put them back in any order; or look at the top five cards of target opponent's library and put them back in any order.",
     survey: 2,
     compiledAs: 'unread, or partial when other clauses are read',
@@ -367,7 +373,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'exile-until-leaves',
-    what: 'What is left of exile "until ~ leaves the battlefield" and of what is "exiled with" a permanent (CR 610.3, 607.2a). Read (linked.ts): the exile with that duration, "the exiled card" and "cards exiled with ~" in another ability of the same permanent, a count of them in a static ability, a card put back from among them. Not read: a mass exile that would take the source itself, the duration on an instant or sorcery, a count of linked cards inside an effect, casting or playing the exiled cards, and "exiled with" on a card none of whose read abilities exiles.',
+    what: 'What is left of exile "until ~ leaves the battlefield" and of what is "exiled with" a permanent (CR 610.3, 607.2a). Read (linked.ts): the exile with that duration, "the exiled card" and "cards exiled with ~" in another ability of the same permanent, a count of them in a static ability, a card put back from among them. Not read: a mass exile that would take the source itself, the duration on an instant or sorcery, and "exiled with" on a card none of whose read abilities exiles.',
     example: 'When ~ enters, exile all creatures until ~ leaves the battlefield.',
     survey: 9,
     compiledAs: 'partial: manual step',
@@ -388,7 +394,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cast-permissions',
-    what: 'Permissions to cast that castWays.ts does not keep (CR 601.3): cards exiled with a permanent ("you may play cards exiled with ~"), a card another player owns, "for as long as it remains exiled", mana of any type to cast it. Flash for others, the top of the library, a graveyard and effects that name their cards are read and enforced.',
+    what: 'Permissions to cast that castWays.ts does not keep (CR 601.3): cards exiled with a permanent ("you may play cards exiled with ~"), and a card another player owns outside the wordings of linked.ts. "For as long as it remains exiled" and mana of any type for the cards the same effect exiled, flash for others, the top of the library, a graveyard and effects that name their cards are read and enforced.',
     example: 'You may play cards exiled with ~.',
     survey: 5,
     compiledAs: 'unread',

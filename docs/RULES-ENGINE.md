@@ -119,7 +119,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 
 | File (under `src/effects/`) | Ops |
 |---|---|
-| `cards.ts` | draw, discard, mill, scry, surveil, search, shuffle, dig, impulse |
+| `cards.ts` | draw, discard, mill, scry, surveil, search (also by several players at once), shuffle, dig, impulse |
 | `zones.ts` | destroy, exile, sacrifice, playerSacrifices, returnToHand, move |
 | `permanents.ts` | tap, untap, pump, grant, goad, rule, transform, attach |
 | `control.ts` | control, exchangeControl |
@@ -1233,8 +1233,10 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   doesn't". The whole body is done for one player after another in turn order, each being "that player";
   who they are is settled before the first. "Who does" is read only after such an instruction. When the
   body begins with "may", all of them decide first, in turn order, before anybody does anything (CR
-  101.4); what they choose while doing it (which card to discard, which land to find) is still chosen in
-  each one's own turn, so a later player sees what an earlier one did.
+  101.4); what they choose while doing it (which card to discard) is still chosen in each one's own turn,
+  so a later player sees what an earlier one did. A search of the library is the exception: those who
+  search are asked at the same time and in private, then all cards found move together
+  (`_searchTogether`, CR 101.4a). Only a plain search is; one that divides what it finds is not.
 - "Choose target ..." as a sentence of its own (StepIR `aim`, CR 115.1): "that creature", "it" and "the
   chosen creature" after it are that target, not a new one. Only one such sentence in a text.
 - Votes (CR 701.38, `effects/voting.ts`) are taken in turn order from the player named; assimilate (CR
@@ -1343,7 +1345,9 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 - Bestow (CR 702.103; `bestow.ts`): one more way to cast the card, judged as the Aura it would be and
   offered only with something to enchant. `characteristics.ts` makes it an Aura while the spell has that
   way or the permanent has the mark `bestowed` and is attached; `unattach` takes the mark away, so it is
-  a creature again and not put into the graveyard (`sba.ts`).
+  a creature again and not put into the graveyard (`sba.ts`). A card an effect lets a player cast is
+  offered it too when its mana cost is to be paid; not when it is cast without paying (one alternative
+  cost only, CR 118.9a), nor when the effect asks for a creature spell, which the Aura is not (CR 702.103d).
 - "You may choose two —" (`modal.orNone`): the prompt for the modes accepts none as well (CR 603.3c).
 - Something from each player's own hand (`chooses` with a filter in the zone `hand`; `chooseFromHands` in
   `effects/choices.ts`): every player is asked in private and at the same time, also one who holds

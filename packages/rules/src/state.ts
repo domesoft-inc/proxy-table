@@ -926,7 +926,8 @@ export type Modification =
   | { k: 'setColors'; colors: Color[] }                                              // 5
   | { k: 'addColors'; colors: Color[] }                                              // 5
   | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
-  | { k: 'removeAbilities'; which: 'all' | KeywordId[] }                             // 6
+  /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
+  | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true }              // 6
   | { k: 'setPT'; power: Quantity | null; toughness: Quantity | null }               // 7a when from a CDA, else 7b
   | { k: 'addPT'; power: Quantity; toughness: Quantity }                             // 7c
   /** "can't have its power or toughness increased": what 7c would add from then on is left out; counters: those it had as the effect began. */
