@@ -200,6 +200,40 @@ describe('Combos', () => {
     expect(picker().value).toBe('');
   });
 
+  it('forgets it too when the deck is changed or the card taken out behind a hidden tab', async () => {
+    const made = makeCtx();
+    for (const name of ['Dawn Recruit', 'Amber Idol']) made.state.add(cardNamed(name), MAIN);
+    await made.state.saveNow();
+    const first = made.state.deck.id;
+    const view = new CombosView(made.ctx);
+    const picker = (label: string) => asFake(view.element).find(label, (x) => x.getAttribute('aria-label') === label);
+    const values = () => ['First card', 'Second card'].map((l) => picker(l).value);
+    const choose = () => {
+      picker('First card').value = 'Dawn Recruit';
+      picker('Second card').value = 'Amber Idol';
+    };
+    view.setVisible(true);
+    choose();
+    // Out and in again: that card is forgotten, the other is kept.
+    view.setVisible(false);
+    made.state.decrement(cardNamed('Amber Idol'), MAIN);
+    made.state.add(cardNamed('Amber Idol'), MAIN);
+    view.setVisible(true);
+    expect(values()).toEqual(['Dawn Recruit', '']);
+    // Another edit, or none, leaves both.
+    choose();
+    view.setVisible(false);
+    made.state.add(cardNamed('Gloom Tithe'), MAIN);
+    view.setVisible(true);
+    expect(values()).toEqual(['Dawn Recruit', 'Amber Idol']);
+    // To another deck and back.
+    view.setVisible(false);
+    await made.state.newDeck();
+    expect(await made.state.open(first)).toBe(true);
+    view.setVisible(true);
+    expect(values()).toEqual(['', '']);
+  });
+
   it('keeps the combos of each deck', () => {
     const made = makeCtx();
     made.state.add(cardNamed('Dawn Recruit'), MAIN);

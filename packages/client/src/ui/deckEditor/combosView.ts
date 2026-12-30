@@ -1,5 +1,6 @@
 // The Combos tab: name the cards you want together, and see the odds of having every piece by each
 // turn. Combos are kept in this browser, for each deck; a .cod file does not carry them.
+import type { StoredDeck } from '../../data/myDecks.js';
 import { h, setChildren } from '../dom.js';
 import { heatmap, type ChartHost } from './charts.js';
 import { TURNS } from './deckReport.js';
@@ -42,12 +43,30 @@ export class CombosView {
   private visible = false;
   /** The combo being put together: the three pickers, and the deck they are for. */
   private pickers: HTMLSelectElement[] = [];
-  private pickedFor = '';
+  private pickedFor: string;
   private readonly offs: (() => void)[] = [];
 
   constructor(private readonly ctx: EditorCtx) {
     this.element = h('section.de-extra', { 'aria-label': 'Combos' }, this.body);
-    this.offs.push(ctx.state.onDeck(() => this.visible && this.draw()));
+    this.pickedFor = ctx.state.deck.id;
+    this.offs.push(ctx.state.onDeck(() => {
+      // Also while hidden: a deck or a card that comes back later is not picked again.
+      this.forgetGone();
+      if (this.visible) this.draw();
+    }));
+  }
+
+  /** What was picked so far stays, as long as the card is still in this deck. */
+  private forgetGone(): void {
+    const { deck } = this.ctx.state;
+    if (this.pickedFor !== deck.id) this.pickers = [];
+    this.pickedFor = deck.id;
+    const names = new Set(this.played().map((e) => e.name));
+    for (const p of this.pickers) if (!names.has(p.value)) p.value = '';
+  }
+
+  private played(): StoredDeck['entries'] {
+    return this.ctx.state.deck.entries.filter((e) => e.zone === 'main' || e.zone === 'commander');
   }
 
   setVisible(visible: boolean): void {
@@ -66,16 +85,12 @@ export class CombosView {
   }
 
   private draw(): void {
-    const { state } = this.ctx;
-    const played = state.deck.entries.filter((e) => e.zone === 'main' || e.zone === 'commander');
+    const played = this.played();
     const names = [...new Set(played.map((e) => e.name))].sort((a, b) => a.localeCompare(b, 'en'));
-    // What was picked so far stays, as long as the card is still in this deck.
-    const picked = this.pickedFor === state.deck.id ? this.pickers.map((p) => p.value) : [];
-    this.pickedFor = state.deck.id;
+    const picked = this.pickers.map((p) => p.value);
     const picker = (label: string, none: string, at: number): HTMLSelectElement => {
       const el = h('select.de-select', { 'aria-label': label }, h('option', { value: '' }, none), ...names.map((n) => h('option', { value: n }, n)));
-      const before = picked[at] ?? '';
-      el.value = names.includes(before) ? before : '';
+      el.value = picked[at] ?? '';
       return el;
     };
     const pickers = [picker('First card', 'First card…', 0), picker('Second card', 'Second card…', 1), picker('Third card', 'Third card (optional)', 2)];
