@@ -1028,10 +1028,14 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
             if (file !== into) throw new Error(`${stem(into)} is no longer the set on screen.`);
             addCards(cards, found);
           },
-          closed: () => behind.forEach((el) => (el.inert = false)),
+          closed: () => {
+            behind.forEach((el) => (el.inert = false));
+            anvil.focus();
+          },
         });
         behind.forEach((el) => (el.inert = true));
         layer.append(dialog);
+        dialog.querySelector('select')?.focus();
       });
     }).catch(failed('The export could not be read.'));
   });
