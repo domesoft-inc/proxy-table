@@ -150,6 +150,15 @@ describe('the deck folder in Documents', () => {
     expect(at.files.size).toBe(2);
   });
 
+  it('keeps the file name when only the capitals change', async () => {
+    const at = folder();
+    const save = deckFolder(at, memoryStore()).save;
+    const deck = named('Harbor');
+    await save(deck);
+    await save({ ...deck, name: 'harbor' });
+    expect([...at.files.keys()]).toEqual(['Harbor.cod']);
+  });
+
   it('is told of every save of My decks, and a failing copy does not fail the save', async () => {
     const seen: string[] = [];
     const failed: unknown[] = [];
