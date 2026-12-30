@@ -1,0 +1,303 @@
+// Battleship: place five ships, then take turns firing. Against the computer on this screen, or a
+// friend through the game server, which holds both fleets.
+import {
+  FLEET, SEA, allSunk, botShot, fits, holds, randomFleet, shipCells, sunkShips, type Level, type Ship,
+} from '@proxytable/shared';
+import { button, make } from '../progress/ui.js';
+import { openDuel, type DuelGameScreen } from './duel.js';
+import { thunk, tick } from './sound.js';
+
+const THINK_MS = 550;
+const where = (cell: number): string => `${'ABCDEFGHIJ'[Math.floor(cell / SEA)]}${(cell % SEA) + 1}`;
+
+const NAMES = ['Carrier', 'Battleship', 'Cruiser', 'Submarine', 'Destroyer'] as const;
+
+interface Marks {
+  /** Where the ship in hand would lie, and whether it may. */
+  ghost?: { cells: readonly number[]; fits: boolean };
+  ships?: readonly Ship[];
+  sunk?: readonly Ship[];
+  shots?: readonly { cell: number; hit: boolean }[];
+}
+
+interface Pointing {
+  /** The pointer is over a square, or has left the sea. */
+  over(cell: number | null): void;
+  /** A right click. */
+  turn(): void;
+}
+
+function sea(title: string, press: (cell: number) => void, pointing?: Pointing): { element: HTMLElement; draw(marks: Marks, open: boolean): void } {
+  const cells = Array.from({ length: SEA * SEA }, (_, cell) => button('cs-sea-cell', '', () => press(cell)));
+  const grid = make('div', 'cs-sea');
+  if (pointing) {
+    cells.forEach((cell, at) => cell.addEventListener('pointerenter', () => pointing.over(at)));
+    grid.addEventListener('pointerleave', () => pointing.over(null));
+    grid.addEventListener('contextmenu', (e) => {
+      e.preventDefault?.();
+      pointing.turn();
+    });
+  }
+  grid.append(...cells);
+  const element = make('div', 'cs-sea-box');
+  element.append(make('b', '', title), grid);
+  return {
+    element,
+    draw({ ships = [], sunk = [], shots = [], ghost }, open) {
+      const own = new Set(ships.flatMap(shipCells));
+      const down = new Set(sunk.flatMap(shipCells));
+      const fired = new Map(shots.map((s) => [s.cell, s.hit]));
+      const held = new Set(ghost?.cells);
+      cells.forEach((cell, at) => {
+        const hit = fired.get(at);
+        cell.className = `cs-sea-cell ${own.has(at) ? 'ship' : ''} ${down.has(at) ? 'sunk' : ''} ${hit === true ? 'hit' : hit === false ? 'miss' : ''} ${held.has(at) ? (ghost!.fits ? 'ghost' : 'ghost bad') : ''}`;
+        cell.disabled = !open || hit !== undefined;
+        cell.setAttribute('aria-label', `${where(at)}: ${hit === true ? 'hit' : hit === false ? 'miss' : own.has(at) ? 'ship' : 'water'}`);
+      });
+    },
+  };
+}
+
+/**
+ * Putting one's own fleet down: pick a ship from the tray, see its whole outline on the sea, left
+ * click to set it there and right click to turn it. A ship already down can be picked up again.
+ */
+function placing(changed: () => void) {
+  let slots: (Ship | null)[] = FLEET.map(() => null);
+  let held: number | null = 0;
+  let down = false;
+  let at: number | null = null;
+  const placed = (): Ship[] => slots.filter((s): s is Ship => !!s);
+
+  /** The squares the ship in hand would cover: what is on the sea of it, if it runs off. */
+  function ghost(): { cells: number[]; fits: boolean } | undefined {
+    if (held === null || at === null) return undefined;
+    const length = FLEET[held]!;
+    const whole = shipCells({ at, length, down });
+    if (whole.length) return { cells: whole, fits: fits(placed(), { at, length, down }) };
+    const room = SEA - (down ? Math.floor(at / SEA) : at % SEA);
+    return { cells: Array.from({ length: room }, (_, i) => at! + i * (down ? SEA : 1)), fits: false };
+  }
+
+  const next = (): number | null => {
+    const free = slots.indexOf(null);
+    return free < 0 ? null : free;
+  };
+
+  const board = sea('Your fleet', (cell) => {
+    at = cell;
+    if (held === null) {
+      // Nothing in hand: a ship on this square is picked up.
+      const found = slots.findIndex((s) => !!s && shipCells(s).includes(cell));
+      if (found >= 0) pick(found);
+      return;
+    }
+    const ship = { at: cell, length: FLEET[held]!, down };
+    if (!fits(placed(), ship)) return thunk(0);
+    slots[held] = ship;
+    held = next();
+    tick();
+    draw();
+    changed();
+  }, {
+    over(cell) {
+      at = cell;
+      draw();
+    },
+    turn() {
+      down = !down;
+      draw();
+    },
+  });
+
+  function pick(i: number): void {
+    const ship = slots[i];
+    if (ship) down = ship.down;
+    slots[i] = null;
+    held = i;
+    draw();
+    changed();
+  }
+
+  const pieces = FLEET.map((length, i) => {
+    const piece = button('cs-piece', '', () => pick(i));
+    const hull = make('span', 'cs-hull');
+    hull.append(...Array.from({ length }, () => make('i')));
+    piece.append(make('span', '', NAMES[i]!), hull);
+    piece.setAttribute('aria-label', `${NAMES[i]}, ${length} squares`);
+    return piece;
+  });
+  const turn = button('cs-bet cs-all cs-rotate', '', () => {
+    down = !down;
+    draw();
+  });
+  const tray = make('div', 'cs-fleet-tray');
+  tray.append(
+    make('b', '', 'Your ships'),
+    ...pieces,
+    turn,
+    button('cs-bet cs-all cs-random', 'Place them for me', () => {
+      slots.forEach((ship, i) => {
+        while (!slots[i]) {
+          const tried = { at: Math.floor(Math.random() * SEA * SEA), length: FLEET[i]!, down: Math.random() < 0.5 };
+          if (fits(placed(), tried)) slots[i] = tried;
+        }
+      });
+      held = null;
+      draw();
+      changed();
+    }),
+    button('cs-bet cs-all cs-clear', 'Clear', () => {
+      slots = FLEET.map(() => null);
+      held = 0;
+      draw();
+      changed();
+    }),
+  );
+  const hint = make('p', 'pg-dim');
+  const row = make('div', 'cs-placing-row');
+  row.append(tray, board.element);
+  const element = make('div', 'cs-placing');
+  element.append(hint, row);
+
+  function draw(): void {
+    turn.textContent = down ? 'Rotate (now down)' : 'Rotate (now across)';
+    hint.textContent = held !== null
+      ? `Placing your ${NAMES[held]}: left click to set it down, right click to rotate.`
+      : 'Your fleet is ready. Click a ship to move it.';
+    pieces.forEach((piece, i) => {
+      piece.setAttribute('aria-pressed', String(held === i));
+      piece.classList.toggle('down', !!slots[i]);
+    });
+    const shown = ghost();
+    board.draw({ ships: placed(), ...(shown ? { ghost: shown } : {}) }, true);
+  }
+  draw();
+  return {
+    element,
+    get ships() {
+      return placed();
+    },
+    get done() {
+      return placed().length === FLEET.length;
+    },
+  };
+}
+
+const screen: DuelGameScreen = {
+  computer(level: Level, stage, said, won, again) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const theirs = randomFleet(Math.random);
+    const mine: number[] = [];
+    const incoming: number[] = [];
+    let turn = true;
+    let over = false;
+    const start = button('cs-spin cs-start', 'Start', () => begin());
+    const place = placing(() => void (start.hidden = !place.done));
+    start.hidden = true;
+    stage.append(place.element, start);
+    said.textContent = 'Hide your ships.';
+
+    function begin(): void {
+      const target = sea('Enemy waters: click to fire', fire);
+      const own = sea('Your fleet', () => {});
+      const seas = make('div', 'cs-seas');
+      seas.append(target.element, own.element);
+      const rematch = button('cs-spin cs-again', 'Play again', again);
+      stage.replaceChildren(seas, rematch);
+      const marked = (fleet: readonly Ship[], shots: readonly number[]) => shots.map((cell) => ({ cell, hit: holds(fleet, cell) }));
+      const draw = (): void => {
+        target.draw({ shots: marked(theirs, mine), sunk: sunkShips(theirs, mine), ...(over ? { ships: theirs } : {}) }, turn && !over);
+        own.draw({ ships: place.ships, sunk: sunkShips(place.ships, incoming), shots: marked(place.ships, incoming) }, false);
+        rematch.hidden = !over;
+      };
+      const words = (who: string, cell: number, fleet: readonly Ship[], shots: readonly number[]): string => {
+        const sunk = sunkShips(fleet, shots).find((s) => shipCells(s).includes(cell));
+        return `${who} fired at ${where(cell)}: ${sunk ? `sank a ship of ${sunk.length}!` : holds(fleet, cell) ? 'a hit!' : 'water.'}`;
+      };
+      function fire(cell: number): void {
+        if (!turn || over) return;
+        mine.push(cell);
+        holds(theirs, cell) ? thunk(1) : tick();
+        said.textContent = words('You', cell, theirs, mine);
+        if (allSunk(theirs, mine)) {
+          over = true;
+          said.textContent = 'You sank their whole fleet. You win!';
+          draw();
+          return won();
+        }
+        turn = false;
+        draw();
+        timer = setTimeout(() => {
+          const view = { shots: marked(place.ships, incoming), sunk: sunkShips(place.ships, incoming) };
+          const shot = botShot(level, view, Math.random);
+          incoming.push(shot);
+          holds(place.ships, shot) ? thunk(2) : tick();
+          said.textContent = words('The computer', shot, place.ships, incoming);
+          if (allSunk(place.ships, incoming)) {
+            over = true;
+            said.textContent = 'Your fleet is at the bottom. The computer wins.';
+          }
+          turn = true;
+          draw();
+        }, THINK_MS);
+      }
+      said.textContent = 'Your shot.';
+      draw();
+    }
+    return () => clearTimeout(timer);
+  },
+
+  friend(friend, stage, said) {
+    let place = placing(() => {});
+    const target = sea('Enemy waters: click to fire', (cell) => friend.say({ a: 'shot', cell }));
+    const own = sea('Your fleet', () => {});
+    const seas = make('div', 'cs-seas');
+    seas.append(target.element, own.element);
+    let shown: 'setup' | 'game' | null = null;
+    let last = '';
+    return {
+      ready: () => ({ fleet: place.ships }),
+      show(table) {
+        const seaNow = table.sea;
+        if (table.phase === 'setup' || !seaNow) {
+          if (shown !== 'setup') {
+            shown = 'setup';
+            last = '';
+            stage.replaceChildren(place.element);
+          }
+          return;
+        }
+        // The next game starts from an empty sea of one's own.
+        if (shown !== 'game') {
+          shown = 'game';
+          stage.replaceChildren(seas);
+        }
+        const myTurn = table.phase === 'playing' && seaNow.turn === table.seat;
+        target.draw({ shots: seaNow.outgoing, sunk: seaNow.theirs, ...(table.phase === 'over' ? { ships: seaNow.theirs } : {}) }, myTurn);
+        const hits = seaNow.incoming.map((cell) => ({ cell, hit: holds(seaNow.mine, cell) }));
+        own.draw({ ships: seaNow.mine, sunk: sunkShips(seaNow.mine, seaNow.incoming), shots: hits }, false);
+        const seen = `${table.match}:${seaNow.incoming.length}:${seaNow.outgoing.length}`;
+        if (seen !== last && table.phase === 'playing') {
+          last = seen;
+          said.textContent = myTurn ? 'Your shot.' : 'Their shot…';
+          tick();
+        }
+        if (table.phase === 'over' && !stage.querySelector('.cs-replace')) {
+          // A new fleet for the next game.
+          const fresh = button('cs-bet cs-all cs-replace', 'Place a new fleet', () => {
+            place = placing(() => {});
+            shown = 'setup';
+            stage.replaceChildren(place.element);
+          });
+          stage.append(fresh);
+        }
+      },
+      stop() {},
+    };
+  },
+};
+
+export function openBattleship(root: HTMLElement, onClose: () => void): void {
+  openDuel(root, onClose, 'battleship', 'Battleship', 'Hide five ships, then take turns firing. Sink all of theirs first.', screen);
+}

@@ -1,6 +1,7 @@
 // The whole of what is saved for one player, and everything a player may ask to have done to it.
 // Pure: the player's own app keeps the profile and applies these to it.
 import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, isCardKind, isWheelKind, itemEntry, rollChest, type LookKind, type Category, type Look, type WheelKind } from './catalog.js';
+import { DUEL_PAYS, type Level } from '../battleship.js';
 import { deal, handOf, handPays, hit, stand, type Hand, type Outcome } from './blackjack.js';
 import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Spin } from './casino.js';
 import { dropBall, type Drop } from './plinko.js';
@@ -46,6 +47,8 @@ export interface Profile extends Progress {
   casinoStats?: CasinoStats;
   /** The blackjack hand being played, or the last one. */
   blackjack?: Hand;
+  /** The wager down on a game of Battleship or air hockey with a friend. */
+  duelStake?: { round: string; bet: number; over: boolean };
   /** The stake down at a table with friends. */
   tableStake?: { round: string; bet: number; over: boolean };
   /** Scratch cards dropped by games and not yet scratched, oldest first; absent when none ever were. */
@@ -264,6 +267,10 @@ export function normalizeProfile(raw: unknown): Profile {
   if (length && count(marbles.marbles) >= 2) out.marbleRace = { bet: count(marbles.bet), marbles: count(marbles.marbles), length: length.id, over: marbles.over === true };
   const hand = handOf(r.blackjack);
   if (hand) out.blackjack = hand;
+  const duel = record(r.duelStake);
+  if (typeof duel.round === 'string' && Number.isSafeInteger(duel.bet) && (duel.bet as number) > 0) {
+    out.duelStake = { round: duel.round, bet: duel.bet as number, over: duel.over === true };
+  }
   const stake = record(r.tableStake);
   if (typeof stake.round === 'string' && Number.isSafeInteger(stake.bet) && (stake.bet as number) > 0) {
     out.tableStake = { round: stake.round, bet: stake.bet as number, over: stake.over === true };
@@ -321,6 +328,11 @@ export type ProfileAction =
   /** The stake for a hand with friends: `bet` is the whole of it, so doubling takes only the rest. */
   | { k: 'bjTable'; round: string; bet: number }
   | { k: 'bjTableEnd'; round: string; outcome: Outcome }
+  | { k: 'duelStake'; round: string; bet: number }
+  /** `back`: the game never finished, so the wager is returned. */
+  | { k: 'duelEnd'; round: string; outcome: 'win' | 'lose' | 'back' }
+  /** The computer was beaten at Battleship or air hockey. */
+  | { k: 'duelBot'; level: Level }
   | { k: 'plinko'; bet: number }
   | { k: 'scratch'; card: string }
   | { k: 'mines'; size: string; won: boolean }
@@ -405,6 +417,29 @@ function tableEnd(p: Profile, { round, outcome }: Extract<ProfileAction, { k: 'b
   p.tableStake = { ...had, over: true };
   p.rolls += paid;
   tally(p, 'blackjack', 0, 0, paid);
+  return { ok: true };
+}
+
+function duelStake(p: Profile, { round, bet }: Extract<ProfileAction, { k: 'duelStake' }>): ActionResult {
+  if (p.duelStake?.round === round) return no('That wager is down already.');
+  if (!Number.isSafeInteger(bet) || bet < 1) return no('That is not a bet.');
+  if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
+  p.rolls -= bet;
+  p.duelStake = { round, bet, over: false };
+  return { ok: true };
+}
+
+function duelEnd(p: Profile, { round, outcome }: Extract<ProfileAction, { k: 'duelEnd' }>): ActionResult {
+  const had = p.duelStake;
+  if (!had || had.over || had.round !== round) return no('That game is over.');
+  p.duelStake = { ...had, over: true };
+  p.rolls += outcome === 'win' ? had.bet * 2 : outcome === 'back' ? had.bet : 0;
+  return { ok: true };
+}
+
+function duelBot(p: Profile, level: Level): ActionResult {
+  if (!Object.hasOwn(DUEL_PAYS, level)) return no('That is not an opponent.');
+  p.rolls += DUEL_PAYS[level];
   return { ok: true };
 }
 
@@ -614,6 +649,12 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return dealHand(p, action.bet, random);
     case 'bj':
       return playHand(p, action);
+    case 'duelStake':
+      return duelStake(p, action);
+    case 'duelEnd':
+      return duelEnd(p, action);
+    case 'duelBot':
+      return duelBot(p, action.level);
     case 'bjTable':
       return tableStake(p, action);
     case 'bjTableEnd':

@@ -1,6 +1,8 @@
 // The casino, opened from the main menu: a choice of games, each taking the screen until Back.
 import './casino.css';
 import { button, make } from '../progress/ui.js';
+import { openAirHockey } from './airHockey.js';
+import { openBattleship } from './battleship.js';
 import { openBilliards } from './billiards.js';
 import { openBlackjack } from './blackjack.js';
 import { openHiLo } from './hilo.js';
@@ -17,6 +19,8 @@ import slotsArt from './art/slot-machine.svg';
 import tttArt from './art/tictactoe.svg';
 import hiloArt from './art/hilo.svg';
 import marblesArt from './art/marbles.svg';
+import airHockeyArt from './art/airhockey.svg';
+import battleshipArt from './art/battleship.svg';
 import minesArt from './art/mines.svg';
 import plinkoArt from './art/plinko.svg';
 import scratchArt from './art/scratch.svg';
@@ -32,6 +36,8 @@ const GAMES = [
   { name: 'Minesweeper', kind: 'mines', art: minesArt, about: 'Clear the field.', open: openMinesweeper },
   { name: 'Marble Race', kind: 'marbles', art: marblesArt, about: 'Back a marble.', open: openMarbles },
   { name: 'Tic-Tac-Toe', kind: 'ttt', art: tttArt, about: 'Friend or computer.', open: openTicTacToe },
+  { name: 'Battleship', kind: 'battleship', art: battleshipArt, about: 'Friend or computer.', open: openBattleship },
+  { name: 'Air Hockey', kind: 'airhockey', art: airHockeyArt, about: 'Friend or computer.', open: openAirHockey },
   { name: 'Billiards', kind: 'billiards', art: billiardsArt, about: '8-ball for 2 to 4.', open: openBilliards },
 ] as const;
 

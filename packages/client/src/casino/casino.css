@@ -226,3 +226,34 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-bj-seats .cs-seat.turn { border-color: #ffd23f; box-shadow: 0 0 14px #ffd23f; }
 .cs-bj-seats .cs-card { width: 48px; height: 70px; font-size: 18px; }
 .cs-bj-seats .cs-hand { gap: 4px; min-height: 72px; }
+
+/* Battleship and air hockey. */
+.cs-duel .cs-pool { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.cs-duel-board { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 760px; }
+.cs-duel-stage, .cs-duel-play, .cs-duel-front, .cs-placing { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+.cs-duel-stage .cs-tables { max-width: 440px; }
+.cs-duel-fun[aria-pressed='true'] { background: #cfe8ff; }
+.cs-seas { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; width: 100%; }
+.cs-sea-box { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1 1 300px; max-width: 350px; }
+.cs-placing .cs-sea-box { flex: none; width: min(100%, 420px); }
+.cs-placing-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 16px; width: 100%; }
+.cs-fleet-tray { display: flex; flex-direction: column; gap: 6px; width: 210px; padding: 10px; border: 2px solid #e8b64a; border-radius: 12px; background: rgba(0, 0, 0, 0.3); text-align: center; }
+.cs-piece { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 2px solid transparent; border-radius: 8px; background: rgba(255, 255, 255, 0.07); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.cs-piece[aria-pressed='true'] { border-color: #ffd23f; box-shadow: 0 0 10px #ffd23f; }
+.cs-piece.down { opacity: 0.45; }
+.cs-hull { display: flex; gap: 2px; }
+.cs-fleet-tray .cs-bet { flex: none; }
+.cs-hull i { width: 22px; height: 18px; background: #8d9aab; }
+.cs-hull i:first-child { border-radius: 9px 0 0 9px; }
+.cs-hull i:last-child { border-radius: 0 9px 9px 0; }
+.cs-sea-cell.ghost, .cs-sea-cell.ghost:not(:disabled):hover { background: #4fd17a; }
+.cs-sea-cell.ghost.bad, .cs-sea-cell.ghost.bad:not(:disabled):hover { background: #e0485a; }
+.cs-sea { display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr); gap: 2px; width: 100%; aspect-ratio: 1; padding: 4px; box-sizing: border-box; border: 3px solid #e8b64a; border-radius: 10px; background: #07182c; }
+.cs-sea-cell { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 3px; background: #1d4f82; cursor: pointer; }
+.cs-sea-cell:disabled { cursor: default; }
+.cs-sea-cell:not(:disabled):hover { background: #2f74b8; }
+.cs-sea-cell.ship { background: #8d9aab; }
+.cs-sea-cell.sunk { background: #5a1620; }
+.cs-sea-cell.miss::after, .cs-sea-cell.hit::after { content: ''; position: absolute; inset: 28%; border-radius: 50%; background: #cfe8ff; }
+.cs-sea-cell.hit::after { inset: 18%; background: radial-gradient(circle, #fff2a8, #ff7a1f 55%, #c01818); }
+.cs-rink { width: min(100%, 400px, calc(64vh * 4 / 7)); aspect-ratio: 4 / 7; border: 6px solid #e8b64a; border-radius: 26px; touch-action: none; cursor: none; }

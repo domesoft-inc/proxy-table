@@ -496,6 +496,14 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   Cash out whenever you like; one wrong guess (an equal card too) loses it.
 - **Wheel of Fortune:** bet at least 50 and spin. It can multiply your bet, give some or none of it
   back, or give a chest.
+- **Battleship:** hide five ships, then take turns firing. To place them, click a ship
+  in the tray, move it over the sea, left click to set it down and right click to rotate it. Play the computer (beating easy pays 25
+  Pizza Rolls, medium 50, hard 100, or switch to just for fun) or a friend on your game server.
+- **Air Hockey:** drag your mallet; first to seven goals wins. Play the computer (25, 50 or 100 for a
+  win, or just for fun) or a friend.
+  In both games against a friend, whoever opens the table names a wager (0 for fun), both press
+  **Ready**, and the winner takes both stakes. Getting up or losing your connection in the middle of a
+  game loses it.
 - **Billiards:** 8-ball for two to four, not played for rolls. Choose **Play a friend**, then one of
   you opens a table and the others sit down at it; you all need to be on the same game server. With
   three or four you play as two sides, and partners take their side's shots in turn. **Practice on this
