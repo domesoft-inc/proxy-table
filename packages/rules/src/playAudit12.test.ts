@@ -168,3 +168,19 @@ describe('a refused choice of modes says how many in plain words (CR 700.2)', ()
     expect(said('one or more', [])).toBe('Choose 1 to 3 modes.');
   });
 });
+
+describe('an equip ability for some creatures only says which (CR 702.6e)', () => {
+  const reqs = (words: string, wearer: CardSpec): string[] => {
+    const arm = thing('Test Arm', 'Artifact — Equipment', 'Equipped creature gets +1/+0.\n' + words + ' {0}');
+    const t = playTable({ libraries: lands(2), battlefield: [[arm, wearer, wearer, ox()], []] });
+    t.activate(0, 'Test Arm', 2);
+    return t.asked.flatMap((p) => (p.body.k === 'targets' ? p.body.reqs.map((r) => r.text) : []));
+  };
+  it('"target legendary creature you control"', () => {
+    expect(reqs('Equip legendary creature', readCard('Test Queen', 'Legendary Creature — Human', '{1}', '', '1/1')).slice(0, 1)).toStrictEqual(['target legendary creature you control']);
+  });
+  it('a kind of creature, and any creature', () => {
+    expect(reqs('Equip Knight', being('Test Rider', 'Knight', '2/2'))).toStrictEqual(['target Knight creature you control']);
+    expect(reqs('Equip', ox('Test Elk'))).toStrictEqual(['target creature you control']);
+  });
+});
