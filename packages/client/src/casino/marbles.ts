@@ -137,9 +137,21 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     };
     clearInterval(timer);
     if (motionLevel() !== 'full') {
-      while (race.winner === null && race.time < race.seconds * 4) advance(120);
-      painter.paint(race, backers);
-      return settle();
+      // A few milliseconds at a time: thousands of marbles take long enough to freeze the screen.
+      const slice = (): void => {
+        const began = Date.now();
+        while (race.winner === null && race.time < race.seconds * 4 && Date.now() - began < 30) advance(1);
+        painter.paint(race, backers);
+        if (race.winner === null && race.time < race.seconds * 4) {
+          timer = setTimeout(() => {
+            // Left while they were running.
+            if (canvas.isConnected) slice();
+          }, 0);
+          return;
+        }
+        settle();
+      };
+      return slice();
     }
     let was = Date.now();
     const from = was;
