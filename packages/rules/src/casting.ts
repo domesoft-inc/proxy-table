@@ -24,7 +24,7 @@ import { randomModes } from './random.js';
 import type { Modal, ModeLists } from './modes.js';
 import { chosenSteps, modalsOf, modeLists, modesFor, nextList, onlyModes, settleModes } from './modes.js';
 import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
-import { minConfidence } from './ir.js';
+import { minConfidence, namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf } from './library.js';
 import type { TwoPart } from './text/halves.js';
@@ -418,7 +418,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
       // (An optional one is asked about, and may be declined: castWays.ts.)
       if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
       for (const part of m.rule.cost.parts) {
-        if (part.k === 'life' || part.k === 'removeCounters' || part.k === 'unread' || part.what.t === 'self') continue;
+        if (!namesObjects(part) || part.what.t === 'self' || part.all) continue;
         const n = typeof part.n === 'number' ? part.n : 1;
         if (costs.candidatesFor(state, lib, seat, part, id).length < n) return no('You cannot pay the additional cost of that spell.');
       }
@@ -1369,7 +1369,7 @@ function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
       mana.push(...clone(m.rule.cost.mana ?? []));
       for (const part of m.rule.cost.parts) {
         if (part.k === 'unread' || part.k === 'removeCounters' || typeof part.n !== 'number') continue;
-        if (part.k !== 'life' && part.what.t === 'self') continue;
+        if (namesObjects(part) && part.what.t === 'self') continue;
         parts.push(clone(part));
       }
     }

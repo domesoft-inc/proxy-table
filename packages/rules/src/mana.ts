@@ -24,11 +24,11 @@ import type { AbilityOf, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRe
 import type { CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task } from './state.js';
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
-import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf } from './state.js';
+import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
 import { activateForbidden, cantBeSacrificed, lifeLocked } from './playerRules.js';
 import { activationLimitProblem } from './restrictions.js';
 import { condition } from './triggers.js';
-import { moveObject } from './zones.js';
+import { moveObject, moveObjects } from './zones.js';
 
 export function refuse(reason: string): Refusal {
   return { ok: false, reason, fix: null };
@@ -47,6 +47,8 @@ export interface ManaAbilityInfo {
   sacrificeSelf: boolean;
   life: number;
   removeCounters: { kind: string; n: number }[];
+  /** Cards milled to pay for it (CR 701.17b). */
+  mill?: number;
   /** Each entry is one possible result of one activation, in the order a choice indexes. */
   options: ManaType[][];
   restriction: SpendRestrictionIR | null;
@@ -124,6 +126,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     else if (part.k === 'life' && num(part.n) !== null) info.life += num(part.n) as number;
     else if (part.k === 'removeCounters' && num(part.n) !== null) info.removeCounters.push({ kind: part.kind, n: num(part.n) as number });
     else if (part.k === 'removeCounters' && isX(part.n) && part.kind !== '*') (info.x ??= { counters: [], made: null }).counters.push(part.kind);
+    else if (part.k === 'mill') info.mill = (info.mill ?? 0) + part.n;
     else bad('its cost has a part the engine cannot pay by itself');
   }
   let options: ManaType[][] = [[]];
@@ -368,6 +371,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   const banned = activateForbidden(state, lib, seat, d, true);
   if (banned !== null) return refuse(banned);
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
+  if (info.mill !== undefined && zoneList(state, 'library', seat).length < info.mill) return refuse('There are not that many cards to mill.');
   if (info.sacrificeSelf && cantBeSacrificed(state, lib, id)) return refuse(d.name + " can't be sacrificed.");
   for (const c of info.removeCounters) if ((obj.counters[c.kind] ?? 0) < c.n) return refuse(d.name + ' does not have enough ' + c.kind + ' counters.');
   if (info.x && xMax(obj, info) < 1) return refuse(d.name + ' has no ' + (info.x.counters[0] ?? '') + ' counters to remove.');
@@ -445,6 +449,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
     if (left > 0) obj.counters[c.kind] = left; else delete obj.counters[c.kind];
     emit(state, 'public', { k: 'counters', on: { obj: id }, kind: c.kind, delta: -c.n, by: seat });
   }
+  if (info.mill !== undefined) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-info.mill).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
   addMana(state, seat, units);
   emit(state, 'public', { k: 'mana', seat, source: id, added: units.map((u) => u.type), activated: true });
@@ -587,7 +592,7 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       if (produces.length === 0) return;
       found.push({
         source: d.id, ability: index, produces,
-        costly: info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0,
+        costly: info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.mill !== undefined,
         isLand: d.types.includes('land'),
         snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'),
         restriction: info.restriction, tap: info.tap || info.untap, life: info.life,

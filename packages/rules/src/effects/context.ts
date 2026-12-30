@@ -21,7 +21,7 @@ import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, stamp, zoneList } from '../state.js';
 import { commanderCasts, devotion } from '../statics.js';
-import { syncTurnLog } from '../triggers.js';
+import { quantity as quantityBy, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import { manaSpent } from '../spent.js';
 import { colorsAmong } from '../keywordEnters.js';
@@ -459,6 +459,8 @@ export function quantity(run: Run, q: Quantity): number | null {
   }
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(run.state, run.you);
+  if ('startingLife' in q) return run.state.settings.startingLife;
+  if ('playersWho' in q) return quantityBy(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.

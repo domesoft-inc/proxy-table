@@ -12,6 +12,13 @@ import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
 import { turnFactAmount } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
+import { saidOfPlayer } from './condition.js';
+
+/** "opponents who control more creatures than you", "opponent who has more cards in hand than you": the players a condition holds for, counted. */
+const playersWho: P<Quantity> = map(
+  seq(opt(seq(opt(word('of')), word('your'))), word('opponent', 'opponents', 'player', 'players'), word('who'), lazy(() => saidOfPlayer)),
+  ([, w, , cond]) => ({ playersWho: cond, among: w.startsWith('opponent') ? 'opponents' as const : 'all' as const }),
+);
 
 /** A plain amount: a number, a number word, or X. */
 export const amount: P<Quantity> = alt<P<Quantity>[]>(
@@ -76,6 +83,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
   // What happened this turn (state.ts TurnLog).
+  map(seq(lit('the number of'), playersWho), ([, q]) => q),
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
   map(seq(lit('your devotion to'), colorWord), ([, c]) => ({ devotion: c })),
   map(lit('the number of opponents you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
@@ -111,6 +119,7 @@ export const CAST_WORDS = 'castWords';
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each player being attacked" (CR 506.2).
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
+  map(seq(lit('for each'), playersWho), ([, q]) => q),
   map(seq(lit('for each opponent'), opt(lit('you have'))), () => ({ players: 'opponents' as const })),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   // "for each charge counter on ~", "for each counter it had" (counterWords.ts).

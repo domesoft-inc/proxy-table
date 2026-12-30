@@ -28,6 +28,8 @@ const DID: Partial<Record<StepIR['op'], ResultOf>> = { exile: 'exiled', destroy:
 export function ifYouDid(prev: StepIR | undefined): ConditionIR | null {
   if (!prev) return null;
   if (prev.op === 'tap' && prev.orUntap) return null;
+  // "Discard a card. If you do, ...", "Sacrifice a creature. If you do, ...": told to you.
+  if ((prev.op === 'discard' && !prev.all) || (prev.op === 'playerSacrifices' && !prev.all)) return prev.who === 'you' ? { c: 'result', of: prev.op === 'discard' ? 'discarded' : 'sacrificed' } : null;
   const of = DID[prev.op];
   return of === undefined ? null : { c: 'result', of };
 }

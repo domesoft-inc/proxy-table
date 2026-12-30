@@ -209,6 +209,8 @@ export type CostPart =
   | { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther'; what: Selection; n: Quantity;
       /** "Exile ~ from your graveyard": the card itself, where its ability works from (CR 113.6m). */
       from?: 'graveyard' | 'hand';
+      /** On discard only, "discard your hand": every card there, however many, also none (CR 701.9); n is then not used. */
+      all?: true;
       /** On the discard of the card itself: it is cycling (CR 702.29a). */
       cycling?: true;
       /**
@@ -218,10 +220,17 @@ export type CostPart =
       totalPower?: number }
   | { k: 'life'; n: Quantity }
   | { k: 'removeCounters'; kind: string; n: Quantity }
+  /** "Put a page counter on ~", "mill a card" (CR 701.17b: not with fewer cards in the library). */
+  | { k: 'putCounters'; kind: string; n: number }
+  | { k: 'mill'; n: number }
   /** A cost the compiler could not read: the ability is at best 'partial' and is paid by hand. */
   | { k: 'unread'; text: string };
 /** What a cost part is paid with: this very object, or the payer's choice among matching objects. */
 export type Selection = { t: 'self' } | { t: 'choose'; filter: ObjectFilter };
+
+/** The parts that name objects to pay with. */
+export type ObjectCostPart = Extract<CostPart, { what: Selection }>;
+export const namesObjects = (p: CostPart): p is ObjectCostPart => 'what' in p;
 
 /** The cost with nothing in it (CR 118.5 is a cost of {0}, which is mana: []; this is "no cost"). */
 export const NO_COST: CostIR = { parts: [] };
@@ -281,6 +290,8 @@ export type StepIR =
    * or 'targetOpponent' for the reader).
    */
   | { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil'; who: PlayerRef; whoRef?: Ref; n: Quantity;
+      /** For discard: "their hand", of several players: every card there; n is then not used. */
+      all?: true;
       /** For discard: "unless they control a Plains": a player who controls such a permanent discards nothing (CR 608.2c). */
       unlessControls?: ObjectFilter;
       /** On discard only, "discard a black card": only cards that fit may be discarded (CR 701.9). */
@@ -294,6 +305,8 @@ export type StepIR =
   | { op: 'playerSacrifices'; who: PlayerRef; whoRef?: Ref; filter: ObjectFilter; n: Quantity;
       /** "sacrifices all creatures they control": every one that fits, whatever n says; nothing is chosen. */
       all?: true;
+      /** "..., then sacrifices the rest": with all, every one that fits but those the instruction before had them choose ("them", which stays what it was). */
+      rest?: true;
       /** Only those with the greatest power among the ones that fit ("with the greatest power among creatures they control"). */
       greatest?: 'power';
       /** "Each player who can't discards a card": this many, by those with nothing that fits. */
@@ -393,7 +406,7 @@ export type StepIR =
    */
   | { op: 'discover'; n: Quantity }
   /** A rule change made by a resolving effect for a while (CR 611.2): "can't block this turn". */
-  | { op: 'rule'; what: Ref; rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap'
+  | { op: 'rule'; what: Ref; rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'ignoresDefender'
       /** Its activated abilities can't be activated, mana abilities included (detain, CR 701.35a, 605.1a). */
       | 'cantActivate'; dur: Duration | 'nextUntap' }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
@@ -895,6 +908,10 @@ export type Quantity =
   | { bound: string }                                            // a numeric StackData binding ('castNth': which of its caster's spells this turn the spell that triggered was)
   | { times: number; of: Quantity }
   /** How much of it happened this turn: "the number of creatures that died this turn", "the life you gained this turn". */
+  /** "your starting life total" (CR 103.4), the same for everybody at the table. */
+  | { startingLife: true }
+  /** "the number of opponents who control more creatures than you": the players of a group a condition about "that player" holds for (see 'forPlayer'). */
+  | { playersWho: ConditionIR; among: 'opponents' | 'all' }
   | { happened: Happening; who: 'you' | 'anyone' }                              // "2 damage for each ...": a product
   /**
    * What an earlier instruction of this effect did: "for each creature sacrificed this way", "the
@@ -975,7 +992,7 @@ export type ConditionIR =
   /** What a reference names fits a description: "if it's an Equipment", "if that creature has flying", "as long as ~ is tapped". */
   | { c: 'is'; what: Ref; filter: ObjectFilter }
   /** Something happened earlier this turn: "if you cast a spell this turn", "if a creature died this turn". n defaults to one or more. */
-  | { c: 'happened'; what: Happening; who: 'you' | 'opponent' | 'anyone'; n?: [Comparison, number];
+  | { c: 'happened'; what: Happening; who: 'you' | 'opponent' | 'anyone' | 'thatPlayer'; n?: [Comparison, number];
       /** For sacrificed: only permanents of this card type ("if you sacrificed two or more artifacts this turn"). */
       of?: CardType }
   /** A fact of this turn about particular objects: "if ~ dealt combat damage to a player this turn" (turnFacts.ts). */
@@ -989,7 +1006,9 @@ export type ConditionIR =
    * player looked at is 'thatPlayer' (a PlayerRef in a Quantity, a controller in a filter). anOpponent
    * and aPlayer hold when cond holds for one of them, eachOpponent and eachPlayer when for all.
    */
-  | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer'; cond: ConditionIR }
+  | { c: 'forPlayer'; who: 'anOpponent' | 'eachOpponent' | 'aPlayer' | 'eachPlayer' | 'defendingPlayer'
+      /** The player the event was about: "at the beginning of each opponent's end step, if that player controls more creatures than you". */
+      | 'thatPlayer'; cond: ConditionIR }
   /**
    * "If you can't, ...": the instruction just before, in the same effect, changed nothing in the
    * game (CR 608.2c, 609.3). Only inside an effect, straight after a plain instruction.
@@ -1023,7 +1042,7 @@ export type ConditionIR =
   /** "A player's life total is less than or equal to half their starting life total". */
   | { c: 'halfLife' }
   /** "If you're the monarch" (CR 726.1), "if you have the city's blessing" (CR 702.131c): said of the controller. */
-  | { c: 'designated'; as: 'monarch' | 'cityBlessing' }
+  | { c: 'designated'; as: 'monarch' | 'cityBlessing'; /** "if there is no monarch": whoever has it. */ anyone?: true }
   /** "You both own and control A, B, and ~" (CR 712.4a; meld.ts): a different card on the battlefield for each name, and the source. */
   | { c: 'ownAll'; names: string[] }
   | { c: 'manual'; text: string };
@@ -1185,7 +1204,9 @@ export type StaticIR =
  * objects are. affected is relative to the source.
  */
 export type RuleModIR =
-  | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'; affected: { filter: ObjectFilter } | Ref;
+  | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'
+      /** "can attack as though it didn't have defender" (CR 702.3b, 609.4). */
+      | 'ignoresDefender'; affected: { filter: ObjectFilter } | Ref;
       /** cantAttack only: it may attack, but not the controller of the source ("can't attack you"). */
       defender?: 'you';
       /** With defender: "or planeswalkers you control" (CR 508.1c). */

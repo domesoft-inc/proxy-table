@@ -188,7 +188,9 @@ function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     }
     default: {
       const def = run.st.bindings.defender;
-      return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(def && 'player' in def ? { defender: def.player } : {}) });
+      // Asked only when the condition speaks of them: with nobody to be found the engine notes that it is blind.
+      const that = JSON.stringify(cond).includes('"who":"thatPlayer"') ? players(run, 'thatPlayer')[0] : undefined;
+      return condition(run.state, run.lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, ...(def && 'player' in def ? { defender: def.player } : {}), ...(that !== undefined ? { that } : {}) });
     }
   }
 }

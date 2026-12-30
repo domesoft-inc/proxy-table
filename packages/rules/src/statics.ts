@@ -169,6 +169,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return n === null ? null : n * q.times;
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
+  if ('startingLife' in q) return state.settings.startingLife;
   if ('happened' in q) return happened(state, q.happened, q.who, you);
   return null;
 }
@@ -235,7 +236,8 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     // Of "~" and of what it is attached to; a filter cannot be asked here (copiable values only).
     case 'turnFact': return turnFact(state, c.fact, { controller: you, idOf: (ref) => (ref.t === 'self' ? source : ref.t === 'enchanted' || ref.t === 'equipped' ? attached()?.obj.id ?? null : undefined) });
     case 'happened': {
-      const n = happened(state, c.what, c.who, you, c.of);
+      if (c.who === 'thatPlayer' && that === undefined) return null;
+      const n = c.who === 'thatPlayer' ? happened(state, c.what, 'you', that as Seat, c.of) : happened(state, c.what, c.who, you, c.of);
       return c.n ? cmp(n, c.n[0], c.n[1]) : n >= 1;
     }
     case 'attacked': {
@@ -251,6 +253,8 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
         const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
         if (seat === undefined) return null;
         seats = [seat];
+      } else if (c.who === 'thatPlayer') {
+        return null;
       } else {
         seats = apnapOrder(state).filter((s) => isPlaying(state, s) && (c.who === 'aPlayer' || c.who === 'eachPlayer' || s !== you));
       }

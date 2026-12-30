@@ -465,9 +465,11 @@ function numberEffect(effect: EffectIR): EffectIR {
  * nothing about the effect that hands them out.
  */
 function ownWords(s: StepIR): string {
-  if (s.op === 'grant') return JSON.stringify({ ...s, abilities: [] });
-  if (s.op === 'token') return JSON.stringify({ ...s, spec: { ...s.spec, abilities: [] } });
-  return JSON.stringify(s);
+  // "for each opponent who controls ...": the player looked at in there is each of them in turn, named by the count itself.
+  const text = (x: unknown): string => JSON.stringify(x, (k, v: unknown) => (k === 'playersWho' ? undefined : v));
+  if (s.op === 'grant') return text({ ...s, abilities: [] });
+  if (s.op === 'token') return text({ ...s, spec: { ...s.spec, abilities: [] } });
+  return text(s);
 }
 
 /** True when an effect names a target anywhere (a mana ability has none, CR 605.1a). */
@@ -485,13 +487,16 @@ const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step',
  */
 function settleThatPlayer(body: AbilityBody): AbilityBody {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
-  if (!JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
+  const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && JSON.stringify(body.ifCond).includes('"who":"thatPlayer"');
+  if (!asksThem && !JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {
     const w = body.when;
     if ([w, ...(w.or ?? [])].every((e) => NAMES_A_PLAYER.includes(e.ev) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined)
       // "... becomes the target of a spell or ability an opponent controls, ... that player ...": who controls what targets it (CR 115.1).
       || (e.ev === 'becomesTarget' && e.whose !== undefined) || namesPlayer(e))) return body;
+    // "if that player controls more creatures than you" of an event that is about no player: nobody is meant.
+    if (asksThem && body.ifCond) return { ...body, ifCond: { c: 'manual', text: conditionText(body.ifCond) } };
   }
   // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
   const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
@@ -503,6 +508,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'may': out = { ...s, body: eff(s.body) as EffectIR, ...(s.ifYouDo ? { ifYouDo: eff(s.ifYouDo) as EffectIR } : {}), ...(s.whenYouDo ? { whenYouDo: eff(s.whenYouDo) as EffectIR } : {}), ...(s.ifYouDont ? { ifYouDont: eff(s.ifYouDont) as EffectIR } : {}) }; break;
       case 'flip': out = { ...s, ...(s.win ? { win: eff(s.win) as EffectIR } : {}), ...(s.lose ? { lose: eff(s.lose) as EffectIR } : {}) }; break;
       case 'if': case 'pay':
+        if (s.op === 'if' && s.cond.c === 'forPlayer' && s.cond.who === 'thatPlayer' && !st.named) { out = { op: 'manual', text: cap(effectText({ steps: [s] })) }; break; }
         if (s.op === 'pay' && s.who === 'thatPlayer' && !st.named) { out = { op: 'manual', text: cap(effectText({ steps: [s] })) }; break; }
         if (s.op === 'pay' && s.each) {
           // "For each opponent who doesn't, ... that player": the player whose answer it is (effects/counterspells.ts).
@@ -751,7 +757,7 @@ function bindMeld<T>(x: T, names: readonly string[] | null): T | null {
  * (CR 712.4a), and the words of power of the spell whose cast triggered it. Anywhere else the words stay by hand.
  */
 function settleOwnWords(body: AbilityBody): AbilityBody {
-  if (body.kind === 'static' && body.cond && JSON.stringify(body.cond).includes('"c":"ownAll"')) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
+  if (body.kind === 'static' && body.cond && /"c":"ownAll"|"who":"thatPlayer"/.test(JSON.stringify(body.cond).replace(/"playersWho":.*/, ''))) return { ...body, cond: { c: 'manual', text: conditionText(body.cond) } };
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const owned = body.kind === 'triggered' && body.ifCond?.c === 'ownAll' ? body.ifCond.names : null;
   const cast = body.kind === 'triggered' && body.when.ev === 'cast' && !body.when.or;

@@ -1,7 +1,7 @@
 // Conditions: an intervening "if" (CR 603.4), "as long as" (CR 611.3a) and "if ..., ..." inside an
 // effect (CR 608.2c).
 import { thatRef } from './referents.js';
-import type { Comparison, ConditionIR, Happening, ObjectFilter, Ref } from '../../ir.js';
+import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -188,6 +188,7 @@ const others: P<Others> = alt<P<Others>[]>(
   map(seq(opt(word('the')), lit('defending player')), () => 'defendingPlayer' as const),
   map(lit('each player'), () => 'eachPlayer' as const),
   map(alt(lit('a player'), lit('any player')), () => 'aPlayer' as const),
+  map(lit('that player'), () => 'thatPlayer' as const),
 );
 const moreFewer: P<'>' | '<'> = alt(map(word('more'), () => '>' as const), map(word('fewer', 'less'), () => '<' as const));
 /** The permanents both sides are counted by: no controller of their own, on the battlefield. */
@@ -198,8 +199,24 @@ const versus = (who: Others, f: ObjectFilter, cmp: '>' | '<'): ConditionIR => ({
 });
 const theirZone: P<'graveyard' | 'hand'> = alt(
   map(lit('in (their|his|that) (graveyard|graveyards)'), () => 'graveyard' as const), map(lit("in that player's graveyard"), () => 'graveyard' as const),
-  map(lit('in (their|his) (hand|hands)'), () => 'hand' as const), map(lit("in that player's hand"), () => 'hand' as const),
+  map(lit('in (their|his) (hand|hands)'), () => 'hand' as const), map(lit("in that player's hand"), () => 'hand' as const), map(lit('in hand'), () => 'hand' as const),
 );
+
+/**
+ * What is said of one player of several, as a condition about 'thatPlayer': "(an opponent who) controls
+ * more creatures than you", "has more cards in hand than you", "lost 4 or more life this turn".
+ */
+export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([, cmp, f]) => (versus('thatPlayer', f, cmp === '>' ? '<' : '>') as Extract<ConditionIR, { c: 'forPlayer' }>).cond),
+  map(seq(word('controls', 'control'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null : { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) })),
+  map(seq(word('has', 'have'), moreFewer, lit('cards in hand than you'), opt(word('do'))), ([, cmp]) =>
+    ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { cards: 'hand' as const, of: 'thatPlayer' as const } })),
+  map(seq(word('has', 'have'), moreFewer, lit('life than you'), opt(word('do'))), ([, cmp]) =>
+    ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { lifeOf: 'thatPlayer' as const } })),
+  map(seq(word('lost'), opt(seq(number, lit('or more'))), lit('life this turn')), ([, n]) => ({ c: 'happened' as const, what: 'lifeLost' as const, who: 'thatPlayer' as const, ...(n ? { n: ['>=', n[0]] as [Comparison, number] } : {}) })),
+);
+/** The players a whole sentence is about: only ones a comparison with "you" can be true of. */
+const playerSaid: P<ConditionIR> = map(seq(others, saidOfPlayer), ([who, cond]) => (who === 'eachPlayer' ? null : { c: 'forPlayer' as const, who, cond }));
 
 /**
  * Conditions about other players (CR 608.2c): "you control more lands than each opponent",
@@ -217,6 +234,24 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who: 'aPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
 );
 
+/** "you have at least 7 life more than your starting life total" (CR 103.4, 119.1). */
+const startingLife: P<ConditionIR> = map(
+  seq(lit('you have'), alt(map(seq(lit('at least'), number, lit('life more')), ([, n]) => n), map(seq(number, lit('or more life more')), ([n]) => n)), lit('than your starting life total')),
+  ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: { minus: [{ startingLife: true as const }, -n] as [Quantity, Quantity] } }),
+);
+
+const greatestStat: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
+/** "you control the artifact with the greatest mana value or tied for the greatest mana value": one of yours has as much as any there is. */
+const hasGreatest: P<ConditionIR> = map(
+  seq(lit('you control the'), filterPhrase, lit('with the greatest'), greatestStat, lit('or tied for the greatest'), greatestStat),
+  ([, f, , a, , b]) => {
+    if (a !== b || f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
+    const all = withoutZone(f.f);
+    const yours = sortFilter({ ...all, controller: 'you' });
+    return { c: 'all' as const, conds: [{ c: 'controls' as const, filter: all }, { c: 'compare' as const, a: { total: a, of: yours, greatest: true as const }, cmp: '>=' as const, b: { total: a, of: all, greatest: true as const } }] };
+  },
+);
+
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => heldOrReturned),
@@ -224,7 +259,9 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => turnFactCondition),
   aboutOthers,
   lifeVersus,
+  startingLife,
   aboutAttached,
+  hasGreatest,
   // "you control Brass Warden", "you control both Brass Warden and Tin Sentry": cards of the pool by name (named.ts).
   namedCondition,
   ownAllCondition,
@@ -286,6 +323,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
+  // "a player lost 4 or more life this turn", "that player has more cards in hand than you": last, so that what the lines above read stays as it is.
+  playerSaid,
 );
 
 /** A condition inside an effect, which may also speak of "it" (CR 608.2c). */

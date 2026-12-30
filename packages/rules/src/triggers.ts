@@ -207,6 +207,11 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('happened' in q) return happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
+  if ('startingLife' in q) return state.settings.startingLife;
+  if ('playersWho' in q) {
+    const vs = apnapOrder(state).filter((s) => isPlaying(state, s) && (q.among === 'all' || s !== ctx.controller)).map((s) => condition(state, lib, q.playersWho, { ...ctx, that: s }));
+    return vs.includes(null) ? null : vs.filter((v) => v === true).length;
+  }
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(state, ctx.controller);
   if ('countersOn' in q) {
@@ -293,7 +298,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return matchesFilter(state, f, d, ctx, lib);
     }
     case 'happened': {
-      const n = happened(state, c.what, c.who, ctx.controller, c.of);
+      if (c.who === 'thatPlayer' && ctx.that === undefined) return null;
+      const n = c.who === 'thatPlayer' ? happened(state, c.what, 'you', ctx.that as Seat, c.of) : happened(state, c.what, c.who, ctx.controller, c.of);
       return c.n ? compare(n, c.n[0], c.n[1]) : n >= 1;
     }
     case 'turnFact': return turnFact(state, c.fact, factEnv(state, lib, ctx));
@@ -312,6 +318,9 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
         const seat = ctx.defender ?? state.turn.combat?.attackers.find((a) => a.id === ctx.source)?.defender;
         if (seat === undefined) return null;
         seats = [seat];
+      } else if (c.who === 'thatPlayer') {
+        if (ctx.that === undefined) return null;
+        seats = [ctx.that];
       } else {
         seats = apnapOrder(state).filter((s) => isPlaying(state, s) && (c.who === 'aPlayer' || c.who === 'eachPlayer' || s !== ctx.controller));
       }
@@ -337,7 +346,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     }
     // CR 726.1, 702.131c: designations of the controller.
     case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
-    case 'designated': return c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
+    case 'designated': if (c.anyone) return c.as === 'monarch' ? monarchOf(state) !== null : null;
+      return c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
   }
 }
@@ -1117,7 +1127,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           let wholeByHand = false;
           if (ir.ifCond) {
             const def = fact.bindings.defender;
-            const seen: Ctx = { ...ctx, it: fact.subject, ...(def && 'player' in def ? { defender: def.player } : {}) };
+            const about = fact.bindings.player;
+            const seen: Ctx = { ...ctx, it: fact.subject, ...(def && 'player' in def ? { defender: def.player } : {}), ...(about && 'player' in about ? { that: about.player } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
               if (limited && ir.spentByEvent) limited.usedAbilities.push(index);

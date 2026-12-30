@@ -35,6 +35,10 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
   map(seq(word('sacrifice'), count, filterPhrase), ([, n, f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: f.f }, n } })),
   map(seq(word('sacrifice'), word('another'), filterPhrase),
     ([, , f]) => ({ part: { k: 'sacrifice' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, other: true }) }, n: 1 } })),
+  // "Discard your hand": also with no card in it.
+  map(lit('discard your hand'), () => ({ part: { k: 'discard' as const, what: { t: 'choose' as const, filter: { zone: 'hand' as const } }, n: 0, all: true as const } })),
+  map(seq(word('mill'), count, word('card', 'cards')), ([, n]) => (typeof n === 'number' ? { part: { k: 'mill' as const, n } } : null)),
+  map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), alt(lit('~'), word('it'))), ([, n, kind]) => (typeof n === 'number' ? { part: { k: 'putCounters' as const, kind, n } } : null)),
   // "Discard this card": the ability of a card in hand (CR 113.6).
   map(lit('discard ~'), () => ({ part: { k: 'discard' as const, what: { t: 'self' as const }, n: 1 } })),
   map(seq(word('discard'), count, filterPhrase), ([, n, f]) =>

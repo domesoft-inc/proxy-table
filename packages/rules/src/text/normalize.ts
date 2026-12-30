@@ -399,6 +399,8 @@ export function normalizeLine(raw: string, ctx: NormContext, line = 1): NormLine
     const inner = stripLabel((costLabel[2] as string).trim());
     if (inner.label !== undefined) { text = (costLabel[1] as string) + inner.text; label = inner.label; }
   }
+  // "protection from white and from blue" is two keyword abilities said together (CR 702.16g).
+  text = text.replace(/\b(protection from (?:white|blue|black|red|green)) and from (?=(?:white|blue|black|red|green)\b)/gi, '$1 and protection from ');
   text = text.replace(/\s+/g, ' ').replace(/\s+([.,:;])/g, '$1').replace(/([.,;])(?=[A-Za-z~{])/g, '$1 ').trim();
   const out: NormLine = {
     line, raw, text,

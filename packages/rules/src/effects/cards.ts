@@ -67,7 +67,7 @@ export type CountStep = Extract<StepIR, { op: 'draw' | 'discard' | 'mill' | 'scr
 
 export function discard(run: Run, step: CountStep, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  const n = whole(quantity(run, step.n));
+  const n = step.op === 'discard' && step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
   if (n === null) return MANUAL('Discard the cards (the engine could not work out how many).');
   const spared = step.op === 'discard' ? step.unlessControls : undefined;
   // "... unless they control a Plains": judged for each of them as the instruction is carried out (CR 608.2c).
