@@ -890,7 +890,7 @@ export interface ReplacementEffect {
  */
 export interface RuleEffect {
   id: string;
-  rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate';
+  rule: 'cantBlock' | 'cantAttack' | 'cantBeBlocked' | 'mustAttack' | 'doesntUntap' | 'mayPlay' | 'cantActivate' | 'ignoresDefender';
   objs: ObjId[];
   /** For 'mustAttack': the creatures are goaded by controller (CR 701.15). */
   goad?: true;

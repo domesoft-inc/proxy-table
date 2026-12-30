@@ -349,7 +349,7 @@ function numberEffect(effect: EffectIR): EffectIR {
   // "Another target creature" after an earlier target of the same effect: not what was chosen for
   // those (CR 115.3, TargetReq.apart). With no target before it, "another" is "other than this permanent".
   const apart = (req: TargetReq): TargetReq => {
-    if (next === 0 || req.filter?.other !== true || !/\b(?:another|other) targets?\b|\btarget (?:another|other)\b/i.test(req.text)) return req;
+    if (next === 0 || req.filter?.other !== true || !/\b(?:another|other) targets?\b|\btarget (?:another|other)\b|\ba (?:second|third) target\b/i.test(req.text)) return req;
     const { other: _o, ...filter } = req.filter;
     return { ...req, filter, apart: true };
   };
@@ -409,6 +409,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         return drop({ ...s, cond: { ...s.cond, what }, then: branch(s.then), otherwise: s.otherwise === undefined ? undefined : branch(s.otherwise) });
       }
       case 'doubleCounters': return { ...s, on: ref(s.on) };
+      case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
       case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': return { ...s, what: ref(s.what) };
       case 'combatRule': { const what = ref(s.what); return s.rule.k === 'mustBlock' && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }

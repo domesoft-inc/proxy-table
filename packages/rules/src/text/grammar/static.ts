@@ -84,6 +84,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   // "gains +0/+4" is a slip for "gets".
   map(seq(word('get', 'gets', 'gain', 'gains'), addPT), ([, pt]) => [pumpMod(who, pt)]),
   map(seq(word('have', 'has', 'gain', 'gains'), granted), ([, ab]) => [grantMod(who, ab)]),
+  map(lit("can attack as though (it|they) didn't have defender"), () => [rule({ k: 'ignoresDefender', affected: who })]),
   map(lit("can't attack or block"), () => [rule({ k: 'cantAttack', affected: who }), rule({ k: 'cantBlock', affected: who })]),
   map(lit("can't block"), () => [rule({ k: 'cantBlock', affected: who })]),
   map(seq(lit("can't attack you"), opt(alt(lit('or planeswalkers you control'), lit('or a planeswalker you control')))), ([, pw]) =>

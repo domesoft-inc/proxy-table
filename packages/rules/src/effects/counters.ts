@@ -27,6 +27,37 @@ export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
   return 'next';
 }
 
+/** CR 122.5: a counter is moved only if it can be taken off the one and put onto the other, two different objects; otherwise nothing happens. */
+export function moveCounters(run: Run, step: StepOf<'moveCounters'>, answers: Answer[] | null): Out {
+  const { state, memo } = run;
+  const on = (id: ObjId | undefined): id is ObjId => id !== undefined && findObject(state, id)?.zone === 'battlefield';
+  const from = objectsOf(run, step.from)[0];
+  const to = objectsOf(run, step.to)[0];
+  if (!on(from) || !on(to) || from === to) return 'next';
+  const force = rulesInForce(state, run.lib);
+  const held = getObject(state, from).counters;
+  const kinds = Object.keys(held).filter((k) => (held[k] ?? 0) > 0 && (step.kind === undefined || step.kind === k) && !countersForbidden(state, run.lib, { obj: to }, k, force)).sort();
+  if (kinds.length === 0) return 'next';
+  let moved = kinds;
+  if (!step.all && kinds.length > 1) {
+    if (!answers) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing a kind of counter',
+        body: { k: 'chooseType', options: kinds, free: false, text: 'Choose the kind of counter to move.' }, default: { k: 'chooseType', type: kinds[0] as string },
+      }));
+    }
+    const a = answers[0];
+    moved = [a && a.k === 'chooseType' && kinds.includes(a.type) ? a.type : (kinds[0] as string)];
+  }
+  for (const kind of moved) {
+    const n = step.all ? (held[kind] ?? 0) : 1;
+    changeCounters(state, { obj: from }, kind, -n, run.you);
+    putCounters(state, run.lib, to, kind, n, run.you);
+  }
+  memo.them = [to];
+  return 'next';
+}
+
 export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   let step = asked;

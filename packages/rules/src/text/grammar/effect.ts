@@ -7,14 +7,14 @@ import { keywordAbility } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { sliceText } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
-import { ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, seq, tok, whole, word } from './kit.js';
+import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, seq, tok, whole, word } from './kit.js';
 import { landPermission, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, watchedThisTurn } from './triggerEvents.js';
 import { condition, effectIf } from './condition.js';
 import { cost } from './cost.js';
 import { duration } from './duration.js';
-import { filterPhrase } from './filter.js';
+import { sortFilter, filterPhrase } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { keywordItems } from './keyword.js';
 import { addMana, restriction } from './mana.js';
@@ -183,10 +183,23 @@ const onWhat: P<Ref> = alt<P<Ref>[]>(
   map(lit('each of those creatures'), (): Ref => ({ t: 'it', noun: 'creature', each: true })),
   objectRef,
 );
+const onChosen = (f: ObjectFilter, kind: string, n: Quantity): Steps => {
+  const { controller: _c, ...filter } = f;
+  return [{ op: 'chooses', who: 'you', filter: sortFilter(filter), n: 1 }, { op: 'counters', kind, n, on: { t: 'it' } }];
+};
 const counters: P<Steps> = alt(
   // "Put a +1/+1 counter on that creature and a plan counter on ~": the second on a permanent said by itself, never "it".
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), objectRef, word('and'), count, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on, , m, also, , , too]) =>
     (on.t === 'it' && too.t === 'self' || on.t === 'self' && (too.t === 'target' || too.t === 'each') || on.t === 'target' && too.t === 'self' ? [{ op: 'counters' as const, kind, n, on }, { op: 'counters' as const, kind: also, n: m, on: too }] : null)),
+  // "Put a shield counter on a creature you control": which one is chosen as it is done, no target (CR 608.2d). "Blight 2" (CR 701.68a).
+  map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), alt(word('a', 'an'), word('another')), filterPhrase), ([, n, kind, , , another, f]) =>
+    (f.plural || f.f.controller !== 'you' || f.f.zone !== undefined ? null : onChosen(another === 'another' ? { ...f.f, other: true } : f.f, kind, n))),
+  map(seq(word('blight'), amount), ([, n]) => onChosen({ types: ['creature'], controller: 'you' }, '-1/-1', n)),
+  // "Put a -1/-1 counter on target creature, two -1/-1 counters on another target creature, and three -1/-1 counters on a third target creature."
+  map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), target, many(map(seq(punct(','), opt(word('and')), count, counterKind, word('counter', 'counters'), word('on'), target), ([, , n, kind, , , on]): StepIR => ({ op: 'counters', kind, n, on })), undefined, 1)),
+    ([, n, kind, , , on, rest]): Steps => [{ op: 'counters', kind, n, on }, ...rest]),
+  map(seq(word('move'), alt(map(word('a', 'one'), () => false), map(lit('all'), () => true)), opt(counterKind), word('counter', 'counters'), word('from'), objectRef, word('onto', 'to'), objectRef), ([, all, kind, , , from, , to]) =>
+    (from.t === 'each' || to.t === 'each' ? null : one({ op: 'moveCounters', from, to, ...(kind !== undefined ? { kind } : {}), ...(all ? { all: true as const } : {}) }))),
   map(seq(word('put'), thatMany, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on]) => one({ op: 'counters', kind, n, on })),
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), onWhat, opt(forEach)), ([, n, kind, , , on, each]) => {
     const q = withForEach(n, each);
@@ -342,6 +355,7 @@ const nextUntap = alt(
 
 /** A rule change made by a resolving effect (CR 611.2): "target creature can't block this turn". */
 const oneShotRule: P<Steps> = alt(
+  map(seq(objectRef, lit('can attack'), duration, lit("as though (it|they) didn't have defender")), ([what, , dur]) => one({ op: 'rule', what, rule: 'ignoresDefender', dur })),
   map(seq(objectRef, ruleWords, duration), ([what, rules, dur]) =>
     rules.map((rule, i): StepIR => ({ op: 'rule', what: i === 0 ? what : { t: 'it' }, rule, dur }))),
   map(seq(alt(objectRef, map(word('they'), (): Ref => ({ t: 'it' }))), nextUntap), ([what]) => one({ op: 'rule', what, rule: 'doesntUntap', dur: 'nextUntap' })),

@@ -164,7 +164,7 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
       const owners = ref.of ? playersOfRef(run, ref.of) : null;
       // Wither and infect leave no marked damage: the log is brought up to date before it is asked (CR 702.80a).
       if (seen.filter.wasDealtDamage) syncTurnLog(state, lib);
-      return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+      return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(zone === 'battlefield' ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
     }
     // The driver asks which one before the instruction runs (effects/pick.ts); reached any other way, nobody was asked.
     case 'oneOf': run.blind = 'which one was meant'; return [];
