@@ -736,7 +736,8 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   };
   const about = s + ' ' + plain(p.title);
   // ("The rest go on the bottom" is of the others: the one chosen is kept.)
-  const giving = !hiding && (/sacrifice|discard|(?:on|to) the bottom|into (?:your|their) graveyard|return [^.]* you control|tap (?:an|two|any)/.test(about) || (/exile/.test(about) && seen.every((o) => o.owner === t.me && o.zone !== 'library')));
+  // Cards of his own hand put back on top of the library are given up too.
+  const giving = !hiding && ((/on top of your library/.test(about) && seen.length > 0 && seen.every((o) => o.owner === t.me && o.zone === 'hand')) || /sacrifice|discard|(?:on|to) the bottom|into (?:your|their) graveyard|return [^.]* you control|tap (?:an|two|any)/.test(about) || (/exile/.test(about) && seen.every((o) => o.owner === t.me && o.zone !== 'library')));
   // Everything offered is another player's, wherever it is: their permanents, or the cards of a hand they reveal.
   const theirs = seen.length > 0 && seen.every((o) => (o.zone === 'battlefield' ? o.controller : o.owner) !== t.me);
   const n = giving && !theirs ? b.min : b.max;
