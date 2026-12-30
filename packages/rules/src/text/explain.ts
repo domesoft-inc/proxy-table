@@ -816,6 +816,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (r.k === 'costChange') return one(costChangeText(r, true).replace(/^[A-Z]/, (ch) => ch.toLowerCase()));
       const when = s.dur === 'untilEOT' ? ' this turn' : durText(s.dur);
       if (r.k === 'maxHandSize') return one('you have no maximum hand size' + when);
+      if (r.k === 'playerCant' && r.what === 'ignoreHexproof') return one('until end of turn, ' + HEXPROOF_SEEN);
       if (r.k === 'playerCant') {
         const group = GROUP_WORDS[s.who];
         return one((s.who === 'you' ? 'you' : s.who === 'eachOpponent' ? 'your opponents' : group !== undefined ? 'players' : PLAYER_WORDS[s.who]) + ' ' + playerCantText(r, group === undefined) + when);
@@ -1331,7 +1332,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'maxHandSize': return r.n === null ? 'You have no maximum hand size' : 'Your maximum hand size is ' + r.n;
     case 'skip': return skipRuleText(r);
     case 'costChange': return costChangeText(r, false);
-    case 'playerCant': if (r.overLands) return "Each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"; return GROUP_WORDS[r.who as 'you'] === undefined ? PLAYER_WORDS[r.who] + ' ' + playerCantText(r, true) : GROUP_WORDS[r.who as 'you'] + ' ' + playerCantText(r, false);
+    case 'playerCant': if (r.what === 'ignoreHexproof') return HEXPROOF_SEEN; if (r.overLands) return "Each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"; return GROUP_WORDS[r.who as 'you'] === undefined ? PLAYER_WORDS[r.who] + ' ' + playerCantText(r, true) : GROUP_WORDS[r.who as 'you'] + ' ' + playerCantText(r, false);
     case 'objectCant': return objectCantText(r);
     case 'damageAsInfect': return 'All damage is dealt to ' + (r.who === 'you' ? 'you' : 'players') + ' as though its source had infect';
     case 'lifeCantChange':
@@ -1364,10 +1365,13 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
 const GROUP_WORDS: Readonly<Partial<Record<PlayerRef, string>>> = { you: 'You', eachOpponent: 'Your opponents', eachPlayer: 'Players' };
 
 /** "can't gain life", "can't cast more than one spell each turn"; one: said of a single player ("has hexproof"). */
+const HEXPROOF_SEEN = "your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof";
+
 function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean): string {
   const { during, exceptMana, ...rest } = r;
   if (during || exceptMana) return playerCantText(rest, one) + (during ? ' during their main phases' : '') + (exceptMana ? " unless they're mana abilities" : '');
   switch (r.what) {
+    case 'ignoreHexproof': return HEXPROOF_SEEN;
     case 'gainLife': return "can't gain life";
     case 'becomeMonarch': return "can't become the monarch";
     case 'drawCards': return r.limitPerTurn === undefined ? "can't draw cards" : "can't draw more than " + r.limitPerTurn + (r.limitPerTurn === 1 ? ' card' : ' cards') + ' each turn';
