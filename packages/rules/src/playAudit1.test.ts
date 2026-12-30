@@ -145,3 +145,18 @@ describe('"Each creature that convoked this spell connives" when one of them has
     expect([countersOf(t, 'Test Rat'), countersOf(t, 'Test Bat'), t.sc.state.zones.library[0]!.length]).toStrictEqual([1, 0, 2]);
   });
 });
+
+describe('choosing the creature that stays (CR 101.4)', () => {
+  const ask = (text: string): string[] => {
+    const t = playTable({ libraries: lands(2), battlefield: [[ox('Ox A'), ox('Ox B')], []], hands: [[spell('Test Vows', text)], []] });
+    t.cast(0, 'Test Vows', pick('Ox B'));
+    expect(countersOf(t, 'Ox B', 'vow') + countersOf(t, 'Ox B')).toBe(1);
+    return [...t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : [])), board(t).join(', ')];
+  };
+  it('the question says that it is kept, when the rest are sacrificed', () => {
+    expect(ask('Each player puts a vow counter on a creature they control and sacrifices the rest.')).toStrictEqual(['Choose one of these to keep.', 'Ox B']);
+  });
+  it('and does not where nothing is', () => {
+    expect(ask('Each player chooses a creature they control. Put a +1/+1 counter on each of those creatures.')).toStrictEqual(['Choose one of these.', 'Ox A, Ox B']);
+  });
+});
