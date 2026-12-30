@@ -57,9 +57,9 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
     bet = amount;
     draw();
   }));
-  const dealButton = button('ptl-btn cs-spin cs-deal', 'Deal', () => void move({ k: 'deal', bet }));
+  const dealButton = button('cs-spin cs-deal', 'Deal', () => void move({ k: 'deal', bet }));
   const make2 = (name: 'hit' | 'stand' | 'double', label: string): HTMLButtonElement =>
-    button(`ptl-btn cs-move cs-${name}`, label, () => {
+    button(`cs-bet cs-move cs-${name}`, label, () => {
       const hand = profile().blackjack;
       if (hand) void move({ k: 'bj', move: name, hand: profile().casinoStats?.blackjack?.plays ?? 0, cards: hand.player.length });
     });
