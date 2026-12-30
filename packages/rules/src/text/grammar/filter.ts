@@ -123,7 +123,27 @@ const lastWithArticle: P<unknown> = (t, i, c) => {
 const nounJoin = alt(lastWithArticle, orJoin);
 
 /** Nouns joined by "or" and commas: alternatives within one field only. */
-const nounGroup: P<Noun> = map(many(noun, nounJoin, 1), (input) => {
+const nouns: P<Noun[]> = (t, i, c) => {
+  const first = noun(t, i, c);
+  if (!first) return null;
+  const out = [first.v];
+  /** Where the list ends if the nouns after the last bare comma belong to something else: "six or more artifacts, creatures you control get +2/+2". */
+  let at = first.i;
+  let kept = { n: 1, i: at };
+  for (;;) {
+    const join = nounJoin(t, at, c);
+    const next = join ? noun(t, join.i, c) : null;
+    if (!join || !next) break;
+    out.push(next.v);
+    const comma = t[at];
+    const bare = join.i === at + 1 && comma?.k === 'punct' && comma.p === ',';
+    at = next.i;
+    if (!bare) kept = { n: out.length, i: at };
+  }
+  return { v: out.slice(0, kept.n), i: kept.i };
+};
+
+const nounGroup: P<Noun> = map(nouns, (input) => {
   let ns = input;
   if (ns.length === 1) return ns[0] as Noun;
   // "instant or sorcery spell", "artifact or creature card": the last noun's kind is everyone's.
@@ -148,8 +168,8 @@ const nounGroup: P<Noun> = map(many(noun, nounJoin, 1), (input) => {
     return { ...first, types: [], subtypes: [], plural: ns.some((n) => n.plural), anyOf: [{ types: first.types, subtypes: first.subtypes }, ...ns.slice(1).map((n) => ({ types: n.types }))] };
   }
   // "Zombies and/or artifacts": a subtype or a card type, each a whole description (anyOf).
-  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && n.zone === undefined && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && ns.every((n) => n.plural)) {
-    return { types: [], subtypes: [], plural: true, anyOf: ns.map((n) => (n.types.length > 0 ? { types: n.types } : { subtypes: n.subtypes })) };
+  if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && n.zone === undefined && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && first.plural === (ns[1] as Noun).plural) {
+    return { types: [], subtypes: [], plural: first.plural, anyOf: ns.map((n) => (n.types.length > 0 ? { types: n.types } : { subtypes: n.subtypes })) };
   }
   const sameShape = ns.every((n) => n.types.length === first.types.length && n.subtypes.length === first.subtypes.length
     && n.zone === first.zone && n.token === first.token);

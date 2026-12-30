@@ -224,7 +224,10 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
         if (isRec(mod.rule)) {
           // rules.ts and mana.ts judge these without the library or anything to compare with.
           const k = mod.rule.k;
-          if (k === 'costChange' || k === 'castFrom' ? !only(mod, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached'] : []))) return null;
+          // What the spell targets is on the battlefield, judged like the subject of an event (playerRules.ts spellCostChanges).
+          const { targets, ...rest } = mod.rule;
+          if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached')) return null;
+          if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached'] : []))) return null;
         } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf') || !only({ modify: mod.modify }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf')) return null;
       }
       return only({ cond: b.cond }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'enteredThisTurn') ? body : null;

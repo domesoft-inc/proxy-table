@@ -318,6 +318,8 @@ export interface GameObject {
   echoTurn?: number;
   /** How often the squad or multikicker cost of the spell that became it was paid (CR 702.157a, 702.33c). */
   paidTimes?: number;
+  /** The X announced for the spell that became it, for its own "when it enters" (CR 107.3m). */
+  announcedX?: number;
   /** A melded permanent (CR 712.4): the other cards it stands for, as the objects that wait in exile, which go where it goes (CR 712.21; meld.ts). One that was moved meanwhile is another object (CR 400.7) and is left alone. */
   melded?: ObjId[];
   /** What this permanent's linked abilities exiled or chose (CR 607.2; linked.ts). A new object has none (CR 400.7). Absent when it has none. */
@@ -1404,6 +1406,9 @@ export function emptyPaid(): PaidRecord {
 }
 
 /** Stack data with nothing chosen yet. */
+/** The binding of a triggered ability that holds the X announced for the spell it speaks of (CR 107.3k, 107.3m). */
+export const ANNOUNCED_X = 'announcedX';
+
 export function makeStackData(init: { kind: StackKind; text: string; confidence: Confidence } & Partial<StackData>): StackData {
   return {
     source: null, sourceLki: null, ability: null, abilityIndex: null,

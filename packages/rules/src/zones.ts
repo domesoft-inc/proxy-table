@@ -28,6 +28,7 @@ import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest,
 import type { AbilityIR, ReplacementIR, TokenSpec } from './ir.js';
 import { statedToken } from './tokenDefs.js';
 import {
+  ANNOUNCED_X,
   HIDDEN_ZONES, cardOf, findObject, getObject, makeMoveRequest, makeObject, makeStackData, objectsIn,
   playerOf, stamp, task, zoneList,
 } from './state.js';
@@ -528,6 +529,8 @@ export const createStackAbility: ZonesModule['createStackAbility'] = (state, lib
   const obj = makeObject({
     id: freshId(state), kind: 'ability', owner: init.controller, controller: init.controller, zone: 'stack', timestamp: stamp(state),
   });
+  // The X of the spell a "when you cast ~" or "when ~ enters" speaks of (CR 107.3k, 107.3m).
+  const announced = init.bindings[ANNOUNCED_X];
   obj.stack = makeStackData({
     kind: init.kind,
     text: init.text,
@@ -538,6 +541,7 @@ export const createStackAbility: ZonesModule['createStackAbility'] = (state, lib
     ability: init.ability ? clone(init.ability) : null,
     abilityIndex: init.abilityIndex,
     bindings: clone(init.bindings),
+    ...(announced && 'n' in announced ? { x: announced.n } : {}),
     // A triggered or manual item is on the stack once it is there (CR 603.3); an activation is
     // complete only at CR 602.2b's end, which casting.ts marks.
     complete: init.kind !== 'activated',

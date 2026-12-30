@@ -286,7 +286,9 @@ export type StepIR =
       /** On discard only, "discard a black card": only cards that fit may be discarded (CR 701.9). */
       filter?: ObjectFilter;
       /** On discard only, "discards a card at random" (CR 701.9b): the game's generator picks, nobody chooses. */
-      random?: true }
+      random?: true;
+      /** On discard only, "discard any number of cards" (CR 107.1c): up to n, also none. */
+      upTo?: true }
   | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity;
       /** "equal to the number of creatures attacking them": n for each creature attacking that player. */
       perAttacker?: true }            // CR 119
@@ -322,7 +324,13 @@ export type StepIR =
    * Look at (reveal: show everyone) the top n cards of a library; put up to take of them (matching
    * filter, when given) into to, and the rest on the bottom, on top or into the graveyard (CR 701.20).
    */
-  | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; to: 'hand' | 'battlefield'; rest: 'bottom' | 'top' | 'graveyard'; reveal?: true;
+  | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; to: 'hand' | 'battlefield'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
+      /** The cards taken enter tapped. */
+      tapped?: true;
+      /** "Put all land cards from among them ...": every card that fits, nothing to choose. */
+      all?: true;
+      /** "Put a land card from among them ..." with no "you may": one must be taken when one of the cards revealed fits (CR 608.2d). */
+      must?: true;
       /** With rest 'bottom', "in a random order": nobody knows the order of the cards put there. */
       random?: true;
       /** Only the cards taken are revealed ("Look at ... You may reveal a creature card from among them"); reveal shows them all. */
@@ -654,7 +662,9 @@ export type StepIR =
       /** With watch 'object': "when that creature dies this turn", "when it becomes tapped this turn": only that permanent is watched (CR 603.7c). */
       on?: Ref;
       /** How long it waits: this turn, or ('check') only until state-based actions are next checked, which is when damage destroys (CR 704.5g, 120.6). Absent: until it triggers once. */
-      dur?: 'untilEOT' | 'check' }                                    // CR 603.7
+      dur?: 'untilEOT' | 'check';
+      /** With dur: "when you next cast a spell this turn" triggers once, if it does before the turn ends. */
+      once?: true }                                    // CR 603.7
   | { op: 'attach'; what: Ref; to: Ref }                                                  // CR 701.3
   /**
    * "Target player loses the game", "you win the game" (CR 104.3e, 104.2b). Never applied without
@@ -1091,6 +1101,8 @@ export interface TriggerIR {
      * becomesMonarch: a player became the monarch (CR 726.3); whose narrows who.
      */
     | 'state' | 'becomesMonarch'
+    /** winsFlip: a player won a coin flip (CR 705.2). */
+    | 'winsFlip'
     /**
      * copies: a player put a copy of a spell onto the stack (CR 707.10), for "cast or copy".
      * createsToken: a player created a token (CR 111.2); a copy of a permanent spell that became one was
@@ -1132,6 +1144,8 @@ export interface TriggerIR {
   eachVictim?: { counter: string };
   /** For a chapter: the chapter numbers that have this ability ("II, III"). */
   chapters?: number[];
+  /** For countersPut: "when the tenth counter is put on ~": only the event that brings that kind to this many or past it. */
+  reaches?: number;
   /** "Enters untapped": it did not enter tapped. tapped is the other way round. */
   untapped?: true;
   tapped?: true;
@@ -1281,7 +1295,11 @@ export type RuleModIR =
       /** On the spell itself: it changes only what that spell costs, from the stack (CR 113.6d). */
       self?: true;
       /** "Spells you cast that target the chosen player": only spells with the player chosen for the source among their targets (CR 601.2c, 614.12). */
-      targetsChosenPlayer?: true }
+      targetsChosenPlayer?: true;
+      /** "Spells you cast that target a creature", "~ costs {3} less if it targets a tapped creature": only a spell with such an object among its targets (CR 601.2c, 601.2f). */
+      targets?: ObjectFilter;
+      /** "Spells you cast from your graveyard": only a spell cast from one of these zones. */
+      from?: ZoneName[] }
   /**
    * Something a player can't do (CR 101.2: "can't" beats "can"). filter: for cast, the spells; for
    * activate, the sources of the abilities. limitPerTurn: "can't cast more than one spell each
@@ -1300,7 +1318,9 @@ export type RuleModIR =
       /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
       during?: 'ownMain';
       /** For activate: "... unless they're mana abilities" (CR 605.1). */
-      exceptMana?: true }
+      exceptMana?: true;
+      /** For activate: only loyalty abilities ("players can't activate planeswalkers' loyalty abilities", CR 606.1). */
+      loyalty?: true }
   /**
    * Something that can't happen to objects (CR 101.2, 614.17): they can't be sacrificed, can't get
    * counters (of counterKind, any kind when absent), can't be the target of spells (by.spells) or

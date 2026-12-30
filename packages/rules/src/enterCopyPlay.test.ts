@@ -31,6 +31,22 @@ describe('playing', () => {
     const t = table(undefined, [elf]);
     expect(enters(t, 'Test Elf')).toMatchObject({ name: 'Test Elf', power: 2, toughness: 2, controller: 0, tapped: false });
   });
+  it('entering together with others, those others cannot be copied: they are not there yet (CR 614.12a)', () => {
+    const all = readCard('Test Rising', 'Sorcery', '{4}', 'Return all creature cards from your graveyard to the battlefield.');
+    const make = (theirs: readonly CardSpec[]): T => playTable({ battlefield: [[], [...theirs]], hands: [[all], []], graveyards: [[mirror(), elf, legend], []] });
+    // Only what was on the battlefield before is offered.
+    const t = make([herald]);
+    t.cast(0, 'Test Rising', pick('Test Herald'));
+    const ask = t.asked.find((p) => p.body.k === 'chooseObjects');
+    expect(ask?.body.k === 'chooseObjects' && t.names(ask.body.from)).toStrictEqual(['Test Herald']);
+    expect(['Test Herald', 'Test Elf', 'Test Captain'].map((n) => t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).name === n).length)).toStrictEqual([2, 1, 1]);
+    // With nothing there before, there is nothing to choose, and it goes to the graveyard as a 0/0.
+    const alone = make([]);
+    alone.cast(0, 'Test Rising');
+    expect(alone.asked.filter((p) => p.body.k === 'chooseObjects')).toHaveLength(0);
+    expect(alone.sc.find('Test Mirror').zone).toBe('graveyard');
+    expect(alone.sc.find('Test Elf').zone).toBe('battlefield');
+  });
   it('enters as itself when nothing is chosen, and is not asked with nothing to copy', () => {
     const t = table(undefined, [elf]);
     enters(t, null);

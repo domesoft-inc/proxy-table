@@ -186,7 +186,7 @@ describe('class 3: a sentence that speaks of the one before it stays with its li
   it('"when ... this way" is no standing trigger', () => {
     for (const text of [
       '{R}: ~ gets +1/+0 until end of turn. When its power becomes 3 this way, it deals 3 damage to any target.',
-      '{T}: Draw a card, then discard a card. When you discard a nonland card this way, put two charge counters on up to one target artifact.',
+      '{T}: Draw a card, then discard a card. When you mill a nonland card this way, put two charge counters on up to one target artifact.',
     ]) {
       const all = compileText(text);
       expect(all.map((a) => a.kind), text).toStrictEqual(['activated']);

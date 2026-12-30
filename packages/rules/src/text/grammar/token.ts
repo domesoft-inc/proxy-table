@@ -197,14 +197,17 @@ const nameFirst: P<TokenRead> = (t, i, c) => {
   return { v: { ...r.v, spec: { name: said.v[0].join(' '), ...r.v.spec } }, i: r.i };
 };
 
-export const tokenPhrase: P<TokenRead> = alt(numbered, nameFirst, map(
-  seq(alt(count, thatMany), opt(word('tapped')), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
+/** "half X Food tokens, rounded up" (CR 107.1a). */
+const halfOf: P<TokenRead> = map(seq(lit('half x'), opt(word('tapped')), alt(named, described, plain), punct(','), word('rounded'), word('up', 'down')), ([, tapped, spec, , , way]) => ({ spec, n: { half: { x: true as const }, ...(way === 'up' ? { up: true as const } : {}) }, ...(tapped !== undefined ? { tapped: true as const } : {}) }));
+
+export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
+  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);
     if (q === null) return null;
     const out: TokenRead = { spec, n: q };
     if (tapped !== undefined || ta?.tapped) out.tapped = true;
-    if (ta?.attacking) out.attacking = true;
+    if (ta?.attacking || tapped === 'attacking') out.attacking = true;
     if (ta?.attackingPlayer) out.attackingPlayer = true;
     if (to) out.attachTo = to;
     return out;

@@ -119,7 +119,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   state.delayed.push({
     id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self,
-    when, effect: clone(step.body), bindings, once: step.dur === undefined, duration: step.dur === 'untilEOT' ? 'untilEOT' : 'permanent', confidence: run.st.confidence,
+    when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' ? 'untilEOT' : 'permanent', confidence: run.st.confidence,
     text: describe(step.body), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });
   return 'next';

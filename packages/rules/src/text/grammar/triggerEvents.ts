@@ -15,10 +15,11 @@ import type { Token } from '../lexer.js';
 import type { P, Res } from './kit.js';
 import { alt, lit, longest, map, number, opt, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
+import { ORDINAL_WORDS } from './vocab.js';
 import { attackYou } from './shields.js';
 import { thatRef } from './referents.js';
 import { nthEvent } from './triggerLimits.js';
-import { becomesMonarchEvent, namedPlayerEvent, namedPlayerStep } from './designations.js';
+import { becomesMonarchEvent, winsFlipEvent, namedPlayerEvent, namedPlayerStep } from './designations.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
 
@@ -94,7 +95,10 @@ const group = (yes: boolean): { oneOrMore?: true } => (yes ? { oneOrMore: true a
  * player who does it. "a counter": once for each counter; "one or more counters": once for each
  * permanent they go on.
  */
+const anyOrdinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.indexOf(w) + 1);
 const counterEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  // "When the tenth +1/+1 counter is put on ~": the event that brings it to ten or past it.
+  map(seq(word('the'), anyOrdinal, counterKind, lit('counter is put on ~')), ([, n, kind]) => (n > 1 ? { ev: 'countersPut' as const, oneOrMore: true as const, counter: kind, reaches: n, filter: { nameIsSelf: true as const } } : null)),
   map(seq(whoseWord, word('put', 'puts'), many, counterWords, word('on'), onePermanent), ([w, , n, k, , f]) => ({ ev: 'countersPut' as const, whose: w, ...group(n), ...k, filter: f })),
   map(seq(many, counterWords, alt(lit('is put on'), lit('are put on')), onePermanent), ([n, k, , f]) => ({ ev: 'countersPut' as const, ...group(n), ...k, filter: f })),
   map(seq(whoseWord, word('remove', 'removes'), many, counterWords, word('from'), onePermanent), ([w, , n, k, , f]) => ({ ev: 'counterRemoved' as const, whose: w, ...group(n), ...k, filter: f })),
@@ -257,7 +261,7 @@ const oneEvent: P<TriggerIR> = (t, i, c) => {
 };
 const plainEvent: P<TriggerIR> = (t, i, c) => {
   // (attackYou: grammar/shields.ts, with its own care about "them".)
-  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent);
+  const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, winsFlipEvent);
   // "enchanted player casts a spell", "the monarch draws a card" (designations.ts).
   const r = longest(base, namedPlayerEvent(base))(t, i, c);
   if (!r) return null;
@@ -341,6 +345,12 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
  * "When you sacrifice a Food this turn, ...": inside an effect, a delayed triggered ability that
  * lasts until the turn ends (CR 603.7b).
  */
+export const nextCastThisTurn: P<TriggerIR> = (t, i, c) => {
+  const at = lit('when you next cast')(t, i, c);
+  const r = at ? delayedThisTurn([...t.slice(0, i + 2), ...t.slice(i + 3)], i, c) : null;
+  return r && r.v.ev === 'cast' && !r.v.oneOrMore && r.v.nth === undefined ? { v: r.v, i: r.i + 1 } : null;
+};
+
 export const delayedThisTurn: P<TriggerIR> = map(seq(word('when', 'whenever'), oneEvent, lit('this turn')), ([, e]) => (e.or ? null : e));
 
 /**

@@ -36,7 +36,7 @@ import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { happened, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
+import { ANNOUNCED_X, happened, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
 import { commanderCasts, devotion } from './statics.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
@@ -150,7 +150,7 @@ function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): Filt
 /** The binding of how much mana the spell of a cast trigger was cast with. */
 export const CAST_MANA = 'castMana';
 
-function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; paid?: number; mana?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
+function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
   const reads = bindingsRead(ir.effect);
@@ -162,6 +162,8 @@ function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number
   // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
   // "The amount of mana spent to cast that spell" (CR 601.2h), fixed as it triggers.
   if (fact.ev === 'cast' && reads.has(CAST_MANA)) out[CAST_MANA] = { n: fact.mana ?? 0 };
+  // CR 107.3k, 107.3m: X in "when you cast this spell" and "when ~ enters" is the X announced for that spell.
+  if (fact.x !== undefined && ir.when.filter?.nameIsSelf && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x };
   if (reads.has('timesPaid')) out.timesPaid = { n: fact.paid ?? 0 };
   return out;
 }
@@ -185,6 +187,7 @@ export function bindingsRead(effect: EffectIR): ReadonlySet<string> {
     if (Array.isArray(v)) { for (const x of v) walk(x); return; }
     for (const [k, x] of Object.entries(v)) {
       if (k === 'bound' && typeof x === 'string') names.add(x);
+      else if (k === 'x' && x === true) names.add(ANNOUNCED_X);
       else walk(x);
     }
   };
@@ -422,6 +425,8 @@ interface Fact {
   words?: number;
   /** For a cast or an entering: how often squad or replicate was paid. */
   paid?: number;
+  /** For a cast or an entering: the X announced for the spell (CR 107.3). */
+  x?: number;
   /** cast: how much mana the spell was cast with. */
   mana?: number;
   /** For a cast: how many spells every player together had cast this turn before it (storm, CR 702.40a). */
@@ -582,7 +587,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (b.to === 'battlefield' && b.new !== null) {
         const f = objFact('enters', b.new);
         if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
-        if (f) { f.from = b.from; f.zoneOwner = b.seat; const paid = b.new === null ? undefined : findObject(around.state, b.new)?.paidTimes; if (paid !== undefined) f.paid = paid; out.push(f); }
+        if (f) { f.from = b.from; f.zoneOwner = b.seat; const now = b.new === null ? undefined : findObject(around.state, b.new); if (now?.paidTimes !== undefined) f.paid = now.paidTimes; if (now?.announcedX !== undefined) f.x = now.announcedX; out.push(f); }
         if (f) out.push(...enteredWith(f, e.seq, around));
         // CR 714.3a: a Saga enters with a lore counter, which is its first chapter.
         const lore = f?.subject?.counters.lore ?? 0;
@@ -658,7 +663,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (moved) {
         const n = Math.abs(b.delta);
         // What is left of that kind once this event had happened (CR 702.63a "the last time counter").
-        if (b.delta < 0) moved.left = (moved.subject?.counters[b.kind] ?? 0) - around.laterCounters(b.on.obj, b.kind, e.seq);
+        moved.left = (moved.subject?.counters[b.kind] ?? 0) - around.laterCounters(b.on.obj, b.kind, e.seq);
         out.push({ ...moved, player: b.by ?? null, counter: b.kind, times: n, bindings: { ...moved.bindings, amount: { n }, ...(b.by === undefined ? {} : { player: { player: b.by } }) } });
       }
       if (b.kind !== 'lore' || b.delta <= 0) return out;
@@ -708,7 +713,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const modes = cast?.modes ?? [];
       const words = !cast ? 0 : modalsOf((subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])))
         .reduce((n, s, list) => n + modesFor(cast, list).reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0), 0);
-      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
+      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), ...(typeof cast?.x === 'number' ? { x: cast.x } : {}), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
     }
     case 'activate': {
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.
@@ -753,6 +758,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       return b.delta > 0 && b.cause !== 'fix'
         ? [{ ...base, ev: 'gainsLife', subject: null, player: b.seat, bindings: { player: { player: b.seat }, amount: { n: b.delta } } }]
         : [];
+    case 'coin':
+      return b.won ? [{ ...base, ev: 'winsFlip', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }] : [];
     case 'designation':
       // CR 726.3: a player became the monarch.
       return b.as === 'monarch' && b.seat !== null ? [{ ...base, ev: 'becomesMonarch', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }] : [];
@@ -773,7 +780,7 @@ function enteredWith(f: Fact, seq: number, around: Around): Fact[] {
   const out: Fact[] = [];
   for (const [kind, now] of Object.entries(d.counters)) {
     const n = now - around.laterCounters(d.id, kind, seq);
-    if (n > 0) out.push({ ...f, ev: 'countersPut', counter: kind, times: n, bindings: { ...f.bindings, amount: { n }, player: { player: d.controller } } });
+    if (n > 0) out.push({ ...f, ev: 'countersPut', counter: kind, times: n, left: n, bindings: { ...f.bindings, amount: { n }, player: { player: d.controller } } });
   }
   return out;
 }
@@ -908,6 +915,8 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.noncombat && fact.combat) return false;
   if (when.counter !== undefined && fact.counter !== when.counter) return false;
   if (when.last && fact.left !== 0) return false;
+  // "When the tenth counter is put on ~": there were fewer before this event, and now there are that many (CR 122.1).
+  if (when.reaches !== undefined && (fact.left === undefined || fact.left < when.reaches || fact.left - fact.times >= when.reaches)) return false;
   if (when.turn === 'theirs' ? fact.player !== state.turn.active : when.turn && (state.turn.active === ctx.controller) !== (when.turn === 'your')) return false;
   // CR 506.2: "attacks you", "attacks a player other than you": a player, not a planeswalker.
   // "attacks you or a planeswalker you control", "attacks a player", "attacks one of your opponents or a planeswalker they control" (CR 508.1b).
@@ -1193,7 +1202,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               .filter((id) => id !== fact.subject?.id && (() => { const d = find(id); return d !== null && matchesFilter(state, filter, d, ctx); })());
             dealt.forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
-          const times = limited || when.oneOrMore || when.last || when.nth !== undefined ? 1 : Math.min(fact.times, left);
+          const times = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined ? 1 : Math.min(fact.times, left);
           if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);
           for (let i = 0; i < times; i++) {
             add({

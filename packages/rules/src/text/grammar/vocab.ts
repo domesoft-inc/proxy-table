@@ -105,6 +105,8 @@ export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string
   });
 }
 
+export const ORDINAL_WORDS: readonly string[] = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+
 /** Keyword names by their words, longest first: "first strike" before "first". */
 const KEYWORD_PHRASES: readonly [string[], KeywordId][] = KEYWORD_IDS
   .map((id): [string[], KeywordId] => [KEYWORDS[id].name.toLowerCase().split(' '), id])

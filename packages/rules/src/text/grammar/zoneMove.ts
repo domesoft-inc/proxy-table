@@ -5,7 +5,7 @@ import type { StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { count } from './quantity.js';
+import { amount, count } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { objectRef } from './target.js';
 
@@ -90,6 +90,15 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n }, arrive({ t: 'it' }, h)];
   }),
+  // "Put up to three land cards from your hand onto the battlefield": fewer, or none, may be chosen (CR 608.2d).
+  map(seq(word('put'), lit('up to'), amount, filterPhrase, lit('onto the battlefield'), how), ([, , n, f, , h]): Steps | null => {
+    if (f.f.zone !== 'hand' || f.f.controller !== 'you') return null;
+    const { controller: _c, ...filter } = f.f;
+    return [{ op: 'chooses', who: 'you', filter, n, upTo: true }, arrive({ t: 'it' }, h)];
+  }),
+  // "Put a land card from a graveyard onto the battlefield under your control": one graveyard, anybody's (CR 608.2d, 404.2).
+  map(seq(word('put'), word('a', 'an'), filterPhrase, lit('onto the battlefield'), how), ([, , f, , h]): Steps | null =>
+    (f.f.zone === 'graveyard' && f.f.controller === undefined && !f.plural && h.under === 'you' && !f.f.linkedTo ? [{ op: 'chooses', who: 'you', filter: f.f, n: 1, any: true }, arrive({ t: 'it' }, h)] : null)),
   map(seq(word('put'), objectRef, lit('into your hand')), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   map(seq(word('put'), objectRef, lit("on top of its owner's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'top' }]),
   map(seq(word('put'), objectRef, lit('on top of your library')), ([, what]): Steps | null => (what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you' ? [{ op: 'move', what, to: 'library', pos: 'top' }] : null)),

@@ -28,7 +28,7 @@ import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef, halfCosts, isModalDfc, manaValueOf } from './library.js';
 import { manaSources, xManaSources } from './mana.js';
-import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects, playLandForbidden, reductionAims, rulesInForce, targetForbidden } from './playerRules.js';
+import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
@@ -271,7 +271,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (ability.special) return ability.special.k === 'turnUp' ? null : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
-  const banned = activateForbidden(state, lib, seat, d);
+  const banned = activateForbidden(state, lib, seat, d, false, ability.loyalty !== undefined);
   if (banned !== null) return banned;
   if (ability.timing === 'sorcery' || ability.loyalty !== undefined) {
     // CR 602.5d, 606.3.
@@ -816,6 +816,12 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
   for (const player of reductionAims(state, lib)) {
     const i = reqs.findIndex((req) => req.max > 0 && targetCandidates(state, lib, obj, req).some((c) => 'player' in c && c.player === player));
     if (i >= 0) aims.push(reqs.map((_r, j) => (j === i ? [{ player }] : [])));
+  }
+  for (const fits of reductionTargets(state, lib, chars(state, lib, obj.id), seat)) {
+    reqs.forEach((req, i) => {
+      const aim = req.max > 0 ? targetCandidates(state, lib, obj, req).find((c) => 'obj' in c && findObject(state, c.obj) !== undefined && fits(chars(state, lib, c.obj))) : undefined;
+      if (aim) aims.push(reqs.map((_r, j) => (j === i ? [aim] : [])));
+    });
   }
   const payable = (x: number): boolean => {
     st.x = x;

@@ -20,6 +20,13 @@
 // for a turn; casting from your graveyard and a cheaper spell while a condition holds. Still by hand in
 // these families: cost changes on a condition about another player, costs of abilities that fall by a
 // count, casting another card from a graveyard by permission for a turn and a sacrifice of any number as a cost to cast.
+// Also closed, with the fourth deck batch: phasing, multikicker, "can't be blocked except by N or more creatures",
+// a win or loss by a state trigger; amounts by what is attached, by all counters, by the colours, power or cost of
+// the spell just cast, halves of X; proliferate and support X times; "It has ..." and "They gain ..." after a token or
+// counters; "if it was an artifact" after a return or an exile, "when you discard ... this way", "when you next cast ...
+// this turn"; costs by what a spell targets and by the zone it is cast from; "when the tenth counter is put on ~"; cards
+// put onto the battlefield from among those looked at. Still by hand: choosing another player for an attacker, the Ring
+// (CR 701.54), a villainous choice (CR 701.56), incubate (CR 701.53).
 // Closed in Stage 4: payments inside an effect, enters tapped unless a condition, activation
 // conditions and limits, trigger limits, looking at the top cards, playing exiled cards, one-shot
 // rule changes on objects, the attached creature as a trigger's subject, two types at once in a
@@ -312,7 +319,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cost-changes',
-    what: 'Cost changes about abilities ("abilities cost {2} less to activate", CR 601.2f, 602.2b), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..."), for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
+    what: 'Cost changes about abilities ("abilities cost {2} less to activate", CR 601.2f, 602.2b), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..." and "if it targets a ..."), for spells that target something or come from the graveyard, for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
     example: 'Activated abilities of creatures you control cost {2} less to activate.',
     survey: 14,
     compiledAs: 'unread',

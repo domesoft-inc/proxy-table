@@ -18,6 +18,8 @@ import { chanceAmount, forEachFlip } from './chanceWords.js';
 export const amount: P<Quantity> = alt<P<Quantity>[]>(
   number,
   map(word('x'), () => ({ x: true as const })),
+  // "you gain half X life ... Round down each time" (CR 107.1a): only where the text says how it is rounded.
+  (t, i, c) => { const way = c.round; return way === undefined ? null : map(lit('half x'), (): Quantity => ({ half: { x: true }, ...(way === 'up' ? { up: true as const } : {}) }))(t, i, c); },
 );
 
 /** How many objects a determiner names: "a", "an", "one", "two", "X". */
@@ -82,6 +84,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // Until the targets are numbered, i says which printed phrase it is (its place in the text), so that
   // the copies "where X is ..." makes of one phrase stay one target (compile.ts numberEffect).
   (t, i, c) => map(seq(lit('the number of'), filterPhrase, lit('target player controls')), ([, f]) => ({ count: f.f, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'any' as const, min: 1, max: 1, text: 'target player' } } }))(t, i, c),
+  map(seq(lit('the number of'), word('equipped', 'enchanted'), filterPhrase), ([, w, f]) => (f.f.attached !== undefined || !f.plural ? null : { count: sortFilter({ ...f.f, attached: w as 'equipped' | 'enchanted' }) })),
   map(seq(lit('the number of'), filterPhrase), ([, f]) => ({ count: f.f })),
   map(seq(lit('the number of differently named'), filterPhrase), ([, f]) => (f.plural ? { count: f.f, distinct: true as const } : null)),
   map(seq(lit('the number of colors among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),

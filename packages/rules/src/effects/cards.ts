@@ -69,6 +69,7 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
   const { state, memo } = run;
   const n = whole(quantity(run, step.n));
   if (n === null) return MANUAL('Discard the cards (the engine could not work out how many).');
+  const upTo = step.op === 'discard' && step.upTo === true;
   const spared = step.op === 'discard' ? step.unlessControls : undefined;
   // "... unless they control a Plains": judged for each of them as the instruction is carried out (CR 608.2c).
   const seats = players(run, step.who, step.whoRef)
@@ -97,12 +98,13 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
     const asked: Seat[] = [];
     for (const seat of seats) {
       const hand = handOf(seat);
-      if (hand.length <= n || n === 0) continue;
+      if (upTo ? hand.length === 0 : hand.length <= n || n === 0) continue;
       asked.push(seat);
       prompts.push(makePrompt(state, {
         seat, title: 'choosing what to discard', private: true,
-        body: { k: 'chooseObjects', from: hand, min: n, max: n, text: 'Discard ' + (n === 1 ? 'a card' : n + ' cards') + '.' },
-        default: { k: 'chooseObjects', objs: hand.slice(0, n) },
+        body: upTo ? { k: 'chooseObjects', from: hand, min: 0, max: Math.min(n, hand.length), text: 'Discard any number of cards.' }
+          : { k: 'chooseObjects', from: hand, min: n, max: n, text: 'Discard ' + (n === 1 ? 'a card' : n + ' cards') + '.' },
+        default: { k: 'chooseObjects', objs: upTo ? [] : hand.slice(0, n) },
       }));
     }
     if (prompts.length > 0) {
@@ -118,7 +120,7 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
     let chosen = k >= 0 ? chosenOf(answers, k).filter((id) => hand.includes(id)) : [];
     chosen = [...new Set(chosen)];
     // A hand no larger than the number, or an answer the board outgrew: from the top of the list.
-    if (chosen.length < Math.min(n, hand.length)) chosen = [...chosen, ...hand.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, hand.length));
+    if (!upTo && chosen.length < Math.min(n, hand.length)) chosen = [...chosen, ...hand.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, hand.length));
     all.push(...chosen.slice(0, n));
   }
   memo.them = moveNoted(run, 'discarded', all, 'graveyard', 'discard');
@@ -353,7 +355,8 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const from = fits();
     const max = Math.min(take, from.length);
     // Without a quality to check, the cards must be taken (CR 608.2d); with one, taking is up to the player.
-    const min = step.filter ? 0 : max;
+    const min = step.filter && !step.must ? 0 : max;
+    if (step.all) return finishDig(run, step, seat, top, from);
     // Asked even when nothing can be taken: the player is looking at the cards (CR 701.16a).
     const where = step.to === 'hand' ? 'into your hand' : 'onto the battlefield';
     return askFor(run, makePrompt(state, {
@@ -364,16 +367,22 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   }
   const from = fits();
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, take);
-  if (!step.filter && chosen.length < Math.min(take, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(take, from.length));
+  if ((!step.filter || step.must) && chosen.length < Math.min(take, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(take, from.length));
+  return finishDig(run, step, seat, top, chosen);
+}
+
+/** The cards taken go where they go, and the rest after them. */
+function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, top: readonly ObjId[], chosen: ObjId[]): Out {
+  const { state, memo } = run;
   const rest = top.filter((id) => !chosen.includes(id));
-  const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat } : {});
+  const moved = moveAll(run, chosen, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, ...(step.tapped ? { tapped: true } : {}) } : {});
   // "You may reveal a creature card from among them": only what was taken is shown (CR 701.16a).
   if (step.revealTaken && step.to === 'hand') showTo(state, moved, 'all');
   if (step.rest === 'bottom') {
     const under = moveAll(run, rest, 'library', 'effect', { pos: 'bottom' });
     // "in a random order": nobody knows which of them is where, the player who looked included.
     if (step.random) randomizeBottom(state, seat, under);
-  } else if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
+  } else if (step.rest === 'graveyard' || step.rest === 'hand') moveAll(run, rest, step.rest, 'effect');
   memo.them = moved;
   return 'next';
 }

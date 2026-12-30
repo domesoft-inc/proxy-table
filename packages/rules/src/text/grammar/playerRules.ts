@@ -11,7 +11,7 @@ import { namedSuffix } from './named.js';
 import type { ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
 import { colorWord } from './vocab.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { manaRun } from './cost.js';
@@ -57,6 +57,7 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(seq(word('get'), counterKind, word('counters')), ([, kind]) => ({ what: 'getCounters' as const, counterKind: kind })),
   map(seq(lit('cast more than'), number, word('spell', 'spells'), lit('each turn')), ([, n]) => ({ what: 'cast' as const, limitPerTurn: n })),
   map(seq(word('cast'), spells), ([, f]) => withFilter('cast', f)),
+  map(alt(lit("activate planeswalkers' loyalty abilities"), lit('activate loyalty abilities of planeswalkers'), lit('activate loyalty abilities')), () => ({ what: 'activate' as const, loyalty: true as const })),
   map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? withFilter('activate', withoutZone(f.f)) : null)),
   map(lit('activate abilities'), () => ({ what: 'activate' as const })),
   map(lit('play lands from graveyards'), () => ({ what: 'playLand' as const, from: ['graveyard' as const] })),
@@ -193,7 +194,7 @@ const perEach: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 type Change = Omit<Rule<'costChange'>, 'k'>;
-type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf'>;
+type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf' | 'targets' | 'from'>;
 
 const casters: P<Group> = alt<P<Group>[]>(
   map(lit('you cast'), () => 'you' as const),
@@ -218,6 +219,10 @@ const subject: P<Subject> = alt<P<Subject>[]>(
   map(self, () => ({ spells: {}, who: 'you' as const, self: true as const })),
   // "Spells you cast that target the chosen player" (CR 614.12; text/enterChoice.ts keeps it to cards that make the choice).
   map(seq(castSpells, alt(lit('that target the chosen player'), lit('that target the chosen opponent'))), ([s]) => ({ ...s, targetsChosenPlayer: true as const })),
+  // "Spells you cast from your graveyard", "spells you cast from exile".
+  map(seq(castSpells, alt(map(lit('from your graveyard'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const))), ([s, z]) => (s.who === 'you' ? { ...s, from: [z] } : null)),
+  // "Spells you cast that target a creature" (CR 601.2c).
+  map(seq(castSpells, lit('that target'), word('a', 'an'), filterPhrase), ([s, , , f]) => (aimed(f) ? { ...s, targets: withoutZone(f.f) } : null)),
   // "Spells your opponents cast that target ~" (CR 601.2c).
   map(seq(castSpells, lit('that target ~')), ([s]) => ({ ...s, targetsSelf: true as const })),
   // "The first spell you cast each turn", "your first spell (you cast) each turn".
@@ -247,8 +252,15 @@ const change: P<Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>> = alt<P<Pick<
   manaChange,
 );
 
+/** One permanent a spell can target. */
+const aimed = (f: { f: ObjectFilter; plural: boolean }): boolean => !f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield');
+
+/** "~ costs {3} less to cast if it targets a tapped creature" (CR 601.2c, 601.2f): the spell itself, by what it targets. */
+const costByTarget: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange, lit('if it targets'), word('a', 'an'), filterPhrase), ([, , ch, , , f]) =>
+  (aimed(f) && ch.per === undefined && ch.reduce ? { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, ...ch, targets: withoutZone(f.f) })] } : null));
+
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
-export const costChangeStatic: P<PlayerRuleRead> = map(seq(subject, word('cost', 'costs'), change,
+export const costChangeStatic: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
   opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))), opt(seq(word('if'), lazy(() => condition)))), ([s, , ch, colored, when]) => {
   // "... less to cast if you control a Zombie" (CR 601.2f): said only of the spell itself.
   if (when !== undefined && !s.self) return null;
@@ -256,7 +268,7 @@ export const costChangeStatic: P<PlayerRuleRead> = map(seq(subject, word('cost',
   // Said of a reduction written in colored mana alone.
   if (colored && !(ch.reduce && ch.per === undefined && ch.life === undefined && ch.delta.every((d) => d.kind === 'color'))) return null;
   return { mods: [rule({ k: 'costChange', ...s, ...ch, ...(colored ? { coloredOnly: true as const } : {}) })], ...(when !== undefined ? { cond: when[1] } : {}) };
-});
+}));
 
 // ---------------------------------------------------------------------------------------------
 // Instructions of a resolving effect (CR 611.2, 104.2b, 104.3e)
@@ -278,7 +290,7 @@ const theirSpells: P<Omit<Subject, 'who'> & { who: PlayerRef }> = alt<P<Omit<Sub
   castSpells,
 );
 const costStep = (s: Omit<Subject, 'who'> & { who: PlayerRef }, ch: Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>): StepIR[] | null =>
-  (s.self || s.targetsSelf || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
+  (s.self || s.targetsSelf || s.targets || s.from || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
     : [ruleStep(s.who, { k: 'costChange', ...s, ...ch }, 'untilEOT')]);
 
 /** One instruction: "that player loses the game", "players can't gain life this turn", "spells you cast this turn cost {1} less to cast". */

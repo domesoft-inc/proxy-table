@@ -133,7 +133,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
 | `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`) |
 | `counterspells.ts` | counter, pay (one payer decides it; `each`: every player decides in turn order, then pays, then each answer's outcome; `together`: one cost shared out, paid in full or not at all; `x`: the value of {X}), `_player` (who "that player" is for one player's outcome) |
-| `gameEnd.ts` | loseGame, winGame (always one yes/no question to the controller first, default no; a yes can be taken back with the `undoVerdict` fix), playerRule (a rule about players for a while, kept in `GameState.playerRules`) |
+| `gameEnd.ts` | loseGame, winGame (always one yes/no question to the controller first, default no; a yes can be taken back with the `undoVerdict` fix; after a no a state trigger waits until its state has ended, `GameState.refusedStates`), playerRule (a rule about players for a while, kept in `GameState.playerRules`) |
 | `byHand.ts` | manual |
 | `combat.ts` | combatRule (a combat rule for the turn: who can't block it, must block, "all creatures able to block it do so", a cost to attack or block; kept in `state.combatRules`), becomeBlocked |
 | `turns.ts` | extraTurn (with what happens at that turn's end step), extraPhase (in the ending phase: by hand), endTurn and endCombat (the rest of the instructions first, then the stack is exiled and the game moves on in the middle of the resolution), skip, removeFromCombat |
@@ -1037,7 +1037,8 @@ again. What is left, with counts, is in `text/gaps.ts`.
 - Steps: `proliferate`, `flip` (coin), `prevent` (all damage or combat damage this turn, to or
   by something: `GameState.shields`), counters removed wholesale (`counters.all`), a token for
   a targeted player (`token.underRef`), mana kept until end of turn (`addMana.keep`).
-- Statics: "is a Wizard in addition to its other types", "is green in addition to its other
+- Statics: "is a Wizard in addition to its other types", "can't be blocked except by N or more
+  creatures" (any N; menace is two: `rules.ts fewestBlockers`, the prompt's `needs`), "is green in addition to its other
   colors", "can't be blocked except by creatures with flying", "without flying" in a filter.
 - Invented keyword actions: a word explained in reminder text where it is used ("..., muster.
   (Draw a card, then discard a card. ...)") is learned with the card pool and means its

@@ -3,11 +3,12 @@
 // that leaves out what was chosen. explain.ts and explainTrigger.ts ask here; the words are the
 // ones grammar/turnFacts.ts and grammar/triggerLimits.ts read back.
 import type { AbilityOf, ConditionIR, ObjectFilter, Quantity, Ref, TriggerIR, TurnFactIR } from '../ir.js';
+import { ORDINAL_WORDS } from './grammar/vocab.js';
 
 const more = (n: [string, number] | undefined, one: string, many: string): string =>
   (n ? n[1] + (n[0] === '<=' ? ' or fewer ' : ' or more ') + many : one);
 
-const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth'];
+const ORDINALS = ORDINAL_WORDS;
 export const ordinalWord = (n: number): string => ORDINALS[n - 1] ?? n + 'th';
 
 /** The 'happened' conditions this package added, or null for the ones explain.ts words itself. */
