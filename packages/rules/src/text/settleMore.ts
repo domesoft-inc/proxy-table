@@ -220,7 +220,8 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       const fought = cond?.c === 'turnFact' && cond.fact.k === 'inCombat' && cond.fact.what.t === 'it';
       if (fought && !mine) return null;
       // An X in a description is the X announced for a spell or an activated ability (CR 107.3a); a trigger has none.
-      if (moreFields(unquoted(b)).has('manaValueX')) return null;
+      // But "when ~ enters, if you cast it": the X is the one announced for that spell (CR 107.3m).
+      if (moreFields(unquoted(b)).has('manaValueX') && !(mine && first.ev === 'enters' && events.length === 1 && cond?.c === 'youCast')) return null;
       const hasIt = comparedWith({ when: first, cond }).some((r) => r.t === 'it');
       if (hasIt && !mine) return null;
       // "with toughness less than its power" is the described creature's own power, which no field

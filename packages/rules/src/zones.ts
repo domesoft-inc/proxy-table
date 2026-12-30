@@ -514,6 +514,7 @@ export const createStackAbility: ZonesModule['createStackAbility'] = (state, lib
     ability: init.ability ? clone(init.ability) : null,
     abilityIndex: init.abilityIndex,
     bindings: clone(init.bindings),
+    ...(init.bindings.castX && 'n' in init.bindings.castX ? { x: init.bindings.castX.n } : {}),
     // A triggered or manual item is on the stack once it is there (CR 603.3); an activation is
     // complete only at CR 602.2b's end, which casting.ts marks.
     complete: init.kind !== 'activated',

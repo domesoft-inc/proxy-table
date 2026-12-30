@@ -104,7 +104,8 @@ export type EventBody =
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
   | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
-  | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat }
+  /** x: on a cast, the value announced for the spell's X (CR 601.2b). */
+  | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat; x?: number }
   /** A stack object resolved (CR 608), was countered (CR 701.6), or was removed for having no legal target (CR 608.2b). */
   | { k: 'resolve' | 'countered' | 'fizzled'; obj: ObjId }
   /** The last chapter ability of a Saga has resolved (CR 714.2e). */

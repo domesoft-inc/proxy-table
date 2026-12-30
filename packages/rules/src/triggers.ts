@@ -14,7 +14,7 @@
 // zones.moveObjects call) left at the same time and see each other leave.
 import { extraTriggers, triggerStopped, type TriggerCause } from './replace.js';
 import { hasBlessing } from './blessing.js';
-import { castBy, castFromHand } from './castRecord.js';
+import { castBy, castX, castFromHand } from './castRecord.js';
 import { emblemCandidates } from './emblems.js';
 import { eventPlayerIs } from './enchantPlayer.js';
 import { monarchOf, monarchTriggers } from './monarch.js';
@@ -1117,6 +1117,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
                 // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
                 ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),
+                // "When ~ enters" speaking of X: the X of the spell it was (CR 107.3m).
+                ...(fact.ev === 'enters' && fact.subject?.id === c.d.id && /"x":true|"manaValueX"/.test(JSON.stringify(ir.effect)) ? { castX: { n: castX(state, c.d.id) ?? 0 } } : {}),
                 ...castBindings(when.opposing && fact.opposing ? { ...fact, bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : fact, ir),
                 // The player the intervening "if" spoke of, not the one whose step it is.
                 ...thatPlayer,

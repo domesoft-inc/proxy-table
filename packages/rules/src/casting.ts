@@ -609,7 +609,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         const card = cardOf(state, obj);
         // CR 903.8: each cast from the command zone raises the tax of that commander.
         if (card && card.commander && st.castFrom === 'command') card.castsFromCommand += 1;
-        const cast = emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat });
+        const cast = emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat, ...(typeof st.x === 'number' ? { x: st.x } : {}) });
         // "When that mana is spent to cast ...": what the mana that paid for it carries (spentRiders.ts).
         manaSpentTriggers(state, lib, obj, seat, cast.seq);
         // "Once during each of your turns, you may cast ...": that permission is used up (castWays.ts).

@@ -40,3 +40,18 @@ export function castFromHand(state: GameState, id: ObjId): boolean {
   }
   return false;
 }
+
+/** The X announced for the spell this permanent was (CR 107.3m); null when it was not cast with one, or the events no longer say. */
+export function castX(state: GameState, id: ObjId): number | null {
+  let spell: ObjId | null = null;
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const b = state.events[i]?.e;
+    if (!b) continue;
+    if (spell === null) {
+      if (b.k !== 'zone' || b.new !== id || b.to !== 'battlefield') continue;
+      if (b.from !== 'stack') return null;
+      spell = b.old;
+    } else if (b.k === 'cast' && b.obj === spell) return b.x ?? null;
+  }
+  return null;
+}
