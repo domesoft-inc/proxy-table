@@ -82,12 +82,37 @@ function touchedAs(s: StepIR): Ante | 'same' {
   return UNKNOWN;
 }
 
+/** Instructions that name their own target and an amount beside it. */
+const AIMED: ReadonlySet<string> = new Set(['counters', 'pump', 'damage']);
+/**
+ * "Put X +1/+1 counters on target creature, where X is that creature's power": the amount is of the instruction's own target
+ * (CR 608.2c). said: only where the words are "that <noun>" and the noun fits it; otherwise only where they are "its".
+ */
+function amountOfTarget(s: StepIR, said: boolean): StepIR {
+  const rec = s as unknown as Rec;
+  const to = (s.op === 'damage' ? s.to : s.op === 'counters' ? s.on : rec.what) as Ref | undefined;
+  if (!AIMED.has(s.op) || to?.t !== 'target' || to.req.what !== 'object' || to.req.max !== 1) return s;
+  const kinds = kindsOfRef(to);
+  const put = (x: unknown): unknown => {
+    if (typeof x !== 'object' || x === null) return x;
+    if (Array.isArray(x)) return x.map(put);
+    const r = x as Rec;
+    if (r.t === 'it' && (typeof r.noun === 'string') === said) return !said || (kinds !== undefined && r.each !== true && fits(r.noun as ThatNoun, kinds) !== 'no') ? to : r;
+    return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, put(v)]));
+  };
+  return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, k === 'n' || k === 'p' || k === 't' ? put(v) : v])) as unknown as StepIR;
+}
+
 export interface Settled { body: Body; unclear: string | null }
 
 /** Decides every "that <noun>" of an effect whose targets are numbered, and takes the nouns off. */
 export function settleThat(body: Body): Settled {
-  const b = body as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
-  if (!b.effect || !/"noun":|"saidIt":/.test(JSON.stringify(b.effect))) return { body, unclear: null };
+  const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
+  if (!b.effect) return { body, unclear: null };
+  // "Target creature gets +X/+0 until end of turn, where X is its power", of a spell or an ability with no event and no cost that "it" could mean.
+  const [first] = b.effect.steps;
+  if (first && first.op !== 'damage' && (!b.when || NO_OBJECT_EVENTS.has(b.when.ev)) && !b.cost?.parts.some((p) => 'what' in p && p.what.t !== 'self')) b.effect = { ...b.effect, steps: [amountOfTarget(first, false), ...b.effect.steps.slice(1)] };
+  if (!/"noun":|"saidIt":/.test(JSON.stringify(b.effect))) return { body: b, unclear: null };
   let unclear: string | null = null;
   let recalled = false;
 
@@ -175,7 +200,8 @@ export function settleThat(body: Body): Settled {
   };
 
   const runStep = (s: StepIR, st: State, later: boolean): StepIR => {
-    const mine = own(s, st, later) as StepIR;
+    // After an event about ~ itself, "that creature" is not ~: it is the target the same instruction names.
+    const mine = own(st.cur === null && st.any ? amountOfTarget(s, true) : s, st, later) as StepIR;
     const apart = s.op === 'delayed';
     const inner: State = apart ? { cur: st.cur, seen: [...st.seen], any: st.any } : st;
     // "Until end of turn, whenever a creature deals combat damage to you, destroy that creature": the later event's own object (CR 603.7c).

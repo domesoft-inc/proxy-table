@@ -201,3 +201,36 @@ describe('"When the creature an opponent controls dies this turn, if you control
     expect([zoneOf(t, 'Test Lord'), waiting, t.sc.state.monarch ?? null]).toStrictEqual(['battlefield', 0, null]);
   });
 });
+
+describe('"put X +1/+1 counters on target creature, where X is that creature\'s power": the target, not ~ (CR 608.2c)', () => {
+  /** Test Seed enters as an enchantment, or as a 4/4 creature, and speaks of a 2/6. */
+  const seed = (words: string, type = 'Enchantment', more: CardSpec[] = []): { size: [number | null, number | null]; damage: number } => {
+    const text = 'When Test Seed enters, ' + words;
+    const t = playTable({ libraries: [lands(), lands()], hands: [[type === 'Enchantment' ? thing('Seed', type, text) : being('Seed', 'Plant', '4/4', text)], []], battlefield: [[ox('Ox', 2, 6), ...more], []] });
+    t.cast(0, 'Test Seed', both(say(true), aimAt(['Test Ox'])));
+    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Ox'));
+    return { size: [d.power, d.toughness], damage: t.sc.find('Test Ox').damage };
+  };
+  it('whether ~ has a power or not', () => {
+    for (const type of ['Enchantment', 'Creature']) {
+      expect(seed("put X +1/+1 counters on target creature, where X is that creature's power.", type)).toStrictEqual({ size: [4, 8], damage: 0 });
+      expect(seed("target creature gets +X/+0 until end of turn, where X is that creature's power.", type)).toStrictEqual({ size: [4, 6], damage: 0 });
+      expect(seed("Test Seed deals X damage to target creature, where X is that creature's power.", type)).toStrictEqual({ size: [2, 6], damage: 2 });
+    }
+  });
+  it('and twice as many with an effect that doubles them, of the power it had', () => {
+    const twice = thing('Twice', 'Enchantment', 'If one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.');
+    expect(seed("put X +1/+1 counters on target creature, where X is that creature's power.", 'Enchantment', [twice]).size).toStrictEqual([6, 10]);
+  });
+  it('a spell that says "its power" of its target works it out too', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Rage', 'Target creature gets +X/+0 until end of turn, where X is its power.')], []], battlefield: [[ox('Ox', 2, 6)], []] });
+    t.cast(0, 'Test Rage', aimAt(['Test Ox']));
+    expect([chars(t.sc.state, t.sc.lib, t.sc.id('Test Ox')).power, kinds(t)]).toStrictEqual([4, ['targets']]);
+  });
+  it('after an event about another creature the words mean that one', () => {
+    const shrine = thing('Shrine', 'Enchantment', "Whenever another creature you control enters, put X +1/+1 counters on target creature, where X is that creature's power.");
+    const t = playTable({ libraries: [lands(), lands()], hands: [[ox('Elk', 5, 5)], []], battlefield: [[shrine, ox('Ox', 2, 6)], []] });
+    t.cast(0, 'Test Elk', aimAt(['Test Ox']));
+    expect(countersOf(t, 'Test Ox')).toBe(5);
+  });
+});
