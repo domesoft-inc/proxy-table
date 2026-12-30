@@ -14,12 +14,16 @@ export const MAX_BLACKJACK_TABLES = 20;
 
 interface Seat {
   playerId: string;
+  /** What its owner's app alone knows: the id is seen by others, so it does not prove who is back. */
+  key?: string;
   name: string;
   bet: number;
   cards: number[];
   /** Nothing more to choose this round. */
   stood: boolean;
   outcome: Outcome | undefined;
+  /** The hand before this one, once the table has moved on. */
+  last?: { round: number; outcome: Outcome };
   conn: BlackjackSocket | null;
 }
 
@@ -58,6 +62,7 @@ export class BlackjackHall<T> {
     if (m.a === 'open' || m.a === 'sit') {
       const name = typeof m.name === 'string' ? m.name.trim().slice(0, 24) : '';
       const { playerId } = m;
+      const key = typeof m.key === 'string' ? m.key.slice(0, 64) : undefined;
       if (!name || !isPlayerId(playerId)) return false;
       if (this.at.has(conn)) return refuse('You are already at a table.');
       let table: Table<T> | undefined;
@@ -71,6 +76,7 @@ export class BlackjackHall<T> {
         table = typeof m.table === 'string' ? this.tables.get(m.table) : undefined;
         if (!table) return refuse('That table is gone.');
         seat = table.seats.findIndex((s) => s?.playerId === playerId);
+        if (seat >= 0 && table.seats[seat]!.key !== key) return refuse('That seat is someone else’s.');
         if (seat < 0) seat = table.seats.indexOf(null);
         if (seat < 0) return refuse('That table is full.');
       }
@@ -78,7 +84,7 @@ export class BlackjackHall<T> {
       if (had) {
         if (had.conn) this.at.delete(had.conn);
         had.name = name;
-      } else table.seats[seat] = { playerId, name, bet: 0, cards: [], stood: true, outcome: undefined, conn: null };
+      } else table.seats[seat] = { playerId, key, name, bet: 0, cards: [], stood: true, outcome: undefined, conn: null };
       this.timers.clearTimeout(table.idle);
       table.idle = undefined;
       this.watching.delete(conn);
@@ -149,6 +155,7 @@ export class BlackjackHall<T> {
   }
 
   private clearRound(table: Table<T>): void {
+    for (const s of table.seats) if (s?.bet && s.outcome) s.last = { round: table.round, outcome: s.outcome };
     table.round += 1;
     table.phase = 'betting';
     table.dealer = [];
@@ -224,7 +231,7 @@ export class BlackjackHall<T> {
       : null));
     const dealer = table.phase === 'playing' ? table.dealer.slice(0, 1) : [...table.dealer];
     table.seats.forEach((s, seat) => {
-      s?.conn?.send({ t: 'blackjackTable', id: table.id, seat, round: table.round, phase: table.phase, turn: table.turn, dealer, players });
+      s?.conn?.send({ t: 'blackjackTable', id: table.id, seat, round: table.round, phase: table.phase, turn: table.turn, dealer, players, ...(s.last ? { last: s.last } : {}) });
     });
   }
 }

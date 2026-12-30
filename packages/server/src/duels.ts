@@ -15,6 +15,8 @@ export const RINK_TICK_MS = 33;
 
 interface Seat {
   playerId: string;
+  /** What its owner's app alone knows: the id is seen by others, so it does not prove who is back. */
+  key?: string;
   name: string;
   ready: boolean;
   fleet: Ship[];
@@ -70,6 +72,7 @@ export class DuelHall<T> {
     if (m.a === 'open' || m.a === 'sit') {
       const name = typeof m.name === 'string' ? m.name.trim().slice(0, 24) : '';
       const { playerId } = m;
+      const key = typeof m.key === 'string' ? m.key.slice(0, 64) : undefined;
       if (!name || !isPlayerId(playerId)) return false;
       if (this.at.has(conn)) return refuse('You are already at a table.');
       let table: Table<T> | undefined;
@@ -77,13 +80,15 @@ export class DuelHall<T> {
       if (m.a === 'open') {
         if (!game) return false;
         if (this.tables.size >= MAX_DUEL_TABLES) return refuse('Every table is taken. Try again later.');
-        const id = `d${++this.made}-${Math.floor(this.random() * 36 ** 4).toString(36)}`;
+        // The game's letter first, so a client with a stake can tell which game to sit back down at.
+        const id = `${game[0]}${++this.made}-${Math.floor(this.random() * 36 ** 4).toString(36)}`;
         table = { id, game, seats: [null, null], phase: 'setup', match: 0, wager: 0, turn: 0, winner: null, rink: newRink(), clock: undefined, idle: undefined, at: 0 };
         this.tables.set(id, table);
       } else {
         table = typeof m.table === 'string' ? this.tables.get(m.table) : undefined;
         if (!table) return refuse('That table is gone.');
         const mine = table.seats.findIndex((s) => s?.playerId === playerId);
+        if (mine >= 0 && table.seats[mine]!.key !== key) return refuse('That seat is someone else’s.');
         const free = mine >= 0 ? mine : table.seats.indexOf(null);
         if (free < 0) return refuse('That table is full.');
         seat = free as 0 | 1;
@@ -93,7 +98,7 @@ export class DuelHall<T> {
         if (had.conn) this.at.delete(had.conn);
         had.name = name;
       } else {
-        table.seats[seat] = { playerId, name, ready: false, fleet: [], shots: [], target: home(seat), conn: null };
+        table.seats[seat] = { playerId, key, name, ready: false, fleet: [], shots: [], target: home(seat), conn: null };
         // A newcomer finds a table waiting, not the end of someone else's game.
         if (table.phase === 'over') {
           table.phase = 'setup';

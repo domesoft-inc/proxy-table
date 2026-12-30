@@ -3,8 +3,8 @@ import type { PoolState, Shot } from './pool.js';
 
 export type PoolClientMsg =
   | { t: 'pool'; a: 'list' }
-  | { t: 'pool'; a: 'open'; name: string; playerId: string }
-  | { t: 'pool'; a: 'sit'; table: string; name: string; playerId: string }
+  | { t: 'pool'; a: 'open'; name: string; playerId: string; key?: string }
+  | { t: 'pool'; a: 'sit'; table: string; name: string; playerId: string; key?: string }
   | ({ t: 'pool'; a: 'shot' } & Shot)
   | { t: 'pool'; a: 'again' }
   | { t: 'pool'; a: 'leave' };

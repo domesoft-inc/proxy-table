@@ -21,8 +21,8 @@ export interface BlackjackPlayer {
 
 export type BlackjackClientMsg =
   | { t: 'blackjack'; a: 'list' }
-  | { t: 'blackjack'; a: 'open'; name: string; playerId: string }
-  | { t: 'blackjack'; a: 'sit'; table: string; name: string; playerId: string }
+  | { t: 'blackjack'; a: 'open'; name: string; playerId: string; key?: string }
+  | { t: 'blackjack'; a: 'sit'; table: string; name: string; playerId: string; key?: string }
   /** Deals this player into the next hand. */
   | { t: 'blackjack'; a: 'bet'; amount: number }
   | { t: 'blackjack'; a: 'move'; move: 'hit' | 'stand' | 'double' }
@@ -41,5 +41,7 @@ export type BlackjackServerMsg =
     /** Only the first card while playing. */
     dealer: number[];
     players: (BlackjackPlayer | null)[];
+    /** How your own last finished hand went, for a player who was away when it ended. */
+    last?: { round: number; outcome: Outcome };
   }
   | { t: 'blackjackError'; text: string };

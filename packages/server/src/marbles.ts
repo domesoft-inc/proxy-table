@@ -10,6 +10,8 @@ export const MAX_MARBLE_TABLES = 20;
 
 interface Seat {
   playerId: string;
+  /** What its owner's app alone knows: the id is seen by others, so it does not prove who is back. */
+  key?: string;
   name: string;
   marble: number;
   bet: number;
@@ -46,6 +48,7 @@ export class MarbleHall<T> {
     if (m.a === 'open' || m.a === 'sit') {
       const name = typeof m.name === 'string' ? m.name.trim().slice(0, 24) : '';
       const { playerId } = m;
+      const key = typeof m.key === 'string' ? m.key.slice(0, 64) : undefined;
       if (!name || !isPlayerId(playerId)) return false;
       if (this.at.has(conn)) return refuse('You are already at a table.');
       let table: Table<T> | undefined;
@@ -59,6 +62,7 @@ export class MarbleHall<T> {
         table = typeof m.table === 'string' ? this.tables.get(m.table) : undefined;
         if (!table) return refuse('That table is gone.');
         seat = table.seats.findIndex((s) => s?.playerId === playerId);
+        if (seat >= 0 && table.seats[seat]!.key !== key) return refuse('That seat is someone else’s.');
         if (seat < 0) seat = table.seats.indexOf(null);
         if (seat < 0) return refuse('That table is full.');
       }
@@ -70,7 +74,7 @@ export class MarbleHall<T> {
         // Everyone seated needs a marble of their own.
         const taken = table.seats.filter(Boolean).length + 1;
         if (taken > table.marbles) this.resize(table, taken);
-        table.seats[seat] = { playerId, name, marble: this.free(table, 1), bet: BETS[1], ready: false, conn: null };
+        table.seats[seat] = { playerId, key, name, marble: this.free(table, 1), bet: BETS[1], ready: false, conn: null };
       }
       this.timers.clearTimeout(table.timer);
       table.timer = undefined;
