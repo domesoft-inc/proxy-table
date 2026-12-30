@@ -237,3 +237,46 @@ describe('taking some of the top cards: the question says what becomes of the ot
     expect(asked('Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard.', [ox('L1')])).toStrictEqual(['Choose 1 to put into your hand.']);
   });
 });
+
+describe('what nobody else may know stays unsaid at every step (CR 400.2, 401.5, 701.20e, 101.4a)', () => {
+  /** Every hidden card (named "Hid ...") each seat, or the spectator (null), is told of, and at which step, from the start of play on. */
+  const watched = (t: PlayTable): Map<string, string[]> => {
+    const told = new Map<string, string[]>();
+    const names = t.sc.state.players.map((_, i) => 'P' + i);
+    const act = t.d.act;
+    const scan = (r: ReturnType<typeof act>, step: string): void => {
+      for (const seat of [0, 1, 2, null]) {
+        const text = JSON.stringify([viewFor(r.state, t.sc.lib, seat), eventsFor(r.state, t.sc.lib, seat, r.events)]) + (seat === null ? r.events.map((e) => logLine(r.state, t.sc.lib, e, names) ?? '').join() : '');
+        for (const m of text.matchAll(/Hid \w+/g)) {
+          const at = String(seat);
+          const list = told.get(m[0]) ?? [];
+          if (!list.some((x) => x.startsWith(at + ' '))) told.set(m[0], [...list, at + ' ' + step]);
+        }
+      }
+    };
+    t.d.act = (seat, a) => { const r = act(seat, a); scan(r, a.t === 'answer' ? a.answer.k : a.t); return r; };
+    return told;
+  };
+  const who = (told: Map<string, string[]>, name: string): string[] => (told.get(name) ?? []).map((x) => x.split(' ')[0] as string).sort();
+  it('cards looked at: only what is put onto the battlefield is seen, and the next card by nobody', () => {
+    const wide = spell('Test Dawn', 'Look at the top three cards of your library. You may put any number of permanent cards from among them onto the battlefield. Put the rest into your hand.');
+    const t = playTable({ players: 3, libraries: [[ox('Hid One'), ox('Hid Two'), spell('Hid Three', 'You gain 1 life.'), ox('Hid Next')], ...lands(2)], hands: [[wide], [], []] });
+    const told = watched(t);
+    t.cast(0, 'Test Dawn', pick('Hid One'));
+    expect(board(t)).toStrictEqual(['Hid One']);
+    expect(hand(t).sort()).toStrictEqual(['Hid Three', 'Hid Two']);
+    expect(['Hid One', 'Hid Two', 'Hid Three', 'Hid Next'].map((n) => who(told, n))).toStrictEqual([['0', '1', '2', 'null'], ['0'], ['0'], []]);
+  });
+  it('each player may discard and draw: no discard is told of before the last has chosen, and no card drawn but to who drew it', () => {
+    const swap = spell('Test Swap', 'Each player may discard a card and draw a card.');
+    const pair = (a: string): CardSpec[] => [ox('Hid ' + a + '1'), ox('Hid ' + a + '2')];
+    const t = playTable({ players: 3, libraries: [[ox('Hid LA')], [ox('Hid LB')], [ox('Hid LC')]], hands: [[swap, ...pair('A')], pair('B'), pair('C')] });
+    const told = watched(t);
+    const early: string[][] = [];
+    const others = (): string[] => [['A', '0'], ['B', '1'], ['C', '2']].flatMap(([a, own]) => ['1', '2'].flatMap((n) => who(told, 'Hid ' + a + n).filter((s) => s !== own).map((s) => a + n + ' to ' + s)));
+    t.cast(0, 'Test Swap', both(say(true), (p) => { if (p.body.k === 'chooseObjects') early.push(others()); return undefined; }));
+    expect(early).toStrictEqual([[], [], []]);
+    expect([yard(t, 0)[0], yard(t, 1), yard(t, 2)]).toStrictEqual(['Hid A1', ['Hid B1'], ['Hid C1']]);
+    expect(['Hid A1', 'Hid A2', 'Hid LA', 'Hid LB', 'Hid LC'].map((n) => who(told, n))).toStrictEqual([['0', '1', '2', 'null'], ['0'], ['0'], ['1'], ['2']]);
+  });
+});
