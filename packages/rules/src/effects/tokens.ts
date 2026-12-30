@@ -35,7 +35,7 @@ function statOf(run: Run, q: Quantity | undefined): StatValue | null {
 
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
 /** The card an object became when it changed zones, if it is still there. */
-function movedTo(run: Run, old: ObjId): GameObject | undefined {
+export function movedTo(run: Run, old: ObjId): GameObject | undefined {
   for (let i = run.state.events.length - 1; i >= 0; i--) {
     const e = run.state.events[i]?.e;
     if (e && e.k === 'zone' && e.old === old) return e.new === null ? undefined : findObject(run.state, e.new);

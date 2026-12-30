@@ -388,6 +388,12 @@ export type StepIR =
   | { op: 'hideaway'; n: Quantity }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
+  /**
+   * "When that token leaves the battlefield, return all cards exiled with ~ except ~": the other
+   * permanents exiled to pay for it, tapped under their owners' control (CR 603.7c, 607.2a).
+   * now: the delayed trigger doing the returning.
+   */
+  | { op: 'returnPaidWith'; now?: true }
   /** "If you've done all four this turn, transform ~": the four bendings (CR 701.27). */
   | { op: 'transformIfAllBent' }
   /** For each blight counter on the source, each opponent sacrifices a nonland permanent, discards a card or loses 4 life (CR 608.2e). */

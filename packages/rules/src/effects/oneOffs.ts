@@ -1,5 +1,7 @@
 // Instructions that are one sentence long each but ask several players in turn, so each is a step of
 // its own: what was answered so far is kept in the step's memo between questions.
+import { findObject } from '../state.js';
+import { movedTo } from './tokens.js';
 import { bentAll } from '../bends.js';
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
@@ -113,6 +115,21 @@ export function blightToll(run: Run, step: StepOf<'blightToll'>, answers: Answer
 
 export function transformIfAllBent(run: Run, _step: StepOf<'transformIfAllBent'>): Out {
   return bentAll(run.state, run.you) ? [{ op: 'transform', what: { t: 'self' } }] : 'next';
+}
+
+export function returnPaidWith(run: Run, step: StepOf<'returnPaidWith'>): Out {
+  const bindings = run.st.bindings;
+  if (step.now) {
+    const ids = Object.entries(bindings).flatMap(([name, b]) => (name.startsWith('paidWith') && 'obj' in b ? [b.obj] : []));
+    moveAll(run, ids.filter((id) => findObject(run.state, id)?.zone === 'exile'), 'battlefield', 'effect', { tapped: true });
+    return 'next';
+  }
+  // The cards exiled to pay, by the ids they have in exile; the permanent the ability is on stays there.
+  run.st.paid.exiled.filter((id) => id !== run.st.source).forEach((id, i) => {
+    const now = movedTo(run, id);
+    if (now && now.zone === 'exile') bindings['paidWith' + i] = { obj: now.id };
+  });
+  return [{ op: 'delayed', when: { ev: 'leaves' }, watch: 'object', on: { t: 'it' }, body: { steps: [{ op: 'returnPaidWith', now: true }] } }];
 }
 
 /** The X of the cost was fixed as the ability was activated (casting.ts): nothing left to do. */
