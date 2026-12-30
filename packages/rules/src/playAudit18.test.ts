@@ -159,6 +159,26 @@ describe('devoured as it enters: neither sees the other (CR 603.6a, 603.10a)', (
   });
 });
 
+describe('"each opponent may ...; for each opponent who doesn\'t ..." asked of a single opponent (CR 608.2d)', () => {
+  const dream = being('Test Dream', 'Nightmare', '3/3', "At the beginning of your end step, you may sacrifice an artifact, creature, enchantment, land, or planeswalker. If you do, each opponent may sacrifice a permanent of their choice that shares a card type with it. For each opponent who doesn't, that player loses 2 life and you draw a card.");
+  const run = (players: number, yes: boolean): PlayTable => {
+    const t = playTable({ players, libraries: lands(players), battlefield: [[dream, ox('Mine')], ...Array.from({ length: players - 1 }, (_x, i) => [ox('Theirs ' + (i + 1))])] });
+    until(t, 'end', both((p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat === 0 || yes } : undefined), take('Mine')));
+    return t;
+  };
+  it('the question is the same as for one of several, and says what a no costs', () => {
+    const said = (t: PlayTable): string | undefined => questions(t)[1];
+    expect(said(run(2, false))).toBe('You may: sacrifice a permanent that shares a card type with the sacrificed permanent. If you do not: lose 2 life, and Seat 1 draws a card.');
+    expect(said(run(2, false))).toBe(said(run(3, false)));
+  });
+  it('and both answers do what they say', () => {
+    const no = run(2, false);
+    const yes = run(2, true);
+    expect([lives(no), hand(no).length, board(no)]).toStrictEqual([[40, 38], 1, ['Test Dream', 'Theirs 1']]);
+    expect([lives(yes), hand(yes).length, board(yes)]).toStrictEqual([[40, 40], 0, ['Test Dream']]);
+  });
+});
+
 describe('the words of an ability a token or another permanent was given name it (CR 201.5)', () => {
   /** Every text any seat or a spectator is sent now, and the log. */
   const raw = (t: PlayTable): string[] => JSON.stringify([
