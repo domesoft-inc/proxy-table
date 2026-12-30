@@ -71,7 +71,12 @@ const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded',
  */
 function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
   if (step.who !== 'you' || step.whoRef || e.steps.length === 0) return describe(e);
-  return bareVerb(chainText(e.steps)).replace(/^you /, '').replace(/~/g, () => sourceDerived(run)?.name ?? 'this card');
+  // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
+  let quotes = 0;
+  return bareVerb(chainText(e.steps)).replace(/^you /, '').replace(/ ?"|~/g, (m) => {
+    if (m !== '~') { quotes += m === '"' ? -1 : 1; return m; }
+    return quotes > 0 ? 'this permanent' : sourceDerived(run)?.name ?? 'this card';
+  });
 }
 
 export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Out {
