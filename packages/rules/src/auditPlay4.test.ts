@@ -250,3 +250,39 @@ describe("the exiled card's owner creates a token as big as its mana value (CR 6
     expect([exiled(t), birds(t), yard(t, 0)]).toStrictEqual([['Test Ox'], [], ['Test Usher', 'Test Dismissal']]);
   });
 });
+
+describe('what a creature put there attacking attacks is chosen by its controller (CR 508.4)', () => {
+  const horn = ench('Test Horn', 'Whenever you attack, create two 1/1 red Soldier creature tokens that are tapped and attacking.');
+  const gate = ench('Test Gate', 'Whenever you attack, you may put a creature card from your hand onto the battlefield tapped and attacking.');
+  const walker = readCard('Test Walker', 'Legendary Planeswalker — Test', '{3}', '+1: You gain 1 life.');
+  const table = (mine: CardSpec, theirs: CardSpec[][] = [[], []]): PlayTable => playTable({
+    players: theirs.length + 1, libraries: lands(theirs.length + 1), hands: [[ox('Test Elk', 3, 3)], ...theirs.map(() => [])],
+    battlefield: [[mine, ox()], ...theirs.map((list) => list.map((c) => (c === walker ? placed(c, { counters: { loyalty: 6 } }) : c)))],
+  });
+  const asks = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' && p.body.text.includes('attacking') ? [p.body.text] : []));
+  /** Takes this many of those asked about at each question about what they attack, in order. */
+  const take = (...counts: number[]): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseObjects' && p.body.text.includes('attacking') ? { k: 'chooseObjects', objs: p.body.from.slice(0, counts.shift() ?? 0) } : undefined);
+  it('each of two tokens attacks another player', () => {
+    const t = table(horn, [[], [], []]);
+    fight(t, [['Test Ox', 1]], [], take(1, 1));
+    expect([lives(t), asks(t).length]).toStrictEqual([[40, 38, 39, 39], 2]);
+  });
+  it('those nobody chose something for attack what the first attacker attacks', () => {
+    const t = table(horn);
+    fight(t, [['Test Ox', 2]], [], take(0));
+    expect([lives(t), asks(t).length]).toStrictEqual([[40, 40, 36], 1]);
+  });
+  it('a creature put there from a hand may attack a planeswalker', () => {
+    const t = table(gate, [[walker]]);
+    fight(t, [['Test Ox', 1]], [], take(1));
+    expect([lives(t), t.sc.find('Test Walker').counters.loyalty]).toStrictEqual([[40, 38], 3]);
+  });
+  it('nothing is asked with one thing to attack, or when the card says what is attacked', () => {
+    const one = table(horn, [[]]);
+    fight(one, [['Test Ox', 1]]);
+    expect([lives(one), asks(one)]).toStrictEqual([[40, 36], []]);
+    const said = table(being('Test Captain', 'Soldier', '2/2', 'Whenever Test Captain attacks, create two 1/1 white Soldier creature tokens that are tapped and attacking defending player.'));
+    fight(said, [['Test Captain', 2]]);
+    expect([lives(said), asks(said)]).toStrictEqual([[40, 40, 36], []]);
+  });
+});

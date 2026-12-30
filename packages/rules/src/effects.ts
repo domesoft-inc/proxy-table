@@ -60,6 +60,7 @@ import { chooseValue, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
 import { becomeMonarchStep, designate, emblem } from './effects/designations.js';
 import { eachDoes, eachOne, inTurn, setIt } from './effects/inTurn.js';
+import { attackWhat } from './effects/attackWhat.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { piles } from './effects/piles.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
@@ -301,7 +302,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   encore, _encoreToken: encoreToken,
   discover: cascade,
   explore, acted, reselect, ringTempts,
-  myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt,
+  myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt, _attackWhat: attackWhat,
   addMana: mana,
   modal, _chosen: chosenModal, _list: ownList,
   choosePlayer, vote, enterWith,
