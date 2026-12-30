@@ -32,7 +32,7 @@ import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects,
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
-import { extraLandDrops, untargetable } from './rules.js';
+import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
 import type { CardType, CastStage, Derived, GameObject, GameState, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
@@ -1340,6 +1340,10 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
  * as the timing rules and the quick affordability check (costs.canPay) allow. Pure.
  */
 export function playableActions(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
+  return withOneBoard(state, lib, () => offered(state, lib, seat));
+}
+
+function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
   const hints: ActionHint[] = [];
   if (state.stage !== 'playing' || !isPlaying(state, seat)) return hints;
   if (canCancel(state, seat)) hints.push({ action: { t: 'cancel' }, obj: state.casting?.obj ?? null, label: 'Cancel' });

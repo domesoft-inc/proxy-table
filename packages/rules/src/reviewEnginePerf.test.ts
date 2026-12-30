@@ -5,6 +5,8 @@ import { firstOfEachName } from './effects/choices.js';
 import type { CardLibrary } from './library.js';
 import { manaSources } from './mana.js';
 import type { GameState } from './state.js';
+import { playableActions } from './casting.js';
+import { ruleBoard, withOneBoard } from './rules.js';
 import { bindingsRead } from './triggers.js';
 import type { EffectIR } from './ir.js';
 import { playTable, written } from './testing/play.js';
@@ -100,5 +102,45 @@ describe('the bindings a trigger takes from its event', () => {
     expect([...bindingsRead(effect)]).toStrictEqual(['castNth']);
     effect.steps = [{ op: 'gainLife', who: 'you', n: { bound: 'castBefore' } }];
     expect([...bindingsRead(effect)]).toStrictEqual(['castBefore']);
+  });
+});
+
+describe('what a player is offered', () => {
+  const guard = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  const zap = (n: string) => written('Test Zap ' + n, 'Sorcery', '{1}', 'Destroy target creature.');
+  /** A table with that many creatures across from two spells with a target each, and a rule that forbids one of them. */
+  const big = (creatures: number) => playTable({
+    hands: [[zap('A'), zap('B')], []], pools: ['CC', ''],
+    battlefield: [[...forests(4), written('Test Rod', 'Artifact', '{1}', '{1}, {T}: Tap target creature.')], [written('Test Ward', 'Enchantment', '{1}', 'Players can\'t gain life.'), ...Array.from({ length: creatures }, (_, i) => guard('Test Guard ' + i))]],
+  });
+  it('the board is read once, not once for each creature that could be a target', () => {
+    const lookups = (creatures: number): number => {
+      const t = big(creatures);
+      const counted = countingLookups(t.sc.state);
+      expect(playableActions(counted.state, t.sc.lib, 0).filter((h) => h.action.t === 'cast')).toHaveLength(2);
+      return counted.lookups();
+    };
+    // Five times the creatures cost less than eight times the lookups; before, more than ten times.
+    expect(lookups(100)).toBeLessThan(lookups(20) * 8);
+  });
+  it('asking changes nothing, and what is asked next sees the board as it then is', () => {
+    const t = big(3);
+    const before = JSON.stringify(t.sc.state);
+    const casts = () => playableActions(t.sc.state, t.sc.lib, 0).filter((h) => h.action.t === 'cast').length;
+    expect([casts(), casts()]).toStrictEqual([2, 2]);
+    expect(JSON.stringify(t.sc.state)).toBe(before);
+    // The same state object, changed: nothing is remembered from one question to the next.
+    for (let i = 0; i < 3; i++) t.sc.find('Test Guard ' + i).zone = 'exile';
+    t.sc.state.zones.battlefield = t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.zone === 'battlefield');
+    expect(casts()).toBe(0);
+  });
+  it('a rule in force is found whether or not the board is kept', () => {
+    const t = big(1);
+    const rules = () => ruleBoard(t.sc.state, t.sc.lib).mods.map((m) => m.rule.k);
+    const [apart, kept] = [rules(), withOneBoard(t.sc.state, t.sc.lib, () => [rules(), rules()])];
+    expect(apart.length).toBeGreaterThan(0);
+    expect(kept).toStrictEqual([apart, apart]);
+    // A board given by the caller is the caller's.
+    expect(withOneBoard(t.sc.state, t.sc.lib, () => [ruleBoard(t.sc.state, t.sc.lib).all.length > 0, ruleBoard(t.sc.state, t.sc.lib, []).all.length])).toStrictEqual([true, 0]);
   });
 });
