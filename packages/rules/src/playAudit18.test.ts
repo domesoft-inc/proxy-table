@@ -117,6 +117,29 @@ describe('two instances of replicate or squad are paid separately, and each coun
   });
 });
 
+describe('devour: what enters with it cannot be devoured (CR 614.13a)', () => {
+  const maw = being('Test Maw', 'Fungus', '4/4', 'Devour 2');
+  const back = spell('Test Dawn', 'Return all creature cards from your graveyard to the battlefield.');
+  it('two creatures returned together: only what was there before is offered', () => {
+    const t = playTable({ libraries: lands(2), hands: [[back], []], graveyards: [[maw, ox('New')], []], battlefield: [[ox('Old')], []] });
+    const offered: string[][] = [];
+    t.cast(0, 'Test Dawn', (p, x) => { if (p.body.k !== 'chooseObjects') return undefined; offered.push(x.names(p.body.from)); return { k: 'chooseObjects', objs: p.body.from }; });
+    expect([offered, board(t), chars(t.sc.state, t.sc.lib, t.sc.id('Test Maw')).power]).toStrictEqual([[['Old']], ['New', 'Test Maw'], 6]);
+  });
+  it('with nothing else there it is not asked', () => {
+    const t = playTable({ libraries: lands(2), hands: [[back], []], graveyards: [[maw, ox('New')], []] });
+    t.cast(0, 'Test Dawn');
+    expect([choices(t), board(t)]).toStrictEqual([[], ['New', 'Test Maw']]);
+  });
+  it('two token copies of it made together do not devour each other', () => {
+    const twins = readCard('Test Twins', 'Sorcery', '{0}', "Create two tokens that are copies of target creature.");
+    const t = playTable({ libraries: lands(2), hands: [[twins], []], battlefield: [[maw, ox('Old')], []] });
+    const offered: string[][] = [];
+    t.cast(0, 'Test Twins', (p, x) => { if (p.body.k === 'targets') return aimAt(['Test Maw'])(p, x); if (p.body.k !== 'chooseObjects') return undefined; offered.push(x.names(p.body.from).sort()); return { k: 'chooseObjects', objs: [] }; });
+    expect([offered, board(t).length]).toStrictEqual([[['Old', 'Test Maw'], ['Old', 'Test Maw']], 4]);
+  });
+});
+
 describe('the words of an ability a token or another permanent was given name it (CR 201.5)', () => {
   /** Every text any seat or a spectator is sent now, and the log. */
   const raw = (t: PlayTable): string[] => JSON.stringify([

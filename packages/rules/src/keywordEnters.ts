@@ -17,6 +17,7 @@ import { newId } from './rng.js';
 import type { GameObject, GameState, ObjId, Task } from './state.js';
 import { findObject, makeMoveRequest, stamp } from './state.js';
 import { cantBeSacrificed } from './playerRules.js';
+import { enteredTogether } from './replace.js';
 import { moveObjects } from './zones.js';
 
 /** CR 702.63a: the time counters a permanent with these abilities enters with; each instance adds its own (CR 702.63c). */
@@ -105,7 +106,7 @@ export function runReadAhead(state: GameState, lib: CardLibrary, t: Task): void 
 /**
  * The 'devour' task (CR 702.82a): the creatures its controller chooses are sacrificed, all at once,
  * and N +1/+1 counters are put on it for each; then the next devour it has, if any. memo.left: the
- * numbers still to come.
+ * numbers still to come; memo.beside: tokens made with it. What enters at the same time cannot be chosen (CR 614.13a).
  */
 export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
   const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
@@ -114,8 +115,10 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
   const answer = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
   if (n === undefined || findObject(state, id)?.zone !== 'battlefield') return;
   const d = chars(state, lib, id);
+  const entry = state.events.find(({ e }) => e.k === 'zone' && e.to === 'battlefield' && e.new === id)?.e;
+  const beside = [...(Array.isArray(t.memo.beside) ? t.memo.beside as ObjId[] : []), ...(entry?.k === 'zone' ? enteredTogether(state, entry.batch) : [])];
   const able = state.zones.battlefield.filter((x) => {
-    if (x === id) return false;
+    if (x === id || beside.includes(x)) return false;
     const other = chars(state, lib, x);
     return other.controller === d.controller && other.types.includes('creature') && !cantBeSacrificed(state, lib, x);   // CR 101.2
   });
@@ -132,7 +135,7 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
     moveObjects(state, lib, eaten.map((x) => makeMoveRequest(x, 'graveyard', 'sacrifice')));
     putCounters(state, lib, id, '+1/+1', n * eaten.length, d.controller);
   }
-  if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1) } });
+  if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1), ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });
 }
 
 /** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */
