@@ -7,7 +7,7 @@ import {
   MARKETS, WAGER_KINDS, WAGER_STATS, chance, describeWager, rangesFor, seenFor, timesFor,
   wagerWon, type GameFacts, type Market, type Profile, type ServerMsg, type Wager, type WagerKind,
 } from '@proxytable/shared';
-import { hasSportsbook } from '@proxytable/shared';
+import { hasSportsbook, wagerPays } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
 import { getPref, setPref } from '../prefs.js';
 import { picture } from '../casino/pictures.js';
@@ -39,7 +39,7 @@ export interface GameBets {
 
 const n = (value: number): string => value.toLocaleString('en-US');
 const betsIn = (room: string): Wager[] => (profile().wagers ?? []).filter((w) => w.room === room);
-const pays = (w: Pick<Wager, 'amount' | 'times'>): number => Math.floor(w.amount * w.times);
+const pays = wagerPays;
 
 let amount = 25;
 /** Brings the outcomes up to date with the stake, without redrawing the box being typed in. */
