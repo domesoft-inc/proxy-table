@@ -399,6 +399,12 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   return 'next';
 }
 
+/** Whether an effect has this player looking at cards of a library that not everybody sees (Memo.aside). */
+export const lookingAt = (run: Run, seat: Seat): boolean => (run.memo.aside ?? []).some((id) => {
+  const o = findObject(run.state, id);
+  return o?.zone === 'library' && o.revealedTo !== 'all' && o.revealedTo.includes(seat);
+});
+
 /** What a player who is told to choose may choose among, in the zone the instruction names (CR 608.2d). */
 export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat, next?: QStep): ObjId[] {
   const { state, lib } = run;
@@ -517,6 +523,14 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
       seat, for: run.obj.id, title: 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
       body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (inOrder(run, max) || purpose(run, max > 1)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
+    }));
+  }
+  // Asked also when none of them fits: the player is looking at the cards (CR 701.20e), and the others are not told that none did (CR 400.2).
+  if (!answers && n > 0 && from.length === 0 && step.aside && lookingAt(run, seat)) {
+    return askFor(run, makePrompt(state, {
+      seat, for: run.obj.id, title: 'choosing for an effect', private: true,
+      body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: 'You are looking at these cards. None of them can be chosen' + purpose(run, true) + '.' },
+      default: { k: 'chooseObjects', objs: [] },
     }));
   }
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id));

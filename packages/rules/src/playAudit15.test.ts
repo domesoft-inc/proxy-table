@@ -138,3 +138,103 @@ describe('attaching with nothing to attach to cannot be chosen (CR 608.2d, 701.3
     expect([questions(t).length, t.sc.find('Test Sword').attachedTo]).toStrictEqual([1, { obj: t.sc.id('Test Ox') }]);
   });
 });
+
+describe('cards looked at with none that fits: the looker still sees them, and the others learn nothing (CR 701.20e, 400.2)', () => {
+  const smith = readCard('Test Smith', 'Sorcery', '{W}', 'Look at the top three cards of your library. You may put an Aura or Equipment card from among them onto the battlefield. If an Equipment is put onto the battlefield this way, you may attach it to a creature you control. Put the rest of those cards on the bottom of your library in a random order.');
+  const drake = readCard('Test Drake', 'Creature — Dragon', '{4}{R}', 'Whenever Test Drake attacks, look at the top two cards of your library. You may cast an instant or sorcery spell with mana value less than or equal to Test Drake\'s power from among them without paying its mana cost. Put the rest on the bottom of your library in a random order.', '3/5');
+  const sword = readCard('Test Sword', 'Artifact — Equipment', '{1}', 'Equip {2}');
+  const zap = readCard('Test Zap', 'Instant', '{R}', 'You gain 1 life.');
+  const listen = (t: PlayTable): string[] => {
+    const heard: string[] = [];
+    const { act } = t.d;
+    t.d.act = (seat, action) => {
+      const r = act(seat, action);
+      for (const v of [1, null]) heard.push(JSON.stringify([viewFor(r.state, t.sc.lib, v), eventsFor(r.state, t.sc.lib, v, r.events)]));
+      return r;
+    };
+    return heard;
+  };
+  /** What seat 1 and a spectator have been sent when the question is open, and what seat 0 sees then of the cards. */
+  const open = (t: PlayTable, heard: readonly string[]): { others: string; seen: string[]; prompt: Prompt | undefined } => {
+    const prompt = t.sc.state.pending?.prompts[0];
+    const others = heard.join('\n');
+    const mine = JSON.stringify(viewFor(t.sc.state, t.sc.lib, 0));
+    return { others, prompt, seen: ['Test Sword', 'Test Zap', 'Test Ox', 'Test Elk'].filter((n) => mine.includes(n)) };
+  };
+  const smithed = (library: CardSpec[]) => {
+    const t = playTable({ libraries: [[...library, ...lands()], []], hands: [[smith], []] });
+    const heard = listen(t);
+    t.put(0, 'Test Smith');
+    while (!t.sc.state.pending) pass(t);
+    return { ...open(t, heard), t };
+  };
+  it('"you may put an Aura or Equipment card from among them"', () => {
+    const none = smithed([ox('Ox'), ox('Elk')]);
+    expect(none.prompt).toMatchObject({ seat: 0, private: true, body: { k: 'chooseObjects', from: [], max: 0, text: 'You are looking at these cards. None of them can be chosen to put onto the battlefield.' } });
+    expect(none.seen).toStrictEqual(['Test Ox', 'Test Elk']);
+    expect(none.others).toBe(smithed([sword, ox('Elk')]).others);
+    none.t.settle();
+    expect([zoneOf(none.t, 'Test Ox'), none.t.sc.state.zones.stack]).toStrictEqual(['library', []]);
+  });
+  it('"you may cast an instant or sorcery spell from among them"', () => {
+    const dragon = (library: CardSpec[]) => {
+      const t = playTable({ libraries: [[...library, ...lands()], lands()], battlefield: [[drake], []] });
+      const heard = listen(t);
+      declare(t, [['Test Drake', 1]]);
+      while (!t.sc.state.pending) pass(t);
+      return open(t, heard);
+    };
+    const none = dragon([ox('Ox'), ox('Elk')]);
+    expect(none.prompt).toMatchObject({ seat: 0, private: true, body: { k: 'chooseObjects', from: [], max: 0, text: 'You are looking at these cards. None of them can be cast.' } });
+    expect(none.seen).toStrictEqual(['Test Ox', 'Test Elk']);
+    expect(none.others).toBe(dragon([zap, ox('Elk')]).others);
+  });
+  it('of cards everybody has seen nothing is asked', () => {
+    const mill = readCard('Test Sift', 'Sorcery', '{1}', 'Reveal the top three cards of your library. You may put an artifact card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.');
+    const t = playTable({ libraries: [[ox('Ox'), ox('Elk'), ...lands()], []], hands: [[mill], []] });
+    t.cast(0, 'Test Sift');
+    expect(t.asked.filter((p) => p.body.k === 'chooseObjects' && /None of them/.test(p.body.text))).toStrictEqual([]);
+  });
+});
+
+describe('what only one player may know stays with that player (CR 400.2, 701.20e)', () => {
+  type Allowed = Record<string, readonly number[] | 'all'>;
+  /** Plays, and reads after every action what each seat and a spectator are sent: the names and hidden ids that are not theirs. */
+  const leaks = (t: PlayTable, allowed: Allowed, play: () => void): string[] => {
+    const out = new Set<string>();
+    const { act } = t.d;
+    t.d.act = (seat, action) => {
+      const r = act(seat, action);
+      const { lib } = t.sc;
+      for (const v of [0, 1, 2, null]) {
+        const text = JSON.stringify([viewFor(r.state, lib, v), eventsFor(r.state, lib, v, r.events)]);
+        for (const [name, who] of Object.entries(allowed)) {
+          if (who === 'all' || (v !== null && who.includes(v))) continue;
+          if (text.includes(name)) out.add(v + ' reads ' + name);
+          for (const o of Object.values(r.state.objects)) if ((o.zone === 'library' || o.zone === 'hand') && o.card !== null && lib.defs[r.state.cards[o.card]?.def ?? '']?.name === name && text.includes('"' + o.id + '"')) out.add(v + ' sees the id of ' + name);
+        }
+      }
+      for (const name of Object.keys(allowed)) if (allowed[name] !== 'all' && r.events.some((e) => e.vis === 'public' && (logLine(r.state, lib, e, ['P0', 'P1', 'P2']) ?? '').includes(name))) out.add('the log says ' + name);
+      return r;
+    };
+    play();
+    return [...out];
+  };
+  const hidden = (...names: string[]): CardSpec[] => names.map((n) => creature('Hidden ' + n, '{1}', 1, 1));
+  it('cards looked at as a creature attacks, one of them taken or none', () => {
+    const knight = readCard('Test Knight', 'Creature — Cat Knight', '{2}{W}', 'Whenever this creature attacks, look at the top three cards of your library. You may put an Aura or Equipment card from among them onto the battlefield. If an Equipment is put onto the battlefield this way, you may attach it to a creature you control. Put the rest of those cards on the bottom of your library in a random order.', '3/3');
+    const blade = readCard('Hidden Sword', 'Artifact — Equipment', '{1}', 'Equip {2}');
+    for (const [top, choose, blades] of [[[blade, ...hidden('A', 'B')], no, [0]], [hidden('C', 'A', 'B'), no, [0]], [[blade, ...hidden('A', 'B')], both(pick('Hidden Sword'), yes), 'all']] as const) {
+      const t = playTable({ players: 3, libraries: [[...top, ...hidden('Under'), ...lands()], lands(), lands()], battlefield: [[knight], [], []] });
+      expect(leaks(t, { 'Hidden A': [0], 'Hidden B': [0], 'Hidden C': [0], 'Hidden Sword': blades, 'Hidden Under': [] }, () => fight(t, [['Test Knight', 1]], [], choose))).toStrictEqual([]);
+    }
+  });
+  it('a card another player exiles from their library and one casts: not the one under it, not before a yes either', () => {
+    const relm = readCard('Test Painter', 'Legendary Creature — Human Wizard', '{2}{R}', '{2}{R}, {T}: Target opponent exiles cards from the top of their library until they exile an instant, sorcery, or creature card. You may cast that card without paying its mana cost. If you cast a creature spell this way, it gains haste and "At the beginning of the end step, sacrifice this creature." Activate only as a sorcery.', '3/3');
+    for (const answer of [yes, no]) {
+      const t = playTable({ players: 3, libraries: [lands(), [basic('Forest'), ...hidden('Top', 'Under')], lands()], battlefield: [[relm], [], []] });
+      expect(leaks(t, { 'Hidden Under': [] }, () => t.activate(0, 'Test Painter', 0, both(aimAt([1]), answer)))).toStrictEqual([]);
+      expect(zoneOf(t, 'Hidden Top')).toBe(answer === yes ? 'battlefield' : 'exile');
+    }
+  });
+});
