@@ -16,6 +16,7 @@ import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, 
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
+import { doesNothing } from './idle.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, sourceDerived, spokenOf, whole } from './context.js';
@@ -120,10 +121,10 @@ export function inWords(run: Run, e: EffectIR): string {
  * Amounts everyone at the table can work out: of permanents, graveyards, counters and what the event
  * said. Never of a hand, a library or exile, whose cards the others may not know.
  */
-const openAmount = (q: Quantity): boolean => typeof q === 'object' && ['count', 'countersOn', 'total', 'times', 'bound', 'turned'].some((k) => k in q) && !/"zone":"(?!battlefield|graveyard)/.test(JSON.stringify(q));
+export const openAmount = (q: Quantity): boolean => typeof q === 'object' && ['count', 'countersOn', 'total', 'times', 'bound', 'turned'].some((k) => k in q) && !/"zone":"(?!battlefield|graveyard)/.test(JSON.stringify(q));
 
 /** "Its power", of something everyone sees, or saw as it last was: not of a card in a hand or a library. */
-const openStat = (run: Run, q: Quantity): boolean => typeof q === 'object' && 'stat' in q && ['target', 'it', 'self'].includes(q.of.t)
+export const openStat = (run: Run, q: Quantity): boolean => typeof q === 'object' && 'stat' in q && ['target', 'it', 'self'].includes(q.of.t)
   && objectsOf(run, q.of).every((id) => { const o = findObject(run.state, id); return o !== undefined && !o.status.faceDown && o.zone !== 'hand' && o.zone !== 'library'; });
 
 /**
@@ -183,6 +184,13 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
     const of = last === undefined ? undefined : DONE_AS[last.op];
     return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];
+  }
+  // What can only do nothing (the token to exile has ceased to exist, no artifact to sacrifice) cannot be chosen: nobody
+  // is asked, and "if you do" does not hold (CR 608.2d). What the asked player alone could know is not told by this.
+  if (!answers && doesNothing(run, step.body)) {
+    if (step.ifYouDont) return [...step.ifYouDont.steps];
+    if (step.body.steps.some((x) => NAMES_NEW.has(x.op))) run.memo.them = [];
+    return 'next';
   }
   if (step.said !== undefined) answers = [{ k: 'yesNo', yes: step.said }];
   if (!answers) {
@@ -245,7 +253,7 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
 }
 
 /** What a player who is told to choose may choose among, in the zone the instruction names (CR 608.2d). */
-function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat): ObjId[] {
+export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat): ObjId[] {
   const { state, lib, memo } = run;
   // Among their own permanents, or (filter.zone 'hand') the cards in their hand, which nobody else sees.
   const hand = step.filter.zone === 'hand';

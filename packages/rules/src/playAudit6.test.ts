@@ -16,6 +16,51 @@ const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
 const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
 const doom = spell('Test Doom', 'Destroy target permanent.');
 
+describe('"you may" of something that cannot be done is not asked, and "if you do" does not hold (CR 608.2d)', () => {
+  /** An enchantment with this ability of a dying creature; one creature dies and its controller would say yes to everything. */
+  const after = (words: string, dies: CardSpec, more: { hand?: CardSpec[]; board?: CardSpec[] } = {}): { life: number; asked: string[]; hand: number } => {
+    const t = playTable({ libraries: lands(2), hands: [[doom, ...more.hand ?? []], []], battlefield: [[thing('Test Shrine', 'Enchantment', 'Whenever a creature you control dies, you may ' + words), dies, ...more.board ?? []], []] });
+    t.cast(0, 'Test Doom', both(aimAt([dies.card.name]), say(true)));
+    return { life: t.life(0), asked: questions(t), hand: t.hand(0).length };
+  };
+  const calf = token('Test Calf', 1, 1);
+  it('a token that has died cannot be exiled or returned (CR 111.7); a card can', () => {
+    const none = { life: 40, asked: [], hand: 0 };
+    expect(after('exile it. If you do, you gain 5 life.', calf)).toStrictEqual(none);
+    expect(after("return it to its owner's hand. If you do, you gain 5 life.", calf)).toStrictEqual(none);
+    expect(after('exile it. If you do, you gain 5 life.', ox())).toStrictEqual({ life: 45, asked: ['You may: exile it (Test Ox)'], hand: 0 });
+    expect(after("return it to its owner's hand. If you do, you gain 5 life.", ox())).toMatchObject({ life: 45, hand: 1 });
+  });
+  it('no artifact to return or to sacrifice; with one there, it is asked', () => {
+    const rock = thing('Test Rock', 'Artifact', '');
+    for (const words of ["return an artifact you control to its owner's hand. If you do, you gain 5 life.", 'sacrifice an artifact. If you do, you gain 5 life.']) {
+      expect(after(words, ox())).toMatchObject({ life: 40, asked: [] });
+      expect(after(words, ox(), { board: [rock] })).toMatchObject({ life: 45, asked: [expect.any(String)] });
+    }
+  });
+  it('an empty hand is not discarded; what follows with "and" is still offered', () => {
+    expect(after('discard your hand. If you do, you gain 5 life.', ox())).toMatchObject({ life: 40, asked: [] });
+    expect(after('discard your hand. If you do, you gain 5 life.', ox(), { hand: [ox('Test Elk')] })).toMatchObject({ life: 45, hand: 0 });
+    expect(after('discard your hand and draw three cards.', ox())).toMatchObject({ asked: [expect.any(String)], hand: 3 });
+  });
+  it('a hand with cards is asked about whatever it holds: the others may not learn that it has no land', () => {
+    expect(after('put a land card from your hand onto the battlefield.', ox(), { hand: [ox('Test Elk')] })).toMatchObject({ asked: [expect.any(String)], hand: 1 });
+    expect(after('put a land card from your hand onto the battlefield.', ox())).toMatchObject({ asked: [], hand: 0 });
+  });
+  it('"if you don\'t" is what happens then', () => {
+    expect(after("exile it. If you don't, you lose 3 life.", calf)).toMatchObject({ life: 37, asked: [] });
+    expect(after("exile it. If you don't, you lose 3 life.", ox())).toMatchObject({ life: 40, asked: [expect.any(String)] });
+  });
+  it('a land card from a graveyard, with none in any graveyard; and with one in an opponent\'s', () => {
+    const soul = thing('Test Soul', 'Legendary Creature — Cat Avatar', '');
+    const cat: CardSpec = readCard('Test Soul', soul.card.typeLine, '{1}', 'Whenever Test Soul enters or attacks, you may put a land card from a graveyard onto the battlefield tapped under your control.', '5/4');
+    const enter = (yard: CardSpec[]): PlayTable => { const t = playTable({ libraries: lands(2), hands: [[cat], []], graveyards: [[ox()], yard] }); t.cast(0, 'Test Soul', say(true)); return t; };
+    expect(questions(enter([]))).toStrictEqual([]);
+    const t = enter([basic('Island')]);
+    expect([questions(t).length, board(t), t.sc.find('Island').controller, t.sc.find('Island').status.tapped]).toStrictEqual([1, ['Test Soul', 'Island'], 0, true]);
+  });
+});
+
 describe('several questions of one kind say what each is about (CR 608.2d)', () => {
   const urn = thing('Test Urn', 'Artifact', "Whenever a creature with toughness 4 or greater is put into your graveyard from the battlefield, you may exile it.\nAt the beginning of the end step, if three or more cards have been exiled with this artifact, sacrifice it. If you do, return those cards to the battlefield under their owner's control.");
   const wipe = spell('Test Wipe', 'Destroy all creatures.');
@@ -25,8 +70,8 @@ describe('several questions of one kind say what each is about (CR 608.2d)', () 
     t.cast(0, 'Test Wipe', choose);
     return t;
   };
-  it('each names its creature, also when they died together', () => {
-    const t = table([four('Ox A'), four('Ox B'), four('Ox C'), ox('Test Runt', 4, 3)], say(true));
+  it('each names its creature, also when they died together; the token that is gone is not among them', () => {
+    const t = table([four('Ox A'), four('Ox B'), four('Ox C'), ox('Test Runt', 4, 3), token('Test Calf', 4, 4)], say(true));
     expect(questions(t).sort()).toStrictEqual(['You may: exile it (Ox A)', 'You may: exile it (Ox B)', 'You may: exile it (Ox C)']);
     expect(exiled(t).sort()).toStrictEqual(['Ox A', 'Ox B', 'Ox C']);
     advance(t, (s) => s.turn.active === 1);
@@ -56,6 +101,9 @@ describe('"you may gain life equal to the power of target creature" says how muc
   it('the number is in the question', () => {
     const t = end(ox('Test Giant', 5, 5));
     expect([questions(t), t.life(0)]).toStrictEqual([['You may: gain 5 life'], 45]);
+  });
+  it('of no power or less there is nothing to gain, and nothing is asked', () => {
+    for (const p of [0, -2]) expect([questions(end(ox('Test Husk', p, 5))), end(ox('Test Husk', p, 5)).life(0)]).toStrictEqual([[], 40]);
   });
 });
 

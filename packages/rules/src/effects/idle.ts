@@ -1,0 +1,72 @@
+// Whether an optional instruction could only do nothing (CR 608.2d: a player can't choose what is impossible).
+import { allChars } from '../characteristics.js';
+import type { EffectIR, Ref, StepIR } from '../ir.js';
+import { matchesObjectFilter } from '../layers.js';
+import { cantBeSacrificed } from '../playerRules.js';
+import type { ObjId, Seat } from '../state.js';
+import { findObject, zoneList } from '../state.js';
+import { choiceAmong, openAmount, openStat } from './choices.js';
+import type { Run } from './context.js';
+import { filterEnv, objectsOf, players, quantity, whole } from './context.js';
+
+/** Instructions that act on objects they name, and on nothing else: none there, nothing done. */
+const ACTS: ReadonlySet<string> = new Set(['exile', 'move', 'returnToHand', 'sacrifice', 'destroy', 'tap', 'untap', 'counters']);
+/** Of those, the ones for permanents only. */
+const PERMANENTS: ReadonlySet<string> = new Set(['sacrifice', 'destroy', 'tap', 'untap']);
+
+/**
+ * True only when that is certain, and when everybody at the table can tell: a hand is known by its
+ * size alone, so "put a land card from your hand" is still asked of a player who holds none.
+ */
+export function doesNothing(run: Run, body: EffectIR): boolean {
+  if (body.steps.length === 0) return false;
+  const blind = run.blind ?? null;
+  // Set once an instruction before chose nothing: "it" is nothing then.
+  let nothing = false;
+  const idle = body.steps.every((s) => {
+    if (s.op === 'chooses') { nothing = choosesNothing(run, s); return nothing; }
+    return idleStep(run, s, nothing);
+  });
+  // What the engine could not tell is not told here: the instruction itself says so when it runs.
+  const sure = (run.blind ?? null) === blind;
+  run.blind = blind;
+  return idle && sure;
+}
+
+function choosesNothing(run: Run, s: Extract<StepIR, { op: 'chooses' }>): boolean {
+  if (s.plus || s.kinds || s.aside || s.among || s.filter.zone === 'library') return false;
+  const seat = one(run, s);
+  if (seat === null || (s.filter.zone === 'hand' && zoneList(run.state, 'hand', seat).length > 0)) return false;
+  return choiceAmong(run, s, seat).length === 0;
+}
+
+/** The one player an instruction is for; null when it is for several or nobody. */
+function one(run: Run, s: { who: Parameters<typeof players>[1]; whoRef?: Ref }): Seat | null {
+  const seats = players(run, s.who, s.whoRef);
+  return seats.length === 1 ? (seats[0] as Seat) : null;
+}
+
+function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
+  const { state, lib } = run;
+  if (s.op === 'discard') {
+    const seat = one(run, s);
+    return seat !== null && zoneList(state, 'hand', seat).length === 0;
+  }
+  if (s.op === 'playerSacrifices') {
+    const seat = s.rest || s.elseDiscard !== undefined ? null : one(run, s);
+    return seat !== null && !allChars(state, lib, 'battlefield').some((d) => d.controller === seat && !cantBeSacrificed(state, lib, d.id) && matchesObjectFilter(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+  }
+  if (s.op === 'gainLife') return s.who === 'you' && !s.whoRef && (openAmount(s.n) || openStat(run, s.n)) && whole(quantity(run, s.n)) === 0;
+  if (!ACTS.has(s.op)) return false;
+  const on = (s.op === 'counters' ? s.on : 'what' in s ? s.what : undefined) as Ref | undefined;
+  if (on === undefined || typeof on !== 'object' || !(on.t === 'it' || on.t === 'self' || (on.t === 'target' && on.req.what === 'object'))) return false;
+  const from = 'from' in s ? s.from : undefined;
+  const acts = (id: ObjId): boolean => {
+    const zone = findObject(state, id)?.zone;
+    if (PERMANENTS.has(s.op)) return zone === 'battlefield';
+    // Counters also go on cards in exile (CR 122.1), never on those that have left for a hidden zone or a graveyard.
+    if (s.op === 'counters') return zone === 'battlefield' || zone === 'exile' || zone === 'stack' || zone === 'command';
+    return zone !== undefined && (typeof from !== 'string' || zone === from);
+  };
+  return nothing && on.t === 'it' ? true : !objectsOf(run, on).some(acts);
+}
