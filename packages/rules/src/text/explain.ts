@@ -690,6 +690,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     return one('prevent all ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt this turn'
       + (s.what ? (s.side === 'to' ? ' to ' : s.side === 'by' ? ' by ' : ' to and dealt by ') + refText(s.what) : ''));
+    case 'tapByControl': return one('choose ' + s.each.map((r, i) => (i === s.each.length - 1 ? 'and ' : '') + refText(r)).join(', ') + ". Untap the chosen permanents you control. Tap the chosen permanents you don't control");
     case 'changeTarget': return one('change the target of ' + refText(s.what));
     case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : ''));
     case 'look': return one(lookText(s, { filterText, amountText, article }));

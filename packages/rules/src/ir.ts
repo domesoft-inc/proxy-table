@@ -627,6 +627,8 @@ export type StepIR =
    * player" (the 'player' binding) for the rest of the effect and for what it sets up.
    */
   /** mostLife: "a player with the most life or tied for most life". */
+  /** "Untap the chosen permanents you control. Tap the chosen permanents you don't control." */
+  | { op: 'tapByControl'; each: Ref[] }
   /** "Change the target of target spell with a single target": you choose a different legal one if there is one (CR 115.7a). */
   | { op: 'changeTarget'; what: Ref }
   | { op: 'choosePlayer'; from: 'opponent' | 'any'; mostLife?: true }

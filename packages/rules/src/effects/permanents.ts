@@ -50,6 +50,23 @@ export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Ans
   return 'next';
 }
 
+export function tapByControl(run: Run, step: StepOf<'tapByControl'>): Out {
+  const { state } = run;
+  began(run, 'tapped', 'untapped');
+  for (const ref of step.each) {
+    for (const id of objectsOf(run, ref)) {
+      const o = getObject(state, id);
+      const untap = o.controller === run.you;
+      if (o.zone !== 'battlefield' || o.status.tapped !== untap) continue;
+      if (untap && !untapOrUnstun(o)) { emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 }); continue; }
+      o.status.tapped = !untap;
+      emit(state, 'public', { k: untap ? 'untap' : 'tap', obj: id });
+      noteHere(run, untap ? 'untapped' : 'tapped', id);
+    }
+  }
+  return 'next';
+}
+
 export function pump(run: Run, step: StepOf<'pump'>): Out {
   const { state, memo } = run;
   const p = quantity(run, step.p);

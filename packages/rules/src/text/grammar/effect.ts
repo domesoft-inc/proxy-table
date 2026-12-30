@@ -479,6 +479,8 @@ const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each d
 
 /** "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom." */
 const digRead: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('choose up to one target artifact'), punct(','), lit('up to one target creature'), punct(','), lit('and up to one target land'), breakWord, lit('untap the chosen permanents you control'), breakWord, lit("tap the chosen permanents you don't control")),
+    () => one({ op: 'tapByControl', each: [{ t: 'target' as const, i: 0, req: { what: 'object' as const, filter: { types: ['artifact' as const] }, min: 0, max: 1, text: 'up to one target artifact' } }, { t: 'target' as const, i: 1, req: { what: 'object' as const, filter: { types: ['creature' as const] }, min: 0, max: 1, text: 'up to one target creature' } }, { t: 'target' as const, i: 2, req: { what: 'object' as const, filter: { types: ['land' as const] }, min: 0, max: 1, text: 'up to one target land' } }] })),
   // "Look at the top card of your library. If it's a creature card of the chosen type, you may reveal it and put it into your hand.":
   // one card looked at, taken only when it fits and shown only when taken; otherwise it stays where it is (CR 701.20).
   map(seq(lit('look at the top card of your library'), punct('.'), alt(lit("if it's"), lit('if it is')), word('a', 'an'), filterPhrase, punct(','), lit('you may reveal it and put it into your hand')),
