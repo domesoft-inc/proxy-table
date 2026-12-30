@@ -226,6 +226,7 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "you cast your second spell each turn", "an opponent casts their first spell each turn".
   map(seq(whoseWord, word('cast', 'casts', 'play', 'plays'), word('your', 'their'), ordinal, word('spell'), alt(lit('each turn'), lit('in a turn'), lit('of a turn'), lit('of the turn'), lit('this turn'))),
     ([w, , , nth]) => ({ ev: 'cast' as const, whose: w, nth })),
+  map(seq(whoseWord, word('draw', 'draws'), lit('a card except the first one they draw in each of their draw steps')), ([w]) => ({ ev: 'draws' as const, whose: w, notFirstOfDrawStep: true as const })),
   map(seq(whoseWord, word('draw', 'draws'), lit('a card')), ([w]) => ({ ev: 'draws' as const, whose: w })),
   map(seq(whoseWord, word('proliferate', 'proliferates')), ([w]) => ({ ev: 'proliferates' as const, whose: w })),
   // "you mill one or more land cards": once for the cards milled together (CR 603.2c, 701.17).

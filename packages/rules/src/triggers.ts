@@ -345,6 +345,8 @@ interface Candidate {
 
 /** What one event is about, for matching. */
 interface Fact {
+  /** A draw event with the first draw of its player's draw step among its cards. */
+  firstOfDrawStep?: true;
   ev: TriggerIR['ev'];
   /** The object concerned, if any, as it is (or last was). */
   subject: Derived | null;
@@ -683,7 +685,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'proliferated':
       return [{ ...base, ev: 'proliferates', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'draw':
-      return b.n > 0 ? [{ ...base, ev: 'draws', subject: null, player: b.seat, times: b.n, bindings: { player: { player: b.seat } } }] : [];
+      return b.n > 0 ? [{ ...base, ev: 'draws', subject: null, player: b.seat, times: b.n, ...(b.firstOfDrawStep ? { firstOfDrawStep: true as const } : {}), bindings: { player: { player: b.seat } } }] : [];
     case 'life':
       // CR 119.3: damage and payments are losses of life too.
       if (b.delta < 0 && b.cause !== 'fix') return [{ ...base, ev: 'losesLife', subject: null, player: b.seat, bindings: { player: { player: b.seat }, amount: { n: -b.delta } } }];
@@ -766,6 +768,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const owner = fact.subject ? state.objects[fact.subject.id]?.owner ?? fact.subject.owner : undefined;
     if (owner === undefined || owner === (when.ev === 'cast' ? fact.player : ctx.controller)) return false;
   }
+  if (when.notFirstOfDrawStep && fact.firstOfDrawStep && (fact.times ?? 1) <= 1) return false;
   if (when.notFromHand && (fact.from === undefined || fact.from === 'hand')) return false;
   if (when.whose !== undefined) {
     if (fact.player === null || !whoseOk(when.whose, fact.player, ctx)) return false;
@@ -1100,7 +1103,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               .filter((id) => id !== fact.subject?.id && (() => { const d = find(id); return d !== null && matchesFilter(state, filter, d, ctx); })());
             dealt.forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
-          const times = limited || when.oneOrMore || when.last || when.nth !== undefined ? 1 : Math.min(fact.times, left);
+          const times = limited || when.oneOrMore || when.last || when.nth !== undefined ? 1 : Math.min(fact.times - (when.notFirstOfDrawStep && fact.firstOfDrawStep ? 1 : 0), left);
           if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);
           for (let i = 0; i < times; i++) {
             add({

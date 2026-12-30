@@ -997,7 +997,7 @@ function plainTriggerText(w: TriggerIR): string {
       return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'cast' : 'casts') + ' ' + (f ? article(filterText({ ...f, zone: 'stack' })) : 'a spell') + (w.targeting ? ' that targets ' + (w.targeting.nameIsSelf ? '~' : article(filterText(w.targeting))) : '') + (w.notOwned ? " they don't own" : '') + (w.notFromHand ? ' from anywhere other than ' + (w.whose === 'your' ? 'your' : 'their') + ' hand' : '');
     case 'mills': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'mill' : 'mills') + (w.oneOrMore ? ' one or more ' + filterText({ ...(f ?? {}), zone: 'library' }, true) : ' ' + article(filterText({ ...(f ?? {}), zone: 'library' })));
     case 'proliferates': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'proliferate' : 'proliferates');
-    case 'draws': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'draw' : 'draws') + ' a card';
+    case 'draws': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'draw' : 'draws') + ' a card' + (w.notFirstOfDrawStep ? ' except the first one they draw in each of their draw steps' : '');
     case 'gainsLife': return 'Whenever ' + whoseP + ' ' + (w.whose === 'your' ? 'gain' : 'gains') + ' life';
     case 'step': {
       if (w.step === 'beginCombat') return w.whose === 'your' ? 'At the beginning of combat on your turn' : 'At the beginning of each combat';
@@ -1415,6 +1415,7 @@ function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolea
 const REPLACE_WORDS: ReplaceWords = { a: (f) => aFilter(f), many: (f) => filterText(f, true), ref: (r) => refText(r), dur: (d) => durText(d), token: (spec, n) => tokenText(spec, n) };
 
 function replacementText(r: ReplacementIR): string {
+  if (r.event === 'draw' && r.match.notFirstOfDrawStep) return 'If you would draw a card except the first one you draw in each of your draw steps, draw two cards instead';
   if (r.apply.k === 'moveInstead' && r.apply.life && typeof r.match.what === 'object') return 'If a ' + filterText(r.match.what, false) + ' would die, instead exile it and you gain ' + r.apply.life + ' life';
   // "Instead" in general (explainReplace.ts).
   const more = replacementMore(r, REPLACE_WORDS);

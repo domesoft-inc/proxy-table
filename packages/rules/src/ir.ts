@@ -1139,6 +1139,8 @@ export interface TriggerIR {
   notFromHand?: true;
   /** For a cast or an entering: a card another player owns ("a spell they don't own", "a permanent an opponent owns", CR 108.3). */
   notOwned?: true;
+  /** For draws: "except the first one they draw in each of their draw steps": that one card does not count. */
+  notFirstOfDrawStep?: true;
   step?: Step;
   whose?: 'your' | 'each' | 'opponent';
   combat?: true;
@@ -1469,6 +1471,8 @@ export interface EventFilter {
   combat?: boolean;
   /** Only this physical card: the commander rule (CR 903.9b). */
   card?: string;
+  /** Draws: "except the first one you draw in each of your draw steps" (CR 504.1). */
+  notFirstOfDrawStep?: true;
   /** Trigger doubling: only abilities a player's drawing a card caused to trigger. */
   drawn?: true;
   /** Trigger doubling and stopping: only abilities an object that fits entering, or dying, caused to trigger (CR 603.2d). */

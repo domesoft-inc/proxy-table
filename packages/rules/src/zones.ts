@@ -596,6 +596,7 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
       break;
     }
     owed -= 1;
+    if (state.turn.step === 'draw' && state.turn.active === seat && player.drawStepDraw === undefined) player.drawStepDraw = 'new';
     const result = moveOne(state, lib, makeMoveRequest(top, 'hand', 'draw'), null, new Set([top]), { thenDraw: n - i, seat, plain: owed }, null);
     if (result.k === 'deferred') break;
     if (result.k === 'moved' && result.obj !== null && result.to === 'hand') drawn.push(result.obj);
@@ -603,17 +604,25 @@ function drawCards(state: GameState, lib: CardLibrary, seat: Seat, n: number, pi
   return drawn;
 }
 
+/** One public event for cards drawn, saying whether the first of a draw step is among them. */
+function emitDraw(state: GameState, seat: Seat, n: number): void {
+  const player = state.players[seat];
+  const first = n > 0 && player?.drawStepDraw === 'new';
+  if (first) player!.drawStepDraw = 'told';
+  emit(state, 'public', { k: 'draw', seat, n, ...(first ? { firstOfDrawStep: true as const } : {}) });
+}
+
 /** The rest of a draw that waited for the order of the effects on it (replaceTasks.ts), with one public event for what was drawn. */
 function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, picks: number[], sure = false, plain = 0): void {
   const more = drawCards(state, lib, seat, n, picks, plain, sure).length;
-  if (more > 0) emit(state, 'public', { k: 'draw', seat, n: more });
+  if (more > 0) emitDraw(state, seat, more);
 }
 
 export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
   const count = Math.max(0, Math.floor(n));
   const drawn = drawCards(state, lib, seat, count);
   // One public event: everyone knows how many cards were drawn, only the owner which (CR 121.1).
-  emit(state, 'public', { k: 'draw', seat, n: drawn.length });
+  emitDraw(state, seat, drawn.length);
   return drawn;
 };
 
@@ -687,5 +696,5 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   const drewThis = result.k === 'moved' && result.to === 'hand' && req.cause === 'draw' ? 1 : 0;
   // A player who left meanwhile draws nothing more (CR 800.4a).
   const more = playerOf(state, seat).status === 'playing' ? drawCards(state, lib, seat, memo.thenDraw, [], memo.plain ?? 0).length : 0;
-  if (drewThis + more > 0) emit(state, 'public', { k: 'draw', seat, n: drewThis + more });
+  if (drewThis + more > 0) emitDraw(state, seat, drewThis + more);
 };

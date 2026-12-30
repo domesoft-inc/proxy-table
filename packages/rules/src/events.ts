@@ -113,7 +113,8 @@ export type EventBody =
   | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null }
   | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix' }
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
-  | { k: 'draw'; seat: Seat; n: number }
+  /** firstOfDrawStep: one of these cards was the first its player drew in their own draw step. */
+  | { k: 'draw'; seat: Seat; n: number; firstOfDrawStep?: true }
   /** A player proliferated (CR 701.34), with or without choosing anything. */
   | { k: 'proliferated'; seat: Seat }
   /** A permanent phased out or back in (CR 702.26): no change of zones. */

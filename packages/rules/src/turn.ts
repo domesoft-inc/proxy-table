@@ -59,6 +59,7 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
       if (active !== null) { phaseIn(state, active); untapAll(state, lib, active); }
       return;
     case 'draw':
+      for (const p of state.players) delete p.drawStepDraw;
       // CR 504.1; the player who goes first may skip their first draw (CR 103.8a, settings.skipFirstDraw).
       if (active !== null && !(state.settings.skipFirstDraw && t.number === 1)) drawCards(state, lib, active, 1);
       return;

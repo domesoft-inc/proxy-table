@@ -80,7 +80,8 @@ function gained(state: GameState, seat: Seat, n: number): void {
  * the question about the order of the effects on it.
  */
 export function drawCount(state: GameState, lib: CardLibrary, seat: Seat, picks: readonly number[]): { n: number } | { ask: OrderAsk } {
-  const cands = drawEffects(state, lib, seat);
+  const first = state.turn.step === 'draw' && state.turn.active === seat && state.players[seat]?.drawStepDraw === undefined;
+  const cands = drawEffects(state, lib, seat).filter((c) => !(first && c.rep.match.notFirstOfDrawStep));
   if (cands.length === 0) return { n: 1 };
   const plan = amountPlan(cands, 1, { picks, used: 0 });
   if (plan.ask) return { ask: { seat, options: plan.ask } };
