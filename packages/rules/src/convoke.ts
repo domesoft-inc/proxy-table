@@ -88,6 +88,23 @@ export function convokeReduce(mana: readonly CostSymbol[], creatures: readonly C
   return { mana: left, paid };
 }
 
+/** Phyrexian symbols of one cost that are each tried both ways; no printed cost has as many. */
+const MAX_HELD = 6;
+
+/**
+ * The ways these creatures may share out a cost, convokeReduce's own first. The others leave some
+ * Phyrexian symbols to be paid with life (CR 107.4f), so that the creatures pay for the rest: with
+ * {1}{G/P} and no mana, a green creature must pay {1}.
+ */
+export function convokeWays(mana: readonly CostSymbol[], creatures: readonly Convoker[]): { mana: CostSymbol[]; paid: ObjId[] }[] {
+  const phyrexian = mana.flatMap((s, i) => (s.kind === 'phyrexian' ? [i] : [])).slice(0, MAX_HELD);
+  return Array.from({ length: 2 ** phyrexian.length }, (_, pick) => {
+    const held = phyrexian.filter((_i, k) => Math.floor(pick / 2 ** k) % 2 === 1);
+    const { mana: left, paid } = convokeReduce(mana.filter((_s, i) => !held.includes(i)), creatures);
+    return { mana: [...left, ...held.map((i) => clone(mana[i] as CostSymbol))], paid };
+  });
+}
+
 /** The task that asks which creatures convoke, or null when nobody is to be asked. */
 export function convokeTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
   const obj = findObject(state, spell);

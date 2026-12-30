@@ -3,6 +3,7 @@ import { instant } from './testing/scenario.js';
 import { chars } from './characteristics.js';
 import { continueCast } from './casting.js';
 import { convokeReduce } from './convoke.js';
+import { legalActions } from './engine.js';
 import type { Task } from './state.js';
 import { describe, expect, it } from 'vitest';
 
@@ -106,5 +107,58 @@ describe('the questions asked as a spell is cast', () => {
     const t = playTable();
     const task = { k: 'custom', module: 'casting', name: 'kikcer', stage: 0, memo: { obj: 'nothing' } } as Task;
     expect(() => continueCast(t.sc.state, t.sc.lib, task as never)).toThrow(/no question named kikcer/);
+  });
+});
+
+// CR 107.4f: a Phyrexian symbol may be left for its caster to pay with 2 life while the creatures pay for something else.
+describe('convoke and Phyrexian symbols', () => {
+  const spell = (cost: string) => written('Test Rally', 'Sorcery', cost, 'Convoke\nYou gain 5 life.');
+  const soldier = (n: string, color = '') => { const c = written(n, 'Creature — Soldier', '{1}', '', { pt: '1/1' }); if (color) c.card.colors = [color as 'W']; return c; };
+  const offered = (t: PlayTable) => legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast');
+  const table = (cost: string, pool: string, life: number, ...soldiers: ReturnType<typeof soldier>[]) => playTable({ pools: [pool, ''], life: [life, 40], hands: [[spell(cost)], []], battlefield: [soldiers, []] });
+  it('{1}{G/P}, a green creature and no mana: the creature pays {1} and life the rest', () => {
+    const t = table('{1}{G/P}', '', 40, soldier('A', 'G'));
+    expect(offered(t)).toBe(true);
+    t.cast(0, 'Test Rally', pick('A'));
+    expect([t.life(0), t.sc.find('A').status.tapped, t.sc.state.zones.stack.length]).toStrictEqual([43, true, 0]);
+  });
+  it('{1}{G/P} with {C} and 1 life: the creature pays the symbol and the mana {1}', () => {
+    const t = table('{1}{G/P}', 'C', 1, soldier('A', 'G'));
+    expect(offered(t)).toBe(true);
+    t.cast(0, 'Test Rally', pick('A'));
+    expect([t.life(0), t.sc.state.players[0]?.pool.length]).toStrictEqual([6, 0]);
+  });
+  it('{2/P} stays castable for life with a creature that could pay only half of it', () => {
+    const t = table('{2/P}', '', 40, soldier('A'));
+    expect(offered(t)).toBe(true);
+    t.cast(0, 'Test Rally');
+    expect([t.life(0), t.sc.find('A').status.tapped]).toStrictEqual([43, false]);
+    expect(offered(table('{2/P}', '', 1, soldier('A')))).toBe(false);
+  });
+  it('{2/P} may still be paid with creatures, by a player with no life to spare', () => {
+    const t = table('{2/P}', '', 1, soldier('A'), soldier('B'));
+    expect(offered(t)).toBe(true);
+    t.cast(0, 'Test Rally', pick('A', 'B'));
+    expect(t.life(0)).toBe(6);
+  });
+});
+
+describe('what a spell needs to target before it is offered', () => {
+  const man = (n: string) => beast(n, '2/2');
+  // CR 601.2c: a target for each opponent who has a legal one, so none when nobody has.
+  it('"for each opponent, destroy target creature that player controls" is offered with no creature to destroy', () => {
+    const purge = () => written('Test Purge', 'Sorcery', '{1}', 'For each opponent, destroy target creature that player controls. You gain 2 life.');
+    const offered = (t: ReturnType<typeof playTable>) => legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id('Test Purge'));
+    const none = playTable({ players: 3, hands: [[purge()], [], []], battlefield: [[man('Mine')], [], []] });
+    expect(offered(none)).toBe(true);
+    const before = none.life(0);
+    none.cast(0, 'Test Purge');
+    expect([none.life(0) - before, none.sc.find('Mine').zone]).toStrictEqual([2, 'battlefield']);
+    expect(offered(playTable({ players: 3, hands: [[purge()], [], []], battlefield: [[], [man('A')], []] }))).toBe(true);
+  });
+  it('a single target creature an opponent controls is still needed', () => {
+    const end = written('Test End', 'Sorcery', '{1}', 'Destroy target creature an opponent controls.');
+    const t = playTable({ hands: [[end], []], battlefield: [[man('Mine')], []] });
+    expect(legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast')).toBe(false);
   });
 });
