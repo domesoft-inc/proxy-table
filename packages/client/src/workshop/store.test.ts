@@ -147,6 +147,63 @@ describe('the workshop copy', () => {
   });
 });
 
+describe('a damaged file beside the copy', () => {
+  const STATE = 'state/Test.xml.json';
+  const CUT = '{"origins":';
+
+  it('does not lock the player out of the edited set, and is said until the next save', async () => {
+    // Cut short, not what it should be, and not even text.
+    for (const broken of [bytes(CUT), bytes('null'), bytes('{}'), new Uint8Array(40), new Uint8Array([0xff, 0xfe])]) {
+      const { library, work, workshop } = disks();
+      const saved = await edit(workshop, 'Gamma Elk');
+      await work.write(STATE, broken);
+      const again = createWorkshop(library, work);
+      expect(await again.sets()).toEqual([{ file: 'Test.xml', changed: true, editable: true }]);
+      const { doc, incoming, damaged } = await again.open('Test.xml');
+      expect([doc.xml, doc.base, incoming, damaged]).toEqual([saved.xml, SYNCED, 'none', true]);
+      expect(cardList(doc).filter((e) => e.index !== null).map((e) => e.name)).toEqual(['Gamma Elk', 'Beta Imp']);
+      expect(text(work.files.get(COPY))).toBe(saved.xml);
+      expect(work.files.get(`${STATE}.damaged`)).toEqual(broken);
+      const next = editCard(doc, 1, card('Delta Yak'));
+      await again.save(next);
+      expect(await again.open('Test.xml')).toEqual({ doc: next, incoming: 'none' });
+    }
+  });
+
+  it('does not stop Files to upload', async () => {
+    const { work, workshop } = disks();
+    const saved = await edit(workshop, 'Gamma Elk');
+    await work.write(STATE, bytes(CUT));
+    expect(await workshop.offerUpload()).toEqual({ files: ['Test.xml'], held: [] });
+    expect((await workshop.open('Test.xml')).doc.xml).toBe(saved.xml);
+  });
+
+  it('is not what a file that cannot be read just now is taken for', async () => {
+    const { library, work, workshop } = disks();
+    await edit(workshop, 'Gamma Elk');
+    const before = new Map(work.files);
+    const locked = createWorkshop(library, { ...work, read: (path) => (path === STATE ? Promise.reject(new Error('in use')) : work.read(path)) });
+    await expect(locked.open('Test.xml')).rejects.toThrow('in use');
+    expect(work.files).toEqual(before);
+  });
+
+  it('costs the groups or the waiting renames, not the set', async () => {
+    const { work, workshop } = disks();
+    const groups = { names: ['Frogs'], of: { 'alpha ox': 'Frogs' } };
+    await workshop.saveGroups('Test.xml', groups);
+    expect(await workshop.groups('Test.xml')).toEqual(groups);
+    await workshop.saveRenames([{ from: 'A', to: 'B', files: ['Test.xml'] }]);
+    expect(await workshop.renames()).toHaveLength(1);
+    for (const broken of ['{"names":["Fr', '{}', 'null', '[]']) {
+      await work.write('groups/Test.xml.json', bytes(broken));
+      expect(await workshop.groups('Test.xml')).toEqual({ names: [], of: {} });
+      expect(text(work.files.get('groups/Test.xml.json.damaged'))).toBe(broken);
+    }
+    await work.write('renames/pending.json', bytes('[{"from'));
+    expect(await workshop.renames()).toEqual([]);
+  });
+});
+
 describe('the second copies, for the player to reach', () => {
   const withCopies = () => {
     const all = disks();

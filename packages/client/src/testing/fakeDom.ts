@@ -109,6 +109,10 @@ export class FakeElement extends FakeNode {
     this.append(...items);
   }
 
+  before(...items: FakeNode[]): void {
+    for (const item of items) this.parentNode?.insertBefore(item, this);
+  }
+
   replaceWith(node: FakeNode): void {
     this.parentNode?.insertBefore(node, this);
     this.remove();
@@ -123,8 +127,16 @@ export class FakeElement extends FakeNode {
     return this.parentNode !== null;
   }
 
+  get children(): FakeElement[] {
+    return this.childNodes.filter((n) => n instanceof FakeElement);
+  }
+
+  get lastElementChild(): FakeElement | null {
+    return this.children.at(-1) ?? null;
+  }
+
   get childElementCount(): number {
-    return this.childNodes.filter((n) => n instanceof FakeElement).length;
+    return this.children.length;
   }
 
   get textContent(): string {

@@ -20,7 +20,7 @@ import { joinHalves, splitHalves, type Half } from '../../workshop/halves.js';
 import { finishRenames, relinkSets, relinkXml } from '../../workshop/links.js';
 import { renameOwnText } from '../../workshop/mentions.js';
 import { cardBlocks, checkBlock, replaceBlock, setCode } from '../../workshop/setFile.js';
-import type { Incoming, Workshop } from '../../workshop/store.js';
+import type { Opened, Workshop } from '../../workshop/store.js';
 import { askConfirm, closeConfirm } from '../confirm.js';
 import { settled as settle } from './settle.js';
 import { h, setText } from '../dom.js';
@@ -123,6 +123,8 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   const bulkPick = h('select.ws-input', { 'aria-label': 'Move the selected cards' });
   const bulk = h('div.ws-bulk', { hidden: true }, bulkSaid, bulkPick);
   const conflict = h('div.ws-conflict', { hidden: true }, h('span', null, 'The shared copy of this set changed since you started editing.'), keepMine, takeNew);
+  /** What is wrong with the files of the set on screen. */
+  const trouble = h('div.ws-conflict', { role: 'alert', hidden: true });
   const stage = h('section.ws-stage', { 'aria-label': 'The card' });
   const editor = h('section.ws-editor', { 'aria-label': 'Edit the card' });
   const layer = h(
@@ -130,6 +132,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     null,
     h('header.ws-head', null, h('div.ws-title', null, h('span.ws-logo', { 'aria-hidden': 'true' }), h('h2', null, 'Card workshop')), tabs, h('span.ws-grow'), saved, upload, close),
     conflict,
+    trouble,
     h('div.ws-body', null, h('aside.ws-side', null, search, chips, h('div.ws-chips', null, newGroup, foldAll), newName, bulk, list, count), stage, editor),
     toast,
   );
@@ -920,12 +923,14 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     });
   };
 
-  const show = (next: SetDoc, incoming: Incoming): void => {
+  const show = ({ doc: next, incoming, damaged }: Opened): void => {
     doc = next;
     measure();
     const first = shownEntries()[0];
     chosen = first ? entries.indexOf(first) : -1;
     conflict.hidden = incoming !== 'conflict';
+    trouble.hidden = !damaged;
+    setText(trouble, damaged ? 'The record the app keeps beside this set was damaged. Your edited cards are all here, but one you renamed may be listed as new, and its old name as deleted.' : '');
     say(incoming === 'arrived' ? 'Your upload of this set has arrived.' : '');
     saved.className = 'ws-saved';
     setText(saved, '');
@@ -938,6 +943,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     doc = null;
     chosen = -1;
     conflict.hidden = true;
+    trouble.hidden = true;
     measure();
     redrawAll();
     drawDetail();
@@ -947,10 +953,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     groups = noGroups();
     linking = linking.then(() => finishRenames(workshop)).catch(failed('Other sets could not be updated.'));
     linking.then(() => Promise.all([workshop.open(wanted), workshop.groups(wanted).catch(noGroups)])).then(
-      ([{ doc: next, incoming }, kept]) => {
+      ([opened, kept]) => {
         if (file !== wanted) return;
         groups = kept;
-        show(next, incoming);
+        show(opened);
       },
       failed('This set could not be opened.'),
     );
@@ -1105,11 +1111,11 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   bulkPick.addEventListener('change', () => move([...selected].flatMap((i) => (entries[i] ? [entries[i]!.name] : [])), bulkPick.value));
 
   search.addEventListener('input', drawList);
-  keepMine.addEventListener('click', () => leaving(() => void workshop.keep(doc!).then((next) => show(next, 'none'), failed('Not saved.'))));
+  keepMine.addEventListener('click', () => leaving(() => void workshop.keep(doc!).then((next) => show({ doc: next, incoming: 'none' }), failed('Not saved.'))));
   takeNew.addEventListener('click', () => {
     // This question covers typed XML too.
     askConfirm('Your changes to this set that are not uploaded will be lost. Take the new one?', 'Take the new one', () => {
-      workshop.discard(doc!.file).then((next) => show(next, 'none'), failed('The new one could not be taken.'));
+      workshop.discard(doc!.file).then((next) => show({ doc: next, incoming: 'none' }), failed('The new one could not be taken.'));
     });
   });
   upload.addEventListener('click', () => void linking.then(showUploads).then(say, (error: unknown) => say(describe(error))));

@@ -9,9 +9,16 @@ import { noGroups, type Groups } from './groups.js';
 /** What a sync brought since the copy was made. */
 export type Incoming = 'none' | 'arrived' | 'conflict';
 
+export interface Opened {
+  doc: SetDoc;
+  incoming: Incoming;
+  damaged?: true;
+}
+
 export interface Workshop {
   sets(): Promise<{ file: string; changed: boolean; editable: boolean }[]>;
-  open(file: string): Promise<{ doc: SetDoc; incoming: Incoming }>;
+  /** `damaged`: the record beside the copy could not be read, so which card came from which was worked out again. */
+  open(file: string): Promise<Opened>;
   /** Calls run one at a time, in order. */
   save(doc: SetDoc): Promise<void>;
   /** Drops the copy and takes the synced file. */
@@ -70,9 +77,29 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
       throw new Error(`${path.slice(at + 1)} is not a UTF-8 text file, so it cannot be edited here.`);
     }
   };
-  const readState = async (file: string): Promise<State> => {
-    const raw = await read(work, `state/${file}.json`);
-    return raw === null ? { origins: [], offered: [] } : (JSON.parse(raw) as State);
+  /**
+   * One of the workshop's own records; null when there is none. One cut short or otherwise not what
+   * it should be is `damaged`: kept aside, since the next save writes over it. A file that cannot
+   * be read just now is neither, and fails.
+   */
+  const readRecord = async <T>(path: string, fits: (found: Partial<T>) => boolean): Promise<T | 'damaged' | null> => {
+    const at = path.lastIndexOf('/');
+    if (!(await work.list(path.slice(0, at))).some((e) => e.name === path.slice(at + 1))) return null;
+    const { bytes } = await work.read(path);
+    try {
+      const found = JSON.parse(decode(bytes)) as T | null;
+      if (found !== null && fits(found)) return found;
+    } catch {
+      // Damaged, as below.
+    }
+    await work.write(`${path}.damaged`, bytes).catch(() => {});
+    return 'damaged';
+  };
+  const readState = async (file: string): Promise<State & { damaged?: true }> => {
+    const found = await readRecord<State>(`state/${file}.json`, (s) => Array.isArray(s.origins) && Array.isArray(s.offered));
+    // Without origins, open() works them out from the files.
+    if (found === 'damaged') return { origins: [], offered: [], damaged: true };
+    return found ?? { origins: [], offered: [] };
   };
   const drop = async (file: string): Promise<void> => {
     // The copy first: without it the other two are never read.
@@ -116,7 +143,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     return xml;
   };
 
-  const open = async (file: string): Promise<{ doc: SetDoc; incoming: Incoming }> => {
+  const open = async (file: string): Promise<Opened> => {
     const copy = await read(work, `${UPLOAD}/${file}`);
     if (copy === null) return { doc: freshDoc(file, await synced(file)), incoming: 'none' };
     const theirs = await read(library, `customsets/${file}`);
@@ -134,13 +161,14 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     }
     let doc: SetDoc = { file, xml: copy, base, origins: kept.origins, ...(kept.deleted ? { deleted: kept.deleted } : {}) };
     if (kept.copy !== sum || kept.from !== md5(encode(base))) doc = rebase({ file, xml: copy, base, origins: [] }, base);
-    if (theirs === null || theirs === doc.base) return { doc, incoming: 'none' };
+    const damaged = state.damaged ? { damaged: state.damaged } : {};
+    if (theirs === null || theirs === doc.base) return { doc, incoming: 'none', ...damaged };
     if (state.offered.includes(md5(encode(theirs)))) {
       const next = rebase(doc, theirs);
       await write(next);
       return { doc: next, incoming: 'none' };
     }
-    return { doc, incoming: 'conflict' };
+    return { doc, incoming: 'conflict', ...damaged };
   };
 
   return {
@@ -158,12 +186,15 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     },
     open: (file) => inTurn(() => open(file)),
     groups: (file) => inTurn(async () => {
-      const raw = await read(work, `groups/${file}.json`);
-      return raw === null ? noGroups() : (JSON.parse(raw) as Groups);
+      const found = await readRecord<Groups>(`groups/${file}.json`, (g) => Array.isArray(g.names) && typeof g.of === 'object' && g.of !== null);
+      return found === null || found === 'damaged' ? noGroups() : found;
     }),
     saveGroups: (file, groups) => inTurn(() => work.write(`groups/${file}.json`, encode(JSON.stringify(groups)))),
     save: (doc) => inTurn(() => write(doc)),
-    renames: () => inTurn(async () => JSON.parse((await read(work, 'renames/pending.json')) ?? '[]') as Rename[]),
+    renames: () => inTurn(async () => {
+      const found = await readRecord<Rename[]>('renames/pending.json', Array.isArray);
+      return found === null || found === 'damaged' ? [] : found;
+    }),
     saveRenames: (renames) => inTurn(() => work.write('renames/pending.json', encode(JSON.stringify(renames)))),
     discard: (file) => inTurn(async () => {
       const xml = await synced(file);
@@ -185,7 +216,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
           continue;
         }
         if ((await read(work, `${UPLOAD}/${file}`)) === null) continue;
-        const state = await readState(file);
+        const { damaged: _, ...state } = await readState(file);
         const sum = md5((await work.read(`${UPLOAD}/${file}`)).bytes);
         state.offered = [...state.offered.filter((s) => s !== sum), sum].slice(-OFFERED_KEPT);
         await work.write(`state/${file}.json`, encode(JSON.stringify(state)));
