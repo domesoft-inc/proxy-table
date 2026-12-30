@@ -108,6 +108,12 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 type Player = ReturnType<typeof player>;
 const bothHaveDecks = (host: Player) => host.view.players.length === 2 && host.view.players.every((q) => q.hasDeck);
+/** One readies up, and the other presses Start once the vote is in: the first to press it is told who is waited for. */
+const startTogether = async (one: Player, other: Player): Promise<void> => {
+  one.room.send({ t: 'ready', on: true });
+  await until(() => other.room.info!.ready!.includes(one.view.seat), 'the ready vote');
+  other.room.send({ t: 'start' });
+};
 const deckSends = (p: Player) => p.sent.filter((m) => m.t === 'deck');
 const ref = (name: string): CardRef => ({ name, set: 'TST', num: '1' });
 const deckFor = (who: string): DeckChoice => ({
@@ -126,8 +132,7 @@ describe('two players against the real server', () => {
     const both = [ann, bob];
     await until(() => both.every(bothHaveDecks), 'both decks');
 
-    ann.room.send({ t: 'ready', on: true });
-    bob.room.send({ t: 'start' });
+    await startTogether(ann, bob);
     await until(() => both.every((p) => p.view.started), 'the game to start');
     expect(ann.view.hand).toHaveLength(7);
     expect(bob.view.hand).toHaveLength(7);
@@ -200,8 +205,7 @@ describe('two players against the real server', () => {
 
     const again = player(url, 'Bob', deckFor('Bob'), storage);
     await until(() => bothHaveDecks(ann), 'Bob back with a deck');
-    ann.room.send({ t: 'ready', on: true });
-    again.room.send({ t: 'start' });
+    await startTogether(ann, again);
     await until(() => ann.view.started && again.view.started, 'the start');
 
     again.room.leave();
@@ -255,8 +259,7 @@ describe('two players against the real server', () => {
     const oldTab = memoryStrings();
     const bob = player(url, 'Bob', deckFor('Bob'), oldTab);
     await until(() => bothHaveDecks(ann), 'both decks');
-    ann.room.send({ t: 'ready', on: true });
-    bob.room.send({ t: 'start' });
+    await startTogether(ann, bob);
     await until(() => ann.view.started && bob.view.started, 'the start');
     const hand = bob.view.hand;
     bob.room.leave(); // the tab is gone
@@ -318,8 +321,7 @@ describe.skipIf(!realDir)('two players with the real decks (COCKATRICE_DIR)', ()
     await until(() => ann.view.players.length === 1, 'Ann to be seated');
     const bob = player(url, 'Bob', deckChoice(second, second.commanderZone));
     await until(() => bothHaveDecks(ann), 'both decks');
-    ann.room.send({ t: 'ready', on: true });
-    bob.room.send({ t: 'start' });
+    await startTogether(ann, bob);
     await until(() => ann.view.started && bob.view.started, 'the start');
 
     expect(ann.me.libraryCount + ann.view.hand.length).toBe(first.cards.length - first.commanderZone.length);
