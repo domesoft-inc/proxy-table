@@ -133,7 +133,8 @@ function bounce(race: Race, i: number, px: number, py: number, reach: number, sx
   if (far >= reach * reach) return false;
   const d = Math.sqrt(far) || 0.01;
   const nx = dx / d;
-  const ny = dy / d || -1;
+  // Straight up only from dead centre: a level touch has no upward part.
+  const ny = far ? dy / d : -1;
   race.x[i] = px + nx * reach;
   race.y[i] = py + ny * reach;
   const into = (race.vx[i]! - sx) * nx + (race.vy[i]! - sy) * ny;

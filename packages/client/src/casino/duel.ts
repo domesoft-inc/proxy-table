@@ -202,6 +202,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
       if (before?.id !== t.id) {
         front.remove();
         view?.stop();
+        play.replaceChildren();
         stage.replaceChildren(names, terms, play);
         view = screen.friend(friend, play, said);
       }
@@ -210,7 +211,10 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
       wagerBox.disabled = t.seat !== 0;
       wagerBox.value = String(t.wager);
       ready.textContent = me.ready ? 'Not ready' : t.phase === 'over' ? 'Play again' : 'Ready';
-      ready.disabled = !them || profile().rolls < t.wager;
+      // One wager at a time: a second would be written over the one still open.
+      const down = profile().duelStake;
+      const owing = !!down && !down.over && !down.round.startsWith(`${t.id}:`);
+      ready.disabled = !them || profile().rolls < t.wager || (owing && t.wager > 0);
       settle(t);
       view!.show(t);
       if (t.phase === 'over') {
@@ -218,7 +222,8 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
         said.textContent = `${won ? 'You win' : `${them?.name ?? 'They'} wins`}${t.wager ? (won ? ` ${n(t.wager)} Pizza Rolls!` : `. You lose ${n(t.wager)} Pizza Rolls.`) : '!'}`;
         if (before?.phase === 'playing') won ? jingle(t.wager > 0) : womp();
       } else if (t.phase === 'setup') {
-        said.textContent = !them ? '' : profile().rolls < t.wager ? 'You do not have that many Pizza Rolls.'
+        said.textContent = !them ? '' : owing && t.wager > 0 ? 'You still have a wager open in another game. Open that game with a friend to settle it.'
+          : profile().rolls < t.wager ? 'You do not have that many Pizza Rolls.'
           : me.ready ? 'Waiting for your friend to be ready.' : t.seat === 0 ? 'Name a wager (0 is just for fun), then press Ready.' : `The wager is ${t.wager ? `${n(t.wager)} Pizza Rolls` : 'nothing: just for fun'}. Press Ready to take it.`;
         if (them?.ready && !me.ready) blip();
       }
@@ -262,8 +267,12 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
           said.textContent = msg.text;
           if (msg.text === 'That table is gone.' && sitting) {
             // The server forgot the game: a wager on it comes back.
-            const down = profile().duelStake;
-            if (down && !down.over && down.round.startsWith(`${sitting.id}:`)) void act({ k: 'duelEnd', round: down.round, outcome: 'back' });
+            // Behind what is already being paid, so a finished game is not refunded instead.
+            const id = sitting.id;
+            paying = paying.then(async () => {
+              const down = profile().duelStake;
+              if (down && !down.over && down.round.startsWith(`${id}:`)) await act({ k: 'duelEnd', round: down.round, outcome: 'back' });
+            });
             sitting = null;
             table = null;
             view?.stop();

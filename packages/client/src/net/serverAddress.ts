@@ -41,6 +41,9 @@ export interface ServerChoice {
   set(typed: string): boolean;
 }
 
+/** An address that could not be saved: still the one in use for this run. */
+let unsaved: string | null = null;
+
 export function serverChoice(
   location: { protocol: string; host: string },
   storage: Pick<Storage, 'getItem' | 'setItem'> | null,
@@ -66,8 +69,10 @@ export function serverChoice(
       typed = next.trim();
       try {
         storage?.setItem(SERVER_KEY, typed);
+        unsaved = null;
       } catch {
         // Kept for this run only.
+        unsaved = typed;
       }
       return true;
     },
@@ -82,6 +87,6 @@ export const setKnownHosts = (hosts: () => readonly string[]): void => void (kno
 export async function findServer(): Promise<string | null> {
   const choice = serverChoice(location, localStorage);
   if (!choice.asks) return choice.url;
-  const urls = [choice.typed, ...knownHosts()].map(socketUrl).filter((u): u is string => u !== null);
+  const urls = [unsaved ?? choice.typed, ...knownHosts()].map(socketUrl).filter((u): u is string => u !== null);
   return firstAnswering(urls);
 }

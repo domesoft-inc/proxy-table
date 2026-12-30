@@ -37,4 +37,20 @@ describe('a duel wager left open', () => {
     expect(held.profile.rolls).toBe(100);
     vi.unstubAllGlobals();
   });
+
+  it('does not take a second wager while another game has one open', async () => {
+    held.profile = { ...freshProfile(), rolls: 100, duelStake: { round: 'a1-abc:1', bet: 25, over: false } };
+    let socket!: { onopen: () => void; onmessage: (event: { data: string }) => void };
+    vi.stubGlobal('WebSocket', class { constructor() { socket = this as never; } send(): void {} close(): void {} });
+    const root = document.createElement('div');
+    document.body.append(root);
+    openDuel(root, () => {}, 'battleship', 'Battleship', '', { friend: () => ({ show() {}, stop() {}, ready: () => ({}) }) } as never);
+    (root as unknown as FakeElement).button('Play a friend').click();
+    await settle();
+    socket.onopen();
+    const player = { ready: false, here: true };
+    socket.onmessage({ data: JSON.stringify({ t: 'duelTable', id: 'b2-xyz', seat: 0, match: 0, phase: 'setup', wager: 10, winner: null, players: [{ name: 'Ann', ...player }, { name: 'Bo', ...player }] }) });
+    expect((root as unknown as FakeElement).button('Ready').disabled).toBe(true);
+    vi.unstubAllGlobals();
+  });
 });

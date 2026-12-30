@@ -42,6 +42,7 @@ export interface RoomSetup {
 export function openRoom(root: HTMLElement, onClose: () => void, setup: RoomSetup): Room {
   const page = make('div', `pg-page cs-scene cs-${setup.game}-room`);
   const timers: ReturnType<typeof setTimeout>[] = [];
+  let closed = false;
   const stats = statsPanel(setup.game);
   const purse = make('b');
   const said = make('p', 'cs-said');
@@ -61,13 +62,16 @@ export function openRoom(root: HTMLElement, onClose: () => void, setup: RoomSetu
       note.hidden = !problem;
       setup.draw(room);
     },
-    after: (ms, then) => void timers.push(setTimeout(then, ms)),
+    after: (ms, then) => {
+      if (!closed) timers.push(setTimeout(then, ms));
+    },
   };
 
   const off = onProfile(() => room.draw());
   const head = make('div', 'pg-head');
   head.append(
     button('st-btn', '← Back', () => {
+      closed = true;
       off();
       for (const t of timers) clearTimeout(t);
       page.remove();

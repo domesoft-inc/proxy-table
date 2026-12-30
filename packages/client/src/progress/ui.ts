@@ -245,12 +245,25 @@ export function challengeBoard(hideLocked = false): HTMLElement {
   /** The View All screen, while it is open. */
   let all: HTMLElement | null = null;
   const escape = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape') return close();
+    if (e.key !== 'Tab' || !all) return;
+    // Tab stays among the overlay's own buttons, not on what it covers.
+    const buttons = [...all.querySelectorAll('button')].filter((b) => !b.disabled);
+    if (!buttons.length) return;
+    e.preventDefault();
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]!.focus();
   };
+  /** Watches for the board being taken off the screen while the overlay is up. */
+  let watch: MutationObserver | null = null;
   const close = (): void => {
+    const was = all;
     all?.remove();
     all = null;
+    watch?.disconnect();
+    watch = null;
     document.removeEventListener('keydown', escape);
+    if (was && root.isConnected) root.querySelector<HTMLElement>('.pg-view-all')?.focus();
   };
   const viewAll = (): void => {
     all = make('div', 'pg-all');
@@ -260,6 +273,13 @@ export function challengeBoard(hideLocked = false): HTMLElement {
     document.addEventListener('keydown', escape);
     document.body.append(all);
     draw();
+    all.querySelector<HTMLElement>('button')?.focus();
+    if (typeof MutationObserver === 'function') {
+      watch = new MutationObserver(() => {
+        if (!root.isConnected) close();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+    }
   };
   const draw = (): void => {
     const p = profile();
@@ -307,8 +327,11 @@ export function challengeBoard(hideLocked = false): HTMLElement {
       const title = make('div', 'pg-head');
       title.append(make('h2', '', 'All challenges'), make('span', 'pg-dim', `${left} of 3 refreshes`), button('st-btn', 'Close', close));
       card.append(title, listOf(p.board));
+      // A redraw must not drop the keyboard's place.
+      const held = [...all.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
       all.replaceChildren(card);
       card.scrollTop = top;
+      if (held >= 0) all.querySelectorAll('button')[held]?.focus();
     }
   };
   draw();

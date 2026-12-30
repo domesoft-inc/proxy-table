@@ -188,6 +188,13 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     draw();
   }
 
+  // A hand staked before the app was closed or reloaded: sit back down to hear how it went.
+  const saved = profile().tableStake;
+  if (saved && !saved.over) {
+    held = saved.round;
+    sitting = { id: saved.round.split(':')[0]!, name: nameBox.value.trim() || 'Player' };
+  }
+
   async function connect(url: string): Promise<void> {
     const ws = new WebSocket(url, versionProtocol());
     socket = ws;
@@ -227,6 +234,9 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
           element.replaceChildren(status, nameBox, open, list);
           say({ a: 'list' });
           changed();
+        } else if (!table) {
+          // Not let back in: a reconnect must not keep asking.
+          sitting = null;
         }
       }
     };
@@ -254,6 +264,8 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     draw,
     leave() {
       gone = true;
+      // Getting up in the middle of a hand gives the stake up.
+      if (table?.phase === 'playing' && held === `${table.id}:${table.round}`) close(held, 'lose');
       say({ a: 'leave' });
       clearTimeout(retry);
       socket?.close();

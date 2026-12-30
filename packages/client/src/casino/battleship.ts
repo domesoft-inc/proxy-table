@@ -285,6 +285,8 @@ const screen: DuelGameScreen = {
           }
           return;
         }
+        // A new fleet being placed stays up until the next game starts.
+        if (table.phase === 'over' && shown === 'setup') return;
         // The next game starts from an empty sea of one's own.
         if (shown !== 'game') {
           shown = 'game';

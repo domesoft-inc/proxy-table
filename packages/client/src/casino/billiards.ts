@@ -335,19 +335,20 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
       let i = 0;
       rolling = frames[0]!;
       words();
-      frameTimer = setInterval(() => {
+      const timer = setInterval(() => {
         rolling = frames[++i] ?? null;
         if (rolling) {
           if (rolling.drop) pocket();
           else if (rolling.clack) clack();
           return paint();
         }
-        clearInterval(frameTimer);
+        clearInterval(timer);
         settle(next);
         const then = waiting;
         waiting = null;
         then?.();
       }, FRAME_S * 1000);
+      frameTimer = timer;
     }
 
     return {
@@ -478,6 +479,7 @@ export function openBilliards(root: HTMLElement, onClose: () => void): void {
           if (msg.text === 'That table is gone.' && sitting) {
             sitting = null;
             table = null;
+            clearInterval(frameTimer);
             body.replaceChildren(lobby, button('st-btn', 'Cancel', menu));
             say({ a: 'list' });
           }
