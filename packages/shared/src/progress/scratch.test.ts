@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, freshProfile, normalizeProfile } from './profile.js';
+import { applyAction, dropCards, freshProfile, normalizeProfile } from './profile.js';
+import { CASINO_LEVEL } from './state.js';
 import { ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCORE_PER_CARD, SCRATCH_TIERS, THEMED_CHANCE, cardsFor, cellsFor, dropCard, prizeOf, type ScratchCard } from './scratch.js';
 
 const seeded = (seed = 5) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -60,5 +61,17 @@ describe('scratch cards', () => {
     expect(p.casinoStats?.scratch).toMatchObject({ plays: 2, money: 1, items: 1 });
     expect(normalizeProfile(p).casinoStats?.scratch).toEqual(p.casinoStats?.scratch);
     expect(normalizeProfile({ scratchCards: [{ id: 'x', tier: 2, theme: 'usa' }, { id: 'y', tier: 99 }] }).scratchCards).toEqual([{ id: 'x', tier: 2, theme: 'usa' }]);
+  });
+});
+
+describe('before the casino opens', () => {
+  it('drops no card, and from level 10 does', () => {
+    const p = freshProfile();
+    p.level = CASINO_LEVEL - 1;
+    expect(dropCards(p, 'early', 200, true, () => 0.5)).toBe(0);
+    expect(p.scratchCards ?? []).toEqual([]);
+    p.level = CASINO_LEVEL;
+    expect(dropCards(p, 'open', SCORE_PER_CARD, true, () => 0.5)).toBe(2);
+    expect(p.scratchCards).toHaveLength(2);
   });
 });

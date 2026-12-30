@@ -16,7 +16,7 @@ import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
 import { isUnknownItem, putBack, setAside, type Kept } from './kept.js';
 import { boardSize } from './challenges.js';
-import { REFRESHES, capBoard, freshProgress, nameDrafts, pickDraft, refreshChallenge, takeChest, type Progress } from './state.js';
+import { hasCasino, REFRESHES, capBoard, freshProgress, nameDrafts, pickDraft, refreshChallenge, takeChest, type Progress } from './state.js';
 
 /** The form of the saved profile. Files from before there was one have none, and are read the same way. */
 export const PROFILE_VERSION = 1;
@@ -484,7 +484,8 @@ function plinko(p: Profile, bet: number, random: () => number): ActionResult {
 
 /** The cards a finished game drops, by how it was played. `id` names the game, so none is told twice. */
 export function dropCards(p: Profile, id: string, score: number, won: boolean, random: () => number): number {
-  const count = cardsFor(score, won);
+  // None before the casino opens. `p` is already paid, so the game that reaches that level drops its cards.
+  const count = hasCasino(p) ? cardsFor(score, won) : 0;
   const cards = Array.from({ length: count }, (_, i) => dropCard(`${id}-${i}`, random));
   p.scratchCards = [...(p.scratchCards ?? []), ...cards].slice(-CARDS_KEPT);
   return count;
