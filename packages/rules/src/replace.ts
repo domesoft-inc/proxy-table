@@ -155,6 +155,14 @@ function outcomeWords(rep: ReplacementIR): string {
 
 export const describeEffect = (c: Applicable): string => c.name + ': ' + outcomeWords(c.rep);
 
+/** Two effects that send an object to the same place in the same way, of two copies of one permanent say: whichever comes first, the result is one, and nobody is asked. */
+function sameOutcome(a: Applicable, b: Applicable): boolean {
+  if (a === b) return true;
+  if (a.controller !== b.controller || a.rep.limit !== undefined || b.rep.limit !== undefined) return false;
+  const x = a.rep.apply;
+  return x.k === 'moveInstead' && !x.linked && !x.token && JSON.stringify(x) === JSON.stringify(b.rep.apply);
+}
+
 /**
  * Which of the effects that could apply is applied next (CR 616.1): the only one, a
  * self-replacement effect before the rest (616.1a), or the one the affected player picked. ask:
@@ -165,7 +173,7 @@ export function chooseNext<T extends Applicable>(cands: readonly T[], p: Picker)
   if (cands.length === 0) return null;
   const selfs = cands.filter((c) => c.self);
   const pool = selfs.length > 0 ? selfs : cands;
-  if (pool.length === 1) return { one: pool[0] as T };
+  if (pool.length === 1 || pool.every((c) => sameOutcome(c, pool[0] as T))) return { one: pool[0] as T };
   const pick = p.picks[p.used];
   if (pick === undefined || !Number.isInteger(pick) || pick < 0) return { ask: pool.map(describeEffect) };
   p.used += 1;

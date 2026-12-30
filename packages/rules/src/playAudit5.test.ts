@@ -117,4 +117,15 @@ describe('"exile it instead" of a permanent that leaves in the same event (CR 61
     t.cast(0, 'Test Wipe');
     expect([exiled(t), yard(t, 1)]).toStrictEqual([[], ['Test Yak']]);
   });
+  it('two of them say the same: no order is asked for, and there is one counter', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[shade, shade], [ox('Test Yak')]], hands: [[spell('Test Kill', 'Destroy target creature.')], []] });
+    t.cast(0, 'Test Kill', aimAt(['Test Yak']));
+    expect([exiled(t), marked(t), t.asked.filter((p) => p.body.k === 'replacement').length]).toStrictEqual([['Test Yak'], [1], 0]);
+  });
+  it('two that say different things are still asked about (CR 616.1)', () => {
+    const grave = readCard('Test Grave', 'Enchantment', '{1}', "If a creature an opponent controls would die, exile it instead.");
+    const t = playTable({ libraries: lands(2), battlefield: [[shade, grave], [ox('Test Yak')]], hands: [[spell('Test Kill', 'Destroy target creature.')], []] });
+    t.cast(0, 'Test Kill', aimAt(['Test Yak']));
+    expect([exiled(t), t.asked.filter((p) => p.body.k === 'replacement').length]).toStrictEqual([['Test Yak'], 1]);
+  });
 });
