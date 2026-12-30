@@ -259,3 +259,8 @@ it('splits a CDATA terminator in a new name', () => {
   const block = card('A', { text: '<![CDATA[A card named Ox.]]>' });
   expect(renameReferences(block, 'Ox', 'Bull]]>tail')).toContain('<![CDATA[A card named Bull]]]]><![CDATA[>tail.]]>');
 });
+
+it('takes an empty color list as colorless, not as missing', () => {
+  const [read] = readPasted(token('Golem', { colors: [], color_identity: ['G'] }));
+  expect([read!.fields.colors, read!.fields.identity]).toEqual(['', 'G']);
+});
