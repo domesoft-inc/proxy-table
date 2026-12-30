@@ -160,6 +160,26 @@ describe('cards put into a library "in any order" (CR 401.4)', () => {
     t.cast(0, 'Test Calm', pick('Test Bee', 'Test Ay'));
     expect([texts(t).length, library(t).slice(0, 2)]).toStrictEqual([1, ['Test Ay', 'Test Bee']]);
   });
+  const dig = (tail: string, order: Chooser): PlayTable => {
+    const t = playTable({ libraries: [deck, []], hands: [[spell('Test Dig', 'Look at the top five cards of your library. Put two of them into your hand and the rest on the bottom of your library' + tail)], []] });
+    t.cast(0, 'Test Dig', (p, tt) => (p.body.k !== 'chooseObjects' ? undefined : p.body.max === 2 ? pick('Test One', 'Test Five')(p, tt) : order(p, tt)));
+    return t;
+  };
+  it('the rest of the cards looked at on the bottom: the player who looked chooses the order, in private', () => {
+    const t = dig(' in any order.', pick('Test Four', 'Test Two', 'Test Three'));
+    expect([t.names(t.hand(0)), library(t)]).toStrictEqual([['Test One', 'Test Five'], ['Test Six', 'Test Four', 'Test Two', 'Test Three']]);
+    expect(t.asked.filter((p) => p.body.k === 'chooseObjects').every((p) => p.private && p.seat === 0)).toBe(true);
+  });
+  it('also when all of one kind are taken', () => {
+    const t = playTable({ libraries: [[ox('Test One'), basic('Plains', 'Field A'), ox('Test Two'), ox('Test Three')], []], hands: [[spell('Test Sift', 'Reveal the top three cards of your library. Put all land cards from among them into your hand and the rest on the bottom of your library in any order.')], []] });
+    t.cast(0, 'Test Sift', pick('Test Two', 'Test One'));
+    expect([t.names(t.hand(0)), library(t)]).toStrictEqual([['Field A'], ['Test Three', 'Test Two', 'Test One']]);
+  });
+  it('those not chosen go under them as they lie; with a random order nothing is asked', () => {
+    expect(library(dig(' in any order.', pick('Test Four')))).toStrictEqual(['Test Six', 'Test Four', 'Test Two', 'Test Three']);
+    expect(library(dig(' in any order.', () => undefined))).toStrictEqual(['Test Six', 'Test Two', 'Test Three', 'Test Four']);
+    expect(texts(dig(' in a random order.', () => undefined)).length).toBe(1);
+  });
 });
 
 describe('the computer player and cards that go into a library in an order (CR 401.4)', () => {
@@ -190,5 +210,9 @@ describe('the computer player and cards that go into a library in an order (CR 4
   };
   it('puts back the worst cards of its hand, not the best', () => {
     expect(plays('Put two cards from your hand on top of your library in any order.')).toStrictEqual({ asked: 1, left: ['Test Giant'] });
+  });
+  it('answers the question about the rest of the cards it looked at', () => {
+    const r = plays('Look at the top five cards of your library. Put two of them into your hand and the rest on the bottom of your library in any order.');
+    expect([r.asked, r.left.length]).toStrictEqual([2, 5]);
   });
 });

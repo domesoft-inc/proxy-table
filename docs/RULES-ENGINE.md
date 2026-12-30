@@ -959,8 +959,9 @@ engine and applied with fix, as before.
   third case) is not compared, and a loop is applied in timestamp order with the "check this"
   mark. A static ability's condition and "for each" count are read from copiable values and
   counters, not from other continuous effects. A static ability granted by another effect is
-  applied only when all it changes is power and toughness (layer 7); one that would change
-  types, colours or abilities is not applied, and the permanents it would touch say "check this".
+  applied only when all it changes is power and toughness (layer 7) or keywords of the permanent
+  that has it ("During your turn, this creature has first strike"); one that would change types,
+  colours or the abilities of others is not applied, and the permanents it would touch say "check this".
   A keyword counter on a permanent that loses all abilities is taken with them and flagged: the
   engine does not keep when a counter was put on (613.7).
 - 616.1: the affected player is asked the order of replacement effects on a zone change, tokens,
@@ -1290,10 +1291,9 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   to the owner as well, an own look shown to all, a look that never ends, a search that shows the
   library to all, and a card put on top shown to all. Still by hand: one of two looks joined by
   "; or" (neither half runs), a choice an ability ends on that a later ability speaks of ("when
-  the chosen creature dies"), "When you do" after an instruction that is not optional, and
-  "in a random order" after dig (read as any order: the IR has `dig.random` and the executor
-  obeys it, but the reader does not set it yet, because that changes the random games of the
-  golden files).
+  the chosen creature dies") and "When you do" after an instruction that is not optional. The rest
+  of a dig goes on the bottom in an order nobody knows ("in a random order", `dig.random`) or in
+  one the player is asked for ("in any order", `dig.order`).
 
 Chance, chosen values and divided amounts (`effects/chance.ts`, `division.ts`, `random.ts`,
 `keywordCounters.ts`; reader in `text/grammar/chance.ts`, `chanceWords.ts`, `text/settleChance.ts`):

@@ -426,6 +426,8 @@ export type StepIR =
       must?: true;
       /** With rest 'bottom', "in a random order": nobody knows the order of the cards put there. */
       random?: true;
+      /** With rest 'bottom', "in any order": the player is asked for it (CR 401.4). */
+      order?: true;
       /** Only the cards taken are revealed ("Look at ... You may reveal a creature card from among them"); reveal shows them all. */
       revealTaken?: true }
   /**
