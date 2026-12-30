@@ -91,3 +91,26 @@ describe('"each opponent attacking that player does the same" (CR 508.6, 608.2h)
     expect(golds([trap], [['Test Ox', 1], ['Test Yak', 0]])).toStrictEqual([1, 0, 0]);
   });
 });
+
+describe('what a question offers a player, or threatens them with, is said to them in full (CR 608.2d)', () => {
+  const asks = (t: PlayTable): unknown[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text]] : []));
+  it('"that player discards two cards unless they discard a land card": what comes of a no, to you and to another player', () => {
+    const study = readCard('Test Study', 'Sorcery', '{1}', 'Target player draws three cards. Then that player discards two cards unless they discard a land card.');
+    const of = (seat: 0 | 1): unknown[] => {
+      const t = playTable({ libraries: lands(2), hands: [[study], []] });
+      t.cast(0, 'Test Study', aimAt([seat]));
+      return asks(t);
+    };
+    expect([of(0), of(1)]).toStrictEqual([0, 1].map((seat) => [[seat, 'Discard a land? If you do not: discard two cards.']]));
+  });
+  it('"each player may discard their hand and draw five cards"', () => {
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Wheel', 'Sorcery', '{1}', 'Each player may discard their hand and draw five cards.')], []] });
+    t.cast(0, 'Test Wheel');
+    expect(asks(t)).toStrictEqual([0, 1].map((seat) => [seat, 'You may: discard your hand, then draw five cards']));
+  });
+  it('"unless that player pays {1}": who gets what when they do not', () => {
+    const t = playTable({ libraries: lands(2), turn: { active: 1 }, battlefield: [[readCard('Test Toll', 'Enchantment', '{1}', 'Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.')], []], hands: [[], [readCard('Test Balm', 'Instant', '{W}', 'You gain 3 life.')]] });
+    t.cast(1, 'Test Balm');
+    expect(asks(t).slice(0, 1)).toStrictEqual([[1, 'Pay {1}? If you do not: Seat 1 may draw a card.']]);
+  });
+});

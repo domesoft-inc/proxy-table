@@ -7,7 +7,7 @@ import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
 import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
-import type { EffectIR, Quantity, ResultOf, StepIR, TotalStat } from '../ir.js';
+import type { EffectIR, PlayerRef, Quantity, ResultOf, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { cantBeSacrificed, countersForbidden, rulesInForce } from '../playerRules.js';
@@ -117,9 +117,36 @@ const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gain
  */
 function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
   if (step.who === 'you' && !step.whoRef) return inWords(run, e, run.you);
-  // Another player's own doing ("target opponent may draw a card"): said to them with its number, as they do it (CR 608.2d).
-  if (e.steps.length === 0 || !e.steps.every((s) => OWN_DOING.has(s.op) && 'who' in s && s.who === step.who && (!('n' in s) || typeof s.n === 'number'))) return describe(e);
-  return inWords(run, { steps: e.steps.map((s) => { const { whoRef: _w, ...own } = s as StepIR & { whoRef?: unknown }; return { ...own, who: 'you' } as StepIR; }) });
+  return ownDoing(run, e, step.who) ?? describe(e);
+}
+
+/** A number of cards or of life that can be said as it stands: a plain one, or a player's whole hand. */
+const plainly = (s: StepIR, who: PlayerRef): boolean => OWN_DOING.has(s.op) && 'who' in s && s.who === who
+  && (!('n' in s) || typeof s.n === 'number' || (s.op === 'discard' && typeof s.n === 'object' && 'cards' in s.n && s.n.cards === 'hand' && s.n.of === who));
+const asYours = (s: StepIR): StepIR => {
+  const { whoRef: _w, ...own } = s as StepIR & { whoRef?: unknown };
+  return { ...own, who: 'you', ...('n' in s && typeof s.n === 'object' ? { n: { cards: 'hand', of: 'you' } } : {}) } as StepIR;
+};
+
+/**
+ * What another player does alone ("target opponent may draw a card"): said to them with its numbers, as they do it
+ * (CR 608.2d). null when it is anything else.
+ */
+function ownDoing(run: Run, e: EffectIR, who: PlayerRef): string | null {
+  return e.steps.length > 0 && e.steps.every((s) => plainly(s, who)) ? inWords(run, { steps: e.steps.map(asYours) }) : null;
+}
+
+/** What comes of a player's yes or no, said to them: their own doing, and what the controller of the effect then does or may do, by who it is. */
+export function comesOfIt(run: Run, e: EffectIR, seat: Seat, who: PlayerRef): string {
+  const own = ownDoing(run, e, who);
+  if (own !== null) return own;
+  if (seat === run.you) return inWords(run, e);
+  const foe = seatWord(run.you);
+  const [s] = e.steps;
+  const theirs = s?.op === 'may' && s.who === 'you' && !s.whoRef && !s.ifYouDo && !s.whenYouDo && !s.ifYouDont ? s.body.steps : null;
+  if (e.steps.length === 1 && theirs && theirs.length > 0 && theirs.every((x) => plainly(x, 'you'))) return foe + ' may ' + inWords(run, { steps: theirs }).replace(/\byour\b/g, 'their');
+  if (e.steps.length > 0 && e.steps.every((x) => plainly(x, 'you'))) return chainText(e.steps.map((x) => ({ ...x, who: 'thatPlayer' }) as StepIR)).replace(/\byour\b/g, 'their').replace(/\bthat player\b/g, foe);
+  return describe(e);
 }
 
 /** The one card an effect set aside, when only some players may see it (CR 701.20e): what names it is for them alone. */
