@@ -177,6 +177,8 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
     ({ mods: [rule({ k: 'costChange', spells: s.spells, who: s.who, delta, reduce: dir === 'less' })] })),
   map(lit('you may play an additional land on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: 1 })] })),
   map(seq(lit('you may play'), number, lit('additional lands on each of your turns')), ([, n]) => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n })] })),
+  map(seq(lit('untap all'), filterPhrase, lit("during each other player's untap step")), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'untapsWithOthers', affected: { filter: f.f } })] } : null)),
+  map(seq(lit("the legend rule doesn't apply to"), filterPhrase), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'noLegendRule', affected: { filter: f.f } })] } : null)),
   map(lit('you have no maximum hand size'), () => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n: null })] })),
   map(seq(lit('your maximum hand size is'), number), ([, n]) => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n })] })),
   ...castStatics,   // "as though they had flash", "look at the top card of your library any time" (grammar/casts.ts)

@@ -432,6 +432,12 @@ export function quantity(run: Run, q: Quantity): number | null {
     // The cards the delayed trigger was told of (effects/flow.ts), by the ids they have had in exile all along (CR 400.7).
     return Object.entries(run.st.bindings).filter(([name, b]) => THOSE.test(name) && 'obj' in b && findObject(run.state, b.obj)?.zone === 'exile').length;
   }
+  if ('colorsAmong' in q) {
+    const seen = spokenOf(run, q.colorsAmong);
+    if (seen === null) return null;
+    return new Set(allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
+      .filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run))).flatMap((d) => d.colors)).size;
+  }
   if ('colorsOf' in q) {
     // CR 105.2; a spell that has left the stack is counted as it last was there (CR 608.2h).
     const d = derivedOf(run, q.colorsOf);

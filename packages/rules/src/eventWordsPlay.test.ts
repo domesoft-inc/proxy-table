@@ -3,6 +3,7 @@
 // (700.6), modified (700.9), goaded (701.15), and the reflexive "Sacrifice it. When you do" (603.12).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
+import { advance } from './testing/advance.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
 import { aimAt, both, countNamed, fight, pick, playTable, readCard, say, type PlayTable } from './testing/play.js';
 
@@ -36,7 +37,7 @@ describe('create a token', () => {
   const herd = (text: string): CardSpec => readCard('Test Herd', 'Sorcery', '{G}', text);
   it('one or more is one trigger, "a token" one each, and an opponent or another kind none', () => {
     const run = (when: string, text: string, seat: 0 | 1 = 0): number => {
-      const t = playTable({ battlefield: [[], []], hands: seat === 0 ? [[herd(text)], []] : [[], [herd(text)]], ...(seat === 0 ? { battlefield: [[cheer(when)], []] } : { battlefield: [[], [cheer(when)]] }) });
+      const t = playTable({ hands: seat === 0 ? [[herd(text)], []] : [[], [herd(text)]], ...(seat === 0 ? { battlefield: [[cheer(when)], []] } : { battlefield: [[], [cheer(when)]] }) });
       return gains(t, () => t.cast(seat, 'Test Herd'), seat);
     };
     const two = 'Create two 1/1 green Squirrel creature tokens.';
@@ -157,5 +158,57 @@ describe('enters tapped unless your opponents control', () => {
   it('"an opponent controls" is one of them alone', () => {
     const text = '~ enters tapped unless an opponent controls two or more lands.';
     expect([tapped(text, 2, 0), tapped(text, 1, 1)]).toStrictEqual([false, true]);
+  });
+});
+
+describe("during each other player's untap step", () => {
+  const rod = (n: string): CardSpec => readCard(n, 'Artifact', '{1}', '{T}: You gain 1 life.');
+  const run = (field: CardSpec[]): boolean[] => {
+    const t = playTable({ battlefield: [[...field, rod('Test Rod'), cub('Own Cub')], [rod('Their Rod')]], libraries: [deck(), deck()] });
+    for (const n of ['Test Rod', 'Own Cub', 'Their Rod']) t.sc.find(n).status.tapped = true;
+    advance(t, (s) => s.turn.active === 1 && s.turn.step === 'draw');
+    return ['Test Rod', 'Own Cub', 'Their Rod'].map((n) => t.sc.find(n).status.tapped);
+  };
+  it('what it names untaps in the turn of another player, and nothing else of yours', () => {
+    expect(run([readCard('Test Spring', 'Enchantment', '{G}', "Untap all artifacts you control during each other player's untap step.")])).toStrictEqual([false, true, false]);
+    expect(run([])).toStrictEqual([true, true, false]);
+  });
+  it('"doesn\'t untap during your untap step" says nothing of that step', () => {
+    const t = playTable({
+      battlefield: [[readCard('Test Spring', 'Enchantment', '{G}', "Untap all artifacts you control during each other player's untap step."), readCard('Test Anvil', 'Artifact', '{1}', "~ doesn't untap during your untap step.")], []],
+      libraries: [deck(), deck()],
+    });
+    t.sc.find('Test Anvil').status.tapped = true;
+    advance(t, (s) => s.turn.active === 1 && s.turn.step === 'draw');
+    expect(t.sc.find('Test Anvil').status.tapped).toBe(false);
+    t.sc.find('Test Anvil').status.tapped = true;
+    advance(t, (s) => s.turn.active === 0 && s.turn.step === 'draw');
+    expect(t.sc.find('Test Anvil').status.tapped).toBe(true);
+  });
+});
+
+describe('the "legend rule"', () => {
+  const queen = (): CardSpec => readCard('Test Queen', 'Legendary Creature — Elf', '{G}', '', '1/1');
+  const orb = (): CardSpec => readCard('Test Orb', 'Legendary Artifact', '{1}', '');
+  const left = (field: CardSpec[], twin: () => CardSpec, name: string): number => {
+    const t = playTable({ battlefield: [[...field, twin()], []], hands: [[twin()], []] });
+    const held = t.hand(0)[0]!;
+    t.d.act(0, { t: 'cast', obj: held, face: 'front' });
+    t.settle((p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [p.body.from[0]!] } : undefined));
+    return countNamed(t, name);
+  };
+  it('does not apply to creatures under the ability, and does to anything else', () => {
+    const mirror = readCard('Test Mirror', 'Enchantment', '{W}', 'The "legend rule" doesn\'t apply to creatures you control.');
+    expect([left([mirror], queen, 'Test Queen'), left([], queen, 'Test Queen'), left([mirror], orb, 'Test Orb')]).toStrictEqual([2, 1, 1]);
+  });
+});
+
+describe('colors among permanents, differently named lands', () => {
+  it('each colour, and each name, once', () => {
+    const t = playTable({
+      battlefield: [[cub(), cub('Second Cub'), readCard('Test Moth', 'Creature — Insect', '{W}{U}', '', '1/1'), readCard('Test Cog', 'Artifact', '{1}', ''), basic('Forest', 'Forest'), basic('Forest', 'Forest'), basic('Island', 'Island')], [readCard('Their Imp', 'Creature — Imp', '{B}', '', '1/1')]],
+      hands: [[readCard('Test Hue', 'Sorcery', '{G}', 'You gain X life, where X is the number of colors among permanents you control.'), readCard('Test Map', 'Sorcery', '{G}', 'You gain life equal to the number of differently named lands you control.')], []],
+    });
+    expect([gains(t, () => t.cast(0, 'Test Hue')), gains(t, () => t.cast(0, 'Test Map'))]).toStrictEqual([3, 2]);
   });
 });

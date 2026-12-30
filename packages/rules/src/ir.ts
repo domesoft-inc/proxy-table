@@ -853,6 +853,8 @@ export type Quantity =
   | { lifeOf: PlayerRef }
   /** "for each of that spell's colors": how many colours what of names has, none for a colourless one (CR 105.2, 202.2). */
   | { colorsOf: Ref }
+  /** "The number of colors among permanents you control": each colour once (CR 105.2). */
+  | { colorsAmong: ObjectFilter }
   /**
    * "for each of those cards that are still exiled": of the cards the instruction before the
    * delayed trigger exiled, those that have stayed in exile since (a card that left and came back
@@ -1174,6 +1176,10 @@ export type RuleModIR =
   | { k: 'maxBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
   /** "~ can't be put into the command zone from exile": its owner is not offered the move of CR 903.9a from there. Works in exile (CR 113.6b). */
   | { k: 'staysExiled'; affected: Ref }
+  /** "Untap all artifacts you control during each other player's untap step" (CR 502.3): with that player's own permanents, all at once. */
+  | { k: 'untapsWithOthers'; affected: { filter: ObjectFilter } }
+  /** "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j). */
+  | { k: 'noLegendRule'; affected: { filter: ObjectFilter } }
   /**
    * A cost to attack or to block (CR 508.1g-h, 509.1d-e): the affected creatures can't unless their
    * controller pays cost for each of them. defender 'you': only for attacking the controller of the

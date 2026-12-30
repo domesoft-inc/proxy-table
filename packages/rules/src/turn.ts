@@ -23,7 +23,7 @@ import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
 import { dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
 import { laterEnds } from './later.js';
-import { hasRule, maxHandSize, ruleBoard } from './rules.js';
+import { hasRule, hasRuleOfOwn, maxHandSize, ruleBoard } from './rules.js';
 import { collect } from './triggers.js';
 import * as zones from './zones.js';
 
@@ -109,18 +109,22 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
 /** CR 502.3: the active player's permanents untap, all at once. */
 function untapAll(state: GameState, lib: CardLibrary, seat: Seat): void {
   const rb = ruleBoard(state, lib);
-  const mine = controlledBy(state, lib, seat);
+  const own = controlledBy(state, lib, seat);
+  // "Untap all artifacts you control during each other player's untap step": those untap with them.
+  // ("Doesn't untap during its controller's untap step" says nothing of this step.)
+  const others = [...rb.byId.values()].filter((d) => d.controller !== seat && hasRuleOfOwn(state, rb, 'untapsWithOthers', d)).map((d) => findObject(state, d.id)).filter((o) => o !== undefined);
+  const mine = [...own, ...others];
   for (const obj of mine) {
     if (!obj.status.tapped) continue;
     // CR 502.3: "doesn't untap during its controller's untap step".
     const d = rb.byId.get(obj.id);
-    if (d && hasRule(state, rb, 'doesntUntap', d)) continue;
+    if (d && d.controller === seat && hasRule(state, rb, 'doesntUntap', d)) continue;
     // CR 122.1d: a stun counter is removed instead.
     if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: obj.id });
     else emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: 'stun', delta: -1 });
   }
   // "... during its controller's next untap step": this was that step.
-  const ids = new Set(mine.map((o) => o.id));
+  const ids = new Set(own.map((o) => o.id));
   state.ruleEffects = state.ruleEffects
     .map((e) => (e.duration === 'nextUntap' ? { ...e, objs: e.objs.filter((id) => !ids.has(id)) } : e))
     .filter((e) => e.duration !== 'nextUntap' || e.objs.some((id) => findObject(state, id) !== undefined));

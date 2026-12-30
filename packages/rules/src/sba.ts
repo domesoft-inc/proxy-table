@@ -22,7 +22,8 @@ import type { Leaving } from './multiplayer.js';
 import { eliminatePlayers } from './multiplayer.js';
 import { cantLose, cantLoseToLife, heldOn } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
-import { protectedFrom } from './rules.js';
+import type { RuleBoard } from './rules.js';
+import { hasRuleOfOwn, protectedFrom, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, MoveCause, MoveRequest, ObjId, Seat, Task, TaskOf, ZoneName } from './state.js';
 import {
   apnapOrder, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isCommander, isPlaying, makeMoveRequest,
@@ -221,6 +222,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
   // CR 704.5j: by controller and name. Permanents already leaving in this pass are left out;
   // a group that still has two or more members asks its controller.
   const queued = queuedChoices(state);
+  let rules: RuleBoard | undefined;
   const groups = new Map<string, Derived[]>();
   for (const d of derived) {
     if (!hasSupertype(d, 'legendary') || moving.has(d.id)) continue;
@@ -230,7 +232,10 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     groups.set(key, [...(groups.get(key) ?? []), d]);
   }
   for (const seat of apnapOrder(state)) {
-    for (const group of groups.values()) {
+    for (const all of groups.values()) {
+      // "The 'legend rule' doesn't apply to creatures you control."
+      const board = all.length < 2 ? null : (rules ??= ruleBoard(state, lib));
+      const group = board ? all.filter((d) => !hasRuleOfOwn(state, board, 'noLegendRule', d)) : all;
       if (group.length < 2 || group[0]?.controller !== seat || group.some((d) => queued.has(d.id))) continue;
       const objs = [...group].sort((a, b) => timestampOf(state, a.id) - timestampOf(state, b.id)).map((d) => d.id);
       found.legend.push({ controller: seat, objs });
