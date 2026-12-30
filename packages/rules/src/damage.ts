@@ -25,11 +25,11 @@ export interface Hit { src: Derived; to: Target; n: number;
   /** CR 615.12: this damage can't be prevented (prevention effects and protection do nothing to it). */
   unpreventable?: true }
 
-const addCounters = (state: GameState, id: ObjId, kind: string, n: number, source: ObjId): void => {
+const addCounters = (state: GameState, id: ObjId, kind: string, n: number, source: ObjId, by: Seat): void => {
   const obj = findObject(state, id);
   if (!obj || n <= 0) return;
   obj.counters[kind] = countersOn(obj, kind) + n;
-  emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: n }).source = source;
+  emit(state, 'public', { k: 'counters', on: { obj: id }, kind, delta: n, by }).source = source;
 };
 
 /** The n of each "toxic n" a source has, added up (CR 702.164b). */
@@ -347,7 +347,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null });
     if (hasType(target, 'creature')) {
       // CR 702.80a wither, 702.90c infect, 120.3d: -1/-1 counters instead of marked damage.
-      if (infect || src.keywords.includes('wither') || damagedAsWither(force)) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) addCounters(state, obj.id, '-1/-1', n, src.id); }
+      if (infect || src.keywords.includes('wither') || damagedAsWither(force)) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) addCounters(state, obj.id, '-1/-1', n, src.id, src.controller); }   // CR 120.3d: that player puts them there.
       else obj.damage += n;   // CR 120.3e
       if (hasDeathtouch(src.keywords)) obj.deathtouched = true;   // CR 702.2b, for sba.ts
     }
