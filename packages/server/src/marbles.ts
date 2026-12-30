@@ -69,7 +69,7 @@ export class MarbleHall<T> {
       } else {
         // Everyone seated needs a marble of their own.
         const taken = table.seats.filter(Boolean).length + 1;
-        table.marbles = Math.max(table.marbles, taken);
+        if (taken > table.marbles) this.resize(table, taken);
         table.seats[seat] = { playerId, name, marble: this.free(table, 1), bet: BETS[1], ready: false, conn: null };
       }
       this.timers.clearTimeout(table.timer);
@@ -92,11 +92,8 @@ export class MarbleHall<T> {
       const marbles = m.marbles as number;
       if (!length || !Number.isInteger(marbles) || marbles < Math.max(2, seated) || marbles > MOST_MARBLES) return refuse('That race cannot be set up.');
       if (marbles === table.marbles && length.id === table.length) return true;
-      table.marbles = marbles;
       table.length = length.id;
-      // A marble that is no longer in the race is swapped for a free one.
-      for (const s of table.seats) if (s && s.marble > marbles) s.marble = this.free(table, 1);
-      for (const s of table.seats) if (s) s.ready = false;
+      this.resize(table, marbles);
     } else if (m.a === 'pick') {
       const marble = m.marble as number;
       const bet = m.bet as number;
@@ -107,8 +104,7 @@ export class MarbleHall<T> {
       me.ready = false;
     } else {
       me.ready = m.ready === true;
-      const seated = table.seats.filter((s): s is Seat => !!s);
-      if (seated.length >= 2 && seated.every((s) => s.ready && s.conn)) return this.go(table), true;
+      if (this.allReady(table)) return this.go(table), true;
     }
     this.tell(table);
     return true;
@@ -129,9 +125,27 @@ export class MarbleHall<T> {
     if (table.seats.every((s) => !s)) this.drop(table);
     else {
       if (table.seats.every((s) => !s?.conn)) table.timer = this.timers.setTimeout(() => this.drop(table), POOL_TABLE_TTL_MS);
-      this.tell(table);
+      if (this.allReady(table)) this.go(table);
+      else this.tell(table);
     }
     this.publish();
+  }
+
+  private allReady(table: Table<T>): boolean {
+    const seated = table.seats.filter((s): s is Seat => !!s);
+    return seated.length >= 2 && seated.every((s) => s.ready && s.conn);
+  }
+
+  /** A new number of marbles: every ready is taken back, and no pick or bet is left that it does not allow. */
+  private resize(table: Table<T>, marbles: number): void {
+    table.marbles = marbles;
+    for (const s of table.seats) {
+      if (!s) continue;
+      s.ready = false;
+      // A marble that is no longer in the race is swapped for a free one.
+      if (s.marble > marbles) s.marble = this.free(table, 1);
+      if (!marbleBet(s.bet, marbles)) s.bet = BETS[1];
+    }
   }
 
   /** Everyone is ready: the same seed to all, and ready starts over for the next race. */
