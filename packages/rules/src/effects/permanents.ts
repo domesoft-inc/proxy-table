@@ -147,7 +147,7 @@ export function goad(run: Run, step: StepOf<'goad'>): Out {
     // "For as long as you control ~" (CR 611.2b): over already when that is no longer so (control.ts ends it later).
     const source = run.self === null ? undefined : findObject(state, run.self);
     if (!source || source.zone !== 'battlefield' || controllerOf(state, run.lib, source) !== run.you) { memo.them = ids; return 'next'; }
-    addRule(state, 'mustAttack', ids, run.you, 'whileSource', true, source.id);
+    addRule(state, 'mustAttack', ids, run.you, 'whileSource', true, { source: source.id, youControl: true });
   }
   memo.them = ids;
   return 'next';
@@ -184,7 +184,9 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
     memo.them = ids;
     return 'next';
   }
-  addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur));
+  // The source it lasts with (CR 611.2b): control.ts ends it when that has gone.
+  const tied = run.self !== null && (step.dur === 'whileSource' || step.dur === 'whileYouControlSource') ? { source: run.self, youControl: step.dur === 'whileYouControlSource' } : undefined;
+  addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : durationOf(run, step.dur), undefined, tied);
   memo.them = ids;
   return 'next';
 }

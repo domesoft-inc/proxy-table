@@ -189,7 +189,7 @@ function refText(r: Ref): string {
     case 'convoked': return 'each creature that convoked ~';
     case 'voted': return 'each of those with the most votes or tied for most votes';
     case 'several': return list(r.of.map(refText), 'and');
-    case 'result': return 'each ' + resultNoun(r.of, r.only, false) + ' this way' + (r.yours ? ' from your graveyard' : '');
+    case 'result': return 'each ' + resultNoun(r.of, r.only, false, r.card) + ' this way' + (r.yours ? ' from your graveyard' : '');
     // "the exiled card", "a creature card with mana value X or less exiled with ~", "the chosen creature" (CR 607.2).
     case 'linked':
       if (r.key === 'chosen') return 'the chosen creature';
@@ -206,8 +206,8 @@ const RESULT_WORDS: Readonly<Record<string, string>> = {
   returned: "returned to its owner's hand", tapped: 'tapped', untapped: 'untapped', died: 'that died', cast: 'cast', beheld: 'beheld', revealed: 'revealed',
 };
 /** "creature sacrificed", "cards discarded": what "this way" is said of. */
-function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean): string {
-  const bare = of === 'discarded' || of === 'milled' || of === 'revealed' || (of === 'exiled' && (exiledCards || f?.zone === 'graveyard')) ? 'card' : of === 'countered' || of === 'cast' ? 'spell' : 'permanent';
+function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean, card = false): string {
+  const bare = card || of === 'discarded' || of === 'milled' || of === 'revealed' || (of === 'exiled' && (exiledCards || f?.zone === 'graveyard')) ? 'card' : of === 'countered' || of === 'cast' ? 'spell' : 'permanent';
   const { zone: _z, ...rest } = f ?? {};
   const noun = Object.keys(rest).length === 0 ? bare + (many ? 's' : '') : bare === 'card' ? cardWords(rest, many) : filterText(rest as ObjectFilter, many);
   return noun + ' ' + (RESULT_WORDS[of] ?? of);
@@ -666,7 +666,7 @@ function movedText(s: Extract<StepIR, { op: 'move' }>): string {
   if (s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target') return (/^up to /.test(refText(s.what)) ? '' : 'any number of ') + refText(s.what);
   if (!s.pick || s.what.t !== 'result') return refText(s.what);
   const one = s.pick.n === 1 && !s.pick.upTo;
-  const noun = resultNoun(s.what.of, s.what.only, !one) + ' this way' + (s.what.yours ? ' from your graveyard' : '');
+  const noun = resultNoun(s.what.of, s.what.only, !one, s.what.card) + ' this way' + (s.what.yours ? ' from your graveyard' : '');
   return one ? article(noun) : (s.pick.upTo ? 'up to ' : '') + countText(s.pick.n) + ' ' + noun;
 }
 

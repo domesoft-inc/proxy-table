@@ -14,13 +14,13 @@ import { emit } from '../events.js';
 import { nextInt } from '../rng.js';
 import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeSacrificed } from '../playerRules.js';
-import { findObject, getObject, hasKeyword, hasType, isToken, opponentsOf } from '../state.js';
+import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
 import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
-import { moveNoted, vanished } from './results.js';
-import { auraHosts, auraMayGoOn } from './aside.js';
+import { moveNoted, resultLog, vanished } from './results.js';
+import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
 
@@ -92,12 +92,30 @@ export function ofGreatest(all: Derived[], stat: 'power' | 'manaValue' | undefin
 
 // --- sacrifice by choice ---------------------------------------------------------------------
 
-export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSacrifices' }>, answers: Answer[] | null): Out {
+/** A sacrifice several players make at the same time as it stands: of permanents each of them controls, with nothing else hanging on it. */
+export const sacrificedTogether = (s: StepIR | undefined): s is Extract<StepIR, { op: 'playerSacrifices' }> =>
+  s?.op === 'playerSacrifices' && s.who === 'thatPlayer' && !s.whoRef && typeof s.n === 'number' && !s.rest && !s.exploits && s.elseDiscard === undefined;
+
+/**
+ * "Each opponent may sacrifice a creature" (CR 101.4, 701.21a): those who do choose in turn order, then
+ * all of it is sacrificed together. Who really sacrificed something is kept for "each opponent who doesn't" (memo.doers).
+ */
+export function sacrificeTogether(run: Run, step: StepOf<'_sacrificeTogether'>, answers: Answer[] | null): Out {
+  const out = playerSacrifices(run, step.step, answers, step.seats.filter((seat) => isPlaying(run.state, seat)));
+  if (out !== 'next') return out;
+  const log = resultLog(run);
+  const gone = log.objs.filter((o) => o.of === 'sacrificed' && o.at === log.ran.sacrificed).map((o) => o.lki.controller);
+  run.memo.doers = step.seats.filter((seat) => gone.includes(seat));
+  return 'next';
+}
+
+/** among: exactly these players sacrifice, whoever the instruction names (sacrificeTogether). */
+export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSacrifices' }>, answers: Answer[] | null, among?: readonly Seat[]): Out {
   const { state, lib, memo } = run;
   // "sacrifices all ...": more than any battlefield holds, so every one that fits and nothing to choose.
   const each = step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
   if (each === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
-  const seats = players(run, step.who, step.whoRef);
+  const seats = among ?? players(run, step.who, step.whoRef);
   const fitting = (seat: Seat) => {
     const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
     if (step.rest) return all.filter((d) => !memo.them.includes(d.id));
@@ -181,11 +199,20 @@ export function returnToHand(run: Run, step: StepOf<'returnToHand'>): Out {
   return 'next';
 }
 
+/** Where the cards chosen go, for the question (CR 608.2d). */
+function movedFor(step: StepOf<'move'>, many: boolean): string {
+  if (step.to === 'battlefield') return ' to put onto the battlefield' + (step.tapped ? ' tapped' : '') + (step.under === 'you' ? ' under your control' : '');
+  if (step.to === 'hand') return many ? " to put into their owners' hands" : " to put into its owner's hand";
+  return step.to === 'exile' ? ' to exile' : step.to === 'library' ? ' to put into a library' : step.to === 'graveyard' ? ' to put into a graveyard' : '';
+}
+
 export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   let ids = objectsOf(run, step.what).filter((id) => movable(run, id, step.what));
   // "Return ~ from your graveyard": a card that is no longer there stays where it is (CR 400.7).
   if (step.from !== undefined) ids = ids.filter((id) => getObject(state, id).zone === step.from);
+  // An Aura with nothing to enchant can't be the one that is put there (CR 303.4g).
+  if (step.pick && step.to === 'battlefield' && !step.attachTo) ids = ids.filter((id) => ableToEnter(run, [id], step.under === 'you' ? run.you : getObject(state, id).owner).length > 0);
   if (step.pick) {
     // "a creature card discarded this way", "up to three ...": the controller chooses which as the
     // effect resolves (CR 608.2d); with fewer than asked for, as many as there are (CR 609.3).
@@ -201,7 +228,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     } else if (!answers && max > 0 && (min < max || ids.length > max)) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',
-        body: { k: 'chooseObjects', from: ids, min, max, text: 'Choose ' + (min === max ? (max === 1 ? 'one of these' : max + ' of these') : 'up to ' + max + ' of these') + '.' },
+        body: { k: 'chooseObjects', from: ids, min, max, text: 'Choose ' + (min === max ? (max === 1 ? 'one of these' : max + ' of these') : 'up to ' + max + ' of these') + movedFor(step, max > 1) + '.' },
         default: { k: 'chooseObjects', objs: ids.slice(0, min) },
       }));
     }
@@ -260,5 +287,5 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   if (step.to === 'battlefield' && step.attacking && !step.asReturned) chooseAttacked(run, moved);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = [...moved, ...withoutObject(state, there)];
-  return 'next';
+  return step.pick && step.to === 'battlefield' && !step.attachTo ? thenEnchant(run, moved) : 'next';
 }

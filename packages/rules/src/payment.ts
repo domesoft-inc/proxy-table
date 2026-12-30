@@ -30,7 +30,7 @@
 //    is the one case where it may miss a plan; nothing in a real game comes near it.
 //  - A permanent is used at most once per plan (so a permanent with a tap ability AND a
 //    sacrifice ability is never both tapped and sacrificed), and an ability at most once. The one
-//    exception is an ability that takes nothing but counters (CR 118.3): each further use of it is a
+//    exception is an ability that takes nothing but counters or life (CR 118.3): each further use of it is a
 //    source of its own, up to MAX_AGAIN of them.
 //  - A spell that counts the colors of mana spent on it (converge, sunburst: PlanExtra.colors) gets,
 //    among the plans that tap no more and cost no more, one that spends the most colors.
@@ -45,7 +45,7 @@ import { playerOf } from './state.js';
 
 export const MAX_REQUIREMENTS = 4096;
 export const MAX_NODES = 1_500_000;
-/** How many further uses of one ability that takes only counters are planned. */
+/** How many further uses of one ability that takes only counters or only life are planned. */
 export const MAX_AGAIN = 20;
 /** Life paid for one Phyrexian symbol (CR 107.4f). */
 export const PHYREXIAN_LIFE = 2;

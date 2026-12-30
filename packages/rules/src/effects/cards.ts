@@ -6,6 +6,7 @@ import { allChars, chars } from '../characteristics.js';
 import { laterDuration } from '../later.js';
 import { holdsNow } from './flow.js';
 import type { StepIR } from '../ir.js';
+import { wholeHand } from '../ir.js';
 import { withSharedType } from '../landTypes.js';
 import { matchBody } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
@@ -19,6 +20,7 @@ import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { began, moveGivenUp, moveNoted, resultLog, setAside } from './results.js';
+import { ableToEnter, thenEnchant } from './aside.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 
@@ -158,9 +160,9 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
   return 'next';
 }
 
-/** A discard several players make at the same time as it stands: a plain number of cards of each one's own hand. */
-export const discardedTogether = (s: StepIR | undefined): s is Extract<StepIR, { op: 'discard' }> =>
-  s?.op === 'discard' && s.who === 'thatPlayer' && !s.whoRef && typeof s.n === 'number' && !s.random && !s.unlessControls && !/"thatPlayer"/.test(JSON.stringify(s.filter ?? null));
+/** A discard several players make at the same time as it stands: a plain number of cards of each one's own hand, or all of it. */
+export const discardedTogether = (s: StepIR | undefined): s is CountStep =>
+  s?.op === 'discard' && s.who === 'thatPlayer' && !s.whoRef && (typeof s.n === 'number' || wholeHand(s)) && !s.random && !s.unlessControls && !/"thatPlayer"/.test(JSON.stringify(s.filter ?? null));
 
 /**
  * "Each player may discard a card" (CR 101.4, 101.4a): those who do choose in private, all at once, so
@@ -168,8 +170,10 @@ export const discardedTogether = (s: StepIR | undefined): s is Extract<StepIR, {
  * discarded one is kept for "each player who discarded a card this way" (memo.doers).
  */
 export function discardTogether(run: Run, step: StepOf<'_discardTogether'>, answers: Answer[] | null): Out {
-  const out = discard(run, step.step, answers, step.seats.filter((seat) => isPlaying(run.state, seat)));
+  const out = discard(run, wholeHand(step.step) ? { ...step.step, all: true as const } : step.step, answers, step.seats.filter((seat) => isPlaying(run.state, seat)));
   if (out !== 'next') return out;
+  // Who discarded their hand did so also when it held no card (CR 118.5).
+  if (wholeHand(step.step)) { run.memo.doers = step.seats.filter((seat) => isPlaying(run.state, seat)); return 'next'; }
   const log = resultLog(run);
   const gone = log.objs.filter((o) => o.of === 'discarded' && o.at === log.ran.discarded).map((o) => o.lki.owner);
   run.memo.doers = step.seats.filter((seat) => gone.includes(seat));
@@ -408,14 +412,15 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   }
   const onto = scr.field === true;
   const moved: ObjId[] = [];
-  split.forEach((part, i) => moved.push(...moveAll(run, placed[i] ?? [], part.to, 'effect', arrive(part.to, part.tapped))));
-  moved.push(...moveAll(run, rest, onto ? 'battlefield' : step.to, 'effect', arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
+  const able = (ids: ObjId[], to: ZoneName): ObjId[] => (to === 'battlefield' ? ableToEnter(run, ids, seat) : ids);
+  split.forEach((part, i) => moved.push(...moveAll(run, able(placed[i] ?? [], part.to), part.to, 'effect', arrive(part.to, part.tapped))));
+  moved.push(...moveAll(run, able(rest, onto ? 'battlefield' : step.to), onto ? 'battlefield' : step.to, 'effect', arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
   // CR 701.20a: shown to everyone when the effect says so (a card put onto the battlefield or into a graveyard already is).
   if (step.reveal) showTo(state, moved.filter((id) => { const z = findObject(state, id)?.zone; return z === 'hand' || z === 'library'; }), 'all');
   // CR 701.23: every search of a library ends with its shuffle; a "then shuffle" that follows is this one.
   if (scr.lib) shuffles();
   memo.them = moved.filter((id) => findObject(state, id) !== undefined);
-  return 'next';
+  return thenEnchant(run, moved);
 }
 
 /** A search several players make at the same time as it stands; one with more to decide on the way (where, which goes where) is not. */
@@ -458,14 +463,15 @@ export function searchTogether(run: Run, step: StepOf<'_searchTogether'>, answer
   const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
   const requests = asked.flatMap((seat, k) => {
     const from = fits(seat);
-    return [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)).slice(0, n)
+    const found = [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)).slice(0, n);
+    return (s.to === 'battlefield' ? ableToEnter(run, found, seat) : found)
       .map((id) => makeMoveRequest(id, s.to, 'effect', s.to === 'battlefield' ? { tapped: s.tapped === true, controller: seat } : {}));
   });
   const moved = requests.length === 0 ? [] : zones.moveObjects(state, lib, requests).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
   if (s.reveal) showTo(state, moved.filter((id) => findObject(state, id)?.zone === 'hand'), 'all');
   for (const seat of seats) zones.shuffleLibrary(state, lib, seat);
   memo.them = moved.filter((id) => findObject(state, id) !== undefined);
-  return 'next';
+  return thenEnchant(run, moved);
 }
 
 /**
@@ -495,9 +501,10 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   if (n === null || take === null) return MANUAL('Look at the top cards of the library and do what the card says with them.');
   const top = topOf(state, seat, n);
   if (top.length === 0) return 'next';
-  const fits = (): ObjId[] => (step.filter
+  const fitting = (): ObjId[] => (step.filter
     ? allChars(state, lib, 'library').filter((d) => top.includes(d.id) && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)
     : top);
+  const fits = (): ObjId[] => (step.to === 'battlefield' ? ableToEnter(run, fitting(), seat) : fitting());
   if (!answers) {
     showTo(state, top, step.reveal ? 'all' : [seat]);
     const from = fits();
@@ -506,10 +513,11 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
     const min = step.filter && !step.must ? 0 : max;
     if (step.all) return digRest(run, step, seat, top, from);
     // Asked even when nothing can be taken: the player is looking at the cards (CR 701.16a).
-    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of your library' : 'onto the battlefield';
+    const where = step.to === 'hand' ? 'into your hand' : step.to === 'library' ? 'on top of your library' : 'onto the battlefield' + (step.tapped ? ' tapped' : '');
+    const others = top.length <= min ? '' : step.rest === 'hand' ? ' The rest go into your hand.' : step.rest === 'graveyard' ? ' The rest go into your graveyard.' : step.rest === 'bottom' ? ' The rest go on the bottom of your library' + (step.random ? ' in a random order.' : '.') : '';
     return askFor(run, makePrompt(state, {
       seat, title: 'looking at the top of their library', private: !step.reveal,
-      body: { k: 'chooseObjects', from, min, max, text: max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + '.' },
+      body: { k: 'chooseObjects', from, min, max, text: max === 0 ? 'None of these cards can be put ' + where + '.' : 'Choose ' + (min === max ? max : 'up to ' + max) + ' to put ' + where + '.' + others },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
@@ -552,5 +560,5 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
     if (step.random) randomizeBottom(state, seat, under);
   } else if (step.rest === 'graveyard' || step.rest === 'hand') moveAll(run, rest, step.rest, 'effect');
   memo.them = moved;
-  return 'next';
+  return thenEnchant(run, moved);
 }

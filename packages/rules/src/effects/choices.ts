@@ -107,7 +107,7 @@ function askModes(run: Run, step: Modal, open: number | undefined, answers: Answ
 export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.steps;
 
 /** What a player does alone, said in full by a verb and a number. */
-const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil', 'playerSacrifices', 'search']);
+const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil', 'playerSacrifices', 'search', 'shuffle']);
 
 /**
  * What a "you may" offers, in the words the card is explained with. In a few words only when another
@@ -199,11 +199,20 @@ export const openAmount = (q: Quantity): boolean => typeof q === 'object' && ['c
 export const openStat = (run: Run, q: Quantity): boolean => typeof q === 'object' && 'stat' in q && ['target', 'it', 'self'].includes(q.of.t)
   && objectsOf(run, q.of).every((id) => { const o = findObject(run.state, id); return o !== undefined && !o.status.faceDown && o.zone !== 'hand' && o.zone !== 'library'; });
 
+/** The choice within an offer, "up to X permanent cards" and "with mana value less than or equal to that many", with what is known put in. */
+function pickNumbered(run: Run, s: StepIR): StepIR {
+  if (s.op !== 'chooses') return s;
+  const known = (q: Quantity): Quantity => (typeof q !== 'number' && openAmount(q) ? whole(quantity(run, q)) ?? q : q);
+  const vs = s.filter.manaValueVs;
+  return { ...s, n: known(s.n), filter: vs ? { ...s.filter, manaValueVs: { ...vs, n: known(vs.n) } } : s.filter };
+}
+
 /**
  * The same offer with its number worked out: "put 4 +1/+1 counters on target creature" and not "X, where X
  * is the number of counters on it", of which the player cannot tell who "it" is. As it stands when the engine cannot tell it yet.
  */
-function numbered(run: Run, e: EffectIR): EffectIR {
+function numbered(run: Run, offer: EffectIR): EffectIR {
+  const e = { ...offer, steps: offer.steps.map((x) => pickNumbered(run, x)) };
   const [s] = e.steps;
   if (e.steps.length !== 1 || !s) return e;
   const mine = s.op === 'draw' || s.op === 'mill' || s.op === 'gainLife' || s.op === 'loseLife' ? s.who === 'you' && !s.whoRef : s.op === 'counters' ? s.on.t !== 'each' && !s.like && !s.samePut && !s.own : s.op === 'dig' ? s.who === 'you' : s.op === 'token' && !s.every && !s.eachOpponent;

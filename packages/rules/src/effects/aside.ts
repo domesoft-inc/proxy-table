@@ -78,7 +78,22 @@ export function tokenHasHost(run: Run, def: TokenDef, seat: Seat): boolean {
   return hostsFor({ ...run, state: { ...run.state, objects: { ...run.state.objects, [id]: as } } }, id, seat)?.length !== 0;
 }
 
-/** Tokens that are copies of an Aura, just created: the player each enters under says what it enchants (CR 303.4f), and never something created with it. */
+/** Of cards an instruction is about to put onto the battlefield, those that can go there: not an Aura with nothing to enchant, which stays where it is (CR 303.4g). One that is attached by what follows is not judged here. */
+export function ableToEnter(run: Run, ids: readonly ObjId[], seat: Seat): ObjId[] {
+  return attachedNext(run) ? [...ids] : ids.filter((id) => hostsFor(run, id, seat)?.length !== 0);
+}
+
+/** "Put it onto the battlefield, then attach it to ...": what an Aura enchants is said by a later instruction. */
+const attachedNext = (run: Run): boolean => run.memo.q.slice(1).some((s) => s.op === 'attach');
+
+/** What is left to do once these have been put onto the battlefield together: who controls an Aura among them says what it enchants (CR 303.4f). */
+export function thenEnchant(run: Run, moved: readonly ObjId[]): Out {
+  const { state, lib } = run;
+  const ids = attachedNext(run) ? [] : moved.filter((id) => findObject(state, id)?.zone === 'battlefield' && !getObject(state, id).attachedTo && chars(state, lib, id).subtypes.includes('Aura'));
+  return ids.length === 0 ? 'next' : [{ op: '_auraTokens', ids, beside: [...moved] }];
+}
+
+/** Auras just created or put there: tokens that are copies of one, cards an instruction found: the player each enters under says what it enchants (CR 303.4f), and never something created with it. */
 export function auraTokens(run: Run, step: StepOf<'_auraTokens'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
   const hosts = auraHosts(run, step.ids.filter((id) => findObject(state, id) !== undefined), (id) => chars(state, lib, id).controller, answers, step.beside);

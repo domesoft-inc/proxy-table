@@ -1036,7 +1036,8 @@ export type Ref =
   /** noun: of "that creature's controller", only while the text is read (text/settleThat.ts). */
   | { t: 'player'; p: PlayerRef; noun?: 'creature' | 'permanent' }
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
-  | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true }
+  /** card: "a creature card put into a graveyard this way": judged by what the card is there, not by what the permanent was (CR 608.2c, 109.2). */
+  | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true; card?: true }
   /**
    * What a linked ability of the same object exiled or chose (CR 607.2a, 607.2d): "the exiled card",
    * "a creature card exiled with ~" (only), "the chosen creature". Cards still in exile, or permanents

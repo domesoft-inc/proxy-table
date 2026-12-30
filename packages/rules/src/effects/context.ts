@@ -47,7 +47,9 @@ export type QStep = StepIR
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
   | { op: '_inTurn'; at: 'start' | 'did' | 'done' | 'end' }
   /** "Each player may discard a card": those who said yes choose in private, then all the cards go at once (effects/cards.ts discardTogether). */
-  | { op: '_discardTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'discard' }> }
+  | { op: '_discardTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil' }> }
+  /** "Each opponent may sacrifice a creature": those who said yes choose in turn, then all of it is sacrificed at once (effects/zones.ts sacrificeTogether). */
+  | { op: '_sacrificeTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'playerSacrifices' }> }
   /** "Each player searches their library for ...": all of these players at the same time (effects/cards.ts searchTogether). */
   | { op: '_searchTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'search' }> }
   /** Inside StepIR eachOne: what "it" is from here on. */
@@ -228,7 +230,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     }
     case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
     case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined);
-    case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);
+    case 'result': return resultObjects(run, ref.of, ref.only, ref.yours, ref.card);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
     case 'top': { const n = whole(quantity(run, ref.n)); if (n === null) { run.blind = 'how many cards'; return []; } return players(run, ref.who).flatMap((seat) => topOf(state, seat, n)); }
@@ -675,6 +677,12 @@ export function durationOf(run: Run, dur: Duration): EffectDuration {
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;
 }
 
+/** Whether what "until ~ leaves the battlefield" or "for as long as you control ~" speaks of is over already (CR 611.2b). */
+export function sourceOver(run: Run, dur: 'whileSource' | 'whileYouControlSource'): boolean {
+  const source = run.self === null ? undefined : findObject(run.state, run.self);
+  return source === undefined || source.zone !== 'battlefield' || (dur === 'whileYouControlSource' && controllerOf(run.state, run.lib, source) !== run.you);
+}
+
 export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjId[], modify: Modification, dur: Duration): void {
   const { state } = run;
   if (objs.length === 0) return;
@@ -687,9 +695,9 @@ export function addEffect(run: Run, layer: ContinuousEffect['layer'], objs: ObjI
   });
 }
 
-export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, whileYouControl?: ObjId): void {
+export function addRule(state: GameState, rule: RuleEffect['rule'], objs: ObjId[], controller: Seat, duration: RuleEffect['duration'], goad?: true, tied?: { source: ObjId; youControl: boolean }): void {
   if (objs.length === 0) return;
-  state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule, objs: [...objs], controller, duration, createdTurn: state.turn.number, ...(goad ? { goad } : {}), ...(whileYouControl === undefined ? {} : { source: whileYouControl, youControl: true as const }) });
+  state.ruleEffects.push({ id: newId(state, 'r', (id) => state.ruleEffects.some((e) => e.id === id)), rule, objs: [...objs], controller, duration, createdTurn: state.turn.number, ...(goad ? { goad } : {}), ...(tied === undefined ? {} : { source: tied.source, ...(tied.youControl ? { youControl: true as const } : {}) }) });
 }
 
 /** Moves objects at the same time (CR 608.2c) and returns the new ids of those that arrived. */

@@ -242,9 +242,11 @@ export function mostDealtTo(run: Run, seats: readonly Seat[]): number {
 }
 
 /** The objects those things are now, still in the zone the instruction put them into (CR 400.7). */
-export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, yours?: true): ObjId[] {
+export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, yours?: true, card?: true): ObjId[] {
   const out: ObjId[] = [];
-  for (const x of resultItems(run, of, filter) ?? []) {
+  // "A creature card put into a graveyard this way": a land that was a creature for a while is none there.
+  const items = card && filter ? (resultItems(run, of) ?? []).filter((x) => x.now !== null && findObject(run.state, x.now) !== undefined && matchBody(run.state, filter, chars(run.state, run.lib, x.now), run.you, run.self, filterEnv(run))) : resultItems(run, of, filter) ?? [];
+  for (const x of items) {
     const o = x.now === null ? undefined : findObject(run.state, x.now);
     if (!o || o.zone !== x.to || (yours && o.owner !== run.you)) continue;
     if (!out.includes(o.id)) out.push(o.id);

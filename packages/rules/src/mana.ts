@@ -664,7 +664,7 @@ export interface ManaSourceDetail extends ManaSource {
   plain: boolean;
   /** Whether paying the cost itself takes more than tapping. */
   dear: boolean;
-  /** How often it can be activated now, one after the other: more than once only when it takes nothing but counters. */
+  /** How often it can be activated now, one after the other: more than once only when it takes nothing but counters, or nothing but life (which never plans the last of it). */
   times: number;
 }
 
@@ -684,11 +684,11 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       if (produces.length === 0) return;
       const dear = info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.putCounters.length > 0 || info.mill !== undefined;
       const { ir } = a;
-      const again = info.removeCounters.length > 0 && !(info.tap || info.untap || info.sacrificeSelf || info.oncePerTurn) && info.life === 0 && info.putCounters.length === 0 && info.mill === undefined
+      const again = (info.removeCounters.length > 0) !== (info.life > 0) && !(info.tap || info.untap || info.sacrificeSelf || info.oncePerTurn) && info.putCounters.length === 0 && info.mill === undefined
         && info.rider === undefined && !(ir.kind === 'activated' && ir.perTurn !== undefined);
       const held = findObject(state, d.id)?.counters ?? {};
       found.push({
-        times: again ? Math.max(1, Math.min(...info.removeCounters.map((c) => Math.floor((held[c.kind] ?? 0) / Math.max(1, c.n))))) : 1,
+        times: again && info.life > 0 ? Math.max(1, Math.floor((playerOf(state, seat).life - 1) / info.life)) : again ? Math.max(1, Math.min(...info.removeCounters.map((c) => Math.floor((held[c.kind] ?? 0) / Math.max(1, c.n))))) : 1,
         source: d.id, ability: index, produces,
         costly: dear || info.rider !== undefined, dear, rider: info.rider !== undefined, riderLife: info.riderLife ?? 0, plain: plainRider(info.rider ?? []),
         isLand: d.types.includes('land'),

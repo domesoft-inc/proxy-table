@@ -20,6 +20,7 @@ import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
+import { ableToEnter, thenEnchant } from './aside.js';
 import { began, moveNoted, noteHere, setAside } from './results.js';
 import { filterEnv, MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
 
@@ -192,7 +193,7 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     memo.them = found;
     return 'next';
   }
-  const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
+  const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, step.to === 'battlefield' ? ableToEnter(run, hit, seat) : hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
   if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
   else if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
   else {
@@ -200,5 +201,5 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     if (step.rest === 'bottomRandom') randomizeBottom(state, seat, under);
   }
   memo.them = moved;
-  return 'next';
+  return thenEnchant(run, moved);
 }

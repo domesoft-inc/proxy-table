@@ -15,6 +15,7 @@ import { condition, syncTurnLog } from '../triggers.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { offerText } from './choices.js';
 import { discardedTogether, searchedTogether } from './cards.js';
+import { sacrificedTogether } from './zones.js';
 import { doesNothing } from './idle.js';
 import { askFor, leftAs, objectsOf, players } from './context.js';
 import { doneAs, resultLog } from './results.js';
@@ -41,9 +42,9 @@ function speakingOf<T>(run: Run, seat: Seat, f: () => T): T {
 
 /**
  * "Each player may ..." (CR 101.4): all of them decide first, in turn order, each knowing what was
- * decided before them and nobody having done anything yet; then it is done, one player after the
- * other. What is chosen while doing it (which land, which creature) is still chosen in that player's turn;
- * a search and a discard, which are hidden, are made together.
+ * decided before them and nobody having done anything yet; then it is done. What is searched for,
+ * discarded or sacrificed is chosen by all of them before any of it happens, and happens at once; other
+ * things, and what comes after ("discard a card, then draw a card"), one player after the other.
  */
 export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
@@ -79,9 +80,16 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   if (seats.length > 1 && alone && searchedTogether(hunt[0]) && (hunt.length === 1 || (hunt.length === 2 && hunt[1]?.op === 'shuffle' && hunt[1].who === 'thatPlayer'))) {
     return [{ op: '_inTurn', at: 'start' }, { op: '_searchTogether', seats: first ? seats.filter((_s, i) => said[i]) : seats, step: hunt[0] }, { op: '_inTurn', at: 'end' }];
   }
-  // Which card each gives up is hidden too until all have chosen, and then all are discarded at once.
-  if (seats.length > 1 && alone && hunt.length === 1 && discardedTogether(hunt[0])) {
-    return [{ op: '_inTurn', at: 'start' }, { op: '_discardTogether', seats: first ? seats.filter((_s, i) => said[i]) : seats, step: hunt[0] }, { op: '_inTurn', at: 'end' }];
+  // Which card each gives up is hidden too until all have chosen, and then all are discarded at once; so
+  // are permanents sacrificed. What each does after it speaks of the player alone, not of what they gave up.
+  const [lead, ...rest] = hunt;
+  if (seats.length > 1 && alone && (discardedTogether(lead) || sacrificedTogether(lead)) && !/"t":"(it|result|aside|oneOf)"|"result"|"samePut"/.test(JSON.stringify(rest))) {
+    const those = first ? seats.filter((_s, i) => said[i]) : seats;
+    return [
+      { op: '_inTurn', at: 'start' }, lead.op === 'playerSacrifices' ? { op: '_sacrificeTogether', seats: those, step: lead } : { op: '_discardTogether', seats: those, step: lead },
+      ...(rest.length === 0 ? [] : [...those.flatMap((seat): QStep[] => [{ op: '_player', binding: { player: seat } }, ...rest, { op: '_inTurn', at: 'done' }]), { op: '_player' as const, binding: before }]),
+      { op: '_inTurn', at: 'end' },
+    ];
   }
   const out: QStep[] = [{ op: '_inTurn', at: 'start' }];
   seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first ? [{ ...first, said: said[i] === true }, ...step.body.steps.slice(1)] : step.body.steps), { op: '_inTurn', at: 'done' }));
