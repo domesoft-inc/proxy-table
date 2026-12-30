@@ -1,9 +1,22 @@
 // The record tab: how this deck has done in your games, from the matches kept in your profile.
 // A game is recorded when it is played with the rules engine to its end.
-import { isLand, type MatchRecord } from '@proxytable/shared';
-import { onProfile, profile } from '../../progress/profile.js';
+import { identities, isLand, type Identities, type MatchRecord } from '@proxytable/shared';
+import { act, onProfile, profile } from '../../progress/profile.js';
 import { h, setChildren } from '../dom.js';
 import { select, type EditorCtx } from './kit.js';
+
+export interface Opponent {
+  /** Who this is, whatever they were called (identities). */
+  key: string;
+  /** The name they had in the newest of these games. */
+  name: string;
+  games: number;
+  wins: number;
+  /** Other names they had in them. */
+  also: string[];
+  /** The merges that made this one row, for taking them apart. */
+  merged: string[];
+}
 
 export interface DeckRecord {
   games: number;
@@ -19,7 +32,7 @@ export interface DeckRecord {
   /** The newest outcomes first. */
   form: MatchRecord['outcome'][];
   /** How you did with each other player at the table. */
-  opponents: { name: string; games: number; wins: number }[];
+  opponents: Opponent[];
   /** Cards you played: how many times, and in how many games. */
   played: Map<string, { times: number; games: number }>;
   /** Cards that were the card of the match. */
@@ -28,17 +41,23 @@ export interface DeckRecord {
 
 const average = (values: readonly number[]): number => (values.length === 0 ? 0 : values.reduce((a, b) => a + b, 0) / values.length);
 
-export function deckRecord(matches: readonly MatchRecord[]): DeckRecord {
-  const opponents = new Map<string, { name: string; games: number; wins: number }>();
+export function deckRecord(matches: readonly MatchRecord[], who: Identities = identities(matches)): DeckRecord {
+  const opponents = new Map<string, { games: number; wins: number; names: Map<string, number> }>();
   const played = new Map<string, { times: number; games: number }>();
   const best = new Map<string, number>();
   for (const m of matches) {
+    // Once a game, also when two of its seats have been merged into one person.
+    const seen = new Set<string>();
     for (const p of m.table) {
       if (p.you) continue;
-      const o = opponents.get(p.name) ?? { name: p.name, games: 0, wins: 0 };
+      const key = who.of(p);
+      const o = opponents.get(key) ?? { games: 0, wins: 0, names: new Map<string, number>() };
+      o.names.set(p.name, Math.max(o.names.get(p.name) ?? 0, m.at));
+      opponents.set(key, o);
+      if (seen.has(key)) continue;
+      seen.add(key);
       o.games++;
       if (m.outcome === 'win') o.wins++;
-      opponents.set(p.name, o);
     }
     for (const [name, times] of Object.entries(m.stats.played)) {
       const c = played.get(name) ?? { times: 0, games: 0 };
@@ -57,7 +76,10 @@ export function deckRecord(matches: readonly MatchRecord[]): DeckRecord {
     averageMinutes: average(matches.filter((m) => m.seconds > 0).map((m) => m.seconds / 60)),
     averageTurns: average(matches.map((m) => m.stats.ownTurns).filter((n) => n > 0)),
     form: [...matches].sort((a, b) => b.at - a.at).map((m) => m.outcome),
-    opponents: [...opponents.values()].sort((a, b) => b.games - a.games || a.name.localeCompare(b.name, 'en')),
+    opponents: [...opponents].map(([key, o]): Opponent => {
+      const [name, ...also] = [...o.names].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+      return { key, name: name!, games: o.games, wins: o.wins, also, merged: who.merged(key) };
+    }).sort((a, b) => b.games - a.games || a.name.localeCompare(b.name, 'en')),
     played,
     best: [...best].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'en')),
   };
@@ -68,6 +90,8 @@ const AGAINST = ['People and bots', 'People only', 'Bots only'] as const;
 export interface Recorded {
   people: readonly MatchRecord[];
   bots: readonly MatchRecord[];
+  /** The viewer's merges. */
+  same?: Readonly<Record<string, string>>;
 }
 const WORD = { win: 'Won', loss: 'Lost', draw: 'Draw' } as const;
 
@@ -81,7 +105,7 @@ export class RecordView {
 
   constructor(
     private readonly ctx: EditorCtx,
-    private readonly matches: () => Recorded = () => ({ people: profile().matches, bots: profile().botMatches }),
+    private readonly matches: () => Recorded = () => ({ people: profile().matches, bots: profile().botMatches, same: profile().same }),
   ) {
     this.element = h(
       'section.de-record',
@@ -104,7 +128,7 @@ export class RecordView {
 
   private draw(): void {
     const { state } = this.ctx;
-    const { people, bots } = this.matches();
+    const { people, bots, same } = this.matches();
     const all = this.against === 'People only' ? people : this.against === 'Bots only' ? bots : [...people, ...bots];
     // As the lobby records it: trimmed here on both sides, and an unnamed deck by its stand-in name.
     const named = (deck: string): string => deck.trim() || 'Untitled deck';
@@ -118,7 +142,8 @@ export class RecordView {
         h('p.de-dim', null, 'A game is recorded when it is played with the rules engine, to its end.' + (this.scope === 'This deck' ? ' Older games, and games with a deck from your card folder, are matched by the deck’s name.' : '')),
       ]);
     }
-    const r = deckRecord(mine);
+    // Told apart by the whole history, not only the games shown.
+    const r = deckRecord(mine, identities([...people, ...bots], same));
     const panel = (title: string, ...children: (HTMLElement | null)[]): HTMLElement => h('section.de-an-panel', null, h('header', null, h('h3', null, title)), ...children);
     const stat = (value: string, label: string): HTMLElement => h('div.de-rec-stat', null, h('b', null, value), h('span', null, label));
     const table = (heads: string[], rows: (string | HTMLElement)[][]): HTMLElement =>
@@ -147,10 +172,37 @@ export class RecordView {
         null,
         panel('Cards you play most', most.length === 0 ? h('p.de-dim', null, 'No plays counted.') : table(['Card', 'Times', 'Games'], most.map(([n, c]) => [card(n), String(c.times), String(c.games)]))),
         panel('Card of the match', r.best.length === 0 ? h('p.de-dim', null, 'None yet.') : table(['Card', 'Times'], r.best.slice(0, 10).map(([n, t]) => [card(n), String(t)]))),
-        panel('Who you played', table(['Player', 'Games', 'You won'], r.opponents.map((o) => [o.name, String(o.games), String(o.wins)]))),
+        panel('Who you played', table(['Player', 'Games', 'You won', ''], r.opponents.map((o) => [this.named(o), String(o.games), String(o.wins), this.sameControls(o, r.opponents)]))),
         idle.length === 0 ? null : panel('Never played yet (' + idle.length + ')', h('p.de-dim', null, 'Nonland cards in the deck that you have not played in these games.'), h('div.de-rec-idle', null, ...idle.map(card))),
       ),
     ].filter((n) => n !== null));
+  }
+
+  private named(o: Opponent): HTMLElement {
+    return h('span', null, o.name, o.also.length === 0 ? null : h('small.de-dim', null, ' also ' + o.also.join(', ')));
+  }
+
+  /** Say that a row is somebody else in the list, or take such a merge apart. */
+  private sameControls(o: Opponent, all: readonly Opponent[]): HTMLElement {
+    const others = all.filter((x) => x.key !== o.key);
+    const pick = h(
+      'select.de-rec-same',
+      {
+        'aria-label': 'Same person as ' + o.name,
+        onchange: () => {
+          const into = others[Number((pick as HTMLSelectElement).value)];
+          if (into) void act({ k: 'merge', from: o.key, into: into.key });
+        },
+      },
+      h('option', { value: '' }, 'Same person as…'),
+      ...others.map((x, i) => h('option', { value: String(i) }, x.name)),
+    );
+    return h(
+      'span.de-rec-merge',
+      null,
+      others.length === 0 ? null : pick,
+      o.merged.length === 0 ? null : h('button.de-link', { type: 'button', onclick: () => void act({ k: 'unmerge', from: o.merged }) }, 'Separate'),
+    );
   }
 
   dispose(): void {

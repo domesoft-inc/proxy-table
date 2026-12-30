@@ -445,6 +445,10 @@ Store, the Inventory and your chests whether or not anybody is hosting.
 answering during it. A free table has no end and no rules to count with, so it has no results screen.
 
 - **Only games played with rules count,** with at least two players.
+- **Changing your name is fine.** Your profile has its own hidden ID, so in the deck editor's **Record**
+  tab, under **Who you played**, you stay one person for everyone who played you. For games played
+  before this, or with someone on an older app, pick **Same person as…** to join two rows; **Separate**
+  undoes it. Only your own screen changes. A backup keeps your ID, a brand new profile does not.
 - **Match History** on the main screen lists those games: who played, with which commanders, final life,
   how long it took and what you earned. A free table never ends by itself, so it is not listed.
 - **Stay until the game ends.** If you close the app or leave before it is over and do not come back,

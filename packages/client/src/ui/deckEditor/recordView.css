@@ -15,4 +15,6 @@
 .de-rec-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
 .de-record .de-an-panel { align-content: start; border-radius: 12px; }
 .de-record .de-table { width: 100%; }
+.de-rec-merge { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.de-rec-same { max-width: 150px; font-size: var(--pt-fs-xs); }
 .de-rec-idle { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--pt-fs-sm); }
