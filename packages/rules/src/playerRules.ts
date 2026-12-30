@@ -315,6 +315,12 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
     const r = f.rule;
     if (r.k !== 'objectCant' || r.what !== 'beTargeted' || !affects(state, f, r, d)) continue;
     if (r.by?.who !== 'anyone' && by.controller === d.controller) continue;
+    if (r.by?.colors !== undefined) {
+      // An ability has its source's colors, as it last was (CR 113.7a, 608.2h).
+      const st = by.stack;
+      const source = !st || st.kind === 'spell' ? chars(state, lib, by.id) : st.source !== null && findObject(state, st.source) ? chars(state, lib, st.source) : st.sourceLki;
+      if (!r.by.colors.some((c) => source?.colors.includes(c))) continue;
+    }
     if (r.by?.spells !== undefined) {
       if (by.stack?.kind !== 'spell' || !fits(state, r.by.spells, chars(state, lib, by.id), f)) continue;
     }

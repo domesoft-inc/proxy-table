@@ -64,6 +64,24 @@ export function vault(run: Run, _step: StepOf<'vault'>, answers: Answer[] | null
   }
 }
 
+export function colorShield(run: Run, step: StepOf<'colorShield'>, answers: Answer[] | null): Out {
+  if (objectsOf(run, step.what).length === 0) return 'next';
+  if (!answers) {
+    return askFor(run, makePrompt(run.state, {
+      seat: run.you, for: run.self ?? run.obj.id, title: 'choosing a color',
+      body: { k: 'chooseColor', options: [...COLORS], text: 'Choose a color.' }, default: { k: 'chooseColor', color: 'W' },
+    }));
+  }
+  const color = answers[0]?.k === 'chooseColor' ? answers[0].color : 'W';
+  return [
+    { op: 'grant', what: step.what, dur: 'untilEOT', abilities: [
+      { kind: 'keyword', kw: 'toxic', n: 1, conf: 'understood', span: { line: 0, from: 0, to: 0, text: '' } },
+      { kind: 'static', conf: 'understood', span: { line: 0, from: 0, to: 0, text: '' }, mods: [{ rule: { k: 'objectCant', affected: { t: 'self' }, what: 'beTargeted', by: { who: 'opponents', colors: [color] } } }] },
+    ] },
+    { op: 'combatRule', what: step.what, rule: { k: 'cantBeBlockedBy', by: { types: ['creature'], colors: [color] } }, dur: 'untilEOT' },
+  ];
+}
+
 /** The X of the cost was fixed as the ability was activated (casting.ts): nothing left to do. */
 export function xOfExiled(_run: Run, _step: StepOf<'xOfExiled'>): Out {
   return 'next';

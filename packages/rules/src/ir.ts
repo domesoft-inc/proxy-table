@@ -386,6 +386,8 @@ export type StepIR =
   | { op: 'hideaway'; n: Quantity }
   /** Look at the top five; pay 1 life to bottom them and look again, as often as wanted; then shuffle and put the last five on top (CR 119.4, 701.24). */
   | { op: 'vault' }
+  /** A color is chosen; what gains toxic 1 and hexproof from it, and creatures of it can't block it this turn. */
+  | { op: 'colorShield'; what: Ref }
   /**
    * "Copy target instant or sorcery spell", "copy that spell", "copy it for each ..." (CR 707.10):
    * n copies (one when absent) of the spell what names are put onto the stack. A copy is not cast.
@@ -1434,7 +1436,9 @@ export type RuleModIR =
    * battlefield (CR 101.2 before 701.3 and 704.5n).
    */
   | { k: 'objectCant'; affected: { filter: ObjectFilter } | Ref; what: 'beSacrificed' | 'getCounters' | 'beTargeted' | 'beCountered' | 'enter' | 'becomeUnattached';
-      from?: ZoneName[]; counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone' } }
+      from?: ZoneName[]; counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone';
+        /** "Hexproof from that color" (CR 702.11e): only a spell or ability whose source has one of these. */
+        colors?: Color[] } }
   /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
   | { k: 'damageAsInfect'; who: PlayerRef }
   /**

@@ -61,7 +61,7 @@ import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
 import { cascade, changeTarget, copySpell } from './effects/copies.js';
-import { keepOnePerColor, xOfExiled, vault, collectTops, exiledToGrave, opponentSplits, setPlayer, spreadCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
+import { keepOnePerColor, xOfExiled, vault, colorShield, collectTops, exiledToGrave, opponentSplits, setPlayer, spreadCounters, temptingLands, threeGifts, threeOffers } from './effects/oneOffs.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL, PAY_LIFE } from './enterReveal.js';
 import { cloak } from './cloak.js';
@@ -280,7 +280,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   replace,
   copySpell,
   changeTarget,
-  keepOnePerColor, xOfExiled, vault, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, spreadCounters, _setPlayer: setPlayer,
+  keepOnePerColor, xOfExiled, vault, colorShield, collectTops, exiledToGrave, opponentSplits, temptingLands, threeOffers, threeGifts, spreadCounters, _setPlayer: setPlayer,
   cascade,
   suspend, castSuspended,
   cloak, meld,

@@ -488,6 +488,7 @@ const youAndOpponentDraw: P<Steps> = map(seq(lit('you and target opponent each d
 /** "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom." */
 const digRead: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('look at the top five cards of your library'), breakWord, lit('as many times as you choose'), punct(','), lit('you may pay 1 life'), punct(','), lit('put those cards on the bottom of your library in any order'), punct(','), lit('then look at the top five cards of your library'), breakWord, lit('then shuffle and put the last cards you looked at this way on top in any order')), (): Steps => [{ op: 'vault' }]),
+  map(seq(lit('choose a color'), breakWord, lit('another target creature you control gains toxic 1 and hexproof from that color until end of turn'), breakWord, lit("it can't be blocked by creatures of that color this turn")), (): Steps => [{ op: 'colorShield', what: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], controller: 'you', other: true }, min: 1, max: 1, text: 'another target creature you control' } } }]),
   // "Copy the exiled card. If you do, you may cast the copy": one choice, made as the copy is cast.
   map(seq(opt(lit('you may')), lit('copy the exiled card'), breakWord, lit('if you do'), punct(','), lit('you may cast the copy without paying its mana cost')), (): Steps => [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, free: true, optional: true, copy: true }]),
   // Look deep, show up to two, and where they go depends on the bargain (CR 702.166).
