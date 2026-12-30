@@ -3,7 +3,7 @@
 import { thatRef } from './referents.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { thatRefs } from './referents.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { keywordName } from './vocab.js';
@@ -143,6 +143,9 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => voteCondition),
   // "If that target is a creature": the one target of the instruction before. The reader puts that
   // target in (compile.ts settleResults) or, when it cannot tell which, leaves the words by hand.
+  // "Draw a card if you control that creature. If you don't control it, ..." (CR 608.2h).
+  map(seq(lit('you'), alt(map(word('control'), () => true), map(alt(lit("don't control"), lit('do not control')), () => false)), alt(map(seq(word('it'), ahead(alt(punct(',', '.'), end))), () => IT), itWords)),
+    ([, yes, what]): ConditionIR => { const is: ConditionIR = { c: 'is', what, filter: { controller: 'you' } }; return yes ? is : { c: 'not', cond: is }; }),
   map(seq(lit('that target is'), isA), ([, filter]) => ({ c: 'is' as const, what: { t: 'bound' as const, name: THAT_TARGET }, filter })),
   // "If it's the third spell you've cast this turn" in a "whenever you cast" ability: the number the
   // trigger took from its event (triggers.ts castBindings); compile.ts keeps it to such abilities.

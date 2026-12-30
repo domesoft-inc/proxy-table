@@ -14,7 +14,7 @@ export function fullyAutomatic(steps: readonly StepIR[]): boolean {
       case 'may': return ok(s.body) && ok(s.ifYouDo) && ok(s.whenYouDo) && ok(s.ifYouDont);
       case 'flip': return ok(s.win) && ok(s.lose);
       case 'modal': return s.modes.every((m) => ok(m));
-      case 'delayed': case 'eachDoes': case 'eachOne': return ok(s.body);
+      case 'delayed': case 'eachDoes': case 'eachOne': case 'process': return ok(s.body);
       case 'pay': case 'if': return ok(s.then) && ok(s.otherwise);
       default: return true;
     }

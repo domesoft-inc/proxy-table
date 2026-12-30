@@ -11,6 +11,8 @@ import { alt, lit, map, number, opt, seq, word } from './kit.js';
 export const ROLLED = 'rolled';
 export const CHOSEN_VALUE = 'chosenValue';
 export const FLIPS_WON = 'flipsWon';
+/** 1 when the controller won the last clash of the effect, 0 when not (effects/clash.ts). */
+export const CLASH_WON = 'clashWon';
 
 const result: P<Quantity> = map(alt(lit('the result'), lit('the number rolled'), lit('the roll')), () => ({ bound: ROLLED }));
 const chosen: P<Quantity> = map(alt(lit('the chosen number'), lit('the number you chose'), lit('the number chosen')), () => ({ bound: CHOSEN_VALUE }));

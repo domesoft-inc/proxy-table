@@ -92,6 +92,8 @@ export interface Memo {
   /** The last "choose an opponent" found nobody to choose: "that player" is nobody (CR 609.3). */
   nobody?: true;
   hits?: ObjId[];
+  /** The process "repeat this process" speaks of, and how often it was repeated (effects/clash.ts). */
+  process?: { body: EffectIR; times: number };
   /** What got the most votes (effects/vote.ts). */
   voted?: ObjId[];
   /** How many cards a reveal goes on until (effects/looks.ts). */
@@ -336,7 +338,10 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       // The owner of what was just shuffled into a library, where it is a new object (effects/shuffleInto.ts).
       const owner = run.st.bindings[IT_OWNER];
       if (who === 'ownerOfIt' && owner && 'player' in owner) return alive([owner.player]);
-      return lki && 'lki' in lki ? alive([who === 'ownerOfIt' ? lki.lki.owner : lki.lki.controller]) : [];
+      if (lki && 'lki' in lki) return alive([who === 'ownerOfIt' ? lki.lki.owner : lki.lki.controller]);
+      // What the event was about has left since (CR 608.2h): "... counters are put on a creature, ... its controller loses 1 life".
+      const was = derivedOf(run, { t: 'it' });
+      return was ? alive([who === 'ownerOfIt' ? was.owner : was.controller]) : [];
     }
   }
 }

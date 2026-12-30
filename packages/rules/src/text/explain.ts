@@ -735,6 +735,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(refText(s.what) + ' ' + verb + ' ' + ptText(s.p) + '/' + ptText(s.t) + durText(s.dur));
     }
     case 'revealSwap': return one('you and ' + PLAYER_WORDS[s.who] + " each reveal the top card of your library, each lose life equal to the mana value of the other player's card, and each put the card you revealed into your hand");
+    case 'clash': return one('clash with ' + PLAYER_WORDS[s.who]);
+    case 'process': return one(chainText(s.body.steps));
+    case 'again': return one('repeat this process');
     case 'exileEach': return one('each player exiles cards from the top of their library until they exile ' + aFilter({ ...s.until }));
     case 'keepOut': return one('that player chooses one of the cards they were looking for');
     case 'shareKeywords': {
@@ -1339,6 +1342,7 @@ export function conditionText(c: ConditionIR): string {
       const f = c.filter;
       const keys = Object.keys(f);
       if (keys.join() === 'enteredThisTurn') return (c.what.t === 'self' ? '~' : c.what.t === 'it' ? 'it' : refText(c.what)) + ' entered the battlefield this turn';
+      if (keys.join() === 'controller' && f.controller === 'you') return 'you control ' + (c.what.t === 'self' ? '~' : c.what.t === 'it' ? 'it' : refText(c.what));
       const only = (k: keyof ObjectFilter): boolean => keys.length === 1 && keys[0] === k;
       const has = only('keyword') ? KEYWORDS[f.keyword as keyof typeof KEYWORDS].name.toLowerCase()
         : only('power') && f.power ? 'power ' + f.power[1] + (CMP_WORDS[f.power[0]] ?? '')
@@ -1352,6 +1356,7 @@ export function conditionText(c: ConditionIR): string {
       return subject + (has !== null ? ' has ' + has : ' is ' + is);
     }
     case 'not':
+      if (c.cond.c === 'is' && Object.keys(c.cond.filter).join() === 'controller' && c.cond.filter.controller === 'you') return conditionText(c.cond).replace('you control', "you don't control");
       if (c.cond.c === 'sameNamed') return conditionText(c.cond).replace('it has the same', "it doesn't have the same");
       if (c.cond.c === 'happened' && c.cond.what === 'attack' && c.cond.who === 'anyone') return 'no creatures attacked this turn';
       if (c.cond.c === 'happened' && (c.cond.what === 'spell' || c.cond.what === 'noncreatureSpell') && c.cond.who === 'you' && !c.cond.n) return "you haven't cast " + article(c.cond.what === 'spell' ? 'spell' : 'noncreature spell') + ' this turn';
@@ -1607,6 +1612,9 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'spellsHelped': return filterText({ ...r.spells, zone: 'stack' }, true).replace(/^./, (ch) => ch.toUpperCase()) + ' you cast have ' + r.by;
     case 'castFrom':
       if (r.payLife) return 'Once during each of your turns, you may cast ' + article(filterText({ ...r.cards, zone: 'stack' })) + ' by paying life equal to its mana value rather than paying its mana cost';
+      if (r.eachType) return 'During each of your turns, you may play a land and cast a permanent spell of each permanent type from your ' + r.zone;
+      if (r.gains) return ruleText({ ...r, gains: undefined } as RuleModIR) + '. If you do, it gains ' + grantedText(r.gains);
+      if (r.orLand) return 'Once during each of your turns, you may play a land or cast ' + article(filterText({ ...r.cards, zone: 'stack' })) + ' from your ' + r.zone;
       if (r.cards.nameIsSelf) return 'You may cast ~ from your ' + r.zone + (r.instead ? ' by paying ' + costText(r.instead) + ' rather than paying its mana cost' : '') + (r.extra ? ' by paying this as well: ' + costText({ parts: r.extra }) : '') + (r.using ? ' using its ' + r.using + ' ability' : '');
       if (r.then) return ruleText({ ...r, then: undefined } as RuleModIR) + '. If you cast a spell this way, ' + (r.then === 'tapped' ? 'it enters tapped' : 'it gains haste until end of turn');
       if (r.extra) return ruleText({ ...r, extra: undefined } as RuleModIR) + ', and pay this as well: ' + costText({ parts: r.extra });

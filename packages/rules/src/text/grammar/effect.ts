@@ -71,6 +71,7 @@ import { ownWords } from '../settleCast.js';
 import { voteClauses } from './voting.js';
 import { exiledPlay, playUntilNext } from './exiledPlay.js';
 import { auraToToken, raceExile } from './raceExile.js';
+import { clashes, oddOrEven, processOf } from './clash.js';
 import { sharedKeywords } from './sharedKeywords.js';
 
 type Steps = StepIR[];
@@ -264,7 +265,8 @@ const onWhat: P<Ref> = alt<P<Ref>[]>(
 );
 const onChosen = (f: ObjectFilter, kind: string, n: Quantity): Steps => {
   const { controller: _c, ...filter } = f;
-  return [{ op: 'chooses', who: 'you', filter: sortFilter(filter), n: 1 }, { op: 'counters', kind, n, on: { t: 'it' } }];
+  // "On a creature": anybody's.
+  return [{ op: 'chooses', who: 'you', filter: sortFilter(filter), n: 1, ...(f.controller === undefined ? { any: true as const } : {}) }, { op: 'counters', kind, n, on: { t: 'it' } }];
 };
 const counters: P<Steps> = alt(
   // "Put a +1/+1 counter on that creature and a plan counter on ~": the second on a permanent said by itself, never "it".
@@ -272,7 +274,7 @@ const counters: P<Steps> = alt(
     (on.t === 'it' && too.t === 'self' || on.t === 'self' && (too.t === 'target' || too.t === 'each') || on.t === 'target' && too.t === 'self' ? [{ op: 'counters' as const, kind, n, on }, { op: 'counters' as const, kind: also, n: m, on: too }] : null)),
   // "Put a shield counter on a creature you control": which one is chosen as it is done, no target (CR 608.2d). "Blight 2" (CR 701.68a).
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), alt(word('a', 'an'), word('another')), filterPhrase), ([, n, kind, , , another, f]) =>
-    (f.plural || f.f.controller !== 'you' || f.f.zone !== undefined ? null : onChosen(another === 'another' ? { ...f.f, other: true } : f.f, kind, n))),
+    (f.plural || (f.f.controller !== 'you' && f.f.controller !== undefined) || f.f.zone !== undefined ? null : onChosen(another === 'another' ? { ...f.f, other: true } : f.f, kind, n))),
   // "Put a +1/+1 counter on each of up to two Soldiers you control": which ones is chosen as it is done (CR 608.2d).
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), lit('on each of up to'), number, filterPhrase), ([, n, kind, , , most, f]): Steps | null => {
     if (!f.plural || f.f.controller !== 'you' || f.f.zone !== undefined) return null;
@@ -691,7 +693,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(sharedKeywords, raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inRandomOrder(dig), inRandomOrder(digAmong), combatSentences, chanceSentences, libraryAcross, becomeAcross, copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1815,6 +1817,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps = whole;
     }
   }
+  out.steps = processOf(out.steps);
   out.steps = foldCopies(saidOfReflexive(joinTokenFollowers(drawnForDiscarded(out.steps))), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
   // "Choose target card in an opponent's graveyard. You may cast that card this turn": the leave to cast is only for a card of your own (grammar/casts.ts).
   if (out.steps[0]?.op === 'aim' && !ownGraveyardCard(out.steps[0].what) && !(out.steps[0].what.t === 'target' && out.steps[0].what.req.filter?.linkedTo === 'exiled') && out.steps.some((s) => s.op === 'mayCast')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };

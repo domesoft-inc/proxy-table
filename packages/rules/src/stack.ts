@@ -28,7 +28,7 @@ import * as zones from './zones.js';
 import { markGifted, markKicked, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { faceDownMark } from './faceDown.js';
-import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
+import { SUSPEND_TAG, gainsFrom, hasteFromSuspend } from './suspend.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
 import { dashedEnters, hastyWay } from './dash.js';
@@ -263,6 +263,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     const dashed = hastyWay(obj.stack?.way?.tag);
     const how = castMarks(obj.stack?.castFrom, obj.stack?.foretold, JSON.stringify(d.abilities).includes('"castHow","from":"hand"'));
     const then = obj.stack?.way?.then;
+    const gains = obj.stack?.way?.gains;
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
     const text = d.name + ': the promised gift';
@@ -289,6 +290,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     if (now && suspended) hasteFromSuspend(state, now);
     // "If you cast a creature spell this way, it gains haste until end of turn" (CR 400.7a, 611.2c).
     if (now && then === 'haste') hasteFromSuspend(state, now, 'untilEOT');
+    if (now && gains) gainsFrom(state, now, gains);
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed !== null) dashedEnters(state, now, dashed);
     // "If it was cast from exile", "if it was foretold", asked by the permanent's own abilities (CR 607.2, 702.143c).

@@ -604,6 +604,11 @@ export type StepIR =
       oneOf?: true }
   /** "You and target opponent each reveal the top card of your library": each loses life equal to the mana value of the other's card, then each puts their own into their hand (CR 701.20a, 202.3). */
   | { op: 'revealSwap'; who: PlayerRef; whoRef?: Ref }
+  /** "Clash with an opponent" (CR 701.30): that one and the controller; whether the controller won is the 'clashWon' binding (1 or 0) for the condition after it. */
+  | { op: 'clash'; who: PlayerRef }
+  /** An effect that says "repeat this process" (CR 608.2c): body is the process, and 'again' in it carries it out once more. */
+  | { op: 'process'; body: EffectIR }
+  | { op: 'again' }
   /** "Each player exiles cards from the top of their library until they exile ...": all set aside for what follows, the ones looked for as its hits (Ref aside). */
   | { op: 'exileEach'; until: ObjectFilter }
   /** "An opponent chooses a nonland card exiled this way. ... the other cards": that one is set aside no more. */
@@ -1105,6 +1110,8 @@ export interface ObjectFilter {
   manaValueVs?: { cmp: Comparison; n: Quantity };
   /** "with power greater than or equal to the chosen number": an amount the effect knows as it is carried out (CR 208). */
   powerIs?: { cmp: Comparison; n: Quantity };
+  /** "with power of the chosen quality", after "choose odd or even" (effects/chance.ts chooseValue: 0 odd, 1 even). Zero is even. */
+  parity?: { stat: 'power' | 'toughness' | 'manaValue' };
   /** "whose controller was dealt combat damage by ~ this turn" (CR 510.2): by the source, to the player who controls it now. */
   controllerDamagedBy?: 'self';
   zone?: ZoneName;
@@ -1772,6 +1779,12 @@ export type RuleModIR =
       instead?: CostIR;
       /** "If you cast a spell this way, that artifact enters tapped", "... it gains haste until end of turn". */
       then?: 'tapped' | 'haste';
+      /** "If you do, it gains ...": what the spell or the land gains for good. */
+      gains?: AbilityIR[];
+      /** "During each of your turns, you may play a land and cast a permanent spell of each permanent type": with play; each permanent type once a turn, of a spell with several the one its caster names. */
+      eachType?: true;
+      /** With play: "a land ... or cast ...": cards says what the spells are, and any land may be played too. */
+      orLand?: true;
       /** "Using its blitz ability": only for the cost of that keyword (CR 118.9a). */
       using?: 'blitz' }
   /**

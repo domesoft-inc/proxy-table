@@ -4,7 +4,7 @@
 import type { ConditionIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
-import { CHOSEN_VALUE, FLIPS_WON, ROLLED } from './grammar/chanceWords.js';
+import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, ROLLED } from './grammar/chanceWords.js';
 
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const orList = (items: readonly string[]): string =>
@@ -32,6 +32,7 @@ export function chanceCondition(c: ConditionIR): string | null {
   if (c.c !== 'compare' || typeof c.a !== 'object' || !('bound' in c.a)) return null;
   if (c.a.bound === VOTES_CAST) return 'nothing got votes';
   if (c.a.bound.startsWith(VOTES) && typeof c.b === 'object' && 'bound' in c.b && c.b.bound.startsWith(AGAINST)) return c.a.bound.slice(VOTES.length) + ' gets more votes' + (c.cmp === '>=' ? ' or the vote is tied' : '');
+  if (c.a.bound === CLASH_WON) return 'you win';
   const tail = c.cmp === '=' ? '' : c.cmp === '<=' ? ' or less' : c.cmp === '>=' ? ' or greater' : null;
   if (c.a.bound === ROLLED) {
     if (typeof c.b === 'number') return tail !== null ? 'the result is ' + c.b + tail : 'the result is ' + (c.cmp === '>' ? 'greater than ' : c.cmp === '<' ? 'less than ' : 'not ') + c.b;

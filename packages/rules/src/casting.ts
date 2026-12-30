@@ -50,11 +50,11 @@ import { firstTargets } from './targetChoice.js';
 import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke } from './convoke.js';
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
-import { finishSpecial, suspendProblem } from './suspend.js';
+import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
 import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
 import { foretellProblem, isForetold, noteAsCast } from './foretell.js';
-import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -671,7 +671,12 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
   const problem = playLandProblem(state, lib, seat, id, face);
   if (problem !== null) return no(problem);
   // CR 305.1: the land is simply put onto the battlefield; it never uses the stack.
-  putPlayedLand(state, lib, seat, id, face);
+  const from = getObject(state, id);
+  const info = faceInfo(state, lib, from, face);
+  const by = info === null ? null : landPermission(state, lib, seat, from, faceChars(state, lib, from, face, info).d);
+  const land = putPlayedLand(state, lib, seat, id, face);
+  // "Once during each of your turns, you may play a land from your graveyard. If you do, it gains ..." (castWays.ts).
+  if (by) { usePermission(state, by); if (by.gains) gainsFrom(state, getObject(state, land), by.gains); }
   // CR 117.3c: the player has priority after a special action; nobody has passed since.
   givePriority(state, seat);
   return { ok: true };

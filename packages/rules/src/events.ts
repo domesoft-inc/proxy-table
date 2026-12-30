@@ -158,6 +158,8 @@ export type EventBody =
   | { k: 'shuffle'; seat: Seat }
   /** A player flipped a coin for a spell or ability (CR 705); won: they won the flip. */
   | { k: 'coin'; seat: Seat; won: boolean }
+  /** Players clashed (CR 701.30): who revealed a card, and who won, if anybody. */
+  | { k: 'clash'; seats: Seat[]; won: Seat | null }
   /** A player rolled a die for a spell or ability (CR 706.1): sides is the kind of die, result the number it showed. */
   | { k: 'roll'; seat: Seat; sides: number; result: number }
   /**

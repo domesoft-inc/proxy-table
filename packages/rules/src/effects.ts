@@ -41,6 +41,7 @@ import { encore, encoreToken } from './effects/encore.js';
 import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
 import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
 import { exileEach, keepOut, revealSwap } from './effects/raceExile.js';
+import { again, clash, process } from './effects/clash.js';
 import { tapOrUntap, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { behold } from './effects/behold.js';
@@ -272,6 +273,9 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   goad,
   shareKeywords,
   revealSwap,
+  clash,
+  process,
+  again,
   exileEach,
   keepOut,
   phaseOut: phaseOutStep,

@@ -63,7 +63,7 @@ const eitherSpells: P<ObjectFilter> = (t, i, c) => {
 };
 
 /** "Dragon creature spells from your graveyard": what the spells are, or null when the words name no spells of your own graveyard. */
-function spellsFromYard(f: ObjectFilter): ObjectFilter | null {
+export function spellsFromYard(f: ObjectFilter): ObjectFilter | null {
   if (f.zone !== 'graveyard' || f.controller !== 'you') return null;
   const { zone: _zone, controller: _controller, ...cards } = f;
   return Object.keys(cards).length === 0 ? null : sortFilter(cards);
