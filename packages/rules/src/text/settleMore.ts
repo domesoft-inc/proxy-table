@@ -226,6 +226,16 @@ const WORDS = /"a":\{"stat":"power"|"act":"connives"|"k":"inCombat"|"(?:manaValu
  * stands, and the whole ability is then left unread.
  */
 export function settleMore<T extends { kind: string }>(body: T, text = ''): T | null {
+  const settled = settleFields(body, text);
+  if (settled === null || settled.kind !== 'triggered') return settled;
+  // "Whenever a creature you control dies, return another target card from your graveyard": other than that creature.
+  // "When ~ dies": other than the card ~ became, which is a new object (CR 400.7) and not ~ itself.
+  const { when, effect } = settled as unknown as { when: TriggerIR; effect: EffectIR };
+  const died = [when, ...(when.or ?? [])].every((w) => w.ev === 'dies' && !w.oneOrMore);
+  return died && JSON.stringify(effect).includes('"other":true') ? { ...settled, effect: notTheDead(effect) } as unknown as T : settled;
+}
+
+function settleFields<T extends { kind: string }>(body: T, text: string): T | null {
   if (!counterMovesFit(body)) return null;
   if (!WORDS.test(JSON.stringify(body))) return body;
   // "for each Aura attached to it": the source, where the sentence is about nothing else.
@@ -289,8 +299,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       const ifCond = fought && cond.c === 'turnFact' && cond.fact.k === 'inCombat' ? { ...cond, fact: { ...cond.fact, what: { t: 'self' as const } } } : hasIt && cond ? itIsSelf(cond) : cond;
       if (!seenFromSource({ when, ifCond }) || moreFields({ when, ifCond }).has('notRef') || moreFields({ when, ifCond }).has('manaValueVs') || moreFields({ when, ifCond }).has('powerIs') || moreFields({ when, ifCond }).has('parity') || offBattlefield({ when, ifCond })) return null;
       const gone = events.some((w) => w.ev === 'dies' || w.ev === 'leaves');
-      // "Whenever a creature you control dies, return another target card from your graveyard": other than that creature.
-      const said = (events.every((w) => w.ev === 'dies' && !w.oneOrMore && !mine) ? notTheDead(b.effect) : b.effect) as EffectIR;
+      const said = b.effect as EffectIR;
       // "... destroy all creatures blocking or blocked by it", first thing after "When ~ dies": by ~.
       const effect = mine && gone && said.steps[0] ? { ...said, steps: [firstIsSelf(said.steps[0]), ...said.steps.slice(1)] } : said;
       return { ...b, when, ...(ifCond ? { ifCond } : {}), effect: { ...effect, steps: settleSteps(effect.steps, { ...(events.length === 1 ? { when } : {}), sacrificed: false, gone }) } } as unknown as T;

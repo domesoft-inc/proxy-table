@@ -664,6 +664,8 @@ export interface ManaSourceDetail extends ManaSource {
   plain: boolean;
   /** Whether paying the cost itself takes more than tapping. */
   dear: boolean;
+  /** How often it can be activated now, one after the other: more than once only when it takes nothing but counters. */
+  times: number;
 }
 
 export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Seat): ManaSourceDetail[] {
@@ -672,7 +674,7 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
   const field = allChars(state, lib, 'battlefield');
   for (const d of field) {
     if (d.controller !== seat) continue;
-    d.abilities.forEach((_a, index) => {
+    d.abilities.forEach((a, index) => {
       const checked = checkActivation(state, lib, seat, d.id, index, field);
       if (!checked.ok) return;
       const { info } = checked;
@@ -681,7 +683,12 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       const produces = info.options.filter((o) => o.length > 0);
       if (produces.length === 0) return;
       const dear = info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.putCounters.length > 0 || info.mill !== undefined;
+      const { ir } = a;
+      const again = info.removeCounters.length > 0 && !(info.tap || info.untap || info.sacrificeSelf || info.oncePerTurn) && info.life === 0 && info.putCounters.length === 0 && info.mill === undefined
+        && info.rider === undefined && !(ir.kind === 'activated' && ir.perTurn !== undefined);
+      const held = findObject(state, d.id)?.counters ?? {};
       found.push({
+        times: again ? Math.max(1, Math.min(...info.removeCounters.map((c) => Math.floor((held[c.kind] ?? 0) / Math.max(1, c.n))))) : 1,
         source: d.id, ability: index, produces,
         costly: dear || info.rider !== undefined, dear, rider: info.rider !== undefined, riderLife: info.riderLife ?? 0, plain: plainRider(info.rider ?? []),
         isLand: d.types.includes('land'),

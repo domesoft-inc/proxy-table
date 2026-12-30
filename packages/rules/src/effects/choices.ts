@@ -10,7 +10,7 @@ import { emit } from '../events.js';
 import type { EffectIR, Quantity, ResultOf, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
-import { countersForbidden, rulesInForce } from '../playerRules.js';
+import { cantBeSacrificed, countersForbidden, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
 import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
@@ -163,7 +163,7 @@ export const openStat = (run: Run, q: Quantity): boolean => typeof q === 'object
 function numbered(run: Run, e: EffectIR): EffectIR {
   const [s] = e.steps;
   if (e.steps.length !== 1 || !s) return e;
-  const mine = s.op === 'draw' || s.op === 'mill' || s.op === 'gainLife' || s.op === 'loseLife' ? s.who === 'you' && !s.whoRef : s.op === 'counters' ? s.on.t !== 'each' && !s.like && !s.samePut && !s.own : s.op === 'token' && !s.every && !s.eachOpponent;
+  const mine = s.op === 'draw' || s.op === 'mill' || s.op === 'gainLife' || s.op === 'loseLife' ? s.who === 'you' && !s.whoRef : s.op === 'counters' ? s.on.t !== 'each' && !s.like && !s.samePut && !s.own : s.op === 'dig' ? s.who === 'you' : s.op === 'token' && !s.every && !s.eachOpponent;
   if (!mine || !('n' in s) || s.n === undefined || !(openAmount(s.n as Quantity) || openStat(run, s.n as Quantity))) return e;
   const n = whole(quantity(run, s.n as Quantity));
   return n === null ? e : { ...e, steps: [{ ...s, n } as StepIR] };
@@ -175,13 +175,21 @@ export function openName(run: Run, id: ObjId): string {
   return o && !o.status.faceDown && (o.zone === 'battlefield' || o.zone === 'exile' || o.zone === 'graveyard') ? chars(run.state, run.lib, o.id).name : '';
 }
 
+/** The parts of an instruction that are carried out later or belong to something else. */
+const NOT_NOW: ReadonlySet<string> = new Set(['body', 'abilities', 'effect', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'modes']);
+
 /** Which one "it" is, after an offer that begins with it ("exile it (Test Ox)"): several such questions follow each other when several creatures die together. */
 function whichIt(run: Run, e: EffectIR): string {
+  // The targets it names, by name: with only one to choose the game chose it, and the player was never asked (CR 608.2d).
+  const aimed: string[] = [];
+  JSON.stringify(e.steps, (k, v: unknown) => {
+    if (NOT_NOW.has(k)) return undefined;
+    const r = v as { t?: unknown; i?: unknown; req?: { what?: unknown } } | null;
+    if (typeof r === 'object' && r !== null && r.t === 'target' && typeof r.i === 'number' && r.req?.what === 'object') for (const x of announcedTargets(run, r.i)) if ('obj' in x) aimed.push(openName(run, x.obj));
+    return v;
+  });
+  if (aimed.length > 0) return aimed.includes('') ? '' : ' (' + [...new Set(aimed)].join(', ') + ')';
   const first = e.steps[0];
-  // "Destroy target artifact": the one that was chosen, as several such abilities may each have their own.
-  const aimed = first !== undefined && 'what' in first && typeof first.what === 'object' && first.what.t === 'target' && first.what.req.what === 'object' ? announcedTargets(run, first.what.i) : [];
-  const names = aimed.flatMap((x) => ('obj' in x && x.obj !== run.self ? [openName(run, x.obj)] : [])).filter((x) => x !== '');
-  if (names.length > 0) return ' (' + names.join(', ') + ')';
   // Connive begins with a card drawn (CR 701.50a): who connives is said at its end.
   const acted = e.steps.find((s) => s.op === 'acted');
   if (acted?.op === 'acted' && (acted.what.t === 'it' || acted.what.t === 'bound')) {
@@ -202,7 +210,8 @@ export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' 
  * instruction, when that is about what was chosen and nothing else; else nothing, as before.
  */
 function purpose(run: Run, many: boolean): string {
-  const next = run.memo.q[1];
+  // "A creature card and/or a land card": both choices are for the instruction after them.
+  const next = run.memo.q.slice(1).find((s) => !(s.op === 'chooses' && s.plus));
   if (next?.op === 'counters' && next.on.t === 'it' && typeof next.n === 'number' && next.kind !== undefined && !next.like && !next.samePut && !next.own) {
     return ' to put ' + (next.n === 1 ? (/^[aeiou]/.test(next.kind) ? 'an ' : 'a ') + next.kind + ' counter' : next.n + ' ' + next.kind + ' counters') + ' on';
   }
@@ -210,6 +219,8 @@ function purpose(run: Run, many: boolean): string {
   switch (next.op) {
     case 'destroy': return ' to destroy';
     case 'exile': return ' to exile';
+    case 'sacrifice': return ' to sacrifice';
+    case 'phaseOut': return ' to phase out';
     case 'returnToHand': return many ? " to return to their owners' hands" : " to return to its owner's hand";
     case 'mayCast': return next.play === true ? ' to play' : ' to cast';
     case 'move': return next.to === 'battlefield' ? ' to put onto the battlefield' : '';
@@ -272,7 +283,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // discarded, a permanent really was sacrificed (CR 118.12, 608.2c): saying yes with nothing to
   // discard does nothing. Other things that may be done are taken as done once chosen.
   const only = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
-  const done = only === undefined ? undefined : DONE_AS[only.op];
+  // "Sacrifice one of them" is a choice and the instruction itself: that one counts.
+  const act = only ?? (step.body.steps.length === 2 && step.body.steps[0]?.op === 'chooses' ? step.body.steps[1] : undefined);
+  const done = act === undefined ? undefined : DONE_AS[act.op];
   const gate = (steps: QStep[]): QStep[] => (done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done }, then: { steps: steps as StepIR[] } }]);
   // "You may discard a card. If you do, it deals 1 damage": a discarded card deals no damage, so "it" is
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
@@ -313,7 +326,18 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
 }
 
 /** What a player who is told to choose may choose among, in the zone the instruction names (CR 608.2d). */
-export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat): ObjId[] {
+export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat, next?: QStep): ObjId[] {
+  const { state, lib } = run;
+  const from = fittingChoice(run, step, seat);
+  // "Sacrifice one of them": only a permanent that player still controls and may sacrifice (CR 701.21a), not one that died meanwhile.
+  if (!forSacrifice(next)) return from;
+  return from.filter((id) => findObject(state, id)?.zone === 'battlefield' && chars(state, lib, id).controller === seat && !cantBeSacrificed(state, lib, id));
+}
+
+/** Whether what is chosen is sacrificed by the instruction that follows. */
+export const forSacrifice = (next: QStep | undefined): boolean => next !== undefined && next.op === 'sacrifice' && next.what.t === 'it';
+
+function fittingChoice(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat): ObjId[] {
   const { state, lib, memo } = run;
   // Among their own permanents, or (filter.zone 'hand') the cards in their hand, which nobody else sees.
   const hand = step.filter.zone === 'hand';
@@ -372,7 +396,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const hand = step.filter.zone === 'hand';
   const zone = step.filter.zone ?? 'battlefield';
   const scr: { yard?: Seat } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as { yard?: Seat }) : {};
-  let from = choiceAmong(run, step, seat);
+  let from = choiceAmong(run, step, seat, memo.q[1]);
   if (step.any && zone === 'graveyard' && step.filter.controller === undefined) {
     // "from a graveyard": the cards of one graveyard (CR 404.2), named first when several hold cards that fit.
     const yards = [...new Set(from.map((id) => getObject(state, id).owner))];

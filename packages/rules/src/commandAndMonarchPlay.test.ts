@@ -80,7 +80,7 @@ describe('one of the cards on top, the rest on the bottom', () => {
   it('as many as the power of what entered', () => {
     const crop = readCard('Test Crop', 'Enchantment', '{1}{G}', "Whenever a creature you control enters, you may look at the top X cards of your library, where X is that creature's power. If you do, put one of those cards on top of your library and the rest on the bottom of your library in any order.");
     const t = playTable({ battlefield: [[crop], []], hands: [[cow], []], libraries: [[basic('Island'), basic('Swamp'), basic('Plains'), basic('Mountain')], []] });
-    t.cast(0, 'Test Cow', both(say(true), pick('Plains')));
+    t.cast(0, 'Test Cow', both(say(true), (p, x) => (p.body.k === 'chooseObjects' && p.body.from.length === 3 ? pick('Plains')(p, x) : undefined)));
     expect(t.names([...(t.sc.state.zones.library[0] ?? [])].reverse())).toStrictEqual(['Plains', 'Mountain', 'Island', 'Swamp']);
   });
 });

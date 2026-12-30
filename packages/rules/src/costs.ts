@@ -24,7 +24,7 @@ import type { CostChanges } from './playerRules.js';
 import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
-import { matchesObjectFilter } from './layers.js';
+import { matchBody, matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, zoneList } from './state.js';
@@ -852,8 +852,16 @@ export function refreshPayPrompt(state: GameState, lib: CardLibrary): void {
 }
 
 function planFor(state: GameState, lib: CardLibrary, ctx: PayContext): PaymentPlan | null {
-  const extra: PlanExtra = { exclude: ctx.cost.tap && ctx.source !== null ? [ctx.source] : [], reserveLife: lifeOfParts(ctx.cost, ctx.x, { state, lib, seat: ctx.seat }) };
+  const extra: PlanExtra = { exclude: ctx.cost.tap && ctx.source !== null ? [ctx.source] : [], reserveLife: lifeOfParts(ctx.cost, ctx.x, { state, lib, seat: ctx.seat }), ...(countsColors(state, lib, ctx) ? { colors: true } : {}) };
   return planPaymentWith(state, lib, ctx.seat, ctx.cost, { x: ctx.x, forObj: ctx.obj }, extra);
+}
+
+/** Whether the colors of the mana spent on a spell matter to it: sunburst (CR 702.44a), "for each color of mana spent to cast it", or a waiting "when you next cast ..., that spell gains sunburst". */
+function countsColors(state: GameState, lib: CardLibrary, ctx: PayContext): boolean {
+  if (findObject(state, ctx.obj)?.stack?.kind !== 'spell') return false;
+  const d = chars(state, lib, ctx.obj);
+  return d.abilities.some((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'sunburst') || JSON.stringify(a.ir).includes('"spent":"colors"'))
+    || state.delayed.some((w) => w.controller === ctx.seat && w.when.ev === 'cast' && JSON.stringify(w.effect).includes('"kw":"sunburst"') && matchBody(state, { ...w.when.filter, controller: 'any' }, d, ctx.seat, w.source));
 }
 
 const SAY: Record<ObjectPart['k'], string> = {
@@ -923,7 +931,11 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       pushTask(state, { ...t, stage: 0, memo: {}, cost: fromOne(t.cost, whose.i, on[0] as ObjId) });
       return;
     }
-    if (choose.length + spread.length > 0 && doable && enough) {
+    // Counters that can only come off in one way (one kind on one permanent, all there are, none) are no question (CR 118.3).
+    const sources = spread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source));
+    if (spread.length === 1 && choose.length === 0 && enough && spread.every((c, k) => c.n === 0 || sources[k]?.length === 1 || sumOf(sources[k] ?? []) === c.n)) {
+      memo = { choose: spread.map((c) => c.i), chosen: spread.map((c, k) => (sources[k] ?? []).flatMap((s) => Array.from({ length: s.has }, () => counterKey(s.id, s.kind))).slice(0, c.n)) };
+    } else if (choose.length + spread.length > 0 && doable && enough) {
       const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
       const prompts: Prompt[] = choose.map((c, k) => {
         const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
@@ -945,8 +957,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       prompts.push(...spread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n)));
       ask(state, prompts, { ...t, stage: 1, memo: { choose: [...choose, ...spread].map((c) => c.i), among: spread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source).map((s) => counterKey(s.id, s.kind))) } });
       return;
-    }
-    memo = {};
+    } else memo = {};
   } else if (t.stage === 1 && typeof t.memo.oneOf === 'number') {
     const a = takeAnswer(state, 'chooseObjects');
     pushTask(state, { ...t, stage: 0, memo: {}, cost: fromOne(t.cost, t.memo.oneOf, a.objs[0] as ObjId) });

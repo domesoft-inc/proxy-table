@@ -46,6 +46,7 @@ import {
 } from './state.js';
 import { ownedTogether } from './meld.js';
 import { newId, nextInt } from './rng.js';
+import { seatWord } from './turnOrder.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { wasGifted, wasKicked } from './kicker.js';
@@ -1577,10 +1578,19 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   }), again('targets'));
 }
 
+/** What the event of a trigger was about, to tell several with the same words apart: a permanent or card everybody can see, or a player. */
+function aboutWhich(state: GameState, lib: CardLibrary, t: PendingTrigger): string {
+  const { it, player } = t.bindings;
+  const o = it && 'obj' in it ? findObject(state, it.obj) : undefined;
+  if (o && !o.status.faceDown && ['battlefield', 'graveyard', 'exile', 'stack'].includes(o.zone)) return ' (' + characteristics.chars(state, lib, o.id).name + ')';
+  return !o && player && 'player' in player ? ' (' + seatWord(player.player) + ')' : '';
+}
+
 /** The ordering prompt for one seat's triggers, default: the order they triggered. */
-function orderPrompt(state: GameState, seat: Seat, mine: readonly PendingTrigger[]) {
+function orderPrompt(state: GameState, lib: CardLibrary, seat: Seat, mine: readonly PendingTrigger[]) {
   // A quoted ability says "~" for what has it: here its name, as the player reads it.
-  const items: TriggerOption[] = mine.map((t) => ({ id: t.id, source: t.source, text: t.sourceLki ? t.text.replaceAll('~', () => t.sourceLki?.name ?? '~') : t.text }));
+  const said = (t: PendingTrigger): string => (t.sourceLki ? t.text.replaceAll('~', () => t.sourceLki?.name ?? '~') : t.text);
+  const items: TriggerOption[] = mine.map((t) => ({ id: t.id, source: t.source, text: said(t) + (mine.some((x) => x !== t && x.text === t.text) ? aboutWhich(state, lib, t) : '') }));
   return makePrompt(state, {
     seat,
     title: 'ordering triggered abilities',
@@ -1619,7 +1629,7 @@ function putFrom(state: GameState, lib: CardLibrary, seats: readonly Seat[]): vo
     if (!isPlaying(state, seat)) continue;
     const mine = state.pendingTriggers.filter((t) => t.controller === seat);
     if (mine.length >= 2 && !allAlike(mine)) {
-      ask(state, orderPrompt(state, seat, mine), { k: 'putTriggers', seats: seats.slice(i), stage: 1, memo: {} });
+      ask(state, orderPrompt(state, lib, seat, mine), { k: 'putTriggers', seats: seats.slice(i), stage: 1, memo: {} });
       return;
     }
     for (const t of mine) putOne(state, lib, t);

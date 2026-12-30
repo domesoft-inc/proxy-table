@@ -119,7 +119,7 @@ describe('questions say how much they are about (CR 608.2d)', () => {
     const t = playTable({ libraries: lands(2), battlefield: [[keeper, placed(thing('Test Rock'), { counters: { charge: 3, page: 1 } }), ox()], []], hands: [[wreck], []] });
     let aimed = 0;
     t.cast(0, 'Test Wreck', both(say(true), (p, x) => (p.body.k === 'targets' ? aimAt([aimed++ === 0 ? 'Test Rock' : 'Test Ox'])(p, x) : undefined)));
-    expect([texts(t, 'yesNo'), countersOf(t, 'Test Ox')]).toStrictEqual([['You may: put four +1/+1 counters on target creature'], 4]);
+    expect([texts(t, 'yesNo'), countersOf(t, 'Test Ox')]).toStrictEqual([['You may: put four +1/+1 counters on target creature (Test Ox)'], 4]);
   });
   const shape = (n: number): string[] => {
     const illusion = being('Test Phantom', 'Illusion', '6/6', 'When this creature enters, you may draw a card for each other creature you control that shares a creature type with it. If you do, discard a card.');

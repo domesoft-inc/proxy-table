@@ -540,6 +540,9 @@ export const asEntering = (state: GameState, lib: CardLibrary, obj: GameObject, 
 /** Whether a permanent's ability says how others enter: only then is it worth working out what this one will be. */
 const saysHowOthersEnter = (ir: AbilityIR): boolean => ir.kind === 'replacement' && ir.rep.event === 'enter' && ir.rep.match.what !== undefined && ir.rep.match.what !== 'self';
 
+/** The state without that permanent among those on the battlefield, only to count in: one that enters as a copy has been put there already (enterCopy.ts), and does not count itself (CR 614.12). */
+const withoutIt = (state: GameState, id: ObjId): GameState => (state.zones.battlefield.includes(id) ? { ...state, zones: { ...state.zones, battlefield: state.zones.battlefield.filter((x) => x !== id) } } : state);
+
 /**
  * What the replacement effects make of a permanent entering the battlefield (CR 614.1c-d,
  * 614.12). d: the object as it is before it enters (on the stack, in a graveyard) or the
@@ -559,7 +562,7 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersUntapped') untapped = true;
     else if (rep.apply.k === 'entersWithCounters') {
-      const n = amount(state, lib, rep.apply.n, from, controller, d.id);
+      const n = amount(withoutIt(state, d.id), lib, rep.apply.n, from, controller, d.id);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
   };
@@ -621,7 +624,7 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
       if (!matchBody(state, what, now, src.controller, src.id) || matchBody(state, what, before, src.controller, src.id)) continue;
       if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
       if (apply.k === 'entersTapped' && ir.rep.unlessReveal === undefined && ir.rep.unlessPayLife === undefined) out.tapped = true;
-      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(state, lib, apply.n, null, now.controller, now.id) });
+      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(withoutIt(state, now.id), lib, apply.n, null, now.controller, now.id) });
     }
   }
   return out;
