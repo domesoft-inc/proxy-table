@@ -60,7 +60,7 @@ export function exile(run: Run, step: StepOf<'exile'>): Out {
   const { memo } = run;
   // "until ~ leaves the battlefield", "exiled with ~", "face down" (effects/linked.ts).
   if (step.until || step.linked || step.faceDown) return exileLinked(run, step);
-  const ids = objectsOf(run, step.what);
+  const ids = objectsOf(run, step.what).filter((id) => step.from === undefined || findObject(run.state, id)?.zone === step.from);
   if (step.tokensToo) {
     // Counted before anything moves, so that all go at once; what is face down has no name (CR 201.2a, 708.2).
     const like = ids.map((id) => chars(run.state, run.lib, id)).filter((d) => d.name !== '');

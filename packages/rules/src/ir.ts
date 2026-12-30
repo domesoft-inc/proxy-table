@@ -319,6 +319,8 @@ export type StepIR =
       andSameName?: true;
       /** On exile only: "and all tokens that player controls with the same name as that permanent": of the one who controlled it. */
       tokensToo?: true;
+      /** On exile only, "from your graveyard": what is somewhere else as this runs stays there (CR 400.7, 608.2c). */
+      from?: 'graveyard';
       /** On tap only, "tap or untap target permanent": the controller chooses which as the effect resolves (CR 608.2d, 701.26). */
       orUntap?: true;
       /**

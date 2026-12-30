@@ -401,7 +401,7 @@ const pump: P<Steps> = longest(
 /** "Exile one of them from your graveyard": one of the cards of the event that is there (effects/pick.ts). */
 const exileOneFromGraveyard: P<Steps> = map(lit('exile one of (them|those) from your graveyard'), () => one({ op: 'exile', what: { t: 'oneOf', of: { t: 'it' }, only: { zone: 'graveyard' } } }));
 /** "exile that card from your graveyard": the card the event or the instruction before was about, if it is still there. */
-const exileFromGraveyard: P<Steps> = map(seq(word('exile'), alt(lit('that card'), word('it')), lit('from your graveyard')), () => one({ op: 'exile', what: { t: 'it' } }));
+const exileFromGraveyard: P<Steps> = map(seq(word('exile'), alt(lit('that card'), word('it')), lit('from your graveyard')), () => one({ op: 'exile', what: { t: 'it' }, from: 'graveyard' }));
 
 const verbRef = (verb: string, op: 'destroy' | 'exile' | 'tap' | 'untap' | 'counter'): P<Steps> =>
   map(seq(word(verb), alt(severalTargets, objectRef)), ([, what]) => one({ op, what }));

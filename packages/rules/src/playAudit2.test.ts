@@ -46,3 +46,25 @@ describe('a permanent given "During your turn, this creature has first strike" (
     expect(keywords(t, 'Test Ox')).toStrictEqual([]);
   });
 });
+
+describe('"exile that card from your graveyard" (CR 400.7, 608.2c)', () => {
+  const heap = being('Test Heap', 'Construct', '2/1', 'Whenever you discard a card, you may exile that card from your graveyard. If you do, you may play that card this turn.');
+  const loot = spell('Test Loot', 'Discard a card.');
+  const shade = being('Test Shade', 'Shade', '1/1', "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.\n{T}, Sacrifice ~: Choose an exiled card an opponent owns with a void counter on it. You may play it this turn without paying its mana cost.");
+  const table = (theirs: CardSpec[]): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[heap], theirs], hands: [[ox('Test Calf'), loot], []] });
+    t.cast(0, 'Test Loot', both(pick('Test Calf'), say(true)));
+    return t;
+  };
+  it('a card that was discarded into exile is not exiled from there and may not be played', () => {
+    const t = table([shade]);
+    expect(exiled(t)).toContain('Test Calf');
+    expect(t.d.refuse(0, { t: 'cast', obj: t.sc.id('Test Calf'), face: 'front' })).toContain('only from your hand');
+  });
+  it('one in the graveyard is, and may', () => {
+    const t = table([]);
+    expect(exiled(t)).toStrictEqual(['Test Calf']);
+    t.cast(0, 'Test Calf');
+    expect(board(t)).toStrictEqual(['Test Heap', 'Test Calf']);
+  });
+});
