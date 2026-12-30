@@ -23,7 +23,10 @@ const alert = (): FakeElement => asFake(document.body).find('the bar', (e) => e.
 const saysDamaged = (): boolean => !alert().hidden && alert().textContent.includes('damaged');
 
 async function screen(library: Disk, work = memoryDisk()): Promise<FakeElement> {
-  openWorkshop({ workshop: createWorkshop(library, work), library, showUploads: async () => '' });
+  // The list shows only Card Anvil cards, so every card here is marked as one.
+  const anvil = ['alpha ox', 'beta imp', 'gamma elk'];
+  for (const set of ['A', 'B', 'Test']) await work.write(`groups/${set}.xml.json`, bytes(JSON.stringify({ names: [], of: {}, anvil })));
+  openWorkshop({ workshop: createWorkshop(library, work), library, showUploads: async () => '', copyCurrent: async () => '' });
   await until(() => rows().length > 0, 'the list of cards');
   return asFake(document.body);
 }
