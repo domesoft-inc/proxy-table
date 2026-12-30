@@ -1585,6 +1585,7 @@ const SAME_AS: readonly [RegExp, string][] = [
   // One ability with an "instead" is two, each usable only when the other is not (CR 602.5).
   [/^\{T\}: Add (\{[WUBRGC]\})\. If you played a land this turn, add (\{[WUBRGC]\}) instead\.$/gm, "{T}: Add $1. Activate only if you haven't played a land this turn.\n{T}: Add $2. Activate only if you played a land this turn."],
   [/\b(Choose a creature type\. Draw a card for each (?:creature|permanent) you control) of that type\b/g, '$1 of the chosen type'],
+  [/\b(Choose a creature type\. Creatures you control) of that type\b/g, '$1 of the chosen type'],
   [/\bequal to 1 plus (the number of card types among cards in (?:your graveyard|your opponents' graveyards|all graveyards))/g, 'equal to $1 plus 1'],
   // A Blood token has no colour, so a colour it becomes is the same added or set (CR 105.3).
   [/\b(target Blood token you control becomes a 2\/2 black Bat creature with flying and haste in addition to its other) types\b/g, '$1 colors and types'],
