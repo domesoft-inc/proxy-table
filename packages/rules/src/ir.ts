@@ -516,7 +516,7 @@ export type StepIR =
       /** "When ~ enters, choose Dawn or Dusk.": the word is remembered on the source while it is still the permanent that entered (CR 607.2d, 400.7; chosen.ts). */
       remember?: true }
   /** Any number of permanents and players with counters get one more of each kind they have. */
-  | { op: 'proliferate' }                                                                 // CR 701.34
+  | { op: 'proliferate'; /** "Proliferate X times". */ n?: Quantity }                                                                 // CR 701.34
   | { op: 'phaseOut'; what: Ref }                                                         // CR 702.26
   | { op: 'goad'; what: Ref }                                                             // CR 701.15
   | { op: 'search'; who: PlayerRef; filter: ObjectFilter; to: ZoneName; n: Quantity; reveal?: true; tapped?: true;   // CR 701.23
@@ -835,6 +835,8 @@ export interface ObjectFilter {
   attached?: 'equipped' | 'enchanted';
   /** With attached: "by an Aura you control", or by one its own controller controls ("modified", CR 700.9). */
   attachedBy?: 'you' | 'itsController';
+  /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing. */
+  attachedTo?: 'self' | 'creature' | 'it';
   /** "goaded": some player has goaded it (CR 701.15). Never in a static ability. */
   goaded?: true;
   /** "with {X} in its mana cost" (CR 107.3). */
@@ -893,7 +895,11 @@ export type Quantity =
   | { count: ObjectFilter; of?: Ref; /** "The number of differently named tokens": each name once. */ distinct?: true }                             // "for each ..."
   | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }
   /** "the total power of attacking creatures", "the greatest power among creatures you control" (CR 208.3). */
-  | { total: 'power' | 'toughness' | 'manaValue'; of: ObjectFilter; greatest?: true }
+  | { total: 'power' | 'toughness' | 'manaValue'
+      /** Every counter on them: "the number of counters among artifacts you control" (CR 122.1). */
+      | 'counters'; of: ObjectFilter; greatest?: true }
+  /** "The greatest number of artifacts an opponent controls": the most any one opponent has (CR 107.1). */
+  | { mostOfOpponent: ObjectFilter }
   | { lifeOf: PlayerRef }
   /** "for each of that spell's colors": how many colours what of names has, none for a colourless one (CR 105.2, 202.2). */
   | { colorsOf: Ref }
@@ -905,7 +911,7 @@ export type Quantity =
    * is a new object, CR 400.7). Only in the body of a delayed trigger made right after such an exile.
    */
   | { stillExiled: true }
-  /** kind '*': the counters of every kind together ("for each counter it had"). */
+  /** kind '*': the counters of every kind together ("for each counter it had"); '**': how many kinds ("for each kind of counter on it"). */
   | { countersOn: Ref; kind: string }
   | { bound: string }                                            // a numeric StackData binding ('castNth': which of its caster's spells this turn the spell that triggered was)
   | { times: number; of: Quantity }

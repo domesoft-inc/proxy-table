@@ -11,9 +11,9 @@ import type { Comparison, ObjectFilter, Quantity, Ref } from './ir.js';
 import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
-import { controllerOf } from './characteristics.js';
+import { chars, controllerOf } from './characteristics.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
-import { readTurnLog } from './state.js';
+import { opponentsOf, readTurnLog } from './state.js';
 import { foughtTheGone } from './turnFacts.js';
 import { isLinked } from './linked.js';
 
@@ -36,7 +36,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
-  return f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
+  return f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
     || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.controllerDamagedBy !== undefined
     || f.goaded !== undefined || f.xCost !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
@@ -44,10 +44,29 @@ export function hasMore(f: ObjectFilter): boolean {
 
 /** The counters of a kind on an object; '*' is every kind together (CR 122.1). */
 export function countersOf(counters: Readonly<Record<string, number>>, kind: string): number {
+  if (kind === '**') return Object.values(counters).filter((v) => v > 0).length;
   if (kind !== '*') return counters[kind] ?? 0;
   let n = 0;
   for (const v of Object.values(counters)) n += v;
   return n;
+}
+
+/** The number a total adds up for one object (Quantity total). */
+export const statFor = (d: Derived, of: 'power' | 'toughness' | 'manaValue' | 'counters'): number => (of === 'counters' ? countersOf(d.counters, '*') : d[of] ?? 0);
+
+/** The most of these any one opponent of a player controls. */
+export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Derived[]): number =>
+  Math.max(0, ...opponentsOf(state, you).map((seat) => found.filter((d) => d.controller === seat).length));
+
+/** Whether something is attached to what attachedTo names (CR 301.5, 303.4). */
+function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter['attachedTo']>, source: ObjId | null, env: FilterEnv | undefined): boolean {
+  const host = d.attachedTo !== null && 'obj' in d.attachedTo ? d.attachedTo.obj : null;
+  if (host === null || to === 'it') return false;
+  if (to === 'self') return host === source;
+  const known = env?.all?.find((x) => x.id === host);
+  if (known) return known.types.includes('creature');
+  const o = state.objects[host];
+  return o !== undefined && env?.lib !== undefined && chars(state, env.lib, o.id).types.includes('creature');
 }
 
 /** Whether an Equipment (or an Aura) is attached to the permanent (CR 301.5, 303.4), by the attachment's subtypes. */
@@ -110,6 +129,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.colorCount && !compare(d.colors.length, f.colorCount[0], f.colorCount[1])) return false;
   if (f.attached && !hasAttached(state, d.id, f.attached, env, f.attachedBy === 'itsController' ? d.controller : f.attachedBy ? you : undefined)) return false;
   if (f.attachedBy === 'you' && you === undefined) return false;
+  if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env)) return false;
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.goaded && !(env?.lib && d.zone === 'battlefield' && state.objects[d.id] !== undefined && goadedBy(state, ruleBoard(state, env.lib), d).size > 0)) return false;
   const look = (ref: Ref): Derived | null | undefined => (env?.look ? env.look(ref) : undefined);

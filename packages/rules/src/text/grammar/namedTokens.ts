@@ -5,7 +5,7 @@
 //  - "... create Brass Lantern. Put two charge counters on it.": what is said next of "it" is said
 //    of the token, so it belongs with the token's making when that depends on a condition.
 // The token phrases themselves are in token.ts.
-import type { ConditionIR, Quantity, ResultOf, StepIR } from '../../ir.js';
+import type { AbilityIR, ConditionIR, Quantity, ResultOf, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, seq, word } from './kit.js';
 
@@ -30,6 +30,15 @@ export function ifYouDid(prev: StepIR | undefined): ConditionIR | null {
   if (prev.op === 'tap' && prev.orUntap) return null;
   const of = DID[prev.op];
   return of === undefined ? null : { c: 'result', of };
+}
+
+/** The instruction that makes a token (offered or not), with these abilities said of it in the next sentence; null when it makes none, or a token that is known by its name. */
+export function tokenHaving(s: StepIR, abilities: readonly AbilityIR[]): StepIR | null {
+  if (s.op === 'token' && s.spec.copyOf === undefined && s.spec.predefined === undefined && (s.spec.types.length > 0 || s.spec.subtypes.length > 0)) return { ...s, spec: { ...s.spec, abilities: [...s.spec.abilities, ...abilities] } };
+  if (s.op !== 'may' || s.ifYouDo || s.whenYouDo || s.ifYouDont) return null;
+  const last = s.body.steps[s.body.steps.length - 1];
+  const made = last ? tokenHaving(last, abilities) : null;
+  return made ? { ...s, body: { steps: [...s.body.steps.slice(0, -1), made] } } : null;
 }
 
 const speaksOfIt = (s: StepIR): boolean => {

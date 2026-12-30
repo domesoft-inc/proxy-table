@@ -25,6 +25,9 @@ const howMany: P<HowMany> = alt<P<HowMany>[]>(
   map(lit('up to one hundred'), () => ({ min: 0, max: ANY_NUMBER })),
   map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n })),
   map(lit('up to one'), () => ({ min: 0, max: 1 })),
+  // "one or two target creatures", "one, two, or three target cards" (CR 115.1): at least one.
+  map(lit('one or two'), () => ({ min: 1, max: 2 })),
+  map(lit('one , two , or three'), () => ({ min: 1, max: 3 })),
   // "any number of target creatures" (CR 115.1): none, or as many as there are.
   map(lit('any number of'), () => ({ min: 0, max: ANY_NUMBER })),
   map(number, (n) => (n >= 1 ? { min: n, max: n } : null)),

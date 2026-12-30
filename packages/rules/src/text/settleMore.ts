@@ -24,7 +24,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'powerVs' || k === 'notRef' || k === 'inCombatWith' || k === 'attached' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
+    if (k === 'powerVs' || k === 'notRef' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
   }
@@ -199,7 +199,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
 const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap'];
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v));
-const WORDS = /"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+const WORDS = /"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
@@ -207,6 +207,13 @@ const WORDS = /"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|manaVa
  */
 export function settleMore<T extends { kind: string }>(body: T, text = ''): T | null {
   if (!WORDS.test(JSON.stringify(body))) return body;
+  // "for each Aura attached to it": the source, where the sentence is about nothing else.
+  if (JSON.stringify(body).includes('"attachedTo":"it"')) {
+    const mods = body.kind === 'static' ? (body as unknown as { mods: { affected?: Ref; rule?: unknown }[] }).mods : [];
+    const own = body.kind === 'static' ? mods.every((m) => m.affected?.t === 'self')
+      : body.kind === 'triggered' && (body as unknown as { when: TriggerIR }).when.filter?.nameIsSelf === true && (body as unknown as { effect: EffectIR }).effect.steps.length === 1;
+    return own ? settleMore(JSON.parse(JSON.stringify(body).split('"attachedTo":"it"').join('"attachedTo":"self"')) as T, text) : null;
+  }
   const b = body as unknown as Rec;
   // "Each other opponent" needs an event that names a player: only an instruction can have one.
   if (body.kind !== 'triggered' && body.kind !== 'activated' && body.kind !== 'spell' && JSON.stringify(body).includes('"eachOtherOpponent"')) return null;
@@ -218,7 +225,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
           // rules.ts and mana.ts judge these without the library or anything to compare with.
           const k = mod.rule.k;
           if (k === 'costChange' || k === 'castFrom' ? !only(mod, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached'] : []))) return null;
-        } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf') || !only({ modify: mod.modify }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf')) return null;
+        } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf') || !only({ modify: mod.modify }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf')) return null;
       }
       return only({ cond: b.cond }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'enteredThisTurn') ? body : null;
     }

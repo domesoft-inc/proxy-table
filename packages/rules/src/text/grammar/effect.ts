@@ -27,7 +27,7 @@ import { otherMay, toldTo } from './otherMay.js';
 import { shuffleIntoClauses } from './shuffleInto.js';
 import { becomeCopyClauses, copyIfFound, foundOne } from './becomeCopy.js';
 import { amass, eitherToken, poolToken, tokenPhrase } from './token.js';
-import { ifYouDid, joinTokenFollowers } from './namedTokens.js';
+import { ifYouDid, joinTokenFollowers, tokenHaving } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
 import { moreClauses } from './others.js';
 import { controlClauses } from './control.js';
@@ -171,13 +171,14 @@ const create: P<Steps> = alt(
   // "a token that's a copy of target creature" (CR 707.2, 111.10).
   map(seq(word('create', 'creates'), lit("a token that's a copy of"), objectRef), ([, , r]) =>
     one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: r }, n: 1 })),
-  map(word('proliferate'), () => one({ op: 'proliferate' })),
   map(lit('flip a coin'), () => one({ op: 'flip' })),
   // "Its controller investigates": that player creates the Clue (CR 701.16a).
   map(seq(who, word('investigates')), ([p]) => (p === 'you' ? null : one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1, under: p }))),
   // "Investigate twice", "investigate once for each opponent who ..." (CR 701.16a).
   map(seq(word('investigate'), alt(map(word('twice'), () => 2 as Quantity), map(seq(count, word('times')), ([n]) => n), map(seq(word('once'), forEach), ([, n]) => n))), ([, n]) => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n })),
   map(lit('proliferate twice'), (): Steps => [{ op: 'proliferate' }, { op: 'proliferate' }]),
+  map(seq(word('proliferate'), amount, word('times')), ([, n]) => one({ op: 'proliferate', n })),
+  map(word('proliferate'), () => one({ op: 'proliferate' })),
   map(word('investigate'), () => one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1 })),
 );
 
@@ -298,6 +299,9 @@ const pump: P<Steps> = longest(
   // "Whenever you cast a Dragon creature spell ..., it gains "When this creature dies, exile it."": the spell, and the permanent it becomes (CR 400.7a).
   map(seq(word('it'), word('gains'), quotedAbilities), ([, , abilities]) => one({ op: 'grant', what: { t: 'it' }, abilities, dur: 'permanent' })),
 );
+
+/** "exile that card from your graveyard": the card the event or the instruction before was about, if it is still there. */
+const exileFromGraveyard: P<Steps> = map(seq(word('exile'), alt(lit('that card'), word('it')), lit('from your graveyard')), () => one({ op: 'exile', what: { t: 'it' } }));
 
 const verbRef = (verb: string, op: 'destroy' | 'exile' | 'tap' | 'untap' | 'counter'): P<Steps> =>
   map(seq(word(verb), objectRef), ([, what]) => one({ op, what }));
@@ -554,16 +558,17 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   manaStep, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), scry,
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
-  map(seq(lit('it gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
+  map(seq(alt(lit('it gains haste'), lit('they gain haste')), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
   map(seq(lit('that player loses half their life'), punct(','), word('rounded'), word('down', 'up')), ([, , , way]) => one({ op: 'loseLife', who: 'thatPlayer', n: { half: { lifeOf: 'thatPlayer' }, ...(way === 'up' ? { up: true as const } : {}) } })),
   map(lit('each opponent loses life equal to the number of creatures attacking them'), () => one({ op: 'loseLife', who: 'eachOpponent', n: 1, perAttacker: true })),
   map(seq(lit('double the number of each kind of counter on'), objectRef), ([, on]) => one({ op: 'doubleCounters', on })),
   map(seq(lit('double the number of'), tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : null)), lit('counters on'), objectRef), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),
   // Support N (CR 701.41a).
+  map(lit('support x'), () => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, upTo: { x: true }, min: 0, max: 99, text: 'up to X other target creatures' } } })),
   map(seq(word('support'), number), ([, n]) => one({ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], other: true }, min: 0, max: n, text: 'up to ' + n + ' other target creatures' } } })),
   map(seq(word('regenerate'), objectRef), ([, what]) => one({ op: 'regenerate', what })),
   map(seq(word('destroy'), target, lit('and all other permanents with the same name as that permanent')), ([, what]) => one({ op: 'destroy', what, andSameName: true })),
-  verbRef('destroy', 'destroy'), verbRef('exile', 'exile'), verbRef('tap', 'tap'), verbRef('untap', 'untap'), verbRef('counter', 'counter'), tapOrUntap,
+  verbRef('destroy', 'destroy'), verbRef('exile', 'exile'), exileFromGraveyard, verbRef('tap', 'tap'), verbRef('untap', 'untap'), verbRef('counter', 'counter'), tapOrUntap,
   // Of what targets the permanent or the player the ability triggered for (compile.ts settleTargeter).
   map(seq(word('counter'), lit('that spell or ability')), () => one({ op: 'counter', what: { t: 'bound', name: 'targeter' } })),
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
@@ -926,6 +931,12 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     // "It can't be regenerated" (CR 701.19c): said of the destruction just before.
     const lastStep = out.steps[out.steps.length - 1];
     if (lastStep?.op === 'playerSacrifices' && lastStep.elseDiscard === undefined && whole(lit("each (player|opponent) who can't discards a card"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, elseDiscard: 1 }]; return; }
+    // "Create a ... token. It has "...""", "you may create a ... token. It has ...": part of what the token is (CR 111.3).
+    const has = map(seq(alt(lit('it has'), lit('they have')), quotedAbilities), ([, a]) => a)(t, s, c);
+    if (has && has.i === e && lastStep) {
+      const given = tokenHaving(lastStep, has.v);
+      if (given) { out.steps = [...out.steps.slice(0, -1), given]; return; }
+    }
     if (lastStep?.op === 'destroy' && !lastStep.noRegenerate && whole(lit("(it|they) can't be regenerated"))) { out.steps = [...out.steps.slice(0, -1), { ...lastStep, noRegenerate: true }]; return; }
     // "Look at ...; or look at ...": one of two things, and nothing here asks which. Both halves stay unread (library.ts).
     const halves = orHalves(all, e, to);

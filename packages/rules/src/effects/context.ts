@@ -15,7 +15,7 @@ import type { Duration, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR
 import { isLaterWords, laterDuration } from '../later.js';
 import { matchesObjectFilter } from '../layers.js';
 import type { FilterEnv } from '../filterMore.js';
-import { countersOf } from '../filterMore.js';
+import { countersOf, mostOfOpponent, statFor } from '../filterMore.js';
 import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
@@ -433,7 +433,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seen = spokenOf(run, q.of);
     if (seen === null) return null;
     const of = allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield').filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
-    const each = of.map((d) => (q.total === 'manaValue' ? d.manaValue : (q.total === 'power' ? d.power : d.toughness) ?? 0));
+    const each = of.map((d) => statFor(d, q.total));
     return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
   }
   if ('cards' in q) {
@@ -474,6 +474,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('startingLife' in q || 'opponentsWho' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
+  if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(run.state, run.you);
   if ('players' in q) {

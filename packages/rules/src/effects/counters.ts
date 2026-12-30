@@ -161,8 +161,15 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
 }
 
 /** CR 701.34a: the controller chooses any number of permanents and players that have counters; each gets one more of each kind it has. */
-export function proliferate(run: Run, answers: readonly Answer[] | null): Out {
+export function proliferate(run: Run, step: StepOf<'proliferate'>, answers: readonly Answer[] | null): Out {
   const { state, memo } = run;
+  // "Proliferate X times": one after the other, each with choices of its own.
+  if (step.n !== undefined && !answers) {
+    const n = whole(quantity(run, step.n));
+    if (n === null) return MANUAL('How many times to proliferate is not known here.');
+    memo.q.splice(1, 0, ...Array.from({ length: Math.min(n, 100) }, () => ({ op: 'proliferate' as const })));
+    return 'next';
+  }
   const kinds = (c: Record<string, number>): string[] => Object.keys(c).filter((k) => (c[k] ?? 0) > 0);
   if (!answers) {
     const from = state.zones.battlefield.filter((id) => kinds(getObject(state, id).counters).length > 0);

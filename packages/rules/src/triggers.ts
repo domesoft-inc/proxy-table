@@ -20,7 +20,7 @@ import { eventPlayerIs } from './enchantPlayer.js';
 import { monarchOf, monarchTriggers } from './monarch.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
 import type { FilterEnv } from './filterMore.js';
-import { countersOf, hasMore, matchesMore } from './filterMore.js';
+import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
 import { announceTargets, effectSteps, modalMax, modeTexts, suggestedModes, targetCandidates, targetReqs } from './casting.js';
 import * as characteristics from './characteristics.js';
 import { clone } from './clone.js';
@@ -147,7 +147,10 @@ function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): Filt
  * this turn the spell was ("if it's the third spell you've cast this turn") gets that number as
  * 'castNth', fixed as it triggers (CR 603.4 looks at the event, not at what was cast since).
  */
-function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; paid?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
+/** The binding of how much mana the spell of a cast trigger was cast with. */
+export const CAST_MANA = 'castMana';
+
+function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; paid?: number; mana?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
   const reads = bindingsRead(ir.effect);
@@ -157,6 +160,8 @@ function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number
   // The words of power a Shout was cast with, fixed as it triggers.
   if (fact.ev === 'cast' && reads.has('castWords')) out.castWords = { n: fact.words ?? 0 };
   // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
+  // "The amount of mana spent to cast that spell" (CR 601.2h), fixed as it triggers.
+  if (fact.ev === 'cast' && reads.has(CAST_MANA)) out[CAST_MANA] = { n: fact.mana ?? 0 };
   if (reads.has('timesPaid')) out.timesPaid = { n: fact.paid ?? 0 };
   return out;
 }
@@ -214,12 +219,13 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('total' in q) {
     if (q.of.controller === 'defendingPlayer' || q.of.controller === 'thatPlayer' || q.of.controller === 'controllerOfIt') return null;
-    const each = characteristics.allChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx, lib)).map((d) => d[q.total] ?? 0);
+    const each = characteristics.allChars(state, lib, q.of.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.of, d, ctx, lib)).map((d) => statFor(d, q.total));
     return q.greatest ? (each.length === 0 ? 0 : Math.max(...each)) : each.reduce((a, b) => a + b, 0);
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('happened' in q) return happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
+  if ('mostOfOpponent' in q) return mostOfOpponent(state, ctx.controller, characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx, lib)));
   if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('opponentsWho' in q) {
     const held = opponentsOf(state, ctx.controller).map((that) => condition(state, lib, q.opponentsWho, { ...ctx, that }));
@@ -416,6 +422,8 @@ interface Fact {
   words?: number;
   /** For a cast or an entering: how often squad or replicate was paid. */
   paid?: number;
+  /** cast: how much mana the spell was cast with. */
+  mana?: number;
   /** For a cast: how many spells every player together had cast this turn before it (storm, CR 702.40a). */
   before?: number;
   /** For a draw and a loss of life: the event took that player's count for the turn from above the first number up to the second (turnFacts.ts). */
@@ -700,7 +708,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const modes = cast?.modes ?? [];
       const words = !cast ? 0 : modalsOf((subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])))
         .reduce((n, s, list) => n + modesFor(cast, list).reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0), 0);
-      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, ...(cast?.times === undefined ? {} : { paid: cast.times }), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
+      return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, mana: cast?.paid.mana.length ?? 0, ...(cast?.times === undefined ? {} : { paid: cast.times }), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
     }
     case 'activate': {
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.

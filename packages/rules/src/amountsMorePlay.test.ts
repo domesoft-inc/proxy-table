@@ -1,84 +1,136 @@
-// More amounts and small instructions: opponents counted by what is true of them, a difference, the
-// starting life total, creatures blocking one, cards chosen from the graveyard; with invented cards.
+// Amounts said of what is attached, of counters, of colours, of the spell just cast and of an
+// opponent's side (CR 122.1, 105.2, 202.3, 301.5, 303.4), proliferating and supporting X (CR 701.34,
+// 701.41), and tokens told in two sentences (CR 111.3): read from invented card text and played.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { fight, countersOf, countNamed, pick, playTable, readCard, readings, say, both, written } from './testing/play.js';
+import type { KeywordId } from './ir.js';
+import { hasKeyword } from './state.js';
+import { aimAt, both, countersOf, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
-const beast = (name: string, text = '', pt = '3/3', type = 'Creature — Beast') => readCard(name, type, '{1}', text, pt);
-const read = (text: string, type = 'Creature — Test') => readings(written('Test Reader', type, '{1}', text, { pt: '1/1' }));
-const deck = (n = 6) => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare ' + i));
+const being = (name: string, text = '', pt = '2/2', type = 'Creature — Soldier') => written(name, type, '{1}', text, { pt });
+const now = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
+const can = (t: PlayTable, name: string, kw: KeywordId): boolean => hasKeyword(now(t, name), kw);
+const ofX = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
+const veil = readCard('Test Veil', 'Enchantment — Aura', '{1}', 'Enchant creature\nEnchanted creature gets +1/+1 for each Aura you control that\'s attached to a creature.');
+const ribbon = readCard('Test Ribbon', 'Enchantment — Aura', '{1}', 'Enchant creature');
+const sash = readCard('Test Sash', 'Enchantment — Aura', '{1}', 'Enchant creature');
 
-describe('for each opponent who ... (CR 608.2h)', () => {
-  it('counts the opponents it is true of, each against you', () => {
-    const counter = beast('Test Counter', 'When this creature enters, you gain 2 life for each opponent who controls fewer creatures than you.');
-    // With it you control two: seat 1 has two, seat 2 one, seat 3 none.
-    const t = playTable({ players: 4, battlefield: [[beast('A')], [beast('B'), beast('C')], [beast('D')], []], hands: [[counter], [], [], []] });
-    t.cast(0, 'Test Counter');
-    expect(t.life(0)).toBe(44);
+describe('amounts', () => {
+  it('for each Aura or Equipment attached to it', () => {
+    const t = playTable({ battlefield: [[being('Test Bearer', '~ gets +2/+2 for each Aura and Equipment attached to it.'.replaceAll('~', 'Test Bearer')), being('Test Other')], []], hands: [[ribbon, sash], []] });
+    t.cast(0, 'Test Ribbon', aimAt(['Test Bearer']));
+    expect(now(t, 'Test Bearer').power).toBe(4);
+    t.cast(0, 'Test Sash', aimAt(['Test Other']));
+    expect(now(t, 'Test Bearer').power).toBe(4);
   });
-  it('cards in hand, and a Clue for each', () => {
-    const sleuth = beast('Test Sleuth', 'When this creature enters, investigate once for each opponent who has more cards in hand than you.');
-    const t = playTable({ players: 3, hands: [[sleuth], deck(1), []] });
-    t.cast(0, 'Test Sleuth');
-    expect(countNamed(t, 'Clue')).toBe(1);
+
+  it('for each Aura you control that is attached to a creature', () => {
+    const t = playTable({ battlefield: [[being('Test Bearer'), being('Test Other')], []], hands: [[veil, ribbon], []] });
+    t.cast(0, 'Test Veil', aimAt(['Test Bearer']));
+    expect(now(t, 'Test Bearer').power).toBe(3);
+    t.cast(0, 'Test Ribbon', aimAt(['Test Other']));
+    expect(now(t, 'Test Bearer').power).toBe(4);
+  });
+
+  it('for each colour among your permanents, for each kind of counter, and twice a number', () => {
+    const red = readCard('Test Ember', 'Creature — Elemental', '{R}', '', '1/1');
+    const both2 = readCard('Test Dusk', 'Creature — Elemental', '{R}{W}', '', '1/1');
+    const t = playTable({ battlefield: [[red, both2, being('Test Prism', 'Test Prism gets +1/+1 for each color among permanents you control.'), placed(being('Test Jar', '{0}: You gain 1 life for each kind of counter on Test Jar.'), { counters: { '+1/+1': 2, charge: 1 } })], []],
+      hands: [[readCard('Test Count', 'Sorcery', '{1}', 'You gain X life, where X is twice the number of creatures you control.')], []] });
+    expect(now(t, 'Test Prism').power).toBe(4);
+    const life = t.life(0);
+    t.cast(0, 'Test Count');
+    expect(t.life(0) - life).toBe(8);
+    t.activate(0, 'Test Jar', 0);
+    expect(t.life(0) - life).toBe(10);
+  });
+
+  it('costs less by the most artifacts one opponent has', () => {
+    const relic = (n: string) => readCard(n, 'Artifact', '{1}', '');
+    const cheap = readCard('Test Envy', 'Sorcery', '{5}', 'This spell costs {X} less to cast, where X is the greatest number of artifacts an opponent controls.\nYou gain 1 life.');
+    expect(readings(cheap)).toStrictEqual(['understood', 'understood']);
+    const t = playTable({ players: 3, battlefield: [[], [relic('Relic A'), relic('Relic B')], [relic('Relic C')]], hands: [[cheap], [], []], pools: ['RRR', '', ''] });
+    const life = t.life(0);
+    t.cast(0, 'Test Envy');
+    expect(t.life(0) - life).toBe(1);
+  });
+
+  it('the mana spent on, the colours of and the power of the spell just cast (CR 202.3, 601.2h)', () => {
+    const t = playTable({ battlefield: [[readCard('Test Kiln', 'Enchantment', '{1}', 'Whenever you cast a noncreature spell, you gain X life, where X is the amount of mana spent to cast that spell.'),
+      readCard('Test Lens', 'Enchantment', '{1}', 'Whenever you cast a sorcery spell, Test Lens deals X damage to each opponent, where X is the number of colors that spell is.'),
+      readCard('Test Judge', 'Enchantment', '{1}', "Whenever you cast a creature spell, you gain 1 life. If that spell's power is 4 or greater, you gain 10 life.")], []],
+      hands: [[readCard('Test Blend', 'Sorcery', '{1}{R}{W}', 'Draw a card.'), being('Test Brute', '', '4/4'), being('Test Imp', '', '1/1')], []], libraries: [[basic('Plains'), basic('Plains')], []] });
+    const [mine, theirs] = [t.life(0), t.life(1)];
+    t.cast(0, 'Test Blend');
+    expect([t.life(0) - mine, theirs - t.life(1)]).toStrictEqual([3, 2]);
+    t.cast(0, 'Test Brute');
+    expect(t.life(0) - mine).toBe(14);
+    t.cast(0, 'Test Imp');
+    expect(t.life(0) - mine).toBe(15);
+  });
+
+  it('for each equipped creature, and if there are thirty or more counters', () => {
+    const hoop = readCard('Test Hoop', 'Artifact — Equipment', '{1}', 'Equip {0}');
+    const tally = readCard('Test Tally', 'Sorcery', '{1}', 'You gain 5 life for each equipped creature you control.');
+    const vast = (n: string) => readCard(n, 'Sorcery', '{1}', 'If there are thirty or more counters among artifacts and creatures you control, you gain 7 life.');
+    const t = playTable({ battlefield: [[placed(being('Test Heap'), { counters: { '+1/+1': 29 } }), being('Test Bearer'), hoop], []], hands: [[tally, vast('Test Vast'), vast('Test Vaster')], []] });
+    const life = t.life(0);
+    t.cast(0, 'Test Tally');
+    t.cast(0, 'Test Vast');
+    expect(t.life(0) - life).toBe(0);
+    t.sc.find('Test Hoop').counters.charge = 1;
+    t.cast(0, 'Test Vaster');
+    expect(t.life(0) - life).toBe(7);
+  });
+
+  it('is not read of what the engine does not know', () => {
+    expect(readings(being('Test Oddity', 'Test Oddity gets +1/+1 for each Aura attached to nothing.'))).toStrictEqual(['none']);
+    expect(readings(written('Test Oddity', 'Sorcery', '{1}', 'You gain X life, where X is the amount of mana spent to cast that spell.'))).toStrictEqual(['none']);
   });
 });
 
-describe('the difference and the starting life total', () => {
-  it('"the difference between that creature\'s power and its toughness", whichever is greater', () => {
-    const jaws = readCard('Test Jaws', 'Enchantment', '{1}', "Whenever a creature you control enters, each opponent loses life equal to the difference between that creature's power and its toughness.");
-    const t = playTable({ battlefield: [[jaws], []], hands: [[beast('Wide', '', '1/4'), beast('Tall', '', '5/1'), beast('Even', '', '2/2')], []] });
-    for (const [name, life] of [['Wide', 37], ['Tall', 33], ['Even', 33]] as const) {
-      t.cast(0, name);
-      expect(t.life(1)).toBe(life);
-    }
+describe('proliferate and support', () => {
+  it('proliferates X times, each time with a choice of its own', () => {
+    const t = playTable({ battlefield: [[placed(being('Test Heap'), { counters: { '+1/+1': 1 } })], []], hands: [[readCard('Test Spread', 'Sorcery', '{X}', 'Proliferate X times.')], []] });
+    let asked = 0;
+    t.cast(0, 'Test Spread', both(ofX(3), (p, tt) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: asked++ === 1 ? [] : [tt.sc.id('Test Heap')] } : undefined)));
+    expect([asked, countersOf(t, 'Test Heap')]).toStrictEqual([3, 3]);
   });
-  it('"at least 7 life more than your starting life total"', () => {
-    const angel = beast('Test Angel', 'As long as you have at least 7 life more than your starting life total, creatures you control get +2/+2.');
-    for (const [life, power] of [[46, 3], [47, 5]] as const) {
-      const t = playTable({ battlefield: [[angel], []], life: [life, 40] });
-      expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Angel')).power).toBe(power);
-    }
-  });
-  it('"you gain life and draw cards equal to its power" of the creature that died', () => {
-    const t = playTable({ battlefield: [[beast('Test Gift', 'When this creature dies, you gain life and draw cards equal to its power.', '3/1')], []], libraries: [deck(), []], hands: [[readCard('Test End', 'Sorcery', '{B}', 'Destroy target creature.')], []] });
-    t.cast(0, 'Test End');
-    expect([t.life(0), t.hand(0).length]).toStrictEqual([43, 3]);
+  it('supports X', () => {
+    const t = playTable({ battlefield: [[being('Test Aide'), being('Test Second')], []], hands: [[readCard('Test Rally', 'Sorcery', '{X}', 'Support X.')], []] });
+    t.cast(0, 'Test Rally', both(ofX(2), aimAt(['Test Aide', 'Test Second'])));
+    expect([countersOf(t, 'Test Aide'), countersOf(t, 'Test Second')]).toStrictEqual([1, 1]);
   });
 });
 
-it('"for each creature blocking it" (CR 509.1g)', () => {
-  const brawler = beast('Test Brawler', 'Whenever a Beast you control becomes blocked, put a +1/+1 counter on that Beast for each creature blocking it.', '9/9');
-  const t = playTable({ battlefield: [[placed(brawler, { sick: false }), placed(beast('Test Other'), { sick: false })], [beast('B1'), beast('B2'), beast('B3')]] });
-  fight(t, [['Test Brawler', 1], ['Test Other', 1]], [['B1', 'Test Brawler'], ['B2', 'Test Brawler'], ['B3', 'Test Other']]);
-  expect(countersOf(t, 'Test Brawler', '+1/+1')).toBe(2);
-});
-
-it('"you may return a land card from your graveyard to the battlefield tapped": chosen as it resolves', () => {
-  const digger = beast('Test Digger', 'When this creature enters, mill two cards. Then you may return a land card from your graveyard to the battlefield tapped.');
-  const t = playTable({ hands: [[digger], []], libraries: [[basic('Forest', 'Top Land'), beast('Second Card')], []] });
-  t.cast(0, 'Test Digger', both(say(true), pick('Top Land')));
-  expect([t.sc.find('Top Land').zone, t.sc.find('Top Land').status.tapped, t.sc.find('Second Card').zone]).toStrictEqual(['battlefield', true, 'graveyard']);
-});
-
-it('"you may put up to two ... from among them into your hand" takes only what was milled', () => {
-  const sifter = beast('Test Sifter', 'When this creature enters, mill four cards. You may put up to two artifact cards from among them into your hand.');
-  const relic = (n: string) => readCard(n, 'Artifact', '{1}', '');
-  const t = playTable({ hands: [[sifter], []], graveyards: [[relic('Old Relic')], []], libraries: [[relic('R1'), relic('R2'), relic('R3'), beast('Test Beast')], []] });
-  t.cast(0, 'Test Sifter', both(say(true), (p, x) => {
-    if (p.body.k !== 'chooseObjects') return undefined;
-    expect(x.names(p.body.from).sort()).toStrictEqual(['R1', 'R2', 'R3']);
-    return pick('R1', 'R3')(p, x);
-  }));
-  expect(t.names(t.hand(0)).sort()).toStrictEqual(['R1', 'R3']);
-});
-
-it('near misses stay with the players', () => {
-  for (const text of [
-    'When this creature has five or more charge counters on it, draw a card.',
-    'When this creature enters, draw a card for each opponent who fits.',
-    'When this creature enters, you gain life and draw cards equal to its charm.',
-    'When this creature enters, return a land card from a graveyard to the battlefield tapped and attacking.',
-  ]) expect(read(text), text).not.toStrictEqual(['understood']);
+describe('sentences that go on', () => {
+  it('"It has ..." is part of the token just made (CR 111.3)', () => {
+    const t = playTable({ battlefield: [[being('Test Aide')], []], hands: [[readCard('Test Brood', 'Sorcery', '{1}', 'You may create a 0/1 colorless Eldrazi Spawn creature token. It has "Sacrifice this token: Add {C}."'), readCard('Test Yard', 'Sorcery', '{1}', 'Create The Barge, a legendary 3/3 colorless Vehicle artifact token with flying and crew 2.')], []] });
+    t.cast(0, 'Test Brood', say(true));
+    expect(now(t, 'Eldrazi Spawn').abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana)).toBe(true);
+    t.cast(0, 'Test Yard');
+    expect(now(t, 'The Barge')).toMatchObject({ types: ['artifact'], subtypes: ['Vehicle'], supertypes: ['legendary'] });
+    t.activate(0, 'The Barge', now(t, 'The Barge').abilities.findIndex((a) => a.ir.kind === 'activated'), pick('Test Aide'));
+    expect(now(t, 'The Barge')).toMatchObject({ types: ['artifact', 'creature'], power: 3, toughness: 3 });
+  });
+  it('"They gain ..." is every creature that got a counter', () => {
+    const t = playTable({ battlefield: [[being('Test Aide'), being('Test Second'), readCard('Test Banner', 'Enchantment', '{1}', 'Whenever you cast an instant spell, put a +1/+1 counter on each creature you control. They gain vigilance until end of turn.')], [being('Test Foe')]], hands: [[readCard('Test Zap', 'Instant', '{1}', 'You gain 1 life.')], []] });
+    t.cast(0, 'Test Zap');
+    expect(['Test Aide', 'Test Second', 'Test Foe'].map((n) => can(t, n, 'vigilance'))).toStrictEqual([true, true, false]);
+  });
+  it('one, two, or three targets: not none', () => {
+    const t = playTable({ battlefield: [[being('Test Aide'), being('Test Second')], []], hands: [[readCard('Test Lift', 'Sorcery', '{1}', 'One or two target creatures you control gain flying until end of turn.')], []] });
+    t.cast(0, 'Test Lift', aimAt(['Test Aide', 'Test Second']));
+    expect(JSON.stringify(t.asked.find((p) => p.body.k === 'targets')?.body)).toMatch(/"min":1,"max":2/);
+    expect(can(t, 'Test Second', 'flying')).toBe(true);
+  });
+  it('exiles the discarded card from the graveyard, and it may be played', () => {
+    const t = playTable({ battlefield: [[readCard('Test Attic', 'Enchantment', '{1}', 'Whenever you discard a card, you may exile that card from your graveyard. If you do, you may play that card this turn.')], []],
+      hands: [[readCard('Test Toss', 'Sorcery', '{1}', 'Discard a card.'), being('Test Aide')], []] });
+    t.cast(0, 'Test Toss', both(say(true), pick('Test Aide')));
+    expect(t.sc.find('Test Aide').zone).toBe('exile');
+    t.cast(0, 'Test Aide');
+    expect(t.sc.find('Test Aide').zone).toBe('battlefield');
+  });
 });

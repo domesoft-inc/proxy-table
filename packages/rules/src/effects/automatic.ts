@@ -57,7 +57,7 @@ const KEYWORDS_BY_HAND: readonly string[] = [];
  */
 /** "The greatest power among creatures on the battlefield": a static ability cannot work that out (statics.ts). */
 const totalsOnBattlefield = (v: unknown): boolean => typeof v === 'object' && v !== null
-  && (('total' in v && 'of' in v && ((v as { of: { zone?: string } }).of.zone ?? 'battlefield') === 'battlefield') || Object.values(v).some(totalsOnBattlefield));
+  && (('total' in v && v.total !== 'counters' && 'of' in v && ((v as { of: { zone?: string } }).of.zone ?? 'battlefield') === 'battlefield') || Object.values(v).some(totalsOnBattlefield));
 
 export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
   type AbilityIR = import('../ir.js').AbilityIR;

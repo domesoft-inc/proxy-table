@@ -10,7 +10,7 @@ import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
 import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantity.js';
-import { RULES_WORDS, colorWord, singular, subtypeWord, titleCase } from './vocab.js';
+import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtypeWord, titleCase } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
 export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen'];
@@ -52,6 +52,12 @@ const tokenName: P<string> = map(seq(word('named'), many(nameWord, undefined, 1)
 
 /** "with flying and haste", "with \"...\"", "with flying and \"...\"". */
 const withAbilities: P<AbilityIR[]> = (t, i, c) => {
+  // "with crew 2", "with flying and crew 2": a keyword that takes a number or a cost, alone or last (CR 702.122, 702.6, 702.21).
+  const costed = seq(word('with'), many(seq(map(keywordName, (k) => (PLAIN_KEYWORDS.has(k) ? k : null)), alt(seq(punct(','), word('and')), punct(','), word('and')))), keywordRead)(t, i, c);
+  if (costed && ['crew', 'equip', 'ward', 'toxic'].includes(costed.v[2].kw)) {
+    const { kw, ...extra } = costed.v[2];
+    return { v: [...costed.v[1].map(([k]) => keywordAbility(k)), keywordAbility(kw, extra)], i: costed.i };
+  }
   const kws = seq(word('with'), keywordList, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
   if (kws) {
     const [, ks, q] = kws.v;
@@ -185,7 +191,7 @@ export const predefinedList: P<TokenSpec[]> = map(
 /** "Create Ember, a legendary 8/8 ... token with flying": the token's name said first (CR 111.4). */
 const nameFirst: P<TokenRead> = (t, i, c) => {
   // One token in the description; "for each ..." after it may still make more of them.
-  const said = seq(many(nameWord, undefined, 1), punct(','), ahead(lit('a legendary')))(t, i, c);
+  const said = map(seq(opt(tok((tk) => (tk.k === 'word' && tk.raw === 'The' ? tk.raw : null))), many(nameWord, undefined, 1), punct(','), ahead(lit('a legendary'))), ([the, ws]) => [the === undefined ? ws : [the, ...ws]] as const)(t, i, c);
   const r = said ? tokenPhrase(t, said.i, c) : null;
   if (!said || !r || r.v.spec.name !== undefined) return null;
   return { v: { ...r.v, spec: { name: said.v[0].join(' '), ...r.v.spec } }, i: r.i };
