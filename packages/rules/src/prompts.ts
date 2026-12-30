@@ -89,7 +89,9 @@ export type PromptBody =
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */
       totalPower?: number;
       /** "that each have different names" (CR 201.2a): an answer with two cards of one name is refused (answers.ts). */
-      differentNames?: true }
+      differentNames?: true;
+      /** "with total mana value 4 or less" (CR 608.2d): what those chosen have between them; values says what each has (answers.ts checks it). */
+      atMost?: { stat: 'power' | 'toughness' | 'manaValue'; n: number; values: Record<ObjId, number> } }
   | { k: 'choosePlayer'; options: Seat[]; text: string }
   | { k: 'chooseColor'; options: Color[]; text: string }
   | { k: 'chooseNumber'; min: number; max: number; text: string }

@@ -1,0 +1,27 @@
+// Words for what is done with cards an effect set aside (ir.ts Ref aside, StepIR putRest, chooses
+// aside, castNow of them), as grammar/aside.ts reads them.
+import type { ObjectFilter, StepIR } from '../ir.js';
+
+type FilterText = (f: ObjectFilter, many?: boolean) => string;
+type Total = { stat: 'power' | 'toughness' | 'manaValue'; n: unknown };
+const total = (t: Total | undefined): string => (t === undefined ? '' : ' with total ' + (t.stat === 'manaValue' ? 'mana value' : t.stat) + ' ' + String(t.n) + ' or less');
+
+export function putRestText(s: Extract<StepIR, { op: 'putRest' }>): string {
+  const to = s.to === 'hand' ? "into its owner's hand" : s.to === 'graveyard' ? "into its owner's graveyard" : "on the bottom of its owner's library" + (s.to === 'bottomRandom' ? ' in a random order' : '');
+  return s.hits ? 'if it is still there, put that card ' + to : 'put the rest ' + to.replace("its owner's", "their owner's");
+}
+
+/** "an instant or sorcery card from among them", "any number of cards from among them". */
+export function castAsideText(s: Extract<StepIR, { op: 'castNow' }>, filterText: FilterText): string {
+  const kind = s.only ? filterText({ ...s.only, zone: 'stack' }, s.any === true) : s.any ? 'spells' : 'spell';
+  return (s.any ? 'any number of ' : /^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind + ' from among them';
+}
+
+/** "you may put a permanent card from among them onto the battlefield"; null for a choice with anything else after it. */
+export function takeAsideText(s: Extract<StepIR, { op: 'chooses' }>, next: StepIR | undefined, filterText: FilterText, article: (w: string) => string): string | null {
+  if (next?.op !== 'move' || next.what.t !== 'it') return null;
+  const many = s.n !== 1;
+  const kind = (filterText(s.filter, many).replace(/ ?cards?$/, '') + (many ? ' cards' : ' card')).trim();
+  return 'you may put ' + (many ? 'any number of ' + kind : article(kind)) + total(s.atMost) + ' from among them '
+    + (next.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (next.tapped ? ' tapped' : '') + (next.counters ? ' with a ' + next.counters.kind + ' counter on it' : ''));
+}

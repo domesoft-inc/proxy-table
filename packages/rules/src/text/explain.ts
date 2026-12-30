@@ -14,6 +14,7 @@ import { KEYWORDS } from '../keywords.js';
 import { keywordActionWords } from './grammar/keywordsMore.js';
 import { eitherWord, moreAdjectives, moreSuffixes } from './explainMore.js';
 import { chanceCondition, chanceEach, chanceQuantity, chanceStep } from './explainChance.js';
+import { castAsideText, putRestText, takeAsideText } from './explainAside.js';
 import { chosenVerbText, lookText, revealUntilText, wideChoiceText, wideSearchText } from './explainLibrary.js';
 import { bareVerb, becomeModText, becomeText } from './explainBecome.js';
 import { skipRuleText, turnStepText } from './explainTurns.js';
@@ -163,6 +164,7 @@ function refText(r: Ref): string {
     case 'attackedBySelf': return "the player or planeswalker it's attacking";
     case 'bound': return r.name === 'player' ? 'that player' : r.name === 'targeter' ? 'that spell or ability' : r.name === 'tapped' || r.name === 'tappedForCost' ? 'the tapped creature' : 'it';
     case 'oneOf': return 'one of them';
+    case 'aside': return 'one of them';
     case 'several': return list(r.of.map(refText), 'and');
     case 'result': return 'each ' + resultNoun(r.of, r.only, false) + ' this way' + (r.yours ? ' from your graveyard' : '');
     // "the exiled card", "a creature card with mana value X or less exiled with ~", "the chosen creature" (CR 607.2).
@@ -673,7 +675,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.to === 'graveyard') return one('put ' + refText(s.what) + " into its owner's graveyard");
       return one('move ' + refText(s.what));
     case 'addMana': return one(addManaText(s));
-    case 'attach': return one('attach ' + refText(s.what) + ' to ' + refText(s.to));
+    case 'attach': return one('attach ' + (s.pick === 'what' && s.what.t === 'each' ? article(filterText(s.what.filter)) : refText(s.what)) + ' to ' + (s.pick === 'to' && s.to.t === 'each' ? article(filterText(s.to.filter)) : refText(s.to)));
     case 'manual': return one(s.text);
     case 'eachDoes': {
       const whom = 'each ' + (s.who === 'eachOpponent' ? 'opponent' : 'player') + (s.did === undefined ? '' : s.did ? ' who does' : " who doesn't");
@@ -733,6 +735,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'extraTurn': case 'extraPhase': case 'endTurn': case 'endCombat': case 'skip': case 'removeFromCombat':
       return one(turnStepText(s, { ref: refText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
     case 'chooses': {
+      const taken = s.aside ? takeAsideText(s, next, filterText, article) : null;
+      if (taken !== null) return { text: taken, used: 2 };
       // As many as there are is any number of them.
       const unlimited = s.upTo && (s.n === 99 || (typeof s.n === 'object' && 'count' in s.n));
       if (unlimited && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice any number of ' + filterText(s.filter, true), used: 2 };
@@ -831,7 +835,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'mayCast': return one('you may ' + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : ' for as long as it remains exiled') + (s.free ? ' without paying its mana cost' : '') + (s.anyMana ? ', and mana of any type can be spent to cast it' : ''));
     case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
-    case 'castNow': return one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + refText(s.what) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
+    case 'castNow': return one((s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + (s.what.t === 'aside' ? castAsideText(s, filterText) : refText(s.what)) + (s.transformed ? ' transformed' : '') + (s.free ? ' without paying its mana cost' : '') + (s.mv ? " if that spell's mana value is " + (typeof s.mv.n === 'number' ? s.mv.n + ' or less' : 'less than or equal to ' + quantityText(s.mv.n)) : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
+    case 'aim': return one('choose ' + refText(s.what));
+    case 'putRest': return one(putRestText(s));
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by]));
     case 'reselect': return one('you may reselect which player or permanent ' + refText(s.what) + ' is attacking');
     case 'ringTempts': return one('the Ring tempts you');
@@ -1110,6 +1116,8 @@ export function conditionText(c: ConditionIR): string {
     case 'youCast': return 'you cast it';
     case 'couldNot': return "you can't";
     case 'unpaid': return "they don't";
+    case 'castThisWay': return 'you cast ' + (c.filter ? article(filterText({ ...c.filter, zone: 'stack' })) : 'a spell') + ' this way';
+    case 'stillThere': return 'that card is still where it was';
     case 'forPlayer': {
       const who = { anOpponent: 'an opponent', eachOpponent: 'each opponent', aPlayer: 'a player', eachPlayer: 'each player', defendingPlayer: 'defending player', thatPlayer: 'that player' }[c.who];
       const k = c.cond;
@@ -1406,6 +1414,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
           : lead + costText(r.cost).replace(/^[A-Z]/, (ch) => ch.toLowerCase()) + " rather than pay ~'s mana cost";
       }
       return 'You may cast ~ ' + (r.from ? 'from your ' + r.from + ' ' : '') + 'for ' + costText(r.cost) + (r.cond ? ' if ' + conditionText(r.cond) : '');
+    case 'mostX': return "X can't be greater than " + quantityText(r.n);
     case 'castOnlyIf': return 'Cast ~ only ' + [...(r.during ? ['during ' + duringText(r.during)] : []), ...(r.cond ? [onlyIfText(r.cond)] : [])].join(' and only ');
     default: return r.k;
   }

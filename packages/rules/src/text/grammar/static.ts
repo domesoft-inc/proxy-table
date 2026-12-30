@@ -18,7 +18,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { count, equalTo, forEach, whereX } from './quantity.js';
 import { staticAmount, xPump } from './staticMore.js';
 import { controlStatic, entersUnder } from './control.js';
-import { castOnly } from './activateOnly.js';
+import { castOnly, mostX } from './activateOnly.js';
 import { combatChange, combatStatic, otherThan } from './combatRules.js';
 import { becomeChange } from './become.js';
 import { skipStatic } from './turns.js';
@@ -272,7 +272,7 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   // What the card says of its own cost (CR 113.6d), and a spell's rule that works on the stack (CR 113.6): grammar/playerRules.ts.
   map(lazy(() => costChangeStatic as P<StaticRead>), (r) => (r.mods.every((m) => 'rule' in m && m.rule.k === 'costChange' && m.rule.self) ? r : null)),
   map(lazy(() => playerRuleStatic as P<StaticRead>), (r) => (r.zone === 'stack' ? r : null)),
-  lazy(() => castOnly as P<StaticRead>),
+  lazy(() => castOnly as P<StaticRead>), lazy(() => mostX as P<StaticRead>),
   ...castSpellRules.map((p) => lazy(() => p)),   // an optional additional cost, another cost on a condition (grammar/casts.ts)
 );
 

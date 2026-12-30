@@ -104,6 +104,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   devour: info('devour', 'Devour', '702.82', 4, 'number'),
   dredge: info('dredge', 'Dredge', '702.52', 4, 'number'),
   flanking: info('flanking', 'Flanking', '702.25', 4),
+  splitSecond: info('splitSecond', 'Split second', '702.61', 4),
   retrace: info('retrace', 'Retrace', '702.81', 4),
   mayhem: info('mayhem', 'Mayhem', '702.187', 4, 'cost'),
   unearth: info('unearth', 'Unearth', '702.84', 4, 'cost'),

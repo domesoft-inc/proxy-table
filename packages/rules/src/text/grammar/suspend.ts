@@ -126,3 +126,6 @@ const exiledCut: P<Extract<StepIR, { op: 'suspend' }>> = (toks, i, c) => {
 
 /** The two sentences together, which run over a full stop (effect.ts acrossSentences). */
 export const suspendSentences: P<Steps> = map(seq(exiledCut, punct('.'), gains), ([s]): Steps => [{ ...s, gain: true }]);
+
+/** "Put two time counters on that card. If it doesn't have suspend, it gains suspend.", of a card exiled just before (aside.ts asks for it only then). */
+export const suspendsThat: P<Steps> = map(seq(word('put'), atLeastOne, lit('time (counter|counters) on'), alt(lit('that card'), word('it')), punct('.'), gains), ([, n]): Steps => [{ op: 'suspend', what: { t: 'it' }, n, gain: true }]);

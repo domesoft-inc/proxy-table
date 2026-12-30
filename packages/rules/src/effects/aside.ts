@@ -1,0 +1,93 @@
+// The cards an effect set aside: what "from among them", "the rest" and "if you don't, put that card
+// into your hand" speak of after a look, a reveal or an exile from the top of a library (CR 608.2c).
+// The instruction that showed them keeps them in the memo (Memo.aside, Memo.hits); a card that has
+// moved since is a new object (CR 400.7), so what is still found under its id is still where it was left.
+import { allChars, chars } from '../characteristics.js';
+import type { TotalStat } from '../ir.js';
+import { matchesObjectFilter } from '../layers.js';
+import { makePrompt } from '../agenda.js';
+import type { Answer } from '../prompts.js';
+import { protectedFrom } from '../rules.js';
+import type { ObjId, Seat, Target } from '../state.js';
+import { findObject, getObject } from '../state.js';
+import type { Out, Run, StepOf } from './context.js';
+import { askFor, filterEnv, moveAll, objectsOf } from './context.js';
+import { randomizeBottom } from './looks.js';
+
+/** What each of these has of a stat, for a choice under a total (PromptBody chooseObjects atMost). */
+export function statsOf(run: Run, ids: readonly ObjId[], stat: TotalStat): Record<ObjId, number> {
+  return Object.fromEntries(ids.map((id) => [id, chars(run.state, run.lib, id)[stat] ?? 0]));
+}
+
+/** "Put the rest on the bottom of your library in a random order" (CR 401.4, 400.3): each card to its owner's zone. */
+export function putRest(run: Run, step: StepOf<'putRest'>): Out {
+  const { state, memo } = run;
+  const ids = (step.hits ? memo.hits ?? [] : memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
+  if (step.to === 'hand' || step.to === 'graveyard') {
+    memo.them = moveAll(run, ids, step.to, 'effect');
+    return 'next';
+  }
+  const moved: ObjId[] = [];
+  for (const seat of [...new Set(ids.map((id) => getObject(state, id).owner))]) {
+    const under = moveAll(run, ids.filter((id) => getObject(state, id).owner === seat), 'library', 'effect', { pos: 'bottom' });
+    if (step.to === 'bottomRandom') randomizeBottom(state, seat, under);
+    moved.push(...under);
+  }
+  memo.them = moved;
+  return 'next';
+}
+
+/** What an Aura put onto the battlefield could enchant: nothing is targeted, so hexproof does not matter (CR 303.4f, 702.5a). */
+function hostsFor(run: Run, id: ObjId, seat: Seat): Target[] | null {
+  const { state, lib } = run;
+  const d = chars(state, lib, id);
+  if (!d.subtypes.includes('Aura')) return null;
+  const enchant = d.abilities.map((a) => a.ir).find((a) => a.kind === 'keyword' && a.kw === 'enchant');
+  if (!enchant || enchant.kind !== 'keyword') return null;
+  const arg = (enchant.arg ?? '').toLowerCase();
+  if (!enchant.filter) {
+    if (!/player|opponent/.test(arg)) return null;
+    return state.players.flatMap((p, i): Target[] => (p.status !== 'playing' || (arg.includes('opponent') && i === seat) ? [] : [{ player: i as Seat }]));
+  }
+  const f = enchant.filter;
+  return (f.zone ?? 'battlefield') !== 'battlefield' ? null : allChars(state, lib, 'battlefield')
+    .filter((h) => matchesObjectFilter(state, f, h, seat, id, filterEnv(run)) && !protectedFrom(state, h, d)).map((h) => ({ obj: h.id }));
+}
+
+/**
+ * Where the Auras among cards about to be put onto the battlefield go (CR 303.4f): their controller
+ * chooses what each enchants, one after the other; one with nothing to enchant stays where it is
+ * (null; CR 303.4g). An Aura whose enchant ability the engine cannot judge has no entry. 'asked':
+ * a question is open, and the answers so far are kept in the memo.
+ */
+export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null): Map<ObjId, Target | null> | 'asked' {
+  const { state, memo } = run;
+  const kept = memo.scr as { hosts?: [ObjId, Target | null][] } | null;
+  const done = new Map<ObjId, Target | null>(kept && Array.isArray(kept.hosts) ? kept.hosts : []);
+  let given = answers;
+  for (const id of ids) {
+    if (done.has(id)) continue;
+    const seat = seatOf(id);
+    const hosts = hostsFor(run, id, seat);
+    if (hosts === null) continue;
+    const a = given?.[0];
+    given = null;
+    const said: Target | undefined = a?.k === 'chooseObjects' && a.objs[0] !== undefined ? { obj: a.objs[0] } : a?.k === 'choosePlayer' ? { player: a.seat } : undefined;
+    const legal = said && hosts.find((h) => ('obj' in h ? 'obj' in said && h.obj === said.obj : 'player' in said && h.player === said.player));
+    if (legal || hosts.length < 2) { done.set(id, legal ?? hosts[0] ?? null); continue; }
+    memo.scr = { hosts: [...done] } as never;
+    const text = 'Choose what ' + chars(state, run.lib, id).name + ' is attached to.';
+    const objs = hosts.flatMap((h) => ('obj' in h ? [h.obj] : []));
+    askFor(run, makePrompt(state, objs.length > 0
+      ? { seat, for: run.obj.id, title: 'choosing what an Aura enchants', body: { k: 'chooseObjects', from: objs, min: 1, max: 1, text }, default: { k: 'chooseObjects', objs: objs.slice(0, 1) } }
+      : { seat, for: run.obj.id, title: 'choosing what an Aura enchants', body: { k: 'choosePlayer', options: hosts.flatMap((h) => ('player' in h ? [h.player] : [])), text }, default: { k: 'choosePlayer', seat: (hosts[0] as { player: Seat }).player } }));
+    return 'asked';
+  }
+  return done;
+}
+
+/** "Choose target creature you control.": what follows speaks of it (CR 608.2c); a target no longer legal is nobody's (CR 608.2b). */
+export function aim(run: Run, step: StepOf<'aim'>): Out {
+  run.memo.them = objectsOf(run, step.what);
+  return 'next';
+}

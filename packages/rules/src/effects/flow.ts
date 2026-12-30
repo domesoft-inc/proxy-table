@@ -14,7 +14,7 @@ import { condition, playerOfEvent, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
-import { isPlaying } from '../state.js';
+import { findObject, isPlaying } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
@@ -152,6 +152,11 @@ function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       return { '<': a < b, '<=': a <= b, '=': a === b, '>=': a >= b, '>': a > b, '!=': a !== b }[cond.cmp];
     }
     // What the instruction just before did (effects.ts keeps it in the memo); null when it was not watched.
+    case 'castThisWay': {
+      const spell = run.memo.them.map((id) => findObject(run.state, id)).find((o) => o?.zone === 'stack' && o.stack?.kind === 'spell');
+      return spell !== undefined && (!cond.filter || matchBody(run.state, { ...cond.filter, controller: 'any' }, chars(run.state, run.lib, spell.id), run.you, run.self, filterEnv(run)));
+    }
+    case 'stillThere': return objectsOf(run, { t: 'aside' }).length > 0;
     case 'couldNot': return typeof run.memo.did === 'boolean' ? !run.memo.did : null;
     case 'unpaid': return typeof run.memo.paid === 'boolean' ? !run.memo.paid : null;
     // What an earlier instruction of this effect really did (results.ts, CR 608.2c).

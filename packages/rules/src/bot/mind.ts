@@ -15,6 +15,8 @@ import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, m
 import { VILLAINOUS_TITLE } from '../effects/choices.js';
 import { RESELECT_TITLE } from '../effects/reselect.js';
 import { halvesOf } from '../halves.js';
+import type { TargetReq } from '../ir.js';
+import { apartProblem } from '../targetChoice.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
@@ -654,7 +656,9 @@ function aimAt(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'targets' }>
     };
     const ranked = [...legal].map((x) => ({ x, s: score(x) })).sort((a, z) => z.s - a.s);
     const n = Math.max(req.min, Math.min(req.max, ranked.filter((r) => r.s > 0).length));
-    const got = ranked.slice(0, n);
+    // A limit on them together ("with total power 10 or less", "with equal toughness", one per player): the best first, each that still goes with those before it.
+    const together = req.atMost || req.equal || req.groups;
+    const got = !together ? ranked.slice(0, n) : ranked.filter((r) => r.s > 0 || req.min > 0).reduce<typeof ranked>((some, r) => (some.length < n && apartProblem([{ ...req, apart: undefined } as TargetReq], [[...some, r].map((g) => g.x)]) === null ? [...some, r] : some), []);
     for (const g of got) {
       used.add(id(g.x));
       worth += g.s;
@@ -719,6 +723,15 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     named.add(called);
     return true;
   });
+  if (b.atMost) {
+    // "With total mana value 4 or less" (CR 608.2d): the best first, as long as it still fits under the limit.
+    // What costs the most is what is most worth getting without paying for it.
+    const { values, n: most, stat } = b.atMost;
+    if (stat === 'manaValue' && !(giving && !theirs)) order.sort((x, y) => (values[y] ?? 0) - (values[x] ?? 0));
+    let total = 0;
+    const under = order.filter((id) => { const v = values[id] ?? 0; if ((giving && !theirs) || total + v > most) return false; total += v; return true; });
+    return { k: 'chooseObjects', objs: under.slice(0, n) };
+  }
   return { k: 'chooseObjects', objs: order.slice(0, Math.max(b.min, Math.min(n, b.from.length))) };
 }
 

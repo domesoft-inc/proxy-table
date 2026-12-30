@@ -131,6 +131,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `choices.ts` | modal, may, choosePlayer, chooses (one player among their own, or with `any` among the objects of every player the filter allows; `upTo`: fewer or none; told of a group: each player in turn order, in the open, CR 101.4) |
 | `inTurn.ts` | eachDoes: the same instructions for each of several players in turn order (CR 101.4) |
 | `looks.ts` | look (the top cards of a library or a hand, looked at or revealed, with "put them back in any order"), revealUntil; and `showForNow` / `endLooks`, which end a private look at somebody else's cards when the resolution ends |
+| `aside.ts` | putRest ("the rest on the bottom in a random order"), aim ("choose target creature you control." as a sentence of its own), and what an Aura put onto the battlefield by an effect enchants (CR 303.4f) |
 | `chance.ts` | roll, chooseValue (a die from the seeded generator; a number or a word chosen as the effect resolves) |
 | `flow.ts` | if, flip, delayed, `_reflexive` (the trigger a "when you do" leaves) |
 | `pick.ts` | `_pick` (the choice a "one of them" leaves, `Ref` `oneOf`) |
@@ -1206,6 +1207,17 @@ Simplified on purpose: "choose another player" is "choose an opponent" (no teams
   who they are is settled before the first. "Who does" is read only after such an instruction.
 - "That many" right after an instruction on a whole group ("exile all creatures you control, then draw
   that many cards") is how many it really acted on (`text/settleThatMany.ts`).
+- Cards taken off a library and what several sentences say about them (`text/grammar/aside.ts`,
+  `effects/aside.ts`): the look, the reveal or the exile keeps them in the resolution's memo (`Ref`
+  `aside`), and each sentence after it takes from what is still there: "you may cast it without paying its
+  mana cost", "if you don't, put that card into your hand", "you may cast any number of spells from among
+  them", "put a land card from among them onto the battlefield", "put the rest on the bottom". A list whose
+  rest is not said is read only when the cards were exiled (they stay there) or it is one card on top.
+- A limit on a total (`text/grammar/together.ts`, CR 601.2c, 608.2d): "any number of ... with total power
+  N or less", "with equal toughness", "controlled by different players". The prompt or the requirement
+  carries the limit and each object's value (`atMost`, `equal`); the engine refuses an answer above it,
+  the client shows the total, and the computer player stays under it.
+- Split second (CR 702.61) is kept in `playerRules.ts`: only mana abilities while the spell is on the stack.
 - Looks, reveals, wider searches and choices without targets (CR 701.20, 701.23, 401.4, 402.3,
   608.2d; `effects/looks.ts`, `text/grammar/library.ts`, `text/explainLibrary.ts`): "look at the
   top N cards of your / target opponent's / that player's library" with "put them back in any

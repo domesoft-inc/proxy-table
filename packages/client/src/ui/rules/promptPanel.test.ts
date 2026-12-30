@@ -304,6 +304,26 @@ describe('the question panel', () => {
     expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['h1', 'h2'] });
   });
 
+  it('a choice with a limit on the total names each with what it counts for, and is not sent above the limit', () => {
+    const limit = { k: 'chooseObjects' as const, from: ['a1', 'b1'], min: 0, max: 2, text: 'Choose any number.', atMost: { stat: 'manaValue' as const, n: 4, values: { a1: 2, b1: 3 } } };
+    const p = panel(prompt(limit, { k: 'chooseObjects', objs: [] }));
+    p.root.button('Dawn Recruit (2)').click();
+    expect(p.root.textContent).toContain('Total 2 of at most 4');
+    p.root.button('Grave Whisperer (3)').click();
+    expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 5: no more than 4.');
+    p.root.button('Dawn Recruit (2)').click();
+    p.primary();
+    expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['b1'] });
+  });
+
+  it('targets with a limit on their total are not sent above it', () => {
+    const req = { what: 'object' as const, min: 0, max: 9, text: 'any number of target creatures with total power 3 or less', atMost: { stat: 'power' as const, n: 3, values: { a1: 2, b1: 2 } } };
+    const p = panel(prompt({ k: 'targets', reqs: [req], legal: [[{ obj: 'a1' }, { obj: 'b1' }]] }, { k: 'targets', chosen: [[]] }));
+    p.root.button('Dawn Recruit').click();
+    p.root.button('Grave Whisperer').click();
+    expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toContain('Total power 4: no more than 3');
+  });
+
   it('crewing a Vehicle: each creature is named with its power, the total is shown, and too little power is not sent', () => {
     const crewers = [
       obj('c1', 'Dawn Recruit', { rules: objRules('Dawn Recruit', { types: ['creature'], pt: [1, 1] }) }),

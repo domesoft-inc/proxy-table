@@ -108,6 +108,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of colors among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
   map(seq(lit('the number of colors'), thatRef('spell', 'card', 'creature', 'permanent'), word('is')), ([, of]) => ({ colorsOf: of })),
   // "the amount of mana spent to cast that spell" of a cast trigger (triggers.ts CAST_MANA; compile.ts keeps it to those).
+  map(lit('the number of players in the game'), () => ({ minus: [{ players: 'opponents' as const }, -1] as [Quantity, Quantity] })),
   map(lit('the amount of mana spent to cast that spell'), () => ({ bound: 'castMana' })),
   map(seq(lit('the number of counters among'), filterPhrase), ([, f]) => (f.plural ? { total: 'counters' as const, of: f.f } : null)),
   map(seq(lit('the greatest number of'), filterPhrase), ([, f]) => {

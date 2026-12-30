@@ -13,7 +13,7 @@ import { ahead, alt, lit, many, map, not, number, opt, punct, seq, tok, word } f
 import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtypeWord } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { linkedSuffix } from './linked.js';
-import { moreAdjective, moreSuffix, thatIsMore } from './filterMore.js';
+import { LATER, moreAdjective, moreSuffix, thatIsMore } from './filterMore.js';
 
 type Adj =
   | { tapped: boolean } | { attacking: true } | { blocking: true } | { token: boolean } | { supertype: Supertype }
@@ -397,3 +397,4 @@ export function sortFilter(f: ObjectFilter): ObjectFilter {
   for (const [key, v] of Object.entries(f)) if (v !== undefined && !(key in out)) out[key] = v;
   return out as ObjectFilter;
 }
+LATER.filter = filterPhrase;

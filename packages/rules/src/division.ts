@@ -9,7 +9,7 @@ import { makePrompt } from './agenda.js';
 import { effectSteps, isLegalTarget, targetSlots } from './casting.js';
 import { emit } from './events.js';
 import { clone } from './clone.js';
-import type { Quantity, Ref, StepIR, TargetReq } from './ir.js';
+import type { Quantity, Ref, StepIR, TargetReq, TotalStat } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
 import { allChars } from './characteristics.js';
@@ -68,6 +68,12 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const needed = req.min === 0 ? 0 : groups.filter((ids) => ids.some((id) => isLegalTarget(state, lib, obj, req, { obj: id }))).length;
       return { ...req, min: needed, max: seats.length, groups };
     }
+    const board = req.apartPlayers || req.atMost || req.equal ? allChars(state, lib, req.filter?.zone ?? 'battlefield') : [];
+    const valuesOf = (stat: TotalStat): Record<string, number> => Object.fromEntries(board.map((c) => [c.id, c[stat] ?? 0]));
+    // "Controlled by different players", "with total power 10 or less", "with equal toughness": judged over the targets together (targetChoice.ts).
+    if (req.apartPlayers) return { ...req, groups: state.players.map((_p, i) => board.filter((c) => c.controller === i).map((c) => c.id)) };
+    if (req.atMost) return { ...req, atMost: { ...req.atMost, values: valuesOf(req.atMost.stat) } };
+    if (req.equal) return { ...req, equal: { ...req.equal, values: valuesOf(req.equal.stat) } };
     if (req.upTo === undefined || !st) return req;
     const n = totalOf(st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
     const { upTo: _u, exactly, ...rest } = req;

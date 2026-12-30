@@ -51,6 +51,7 @@ import { endsInWideSearch, libraryAcross, libraryClauses, orHalves, shuffleIfSea
 import { becomeAcross, becomeClauses, underLeadingDuration } from './become.js';
 import { turnClauses, turnSentences } from './turns.js';
 import { designationClauses } from './designations.js';
+import { asideAcross, castThisWay, whenTurnedUp } from './aside.js';
 import { suspendClauses, suspendSentences } from './suspend.js';
 import { replacementClauses } from './replacement.js';
 import { copyClauses, foldCopies } from './copies.js';
@@ -350,7 +351,12 @@ const fight: P<Steps> = map(seq(objectRef, word('fights', 'fight'), objectRef), 
 
 const control: P<Steps> = map(seq(lit('gain control of'), objectRef, opt(duration)), ([, what, dur]) => one({ op: 'control', what, dur: dur ?? 'permanent' }));
 
-const attach: P<Steps> = map(seq(word('attach'), objectRef, word('to'), objectRef), ([, what, , to]) => one({ op: 'attach', what, to }));
+const attach: P<Steps> = alt<P<Steps>[]>(
+  map(seq(word('attach'), objectRef, word('to'), objectRef), ([, what, , to]) => one({ op: 'attach', what, to })),
+  // "attach an Equipment you control to ~", "attach it to a creature you control": one of them, chosen as this is carried out (CR 608.2d).
+  map(seq(word('attach'), word('a', 'an'), filterPhrase, word('to'), objectRef), ([, , f, , to]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ op: 'attach', what: { t: 'each', filter: f.f }, to, pick: 'what' }))),
+  map(seq(word('attach'), objectRef, word('to'), word('a', 'an'), filterPhrase), ([, what, , , f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ op: 'attach', what, to: { t: 'each', filter: f.f }, pick: 'to' }))),
+);
 
 /** "~ phases out", "those permanents phase out", "it and up to one target creature you control phase out" (CR 702.26). */
 const phasesOut: P<Steps> = alt(
@@ -554,7 +560,7 @@ const dealsOut: P<Steps> = map(
     return [{ op: 'dealOut', n, to }, ...(play ? [{ op: 'mayCast' as const, what: { t: 'it' as const }, dur: 'untilEOT' as const, play: true as const }] : [])];
   });
 
-const acrossSentences: P<Steps> = alt(dealsOut, youAndOpponentDraw, manaAcross, castsAcross, impulse, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences, reselects, reselectsEach);
+const acrossSentences: P<Steps> = alt(dealsOut, youAndOpponentDraw, manaAcross, castsAcross, impulse, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -1330,6 +1336,12 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // "When you next cast an instant or sorcery spell this turn, ...": once, and only this turn (CR 603.7b).
     const next = seq(nextCastThisTurn, opt(punct(',')))(t, s, c);
     if (next && next.i < e) { out.steps.push({ op: 'delayed', when: next.v[0], body: body(next.i), dur: 'untilEOT', once: true }); return; }
+    // "When you reveal a creature card this way, ...", "When you exile a card this way, ...": the card found or taken off the library (CR 603.12).
+    const turned = last?.op === 'revealUntil' || (last?.op === 'impulse' && !last.now) ? whenTurnedUp(t, s, c) : null;
+    if (turned && turned.i < e && (turned.v.verb === 'exile') === (last?.op === 'impulse' || (last?.op === 'revealUntil' && last.to === 'exile'))) {
+      out.steps.push({ op: 'if', cond: { c: 'is', what: { t: 'it' }, filter: turned.v.filter }, then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(turned.i) }] } });
+      return;
+    }
     // "When you discard a nonland card this way, ...": a reflexive trigger, if the instruction before did that (CR 603.12).
     const reflex = seq(word('when'), ahead(word('you')), conditionThisWay, opt(punct(',')))(t, s, c);
     if (reflex && reflex.i < e && reflex.v[2].c === 'result') { out.steps.push({ op: 'if', cond: reflex.v[2], then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: body(reflex.i) }] } }); return; }
@@ -1388,7 +1400,21 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps[out.steps.length - 1] = { ...last, restriction: r.v };
       return;
     }
+    // "If you cast a creature spell this way, ...": of the cast the instruction before allowed (CR 608.2g).
+    const castSo = last?.op === 'castNow' || (last?.op === 'may' && last.body.steps[last.body.steps.length - 1]?.op === 'castNow') ? castThisWay(t, s, c) : null;
+    // "... it gains haste and \"...\"": said without a time, the spell has it and so does the permanent it becomes (CR 400.7a, 611.2a).
+    const spellGains = castSo ? seq(word('it'), word('gains'), granted)(t, castSo.i, c) : null;
+    if (castSo && spellGains && spellGains.i === e) { out.steps.push({ op: 'if', cond: castSo.v, then: { steps: [{ op: 'grant', what: { t: 'it' }, abilities: spellGains.v[2], dur: 'permanent' }] } }); return; }
+    if (castSo && castSo.i < e) { out.steps.push({ op: 'if', cond: castSo.v, then: body(castSo.i) }); return; }
     const ifYouDo = at(t, s, seq(lit('if you do'), opt(punct(','))), c);
+    // "Sacrifice it. If you do, exile the top four cards of your library. You may cast ...": what hangs on it runs over several sentences.
+    const wideDo = ifYouDo === null ? null : asideAcross(all, ifYouDo, c);
+    if (wideDo && wideDo.i > e && boundary(wideDo.i)) {
+      const did = continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, ifYouDo: { steps: wideDo.v } } : null));
+      const cond = did ? null : ifYouDid(last);
+      if (cond) out.steps.push({ op: 'if', cond, then: { steps: wideDo.v } });
+      if (did || cond) { skipTo = wideDo.i; return; }
+    }
     if (ifYouDo !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, ifYouDo: { steps: chain(text, toks, ifYouDo, e, c) } } : null))) return;
     // "Exile target card. If you do, ...": after an instruction that is no choice, whether it happened (namedTokens.ts).
     const happened = ifYouDo === null ? null : ifYouDid(last);
@@ -1428,7 +1454,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     thisFrom = before;
     sentence(s, e);
     // A reveal until X cards turn up, read past this sentence, has the ", where X is ..." of it in it already (library.ts).
-    const own = skipTo > e0 && out.steps.slice(before).some((st) => st.op === 'revealUntil' && typeof st.n === 'object');
+    const own = skipTo > e0 && out.steps.slice(before).some((st) => (st.op === 'revealUntil' || st.op === 'impulse' || st.op === 'look') && typeof st.n === 'object' && !('x' in st.n));
     if (x !== null && !own) {
       const start = out.steps.length > before ? before : Math.max(0, out.steps.length - 1);
       const defined = defineX(out.steps.slice(start), x);

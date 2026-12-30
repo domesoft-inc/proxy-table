@@ -84,7 +84,7 @@ const versus = (s: 'power' | 'toughness', cmp: Comparison, of: Ref, ofStat: 'pow
   ({ cmp, of, ...(s === 'power' ? {} : { stat: s }), ...(ofStat === s ? {} : { ofStat }) });
 
 /** quantity.ts reads descriptions, so it is loaded after this file and puts its reader here. */
-export const LATER: { quantity?: P<Quantity> } = {};
+export const LATER: { quantity?: P<Quantity>; filter?: P<{ f: ObjectFilter; plural: boolean }> } = {};
 
 /** A suffix after the noun. */
 export const moreSuffix: P<Part> = alt<P<Part>[]>(
@@ -97,6 +97,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('that (are|is) one or more colors'), (): Part => ({ not: { colorless: true } })),
   // "a land card with a basic land type" (CR 305.6): any of the five.
   map(lit('with a basic land type'), (): Part => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
+  // "each permanent you control that's a creature or Vehicle": a description within the description.
+  map(seq(alt(word("that's"), lit('that is')), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null), ([, , f]): Part | null => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { anyOf: [f.f] })),
   map(lit('of that type'), (): Part => ({ chosenType: true })),
   map(seq(alt(lit("that aren't"), lit("that isn't")), lit('of the chosen type')), (): Part => ({ not: { chosenType: true } })),
   map(seq(lit('of the chosen'), word('color', 'colour')), (): Part => ({ chosenColor: true })),

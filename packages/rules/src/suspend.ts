@@ -69,8 +69,10 @@ export function suspendProblem(state: GameState, lib: CardLibrary, seat: Seat, o
 
 /** Exiles a card with n time counters on it; returns the exiled object, or null when it went elsewhere (a commander, CR 903.9b) or nowhere. */
 export function exileWithTime(state: GameState, lib: CardLibrary, id: ObjId, n: number, by: Seat): GameObject | null {
-  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'exile', 'effect'));
-  const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+  const there = findObject(state, id);
+  // A card an instruction before exiled already ("put two time counters on that card") stays the object it is.
+  const moved = there?.zone === 'exile' ? null : zones.moveObject(state, lib, makeMoveRequest(id, 'exile', 'effect'));
+  const now = moved === null ? there : moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
   if (!now || now.zone !== 'exile') return null;
   // CR 406.3: exiled face up, for everyone to see.
   now.revealedTo = 'all';

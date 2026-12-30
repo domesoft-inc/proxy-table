@@ -3,6 +3,7 @@
 import { enchantedRef, thatRef } from './referents.js';
 import type { ObjectFilter, Quantity, Ref, TargetReq } from '../../ir.js';
 import type { Token } from '../lexer.js';
+import { withTogether } from './together.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -87,6 +88,9 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
     // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).
     map(seq(fixed, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
   );
+  // "any number of target creature cards with total power 10 or less from your graveyard": a limit on them all together (together.ts).
+  const limited = withTogether(body, t, i, c);
+  if (limited && limited.v.what === 'object' && limited.v.max > 1 && !limited.v.upTo) return { v: { ...limited.v, ...limited.limit, text: phraseText(t, start, limited.i) }, i: limited.i };
   const r = body(t, i, c);
   if (!r) return null;
   return { v: { ...r.v, text: phraseText(t, start, r.i) }, i: r.i };
@@ -104,6 +108,8 @@ export const itRef: P<Ref> = alt<P<Ref>[]>(
   thatRef('creature', 'permanent', 'card', 'token', 'spell', 'land', 'artifact', 'enchantment'),
   // "that Knight": the thing spoken of, by its subtype.
   (t, i, c) => map(seq(word('that'), subtypeWord(c.ownSubtypes)), (): Ref => ({ t: 'it', noun: 'permanent' }))(t, i, c),
+  // "Choose any number of target creatures. Destroy the chosen creatures."
+  map(seq(lit('the chosen'), word('creatures', 'permanents')), ([, w]) => ({ t: 'it' as const, noun: w === 'creatures' ? 'creature' as const : 'permanent' as const })),
   map(alt(
     word('it', 'itself', 'them'),
     seq(word('that', 'those'), word('creatures', 'permanents', 'cards', 'tokens', 'player')),

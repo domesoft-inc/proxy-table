@@ -3,6 +3,7 @@
 // "Activate only during your turn and only if you have more life than each opponent", "Any player
 // may activate this ability", "Cast this spell only if you control a Wizard". A restriction is read
 // whole or not at all: a part with no words here leaves the sentence to the players.
+import { quantityPhrase } from './quantity.js';
 import type { ConditionIR, StaticIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { Token } from '../lexer.js';
@@ -66,6 +67,9 @@ function merge(parts: readonly ActivationRead[]): ActivationRead | null {
 }
 
 const parts: P<ActivationRead> = map(seq(part, many(seq(opt(punct(',')), word('and'), opt(word('only')), part))), ([first, more]) => merge([first, ...more.map((m) => m[3])]));
+
+/** "X can't be greater than the number of players in the game" (CR 107.3a, 601.2b): of the spell's own X. */
+export const mostX: P<{ mods: StaticIR[] }> = map(seq(lit("x can't be greater than"), quantityPhrase), ([, n]) => ({ mods: [{ rule: { k: 'mostX' as const, n } }] }));
 
 /** "Activate only ..." with its restrictions joined by "and only" (CR 602.5b). */
 export const activateOnly: P<ActivationRead> = map(seq(alt(lit('activate this ability only'), lit('activate only')), parts), ([, r]) => r);

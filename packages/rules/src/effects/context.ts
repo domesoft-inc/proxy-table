@@ -79,6 +79,9 @@ export interface Memo {
   random?: Record<ObjId, ObjId> | null;
   /** An instruction of this very resolution exiled cards "you may play" (impulse): "those cards" are its own, not ones it was handed (effects/flow.ts delayed). */
   impulsed?: boolean;
+  /** The cards the last look, reveal or exile from a library left for what follows (Ref aside), and those of them that were looked for (effects/aside.ts). */
+  aside?: ObjId[];
+  hits?: ObjId[];
   /** How many cards a reveal goes on until (effects/looks.ts). */
   want?: number;
   /** Who did what the last eachDoes said ("each player who discarded a card this way"), and the number of the last instruction before it (effects/inTurn.ts). */
@@ -191,6 +194,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
+    case 'aside': return (run.memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
   }
 }
 
@@ -574,7 +578,7 @@ export function describe(e: EffectIR): string {
     modal: 'choose a mode', choosePlayer: 'choose a player', eachDoes: 'have each player do something', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
-    dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', hideaway: 'hide a card away', dealOut: 'look at the top cards of a library', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', reselect: 'choose what a creature attacks', ringTempts: 'the Ring tempts you', meld: 'meld cards', if: 'check a condition',
+    dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', putRest: 'put the rest away', hideaway: 'hide a card away', dealOut: 'look at the top cards of a library', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', reselect: 'choose what a creature attacks', ringTempts: 'the Ring tempts you', meld: 'meld cards', if: 'check a condition',
   };
   const parts = e.steps.map((s) => (s.op === 'manual' ? s.text
     // Which token, so that a choice between two of them can be told apart ("a Food token or a Treasure token").

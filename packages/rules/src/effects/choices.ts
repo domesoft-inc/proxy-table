@@ -13,6 +13,8 @@ import type { Answer } from '../prompts.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
+import { totalProblem } from '../targetChoice.js';
+import { statsOf } from './aside.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, sourceDerived, spokenOf, whole } from './context.js';
 import { chainText } from '../text/explain.js';
@@ -210,7 +212,8 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   };
   // "A nonland card from it" (CR 608.2d): among the cards the reveal before showed, whoever's they are.
   const { zone: _shown, ...said } = step.filter;
-  let from = step.among ? memo.them.filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
+  let from = step.aside ? objectsOf(run, { t: 'aside' }).filter((id) => matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
+    : step.among ? memo.them.filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
     : step.any && !hand ? wide()
     : allChars(state, lib, hand ? 'hand' : 'battlefield')
       .filter((d) => (hand ? d.owner === seat && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)) : d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id);
@@ -234,16 +237,23 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => chars(state, lib, id).name);
   const max = Math.min(n, step.differentNames ? byName(from).length : from.length);
   const min = step.upTo ? 0 : max;
-  if (!answers && max > 0 && (from.length > max || min < max)) {
+  // "With total mana value 4 or less": the sum is the limit (CR 608.2d); one the engine cannot work out is nobody's to guess.
+  const most = step.atMost ? quantity(run, step.atMost.n) : null;
+  if (step.atMost && most === null) { memo.them = []; return MANUAL('Choose cards within the total the card says (the engine could not work it out).'); }
+  const limit = step.atMost && most !== null ? { stat: step.atMost.stat, n: most, values: statsOf(run, from, step.atMost.stat) } : null;
+  if (limit) from = from.filter((id) => (limit.values[id] ?? 0) <= limit.n);
+  const unseen = step.aside === true && from.some((id) => { const o = getObject(state, id); return o.zone !== 'exile' && o.zone !== 'graveyard' && o.revealedTo !== 'all'; });
+  if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max)) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: 'choosing for an effect', ...(hand ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max, ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (step.differentNames ? ', each with a different name' : '') + '.' },
+      seat, for: run.obj.id, title: 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
+      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, min) },
     }));
   }
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id));
   if (chosen.length < min) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))];
   if (step.differentNames) chosen = byName(chosen);
+  if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = [];
   memo.them = chosen.slice(0, answers || !step.upTo ? max : 0);
   return 'next';
 }

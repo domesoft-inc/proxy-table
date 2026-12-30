@@ -17,7 +17,7 @@ import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { amount, count, thatMany, whereX } from './quantity.js';
-import { itRef } from './target.js';
+import { itRef, target } from './target.js';
 
 type Steps = StepIR[];
 type Look = Extract<StepIR, { op: 'look' }>;
@@ -77,7 +77,7 @@ const putAway: P<Steps> = alt<P<Steps>[]>(
 
 // --- reveal until ------------------------------------------------------------------------------
 
-const cardOnly = (f: ObjectFilter): ObjectFilter | null => {
+export const cardOnly = (f: ObjectFilter): ObjectFilter | null => {
   const { zone, ...rest } = f;
   // A card in a library has no controller and is in no other zone.
   if ((zone !== undefined && zone !== 'library') || rest.controller !== undefined) return null;
@@ -99,7 +99,7 @@ const untilRest: P<Rest> = alt<P<Rest>[]>(
 );
 
 /** "until you reveal a creature card", "... that many creature cards", "... X creature cards of the chosen type, where X is ...". */
-const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = alt<P<{ until: ObjectFilter; n?: Quantity }>[]>(
+export const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = alt<P<{ until: ObjectFilter; n?: Quantity }>[]>(
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => { const until = cardOnly(f.f); return until === null || f.plural ? null : { until }; }),
   map(seq(alt(thatMany, amount), filterPhrase, opt(whereX)), ([n, f, x]) => {
     const until = cardOnly(f.f);
@@ -111,6 +111,7 @@ const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = alt<P<{ until: Objec
 const untilThem: P<{ many: boolean; f?: ObjectFilter }> = alt<P<{ many: boolean; f?: ObjectFilter }>[]>(
   map(alt(lit('that card'), word('it')), () => ({ many: false })),
   map(alt(lit('those cards'), word('them')), () => ({ many: true })),
+  map(seq(word('those'), filterPhrase), ([, f]) => { const g = cardOnly(f.f); return g === null || !f.plural ? null : { many: true, f: g }; }),
   map(seq(word('all'), filterPhrase, lit('revealed this way')), ([, f]) => { const g = cardOnly(f.f); return g === null ? null : { many: true, f: g }; }),
 );
 const goes: P<{ them: { many: boolean; f?: ObjectFilter }; to: 'hand' | 'battlefield' | 'exile'; tapped?: true }> = alt<P<{ them: { many: boolean; f?: ObjectFilter }; to: 'hand' | 'battlefield' | 'exile'; tapped?: true }>[]>(
@@ -340,6 +341,20 @@ const choiceFirst: P<Steps> = (t, i, c) => {
   return stopAt?.k === 'punct' && stopAt.p === '.' && t.slice(r.i + 1).some((tk) => tk.k === 'word') ? r : null;
 };
 
+/**
+ * "Choose target creature you control. ...": a sentence of its own that only names the target; the next one says "that
+ * creature" or "the chosen creatures". As with choiceFirst, a target nothing speaks of afterwards stays unread.
+ */
+const aimFirst: P<Steps> = (t, i, c) => {
+  const r = map(seq(opt(word('you')), word('choose'), target), ([, , what]): Steps | null => (what.t === 'target' && what.req.what === 'object' && (what.req.filter?.zone !== 'graveyard' || what.req.filter.controller === 'you') ? [{ op: 'aim', what }] : null))(t, i, c);
+  const stopAt = r === null ? undefined : t[r.i];
+  return r !== null && stopAt?.k === 'punct' && stopAt.p === '.' && t.slice(r.i + 1).some((tk) => tk.k === 'word') && !lit('for each')(t, r.i + 1, c) ? r : null;
+};
+
+/** "That player reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard": all that were revealed. */
+const revealsAway: P<Steps> = map(seq(player, lit('reveals cards from the top of their library until they reveal'), untilWhat, punct(','), lit('then puts'), alt(lit('those cards'), lit('all cards revealed this way'), lit('the revealed cards')), lit('into their graveyard')), ([who, , u]): Steps | null =>
+  (who === 'you' || (typeof who === 'string' && who.startsWith('each')) ? null : [{ op: 'revealUntil', who, until: u.until, ...(u.n === undefined ? {} : { n: u.n }), to: 'aside', rest: 'aside' }, { op: 'putRest', to: 'graveyard' }]));
+
 /** For the linked choices and exiles of grammar/linked.ts. */
 export { chosen as chosenAmong, howMany as chosenHowMany };
 
@@ -361,6 +376,6 @@ const fromShownHand: P<Steps> = map(
 );
 
 /** Clauses of one sentence (effect.ts clause). */
-export const libraryClauses: P<Steps>[] = [looks, putAway, searchBoth, searches, chosenVerb];
+export const libraryClauses: P<Steps>[] = [looks, putAway, revealsAway, searchBoth, searches, chosenVerb];
 /** Instructions that run over a full stop (effect.ts acrossSentences). */
-export const libraryAcross: P<Steps> = alt(revealUntil, fromShownHand, choiceFirst);
+export const libraryAcross: P<Steps> = alt(revealUntil, fromShownHand, choiceFirst, aimFirst);

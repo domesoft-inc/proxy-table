@@ -32,6 +32,11 @@ export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Wo
   const rest = s.rest === 'bottomRandom' ? 'the rest on the bottom of your library in a random order' : s.rest === 'bottom' ? 'the rest on the bottom of your library'
     : s.rest === 'graveyard' ? 'the rest into your graveyard' : 'shuffle the rest into your library';
   const noun = (what === '' ? '' : what + ' ') + 'card';
+  if (s.rest === 'aside') {
+    const verb = s.exiles ? 'exile' : 'reveal';
+    const top = ' cards from the top of ' + (s.who === 'you' ? 'your' : 'their') + ' library until ' + (s.who === 'you' ? 'you ' : 'they ') + verb + ' ';
+    return (s.who === 'you' ? verb : PLAYER_WORDS[s.who] + ' ' + verb + 's') + top + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + noun + 's');
+  }
   const [their, they] = s.who === 'you' ? ['your', 'you reveal'] : ['their', 'they reveal'];
   const head = s.who === 'you' ? 'reveal' : PLAYER_WORDS[s.who] + ' reveals';
   return (head + ' cards from the top of your library until you reveal ' + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + noun + 's')).replace('your', their as string).replace('you reveal', they as string)

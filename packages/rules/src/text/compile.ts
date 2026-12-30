@@ -70,7 +70,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 27;
+export const COMPILER_VERSION = 28;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -216,7 +216,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'madness', 'morph', 'overload', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
-  'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second',
+  'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond',
   'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
   'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
@@ -432,7 +432,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;
       case 'damage': return s.from ? { ...s, from: ref(s.from), to: ref(s.to) } : { ...s, to: ref(s.to) };
       case 'exile': { const what = ref(s.what); return s.holder ? { ...s, what, holder: ref(s.holder) } : { ...s, what }; }
-      case 'destroy': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad': case 'phaseOut':
+      case 'destroy': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad': case 'phaseOut': case 'aim':
         return { ...s, what: ref(s.what) };
       // "Target opponent gains control of target creature": the player first, as the words go.
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }
@@ -776,7 +776,7 @@ function unread(text: string, span: Span, why?: string): AbilityIR {
 
 const MODAL = /^(?:(.*?)[,.]?\s+)?choose (one|two|three|one or both|one or more|any number|up to (?:one|two|three))(?: of them)?\s*[—:.-]?\s*$/i;
 /** "Choose one and pay the additional cost. If <condition>, cast it without paying the additional cost." (the modes carry the costs). */
-const PAID_MODES = /^choose (one|two|three|one or both|one or more|any number) and pay the additional cost\.?(?:\s*if (.+?)[,.]\s*cast (?:it|~|this spell) without paying the additional cost)?\.?$/i;
+const PAID_MODES = /^(?:tiered|choose one additional cost\.?|choose (one|two|three|one or both|one or more|any number) and pay the additional cost\.?(?:\s*if (.+?)[,.]\s*cast (?:it|~|this spell) without paying the additional cost)?)\.?$/i;
 /** "• Name — {1} — Draw a card.": a mode's flavour name, its additional cost, its text. */
 const MODE_COST = /^(?:[^{}—:]{1,40}?\s*—\s*)?((?:\{[^}]+\})+)\s*—\s*(\S.*)$/;
 /** "When you cast this spell, copy it." in front of what a mode does. */
@@ -849,7 +849,7 @@ function underHeader(steps: readonly StepIR[], modes: readonly string[], c: Pars
 function paidModal(head: string, modes: readonly string[], c: ParseCtx): AbilityBody[] | null {
   const m = PAID_MODES.exec(head.trim());
   if (!m || modes.length === 0) return null;
-  const [min, max] = howMany((m[1] as string).toLowerCase(), modes.length);
+  const [min, max] = howMany((m[1] ?? 'one').toLowerCase(), modes.length);
   const freeIf = m[2] === undefined ? undefined : whole(condition)(lex(m[2]), 0, c)?.v;
   if (m[2] !== undefined && freeIf === undefined) return null;
   const effects: EffectIR[] = [];

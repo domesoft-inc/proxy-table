@@ -211,6 +211,22 @@ describe('an answer the engine refuses while he is casting', () => {
     // The move he was in the middle of is not tried again this turn.
     expect(memory.shelved).toContain('cast oX front');
   });
+  it('under a limit on the total he takes the best that fit, and never more', () => {
+    const sc = scenario({ players: 2, hands: [[basic('Forest'), sorcery('Small Rite', '{G}'), sorcery('Vast Rite', '{6}{G}')], []] });
+    const view = viewFor(sc.state, sc.lib, 0);
+    const from = view.hand.map((o) => o.id);
+    const id = (name: string) => view.hand.find((o) => o.def?.name === name)!.id;
+    const own = (name: string) => ({ manaCost: name === 'Vast Rite' ? '{6}{G}' : name === 'Small Rite' ? '{G}' : '', typeLine: '', text: '' });
+    const took = (n: number) => {
+      const atMost = { stat: 'manaValue', n, values: { [id('Forest')]: 0, [id('Small Rite')]: 1, [id('Vast Rite')]: 7 } };
+      const myPrompt = { id: 'p1', seat: 0, for: null, title: 'choosing for an effect', body: { k: 'chooseObjects', from, min: 0, max: 3, text: 'Choose up to 3 cards to put onto the battlefield.', atMost }, default: { k: 'chooseObjects', objs: [] } } as unknown as Prompt;
+      const move = decide({ ...view, myPrompt, waiting: [{ seat: 0, what: 'choosing' }] } as unknown as SeatView, fresh({ turn: view.turn.number }), { level: 'steady', own, dice: () => 0.99 });
+      return move?.t === 'answer' && move.answer.k === 'chooseObjects' ? move.answer.objs : null;
+    };
+    expect(took(8)).toContain(id('Vast Rite'));
+    expect(took(6)).not.toContain(id('Vast Rite'));
+    expect(took(6)).toContain(id('Small Rite'));
+  });
   it('a refused cast is still shelved as the cast', () => {
     const memory = fresh({ doing: 'cast oY front', last: { t: 'cast', obj: 'oY', face: 'front' } });
     refused(memory);

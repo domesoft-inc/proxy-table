@@ -51,6 +51,7 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('devour', 'dredge'), atLeastOne), ([kw, n]) => ({ kw: kw as 'devour' | 'dredge', n })),
   map(word('rebound'), () => ({ kw: 'rebound' as const })),
   map(word('retrace'), () => ({ kw: 'retrace' as const })),
+  map(lit('split second'), () => ({ kw: 'splitSecond' as const })),
   map(word('sunburst'), () => ({ kw: 'sunburst' as const })),
   map(lit('living weapon'), () => ({ kw: 'livingWeapon' as const })),
   // (Mayhem with no cost, CR 702.187c, is for lands and is not read.)
