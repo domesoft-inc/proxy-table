@@ -13,8 +13,8 @@
 // effect.ts, keyword.ts and compile.ts each list theirs with one line.
 //
 // Left unread on purpose: "except it's a Food artifact and loses all creature types" (whether it
-// stays a creature is not said), a copy "for each" of anything but the storm count, and "enters
-// as a copy of". ("Becomes a copy of" is read in becomeCopy.ts.)
+// stays a creature is not said) and a copy "for each" of anything but the storm count. ("Becomes a
+// copy of" is read in becomeCopy.ts, "enter as a copy of" in enterCopy.ts.)
 import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js';
 import type { CardType, Modification } from '../../state.js';
 import type { P } from './kit.js';
@@ -168,8 +168,9 @@ export const exception: P<Modification> = alt<P<Modification>[]>(
     lit("it isn't legendary"), lit('it is not legendary'), lit("it's not legendary"), lit("the token isn't legendary"), lit('the token is not legendary'),
     lit("they aren't legendary"), lit('they are not legendary'), lit("they're not legendary"), lit("the tokens aren't legendary"), lit('the tokens are not legendary'),
   ), (): Modification => ({ k: 'removeTypes', supertypes: ['legendary'], types: [], subtypes: [] })),
-  map(seq(is, opt(word('a', 'an')), moreTypes, besidesTypes), ([, , ts]): Modification =>
-    ({ k: 'addTypes', supertypes: [], types: ts.types, subtypes: ts.subtypes })),
+  // "it's a legendary Elf in addition to its other types"
+  map(seq(is, opt(word('a', 'an')), opt(word('legendary')), moreTypes, besidesTypes), ([, , legendary, ts]): Modification =>
+    ({ k: 'addTypes', supertypes: legendary === undefined ? [] : ['legendary'], types: ts.types, subtypes: ts.subtypes })),
   map(seq(opt(word('it', 'they')), word('has', 'have', 'gains', 'gain'), lazy(() => granted)), ([, , abilities]): Modification => ({ k: 'addAbilities', abilities: abilities as AbilityIR[] })),
 );
 

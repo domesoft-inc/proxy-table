@@ -269,6 +269,12 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
         const { source, ...rest } = rep.match;
         return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'counters') ? body : null;
       }
+      // "Enter as a copy of any creature card in your graveyard that was put there ...": the full matcher looks (enterCopy.ts).
+      const copied = b.rep as { apply?: Rec } | undefined;
+      if (copied?.apply?.k === 'entersAsCopy') {
+        const { of, ...rest } = copied.apply;
+        return moreFields(rest).size === 0 && !offBattlefield({ of }) && only({ of }, 'counters', 'damaged', 'attached', 'colorCount', 'anyOf', 'enteredThisTurn', 'diedThisTurn') ? body : null;
+      }
       return moreFields(body).size === 0 ? body : null;
     }
     // Keywords with a description (protection), other replacement effects: their matchers do not know these fields.

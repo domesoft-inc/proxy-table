@@ -18,13 +18,14 @@ import { enteringChanges, enteringLoyalty, orderPrompt, replaceEntering, replace
 import { askUntapInstead, deferDraw, drawCount, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
+import { askEnterCopy, entersAsCopy, runEnterCopy } from './enterCopy.js';
 import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal.js';
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
 import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
-import type { TokenSpec } from './ir.js';
+import type { AbilityIR, ReplacementIR, TokenSpec } from './ir.js';
 import { statedToken } from './tokenDefs.js';
 import {
   HIDDEN_ZONES, cardOf, findObject, getObject, makeMoveRequest, makeObject, makeStackData, objectsIn,
@@ -306,7 +307,10 @@ function moveOne(
     deferForOrder(state, obj, req, leaving.ask, memo, queueAt);
     return { k: 'deferred' };
   }
-  const entering = replaceEntering(state, lib, obj, leaving.req, leaving.returned);
+  // "You may have ~ enter as a copy of ...": nothing about how it enters is applied before that is settled (enterCopy.ts).
+  const copier = leaving.req.to === 'battlefield' && leaving.req.cause !== 'fix' && !leaving.req.faceDown && (obj.zone !== 'battlefield' || leaving.returned)
+    && entersAsCopy(state, lib, obj, leaving.req.controller ?? obj.owner);
+  const entering = copier ? { req: leaving.req, later: [], reveal: [] } : replaceEntering(state, lib, obj, leaving.req, leaving.returned);
   // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
   const instead = leaving.token;
   if (instead) {
@@ -324,7 +328,7 @@ function moveOne(
   // CR 310.4b: a battle likewise enters with defense counters, from the number the file gives as loyalty.
   let loyalty: number | 'ask' | null = null;
   // A card that enters face down is a creature and nothing else (CR 708.2a).
-  const before = enters && !req.faceDown ? chars(state, lib, obj.id) : null;
+  const before = enters && !req.faceDown && !copier ? chars(state, lib, obj.id) : null;
   const kind = before ? startingCounter(before.types) : null;
   if (kind && req.counters[kind] === undefined) {
     loyalty = enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, obj.stack?.x ?? null);
@@ -355,6 +359,7 @@ function moveOne(
   if (loyalty === 'ask' && result.k === 'moved' && result.obj !== null && result.to === 'battlefield') askLoyalty(state, result.obj, 1);
   // CR 310.9a: a battle gets its protector as it enters, by a fix too.
   if (battleTypes && result.k === 'moved' && result.obj !== null && result.to === 'battlefield') chooseProtector(state, lib, result.obj, battleTypes);
+  if (copier && result.k === 'moved' && result.obj !== null) { askEnterCopy(state, result.obj, spell, batchNo); return result; }
   // CR 702.136a: riot's choice, for a permanent that entered by the rules (a fix places it as the players say).
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') riotAfterEntering(state, lib, result.obj);
   // "As ~ enters, choose an opponent. ~ enters under their control" (control.ts), the same way.
@@ -401,6 +406,29 @@ export function loyaltyAfterTransform(state: GameState, lib: CardLibrary, id: Ob
   if (!kind || (obj.counters[kind] ?? 0) > 0) return;
   const printed = printedValues(state, lib, obj)?.loyalty ?? null;
   askLoyalty(state, id, printed && !printed.star && printed.n > 0 ? printed.n : 1);
+}
+
+/** All that is said about how a permanent enters, for one that has settled what it is a copy of (enterCopy.ts, CR 614.12). */
+function enterAsItIs(state: GameState, lib: CardLibrary, obj: GameObject, stack: StackData | null, more: readonly ReplacementIR[]): void {
+  const d = chars(state, lib, obj.id);
+  const own: AbilityIR[] = d.abilities.map((a) => a.ir);
+  for (const rep of more) own.push({ kind: 'replacement', rep, id: '', conf: 'understood', span: { line: 0, start: 0, end: 0, text: '' } } as unknown as AbilityIR);
+  const changes = enteringChanges(state, lib, d, own, d.controller, { ...obj, stack });
+  if (changes.tapped) obj.status.tapped = true;
+  for (const [kind, n] of Object.entries(changes.counters)) obj.counters[kind] = (obj.counters[kind] ?? 0) + n;
+  const kind = startingCounter(d.types);
+  if (kind) {
+    // CR 306.5b: its printed loyalty, besides any counters another effect adds.
+    const loyalty = enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, stack?.x ?? null);
+    if (loyalty === 'ask') askLoyalty(state, obj.id, 1);
+    else if (typeof loyalty === 'number' && loyalty > 0) obj.counters[kind] = (obj.counters[kind] ?? 0) + loyalty;
+  }
+  if (d.types.includes('battle')) chooseProtector(state, lib, obj.id, [...d.subtypes]);
+  riotAfterEntering(state, lib, obj.id);
+  entersUnderAfterEntering(state, lib, obj.id);
+  revealAfterEntering(state, lib, obj.id, changes.reveal);
+  chooseAfterEntering(state, lib, obj.id);
+  for (const l of changes.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.n);
 }
 
 /** The most loyalty counters the question accepts. */
@@ -464,21 +492,26 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
       id: freshId(state, taken), kind: 'token', owner: controller, controller, zone: 'battlefield',
       timestamp: stamp(state), tokenDef: clone(def), controlSinceTurn: state.turn.number,
     });
-    obj.status.tapped = opts.tapped || entering.tapped;
-    obj.counters = { ...entering.counters };
+    // A token that "may enter as a copy" settles that first, like a card (enterCopy.ts).
+    state.objects[obj.id] = obj;
+    const copier = entersAsCopy(state, lib, obj, controller);
+    obj.status.tapped = opts.tapped || (!copier && entering.tapped);
+    if (!copier) obj.counters = { ...entering.counters };
     // CR 306.5b: a planeswalker token enters with its loyalty too.
     const kind = startingCounter(v.types);
     const loyalty = kind && obj.counters[kind] === undefined ? enteringLoyalty(v.loyalty, null) : null;
-    if (kind && typeof loyalty === 'number' && loyalty > 0) obj.counters[kind] = loyalty;
-    state.objects[obj.id] = obj;
+    if (!copier && kind && typeof loyalty === 'number' && loyalty > 0) obj.counters[kind] = loyalty;
     state.zones.battlefield.push(obj.id);
-    if (loyalty === 'ask') askLoyalty(state, obj.id, 1);
-    for (const l of entering.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.n);
-    if (v.types.includes('battle')) chooseProtector(state, lib, obj.id);
-    riotAfterEntering(state, lib, obj.id);
-    revealAfterEntering(state, lib, obj.id, entering.reveal);
-    entersUnderAfterEntering(state, lib, obj.id);
-    chooseAfterEntering(state, lib, obj.id);
+    if (copier) askEnterCopy(state, obj.id, null, null);
+    else {
+      if (loyalty === 'ask') askLoyalty(state, obj.id, 1);
+      for (const l of entering.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.n);
+      if (v.types.includes('battle')) chooseProtector(state, lib, obj.id);
+      riotAfterEntering(state, lib, obj.id);
+      revealAfterEntering(state, lib, obj.id, entering.reveal);
+      entersUnderAfterEntering(state, lib, obj.id);
+      chooseAfterEntering(state, lib, obj.id);
+    }
     // CR 508.4: put onto the battlefield attacking; it was never declared, so no 'attack' event.
     if (opts.attacking && state.turn.combat) {
       const defender = defenderFor(state, lib, opts.attacking);
@@ -648,6 +681,7 @@ function memoOf(t: Task): MoveMemo | null {
  */
 export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if (isReplaceTask(t as Task)) return runReplaceTask(state, lib, t as Task, resumeDraw);
+  if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterCopy') return runEnterCopy(state, lib, t as Task, (obj, stack, more) => enterAsItIs(state, lib, obj, stack, more));
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterChoice') return runEnterChoice(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTER_REVEAL) return runEnterReveal(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTERS_UNDER) return runEntersUnder(state, lib, t as Task);

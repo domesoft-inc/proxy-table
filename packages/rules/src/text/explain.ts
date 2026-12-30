@@ -1426,6 +1426,12 @@ function replacementText(r: ReplacementIR): string {
   const subject = r.match.what === 'self' || r.match.what === undefined ? '~ enters' : cap(filterText(r.match.what, true)) + ' enter';
   switch (r.apply.k) {
     case 'chooseAsEnters': return enterChoiceText(r.apply);
+    case 'entersAsCopy': {
+      const also = [...(r.apply.keepName ? ['its name is ~'] : []), ...(r.apply.except ? [exceptText(r.apply.except, false).replace(/^, except /, '')] : []),
+        ...(r.apply.counters ?? []).map((k) => 'it enters with ' + (k.n === 1 ? 'an additional ' : amountText(k.n) + ' additional ') + k.kind + (k.n === 1 ? ' counter' : ' counters') + ' on it' + (k.ifType ? " if it's " + article(k.ifType) : ''))];
+      const except = also.length > 0 ? ', except ' + also.join(' and ') : '';
+      return r.apply.dur ? 'As ~ enters, you may have it become a copy of ' + aFilter(r.apply.of) + ' until end of turn' + except : 'You may have ~ enter as a copy of ' + aFilter(r.apply.of) + except;
+    }
     case 'entersTapped': {
       // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless you revealed ... this way or ..." (grammar/revealLand.ts).
       if (r.unlessReveal) {

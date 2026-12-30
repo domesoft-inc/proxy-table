@@ -1447,6 +1447,12 @@ export type ReplacementOutcome =
    * with the permanent (GameObject.chosen, chosen.ts) for its other abilities (CR 607.2d). n: how
    * many creature types ("choose two creature types"), one when absent.
    */
+  /**
+   * "You may have ~ enter as a copy of any creature on the battlefield, except ..." (CR 614.1c, 614.12,
+   * 707.5): of what, whether it may be declined, the exceptions (CR 707.9), counters it enters with
+   * besides (each only if the copy is of that type), and dur for one that ends (enterCopy.ts).
+   */
+  | { k: 'entersAsCopy'; of: ObjectFilter; may?: true; except?: Modification[]; keepName?: true; counters?: { kind: string; n: Quantity; ifType?: CardType }[]; dur?: 'untilEOT' }
   | { k: 'chooseAsEnters'; of: 'color' | 'creatureType' | 'cardName' | 'player' | 'opponent' | 'word'; n?: number; options?: string[];
       /** "a color other than green": the colour that may not be chosen. */
       except?: Color }
