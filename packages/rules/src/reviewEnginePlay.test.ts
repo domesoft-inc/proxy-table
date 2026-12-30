@@ -244,6 +244,28 @@ describe('counters for each 1 damage prevented this way', () => {
   it('one that prevents it all still counts all of it, alone or beside a fog', () => {
     expect([zapped(wall({ what: mine }), null), zapped(wall({ what: mine }), 'Test Fog')]).toStrictEqual([[0, 3], [0, 3]]);
   });
+  it('two effects give each its own share, and no damage counts twice', () => {
+    const shares = (dealt: number, ...effects: (number | 'all' | 'plain')[]) => {
+      const walls = effects.map((n, i) => enchantment('Vim ' + i, '{1}', { abilities: [n === 'plain'
+        ? { kind: 'replacement', conf: 'understood', span: dataSpan('Prevent 1 of that damage.'), rep: { event: 'damage', match: { what: mine }, apply: { k: 'prevent', n: 1 } } }
+        : vim({ what: mine }, n)] }));
+      const hit = written('Test Zap', 'Sorcery', '{R}', 'Test Zap deals ' + dealt + ' damage to target creature.');
+      const t = playTable({ hands: [[hit], []], battlefield: [[...walls, ox()], []] });
+      const puts = t.cast(0, 'Test Zap', aimAt(['Ox'])).flatMap((e) => (e.e.k === 'counters' ? [[t.names([e.source as string])[0], e.e.delta]] : []));
+      return { got: got(t), puts };
+    };
+    expect(shares(3, 1)).toStrictEqual({ got: [2, 1], puts: [['Vim 0', 1]] });
+    expect(shares(3, 1, 1)).toStrictEqual({ got: [1, 2], puts: [['Vim 0', 1], ['Vim 1', 1]] });
+    // Less damage than the two could prevent.
+    expect(shares(3, 2, 2)).toStrictEqual({ got: [0, 3], puts: [['Vim 0', 2], ['Vim 1', 1]] });
+    expect(shares(1, 1, 1)).toStrictEqual({ got: [0, 1], puts: [['Vim 0', 1]] });
+    // One that prevents all takes what the ones before it left.
+    expect(shares(3, 1, 'all')).toStrictEqual({ got: [0, 3], puts: [['Vim 0', 1], ['Vim 1', 2]] });
+    expect(shares(3, 'all', 1)).toStrictEqual({ got: [0, 3], puts: [['Vim 0', 3]] });
+    expect(shares(3, 'all', 'all')).toStrictEqual({ got: [0, 3], puts: [['Vim 0', 3]] });
+    // Prevention without counters gives none of its own.
+    for (const both of [['plain', 1], [1, 'plain']] as const) expect(shares(3, ...both).got).toStrictEqual([1, 1]);
+  });
   it('one on the creature itself gives counters to that creature only', () => {
     const table = () => playTable({ hands: [[zap()], []], battlefield: [[creature('Vim Ox', '{1}', 2, 9, { abilities: [vim({ what: 'self' })] }), ox()], []] });
     const own = table();
