@@ -84,6 +84,13 @@ export function knownSource(state: GameState, obj: GameObject, seat: Seat | null
   return wasPublic || (now !== undefined && canSee(state, now, seat)) ? { key: lki.def ?? '', name: lki.name } : null;
 }
 
+/** An ability not yet activated, of a card this viewer may not know. */
+function hiddenSource(state: GameState, obj: GameObject, seat: Seat | null): boolean {
+  const source = obj.stack?.source;
+  const now = source === null || source === undefined ? undefined : findObject(state, source);
+  return obj.stack?.complete === false && now !== undefined && !canSee(state, now, seat);
+}
+
 /**
  * The events a seat (null: a spectator) may be sent, safe to send: only the events visible to
  * it (events.visibleTo), and in them no id of an object that is hidden from it now. A public
@@ -285,6 +292,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     if (s.ability?.kind === 'activated' && (s.ability.special?.k === 'turnUp' || s.ability.special?.k === 'foretell') && obj.controller !== viewer) return null;
     let source: StackItemView['source'] = null;
     let text = s.text;
+    let { confidence } = s;
     if (s.kind === 'spell') {
       // CR 601.2a: a spell is public once it is on the stack, unless it was cast face down (CR 708.4).
       if (sees(obj)) {
@@ -296,6 +304,8 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     } else {
       const from = knownSource(state, obj, viewer);
       source = from && sourceOf(from.key, from.name);
+      // An ability of a card in a hand whose cost is still being paid can be taken back (CR 602.2, 734.1): until it is activated its words would tell the card.
+      if (hiddenSource(state, obj, viewer)) { text = ''; confidence = 'understood'; }
     }
     return {
       id: obj.id,
@@ -306,7 +316,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
       targets: s.targets.map((list) => list.filter(visibleTarget).map((t) => clone(t))),
       x: s.x,
       modes: [...s.modes],
-      confidence: s.confidence,
+      confidence,
       inProgress: !s.complete,
       ...(obj.kind === 'spellCopy' ? { copy: true as const } : {}),
     };

@@ -261,3 +261,26 @@ describe('beholding: what the hand holds is not told by the question (CR 701.4a,
     sameFor([0, 1, 2], (k) => told(inHand(order(text), wyrm, k), (t) => { t.put(0, 'Test Order'); untilAsked(t, 0, 'beholding', say(true)); }));
   });
 });
+
+describe('an ability of a card in a hand, while its activation can still be taken back (CR 602.2, 734.1)', () => {
+  it.each([
+    ['suspend', ['Suspend 3—{1}{G}', 'Suspend 4—{G}']],
+    ['a discard of the card itself', ['{2}, Discard this card: You gain 2 life.', '{1}, Discard this card: Draw a card.']],
+    ['cycling', ['Cycling {2}', 'Cycling {1}']],
+    ['foretell', ['You gain 3 life.\nForetell {2}{B}', 'Draw a card.\nForetell {1}{B}']],
+  ] as [string, string[]][])('%s: its words are not shown, and taken back nothing was', (_what, texts) => {
+    sameFor([0, 1], (k) => told({ hands: [[readCard(k === 0 ? 'Hid Ant' : 'Hid Bee', 'Sorcery', '{4}{G}', texts[k] as string)], [], []] }, (t) => {
+      const mine = viewFor(t.sc.state, t.sc.lib, 0).myActions.find((a) => a.action.t === 'activate');
+      t.d.act(0, mine?.action as never);
+      expect(viewFor(t.sc.state, t.sc.lib, 0).stack[0]?.text).not.toBe('');
+      t.d.act(0, { t: 'cancel' });
+    }));
+  });
+  it('foretold, its name is in nothing that the others are sent', () => {
+    sameFor([0, 1], (k) => told({ hands: [[readCard(k === 0 ? 'Hid Ant' : 'Hid Bee', 'Sorcery', '{4}{G}', k === 0 ? 'You gain 3 life.\nForetell {2}{B}' : 'Draw a card.\nForetell {1}{B}')], [], []] }, (t) => {
+      t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((a) => a.action.t === 'activate')?.action as never);
+      t.settle();
+      expect(t.sc.find(k === 0 ? 'Hid Ant' : 'Hid Bee').status.faceDown).toBe(true);
+    }));
+  });
+});
