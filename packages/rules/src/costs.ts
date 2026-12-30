@@ -24,7 +24,7 @@ import type { CostChanges } from './playerRules.js';
 import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
-import { matchesObjectFilter } from './layers.js';
+import { matchBody, matchesObjectFilter } from './layers.js';
 import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, zoneList } from './state.js';
@@ -833,8 +833,16 @@ export function refreshPayPrompt(state: GameState, lib: CardLibrary): void {
 }
 
 function planFor(state: GameState, lib: CardLibrary, ctx: PayContext): PaymentPlan | null {
-  const extra: PlanExtra = { exclude: ctx.cost.tap && ctx.source !== null ? [ctx.source] : [], reserveLife: lifeOfParts(ctx.cost, ctx.x, { state, lib, seat: ctx.seat }) };
+  const extra: PlanExtra = { exclude: ctx.cost.tap && ctx.source !== null ? [ctx.source] : [], reserveLife: lifeOfParts(ctx.cost, ctx.x, { state, lib, seat: ctx.seat }), ...(countsColors(state, lib, ctx) ? { colors: true } : {}) };
   return planPaymentWith(state, lib, ctx.seat, ctx.cost, { x: ctx.x, forObj: ctx.obj }, extra);
+}
+
+/** Whether the colors of the mana spent on a spell matter to it: sunburst (CR 702.44a), "for each color of mana spent to cast it", or a waiting "when you next cast ..., that spell gains sunburst". */
+function countsColors(state: GameState, lib: CardLibrary, ctx: PayContext): boolean {
+  if (findObject(state, ctx.obj)?.stack?.kind !== 'spell') return false;
+  const d = chars(state, lib, ctx.obj);
+  return d.abilities.some((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'sunburst') || JSON.stringify(a.ir).includes('"spent":"colors"'))
+    || state.delayed.some((w) => w.controller === ctx.seat && w.when.ev === 'cast' && JSON.stringify(w.effect).includes('"kw":"sunburst"') && matchBody(state, { ...w.when.filter, controller: 'any' }, d, ctx.seat, w.source));
 }
 
 const SAY: Record<ObjectPart['k'], string> = {

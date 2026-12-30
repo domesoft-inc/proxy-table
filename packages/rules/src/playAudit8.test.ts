@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance, mainOf } from './testing/advance.js';
 import { aimAt, both, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { artifact, basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
@@ -159,5 +159,40 @@ describe('"put one of those cards on top of your library and the rest on the bot
       const t = enter(p, () => undefined);
       expect([questions(t), library(t, 0)]).toStrictEqual([[], top]);
     }
+  });
+});
+
+describe('the payment proposed for a spell that counts the colors of mana spent (CR 702.44a, 601.2g)', () => {
+  const plains = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
+  const many = [...plains(4), basic('Island'), basic('Swamp'), basic('Forest')];
+  const cast = (card: CardSpec, own: CardSpec[], pool = ''): PlayTable => {
+    const t = playTable({ libraries: lands(2), pools: [pool, ''], hands: [[card], []], battlefield: [own, []] });
+    t.cast(0, card.card.name);
+    return t;
+  };
+  const tapped = (t: PlayTable): string[] => t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.status.tapped).flatMap((id) => t.names([id])).sort();
+  it('converge and sunburst: as many colors as there are, and no land more than it takes', () => {
+    const golem = readCard('Test Golem', 'Artifact Creature — Golem', '{4}', 'Converge — Test Golem enters with a +1/+1 counter on it for each color of mana spent to cast it.', '1/1');
+    const prism = thing('Test Lens', 'Artifact', 'Sunburst', '{3}');
+    const a = cast(golem, many);
+    expect([a.sc.find('Test Golem').counters, tapped(a)]).toStrictEqual([{ '+1/+1': 4 }, ['Forest', 'Island', 'Plains', 'Swamp']]);
+    expect(cast(prism, many).sc.find('Test Lens').counters).toStrictEqual({ charge: 3 });
+  });
+  it('mana already floating is spent, not left for the sake of a color', () => {
+    const t = cast(thing('Test Lens', 'Artifact', 'Sunburst', '{2}'), many, 'WW');
+    expect([t.sc.find('Test Lens').counters, tapped(t)]).toStrictEqual([{ charge: 1 }, []]);
+  });
+  it('from the pool, of what floats, the different colors', () => {
+    expect(cast(thing('Test Lens', 'Artifact', 'Sunburst', '{2}'), [], 'WWU').sc.find('Test Lens').counters).toStrictEqual({ charge: 2 });
+  });
+  it('a spell given sunburst as it is cast counts them as well', () => {
+    const array = thing('Test Array', 'Artifact', '{T}: Add one mana of any color. When you next cast an artifact spell this turn, that spell gains sunburst.');
+    const t = playTable({ libraries: lands(2), pools: ['', ''], hands: [[thing('Test Rock', 'Artifact', '', '{2}')], []], battlefield: [[array, ...many], []] });
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Array'), ability: 0, choice: 0 });
+    t.cast(0, 'Test Rock');
+    expect(t.sc.find('Test Rock').counters).toStrictEqual({ charge: 2 });
+  });
+  it('any other spell is paid as before', () => {
+    expect(tapped(cast(artifact('Test Rock', '{3}'), many)).length).toBe(3);
   });
 });
