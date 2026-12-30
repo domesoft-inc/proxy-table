@@ -141,7 +141,6 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       const slice = (): void => {
         const began = Date.now();
         while (race.winner === null && race.time < race.seconds * 4 && Date.now() - began < 30) advance(1);
-        painter.paint(race, backers);
         if (race.winner === null && race.time < race.seconds * 4) {
           timer = setTimeout(() => {
             // Left while they were running.
@@ -149,6 +148,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
           }, 0);
           return;
         }
+        // Only the finish is drawn: with motion off nothing is shown moving.
+        painter.paint(race, backers);
         settle();
       };
       return slice();
