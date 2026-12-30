@@ -820,6 +820,8 @@ export type StepIR =
       among?: true;
       /** "from among them", with more to follow about the same cards: only among the cards set aside (Ref aside). */
       aside?: true;
+      /** "a creature card and/or a land card": what the choice just before took stays chosen ("them"), and cannot be chosen again. */
+      plus?: true;
       /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. */
       orYard?: true;
       /** "with total mana value 4 or less": what those chosen have between them (CR 608.2d). */
@@ -848,6 +850,8 @@ export type StepIR =
       exiles?: true;
       /** aside: the cards stay where they are, set aside for the instructions that follow (Ref aside, StepIR putRest). */
       to: 'hand' | 'battlefield' | 'exile' | 'aside'; tapped?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'shuffle' | 'aside' }
+  /** "Creatures you control gain flying until end of turn if a creature you control has flying. The same is true for ...": each of these abilities that some of them has, given to all of them; protection and landwalk of the same kinds (effects/permanents.ts). */
+  | { op: 'shareKeywords'; filter: ObjectFilter; kws: KeywordId[]; dur: Duration }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
   | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR }
   | { op: 'delayed'; when: TriggerIR; body: EffectIR;

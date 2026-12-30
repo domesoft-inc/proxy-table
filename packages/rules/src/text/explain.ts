@@ -622,6 +622,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one((eq ? src + ' damage ' + eq + ' to ' + to : src + ' ' + amountText(s.n) + ' damage to ' + to + amountTail(s.n)) + fixed);
     }
     case 'regenerate': return one('regenerate ' + refText(s.what));
+    case 'shareKeywords': return one(filterText(s.filter, true) + ' gain ' + durText(s.dur) + ' each of these abilities that one of them has: ' + s.kws.map((k) => KEYWORDS[k].name.toLowerCase()).join(', '));
     case 'phaseOut': return one(refText(s.what) + (/^(?:~|it|target|another target|enchanted|equipped)\b/.test(refText(s.what)) && !(s.what.t === 'target' && s.what.req.max > 1) ? ' phases out' : ' phase out'));
     case 'aim': return one('choose ' + refText(s.what));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad': return one((s.op === 'tap' && s.orUntap ? 'tap or untap' : s.op) + ' ' + refText(s.what)

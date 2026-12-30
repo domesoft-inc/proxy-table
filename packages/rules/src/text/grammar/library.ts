@@ -19,6 +19,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { amount, count, forEach, thatMany, whereX } from './quantity.js';
 import { itRef } from './target.js';
+import { sharedKeywords } from './sharedKeywords.js';
 
 type Steps = StepIR[];
 type Look = Extract<StepIR, { op: 'look' }>;
@@ -391,4 +392,4 @@ const foundThenPlaced: P<Steps> = map(
   },
 );
 
-export const libraryAcross: P<Steps> = alt(revealUntil, fromShownHand, choiceFirst, foundThenPlaced);
+export const libraryAcross: P<Steps> = alt(sharedKeywords, revealUntil, fromShownHand, choiceFirst, foundThenPlaced);

@@ -6,7 +6,7 @@ import { chars, controllerOf } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { removeFromCombat } from '../combat.js';
 import { emit } from '../events.js';
-import type { Duration, ObjectFilter } from '../ir.js';
+import type { AbilityIR, Duration, ObjectFilter } from '../ir.js';
 import { KEYWORDS } from '../keywords.js';
 import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
@@ -95,6 +95,21 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   }
   addEffect(run, '6', ids, { k: 'addAbilities', abilities: clone(abilities) }, step.dur);
   memo.them = ids;
+  return 'next';
+}
+
+/** "Creatures you control gain flying until end of turn if a creature you control has flying", and the same for more keywords: looked at once, for what they have as this resolves (CR 608.2h, 611.2c). */
+export function shareKeywords(run: Run, step: StepOf<'shareKeywords'>): Out {
+  const ids = objectsOf(run, { t: 'each', filter: step.filter });
+  const had = new Map<string, AbilityIR>();
+  for (const id of ids) for (const { ir } of chars(run.state, run.lib, id).abilities) {
+    if (ir.kind !== 'keyword' || !step.kws.includes(ir.kw)) continue;
+    const { span: _span, ...what } = ir;
+    const key = JSON.stringify(what);
+    if (!had.has(key)) had.set(key, clone(ir));
+  }
+  if (had.size > 0) addEffect(run, '6', ids, { k: 'addAbilities', abilities: [...had.values()] }, step.dur);
+  run.memo.them = ids;
   return 'next';
 }
 

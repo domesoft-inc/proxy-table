@@ -44,7 +44,7 @@ export type QStep = StepIR
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
-  | { op: '_inTurn'; at: 'start' | 'did' | 'end' }
+  | { op: '_inTurn'; at: 'start' | 'did' | 'done' | 'end' }
   /** "Each player searches their library for ...": all of these players at the same time (effects/cards.ts searchTogether). */
   | { op: '_searchTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'search' }> }
   /** Inside StepIR eachOne: what "it" is from here on. */
@@ -97,6 +97,8 @@ export interface Memo {
   /** Who did what the last eachDoes said ("each player who discarded a card this way"), and the number of the last instruction before it (effects/inTurn.ts). */
   doers?: Seat[];
   turnsFrom?: number;
+  /** What the players of a running eachDoes acted on so far: "those creatures" afterwards. */
+  turnsThem?: ObjId[];
   /** The cards a look or reveal of this resolution showed, and who could see each before (looks.ts): put back when it ends. */
   looked?: { id: ObjId; prev: Seat[] | 'all' }[];
 }

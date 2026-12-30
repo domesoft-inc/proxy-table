@@ -998,10 +998,10 @@ a spectator sees
      | Moss Asp 0 becomes tapped.
      | Moss Scout 0 attacks Elm.
      | Moss Asp 0 attacks Elm.
-     events 5/5/5/5/5, seq 605; views b4fba040756392c8 430113aefdc0938a 71b5297c30d3f823 fda1e4f8168c6e80 9b741d8f170fbb9f
+     events 5/5/5/5/5, seq 605; views 1c08f4e15c7756ed 0c1900e951fccd9e 656ce31778837b4f ef15ebd908910439 1353edbecaf4b995
 #188 Ash {"t":"pass"} -> ok
      | Turn 13 (Ash): declare blockers step.
-     events 3/3/3/3/3, seq 608; views 75c1d518e5affc27 c47a2e91c7dd1568 e99628949e076fde b20a79347107babc d21f7df2c00130ae
+     events 3/3/3/3/3, seq 608; views 9ee0babfc2cfdcdc 84f520e538867053 fb677093e8f2738f 4e451b13d55ecb4d ff4a2c29b8f06a75
 #189 Elm {"t":"pass"} -> ok
      | Turn 13 (Ash): combat damage step.
      | Moss Scout 0 deals 1 combat damage to Elm.
@@ -1054,7 +1054,7 @@ a spectator sees
      | Bog plays Mountain.
      events 2/2/2/2/2, seq 651; views 893836b494fa824c e82f196bd9106031 b13c5368d217d70f 3525f061b9d609e4 255711c7417c5cef
 
-==== after 200 accepted actions: state 317d5aab9986e669 ====
+==== after 200 accepted actions: state d0f8ff2b6585c51e ====
 Ash sees
   turn 14 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): -
@@ -1541,18 +1541,18 @@ a spectator sees
 #273 Dawn {"t":"answer","prompt":"plmkh17g007","answer":{"k":"attackers","attacks":[{"id":"ovumwc300tb","target":{"player":0}}]}} -> ok
      | Murk Mourner 2 becomes tapped.
      | Murk Mourner 2 attacks Ash.
-     events 3/3/3/3/3, seq 863; views 0387bf242114d2da 75ecb1a9e20c25e8 c30aba9635030681 8ba69f75e3a91341 1c0b89348220fdba
+     events 3/3/3/3/3, seq 863; views b3d99db5e14fe24c d7334b2877c6bbfc 77109c7ca896d542 d40fdff04da62dff 579f209d89a1c83b
 #274 Dawn {"t":"pass"} -> ok
      | Turn 19 (Dawn): declare blockers step.
-     events 2/2/2/2/2, seq 865; views 25cc7b516f115409 5442a4836567bc22 25e585fdd2e9d4b2 138d127c19b05e02 fb0dbdd5490f1f45
+     events 2/2/2/2/2, seq 865; views 33db747a61094adf 49a431765173fb64 6d546e40eea2bf53 c9aa9b5be52dc355 98948f6fcd932dc6
 #275 Ash {"t":"answer","prompt":"p22mruxiy85","answer":{"k":"blockers","blocks":[{"id":"oehpi9hyby7","attackers":["ovumwc300tb"]},{"id":"owlqkd38qhx"... (221 chars) -> ok
      | Moss Asp 0 blocks Murk Mourner 2.
      | Moss Bear 0 blocks Murk Mourner 2.
      | Moss Scout 0 blocks Murk Mourner 2.
-     events 4/4/4/4/4, seq 869; views c8b47d031a62d40f cfc01248e8541386 f6dab39b5be29404 1f3e3b886aab7f82 f1e70555144a9b51
+     events 4/4/4/4/4, seq 869; views 9e3c060b1f7f60f2 5538bfd5bf6c0e25 9d94d757029d75e7 b6b2ccba5a84fbc4 f95da489f9f13836
 #276 Ash {"t":"pass"} -> ok
      | Turn 19 (Dawn): combat damage step.
-     events 2/2/2/2/2, seq 871; views 045e7016ad3e0b5f 5fc3a8392bd0db2d 243c000d9b99418b 8aec34ef6979ed80 4213c0f4a2a86b97
+     events 2/2/2/2/2, seq 871; views fa1707f6ea79efed 4d30c09daaf3b61e 63ff6b360a9b479f 941d884605027a12 cde38e8c57f64a0a
 #277 Dawn {"t":"answer","prompt":"pdyh36c3uz7","answer":{"k":"assignDamage","amounts":[1,0,0]}} -> ok
      | Murk Mourner 2 deals 1 combat damage to Moss Asp 0.
      | Moss Asp 0 deals 1 combat damage to Murk Mourner 2.
@@ -1561,15 +1561,15 @@ a spectator sees
      | Moss Asp 0 is destroyed (from the battlefield to Ash's graveyard).
      | Murk Mourner 2 is destroyed (from the battlefield to Dawn's graveyard).
      | Murk Mourner 2 triggers: “Whenever another creature dies, you gain 1 life.”
-     events 8/8/8/8/8, seq 879; views 6f6fc7326842b2dc 8f2d8ff6cc4031f9 1f6630463de6d8ec 11dc62f6006b2584 234ee38aeed8e431
+     events 8/8/8/8/8, seq 879; views a508a71a25ce6bbd fea02c6c2335078b d932d5dd3a5e7b99 85952e389e19a630 907c7ba738de08ce
 #278 Dawn {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 880; views 4b8c83e00d15dc69 634df86a2087ffbd 9a3633b0fc254636 1e5cf7dda2b493c3 c50b06b3c9eab358
+     events 1/1/1/1/1, seq 880; views adb7a5cd7ab94538 d18b5bdbd2985e3a 85a5cdb34a3a8ab7 b947f2331b400ce0 31f6d7bef618fe69
 #279 Elm {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 881; views 781a0aff400b6f50 b3ee7d529413719a 356bce3065883a80 f181cf33c89c92c3 c132ea2a2c240119
+     events 1/1/1/1/1, seq 881; views a959a63370067805 6f3b6503251dd4df d4564be749c773b2 c42e8c6553913fba a527434ceb3ce642
 #280 Ash {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 882; views 1cb0130dd8b8172c 8cc43f844ccd406d df799728b8873ea9 efe8fd9d989d64a7 8caa2bc6fe6c2c66
+     events 1/1/1/1/1, seq 882; views 03871c75f7ddf08d 83b3738b7e92ed12 27c33f8f5ac952d9 729a805dcf777636 1eb358fe636b4307
 #281 Bog {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 883; views 479141b3f275cbc3 18bd0b1663d986c1 aa4fb053cec3a09d 402b2ff4db6de5aa b9423ce25a3ff106
+     events 1/1/1/1/1, seq 883; views 293e331f4282fc20 37f6580e5f5073bc daf03bb9e6d5a4b9 7c562cbe29f915c8 59141e3d340b24fc
 #282 Dawn {"t":"answer","prompt":"p2o8tzp1ca9","answer":{"k":"resolveByHand","done":true}} -> ok
      | Dawn's ability changes nothing as it resolves. If it should have, use a fix.
      | Murk Mourner 2 ability resolves: “Whenever another creature dies, you gain 1 life.”
@@ -1637,4 +1637,4 @@ a spectator sees
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 927; views 87e9dda63b9d958f 4ad1f461ed99db23 33a3c1ed329e1d16 c0f052e649c349b4 46af19dc2ea960d4
 
-final state f36d46b3b8f9a6ef, v 298, turn 20
+final state 8512383466123e5a, v 298, turn 20

@@ -210,6 +210,9 @@ const create: P<Steps> = alt(
     if (typeof each !== 'object' || !('result' in each) || each.by !== undefined || each.types || each.filter?.controller !== undefined || r.n !== 1 || r.attacking || r.attachTo || r.spec.copyOf) return null;
     return one({ op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ op: 'token', spec: r.spec, n: { ...each, filter: sortFilter({ ...(each.filter ?? {}), controller: 'thatPlayer' }) }, under: 'thatPlayer', ...(r.tapped ? { tapped: true as const } : {}) }] } });
   }),
+  // "For each opponent, create two ... tokens that attack that opponent this turn if able" (CR 508.1d): each group has its own player to attack.
+  map(seq(lit('for each opponent'), punct(','), word('create'), tokenPhrase, lit('that (attack|attacks) that opponent this turn if able')), ([, , , r]) => (r.attacking || r.attachTo || r.spec.copyOf ? null
+    : one({ op: 'eachDoes', who: 'eachOpponent', body: { steps: [{ op: 'token', spec: r.spec, n: r.n, ...(r.tapped ? { tapped: true as const } : {}) }, { op: 'combatRule', what: { t: 'it' }, rule: { k: 'mustAttackYou', who: 'thatPlayer' }, dur: 'untilEOT' }] } }))),
   // "For each opponent you attacked this turn, create a tapped and attacking ... token": the count said first.
   map(seq(forEach, punct(','), word('create'), tokenPhrase), ([each, , , r]) => {
     const n = r.spec.copyOf || r.attachTo || r.attackingPlayer ? null : withForEach(r.n, each);
@@ -784,6 +787,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
   map(seq(alt(lit('it gains haste'), lit('they gain haste')), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
+  map(seq(lit('that creature gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it', noun: 'creature' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
   // "Gain half X life, rounded down" (CR 107.1a).
   map(seq(opt(word('you')), lit('gain half x life'), punct(','), word('rounded'), word('down', 'up')), ([, , , , way]) => one({ op: 'gainLife', who: 'you', n: { half: { x: true }, ...(way === 'up' ? { up: true as const } : {}) } })),
   map(seq(lit('that player loses half their life'), punct(','), word('rounded'), word('down', 'up')), ([, , , way]) => one({ op: 'loseLife', who: 'thatPlayer', n: { half: { lifeOf: 'thatPlayer' }, ...(way === 'up' ? { up: true as const } : {}) } })),
@@ -885,6 +889,8 @@ function sayOfTokens(steps: readonly StepIR[], said: NonNullable<ReturnType<type
     const inner = sayOfTokens(last.then.steps, said);
     return inner && [...steps.slice(0, -1), { ...last, then: { steps: inner } }];
   }
+  // "For each opponent, create two ... tokens that attack that opponent this turn if able. They gain haste": all of them.
+  if (last.op === 'eachDoes' && last.body.steps[0]?.op === 'token' && last.body.steps[1]?.op === 'combatRule') return [...steps, { op: 'grant', what: { t: 'it' }, abilities: said.abilities, dur: said.dur }];
   if (last.op !== 'token') return null;   // (populating is creating a token too: keywordsMore.ts)
   return [...steps, { op: 'grant', what: { t: 'it' }, abilities: said.abilities, dur: said.dur }];
 }
@@ -945,7 +951,7 @@ const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that playe
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));
 /** A reflexive "when you do" after an instruction that was no choice (CR 603.12): done without asking. */
-const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || (l.op === 'token' && l.under === undefined && !l.eachOpponent) || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
+const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || (l.op === 'token' && l.under === undefined && !l.eachOpponent) || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') || (l.op === 'move' && l.to === 'library' && l.what.t === 'it') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
 /** "Target opponent gains control of ~. When they do, ..." (CR 603.12): said of what the other player did. */
 const whenTheyDo = seq(alt(lit('when they do'), lit('when that player does')), opt(punct(',')));
 const reflexiveOfTheirs = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'control' && l.who !== undefined ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
@@ -1416,7 +1422,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const didNot = at(t, s, ifTheyDont, c);
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const reflexive = at(t, s, whenYouDo, c);
-    if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: l.who === 'you' ? paidWhen(l, reflexive) : paidBody(l, reflexive) } : reflexiveAfterCounters(l, body(reflexive))))) return;
+    if (reflexive !== null && continues((l) => (l.op === 'may' && !l.ifYouDo && !l.whenYouDo ? { ...l, whenYouDo: body(reflexive) } : l.op === 'pay' && !l.then ? { ...l, then: l.who === 'you' ? paidWhen(l, reflexive) : paidBody(l, reflexive) }
+      // "At the beginning of the next end step, put it on the bottom of your library. When you do, ...": said of what is done then.
+      : l.op === 'delayed' && l.when.ev === 'step' && l.body.steps.length === 1 ? ((inner) => (inner ? { ...l, body: { steps: [inner] } } : null))(reflexiveAfterCounters(l.body.steps[0] as StepIR, body(reflexive))) : reflexiveAfterCounters(l, body(reflexive))))) return;
     const theyDid = at(t, s, whenTheyDo, c);
     if (theyDid !== null && continues((l) => reflexiveOfTheirs(l, body(theyDid)))) return;
     // "You may cast that card. If you do, ..." (CR 608.2g): whether it was cast.
@@ -1527,6 +1535,13 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     for (let u = s + 1; u < e; u++) {
       const r = unlessPays(t, u, c);
       if (!r || r.i !== e) continue;
+      // "At the beginning of your next end step, sacrifice it unless you pay ...": paid, or not, at that time (CR 603.7).
+      const at_ = seq(delayedWhen, opt(punct(',')))(t, s, c);
+      if (at_ && at_.i < u) {
+        if (r.v.who !== 'you' || r.v.together) break;
+        out.steps.push({ op: 'delayed', when: at_.v[0], body: { steps: [{ op: 'pay', who: 'you', cost: r.v.cost, otherwise: { steps: chain(text, toks, at_.i, u, c) } }] } });
+        return;
+      }
       const before = chain(text, toks, s, u, c);
       // "unless they pay": only the player the ability was already about. With a target in the
       // sentence "they" may be that target's controller instead: not read.

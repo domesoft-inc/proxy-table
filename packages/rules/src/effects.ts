@@ -40,7 +40,7 @@ import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
 import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
 import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, move } from './effects/zones.js';
-import { tapOrUntap, pump, grant, goad, phaseOutStep, rule, transform, attachStep } from './effects/permanents.js';
+import { tapOrUntap, pump, grant, goad, phaseOutStep, shareKeywords, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { behold } from './effects/behold.js';
 import { exchangeLife } from './effects/exchangeLife.js';
@@ -268,7 +268,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   become,
   fight,
   goad,
-  phaseOut: phaseOutStep,
+  phaseOut: phaseOutStep, shareKeywords,
   search, _searchTogether: searchTogether,
   shuffle,
   shuffleInto,

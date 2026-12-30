@@ -126,7 +126,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const none = lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
-    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
+    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const [choice, act] = step.body.steps;
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
@@ -141,6 +141,8 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
     }));
   }
   const a = answers[0];
+  // What was to be chosen for it was not: "it" in what follows speaks of nothing, not of what the event was about.
+  if ((!a || a.k !== 'yesNo' || !a.yes) && step.body.steps.some((x) => x.op === 'chooses') && step.body.steps.at(-1)?.op === 'move') run.memo.them = [];
   if (!a || a.k !== 'yesNo' || !a.yes) return step.ifYouDont ? [...step.ifYouDont.steps] : 'next';
   if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
   // "You may discard a card. If you do, ...": what follows happens only when a card really was
@@ -195,8 +197,15 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
  * from a graveyard"); with upTo the player may choose fewer, also none. Nothing is targeted
  * (CR 115.1): hexproof and the like do not stop the choice.
  */
-export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, answers: Answer[] | null): Out {
+export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, answers: Answer[] | null, taken: readonly ObjId[] = []): Out {
   const { state, lib, memo } = run;
+  if (step.plus) {
+    const { plus: _plus, ...alone } = step;
+    const had = [...memo.them];
+    const out = playerChooses(run, alone, answers, had);
+    if (out === 'next') memo.them = [...had, ...memo.them];
+    return out;
+  }
   if (step.kinds) return choosesOfEachKind(run, step, step.kinds, answers);
   const n = whole(quantity(run, step.n));
   // "Each player ..." / "each opponent ...": one after the other in turn order (groupChooses); one player's choice, also "up to", is below.
@@ -249,6 +258,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     const yard = scr.yard ?? yards[0];
     from = from.filter((id) => getObject(state, id).owner === yard);
   }
+  if (taken.length > 0) from = from.filter((id) => !taken.includes(id));
   // "At random": the generator chooses (rng.ts), and nobody is asked.
   if (step.random) {
     const left = [...from];

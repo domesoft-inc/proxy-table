@@ -1498,7 +1498,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // "~ can't be blocked by Walls, and whenever ~ attacks, ...": a static ability and a triggered one
   // written as one sentence are two abilities (CR 113.3); the first must read whole.
   const joined = piece.modes.length === 0 ? /^(.+?),? and ((?:whenever|when|at the beginning of)\b.+)$/i.exec(piece.text) : null;
-  if (joined && readStatic(lex(joined[1] as string), c)) {
+  // Not inside a quoted ability: 'has "Whenever you cast a spell and whenever you draw a card, ..."' is one line.
+  if (joined && (joined[1] as string).split('"').length % 2 === 1 && readStatic(lex(joined[1] as string), c)) {
     const part = (text: string): Piece => ({ line: piece.line, raw: piece.raw, text, reminders: [], modes: [], notes: [] });
     return [...compilePiece(part(joined[1] as string), f), ...compilePiece(part(cap(joined[2] as string)), f)];
   }
