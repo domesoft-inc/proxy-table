@@ -306,16 +306,24 @@ describe('the least number of modes', () => {
   it.each<[string, number, boolean]>([
     ['Choose up to two —', 0, false], ['Choose up to one —', 0, false], ['Choose up to three of them —', 0, false], ['Choose any number —', 0, false],
     ['Choose one —', 1, false], ['Choose one or both —', 1, false], ['Choose one or more —', 1, false], ['Choose two —', 2, false], ['Choose three —', 3, false],
+    ['Choose up to two:', 0, false], ['Choose up to two.', 0, false], ['Choose up to two', 0, false], ['Choose up to two of them:', 0, false], ['Choose two:', 2, false],
     ['When Test Envoy enters, choose up to two —', 0, false], ['Choose two at random —', 2, true], ['Choose one at random —', 1, true],
   ])('%s', (header, least, random) => {
     expect(modesIn(header + list)).toMatchObject({ least, random, modes: { length: 3 } });
   });
-  it.each(['Choose up to two target creatures. Tap them.', 'Choose up to one target creature.' + list])('no choice of modes: %s', (text) => {
+  it.each([
+    'Choose up to two target creatures. Tap them.', 'Choose up to one target creature.' + list, 'Choose up to two target creatures:' + list, 'Choose up to two creatures you control.' + list,
+    // Without bullets only a dash makes the lines below it modes (text/split.ts).
+    'Choose up to two:\nDraw two cards.\nYou gain 2 life.', 'Choose up to two.\nDraw two cards.\nYou gain 2 life.',
+  ])('no choice of modes: %s', (text) => {
     expect(modesIn(text)).toBeNull();
   });
-  it('up to two modes with one card left: he casts it and takes what he can', () => {
-    const card = written('Test Menu', 'Sorcery', '{G}', 'Choose up to two —\n• Draw two cards.\n• You gain 2 life.\n• Draw three cards.');
+  it.each(['—', ':', '.'])('"up to two%s" modes with one card left: he casts it and takes what he can', (mark) => {
+    const card = written('Test Menu', 'Sorcery', '{G}', 'Choose up to two' + (mark === '—' ? ' ' : '') + mark + '\n• Draw two cards.\n• Create a 3/3 green Beast creature token.\n• Draw three cards.');
+    expect(card.extra.map((a) => a.conf)).toStrictEqual(['understood']);
+    const sc = scenario({ players: 2, hands: [[card], []], pools: ['GGGG', ''], libraries: [forests(1), forests(3, 'Far Wood')] });
+    expect(decide(viewFor(sc.state, sc.lib, 0), fresh(), { level: 'steady', own: ownOf(card), dice: () => 0.99 })).toMatchObject({ t: 'cast' });
     const r = castAs(card, forests(1));
-    expect([r.state.players[0]!.life - r.state.players[1]!.life, r.hand, r.state.stage]).toStrictEqual([2, 0, 'playing']);
+    expect([r.state.zones.battlefield.length, r.hand, r.state.stage]).toStrictEqual([1, 0, 'playing']);
   });
 });
