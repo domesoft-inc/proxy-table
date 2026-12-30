@@ -152,6 +152,9 @@ export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' 
  */
 function purpose(run: Run, many: boolean): string {
   const next = run.memo.q[1];
+  if (next?.op === 'counters' && next.on.t === 'it' && typeof next.n === 'number' && next.kind !== undefined && !next.like && !next.samePut && !next.own) {
+    return ' to put ' + (next.n === 1 ? (/^[aeiou]/.test(next.kind) ? 'an ' : 'a ') + next.kind + ' counter' : next.n + ' ' + next.kind + ' counters') + ' on';
+  }
   if (!next || !('what' in next) || typeof next.what !== 'object' || next.what.t !== 'it') return '';
   switch (next.op) {
     case 'destroy': return ' to destroy';

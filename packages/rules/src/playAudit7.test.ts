@@ -57,3 +57,20 @@ describe('"If it was an artifact" of a permanent that was returned (CR 608.2h, 9
     expect(lives(t)).toStrictEqual([40, 40]);
   });
 });
+
+describe('"blight 1" and other counters put on what is chosen: the question says so (CR 608.2d, 701.68a)', () => {
+  const ask = (text: string, c?: Chooser): [string[], number, number] => {
+    const t = playTable({ libraries: lands(2), battlefield: [[ox('Ox A', 5, 5), ox('Ox B', 5, 5)], [ox('Theirs')]], hands: [[spell('Test Act', text)], []] });
+    t.cast(0, 'Test Act', c ?? pick('Ox B'));
+    return [t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : [])), countersOf(t, 'Ox B', '-1/-1'), countersOf(t, 'Ox B')];
+  };
+  it('what kind of counter, and how many', () => {
+    expect(ask('Draw a card and blight 1. (Put a -1/-1 counter on a creature you control.)')).toStrictEqual([['Choose one of these to put a -1/-1 counter on.'], 1, 0]);
+    expect(ask('Blight 2. (Put two -1/-1 counters on a creature you control.)')).toStrictEqual([['Choose one of these to put 2 -1/-1 counters on.'], 2, 0]);
+  });
+  it('with one creature there is nothing to ask', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[ox()], [ox('Theirs')]], hands: [[spell('Test Act', 'Blight 1. (Put a -1/-1 counter on a creature you control.)')], []] });
+    t.cast(0, 'Test Act');
+    expect([asked(t, 'chooseObjects'), countersOf(t, 'Test Ox', '-1/-1')]).toStrictEqual([0, 1]);
+  });
+});
