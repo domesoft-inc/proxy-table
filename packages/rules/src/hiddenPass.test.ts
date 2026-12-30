@@ -284,3 +284,16 @@ describe('an ability of a card in a hand, while its activation can still be take
     }));
   });
 });
+
+describe('a commander found in a library or drawn (CR 903.9b)', () => {
+  it('the others are not told that it is the commander while its owner decides, nor when it is kept', () => {
+    const lord = asCommander(readCard('Hid Lord', 'Legendary Creature — Human', '{1}', '', '3/3'));
+    const { t, heard } = told({ hands: [[order('Draw a card.')], [], []], libraries: [[lord, ...filler()], filler(), filler()] }, (x) => {
+      x.cast(0, 'Test Order', (p) => (p.body.k === 'commanderToCommand' ? { k: 'commanderToCommand', move: false } : undefined));
+    });
+    expect(t.asked.map((p) => p.body.k)).toStrictEqual(['commanderToCommand']);
+    expect(t.sc.find('Hid Lord').zone).toBe('hand');
+    expect(heard.join()).not.toContain('their commander goes');
+    expect(heard.join()).not.toContain('Hid Lord');
+  });
+});

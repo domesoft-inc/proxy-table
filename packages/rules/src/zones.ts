@@ -148,7 +148,8 @@ function deferForCommander(state: GameState, obj: GameObject, req: MoveRequest, 
   const hiddenFrom = HIDDEN_ZONES.includes(obj.zone);
   const prompt = makePrompt(state, {
     seat,
-    title: 'choosing whether their commander goes to the command zone',
+    // Drawn, or found and not revealed, that it is the commander is the owner's to know until it goes there (CR 400.2).
+    title: hiddenFrom && !canSee(state, obj, null) ? 'deciding where a card goes' : 'choosing whether their commander goes to the command zone',
     body: { k: 'commanderToCommand', obj: obj.id, from: obj.zone, to: req.to },
     default: { k: 'commanderToCommand', move: true },
     for: canSee(state, obj, seat) ? obj.id : null,
