@@ -3,6 +3,7 @@
 // with nothing to be, a shield that a creature arriving later stands under too, and others.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
+import { maySpend } from './mana.js';
 import { advance } from './testing/advance.js';
 import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
@@ -168,12 +169,43 @@ describe('"partner with" another card that shares a word of this card\'s name (C
   const twin = (name: string, other: string): CardSpec => readCard(name, 'Legendary Creature — Elf', '{1}', 'Partner with ' + other + '\nWhenever ' + name.split(' ')[0] + ' attacks, you gain 1 life.', '2/2');
   it('the search looks for the other name as it is printed', () => {
     const t = playTable({ libraries: [[basic('Plains'), ox('Berin Levellane'), basic('Plains')], []], hands: [[twin('Alva Levellane', 'Berin Levellane')], []] });
-    t.cast(0, 'Alva Levellane', both(aimAt([0]), both(say(true), (p) => (p.body.k === 'chooseObjects' || p.body.k === 'search' ? pick('Berin Levellane')(p, t) : undefined))));
+    t.cast(0, 'Alva Levellane', both(aimAt([0]), both(say(true), (p) => (p.body.k === 'chooseObjects' ? pick('Berin Levellane')(p, t) : undefined))));
     expect(t.names(t.hand(0))).toStrictEqual(['Berin Levellane']);
   });
   it('the rest of the card still speaks of itself by its short name', () => {
     const t = playTable({ libraries: lands(2), battlefield: [[twin('Alva Levellane', 'Berin Levellane')], []] });
     fight(t, [['Alva Levellane', 1]]);
     expect(t.life(0)).toBe(41);
+  });
+});
+
+describe('Junk, Powerstone and Shard tokens have what the rules give them (CR 111.10e, 111.10h, 111.10t)', () => {
+  const maker = (words: string): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Forge', 'Sorcery', '{0}', words), readCard('Test Relic', 'Artifact', '{1}', ''), creature('Test Colt', '{1}', 1, 1)], []], pools: ['', ''] });
+    t.cast(0, 'Test Forge');
+    return t;
+  };
+  it('a Shard is an enchantment: scry 1, then draw a card', () => {
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Forge', 'Sorcery', '{1}', 'Create a Shard token.')], []] });
+    t.cast(0, 'Test Forge');
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Shard')).types).toStrictEqual(['enchantment']);
+    t.activate(0, 'Shard', 0);
+    expect([t.hand(0).length, board(t)]).toStrictEqual([1, []]);
+  });
+  it('a Junk token exiles the top card, which may be played this turn', () => {
+    const t = playTable({ libraries: lands(2), hands: [[readCard('Test Forge', 'Sorcery', '{1}', 'Create a Junk token.')], []] });
+    t.cast(0, 'Test Forge');
+    t.activate(0, 'Junk', 0);
+    const [gone] = t.sc.state.zones.exile;
+    t.d.act(0, { t: 'playLand', obj: gone!, face: 'front' });
+    expect(board(t)).toStrictEqual(['Plains']);
+  });
+  it('the mana of a Powerstone pays for an artifact and for an ability, not for another spell', () => {
+    const t = maker('Create a Powerstone token.');
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Powerstone'), ability: 0, choice: null });
+    expect(t.sc.state.players[0]!.pool.map((u) => u.type)).toStrictEqual(['C']);
+    const [unit] = t.sc.state.players[0]!.pool;
+    const of = (kind: 'spell' | 'ability', name: string) => maySpend(unit!, { kind, d: chars(t.sc.state, t.sc.lib, t.sc.id(name)) });
+    expect([of('spell', 'Test Relic'), of('spell', 'Test Colt'), of('ability', 'Test Colt'), maySpend(unit!, null)]).toStrictEqual([true, false, true, true]);
   });
 });

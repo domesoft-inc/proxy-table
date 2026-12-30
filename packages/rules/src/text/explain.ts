@@ -470,6 +470,7 @@ function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
     else if (r.k === 'spells' && r.from) out += '. Spend this mana only to cast ' + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells') + ' from your graveyard';
     else if (r.k === 'spells') out += '. Spend this mana only to cast ' + (r.filter ? filterText({ ...r.filter, zone: 'stack' }, true) : 'spells');
     else if (r.k === 'abilities') out += '. Spend this mana only to activate abilities' + (r.filter ? ' of ' + filterText(r.filter, true) : '');
+    else if (r.k === 'spellsOrAbilities' && r.anyCost) out += ". This mana can't be spent to cast a spell other than " + filterText({ ...r.filter, zone: 'stack' }, true);
     else if (r.k === 'spellsOrAbilities') out += '. Spend this mana only to cast ' + filterText({ ...r.filter, zone: 'stack' }, true) + ' or activate abilities' + (r.anyAbility ? '' : ' of ' + filterText(r.filter, true));
     else if (r.k === 'manual') out += '. ' + r.text;
   }

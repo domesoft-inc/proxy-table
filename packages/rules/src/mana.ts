@@ -354,7 +354,7 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
 export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
   const r = unit.restriction;
   if (r === null || r.k === 'manual') return true;
-  if (target === null) return false;
+  if (target === null) return r.k === 'spellsOrAbilities' && r.anyCost === true;
   // A description with a part that cannot be told here fits nothing: what the engine cannot check must
   // not let the mana pay for more than its text allows (CR 106.6). The players can add mana with a fix.
   const fits = (filter: ObjectFilter | undefined): boolean => filter === undefined || (target.d !== null && spendUnderstood(filter) && matchesFilter(filter, target.d));
