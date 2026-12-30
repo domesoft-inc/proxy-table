@@ -91,7 +91,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     case 'triggered': return a.ifCond?.c !== 'manual' && stepsOk(a.effect.steps) && !(a.when.ev === 'cast' && a.effect.steps[0]?.op === 'become' && a.effect.steps[0].what.t === 'it');
     case 'static':
       return a.cond?.c !== 'manual' && !totalsOnBattlefield(a.cond) && a.mods.every((m) => ('rule' in m
-        ? m.rule.k !== 'manual' && !((m.rule.k === 'attackCost' || m.rule.k === 'blockCost') && !payableByEngine(m.rule.cost))
+        ? m.rule.k !== 'manual' && !((m.rule.k === 'attackCost' || m.rule.k === 'blockCost') && !m.rule.perCounter && !payableByEngine(m.rule.cost))
           // A cost to cast the card that was not read whole is paid by hand; so is a condition nobody read (castWays.ts).
           && !((m.rule.k === 'altCost' || m.rule.k === 'additionalCost') && !costOk(m.rule.cost)) && !(m.rule.k === 'additionalCost' && m.rule.or && !costOk(m.rule.or)) && !(m.rule.k === 'altCost' && m.rule.cond?.c === 'manual')
         : m.modify.k !== 'addAbilities' || given(m.modify.abilities)));

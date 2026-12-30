@@ -1287,7 +1287,11 @@ export type RuleModIR =
    * source ("Creatures can't attack you unless their controller pays {1} for each of those creatures").
    * Only mana is paid by the engine; a cost with other parts is left to the players.
    */
-  | { k: 'attackCost' | 'blockCost'; affected: { filter: ObjectFilter } | Ref; cost: CostIR; defender?: 'you' }
+  | { k: 'attackCost' | 'blockCost'; affected: { filter: ObjectFilter } | Ref; cost: CostIR; defender?: 'you';
+      /** "pays {X}, where X is the number of counters on that creature": {1} for each counter on the creature; cost is empty. */
+      perCounter?: true;
+      /** "attack you or planeswalkers you control". */
+      walkers?: true }
   /**
    * "can't attack unless ..." (CR 508.1c). A 'controls' condition whose filter says attacking is
    * about the declaration being made: "unless a legendary Soldier is also attacking" holds when

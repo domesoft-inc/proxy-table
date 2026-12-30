@@ -74,6 +74,8 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     // CR 508.1g, 509.1d: costs to attack and to block.
     map(seq(lit("can't attack you unless their (controller|controllers)"), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you"))), ([, , mana]) =>
       (many && mana.length > 0 ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender: 'you' })] : null)),
+    map(seq(lit("can't attack you or planeswalkers you control unless its controller pays"), manaRun, punct(','), lit('where x is the number of counters on that creature')), ([, mana]) =>
+      (mana.length === 1 && mana[0]?.kind === 'x' ? [rule({ k: 'attackCost', affected: who, cost: manaCost([]), defender: 'you', walkers: true, perCounter: true })] : null)),
     map(seq(lit("can't attack or block"), paid), ([, cost]) => [rule({ k: 'attackCost', affected: who, cost }), rule({ k: 'blockCost', affected: who, cost })]),
     map(seq(lit("can't attack"), paid), ([, cost]) => [rule({ k: 'attackCost', affected: who, cost })]),
     map(seq(lit("can't block"), paid), ([, cost]) => [rule({ k: 'blockCost', affected: who, cost })]),

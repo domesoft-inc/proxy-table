@@ -301,7 +301,11 @@ export function attackCost(state: GameState, rb: RuleBoard, d: Derived, target: 
   const costs: CostIR[] = [];
   for (const m of staticRulesOn(state, rb, 'attackCost', d)) {
     // "can't attack you": the player, not their planeswalkers.
-    if (m.rule.defender === 'you' && !('player' in target && target.player === m.src.controller)) continue;
+    if (m.rule.defender === 'you' && !('player' in target ? target.player === m.src.controller : m.rule.walkers === true && state.objects[target.obj]?.controller === m.src.controller)) continue;
+    if (m.rule.perCounter) {
+      const n = Object.values(state.objects[d.id]?.counters ?? {}).reduce((sum, c) => sum + Math.max(0, c), 0);
+      if (n > 0) costs.push({ mana: [{ kind: 'generic', n }], parts: [] });
+    }
     if (payableByEngine(m.rule.cost)) costs.push(m.rule.cost);
   }
   for (const e of combatRulesOn(state, 'attackCost', d.id)) if (payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
