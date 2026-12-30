@@ -173,6 +173,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   lazy(() => forEachVote),
   map(lit('for each opponent who drew a card this way'), () => ({ result: 'drew' as const, filter: { controller: 'opponent' as const } })),
   // "for each player being attacked" (CR 506.2).
+  map(lit('for each opponent you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
   map(seq(lit('for each'), playersWho), ([, q]) => q),
   lazy(() => forEachTurned),

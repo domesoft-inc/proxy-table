@@ -1,15 +1,16 @@
 // Counters on permanents and players, and proliferate (CR 122, 701.34).
 import { makePrompt } from '../agenda.js';
-import { chars } from '../characteristics.js';
+import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { GameState, ObjId, Seat, Target } from '../state.js';
+import { matchesObjectFilter } from '../layers.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, objectsOf, playersOfRef, quantity, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, filterEnv, objectsOf, playersOfRef, quantity, whole } from './context.js';
 import { began, resultLog } from './results.js';
 import { putCounters } from '../replaceTasks.js';
 
@@ -29,6 +30,36 @@ export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
 }
 
 /** CR 122.5: a counter is moved only if it can be taken off the one and put onto the other, two different objects; otherwise nothing happens. */
+/**
+ * "Move any number of +1/+1 counters from ~ onto other creatures" (CR 122.5, 608.2d): one division
+ * of what is on it among itself and the others; its own share stays where it is.
+ */
+export function spreadCounters(run: Run, step: StepOf<'spreadCounters'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const from = objectsOf(run, step.from)[0];
+  if (from === undefined || findObject(state, from)?.zone !== 'battlefield') return 'next';
+  const total = getObject(state, from).counters[step.kind] ?? 0;
+  const force = rulesInForce(state, lib);
+  const onto = allChars(state, lib, 'battlefield').filter((d) => d.id !== from && matchesObjectFilter(state, step.onto, d, run.you, run.self, filterEnv(run)) && !countersForbidden(state, lib, { obj: d.id }, step.kind, force)).map((d) => d.id);
+  if (total <= 0 || onto.length === 0) return 'next';
+  const among = [from, ...onto];
+  if (!answers) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'moving ' + step.kind + ' counters (its own share stays on it)',
+      body: { k: 'divide', total, among: among.map((obj) => ({ obj })), min: 0 }, default: { k: 'divide', amounts: among.map((_id, k) => (k === 0 ? total : 0)) },
+    }));
+  }
+  const a = answers[0];
+  const amounts = a && a.k === 'divide' ? a.amounts : [];
+  const moved = onto.flatMap((id, k) => { const n = Math.max(0, Math.floor(amounts[k + 1] ?? 0)); return n > 0 ? [{ id, n }] : []; });
+  const sum = moved.reduce((s, m) => s + m.n, 0);
+  if (sum <= 0 || sum > total) return 'next';
+  changeCounters(state, { obj: from }, step.kind, -sum, run.you);
+  for (const m of moved) putCounters(state, lib, m.id, step.kind, m.n, run.you);
+  run.memo.them = moved.map((m) => m.id);
+  return 'next';
+}
+
 export function moveCounters(run: Run, step: StepOf<'moveCounters'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   const on = (id: ObjId | undefined): id is ObjId => id !== undefined && findObject(state, id)?.zone === 'battlefield';

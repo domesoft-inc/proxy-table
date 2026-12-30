@@ -424,6 +424,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         return drop({ ...s, cond: { ...s.cond, what }, then: branch(s.then), otherwise: s.otherwise === undefined ? undefined : branch(s.otherwise) });
       }
       case 'doubleCounters': return { ...s, on: ref(s.on) };
+      case 'spreadCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
       case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': return { ...s, what: ref(s.what) };
@@ -1000,6 +1001,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
     if (r && b && b.kind === 'triggered' && !r.loose && !b.ifCond && b.limit === undefined && !b.when.or && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, limit: 'oncePerTurn' }] };
+    // With a condition the event itself is counted: its first attack this turn, whether or not the condition held then.
+    if (r && b && b.kind === 'triggered' && !r.loose && b.ifCond && b.limit === undefined && b.when.ev === 'attacks' && !b.when.or && !b.when.oneOrMore && b.when.nth === undefined
+      && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, when: { ...b.when, nth: 1 } }] };
   }
   // "At the beginning of your second main phase": a postcombat main phase (CR 505.1a), and the first of them only.
   const secondMain = /^(at the beginning of (?:your|each player's) )second main phase(?=,)/i.exec(text);

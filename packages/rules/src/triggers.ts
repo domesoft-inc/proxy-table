@@ -297,6 +297,11 @@ function factEnv(state: GameState, lib: CardLibrary, ctx: Ctx): import('./turnFa
 export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ctx: Ctx): boolean | null {
   switch (c.c) {
     case 'controls': {
+      if (c.powers) {
+        const all = characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, { ...c.filter, controller: c.filter.controller ?? 'you' }, d, ctx, lib));
+        const n = new Set(all.map((d) => d.power ?? 0)).size;
+        return c.n ? compare(n, c.n[0], c.n[1]) : n >= 1;
+      }
       const n = zoneMatching(state, lib, { ...c.filter, controller: c.filter.controller ?? 'you' }, ctx);
       return c.n ? compare(n, c.n[0], c.n[1]) : n >= 1;
     }
@@ -537,6 +542,7 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
         if (!seats.includes(b.target.player)) seats.push(b.target.player);
       }
       if (!log.attacked.includes(b.obj)) log.attacked.push(b.obj);
+      else { const again = (log.attackedAgain ??= {}); again[b.obj] = (again[b.obj] ?? 1) + 1; }
       return;
     }
     case 'damage': {
@@ -1138,6 +1144,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     const range = nthRange(state, e, later);
     for (const fact of factsOf(e, find, around)) {
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.nth = readTurnLog(state)?.spells[e.e.controller] ?? 1;
+      if (fact.ev === 'attacks' && e.e.k === 'attack') fact.nth = readTurnLog(state)?.attackedAgain?.[e.e.obj] ?? 1;
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.before = Math.max(0, (readTurnLog(state)?.spells ?? []).reduce((a, b) => a + b, 0) - 1);
       if (fact.target) fact.targetedBy = timesTargeted(state, fact.target, later);
       if (range && (fact.ev === 'draws' || fact.ev === 'losesLife' || fact.ev === 'gainsLife')) fact.nthRange = range;

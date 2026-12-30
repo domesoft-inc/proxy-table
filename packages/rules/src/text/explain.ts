@@ -414,6 +414,7 @@ function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   let body: string;
   if (s.choices === 'chosenColor') body = (s.or ? list(s.or.map(manaGroup), 'or') + ' or ' : '') + (s.n === 1 ? 'one' : amountText(s.n)) + ' mana of the chosen color';
   else if (s.choices === 'commanderIdentity') body = "one mana of any color in your commander's color identity";
+  else if (!Array.isArray(s.choices) && typeof s.choices === 'object' && 'colorsOf' in s.choices) body = 'one mana of any color among ' + filterText(s.choices.colorsOf, true);
   else if (!Array.isArray(s.choices) && typeof s.choices === 'object') body = 'one mana of any ' + s.choices.of + ' that a land ' + (s.choices.lands === 'you' ? 'you control' : 'an opponent controls') + ' could produce';
   // Several choices counted "for each" are said as the card says it, and read back as a combination.
   else if (s.combination && !(Array.isArray(s.choices) && amountTail(s.n).startsWith(' for each'))) body = manaAmount(s.n) + ' mana in any combination of ' + (s.choices === 'anyColor' ? 'colors' : s.choices.map(manaGroup).join(' and/or '));
@@ -752,6 +753,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'extraTurn': case 'extraPhase': case 'endTurn': case 'endCombat': case 'skip': case 'removeFromCombat':
       return one(turnStepText(s, { ref: refText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
     case 'chooses': {
+      if (s.kinds) {
+        const whose = s.who === 'eachPlayer' ? 'each player' : s.who === 'eachOpponent' ? 'each opponent' : 'you';
+        const kept = list(s.kinds.map((k) => (/^[aeiou]/.test(k) ? 'an ' : 'a ') + k), 'and');
+        return one(s.by === 'you' ? 'for ' + whose + ', you choose from among the ' + filterText(s.filter, true) + ' that player controls ' + kept : whose + (whose === 'you' ? ' choose' : ' chooses') + ' from among the ' + filterText(s.filter, true) + (whose === 'you' ? ' you control ' : ' they control ') + kept);
+      }
       // As many as there are is any number of them.
       const unlimited = s.upTo && (s.n === 99 || (typeof s.n === 'object' && 'count' in s.n));
       if (unlimited && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice any number of ' + filterText(s.filter, true), used: 2 };
@@ -791,6 +797,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(who(s.who, 'sacrifice', 'sacrifices') + ' ' + (s.all ? 'all ' + filterText(s.filter, true) + ' they control' : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true))
       + (s.greatest ? ' with the greatest ' + s.greatest + ' among those they control' : '')
       + (s.elseDiscard ? ". Each player who can't discards " + (s.elseDiscard === 1 ? 'a card' : s.elseDiscard + ' cards') : ''));
+    case 'spreadCounters': return one('move any number of ' + s.kind + ' counters from ' + refText(s.from) + ' onto ' + filterText(s.onto, true));
     case 'moveCounters': return one('move ' + (s.all ? 'all ' : 'a ') + (s.kind ? s.kind + ' ' : '') + (s.all ? 'counters' : 'counter') + ' from ' + refText(s.from) + ' onto ' + refText(s.to));
     case 'doubleCounters': return one('double the number of ' + (s.kind ? s.kind + ' counters' : 'each kind of counter') + ' on ' + refText(s.on));
     case 'pay': {
@@ -1037,7 +1044,7 @@ function plainTriggerText(w: TriggerIR): string {
       // "Whenever you attack with ~ and/or your commander" (grammar/trigger.ts).
       if (w.oneOrMore && f?.anyOf?.length === 2 && f.anyOf[0]?.nameIsSelf && f.anyOf[1]?.commander) return 'Whenever you attack with ~ and/or your commander';
       if (w.oneOrMore && f?.commander && f.owner === 'you') return 'Whenever you attack with your commander';
-      return 'Whenever ' + subject + (w.oneOrMore ? ' attack' : ' attacks') + (w.alone ? ' alone' : '') + (w.defenderIs ? (w.defenderIs === 'monarch' ? ' the monarch' : ' the player with the most life or tied for most life') : w.defender ? ' ' + ATTACKED[w.defender] : '');
+      return 'Whenever ' + subject + (w.oneOrMore ? ' attack' : ' attacks') + (w.nth === 1 ? ' for the first time each turn' : '') + (w.alone ? ' alone' : '') + (w.defenderIs ? (w.defenderIs === 'monarch' ? ' the monarch' : ' the player with the most life or tied for most life') : w.defender ? ' ' + ATTACKED[w.defender] : '');
     case 'blocks': return 'Whenever ' + subject + ' blocks' + (w.opposing ? ' ' + aFilter(w.opposing) : '') + (w.alone ? ' alone' : '');
     case 'dealsDamage':
       return 'Whenever ' + subject + ' deals ' + (w.combat ? 'combat damage' : 'damage') + (w.victim ? ' to ' + aFilter(w.victim) : w.whose === 'each' ? ' to a player' : w.whose === 'opponent' ? ' to an opponent' : w.whose === 'your' ? ' to you' : '');
@@ -1083,6 +1090,7 @@ export function conditionText(c: ConditionIR): string {
       const head = theirs ? 'an opponent controls ' : 'you control ';
       if (!theirs && !c.n && Object.keys(f).join() === 'commander') return 'you control a commander';
       if (!theirs && !c.n && f.commander && f.owner === 'you') return 'you control your commander';
+      if (c.n && c.powers) return head + c.n[1] + ' or more ' + filterText(f, true) + ' with different powers';
       if (c.n) return head + c.n[1] + (c.n[0] === '<=' ? ' or fewer ' : ' or more ') + filterText(f, true);
       return head + aFilter(f);
     }
@@ -1115,7 +1123,7 @@ export function conditionText(c: ConditionIR): string {
     case 'kicked': return '~ was kicked';
     case 'extraPaid': return "this spell's additional cost was paid";
     case 'gifted': return 'the gift was promised';
-    case 'castHow': return 'foretold' in c ? '~ was foretold' : '~ was cast from ' + (c.from === 'exile' ? 'exile' : 'your ' + c.from);
+    case 'castHow': return 'yourMain' in c ? 'you cast ~ during your main phase' : 'foretold' in c ? '~ was foretold' : '~ was cast from ' + (c.from === 'exile' ? 'exile' : 'your ' + c.from);
     case 'playerIs': return c.as === 'monarch' ? "you're the monarch" : 'you have the most life or are tied for most life';
     case 'attackingPlayer': return "it's attacking " + (c.as === 'monarch' ? 'the monarch' : 'the player with the most life or tied for most life');
     case 'halfLife': return "a player's life total is less than or equal to half their starting life total";

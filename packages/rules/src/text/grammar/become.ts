@@ -73,6 +73,8 @@ interface Spec {
   /** 'with "Whenever this creature attacks, ..."': an ability it has for as long. */
   quoted: AbilityIR[];
   legendary: boolean;
+  /** "with all creature types" (CR 205.3m). */
+  every: boolean;
 }
 
 const inAddition: P<'types' | 'colorsAndTypes'> = alt(
@@ -123,7 +125,10 @@ const spec: P<Spec> = (t, i, c) => {
   let keeps: Spec['keeps'] = null;
   let keywords: KeywordId[] = [];
   let quoted: AbilityIR[] = [];
+  let every = false;
   for (let round = 0; round < 3; round++) {
+    const all = every ? null : lit('with all creature types')(t, at, c);
+    if (all) { every = true; at = all.i; continue; }
     const base = pt === null ? withBase(t, at, c) : null;
     if (base) { pt = base.v; at = base.i; continue; }
     const has = keywords.length === 0 ? withKeywords(t, at, c) : null;
@@ -137,7 +142,7 @@ const spec: P<Spec> = (t, i, c) => {
   // A capitalised word with no article, no card type and nothing else that says a type is meant
   // may be an adjective of the card's own making ("is Unblockable"): only subtypes known as such.
   if (!article && !known && types.length === 0 && keeps === null && pt === null) return null;
-  return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords, quoted, legendary: legendary !== null }, i: at };
+  return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords, quoted, legendary: legendary !== null, every }, i: at };
 };
 
 const gains = (ks: readonly KeywordId[]): BecomeMod => ({ layer: '6', modify: { k: 'addAbilities', abilities: ks.map((k) => keywordAbility(k)) } });
@@ -157,9 +162,12 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
     if (s.subtypes.some((x) => OTHER_SUBTYPES.has(x.toLowerCase()))) return null;
     if (s.subtypes.length > 0) out.push({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: s.subtypes, creatureTypes: true } });
   }
+  // "becomes a 2/2 creature with all creature types": what it was goes, unless the next sentence keeps it.
+  else if (s.every) return null;
   // "becomes a creature" with no creature type: which subtypes go with the old card types is not worked out.
   else if (s.subtypes.length === 0) return null;
   else out.push({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes } });
+  if (s.every) out.push({ layer: '4', modify: { k: 'everyCreatureType' } });
   if (s.colors.length > 0) out.push({ layer: '5', modify: s.keeps === 'colorsAndTypes' ? { k: 'addColors', colors: s.colors } : { k: 'setColors', colors: s.colors } });
   if (s.pt) out.push({ layer: '7b', modify: { k: 'setPT', power: s.pt[0], toughness: s.pt[1] } });
   const has = [...s.keywords.map((k) => keywordAbility(k)), ...s.quoted];

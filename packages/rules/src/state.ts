@@ -409,6 +409,8 @@ export interface StackData {
   paid: PaidRecord;
   /** The zone a spell was cast from. null for abilities. */
   castFrom: ZoneName | null;
+  /** It was cast during its caster's main phase; noted only for a card that asks (ConditionIR castHow yourMain). */
+  castInMain?: true;
   /** Decides at resolution: automatic, confirm the reading first, or resolve by hand. */
   confidence: Confidence;
   bindings: Record<string, Binding>;
@@ -690,6 +692,8 @@ export interface TurnLog {
   /** Creatures each seat attacked with (CR 508.1), and the attackers themselves. */
   attackedWith: number[];
   attacked: ObjId[];
+  /** Those that attacked more than once this turn: how many times (in another combat phase); absent until one does. */
+  attackedAgain?: Record<ObjId, number>;
   /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
   commanderAttacked?: Seat[];
   /** For each object dealt damage this turn, the objects that dealt it (CR 120). */

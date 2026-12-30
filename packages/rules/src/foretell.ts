@@ -53,6 +53,7 @@ export function foretell(state: GameState, lib: CardLibrary, card: GameObject, s
 export function castHow(obj: GameObject | undefined, c: Extract<ConditionIR, { c: 'castHow' }>): boolean {
   if (!obj) return false;
   const marks = obj.designations ?? [];
+  if ('yourMain' in c) return obj.stack?.castInMain === true;
   if ('foretold' in c) return obj.stack?.foretold === true || marks.includes(FORETOLD);
   // A copy of a spell was not cast (CR 707.10).
   return obj.stack ? obj.kind === 'card' && obj.stack.castFrom === c.from : marks.includes(CAST_FROM + c.from);

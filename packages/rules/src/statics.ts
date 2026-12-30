@@ -211,6 +211,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
   };
   switch (c.c) {
     case 'controls': {
+      if (c.powers) return null;   // Powers are not settled while the layers are worked out (CR 613).
       const n = all.filter((p) => matchesPrinted({ ...c.filter, controller: c.filter.controller ?? 'you' }, p, you, source, that, all)).length;
       return c.n ? cmp(n, c.n[0], c.n[1]) : n >= 1;
     }

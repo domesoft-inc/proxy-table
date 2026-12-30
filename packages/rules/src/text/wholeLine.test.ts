@@ -116,8 +116,11 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
     const a = one('Whenever ~ attacks for the first time each turn, untap it.');
     expect(a.kind === 'triggered' && [a.when, a.limit]).toStrictEqual([{ ev: 'attacks', filter: { nameIsSelf: true } }, 'oncePerTurn']);
     expect(explainAbility(a)).toBe('Whenever ~ attacks, untap it. This ability triggers only once each turn.');
-    // With a condition, or said of any creature, the words could mean more than one thing: unread.
-    expect(one('Whenever ~ attacks for the first time each turn, if you control a Mountain, untap it.').kind).toBe('unread');
+    // With a condition its attacks are counted: the first one, whether or not the condition held for it.
+    const b = one('Whenever ~ attacks for the first time each turn, if you control a Mountain, untap it.');
+    expect(b.kind === 'triggered' && [b.when, b.limit]).toStrictEqual([{ ev: 'attacks', filter: { nameIsSelf: true }, nth: 1 }, undefined]);
+    expect(explainAbility(b)).toContain('for the first time each turn');
+    // Said of any creature, the words could mean more than one thing: unread.
     expect(one('Whenever a creature you control attacks for the first time each turn, draw a card.').kind).toBe('unread');
   });
 

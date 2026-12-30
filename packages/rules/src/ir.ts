@@ -338,6 +338,8 @@ export type StepIR =
   | { op: 'doubleCounters'; on: Ref; kind?: string }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
   | { op: 'moveCounters'; from: Ref; to: Ref; kind?: string; all?: true }
+  /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
+  | { op: 'spreadCounters'; from: Ref; kind: string; onto: ObjectFilter }
   /**
    * A payment inside an effect (CR 118.12). The player may pay cost: if they do, then is carried
    * out, otherwise otherwise is ("you may pay {2}. If you do, ..."; "... unless that player pays {1}").
@@ -623,7 +625,7 @@ export type StepIR =
       pick?: { n: Quantity; upTo?: true } }   // any other zone change
   | { op: 'addMana';
       /** chosenColor: "one mana of the chosen color", the colour chosen for the source as it entered (CR 614.12); no mana while none was (CR 106.5). */
-      choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana; n: Quantity; restriction?: SpendRestrictionIR;
+      choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana | AmongMana; n: Quantity; restriction?: SpendRestrictionIR;
       /** With chosenColor: "{G} or one mana of the chosen color", what may be added instead. */
       or?: ManaChoice[];
       /**
@@ -692,6 +694,12 @@ export type StepIR =
    * ("put a land card from your hand onto the battlefield").
    */
   | { op: 'chooses'; who: PlayerRef; whoRef?: Ref; filter: ObjectFilter; n: Quantity;
+      /**
+       * "Chooses from among the permanents they control an artifact, a creature, and a land": one of
+       * each of these kinds, and one permanent may be chosen as several of them. by you: "for each
+       * player, you choose from among the permanents that player controls ...".
+       */
+      kinds?: CardType[]; by?: 'you';
       /** "up to two", "up to one creature they control": fewer may be chosen, also none; of a group, each player may. */
       upTo?: true;
       /**
@@ -1104,7 +1112,8 @@ export type TurnFactIR =
   | { k: 'excessDamage'; types?: CardType[]; controller?: 'you' | 'opponent' };
 
 export type ConditionIR =
-  | { c: 'controls'; filter: ObjectFilter; n?: [Comparison, number] }     // "if you control ..." (at least one when n is absent)
+  | { c: 'controls'; filter: ObjectFilter; n?: [Comparison, number];
+      /** "three or more creatures with different powers": how many different powers there are among them. */ powers?: true }     // "if you control ..." (at least one when n is absent)
   | { c: 'compare'; a: Quantity; cmp: Comparison; b: Quantity }
   | { c: 'yourTurn' }
   /** "during your main phase": either main phase of your turn (CR 505.1). */
@@ -1168,6 +1177,8 @@ export type ConditionIR =
   | { c: 'extraPaid' }
   /** "~ was cast from exile" (from), "~ was foretold" (CR 702.143c): how the spell the source is, or was, had been cast (foretell.ts). */
   | { c: 'castHow'; from: ZoneName } | { c: 'castHow'; foretold: true }
+  /** "If you cast this spell during your main phase": noted as it was cast (StackData.castInMain). */
+  | { c: 'castHow'; yourMain: true }
   /** Inside forPlayer, of that player; else of "you": has the most life or is tied for it, or is the monarch. */
   | { c: 'playerIs'; as: 'mostLife' | 'monarch' }
   /** "It's attacking the player with the most life or tied for most life": the source attacks that player, not something they control (CR 506.2, 508.5). */
@@ -1537,6 +1548,8 @@ export type CombatRuleIR =
  * every type (colourless too). Worked out as the mana is made (couldProduce.ts).
  */
 export interface LandsMana { lands: 'you' | 'opponent'; of: 'color' | 'type' }
+/** "One mana of any color among legendary permanents you control": a colour one of them is (CR 105.2); none, no mana (CR 106.5). */
+export interface AmongMana { colorsOf: ObjectFilter }
 
 /** What mana does when it is spent on a spell (StepIR addMana whenSpent). */
 export interface ManaSpentIR {
