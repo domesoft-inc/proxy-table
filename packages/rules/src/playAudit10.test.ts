@@ -296,3 +296,12 @@ describe('a choice among several says what for (CR 608.2d)', () => {
     expect(said('Each player searches their library for a basic land card, puts it onto the battlefield, then shuffles.')).toStrictEqual(Array.from({ length: 2 }, () => 'Choose up to 1 of these from your library to put onto the battlefield.'));
   });
 });
+
+describe('two effects that would have another player draw say who that is (CR 616.1)', () => {
+  it('with a thief of each of two players', () => {
+    const thief = being('Test Thief', 'Rogue', '3/1', 'If an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card.');
+    const t = playTable({ players: 3, libraries: lands(3), hands: [[spell('Test Study', 'Draw a card.')], [], []], battlefield: [[], [thief], [thief]] });
+    t.cast(0, 'Test Study');
+    expect(t.asked.flatMap((p) => (p.body.k === 'replacement' ? [p.body.options] : []))[0]).toStrictEqual(['Test Thief: Seat 2 draws instead (a card you would draw)', 'Test Thief: Seat 3 draws instead (a card you would draw)']);
+  });
+});

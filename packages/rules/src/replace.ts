@@ -25,6 +25,7 @@ import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValu
 import { findObject, zoneList } from './state.js';
 import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
+import { seatWord } from './turnOrder.js';
 import { condition } from './triggers.js';
 import { colorsAmong, impendingCounters, sunburstCounters, vanishingCounters } from './keywordEnters.js';
 import { quantityAsEntering } from './statics.js';
@@ -145,7 +146,6 @@ function outcomeWords(rep: ReplacementIR): string {
       return (times === 2 ? 'twice that' : times !== 1 ? times + ' times that' : 'that') + (rep.event === 'damage' || rep.event === 'life' ? ' much' : ' many') + (by > 0 ? ' plus ' + by : '') + ' instead';
     }
     case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
-    case 'drawInstead': return 'another player draws instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
     case 'instead': return 'something else happens instead';
@@ -153,7 +153,7 @@ function outcomeWords(rep: ReplacementIR): string {
   }
 }
 
-export const describeEffect = (c: Applicable): string => c.name + ': ' + outcomeWords(c.rep);
+export const describeEffect = (c: Applicable): string => c.name + ': ' + (c.rep.apply.k === 'drawInstead' ? seatWord(c.controller) + ' draws instead' : outcomeWords(c.rep));
 
 /** Two effects that send an object to the same place in the same way, of two copies of one permanent say: whichever comes first, the result is one, and nobody is asked. */
 function sameOutcome(a: Applicable, b: Applicable): boolean {
