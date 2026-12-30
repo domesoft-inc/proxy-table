@@ -444,10 +444,19 @@ function spreadPrompt(state: GameState, lib: CardLibrary, ctx: PayContext, part:
   });
 }
 
-/** For a payment inside an effect (effects/counterspells.ts): the question how a cost's counters are spread, or null when it has none to spread. */
+/**
+ * The counters a part takes when they can come off in one way only: one kind on one permanent, all there are, none.
+ * Then there is nothing to ask (CR 118.3). null: it is the payer's choice.
+ */
+function onlySpread(from: readonly { id: ObjId; kind: string; has: number }[], n: number): string[] | null {
+  if (n > 0 && from.length !== 1 && sumOf(from) !== n) return null;
+  return from.flatMap((s) => Array.from({ length: s.has }, () => counterKey(s.id, s.kind))).slice(0, n);
+}
+
+/** For a payment inside an effect (effects/counterspells.ts): the question how a cost's counters are spread, or null when it has none to spread or there is one way only. */
 export function askSpread(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, obj: ObjId): Prompt | null {
   const part = cost.parts.find((p): p is RemovePart => p.k === 'removeCounters' && spreads(p));
-  return part && typeof part.n === 'number' ? spreadPrompt(state, lib, { seat, source, obj } as PayContext, part, part.n) : null;
+  return part && typeof part.n === 'number' && onlySpread(counterSources(state, lib, seat, part, source), part.n) === null ? spreadPrompt(state, lib, { seat, source, obj } as PayContext, part, part.n) : null;
 }
 /** The counters taken, as payCost wants them (one entry for each): as amounts says, else the first there are. */
 export function spreadPicks(state: GameState, lib: CardLibrary, seat: Seat, part: CostPart, source: ObjId | null, amounts?: readonly number[]): string[] {
@@ -880,6 +889,21 @@ const DOING: Record<ObjectPart['k'], string> = {
   returnToHand: 'choosing what to return to their hand', tapOther: 'choosing what to tap', toGraveyard: 'choosing a card to pay with', counterOn: 'choosing what to put counters on',
 };
 
+/** Whether anything among these is in a hand, which the others may not know (CR 400.2). */
+export const fromHand = (state: GameState, from: readonly ObjId[]): boolean => from.some((id) => findObject(state, id)?.zone === 'hand');
+
+/**
+ * What a part takes when there is no choice: nothing (X = 0), or exactly as many cards or permanents as there are for it.
+ * Of a hand only when that is the whole hand: else going on without a question would tell the others how many
+ * cards in it fit (CR 400.2). null: the payer is asked.
+ */
+function onlyChoice(state: GameState, seat: Seat, part: ObjectPart, from: readonly ObjId[], n: number): ObjId[] | null {
+  if (part.k === 'tapOther' && part.totalPower !== undefined) return null;
+  if (n === 0) return [];
+  if (from.length !== n) return null;
+  return !fromHand(state, from) || zoneList(state, 'hand', seat).length === n ? [...from] : null;
+}
+
 const isEmptyCost = (cost: CostIR): boolean => (cost.mana?.length ?? 0) === 0 && !cost.tap && !cost.untap && cost.parts.length === 0;
 
 /** Parts that need the payer to pick objects, with the number to pick. */
@@ -937,35 +961,43 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
       pushTask(state, { ...t, stage: 0, memo: {}, cost: fromOne(t.cost, whose.i, on[0] as ObjId) });
       return;
     }
-    // Counters that can only come off in one way (one kind on one permanent, all there are, none) are no question (CR 118.3).
-    const sources = spread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source));
-    if (spread.length === 1 && choose.length === 0 && enough && spread.every((c, k) => c.n === 0 || sources[k]?.length === 1 || sumOf(sources[k] ?? []) === c.n)) {
-      memo = { choose: spread.map((c) => c.i), chosen: spread.map((c, k) => (sources[k] ?? []).flatMap((s) => Array.from({ length: s.has }, () => counterKey(s.id, s.kind))).slice(0, c.n)) };
-    } else if (spread.length === 0 && choose.length === 1 && doable && choose.every((c) => crewOf(c) === undefined && candidatesFor(state, lib, ctx.seat, c.part, ctx.source).length === c.n)) {
-      // So with cards and permanents: as many as there are of them is no question either (CR 118.3).
-      memo = { choose: choose.map((c) => c.i), chosen: choose.map((c) => candidatesFor(state, lib, ctx.seat, c.part, ctx.source)) };
-    } else if (choose.length + spread.length > 0 && doable && enough) {
-      const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
-      const prompts: Prompt[] = choose.map((c, k) => {
-        const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
-        const need = crewOf(c);
-        // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
-        if (need !== undefined) {
+    if (choose.length + spread.length > 0 && doable && enough) {
+      // What can be paid in one way only is no question (CR 118.3): it is settled, and only the rest is asked. (Of two removals each may
+      // take what the other needs, so those are both asked.)
+      const settled = { i: [] as number[], objs: [] as string[][] };
+      const settle = (i: number, objs: string[] | null): boolean => { if (objs) { settled.i.push(i); settled.objs.push(objs); } return objs !== null; };
+      // One permanent never pays for two parts, so what is settled for one leaves less for the next: until nothing more is.
+      const left = (part: ObjectPart): ObjId[] => candidatesFor(state, lib, ctx.seat, part, ctx.source).filter((id) => !settled.objs.some((o) => o.includes(id)));
+      let openChoose = choose;
+      for (let was = -1; was !== openChoose.length;) {
+        was = openChoose.length;
+        openChoose = openChoose.filter((c) => !settle(c.i, onlyChoice(state, ctx.seat, c.part, left(c.part), c.n)));
+      }
+      const openSpread = spread.filter((c) => !(spread.length === 1 && settle(c.i, onlySpread(counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n))));
+      if (openChoose.length + openSpread.length === 0) memo = { choose: settled.i, chosen: settled.objs };
+      else {
+        const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
+        const prompts: Prompt[] = openChoose.map((c) => {
+          const from = left(c.part);
+          const need = crewOf(c);
+          // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
+          if (need !== undefined) {
+            return makePrompt(state, {
+              seat: ctx.seat, title: 'choosing creatures to crew with', for: ctx.obj,
+              body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need },
+              default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need) ?? [] },
+            });
+          }
           return makePrompt(state, {
-            seat: ctx.seat, title: 'choosing creatures to crew with', for: ctx.obj,
-            body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need },
-            default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need) ?? [] },
+            seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard' || fromHand(state, from),
+            body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
+            default: { k: 'chooseObjects', objs: each?.[choose.indexOf(c)] ?? from.slice(0, c.n) },
           });
-        }
-        return makePrompt(state, {
-          seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard',
-          body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
-          default: { k: 'chooseObjects', objs: each?.[k] ?? from.slice(0, c.n) },
         });
-      });
-      prompts.push(...spread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n)));
-      ask(state, prompts, { ...t, stage: 1, memo: { choose: [...choose, ...spread].map((c) => c.i), among: spread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source).map((s) => counterKey(s.id, s.kind))) } });
-      return;
+        prompts.push(...openSpread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n)));
+        ask(state, prompts, { ...t, stage: 1, memo: { choose: [...openChoose, ...openSpread].map((c) => c.i), settled: settled.i, settledAs: settled.objs, among: openSpread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source).map((s) => counterKey(s.id, s.kind))) } });
+        return;
+      }
     } else memo = {};
   } else if (t.stage === 1 && typeof t.memo.oneOf === 'number') {
     const a = takeAnswer(state, 'chooseObjects');
@@ -975,13 +1007,13 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
     const { answers } = takeAnswers(state);
     const idxs = (t.memo.choose ?? []) as number[];
     const among = (t.memo.among ?? []) as ObjId[][];
-    const chosen: Json = idxs.map((_i, k) => {
+    const chosen: Json[] = idxs.map((_i, k) => {
       const a = answers[k];
       if (a?.k === 'divide') return a.amounts.flatMap((n, j) => Array.from({ length: n }, () => among[k - (idxs.length - among.length)]?.[j] as ObjId));
       if (!a || a.k !== 'chooseObjects') throw new Error('pay: expected a chooseObjects answer');
       return a.objs;
     });
-    memo = { choose: idxs, chosen };
+    memo = { choose: [...idxs, ...((t.memo.settled ?? []) as number[])], chosen: [...chosen, ...((t.memo.settledAs ?? []) as string[][])] };
   } else if (t.stage >= 3) {
     const answer = takeAnswer(state, 'pay');
     const out = payCost(state, lib, ctx.seat, t.cost, ctx.source, { plan: answer.plan, x: ctx.x, chosen: chosenOf(t.cost, memo) }, ctx.obj);

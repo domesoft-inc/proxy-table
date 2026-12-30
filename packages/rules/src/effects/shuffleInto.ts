@@ -11,8 +11,10 @@ import type { Answer } from '../prompts.js';
 export function shuffleInto(run: Run, step: Extract<StepIR, { op: 'shuffleInto' }>): Out {
   const { state, lib, memo } = run;
   const ids = objectsOf(run, step.what);
-  // A graveyard shuffled into its library: the shuffle happens even when nothing was there (CR 701.24c).
-  if (ids.length === 0) return step.what.t === 'each' && step.what.filter.zone === 'graveyard' && step.what.filter.controller === 'you' ? shuffleLibraries(run, { op: '_shuffleLibraries', seats: [run.you] }) : 'next';
+  // A graveyard shuffled into its library, or "any number of target cards" from it: the shuffle happens even when nothing
+  // was there or none was chosen (CR 701.24c, 701.24d).
+  const from = step.what.t === 'each' ? step.what.filter : step.what.t === 'target' && step.what.req.what === 'object' ? step.what.req.filter : undefined;
+  if (ids.length === 0) return from?.zone === 'graveyard' && from.controller === 'you' ? shuffleLibraries(run, { op: '_shuffleLibraries', seats: [run.you] }) : 'next';
   const owners: Seat[] = [];
   for (const id of ids) {
     const was = chars(state, lib, id);

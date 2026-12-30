@@ -962,11 +962,11 @@ export function markDeadModes(state: GameState, lib: CardLibrary, obj: GameObjec
   return dead.filter((d) => !d).length < Math.max(1, min) ? texts : texts.map((text, i) => (dead[i] ? text + NO_TARGET_NOTE : text));
 }
 
-/** " (with its additional cost)" for a mode with an additional cost that has to be paid now (CR 601.2b). */
+/** " (additional cost: {1})" for a mode with an additional cost that has to be paid now (CR 601.2b, 700.2h). */
 function modeCostNote(state: GameState, lib: CardLibrary, obj: GameObject, modal: Extract<StepIR, { op: 'modal' }>, i: number): string {
   const cost = modal.costs?.[i];
   if (!cost || ((cost.mana ?? []).length === 0 && cost.parts.length === 0)) return '';
-  return modeCostsWaived(state, lib, obj, modal) ? '' : ' (with its additional cost)';
+  return modeCostsWaived(state, lib, obj, modal) ? '' : ' (additional cost: ' + costText(cost) + ')';
 }
 
 /** " (each mode beyond the first: {G})" on a spell with escalate (CR 702.120a). */

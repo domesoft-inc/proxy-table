@@ -290,7 +290,7 @@ describe('X, modes and targets (CR 601.2b-c, 107.3, 115)', () => {
     expect(prompt0(t)).toMatchObject({ title: 'choosing modes', body: { k: 'modes', min: 1, max: 1, texts: ['Destroy target artifact. (nothing to target)', 'Draw a card.'] }, default: { k: 'modes', modes: [1] } });
     // The suggestion is the mode that can be carried through: there is no artifact for the first.
     expectLegalDefault(t);
-    expect(refuseAnswer(t, 0, { k: 'modes', modes: [0, 1] })).toBe('Choose 1 to 1 modes.');
+    expect(refuseAnswer(t, 0, { k: 'modes', modes: [0, 1] })).toBe('Choose one mode.');
     // There is no artifact to destroy: that mode cannot be chosen, and the prompt is still there.
     expect(refuseAnswer(t, 0, { k: 'modes', modes: [0] })).toBe('With that choice there is no legal target, so it cannot be cast.');
     expect(prompt0(t).body.k).toBe('modes');

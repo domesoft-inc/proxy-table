@@ -980,6 +980,8 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.ev === 'becomesTarget' && (onPlayer !== null ? !when.you || onPlayer !== ctx.controller : when.you === 'only')) return false;
   if (when.filter && onPlayer === null) {
     if (!fact.subject || !matchesFilter(state, when.filter, fact.subject, ctx, lib)) return false;
+    // "An ability of an artifact" is one of a permanent, not of a card that is cycled or unearthed (CR 109.2).
+    if (when.ev === 'activates' && when.filter.zone === undefined && fact.subject.zone !== 'battlefield') return false;
   }
   if (when.victim) {
     if (!fact.victim || !matchesFilter(state, when.victim, fact.victim, ctx)) return false;
