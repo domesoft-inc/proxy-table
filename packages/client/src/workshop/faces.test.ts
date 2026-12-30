@@ -29,3 +29,10 @@ it('unlinks a link that has a comment inside the name, and leaves commented-out 
   expect(otherFaces(after, 0)).toEqual([]);
   expect(after).toContain(old);
 });
+
+it('keeps what lies between two links when unlinking a hand-made one', () => {
+  const odd = '<related attach="transform"><!-- a --><![CDATA[x]]></related>';
+  const later = '<!-- b --></related>';
+  const xml = setFile(card('Day', { extra: `<related attach="transform">Night</related>\r\n      ${odd}\r\n      <text>Keep me</text>\r\n      ${later}` }), card('Night'));
+  expect(unlinkFaces(xml, 0, 'Test')).toContain('<text>Keep me</text>');
+});

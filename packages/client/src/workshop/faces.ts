@@ -5,8 +5,10 @@ import { cardBlocks, replaceBlock, tagsOnly } from './setFile.js';
 import { unescapeXml as unescape } from './xmlText.js';
 
 // A comment is matched too, so that a link inside one is passed over. A link's name may hold one.
-const LINK = /<!--[\s\S]*?-->|(?:\r?\n[ \t]*)?<related\s[^>]*attach="transform"[^>]*>((?:<!--[\s\S]*?-->|[^<])*)<\/related>/g;
-const nameIn = (text: string): string => unescape(text.replace(/<!--[\s\S]*?-->/g, ''));
+// Tempered, so that a comment ends at its first closing mark even when the match is retried.
+const COMMENT = '<!--(?:(?!-->)[\\s\\S])*-->';
+const LINK = new RegExp(`${COMMENT}|(?:\\r?\\n[ \\t]*)?<related\\s[^>]*attach="transform"[^>]*>((?:${COMMENT}|[^<])*)</related>`, 'g');
+const nameIn = (text: string): string => unescape(text.replace(new RegExp(COMMENT, 'g'), ''));
 const escape = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const linksOf = (block: string): string[] => [...block.matchAll(LINK)].flatMap((m) => (m[1] === undefined ? [] : [nameIn(m[1])]));
 const same = (a: string, b: string): boolean => a.trim() === b.trim();
