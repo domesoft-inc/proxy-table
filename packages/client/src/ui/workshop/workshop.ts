@@ -936,7 +936,7 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
     const first = shownEntries()[0];
     chosen = first ? entries.indexOf(first) : -1;
     conflict.hidden = incoming !== 'conflict';
-    const wrong = [misread(next.xml), damaged ? 'The record the app keeps beside this set was damaged. Your edited cards are all here, but one you renamed may be listed as new, and its old name as deleted.' : null].filter((line) => line !== null);
+    const wrong = [misread(next.xml), damaged ? 'The record the app keeps beside this set was damaged. Your edited cards are all here, but one you renamed may be listed as new, and its old name as deleted. Undo on a card you deleted brings back the shared version.' : null].filter((line) => line !== null);
     trouble.hidden = wrong.length === 0;
     setText(trouble, wrong.join(' '));
     workshop.shown(next.file);

@@ -3,9 +3,8 @@
 // state/<file>.json which card came from where, and groups/<file>.json the player's groups.
 import type { Disk } from '../desktop/disk.js';
 import { md5 } from '../desktop/md5.js';
-import { changed, freshDoc, rebase, type SetDoc } from './doc.js';
+import { changed, freshDoc, fromFormer, rebase, type SetDoc } from './doc.js';
 import { noGroups, type Groups } from './groups.js';
-import { cardBlocks } from './setFile.js';
 
 /** What a sync brought since the copy was made. */
 export type Incoming = 'none' | 'arrived' | 'conflict';
@@ -19,7 +18,7 @@ export interface Opened {
 export interface Workshop {
   sets(): Promise<{ file: string; changed: boolean; editable: boolean }[]>;
   /**
-   * `damaged`: the record beside the copy could not be read, so which card came from which was worked
+   * `damaged`: the record beside the copy could not be read or does not fit it, so which card came from which was worked
    * out again. Said until `shown`, also when the set has been saved since.
    */
   open(file: string): Promise<Opened>;
@@ -54,7 +53,12 @@ export interface Rename {
 export const UPLOAD = "upload/XML's";
 const OFFERED_KEPT = 20;
 
+/** Which way of listing a file's cards (setFile.ts) the places in a record go by. */
+const LISTING = 2;
+
 interface State {
+  /** Not there in the records of versions up to 0.1.21. */
+  listing?: number;
   origins: (number | null)[];
   deleted?: Record<number, string>;
   offered: string[];
@@ -62,7 +66,7 @@ interface State {
   copy?: string;
   from?: string;
   /** The save before this one, for a copy this one never reached; `base` where it has changed since. */
-  previous?: Pick<State, 'origins' | 'deleted' | 'copy' | 'from'> & { base?: string };
+  previous?: Pick<State, 'listing' | 'origins' | 'deleted' | 'copy' | 'from'> & { base?: string };
 }
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -154,14 +158,14 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
       if (!copied) throw new Error('The copy in Documents could not be reset. Close the file and try again.');
       return drop(doc.file);
     }
-    const state: State = { origins: doc.origins, deleted: doc.deleted, offered, copy: md5(encode(doc.xml)), from: md5(encode(doc.base)) };
+    const state: State = { listing: LISTING, origins: doc.origins, deleted: doc.deleted, offered, copy: md5(encode(doc.xml)), from: md5(encode(doc.base)) };
     const held = await read(work, `${UPLOAD}/${doc.file}`);
     const heldBase = await read(work, `base/${doc.file}`);
     // What is on disk now, in case the copy below is never written.
     const last = held === null ? undefined : before.copy === md5(encode(held)) ? before : before.previous;
     // A save kept from before has its own base, which the file may no longer hold.
     const lastBase = last === before ? heldBase : before.previous?.base ?? heldBase;
-    if (last) state.previous = { origins: last.origins, deleted: last.deleted, copy: last.copy, from: last.from, ...(lastBase !== null && (lastBase !== doc.base || lastBase !== heldBase) ? { base: lastBase } : {}) };
+    if (last) state.previous = { listing: last.listing, origins: last.origins, deleted: last.deleted, copy: last.copy, from: last.from, ...(lastBase !== null && (lastBase !== doc.base || lastBase !== heldBase) ? { base: lastBase } : {}) };
     await writeRecord(`state/${doc.file}.json`, state);
     // It changes only when the shared file does, and a save comes with every pause in typing.
     if (heldBase !== doc.base) await work.write(`base/${doc.file}`, encode(doc.base));
@@ -191,8 +195,18 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
       return { doc: freshDoc(file, copy), incoming: 'arrived' };
     }
     let doc: SetDoc = { file, xml: copy, base, origins: kept.origins, ...(kept.deleted ? { deleted: kept.deleted } : {}) };
-    // Or it was saved when fewer of its cards were listed (setFile.ts).
-    if (kept.copy !== sum || kept.from !== md5(encode(base)) || kept.origins.length !== cardBlocks(copy).length) doc = rebase({ file, xml: copy, base, origins: [] }, base);
+    const rebuilt = (): SetDoc => rebase({ file, xml: copy, base, origins: [] }, base);
+    if (kept.copy !== sum || kept.from !== md5(encode(base))) doc = rebuilt();
+    else if (kept.listing !== LISTING) {
+      const carried = fromFormer(doc);
+      if (!carried) {
+        // As good as damaged: kept, and said.
+        const path = `state/${file}.json`;
+        await keepAside(path, (await work.read(path)).bytes).catch(() => {});
+        untold.add(file);
+      }
+      doc = carried ?? rebuilt();
+    }
     const damaged = untold.has(file) ? { damaged: true as const } : {};
     if (theirs === null || theirs === doc.base) return { doc, incoming: 'none', ...damaged };
     if (state.offered.includes(md5(encode(theirs)))) {

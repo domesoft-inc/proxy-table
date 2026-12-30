@@ -40,6 +40,17 @@ export function cardBlocks(file: string): Block[] {
   return blocks;
 }
 
+/**
+ * Where the cards that versions up to 0.1.21 listed are in `cardBlocks`: they knew only `<card>` as
+ * an opening tag, and took a tag in CDATA for a real one. Null when one of theirs is none of these.
+ */
+export function formerPlaces(file: string): number[] | null {
+  const blocks = cardBlocks(file);
+  const listed = file.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length)).matchAll(/<card>[\s\S]*?<\/card>/g);
+  const places = [...listed].map((m) => blocks.findIndex((b) => b.start === m.index || b.end === m.index + m[0].length));
+  return places.includes(-1) || new Set(places).size < places.length ? null : places;
+}
+
 /** What to say when the game reads other cards from a file than the ones listed here; null when it does not. */
 export function misread(file: string): string | null {
   const listed = cardBlocks(file).map((b) => b.name).filter((name) => name.trim() !== '');

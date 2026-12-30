@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memoryDisk } from '../desktop/disk.js';
+import { md5 } from '../desktop/md5.js';
 import { cardList, changed, deleteCard, editCard, undoCard } from './doc.js';
 import { createWorkshop } from './store.js';
 import { card, setFile } from './testKit.js';
@@ -162,20 +163,6 @@ describe('the workshop copy', () => {
     expect((await workshop.open('Test.xml')).doc.origins).toEqual([1]);
   });
 
-  it('works them out again for a copy saved when fewer of its cards were listed', async () => {
-    const odd = card('Zed Elk').replace('<card>', '<card id="1">');
-    const library = memoryDisk({ 'customsets/Test.xml': bytes(setFile(odd, card('Alpha Ox'), card('Beta Imp'))) });
-    const work = memoryDisk();
-    const workshop = createWorkshop(library, work);
-    const { doc } = await workshop.open('Test.xml');
-    const saved = editCard(doc, 2, card('Beta Imp', { text: 'Edited' }));
-    await workshop.save(saved);
-    const state = 'state/Test.xml.json';
-    // As the app wrote it when it did not list the first card.
-    await work.write(state, bytes(JSON.stringify({ ...JSON.parse(text(work.files.get(state))!), origins: [0, 1] })));
-    expect(await createWorkshop(library, work).open('Test.xml')).toEqual({ doc: saved, incoming: 'none' });
-  });
-
   it('keeps the edits of a deleted card across a restart', async () => {
     const { library, work, workshop } = disks();
     const saved = await edit(workshop, 'Gamma Elk');
@@ -189,6 +176,86 @@ describe('the workshop copy', () => {
     await library.write('customsets/Test.xml', new Uint8Array([0x3c, 0xff, 0x3e]));
     expect(await workshop.sets()).toEqual([{ file: 'Test.xml', changed: false, editable: false }]);
     await expect(workshop.open('Test.xml')).rejects.toThrow(/UTF-8/);
+  });
+});
+
+describe('a record of version 0.1.21 or older, which did not list a card with an attribute', () => {
+  const STATE = 'state/Test.xml.json';
+  const ODD = card('Zed Elk').replace('<card>', '<card id="1">');
+  const BASE = setFile(card('Alpha Ox'), ODD, card('Beta Imp'), card('Gamma Elk'));
+  const sum = (xml: string): string => md5(bytes(xml));
+  /** The folders as that version left them. */
+  const left = (xml: string, state: object, base = BASE) => {
+    const library = memoryDisk({ 'customsets/Test.xml': bytes(base) });
+    const work = memoryDisk({ [COPY]: bytes(xml), 'base/Test.xml': bytes(base), [STATE]: bytes(JSON.stringify({ offered: [], copy: sum(xml), from: sum(base), ...state })) });
+    return { library, work, workshop: createWorkshop(library, work) };
+  };
+  const edited = card('Gamma Elk', { text: 'Edited' });
+  // Beta Imp renamed, Gamma Elk edited and then deleted.
+  const COPIED = setFile(card('Alpha Ox'), ODD, card('Delta Yak'));
+  const OLD = { origins: [0, 1], deleted: { 2: edited } };
+  const NOW = { file: 'Test.xml', xml: COPIED, base: BASE, origins: [0, 1, 2], deleted: { 3: edited } };
+
+  it('is carried over: which card came from which, and the edits of a deleted one', async () => {
+    const { library, work, workshop } = left(COPIED, OLD);
+    const opened = await workshop.open('Test.xml');
+    expect(opened).toEqual({ doc: NOW, incoming: 'none' });
+    expect(cardList(opened.doc).map((e) => [e.name, e.state])).toEqual([['Alpha Ox', 'same'], ['Zed Elk', 'same'], ['Delta Yak', 'changed'], ['Gamma Elk', 'deleted']]);
+    expect(undoCard(opened.doc, cardList(opened.doc)[3]!).xml).toContain('Edited');
+    // Saved now, it is a record of today and is not carried over twice.
+    const next = editCard(opened.doc, 0, card('Alpha Ox', { text: 'Reach' }));
+    await workshop.save(next);
+    expect(await createWorkshop(library, work).open('Test.xml')).toEqual({ doc: next, incoming: 'none' });
+    expect([...work.files.keys()].some((path) => path.endsWith('.damaged'))).toBe(false);
+  });
+
+  it('is carried over when only the original has such a card, or only the copy', async () => {
+    const plain = setFile(card('Alpha Ox'), card('Delta Yak'));
+    const { workshop } = left(plain, OLD);
+    const { doc } = await workshop.open('Test.xml');
+    expect([doc.origins, doc.deleted]).toEqual([[0, 2], { 3: edited }]);
+
+    const base = setFile(card('Alpha Ox'), card('Beta Imp'), card('Gamma Elk'));
+    const other = await left(COPIED, OLD, base).workshop.open('Test.xml');
+    expect([other.doc.origins, other.doc.deleted, other.damaged]).toEqual([[0, null, 1], { 2: edited }, undefined]);
+  });
+
+  it('is carried over from the save before the last, whichever version made the last', async () => {
+    const { origins, deleted } = OLD;
+    const cut = left(COPIED, { origins: [9], copy: 'never written', previous: { origins, deleted, copy: sum(COPIED), from: sum(BASE) } });
+    expect(await cut.workshop.open('Test.xml')).toEqual({ doc: NOW, incoming: 'none' });
+
+    const { library, work } = left(COPIED, OLD);
+    const failing = createWorkshop(library, { ...work, write: (path, data) => (path === COPY ? Promise.reject(new Error('full')) : work.write(path, data)) });
+    const { doc } = await failing.open('Test.xml');
+    await expect(failing.save(deleteCard(doc, 0))).rejects.toThrow('full');
+    expect(await createWorkshop(library, work).open('Test.xml')).toEqual({ doc: NOW, incoming: 'none' });
+  });
+
+  it('is carried over before the set is measured against its arrived upload', async () => {
+    const { library, workshop } = left(COPIED, { ...OLD, offered: [sum(setFile(card('Alpha Ox'), ODD, card('Delta Yak'), edited))] });
+    const arrived = setFile(card('Alpha Ox'), ODD, card('Delta Yak'), edited);
+    await library.write('customsets/Test.xml', bytes(arrived));
+    const { doc, incoming } = await workshop.open('Test.xml');
+    expect([doc.base, doc.origins, doc.deleted, incoming]).toEqual([arrived, [0, 1, 2], { 3: edited }, 'none']);
+  });
+
+  it('means what it always did in a set without such a card', async () => {
+    const base = setFile(card('Alpha Ox'), card('Beta Imp'), card('Gamma Elk'));
+    // One of them new, under a name the original has too.
+    const xml = setFile(card('Alpha Ox'), card('Delta Yak'), card('Beta Imp', { text: 'New' }));
+    const { workshop } = left(xml, { origins: [0, 1, null], deleted: { 2: edited } }, base);
+    expect(await workshop.open('Test.xml')).toEqual({ doc: { file: 'Test.xml', xml, base, origins: [0, 1, null], deleted: { 2: edited } }, incoming: 'none' });
+  });
+
+  it('is kept aside and said, where it does not fit the files', async () => {
+    for (const state of [{ ...OLD, origins: [0] }, { ...OLD, origins: [0, 7] }, { ...OLD, deleted: { 7: edited } }]) {
+      const { work, workshop } = left(COPIED, state);
+      const record = work.files.get(STATE);
+      const { doc, damaged } = await workshop.open('Test.xml');
+      expect([doc.xml, doc.origins, damaged]).toEqual([COPIED, [0, 1, null], true]);
+      expect(work.files.get(`${STATE}.damaged`)).toEqual(record);
+    }
   });
 });
 
