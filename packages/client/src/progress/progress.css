@@ -42,6 +42,9 @@
 .pg-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
 .pg-controls input { width: 90px; background: var(--pt-surface-2); color: var(--pt-text); border: 1px solid var(--pt-border); border-radius: var(--pt-radius-sm); font: inherit; padding: 5px 8px; }
 .pg-card.pg-head > .pg-xp { flex: 1; }
+/* The main menu's box: the XP bar right across it, the purse and the buttons underneath. */
+.pg-card.pg-head.pg-menu { flex-direction: column; align-items: stretch; }
+.pg-menu > .pg-head > b { margin-right: auto; }
 .pg-paste { width: 100%; box-sizing: border-box; resize: vertical; padding: 8px; border-radius: 8px; border: 1px solid var(--pt-line, #333b4d); background: #0b0f17; color: inherit; font: inherit; }
 .pg-match { border-left: 5px solid #ff5136; }
 .pg-match.win { border-left-color: #5fd07a; }

@@ -67,7 +67,7 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
     onChange: (fn: () => void) => void onProfile(fn),
     board: (): HTMLElement => challengeBoard(true),
     card(): HTMLElement {
-      const card = make('section', 'pg-card pg-head');
+      const card = make('section', 'pg-card pg-head pg-menu');
       const purse = make('b');
       const note = make('p', 'pg-dim');
       const say = (): void => {
@@ -80,14 +80,14 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
       };
       say();
       const off = onProfile(() => (card.isConnected ? say() : off()));
-      card.append(
-        xpBar(),
+      const row = make('div', 'pg-head');
+      row.append(
         purse,
         button('ptl-btn', 'Inventory', () => openInventoryLayer(openShop, openDeckEditor)),
         button('ptl-btn', 'Match History', openHistoryLayer),
         casinoEntrance(openCasinoLayer),
-        note,
       );
+      card.append(xpBar(), row, note);
       return card;
     },
   };
