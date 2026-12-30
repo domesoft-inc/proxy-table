@@ -264,3 +264,9 @@ it('takes an empty color list as colorless, not as missing', () => {
   const [read] = readPasted(token('Golem', { colors: [], color_identity: ['G'] }));
   expect([read!.fields.colors, read!.fields.identity]).toEqual(['', 'G']);
 });
+
+it('renames a name that an earlier rename split over CDATA sections', () => {
+  const block = card('A', { text: '<![CDATA[A card named Ox.]]>' });
+  const once = renameReferences(block, 'Ox', 'Bull]]>tail');
+  expect(renameReferences(once, 'Bull]]>tail', 'Elk')).toContain('<text><![CDATA[A card named Elk.]]></text>');
+});

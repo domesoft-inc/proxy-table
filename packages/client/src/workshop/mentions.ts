@@ -7,9 +7,10 @@ const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
 const inText = (block: string, edit: (text: string) => string): string =>
   block.replace(/(<text>)([\s\S]*?)(<\/text>)/, (_, open: string, raw: string, close: string) => {
     // Markup inside the text is not text: a comment is left, and what CDATA holds is as written.
-    const parts = raw.split(/(<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>)/).map((part) => {
+    const parts = raw.split(/(<!--[\s\S]*?-->|(?:<!\[CDATA\[[\s\S]*?\]\]>)+)/).map((part) => {
       if (part.startsWith('<!--')) return part;
-      if (part.startsWith('<![CDATA[')) return `<![CDATA[${edit(part.slice(9, -3)).replaceAll(']]>', ']]]]><![CDATA[>')}]]>`;
+      if (part.startsWith('<![CDATA[')) // Sections side by side are one piece of text.
+      return `<![CDATA[${edit(part.slice(9, -3).replaceAll(']]><![CDATA[', '')).replaceAll(']]>', ']]]]><![CDATA[>')}]]>`;
       const text = unescapeXml(part);
       const next = edit(text);
       // Left as spelled unless it changes.
