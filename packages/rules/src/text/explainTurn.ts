@@ -33,6 +33,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
 /** The amounts this package added, or null. */
 export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>): string | null {
   return q.happened === 'instantSorcerySpell' ? "the number of instant and sorcery spells you've cast this turn" : q.happened === 'playersAttacked' ? 'the number of opponents you attacked this turn'
+    : q.happened === 'buriedUnplayed' ? 'the number of cards put into your graveyard from your hand or library this turn'
     : q.happened === 'cardLeftGraveyard' ? 'the number of cards that left your graveyard this turn'
     : q.happened === 'counterOnCreature' ? 'the number of times you put counters on a creature this turn'
     : q.happened === 'tokenCreated' ? 'the number of tokens you created this turn'
@@ -43,12 +44,18 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
     : q.happened === 'lifeLossTimes' ? 'the number of times you lost life this turn' : null;
 }
 
+/** "combat damage by ~ or a Dragon this turn". */
+export const dealtByText = (fact: Extract<TurnFactIR, { k: 'wasDealtBy' }>, aFilter: (f: ObjectFilter) => string): string =>
+  (fact.combat ? 'combat ' : '') + 'damage by ' + fact.by.map((f) => (f.nameIsSelf ? '~' : aFilter(f))).join(' or ') + ' this turn';
+
 export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFilter: (f: ObjectFilter) => string): string {
   const name = (r: Ref): string => (r.t === 'self' ? '~' : refText(r));
   switch (fact.k) {
     case 'dealtDamage':
       return ('filter' in fact.by ? aFilter(fact.by.filter) : name(fact.by)) + ' dealt ' + (fact.combat ? 'combat ' : '') + 'damage'
         + (fact.to === 'player' ? ' to a player' : fact.to === 'opponent' ? ' to an opponent' : '') + ' this turn';
+    case 'wasDealtBy': return 'that player was dealt ' + dealtByText(fact, aFilter);
+    case 'gotCounter': return 'a counter was put on ' + name(fact.what) + ' this turn';
     case 'inCombat':
       return name(fact.what) + (fact.as === 'blocker' ? ' blocked' : fact.as === 'blocked' ? ' was blocked' : ' was blocking or blocked') + ' this turn';
     case 'damagedIt': return name(fact.by) + ' dealt damage to ' + name(fact.what) + ' this turn';

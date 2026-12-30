@@ -776,6 +776,14 @@ export interface TurnLog {
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];
+  /** The same of the spells cast this turn (CR 601.2i). */
+  asCast?: Derived[];
+  /** What dealt damage to a player this turn, as it was then: once for each player and kind of damage (CR 120.3). */
+  asDealt?: { by: Derived; to: Seat; combat: boolean }[];
+  /** Permanents counters were put on this turn (CR 122.6). */
+  gotCounters?: ObjId[];
+  /** Cards put into each seat's graveyard from their hand or library (CR 404.1). */
+  buriedUnplayed?: number[];
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
   /** Cards discarded into a graveyard this turn, by the ids they have there (CR 701.9, 400.7). */
@@ -835,6 +843,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
   if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
+  if (what === 'buriedUnplayed') return seats.reduce((n, s) => n + (log.buriedUnplayed?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);
   if (what === 'tokenCreated') return seats.reduce((n, s) => n + (log.tokensCreated?.[s] ?? 0), 0);
   if (what === 'sacrificed') return seats.reduce((n, s) => n + (log.sacrificed?.[s]?.[of ?? '*'] ?? 0), 0);

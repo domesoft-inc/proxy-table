@@ -12,8 +12,8 @@ import { amountThisWay, forEachThisWay } from './thisWay.js';
 import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
 import { asCastAmount } from './castRecord.js';
-import { forEachTurned, turnedAmount } from './turnObjects.js';
-import { turnFactAmount } from './turnFacts.js';
+import { forEachTurned, greatestCast, turnedAmount } from './turnObjects.js';
+import { turnFactAmount, wereDealtBy } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
 import { target } from './target.js';
@@ -21,7 +21,7 @@ import { forEachVote, votesAmount } from './voting.js';
 
 /** "opponents who control more creatures than you", "opponent who has more cards in hand than you": the players a condition holds for, counted. */
 const playersWho: P<Quantity> = map(
-  seq(opt(seq(opt(word('of')), word('your'))), word('opponent', 'opponents', 'player', 'players'), word('who'), lazy(() => saidOfPlayer)),
+  seq(opt(seq(opt(word('of')), word('your'))), word('opponent', 'opponents', 'player', 'players'), word('who'), alt(lazy(() => wereDealtBy), lazy(() => saidOfPlayer))),
   ([, w, , cond]) => ({ playersWho: cond, among: w.startsWith('opponent') ? 'opponents' as const : 'all' as const }),
 );
 
@@ -85,7 +85,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // "the amount of mana spent to cast it" (spent.ts); "the mana value of the exiled card" (namedTokens.ts).
   amountSpent, exiledStat,
   lazy(() => turnFactAmount),
-  lazy(() => turnedAmount),
+  lazy(() => turnedAmount), lazy(() => greatestCast),
+  map(seq(lit('the number of cards'), opt(lit('that were')), lit('put into your graveyard from your hand or library this turn')), () => ({ happened: 'buriedUnplayed' as const, who: 'you' as const })),
   lazy(() => asCastAmount),
   chanceAmount,
   // "the difference": between the two numbers the sentence compared (settleMore.ts says which).
@@ -185,6 +186,8 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
   map(seq(lit('for each'), playersWho), ([, q]) => q),
   lazy(() => forEachTurned),
+  // Of each permanent a static ability changes (static.ts): "for each time it has attacked this turn" (CR 508.1).
+  map(lit('for each time (it|they) (has|have) attacked this turn'), () => ({ timesAttacked: 'each' as const })),
   map(seq(lit('for each opponent'), opt(lit('you have'))), () => ({ players: 'opponents' as const })),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   // "for each color among permanents you control" (CR 105.2); "for each kind of counter on it" (CR 122.1).

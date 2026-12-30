@@ -6,7 +6,7 @@ import type { ReplaceWords } from './explainReplace.js';
 import { replaceStep, replacementMore } from './explainReplace.js';
 import type { Color, CostSymbol, ManaChoice } from '@proxytable/shared';
 import { triggerWords } from './explainTrigger.js';
-import { happenedMoreAmount, happenedMoreText, limitSentence, statCompareText, turnFactText } from './explainTurn.js';
+import { dealtByText, happenedMoreAmount, happenedMoreText, limitSentence, statCompareText, turnFactText } from './explainTurn.js';
 import type {
   AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ReplacementIR, RuleModIR, StaticIR, StepIR, TokenSpec, TriggerIR,
 } from '../ir.js';
@@ -245,6 +245,8 @@ export function quantityText(q: Quantity): string {
   if ('result' in q && q.types) return 'the number of card types among ' + resultNoun(q.result, q.filter, true) + ' this way';
   if ('result' in q && q.by !== undefined) return 'the ' + (q.greatest ? 'greatest ' : 'total ') + (q.by === 'manaValue' ? 'mana value' : q.by) + (q.greatest ? ' among ' : ' of ') + resultNoun(q.result, q.filter, true) + ' this way';
   if ('result' in q) return resultAmountText(q.result) ?? 'the number of ' + resultNoun(q.result, q.filter, true) + ' this way';
+  if ('timesAttacked' in q) return 'the number of times it has attacked this turn';
+  if ('turned' in q && q.greatest) return 'the greatest mana value among ' + turnedText(q, true);
   if ('turned' in q) return 'the number of ' + turnedText(q, true);
   if ('happened' in q) {
     const moreWords = happenedMoreAmount(q);
@@ -258,11 +260,12 @@ export function quantityText(q: Quantity): string {
 
 /** "nontoken creatures that died under your control this turn" (Quantity turned). */
 const turnedText = (q: Extract<Quantity, { turned: unknown }>, many: boolean): string =>
-  filterText(q.filter, many) + (q.turned === 'died' ? ' that died' : ' that entered') + (q.who === 'you' ? ' under your control' : q.who === 'opponent' ? " under an opponent's control" : '') + ' this turn';
+  q.turned === 'cast' ? filterText({ ...q.filter, zone: 'stack' }, many) + (q.who === 'you' ? " you've cast" : q.who === 'opponent' ? ' an opponent cast' : ' cast') + ' this turn' : filterText(q.filter, many) + (q.turned === 'died' ? ' that died' : ' that entered') + (q.who === 'you' ? ' under your control' : q.who === 'opponent' ? " under an opponent's control" : '') + ' this turn';
 
 /** "who control more creatures than you": a condition about "that player" said of each of several (Quantity playersWho). */
 function whoText(c: ConditionIR, many: boolean): string {
   const has = many ? 'have' : 'has';
+  if (c.c === 'turnFact' && c.fact.k === 'wasDealtBy') return 'who ' + (many ? 'were' : 'was') + ' dealt ' + dealtByText(c.fact, aFilter);
   if (c.c === 'happened' && c.what === 'lifeLost') return 'who lost ' + (c.n ? c.n[1] + ' or more ' : '') + 'life this turn';
   if (c.c === 'compare' && typeof c.a === 'object' && typeof c.b === 'object' && (c.cmp === '<' || c.cmp === '>')) {
     // Written of "you": "you control fewer creatures than that player".
@@ -311,6 +314,7 @@ function amountTail(q: Quantity): string {
   if (flips) return flips.tail;
   if (perCastWord(q)) return ' for each word of power used to cast it';
   if (isNum(q) || 'x' in q || 'bound' in q) return '';
+  if ('timesAttacked' in q) return ' for each time it has attacked this turn';
   if ('turned' in q) return ' for each ' + turnedText(q, false);
   if ('count' in q) return ' for each ' + (q.distinct ? 'differently named ' : '') + filterText(q.count) + (q.of ? ' target player controls' : '');
   if ('playersWho' in q) return ' for each ' + (q.among === 'opponents' ? 'opponent ' : 'player ') + whoText(q.playersWho, false);
@@ -1117,6 +1121,7 @@ export function conditionText(c: ConditionIR): string {
       if (c.n) return head + c.n[1] + (c.n[0] === '<=' ? ' or fewer ' : ' or more ') + filterText(f, true);
       return head + aFilter(f);
     }
+    case 'prime': return quantityText(c.of) + ' is a prime number';
     case 'turnFact': return turnFactText(c.fact, refText, aFilter);
     case 'happened': {
       const moreWords = happenedMoreText(c);

@@ -3,7 +3,7 @@
 import { thatRef } from './referents.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { thatRefs } from './referents.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { keywordName } from './vocab.js';
@@ -266,6 +266,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).
   map(seq(lit('you control'), aOrN, word('or'), aOrN), ([, a, , b]) => ({ c: 'any' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   // Coven (an ability word, CR 207.2c).
+  map(seq(lit('you control a prime number of'), filterPhrase), ([, f]) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'prime' as const, of: { count: sortFilter({ ...f.f, controller: 'you' as const }) } })),
   map(seq(lit('you control'), atLeast, filterPhrase, lit('with different powers')), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n, powers: true as const })),
   map(seq(lit('you control'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n })),
   // "you have five or more creatures": permanents, never cards in a zone.
@@ -341,7 +342,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 export const effectCondition: P<ConditionIR> = alt(condition, aboutIt);
 
 /** "if <condition>" or "as long as <condition>". */
-export const ifCond: P<ConditionIR> = map(seq(word('if'), condition), ([, c]) => c);
+export const ifCond: P<ConditionIR> = map(seq(word('if'), condition, many(map(seq(word('and'), condition), ([, c]) => c))), ([, c, more]) => (more.length === 0 ? c : { c: 'all', conds: [c, ...more] }));
 export const effectIf: P<ConditionIR> = map(seq(word('if'), effectCondition), ([, c]) => c);
 export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), alt(condition, aboutSelfAsIt)), ([, c]) => c);
 /** The same said first, with its comma: "as long as <condition>, ...", and "during your turn, ...", which is "as long as it's your turn, ...". */

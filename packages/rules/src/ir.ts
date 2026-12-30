@@ -1127,7 +1127,10 @@ export type Quantity =
    * your control this turn": the objects of a kind that did so this turn, as they were then
    * (turnFacts.ts keeps them); who: whose they were then.
    */
-  | { turned: 'died' | 'entered'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' }
+  | { turned: 'died' | 'entered' | 'cast'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone';
+      /** Instead of how many: the greatest mana value among them ("the greatest mana value among spells you've cast this turn"); 0 when there are none. */ greatest?: 'manaValue' }
+  /** How often it has attacked this turn (CR 508.1), said of each permanent a static ability affects; now: what statics.ts fills in for layers.ts, by object. */
+  | { timesAttacked: 'each'; now?: Record<string, number> }
   /** thatPlayer: only inside an effect that knows who that is. */
   | { happened: Happening; who: 'you' | 'anyone' | 'thatPlayer' }                              // "2 damage for each ...": a product
   /**
@@ -1196,6 +1199,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'permanentDied'
   /** cardLeftGraveyard: cards that left the player's graveyard (CR 400.7). counterOnCreature: times the player put counters on a creature (CR 122.6). */
   | 'cardLeftGraveyard' | 'counterOnCreature'
+  /** buriedUnplayed: cards put into the player's graveyard from their hand or library (CR 404.1). */
+  | 'buriedUnplayed'
   | 'cardDrawn' | 'sacrificed' | 'damageToOpponents' | 'damageTaken' | 'lifeLossTimes';
 
 /**
@@ -1212,6 +1217,10 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
  */
 export type TurnFactIR =
   | { k: 'dealtDamage'; by: Ref | { filter: ObjectFilter }; combat?: true; to?: 'player' | 'opponent' }
+  /** Of each of several players (Quantity playersWho): "who were dealt combat damage by ~ or a Dragon this turn"; what dealt it is judged as it was then. */
+  | { k: 'wasDealtBy'; by: ObjectFilter[]; combat?: true }
+  /** "a counter was put on ~ this turn", of any kind and by anyone (CR 122.6). */
+  | { k: 'gotCounter'; what: Ref }
   | { k: 'inCombat'; what: Ref; as?: 'blocker' | 'blocked' }
   /** "~ dealt damage to it this turn", said of what an event was about, as it last was (CR 608.2h). */
   | { k: 'damagedIt'; by: Ref; what: Ref }
@@ -1227,6 +1236,8 @@ export type ConditionIR =
   | { c: 'controls'; filter: ObjectFilter; n?: [Comparison, number];
       /** "three or more creatures with different powers": how many different powers there are among them. */ powers?: true }     // "if you control ..." (at least one when n is absent)
   | { c: 'compare'; a: Quantity; cmp: Comparison; b: Quantity }
+  /** "you control a prime number of lands": the amount is a prime number. */
+  | { c: 'prime'; of: Quantity }
   | { c: 'yourTurn' }
   /** Of a trigger on an attack: "none of those creatures attacked you" (CR 508.1b). */
   | { c: 'sparedYou' }

@@ -48,7 +48,7 @@ import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { wasGifted, wasKicked } from './kicker.js';
-import { factPlayers, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
+import { isPrime, factPlayers, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 
 // ---------------------------------------------------------------------------------------------
 // Matching
@@ -274,7 +274,8 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
 /** How many objects of a kind died or entered this turn, as they were then (turnFacts.ts). */
 export function turnedCount(state: GameState, lib: CardLibrary, q: Extract<Quantity, { turned: unknown }>, ctx: Ctx): number {
   const log = readTurnLog(state);
-  return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib)).length;
+  const all = ((q.turned === 'died' ? log?.asDied : q.turned === 'cast' ? log?.asCast : log?.asEntered) ?? []).filter((d) => whoseOk(q.who === 'you' ? 'your' : q.who === 'opponent' ? 'opponent' : 'each', d.controller, ctx) && matchesFilter(state, q.filter, d, ctx, lib));
+  return q.greatest ? Math.max(0, ...all.map((d) => d.manaValue)) : all.length;
 }
 
 /** How many objects match, in the zone the filter names or on the battlefield. */
@@ -302,6 +303,8 @@ function factEnv(state: GameState, lib: CardLibrary, ctx: Ctx): import('./turnFa
     controller: ctx.controller,
     idOf: (ref) => (ref.t === 'self' ? ctx.source : (ref.t === 'enchanted' || ref.t === 'equipped') && ctx.source !== null ? attachedOf(state, ctx) : ref.t === 'it' && ctx.it ? ctx.it.id : undefined),
     fits: (f, id) => matchesFilter(state, f, characteristics.chars(state, lib, id), ctx, lib),
+    fitted: (f, d) => matchesFilter(state, f, d, ctx, lib),
+    ...(ctx.that === undefined ? {} : { that: ctx.that }),
   };
 }
 
@@ -321,6 +324,10 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       const a = quantity(state, lib, c.a, ctx);
       const b = quantity(state, lib, c.b, ctx);
       return a === null || b === null ? null : compare(a, c.cmp, b);
+    }
+    case 'prime': {
+      const n = quantity(state, lib, c.of, ctx);
+      return n === null ? null : isPrime(n);
     }
     case 'yourTurn': return state.turn.active === ctx.controller;
     case 'sparedYou': return sparedYou(state, ctx.controller);

@@ -533,6 +533,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     return units === null ? null : units.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   }
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
+  // Said of each permanent a static ability changes (layers.ts), never by an effect.
+  if ('timesAttacked' in q) return null;
   const b = run.st.bindings[q.bound];
   // "The number of times it was kicked" (CR 702.33c): of this spell, or of the one its source was.
   if (!b && q.bound === TIMES_PAID) return run.st.kind === 'spell' ? run.st.times ?? 0 : run.self !== null && findObject(run.state, run.self) ? findObject(run.state, run.self)?.paidTimes ?? 0 : null;

@@ -35,6 +35,9 @@ export function settleThatMany(body: AbilityBody): AbilityBody {
     return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join(JSON.stringify(body.ifCond.a))) as EffectIR };
   }
   if (body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].some(carriesAmount)) return body;
+  // "if ... you control a prime number of lands, ... put that many +1/+1 counters on it": as many as there are of what the condition counted.
+  const prime = body.kind === 'triggered' ? (body.ifCond?.c === 'all' ? body.ifCond.conds : [body.ifCond]).find((c) => c?.c === 'prime') : undefined;
+  if (prime?.c === 'prime') return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join(JSON.stringify(prime.of))) as EffectIR } as AbilityBody;
   const fix = (e: EffectIR): EffectIR => {
     let made = false;
     return { steps: e.steps.map((s, i): StepIR => {

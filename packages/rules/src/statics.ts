@@ -26,7 +26,7 @@ import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
 import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
-import { turnFact } from './turnFacts.js';
+import { isPrime, turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
@@ -220,7 +220,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
   if ('startingLife' in q) return state.settings.startingLife;
   // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
-  if ('turned' in q) {
+  if ('turned' in q && q.turned !== 'cast') {
     const log = readTurnLog(state);
     return ((q.turned === 'died' ? log?.asDied : log?.asEntered) ?? []).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)).length;
   }
@@ -256,6 +256,10 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       const a = quantityPrinted(state, c.a, all, you, source, that, lib);
       const b = quantityPrinted(state, c.b, all, you, source, that, lib);
       return a === null || b === null ? null : cmp(a, c.cmp, b);
+    }
+    case 'prime': {
+      const n = quantityPrinted(state, c.of, all, you, source, that, lib);
+      return n === null ? null : isPrime(n);
     }
     case 'yourTurn': return state.turn.active === you;
     case 'sparedYou': return null;
@@ -349,6 +353,15 @@ export interface StaticInfo { index: number | null; first: number }
 const INFO = new WeakMap<ContinuousEffect, StaticInfo>();
 export const staticInfo = (e: ContinuousEffect): StaticInfo | null => INFO.get(e) ?? null;
 
+/** "For each time it has attacked this turn": how often each has (CR 508.1), for layers.ts to read of the permanent it changes. */
+function attackedTimes(state: GameState, q: Quantity): Quantity {
+  if (typeof q === 'number') return q;
+  if ('times' in q) return { ...q, of: attackedTimes(state, q.of) };
+  if (!('timesAttacked' in q)) return q;
+  const log = readTurnLog(state);
+  return { ...q, now: Object.fromEntries((log?.attacked ?? []).map((id) => [id, log?.attackedAgain?.[id] ?? 1])) };
+}
+
 /** Every permanent with its copiable values, built when first asked for. */
 function everyoneOf(state: GameState, lib: CardLibrary): () => Printed[] {
   let all: Printed[] | null = null;
@@ -406,7 +419,8 @@ function abilityEffects(
     if (modify.k === 'addAbilities') modify = chosenQuality(modify, obj);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
-    if (modify.k === 'addPT' || (modify.k === 'setPT' && !ofEach(modify.power))) {
+    if (modify.k === 'addPT' && JSON.stringify(modify).includes('"timesAttacked"')) modify = { k: 'addPT', power: attackedTimes(state, modify.power), toughness: attackedTimes(state, modify.toughness) };
+    else if (modify.k === 'addPT' || (modify.k === 'setPT' && !ofEach(modify.power))) {
       // CR 613.4: a number that depends on the game is worked out each time.
       const p = modify.power === null ? null : quantityPrinted(state, modify.power, everyone(), you, obj.id, undefined, lib);
       const t = modify.toughness === null ? null : quantityPrinted(state, modify.toughness, everyone(), you, obj.id, undefined, lib);
