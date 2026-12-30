@@ -70,7 +70,7 @@ import { explore } from './effects/explore.js';
 import { reselect } from './effects/reselect.js';
 import { ringTempts } from './effects/ring.js';
 import { castNow, mayCast } from './effects/casts.js';
-import { aim, putRest, recall } from './effects/aside.js';
+import { aim, auraTokens, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
@@ -312,7 +312,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   encore, _encoreToken: encoreToken,
   discover: cascade,
   explore, acted, reselect, ringTempts,
-  myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt, _attackWhat: attackWhat,
+  myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt, _attackWhat: attackWhat, _auraTokens: auraTokens,
   addMana: mana,
   modal, _chosen: chosenModal, _list: ownList,
   choosePlayer, vote, enterWith,

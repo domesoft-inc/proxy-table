@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { aimAt, both, pick, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, token, type CardSpec } from './testing/scenario.js';
+import { basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{0}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
@@ -115,5 +115,34 @@ describe('"it", exiled or destroyed by the same effect, is copied as it last was
     const t = playTable({ libraries: lands(2), hands: [[wake], []], graveyards: [[ox('Test Elk', 4, 4)], []] });
     t.cast(0, 'Test Wake', aimAt(['Test Elk']));
     expect(sizes(t)).toStrictEqual(['0 Test Elk 4/4']);
+  });
+});
+
+describe('a token that is a copy of an Aura enchants what its controller chooses (CR 303.4f, 303.4g)', () => {
+  const split = spell('Test Schism', "Exile target nonland permanent. Each player other than its controller creates a token that's a copy of it.");
+  const mantle = thing('Test Mantle', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1.');
+  const shrine = thing('Test Shrine', 'Artifact', 'Whenever an enchantment you control enters, you gain 1 life.');
+  const table = (own: CardSpec[], third: CardSpec[], choose: Chooser = () => undefined, aura = mantle): PlayTable => {
+    const t = playTable({ players: 3, libraries: lands(3), hands: [[split], [], []], battlefield: [own, [ox(), placed(aura, { attachedTo: 'Test Ox' })], third] });
+    t.cast(0, 'Test Schism', both(aimAt([aura.card.name]), choose));
+    return t;
+  };
+  it('each player chooses for their own, among what is there', () => {
+    const t = table([ox('Test Ram', 5, 5), shrine], [ox('Test Elk', 4, 4)], (p, x) => (p.body.k === 'chooseObjects' ? pick(p.seat === 0 ? 'Test Ram' : 'Test Elk')(p, x) : undefined));
+    expect(sizes(t)).toStrictEqual(['0 Test Mantle', '0 Test Ram 6/6', '0 Test Shrine', '1 Test Ox 2/2', '2 Test Elk 5/5', '2 Test Mantle']);
+    expect([choices(t), t.life(0)]).toStrictEqual([['Choose what Test Mantle is attached to.', 'Choose what Test Mantle is attached to.'], 41]);
+  });
+  it('the only one it can enchant is not asked about; with none it is not created, and nothing has entered', () => {
+    const own = thing('Test Mantle', 'Enchantment — Aura', 'Enchant creature you control\nEnchanted creature gets +1/+1.');
+    const t = table([shrine], [ox('Test Elk', 4, 4)], undefined, own);
+    expect(sizes(t)).toStrictEqual(['0 Test Shrine', '1 Test Ox 2/2', '2 Test Elk 5/5', '2 Test Mantle']);
+    expect([choices(t), t.life(0)]).toStrictEqual([[], 40]);
+  });
+  it('an Aura that enchants a player asks which', () => {
+    const curse = thing('Test Curse', 'Enchantment — Aura Curse', 'Enchant player\nAt the beginning of enchanted player\'s upkeep, that player loses 1 life.');
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Twin', "Create a token that's a copy of target enchantment.")], []], battlefield: [[curse], []] });
+    t.sc.find('Test Curse').attachedTo = { player: 1 };
+    t.cast(0, 'Test Twin', both(aimAt(['Test Curse']), (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat: 1 } : undefined)));
+    expect(t.sc.all('Test Curse').map((o) => o.attachedTo)).toStrictEqual([{ player: 1 }, { player: 1 }]);
   });
 });

@@ -14,8 +14,9 @@ import { findObject, objectsIn, opponentsOf } from '../state.js';
 import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
+import { tokenHasHost } from './aside.js';
 import { attach } from './permanents.js';
-import type { Out, Run, StepOf } from './context.js';
+import type { Out, QStep, Run, StepOf } from './context.js';
 import { announcedTargets, MANUAL, askFor, derivedOf, objectsOf, players, quantity, whole } from './context.js';
 import type { Answer } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
@@ -208,6 +209,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     const host = to === undefined ? undefined : findObject(state, to);
     if (!host || host.zone !== 'battlefield' || !chars(state, lib, host.id).types.includes('creature')) { memo.them = []; return 'next'; }
   }
+  // An Aura among them that is told what it goes on, by this or by the next instruction, is not asked about.
+  const told = step.attachTo !== undefined || memo.q[1]?.op === 'attach';
   const made: ObjId[] = [];
   const byHand: string[] = plans.flatMap((p) => p.byHand);
   for (const [k, seat] of seats.entries()) {
@@ -227,6 +230,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     }
     // A token an effect added is only created: "tapped and attacking" is said of the tokens the instruction makes.
     for (const g of plans[k]?.groups ?? []) {
+      // CR 303.4g: a token that is an Aura with nothing to enchant isn't created.
+      if (!told && !tokenHasHost(run, g.def, seat)) continue;
       const left = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);
       made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...before, ...made] }));
     }
@@ -239,5 +244,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // CR 508.4: what each attacks is its controller's choice, unless the instruction says it.
   if (step.attacking && !step.attackingPlayer && !step.attackingWho && !attacks) chooseAttacked(run, made);
   memo.them = made;
-  return byHand.length > 0 ? byHand.map((text) => ({ op: 'manual' as const, text })) : 'next';
+  const loose = told ? [] : made.filter((id) => chars(state, lib, id).subtypes.includes('Aura'));
+  const after: QStep[] = [...(loose.length > 0 ? [{ op: '_auraTokens' as const, ids: loose, beside: [...before, ...made] }] : []), ...byHand.map((text) => ({ op: 'manual' as const, text }))];
+  return after.length > 0 ? after : 'next';
 }

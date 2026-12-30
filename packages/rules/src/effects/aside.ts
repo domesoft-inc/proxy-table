@@ -8,11 +8,12 @@ import { matchesObjectFilter } from '../layers.js';
 import { makePrompt } from '../agenda.js';
 import type { Answer } from '../prompts.js';
 import { protectedFrom } from '../rules.js';
-import type { ObjId, Seat, Target } from '../state.js';
-import { findObject, getObject } from '../state.js';
+import type { ObjId, Seat, Target, TokenDef } from '../state.js';
+import { findObject, getObject, makeObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, filterEnv, moveAll, objectsOf } from './context.js';
 import { randomizeBottom } from './looks.js';
+import { attach } from './permanents.js';
 import { resultItems } from './results.js';
 
 /** What each of these has of a stat, for a choice under a total (PromptBody chooseObjects atMost). */
@@ -48,7 +49,7 @@ export function putRest(run: Run, step: StepOf<'putRest'>): Out {
 }
 
 /** What an Aura put onto the battlefield could enchant: nothing is targeted, so hexproof does not matter (CR 303.4f, 702.5a). */
-function hostsFor(run: Run, id: ObjId, seat: Seat): Target[] | null {
+function hostsFor(run: Run, id: ObjId, seat: Seat, beside: readonly ObjId[] = []): Target[] | null {
   const { state, lib } = run;
   const d = chars(state, lib, id);
   if (!d.subtypes.includes('Aura')) return null;
@@ -61,12 +62,32 @@ function hostsFor(run: Run, id: ObjId, seat: Seat): Target[] | null {
   }
   const f = enchant.filter;
   return (f.zone ?? 'battlefield') !== 'battlefield' ? null : allChars(state, lib, 'battlefield')
-    .filter((h) => matchesObjectFilter(state, f, h, seat, id, filterEnv(run)) && !protectedFrom(state, h, d)).map((h) => ({ obj: h.id }));
+    .filter((h) => h.id !== id && !beside.includes(h.id) && matchesObjectFilter(state, f, h, seat, id, filterEnv(run)) && !protectedFrom(state, h, d)).map((h) => ({ obj: h.id }));
 }
 
 /** Whether an Aura about to be put onto the battlefield attached to that permanent can enchant it (CR 303.4i); true of anything that is no Aura. */
 export function auraMayGoOn(run: Run, id: ObjId, seat: Seat, host: ObjId): boolean {
   return hostsFor(run, id, seat)?.some((h) => 'obj' in h && h.obj === host) ?? true;
+}
+
+/** Whether a token of that kind has something to enchant as it is created; true of any that is no Aura, and of one the engine cannot judge. One that has nothing is not created (CR 303.4g). */
+export function tokenHasHost(run: Run, def: TokenDef, seat: Seat): boolean {
+  if (!def.values.subtypes.includes('Aura')) return true;
+  const id = 'entering';
+  const as = makeObject({ id, kind: 'token', owner: seat, controller: seat, zone: 'battlefield', timestamp: run.state.nextTimestamp, tokenDef: def });
+  return hostsFor({ ...run, state: { ...run.state, objects: { ...run.state.objects, [id]: as } } }, id, seat)?.length !== 0;
+}
+
+/** Tokens that are copies of an Aura, just created: the player each enters under says what it enchants (CR 303.4f), and never something created with it. */
+export function auraTokens(run: Run, step: StepOf<'_auraTokens'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const hosts = auraHosts(run, step.ids.filter((id) => findObject(state, id) !== undefined), (id) => chars(state, lib, id).controller, answers, step.beside);
+  if (hosts === 'asked') return hosts;
+  for (const [id, to] of hosts) {
+    if (to && 'obj' in to) attach(state, lib, id, to.obj);
+    else if (to) getObject(state, id).attachedTo = { ...to };
+  }
+  return 'next';
 }
 
 /**
@@ -75,7 +96,7 @@ export function auraMayGoOn(run: Run, id: ObjId, seat: Seat, host: ObjId): boole
  * (null; CR 303.4g). An Aura whose enchant ability the engine cannot judge has no entry. 'asked':
  * a question is open, and the answers so far are kept in the memo.
  */
-export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null): Map<ObjId, Target | null> | 'asked' {
+export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) => Seat, answers: Answer[] | null, beside: readonly ObjId[] = []): Map<ObjId, Target | null> | 'asked' {
   const { state, memo } = run;
   const kept = memo.scr as { hosts?: [ObjId, Target | null][] } | null;
   const done = new Map<ObjId, Target | null>(kept && Array.isArray(kept.hosts) ? kept.hosts : []);
@@ -83,7 +104,7 @@ export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) =
   for (const id of ids) {
     if (done.has(id)) continue;
     const seat = seatOf(id);
-    const hosts = hostsFor(run, id, seat);
+    const hosts = hostsFor(run, id, seat, beside);
     if (hosts === null) continue;
     const a = given?.[0];
     given = null;

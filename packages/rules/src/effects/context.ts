@@ -57,6 +57,8 @@ export type QStep = StepIR
   | { op: '_myriadToken'; attacks: Target } | { op: '_myriadExile' }
   /** One opponent's tokens of an eachOpponent token instruction, attacking them or their planeswalker. */
   | { op: '_tokenAt'; step: Extract<StepIR, { op: 'token' }>; attacks: Target }
+  /** Tokens that are Auras, made with those beside them: what each enchants (effects/aside.ts). */
+  | { op: '_auraTokens'; ids: ObjId[]; beside: ObjId[] }
   /** These creatures, put there attacking, may attack one of the others instead (CR 508.4, effects/attackWhat.ts). */
   | { op: '_attackWhat'; ids: ObjId[]; others: Target[] }
   /** These players shuffle their libraries: the shuffle of "shuffles it into their library", put off until a move that waits on a choice is done (effects/shuffleInto.ts). */
