@@ -73,3 +73,28 @@ describe('"can\'t be blocked by creatures that player controls" (CR 509.1b)', ()
     expect(blocked(30)).toBe(true);
   });
 });
+
+describe('keywords an ability gives to spells on the stack (CR 611.3a, 702.15b)', () => {
+  const life = (says: string, seat: number, spell: CardSpec): number[] => {
+    const t = playTable({ libraries: lands(2), battlefield: [[ench('Test Choir', says)], []], hands: [seat === 0 ? [spell] : [], seat === 1 ? [spell] : []] });
+    if (seat === 1) t.d.pass(0);
+    t.cast(seat, 'Test Bolt', aimAt([1]));
+    return lives(t);
+  };
+  it('lifelink: whoever cast the spell gains the life, only for the spells it speaks of', () => {
+    expect(life('Instant and sorcery spells you control have lifelink.', 0, bolt())).toStrictEqual([43, 37]);
+    expect(life('Instant and sorcery spells you control have lifelink.', 0, bolt('Sorcery'))).toStrictEqual([43, 37]);
+    expect(life('Instant and sorcery spells you control have lifelink.', 1, bolt())).toStrictEqual([40, 37]);
+    expect(life('Creature spells you control have lifelink.', 0, bolt())).toStrictEqual([40, 37]);
+  });
+  it('deathtouch (CR 702.2b) and wither (CR 702.80a)', () => {
+    const hit = (keyword: string): [boolean, number] => {
+      const t = playTable({ battlefield: [[ench('Test Choir', 'Instant and sorcery spells you control have ' + keyword + '.')], [ox('Big Ox', 9, 9)]], hands: [[bolt('Instant', 'Test Bolt deals 1 damage to target creature.')], []] });
+      t.cast(0, 'Test Bolt', aimAt(['Big Ox']));
+      return board(t).includes('Big Ox') ? [true, countersOf(t, 'Big Ox', '-1/-1')] : [false, 0];
+    };
+    expect(hit('deathtouch')).toStrictEqual([false, 0]);
+    expect(hit('wither')).toStrictEqual([true, 1]);
+    expect(hit('lifelink')).toStrictEqual([true, 0]);
+  });
+});
