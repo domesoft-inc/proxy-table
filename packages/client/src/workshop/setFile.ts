@@ -1,6 +1,7 @@
 // A set file edited as text, one <card> block at a time, so that everything not being edited stays
 // byte for byte as it was.
 import { parseCardDatabase, validateXml } from '@proxytable/shared';
+import { remembered } from './remembered.js';
 import { unescapeXml } from './xmlText.js';
 
 export interface Block {
@@ -13,15 +14,9 @@ export interface Block {
 /** Comments overwritten with spaces: the same length, so positions still fit the file. */
 const uncommented = (file: string): string => file.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length));
 /** Reading a name means parsing the block, and every change reads every name again: they are remembered. */
-const names = new Map<string, string>();
-function nameOf(block: string): string {
-  let name = names.get(block);
-  if (name === undefined) {
-    name = parseCardDatabase(`<cockatrice_carddatabase version="4"><cards>${block}</cards></cockatrice_carddatabase>`)[0]?.name ?? '';
-    names.set(block, name);
-  }
-  return name;
-}
+const names = remembered<string>();
+const nameOf = (block: string): string =>
+  names(block, () => parseCardDatabase(`<cockatrice_carddatabase version="4"><cards>${block}</cards></cockatrice_carddatabase>`)[0]?.name ?? '');
 
 export function cardBlocks(file: string): Block[] {
   return [...uncommented(file).matchAll(/<card>[\s\S]*?<\/card>/g)].map((m) => {

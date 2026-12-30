@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { cardBlocks, checkBlock, insertBlock, removeBlock, replaceBlock, setCode } from './setFile.js';
+import { remembered } from './remembered.js';
 import { card, setFile } from './testKit.js';
 
 const FILE = setFile(card('Alpha Ox'), card('Beta Imp'), card('Alpha Ox', { text: 'Flying' }));
+
+it('what was worked out is remembered up to a number of cards, then worked out again', () => {
+  const worked: string[] = [];
+  const nameOf = remembered<string | null>(3);
+  const ask = (key: string): string | null => nameOf(key, () => (worked.push(key), key === 'none' ? null : `<${key}>`));
+  expect(['a', 'none', 'c', 'a', 'none'].map(ask)).toEqual(['<a>', null, '<c>', '<a>', null]);
+  expect(worked).toEqual(['a', 'none', 'c']);
+  // A fourth empties it: nothing is held for ever, and what comes back is still right.
+  expect(['d', 'a', 'd'].map(ask)).toEqual(['<d>', '<a>', '<d>']);
+  expect(worked).toEqual(['a', 'none', 'c', 'd', 'a']);
+});
 
 describe('set file blocks', () => {
   it('lists cards in file order, not those in comments', () => {
