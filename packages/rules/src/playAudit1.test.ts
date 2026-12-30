@@ -46,3 +46,25 @@ describe('"If it\'s a land card, ... If it\'s a nonland card, ..." of a card tha
     expect([made(basic('Island')), made(ox())]).toStrictEqual([['Treasure'], ['Rogue']]);
   });
 });
+
+describe('"its controller" of a spell that could not be countered, at a later time (CR 101.2, 603.7c, 608.2h)', () => {
+  const denial = spell('Test Denial', "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep.\nYou draw a card at the beginning of the next turn's upkeep.");
+  const two: Chooser = (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: 2 } : undefined);
+  const after = (target: CardSpec): number[] => {
+    const t = playTable({ players: 3, libraries: lands(3), hands: [[target], [denial], []] });
+    t.put(0, target.card.name);
+    t.d.pass(0);
+    t.cast(1, 'Test Denial', aimAt([target.card.name]));
+    expect(hands(t)).toStrictEqual([0, 0, 0]);
+    advance(t, (s) => s.turn.active === 1 && s.turn.step === 'draw', two);
+    return hands(t);
+  };
+  // The third number stands for the player who has nothing to do with it; the second draws one here and one for the turn.
+  it('that player draws all the same, whether the spell became a permanent or not', () => {
+    expect(after(being('Test Snail', 'Snail', '2/2', "This spell can't be countered."))).toStrictEqual([2, 2, 0]);
+    expect(after(spell('Test Balm', "This spell can't be countered.\nYou gain 1 life."))).toStrictEqual([2, 2, 0]);
+  });
+  it('as for a spell that was countered', () => {
+    expect(after(ox())).toStrictEqual([2, 2, 0]);
+  });
+});

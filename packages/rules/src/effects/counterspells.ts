@@ -100,8 +100,12 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     memo.paid = false;
   }
   // CR 701.6a; CR 101.2 for a spell that can't be countered.
-  if (target.stack?.kind === 'spell' && cantBeCountered(state, lib, id)) return 'next';
   const lki = clone(chars(state, lib, id));
+  if (target.stack?.kind === 'spell' && cantBeCountered(state, lib, id)) {
+    // "Its controller may draw ... at the beginning of the next turn's upkeep": it has resolved by then, and is spoken of as it is now (CR 603.7c, 608.2h).
+    run.st.bindings.itLki = { lki };
+    return 'next';
+  }
   removeFromStack(state, lib, id, 'countered', step.exiles ? 'exile' : 'graveyard');
   // Only a spell or ability that really left the stack was countered (CR 701.6a, 608.2c).
   if (!findObject(state, id)) noteCountered(run, id, lki, target.card);
