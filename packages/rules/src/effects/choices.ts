@@ -350,7 +350,10 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
   if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}) });
-  return [...step.body.steps, ...gate(step.again === undefined ? then : [...then, step])];
+  // "You may put that card onto the battlefield. If you don't, put it into your hand": an Aura with nothing to enchant
+  // was not put there, whatever its player wished (CR 303.4g, 608.2c).
+  const put = step.ifYouDont && act?.op === 'move' && act.to === 'battlefield' ? [{ op: 'if' as const, cond: { c: 'couldNot' as const }, then: step.ifYouDont }] : [];
+  return [...step.body.steps, ...put, ...gate(step.again === undefined ? then : [...then, step])];
 }
 
 /**

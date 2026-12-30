@@ -75,3 +75,21 @@ describe('a copy of a token you control, with none to choose (CR 609.3)', () => 
     expect(cast([token('Test Bug', 1, 1)]).sc.all('Test Bug', { zone: 'battlefield' })).toHaveLength(2);
   });
 });
+
+describe('"You may put that card onto the battlefield. If you don\'t, put it into your hand", of an Aura revealed', () => {
+  const song = readCard('Test Song', 'Enchantment — Aura', '{3}{G}', "Enchant creature\nWhenever enchanted creature attacks, reveal cards from the top of your library until you reveal an Aura card. You may put that card onto the battlefield. If you don't, put it into your hand. Put the rest on the bottom of your library in a random order.");
+  const sing = (enchant: string, choose: Chooser): PlayTable => {
+    const t = playTable({ libraries: [[basic('Forest'), readCard('Test Veil', 'Enchantment — Aura', '{1}', 'Enchant ' + enchant), ox('Deep')], lands()], battlefield: [[placed(song, { attachedTo: 'Test Ox' }), ox('Ox')], []] });
+    fight(t, [['Test Ox', 1]], [], choose);
+    return t;
+  };
+  it('one that can enchant nothing was not put there: it goes to the hand (CR 303.4g, 608.2c)', () => {
+    const t = sing('planeswalker', yes);
+    expect([zoneOf(t, 'Test Veil'), zoneOf(t, 'Forest')]).toStrictEqual(['hand', 'library']);
+  });
+  it('one that can goes there, and one not wanted goes to the hand', () => {
+    const t = sing('creature', yes);
+    expect([zoneOf(t, 'Test Veil'), t.sc.find('Test Veil').attachedTo]).toStrictEqual(['battlefield', { obj: t.sc.id('Test Ox') }]);
+    expect(zoneOf(sing('creature', no), 'Test Veil')).toBe('hand');
+  });
+});
