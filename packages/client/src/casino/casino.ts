@@ -5,6 +5,7 @@ import { BETS, FREE_BET, SYMBOLS, freeSpinsLeft, type Spin } from '@proxytable/s
 import { act, onProfile, profile, profileState } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
+import { blip, jingle, lever as leverSound, thunk, tick } from './sound.js';
 
 const n = (x: number): string => x.toLocaleString('en-US');
 /** How long the first reel rolls and how much longer each next one does; how many symbols go past it. */
@@ -12,6 +13,10 @@ const FIRST_STOP_MS = 1400;
 const NEXT_STOP_MS = 500;
 const FIRST_PASSING = 18;
 const NEXT_PASSING = 6;
+const TICK_MS = 90;
+/** How many pizza rolls three of each symbol (in SYMBOLS' order) spit out, and how long they are about it. */
+const SPRAY = [90, 64, 48, 36, 26, 26] as const;
+const SPRAY_MS = 3200;
 
 /** A reel's symbols follow one another in SYMBOLS' order, round and round. */
 const round = (at: number): number => ((at % SYMBOLS.length) + SYMBOLS.length) % SYMBOLS.length;
@@ -77,16 +82,40 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
     note.hidden = !problem;
   }
 
+  /** Pizza rolls fly out of the machine's mouth. */
+  const spray = make('div', 'cs-spray');
+  spray.setAttribute('aria-hidden', 'true');
+  function spit(count: number): void {
+    if (motionLevel() !== 'full') return;
+    spray.replaceChildren(...Array.from({ length: count }, (_, i) => {
+      const roll = make('i', 'cs-roll');
+      // Out to either side, up, and down past the tray; each a little after the one before.
+      const dx = Math.round((Math.random() - 0.5) * 420);
+      const up = Math.round(90 + Math.random() * 260);
+      const turn = Math.round((Math.random() - 0.5) * 900);
+      roll.setAttribute('style', `--dx: ${dx}px; --up: ${up}px; --turn: ${turn}deg; animation-delay: ${Math.round((i / count) * 1400)}ms`);
+      return roll;
+    }));
+    timers.push(setTimeout(() => spray.replaceChildren(), SPRAY_MS));
+  }
+
   /** Rolls the reels and stops them one by one on the spin. */
   function roll(result: Spin, done: () => void): void {
     const still = motionLevel() !== 'full';
     let turning = reels.length;
+    const ticking = still ? undefined : setInterval(tick, TICK_MS);
+    if (ticking !== undefined) timers.push(ticking);
     reels.forEach((reel, i) => {
       const stopAt = result.reels[i]!;
       const stop = (): void => {
         rest(reel, stopAt);
         reel.window.classList.remove('turning');
-        if (--turning === 0) done();
+        // With nothing turning, all three would thud at once: one is enough.
+        if (!still || i === 0) thunk(i);
+        if (--turning === 0) {
+          clearInterval(ticking);
+          done();
+        }
       };
       if (still) return stop();
       const passing = Array.from({ length: FIRST_PASSING + NEXT_PASSING * i }, (_, k) => round(reel.at + i + k));
@@ -108,6 +137,8 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
   async function spin(): Promise<void> {
     if (spinning) return;
     spinning = true;
+    spray.replaceChildren();
+    leverSound();
     for (const reel of reels) reel.window.classList.remove('hit');
     cabinet.classList.remove('won');
     cabinet.classList.add('spinning');
@@ -127,6 +158,11 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
       cabinet.classList.remove('spinning');
       cabinet.classList.toggle('won', result.win > result.stake);
       said.textContent = wonWords(result);
+      const [a, b, c] = result.reels;
+      if (a === b && b === c) {
+        jingle(a === 0);
+        spit(SPRAY[a]!);
+      } else if (result.win > 0) blip();
       if (result.win > 0) reels.forEach((reel, i) => reel.window.classList.toggle('hit', result.reels.filter((x) => x === result.reels[i]).length > 1));
       draw();
     });
@@ -167,7 +203,7 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
   lever.setAttribute('aria-label', 'Pull the lever');
   lever.append(make('span', 'cs-arm'), make('span', 'cs-knob'), make('span', 'cs-base'));
   const machine = make('div', 'cs-machine');
-  machine.append(cabinet, lever);
+  machine.append(cabinet, lever, spray);
 
   const pays = make('section', 'pg-card cs-pays');
   for (const s of SYMBOLS) {

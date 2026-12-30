@@ -471,6 +471,8 @@ it, and it works with nobody hosting.
 - Three alike pay the most, three pizza rolls most of all (250 times your bet). Any two alike give your
   bet back. The screen shows the whole pay table.
 - Over many spins you get back a bit less than you put in, so games stay the best way to earn.
+- Three in a row plays a jingle and the machine spits out pizza rolls. Its sounds follow the card
+  sounds volume in **Settings**.
 - The spin is decided and saved as soon as you press it; closing the app does not undo it.
 
 ## Your inventory and card cosmetics
