@@ -83,3 +83,20 @@ describe('"for each opponent, destroy target creature that player controls" (CR 
     }
   });
 });
+
+describe('one X for one player, and creatures brought back to be spoken of', () => {
+  const man = (n: string) => written(n, 'Creature — Soldier', '{1}', '', { pt: '2/2' });
+  it('one X counts the creatures of one player, asked for once (CR 107.3i)', () => {
+    const card = written('Test Muster', 'Sorcery', '{1}', 'Draw X cards and gain X life, where X is the number of creatures target player controls.');
+    const t = playTable({ hands: [[card], []], battlefield: [[], [man('A'), man('B')]], libraries: [[man('L1'), man('L2'), man('L3')], []] });
+    const before = t.life(0);
+    t.cast(0, 'Test Muster', aimAt([1]));
+    expect([t.life(0) - before, t.hand(0).length]).toStrictEqual([2, 2]);
+  });
+  it('creatures returned to the battlefield get their counters', () => {
+    const card = written('Test Rising', 'Sorcery', '{1}', 'Return up to two target creature cards from your graveyard to the battlefield. Put a +1/+1 counter on each of them.');
+    const t = playTable({ hands: [[card], []], graveyards: [[man('A'), man('B')], []] });
+    t.cast(0, 'Test Rising', aimAt(['A', 'B']));
+    expect(['A', 'B'].map((n) => [t.sc.find(n).zone, t.sc.find(n).counters['+1/+1']])).toStrictEqual([['battlefield', 1], ['battlefield', 1]]);
+  });
+});

@@ -235,3 +235,51 @@ describe('the explanation says what the reading does', () => {
     expect(bare(understood(said, { isSpell }))).toStrictEqual(bare(a));
   });
 });
+
+describe('one X is one amount, and one target (CR 107.3i, 115.1)', () => {
+  const count = 'the number of creatures target player controls';
+  const numbers = (text: string): number[] => [...JSON.stringify(understood(text, { isSpell: true })).matchAll(/"t":"target","i":(-?\d+)/g)].map((m) => Number(m[1]));
+  it.each<[string, number[]]>([
+    ['Draw X cards and gain X life, where X is ' + count + '.', [0, 0]],
+    ['Target creature gets +X/+X until end of turn, where X is ' + count + '.', [0, 1, 1]],
+    // Printed twice, it is two targets, which may be two players (CR 115.3).
+    ['Draw cards equal to ' + count + '. You gain life equal to ' + count + '.', [0, 1]],
+    ['Choose one or both —\n• You gain life equal to ' + count + '.\n• You lose life equal to ' + count + '.', [0, 1]],
+  ])('%s', (text, expected) => {
+    expect(numbers(text)).toStrictEqual(expected);
+  });
+});
+
+describe('a limit on activating may follow the discount (CR 602.5)', () => {
+  const quoted = '{3}: Draw a card. This ability costs {1} less to activate if you control a Zombie.';
+  const less = { n: 1, cond: { c: 'controls', filter: { subtypes: ['Zombie'] } } };
+  it('both are read, in either order', () => {
+    expect(understood(quoted + ' Activate only as a sorcery.')).toMatchObject({ kind: 'activated', less, timing: 'sorcery' });
+    expect(understood(quoted + ' Activate only once each turn.')).toMatchObject({ kind: 'activated', less, limit: 'oncePerTurn' });
+    expect(understood('{3}: Draw a card. Activate only as a sorcery. This ability costs {1} less to activate if you control a Zombie.')).toMatchObject({ kind: 'activated', less, timing: 'sorcery' });
+  });
+  it('a discount inside quotation marks stays with the quoted ability, whatever follows', () => {
+    const a = one('{2}, {T}: Target creature gains "' + quoted + '" until end of turn. Activate only as a sorcery.');
+    expect('less' in a).toBe(false);
+  });
+});
+
+describe('what the words can and cannot mean (CR 608.2c)', () => {
+  const copy = "For each land you control, create a token that's a copy of it.";
+  it('creatures just returned to the battlefield can be spoken of', () => {
+    understood('Return up to two target creature cards from your graveyard to the battlefield. Put a +1/+1 counter on each of them.', { isSpell: true });
+    expect(one("Return up to two target creatures to their owners' hands. Put a +1/+1 counter on each of them.", { isSpell: true }).conf).toBe('none');
+  });
+  it.each([
+    'Choose one —\n• Destroy target creature.\n• ' + copy,
+    'Choose one —\n• ' + copy + '\n• Destroy target creature.',
+  ])('one mode names nothing for another: %s', (text) => {
+    understood(text, { isSpell: true });
+  });
+  it('"if you do" still speaks of what was done', () => {
+    understood("You may sacrifice a creature. If you do, you gain life equal to that creature's power.", { isSpell: true });
+  });
+  it.each(['you gain life', 'you lose life', 'you draw a card'])('"whenever %s" is about no object', (event) => {
+    expect(JSON.stringify(understood('Whenever ' + event + ', ' + copy.replace('For', 'for')))).toContain('"copyOf":{"t":"each"');
+  });
+});

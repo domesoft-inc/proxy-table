@@ -22,12 +22,19 @@ const UNKNOWN: Ante = { ref: null, kinds: null, unknown: true };
 const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
 /** Instructions about players only, which leave no object to speak of. */
 const PLAYERS_ONLY: ReadonlySet<string> = new Set(['draw', 'playerRule', 'extraTurn', 'skip', 'becomeMonarch', 'loseGame', 'winGame']);
-/** Instructions after which what they acted on is no longer where it was. */
+/** Instructions after which what they acted on is no longer where it was (a move onto the battlefield brings it there: touched). */
 const GONE: ReadonlySet<string> = new Set(['destroy', 'sacrifice', 'exile', 'returnToHand', 'counter', 'move', 'shuffleInto']);
 /** Instructions whose branches run or not: after them "it" is only known when no branch changed it. */
 const BRANCHES: ReadonlySet<string> = new Set(['if', 'may', 'pay', 'modal', 'flip']);
+/**
+ * Of those branches, only one runs: what one names, another cannot mean. Not of "may", whose "if you
+ * do" follows what was done, nor of several modes or coins.
+ */
+const oneOnly = (s: StepIR): boolean => s.op === 'if' || s.op === 'pay' || (s.op === 'flip' && s.n === undefined) || (s.op === 'modal' && s.max === 1 && s.maxIf === undefined);
 /** What is set up for later has targets of its own (CR 603.7, 603.12): an earlier target cannot be named in it. */
 const LATER: ReadonlySet<string> = new Set(['whenYouDo', 'atEndStep']);
+/** Trigger events about a player, a step or the state of the game: they name no object (triggers.ts factsOf gives them no "it"). */
+const NO_OBJECT_EVENTS: ReadonlySet<string> = new Set(['step', 'gainsLife', 'losesLife', 'draws', 'becomesMonarch', 'state', 'prevented']);
 
 const isEffect = (x: unknown): x is EffectIR => typeof x === 'object' && x !== null && Array.isArray((x as Rec).steps);
 const isAbility = (x: unknown): boolean => typeof x === 'object' && x !== null && typeof (x as Rec).kind === 'string' && ('effect' in (x as Rec) || 'mods' in (x as Rec) || 'rep' in (x as Rec) || 'text' in (x as Rec));
@@ -47,7 +54,7 @@ function become(kinds: Kinds, s: Extract<StepIR, { op: 'become' }>): Kinds {
 /** The object an instruction acts on, as the engine will remember it. */
 function touched(s: StepIR): Ante | 'same' {
   const t = touchedAs(s);
-  if (t !== 'same' && !t.unknown && GONE.has(s.op)) return { ...t, gone: true };
+  if (t !== 'same' && !t.unknown && GONE.has(s.op) && !(s.op === 'move' && s.to === 'battlefield')) return { ...t, gone: true };
   return s.op !== 'become' || t === 'same' || t.unknown || t.self ? t : became(t, s);
 }
 
@@ -79,7 +86,7 @@ export interface Settled { body: Body; unclear: string | null }
 
 /** Decides every "that <noun>" of an effect whose targets are numbered, and takes the nouns off. */
 export function settleThat(body: Body): Settled {
-  const b = body as Body & { effect?: EffectIR; when?: { ev: string; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
+  const b = body as Body & { effect?: EffectIR; when?: { ev: string; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
   if (!b.effect || !/"noun":|"saidIt":/.test(JSON.stringify(b.effect))) return { body, unclear: null };
   let unclear: string | null = null;
 
@@ -136,18 +143,20 @@ export function settleThat(body: Body): Settled {
 
   const runEffect = (e: EffectIR, st: State, later: boolean): EffectIR => ({ ...e, steps: e.steps.map((s) => runStep(s, st, later)) });
 
-  const runNested = (x: unknown, st: State, later: boolean, branch: boolean, key?: string): unknown => {
+  /** branch: what a branch of the instruction starts from (st, or what was known before all of them), or null when it always runs. */
+  const runNested = (x: unknown, st: State, later: boolean, branch: State | null, key?: string): unknown => {
     if (typeof x !== 'object' || x === null || isAbility(x)) return x;
     if (isEffect(x)) {
       const apart = key !== undefined && LATER.has(key);
       if (!branch && !apart) return runEffect(x, st, later);
-      // A branch, or what happens later: it starts from what is known here and leaves "it" unknown when it changed it.
-      const inner: State = { cur: st.cur, seen: [...st.seen], any: st.any };
+      // A branch, or what happens later: it starts from what is known there and leaves "it" unknown when it changed it.
+      const from = branch !== null && !apart ? branch : st;
+      const inner: State = { cur: from.cur, seen: [...from.seen], any: from.any };
       const out = runEffect(x, inner, later || apart);
       if (!apart) {
         st.any ||= inner.any;
         for (const a of inner.seen) if (!st.seen.includes(a)) st.seen.push(a);
-        if (inner.cur !== st.cur) st.cur = UNKNOWN;
+        if (inner.cur !== from.cur) st.cur = UNKNOWN;
       }
       return out;
     }
@@ -159,7 +168,7 @@ export function settleThat(body: Body): Settled {
     const mine = own(s, st, later) as StepIR;
     const apart = s.op === 'delayed';
     const inner: State = apart ? { cur: st.cur, seen: [...st.seen], any: st.any } : st;
-    const out = runNested(mine, inner, later || apart, BRANCHES.has(s.op)) as StepIR;
+    const out = runNested(mine, inner, later || apart, !BRANCHES.has(s.op) ? null : oneOnly(s) ? { ...st, seen: [...st.seen] } : inner) as StepIR;
     const t = touched(out);
     // "It becomes ...": the thing spoken of stays, what it can be called changes.
     if (t === 'same' && out.op === 'become' && out.what.t === 'it' && st.cur !== null && !st.cur.unknown && !st.cur.self) {
@@ -177,8 +186,8 @@ export function settleThat(body: Body): Settled {
     return out;
   };
 
-  // An event may be about an object the words can mean ("Whenever you cast a spell, copy that spell"); a step of the turn is about none.
-  const start: State = { cur: null, seen: [], any: b.when !== undefined && b.when.ev !== 'step' };
+  // An event may be about an object the words can mean ("Whenever you cast a spell, copy that spell"); a step of the turn or a gain of life is about none.
+  const start: State = { cur: null, seen: [], any: b.when !== undefined && [b.when, ...(b.when.or ?? [])].some((w) => !NO_OBJECT_EVENTS.has(w.ev)) };
   // "Whenever ~ blocks a creature": the event's "it" is the creature on the other side (triggers.ts).
   const about = b.when?.opposing ?? b.when?.filter;
   if (b.when && about && about.nameIsSelf !== true) {
