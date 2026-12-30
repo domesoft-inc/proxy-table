@@ -57,6 +57,8 @@ export interface Profile extends Progress {
   hilo?: HiLo;
   /** Bets on a game of Magic not yet settled; absent when there are none. */
   wagers?: Wager[];
+  /** The number of the last wager placed, so that none is ever used twice. */
+  wagerNo?: number;
   /** The marble race being run, or the last one. */
   marbleRace?: MarbleRace;
   /** What was saved that this version does not know; absent when there is nothing. */
@@ -262,6 +264,7 @@ export function normalizeProfile(raw: unknown): Profile {
     return [{ id: count(w.id), room: w.room, kind, seat: count(w.seat), name: typeof w.name === 'string' ? w.name : '', pick: count(w.pick), amount: count(w.amount), times: w.times, startingLife: count(w.startingLife), ...(count(w.locked) ? { locked: count(w.locked) } : {}) }];
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
+  if (count(r.wagerNo)) out.wagerNo = count(r.wagerNo);
   const marbles = record(r.marbleRace);
   const length = marbleLength(marbles.length);
   if (length && count(marbles.marbles) >= 2) out.marbleRace = { bet: count(marbles.bet), marbles: count(marbles.marbles), length: length.id, over: marbles.over === true };
@@ -502,7 +505,8 @@ function wagerPlace(p: Profile, action: Extract<ProfileAction, { k: 'wagerPlace'
   if (!Number.isInteger(amount) || amount < 1) return no('That is not a bet.');
   if (p.rolls < amount) return no('Not enough Pizza Rolls for that bet.');
   p.rolls -= amount;
-  const id = Math.max(0, ...open.map((w) => w.id)) + 1;
+  const id = Math.max(p.wagerNo ?? 0, ...open.map((w) => w.id)) + 1;
+  p.wagerNo = id;
   p.wagers = [...open, { id, room, kind, seat, name: names[seat] ?? '', pick, amount, times: timesFor(odd), startingLife }];
   return { ok: true };
 }
