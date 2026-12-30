@@ -99,8 +99,6 @@ function moveVisibility(state: GameState, before: GameObject, after: GameObject 
 function needsCommanderChoice(state: GameState, obj: GameObject, req: MoveRequest): boolean {
   if (req.commanderChoiceMade) return false;
   if (req.to !== 'hand' && req.to !== 'library') return false;
-  // "Put your commander into your hand from the command zone": its owner does that on purpose, and their standing "yes" must not undo it. A correction by a player still asks the owner.
-  if (obj.zone === 'command' && req.cause !== 'fix') return false;
   if (cardOf(state, obj)?.commander !== true) return false;
   return playerOf(state, obj.owner).status === 'playing';
 }
