@@ -248,3 +248,16 @@ describe('"you may cast it", "you may play the exiled card", of a card only its 
     expect(one?.asked.at(-1)?.body.k).toBe('yesNo');
   });
 });
+
+describe('beholding: what the hand holds is not told by the question (CR 701.4a, 400.2)', () => {
+  const wyrm = (n: number): CardSpec => readCard('Hid Wyrm' + n, 'Creature — Dragon', '{1}', '', '2/2');
+  const mine = readCard('Test Wyrm', 'Creature — Dragon', '{1}', '', '2/2');
+  const text = 'You may behold a Dragon. If you do, draw a card.';
+  it('with one on the battlefield the choice is offered whatever the hand holds', () => {
+    const byBoard: Chooser = both(say(true), (p, t) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [t.sc.id('Test Wyrm')] } : undefined));
+    sameFor([0, 1, 2], (k) => told(inHand(order(text), wyrm, k, { battlefield: [[mine], [], []] }), (t) => { t.cast(0, 'Test Order', byBoard); }));
+  });
+  it('with none there the question comes for none and one as for two', () => {
+    sameFor([0, 1, 2], (k) => told(inHand(order(text), wyrm, k), (t) => { t.put(0, 'Test Order'); untilAsked(t, 0, 'beholding', say(true)); }));
+  });
+});
