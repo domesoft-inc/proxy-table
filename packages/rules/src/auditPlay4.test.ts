@@ -286,3 +286,14 @@ describe('what a creature put there attacking attacks is chosen by its controlle
     expect([lives(said), asks(said)]).toStrictEqual([[40, 40, 36], []]);
   });
 });
+
+describe('the question whether to pay (CR 118.12)', () => {
+  it('says each payment once', () => {
+    const question = (cost: string): string[] => {
+      const t = playTable({ libraries: lands(2), battlefield: [[ench('Test Altar', 'Whenever a creature you control enters, you may ' + cost + '. If you do, draw a card.')], []], hands: [[ox(), basic('Plains')], []] });
+      t.cast(0, 'Test Ox');
+      return t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+    };
+    expect([question('pay 3 life'), question('pay {2}')]).toStrictEqual([['Pay 3 life?'], ['Pay {2}?']]);
+  });
+});
