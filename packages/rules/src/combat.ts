@@ -16,7 +16,7 @@
 import { ask, isWaiting, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
 import type { AnswerChecker, CombatModule } from './contracts.js';
-import { payCost, planDeclarationPayment } from './costs.js';
+import { payCost, planDeclarationPayment, planTakes } from './costs.js';
 import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
 import { matchBody } from './layers.js';
 import { condition } from './triggers.js';
@@ -276,7 +276,7 @@ function askDeclarationCost(state: GameState, lib: CardLibrary, seat: Seat, cost
   const plan = planDeclarationPayment(state, lib, seat, cost, exclude);
   const prompt = makePrompt(state, {
     seat, title: declaring === 'attack' ? 'paying to attack' : 'paying to block',
-    body: { k: 'pay', cost, plan, declaring },
+    body: { k: 'pay', cost, plan, declaring, ...planTakes(state, lib, plan) },
     default: plan ? { k: 'pay', plan } : { k: 'pay', plan: null, back: true },
   });
   ask(state, prompt, back);

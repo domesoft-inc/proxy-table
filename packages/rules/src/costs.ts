@@ -25,7 +25,7 @@ import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChan
 import { putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchesObjectFilter } from './layers.js';
-import type { PaymentPlan, Prompt } from './prompts.js';
+import type { PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
@@ -33,6 +33,7 @@ import { kickerNotes } from './kicker.js';
 import { payableWith, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
+import { costText } from './text/explain.js';
 
 // ---------------------------------------------------------------------------------------------
 // The total cost (CR 601.2f)
@@ -774,6 +775,27 @@ function proposal(state: GameState, lib: CardLibrary, t: TaskOf<'pay'>, ctx: Pay
   return parts.ok && tapOk ? planFor(state, lib, ctx) : null;
 }
 
+/**
+ * What a plan takes besides tapping (CR 118.3, 605.3a): life, a sacrifice, counters. The payer is
+ * told before they agree to it, and not only which cards are used.
+ */
+export function planTakes(state: GameState, lib: CardLibrary, plan: PaymentPlan | null): { takes?: string[] } {
+  const takes = (plan?.taps ?? []).flatMap((t) => {
+    const d = findObject(state, t.source) ? chars(state, lib, t.source) : null;
+    const ir = d?.abilities[t.ability]?.ir;
+    if (!d || ir?.kind !== 'activated' || ir.cost.parts.length === 0) return [];
+    return [d.name + ': ' + costText({ parts: ir.cost.parts }).replace(/^[A-Z]/, (c) => c.toLowerCase()).replace(/~/g, () => 'it')];
+  });
+  return takes.length > 0 ? { takes } : {};
+}
+
+/** The proposal of a waiting question changed: what it takes changes with it. */
+function putPlan(state: GameState, lib: CardLibrary, body: Extract<PromptBody, { k: 'pay' }>, plan: PaymentPlan | null): void {
+  body.plan = plan;
+  delete body.takes;
+  Object.assign(body, planTakes(state, lib, plan));
+}
+
 /** The question, with the proposal as its default. */
 function askToPay(state: GameState, lib: CardLibrary, t: TaskOf<'pay'>, ctx: PayContext, memo: Record<string, Json>): void {
   const plan = proposal(state, lib, t, ctx, memo);
@@ -782,7 +804,7 @@ function askToPay(state: GameState, lib: CardLibrary, t: TaskOf<'pay'>, ctx: Pay
   const changes = [...(spell && spell.stack?.kind === 'spell' && (spell.kind !== 'spellCopy' || spell.stack.castCopy) ? costChanges(state, lib, t.obj).notes : []), ...kickerNotes(state, lib, spell), ...wayNotes(state, lib, spell)];   // CR 702.33a: the kicker it includes; CR 118.9: the way it is cast
   const prompt = makePrompt(state, {
     seat: ctx.seat, title: 'paying a cost', for: ctx.obj,
-    body: { k: 'pay', cost: t.cost, plan, ...(changes.length > 0 ? { changes } : {}) }, default: { k: 'pay', plan },
+    body: { k: 'pay', cost: t.cost, plan, ...(changes.length > 0 ? { changes } : {}), ...planTakes(state, lib, plan) }, default: { k: 'pay', plan },
   });
   ask(state, prompt, { ...t, stage: 3, memo });
 }
@@ -799,14 +821,14 @@ export function refreshPayPrompt(state: GameState, lib: CardLibrary): void {
   if (prompt && prompt.body.k === 'pay' && prompt.body.declaring !== undefined) {
     // A cost to attack or block (combat.ts asks): the default pays the plan, or takes the declaration back when there is none.
     const plan = planDeclarationPayment(state, lib, prompt.seat, prompt.body.cost, t && Array.isArray(t.memo.exclude) ? (t.memo.exclude as ObjId[]) : []);
-    prompt.body.plan = plan;
+    putPlan(state, lib, prompt.body, plan);
     prompt.default = plan ? { k: 'pay', plan } : { k: 'pay', plan: null, back: true };
     return;
   }
   if (!prompt || prompt.body.k !== 'pay' || !t || t.k !== 'pay') return;
   if (!findObject(state, t.obj)?.stack) return;
   const plan = proposal(state, lib, t, contextOf(state, t), t.memo);
-  prompt.body.plan = plan;
+  putPlan(state, lib, prompt.body, plan);
   prompt.default = { k: 'pay', plan };
 }
 

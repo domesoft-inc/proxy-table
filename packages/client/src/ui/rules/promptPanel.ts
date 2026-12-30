@@ -208,6 +208,8 @@ function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLEleme
             h('span.r-pay-label', null, 'Pay'),
             h('span.r-plan-text', null, auto > 0 ? 'taps the ' + (auto === 1 ? 'card' : auto + ' cards') + ' marked Auto' : owed === 0 ? 'spends your floating mana' : planText(names, b.plan)),
           ),
+      // Mana that costs more than tapping (life, a sacrifice, a counter) is not taken without saying so.
+      b.takes && b.takes.length > 0 ? h('div.r-pay-row.r-pay-takes', null, h('span.r-pay-label', null, 'Also costs'), h('span.r-pay-changes-text', null, b.takes.join('; '))) : null,
     ),
     h(
       'div.r-prompt-actions',

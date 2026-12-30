@@ -282,6 +282,14 @@ describe('the question panel', () => {
     expect(plain.root.elements().some((el) => el.className.includes('r-pay-changes'))).toBe(false);
   });
 
+  it('the pay window says what the plan costs besides tapping, and nothing when it only taps', () => {
+    const cost = { mana: [{ kind: 'generic', n: 1 }] as never, parts: [] };
+    const dear = panel(prompt({ k: 'pay', cost, plan: PLAN, takes: ['Test Staff: pay 2 life'] }, { k: 'pay', plan: PLAN }));
+    expect(dear.root.find('takes', (el) => el.className.includes('r-pay-takes')).textContent).toBe('Also costsTest Staff: pay 2 life');
+    const plain = panel(prompt({ k: 'pay', cost, plan: PLAN }, { k: 'pay', plan: PLAN }));
+    expect(plain.root.elements().some((el) => el.className.includes('r-pay-takes'))).toBe(false);
+  });
+
   it('with no way to pay, the window says so and the big button cancels', () => {
     const p = panel(prompt({ k: 'pay', cost: { mana: [{ kind: 'generic', n: 9 }] as never, parts: [] }, plan: null }, { k: 'pay', plan: null }), {
       myActions: [{ action: { t: 'cancel' }, obj: null, label: 'Cancel' }],
