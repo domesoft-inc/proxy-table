@@ -45,7 +45,10 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boole
       // The mana is planned with those already tapped: one permanent can't do both.
       const taps = able.slice(0, k).flatMap((id) => findObject(state, id) ?? []);
       for (const o of taps) o.status.tapped = true;
-      const short = (less.mana ?? []).length > 0 && planPayment(state, lib, seat, less, { x: null, forObj: null }) === null;
+      // The whole of the rest is judged before anything stays tapped (CR 118.3): a creature that
+      // waterbends can't also be what another part of the cost taps.
+      const short = (less.mana ?? []).length > 0 && planPayment(state, lib, seat, less, { x: null, forObj: null }) === null
+        || less.parts.length > 0 && !costs.canPay(state, lib, seat, less, source);
       for (const o of taps) o.status.tapped = false;
       if (short) continue;
       for (const id of able.slice(0, k)) {
