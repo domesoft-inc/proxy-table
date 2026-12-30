@@ -113,6 +113,11 @@ export const PREDEFINED_TOKENS: Readonly<Record<string, CopiableValues>> = deepF
   Junk: artifactToken('Junk', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.', {
     kind: 'activated', cost: { tap: true, parts: [SAC_SELF] }, effect: { steps: [{ op: 'impulse', who: 'you', n: 1, dur: 'untilEOT' }] }, mana: false, timing: 'sorcery',
   })]),
+  // CR 111.10u.
+  Lander: artifactToken('Lander', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.', {
+    kind: 'activated', cost: { mana: generic(2), tap: true, parts: [SAC_SELF] },
+    effect: { steps: [{ op: 'search', who: 'you', filter: { types: ['land'], supertypes: ['basic'] }, to: 'battlefield', n: 1, tapped: true }, { op: 'shuffle', who: 'you' }] }, mana: false, timing: 'instant',
+  })]),
   // CR 111.10s, 701.44.
   Map: artifactToken('Map', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{1}, {T}, Sacrifice this artifact: Target creature you control explores. Activate only as a sorcery.', {
     kind: 'activated', cost: { mana: generic(1), tap: true, parts: [SAC_SELF] },
