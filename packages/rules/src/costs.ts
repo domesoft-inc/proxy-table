@@ -30,10 +30,10 @@ import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Targe
 import { emptyPaid, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
 import { kickerNotes } from './kicker.js';
+import { costText } from './text/explain.js';
 import { payableWith, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
-import { costText } from './text/explain.js';
 
 // ---------------------------------------------------------------------------------------------
 // The total cost (CR 601.2f)
@@ -744,6 +744,20 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
   if (life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return false;
   const extra: PlanExtra = { exclude: cost.tap && source !== null ? [source] : [], reserveLife: life };
   return planPaymentWith(state, lib, seat, cost, { x, forObj }, extra) !== null;
+}
+
+/**
+ * Why the parts of a cost that are not mana could not be paid, or null (CR 118.3, 601.2h): asked before a
+ * spell or ability is begun, since a question that can only be cancelled helps nobody. Mana may still be
+ * made on the way (CR 601.2g), and a part the engine does not read or count is settled by the players.
+ */
+export function partsProblem(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null): string | null {
+  const parts = cost.parts.filter((p) => p.k !== 'unread' && quantity(p.n, 0, { state, lib, seat }) !== null);
+  const can = (some: CostPart[]): boolean => canPayFor(state, lib, seat, { parts: some }, source, null, null);
+  if (parts.length === 0 || can(parts)) return null;
+  const bad = parts.filter((p) => !can([p]));
+  const name = source === null || !findObject(state, source) ? 'it' : chars(state, lib, source).name;
+  return 'You cannot pay this cost: ' + costText({ parts: bad.length > 0 ? bad : parts }).replace(/~/g, () => name) + '.';
 }
 
 /** Whether seat could pay this cost for the spell or ability obj on the stack, with this X (casting.ts bounds X by it). */

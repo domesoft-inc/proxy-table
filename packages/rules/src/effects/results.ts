@@ -167,9 +167,10 @@ function settled(run: Run, item: ResultItem): ResultItem {
 
 /**
  * The objects an earlier instruction did of to, that fit filter as they were (CR 608.2i). null
- * when the game cannot tell: a cost paid too long ago for the log to remember.
+ * when the game cannot tell: a cost paid too long ago for the log to remember. was: only what it was
+ * is asked ("if it was an artifact"), so a commander that went to the command zone instead counts (CR 903.9b).
  */
-export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?: true): ResultItem[] | null {
+export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?: true, was?: true): ResultItem[] | null {
   let items: ResultItem[];
   if (paid) {
     const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : null;
@@ -187,9 +188,9 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
     const all = (run.memo.res?.objs ?? []).filter((x) => x.at === latest).map((x) => settled(run, x));
     // CR 700.4: died is "was put into a graveyard from the battlefield".
     items = of === 'died' ? all.filter((x) => (x.of === 'destroyed' || x.of === 'sacrificed' || x.of === 'discarded') && x.to === 'graveyard')
-      : all.filter((x) => x.of === of && (MUST_ARRIVE[x.of] === null || x.to === MUST_ARRIVE[x.of]));
+      : all.filter((x) => x.of === of && (was === true || MUST_ARRIVE[x.of] === null || x.to === MUST_ARRIVE[x.of]));
     // A commander whose owner has not answered yet: nobody knows where it went.
-    if (all.some((x) => x.to === null && x.card !== undefined && x.card !== null && (of === 'died' || x.of === of) && (of === 'died' || MUST_ARRIVE[x.of] !== null))) return null;
+    if (!was && all.some((x) => x.to === null && x.card !== undefined && x.card !== null && (of === 'died' || x.of === of) && (of === 'died' || MUST_ARRIVE[x.of] !== null))) return null;
   }
   if (!filter) return items;
   // "Creatures they controlled that were exiled this way": whose "they" are is known now.

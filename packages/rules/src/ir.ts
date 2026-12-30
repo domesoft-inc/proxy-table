@@ -1448,7 +1448,8 @@ export type ConditionIR =
    */
   | { c: 'unpaid' }
   /** "If an artifact was destroyed this way": the instruction before did it to one or more (n) such objects (CR 608.2c). */
-  | { c: 'result'; of: ResultOf; filter?: ObjectFilter; n?: [Comparison, number]; paid?: true }
+  | { c: 'result'; of: ResultOf; filter?: ObjectFilter; n?: [Comparison, number]; paid?: true;
+      /** "If it was an artifact": only what it was is asked, wherever it went instead (CR 608.2h, 903.9b). */ was?: true }
   /** "If an opponent is dealt 6 or more damage this way": one such player was, by the damage instruction before (CR 120.3). */
   | { c: 'dealtThisWay'; who: 'anOpponent' | 'aPlayer' | 'you'; n: [Comparison, number] }
   /** "When ~ enters, if you cast it" (CR 603.4): said of the permanent itself; its controller cast the spell it was (castRecord.ts). */

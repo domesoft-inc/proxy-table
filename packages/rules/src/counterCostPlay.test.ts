@@ -29,12 +29,11 @@ describe('"Remove two +1/+1 counters from among creatures you control"', () => {
     t.settle();
     expect([countersOf(t, 'Test Ant'), countersOf(t, 'Test Bee'), t.hand(0).length]).toStrictEqual([0, 1, 1]);
   });
-  it('too few among your own: it is not offered, and begun anyway there is no way to pay', () => {
+  it('too few among your own: it is not offered, and refused when tried (CR 602.2b)', () => {
     expect(legalActions(table(1, 1).sc.state, table(1, 1).sc.lib, 0).some((h) => h.action.t === 'activate')).toBe(true);
     const t = table(1, 0);
     expect(legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'activate')).toBe(false);
-    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Caller'), ability: 0 });
-    expect(t.sc.state.pending?.prompts[0]?.body).toMatchObject({ k: 'pay', plan: null });
+    expect(t.d.refuse(0, { t: 'activate', obj: t.sc.id('Test Caller'), ability: 0 })).toBe('You cannot pay this cost: Remove 2 +1/+1 counters from among creatures you control.');
     expect([countersOf(t, 'Test Ant'), t.hand(0).length]).toStrictEqual([1, 0]);
   });
   it('only from permanents the payer controls', () => {

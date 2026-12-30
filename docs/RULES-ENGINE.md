@@ -419,7 +419,7 @@ Indestructible (702.12) stops "destroy" but not 704.5f.
 - delayed triggers (603.7);
 - built-in rule triggers.
 
-The intervening "if" is checked when the ability triggers and again on resolution (603.4). Each trigger becomes a `PendingTrigger`. At the next priority check, `putPendingTriggers` groups them by controller in APNAP order. A controller with two or more gets an `orderTriggers` prompt; the default is the order the triggers happened. Then the two-part 603.3b ordering applies.
+The intervening "if" is checked when the ability triggers and again on resolution (603.4). Each trigger becomes a `PendingTrigger`. At the next priority check, `putPendingTriggers` groups them by controller in APNAP order. A controller with two or more gets an `orderTriggers` prompt; the default is the order the triggers happened. There is no prompt when all of them are one ability of one permanent that says nothing of what triggered it: any order is the same. Then the two-part 603.3b ordering applies.
 
 ### 2.4 Prompts and simultaneous decisions (101.4)
 
@@ -695,7 +695,7 @@ The rules layer is in `ui/rules/` and does nothing at a free table.
 | `newGame(lib, setup, seed)` | A new game: commanders in the command zone, libraries shuffled, hands drawn, the first mulligan question waiting. `setup` is `{ decks: { commanders, cards }[] (def keys), settings, startingPlayer }`; `lib` is a `CardLibrary` from `makeLibrary(makeDef(...))`. |
 | `apply(state, lib, seat, action, v)` | The only way a game changes. Returns `{ ok: true, state, events, final }` or `{ ok: false, reason, fix }`. Never mutates `state`; never throws for anything a player sent. `final` means the action cannot be undone (it showed hidden cards). |
 | `viewFor(state, lib, seat \| null)` | Everything one seat (or a spectator) may see: `SeatView`, with `myPrompt`, `myActions`, `waiting`. |
-| `legalActions(state, lib, seat)` | What the seat can do now, as hints with labels. Everything offered is accepted. |
+| `legalActions(state, lib, seat)` | What the seat can do now, as hints with labels. Everything offered is accepted. A cast or activation with a cost other than mana that cannot be paid (a sacrifice, a discard, life) is not offered, and `apply` refuses it with the reason; one that only lacks mana may be begun, as mana can be made while paying (601.2g). |
 | `defaultAnswer(state, lib, seat)` | The action that moves the game on for that seat: its prompt's default, `cancel` for a cost it cannot pay, `pass` with priority; null when the game is not waiting for it. |
 | `waitingOn(state)` | Who the game waits for, with text safe for everyone. Empty only when the game is over. |
 | `describeEvent(state, lib, event, names)` | The public log line of an event, or null. |
@@ -968,7 +968,8 @@ engine and applied with fix, as before.
   engine does not keep when a counter was put on (613.7).
 - 616.1: the affected player is asked the order of replacement effects on a zone change, tokens,
   counters, damage, life gained, cards drawn; not when all of them would send the object to the
-  same place in the same way. Simplifications: "enters tapped" and "enters
+  same place in the same way, nor when all of them only add to an amount or all only multiply it.
+  Simplifications: "enters tapped" and "enters
   with counters" are applied together without a question (they do not change one another); a
   permanent entering under two or more counter-changing effects is put onto the battlefield with
   its own counters and the question follows at once, before state-based actions; damage is asked

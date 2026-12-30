@@ -233,7 +233,7 @@ describe('a mana ability paid with a counter can be used more than once for one 
 
 describe('triggers with the same words, to be ordered (CR 603.3b)', () => {
   it('say what each is about', () => {
-    const guard = being('Test Guard', 'Artificer', '2/3', 'Whenever you put one or more counters on a creature, you gain 1 life.');
+    const guard = being('Test Guard', 'Artificer', '2/3', 'Whenever you put one or more counters on a creature, that creature gains flying until end of turn.');
     const t = playTable({ libraries: lands(2), hands: [[spell('Test Balm', 'Put a +1/+1 counter on each creature you control.')], []], battlefield: [[guard, ox('Test Elk'), token('Test Calf', 1, 1)], []] });
     t.cast(0, 'Test Balm');
     const said = t.asked.flatMap((p) => (p.body.k === 'orderTriggers' ? p.body.items.map((x) => x.text.replace(/^.*\(/, '(')) : []));

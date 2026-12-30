@@ -216,7 +216,8 @@ describe('tokens (CR 111.1, 614.1a)', () => {
       const t = playTable({ hands: [[muster()], []], battlefield: [[banner(), { ...banner(), card: { ...banner().card, name: 'Other Banner' } }], []] });
       t.cast(0, 'Test Muster', all(payPlan, first(/Other Banner/)));
       expect(onField(t, 'Bear')).toBe(8);
-      expect(orders(t)).toHaveLength(1);
+      // Two that both double give eight in any order: nobody is asked.
+      expect(orders(t)).toHaveLength(0);
     });
   });
 });
@@ -399,12 +400,12 @@ describe('life and cards (CR 119.9, 121.6, 614.11)', () => {
     expect((kinds(events, 'draw') as { n: number }[]).map((d) => d.n)).toStrictEqual([4]);
   });
 
-  it('two such effects: asked for each card that would be drawn, and each applies to what the other made (CR 616.1e)', () => {
+  it('two such effects: each applies to what the other made (CR 616.1e), and as the order changes nothing it is not asked for', () => {
     const other = { ...study(), card: { ...study().card, name: 'Other Study' } };
     const peek = readCard('Test Peek', 'Sorcery', '{U}', 'Draw a card.');
     const t = playTable({ hands: [[peek], []], battlefield: [[study(), other], []], libraries: [spares(10, 'Mine'), spares(3, 'Theirs')] });
     t.cast(0, 'Test Peek', all(payPlan, first(/Other Study/)));
-    expect(orders(t).map((p) => p.seat)).toStrictEqual([0]);
+    expect(orders(t)).toStrictEqual([]);
     expect(t.hand(0)).toHaveLength(4);
   });
 });

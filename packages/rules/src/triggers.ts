@@ -1596,6 +1596,22 @@ function orderPrompt(state: GameState, lib: CardLibrary, seat: Seat, mine: reado
   });
 }
 
+/** Words of an ability that speak of what triggered it, or of what one of its instructions found: two of one ability differ by them. */
+const OF_THE_EVENT = /"(?:it|bound|aside|attackedBySelf|linked|result|that\w+|controllerOfIt|ownerOfIt|defendingPlayer|manual)"/;
+
+/**
+ * One ability of one permanent, triggered several times ("whenever you draw a card" for two cards), that
+ * says nothing of what triggered it: in any order the stack is the same, and there is nothing to ask (CR 603.3b).
+ */
+function allAlike(mine: readonly PendingTrigger[]): boolean {
+  const [first] = mine;
+  const ir = first?.ability;
+  if (!first || !ir || ir.kind !== 'triggered' || first.source === null || first.confidence !== 'understood') return false;
+  const said = JSON.stringify(ir);
+  if (OF_THE_EVENT.test(JSON.stringify([ir.effect, ir.ifCond ?? null]))) return false;
+  return mine.every((t) => t.source === first.source && t.abilityIndex === first.abilityIndex && t.delayed === null && t.builtin === null && t.controller === first.controller && JSON.stringify(t.ability) === said);
+}
+
 /**
  * Puts each seat's triggers on the stack in APNAP order (CR 603.3b, 101.4), stopping to ask a
  * seat that has two or more; the 'putTriggers' task carries on from there with the answer.
@@ -1605,7 +1621,7 @@ function putFrom(state: GameState, lib: CardLibrary, seats: readonly Seat[]): vo
     const seat = seats[i] as Seat;
     if (!isPlaying(state, seat)) continue;
     const mine = state.pendingTriggers.filter((t) => t.controller === seat);
-    if (mine.length >= 2) {
+    if (mine.length >= 2 && !allAlike(mine)) {
       ask(state, orderPrompt(state, lib, seat, mine), { k: 'putTriggers', seats: seats.slice(i), stage: 1, memo: {} });
       return;
     }
