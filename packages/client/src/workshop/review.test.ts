@@ -210,3 +210,7 @@ it('keeps CDATA and comments in rules text', () => {
   const block = card('A', { text: '<![CDATA[A card named Ox.]]><!-- named Ox --> &amp; a card named Ox.' });
   expect(renameReferences(block, 'Ox', 'Bull')).toContain('<text><![CDATA[A card named Bull.]]><!-- named Ox --> &amp; a card named Bull.</text>');
 });
+
+it('reads a set code with a comment in it', () => {
+  expect(setCode(setFile(card('A')).replace('<name>Test</name>', '<name>T<!-- x -->est</name>'))).toBe('Test');
+});

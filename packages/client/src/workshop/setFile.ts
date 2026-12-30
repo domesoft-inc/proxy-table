@@ -33,7 +33,7 @@ export function cardBlocks(file: string): Block[] {
 }
 
 export function setCode(file: string): string | undefined {
-  return unescapeXml(/<sets>\s*<set>[\s\S]*?<name>([^<]*)<\/name>/.exec(uncommented(file))?.[1] ?? '').trim() || undefined;
+  return unescapeXml(/<sets>\s*<set>[\s\S]*?<name>([^<]*)<\/name>/.exec(file.replace(/<!--[\s\S]*?-->/g, ''))?.[1] ?? '').trim() || undefined;
 }
 
 const eolOf = (file: string): string => (file.includes('\r\n') ? '\r\n' : '\n');
