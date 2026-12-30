@@ -182,3 +182,27 @@ describe('"that ability triggers an additional time", of a permanent that dies i
     expect(drawn('Destroy all creatures. You gain 1 life.')).toBe(1);
   });
 });
+
+describe('the proposed payment sacrifices no more Treasures than it needs (CR 601.2g, 605.3a)', () => {
+  const treasure = (name: string): CardSpec => readCard(name, 'Artifact — Treasure', '{0}', '{T}, Sacrifice this artifact: Add one mana of any color.');
+  const drake = readCard('Test Drake', 'Creature — Dragon', '{5}', 'Treasures you control have "{T}, Sacrifice this artifact: Add two mana of any one color."', '4/4');
+  /** How many Treasures are left, of three, after casting something of that cost with nothing else to pay with. */
+  const left = (cost: string, ...board: CardSpec[]): number => {
+    const t = playTable({ pools: ['', ''], libraries: lands(2), hands: [[readCard('Test Spark', 'Sorcery', cost, 'You gain 1 life.')], []], battlefield: [[treasure('Test Gem A'), treasure('Test Gem B'), treasure('Test Gem C'), ...board], []] });
+    t.cast(0, 'Test Spark');
+    expect(t.life(0)).toBe(41);
+    return t.names(t.sc.state.zones.battlefield).filter((n) => n.startsWith('Test Gem')).length;
+  };
+  it('one that makes two mana at once pays for two', () => {
+    expect(left('{R}{R}', drake)).toBe(2);
+    expect(left('{2}{R}{R}', drake)).toBe(1);
+    expect(left('{R}{G}', drake)).toBe(1);
+    expect(left('{R}', drake)).toBe(2);
+  });
+  it('and without such an ability each pays for one', () => {
+    expect(left('{R}{R}')).toBe(1);
+  });
+  it('a land that can pay is still tapped first', () => {
+    expect(left('{W}{W}', drake, basic('Plains'), basic('Plains'))).toBe(3);
+  });
+});

@@ -349,6 +349,25 @@ function leastToll(srcs: readonly Src[], req: Requirement, life: number, failed:
   return bearable(best) ? best : null;
 }
 
+/**
+ * The same payment with fewer permanents sacrificed, counters removed or the like, when one of them can make more
+ * at once ("{T}, Sacrifice this token: Add two mana of any one color" beside its own one mana): their larger
+ * amounts are tried first, and the result is taken when it uses fewer of them and takes no more life or taps.
+ */
+function fewerDear(srcs: Src[], found: Pick[], req: Requirement, life: number): Pick[] {
+  const dear = (picks: readonly Pick[]): number => picks.filter((p) => modeOf(srcs, p).level === 2).length;
+  const toll = (picks: readonly Pick[]): number => picks.reduce((n, p) => n + modeOf(srcs, p).toll, 0);
+  if (dear(found) < 2) return found;
+  const place = (s: Src): number[] => s.modes.map((_, i) => i).sort((a, b) => {
+    const [x, y] = [s.modes[a] as Mode, s.modes[b] as Mode];
+    return x.level - y.level || (x.level === 2 ? y.produce.length - x.produce.length : 0) || a - b;
+  });
+  const order = srcs.map(place);
+  const large = srcs.map((s, i) => ({ ...s, modes: (order[i] as number[]).map((k) => s.modes[k] as Mode) }));
+  const other = leastToll(large, req, life, new Set(), { nodes: 0, overflow: false })?.map((p) => ({ ...p, mode: (order[p.src] as number[])[p.mode] as number }));
+  return other && dear(other) < dear(found) && toll(other) <= toll(found) && other.length <= found.length ? other : found;
+}
+
 /** What one try of planning returns. */
 function plan(
   state: GameState, lib: CardLibrary, seat: Seat, symbols: readonly CostSymbol[], opts: { x: number | null; forObj: ObjId | null }, extra: PlanExtra,
@@ -381,7 +400,8 @@ function plan(
       if (req.life > 0 && !tier.life) continue;
       if (req.life > life) continue;
       if (best && req.life > best.req.life) break;
-      const picks = leastToll(srcs, req, life - req.life, failed, budget);
+      const found = leastToll(srcs, req, life - req.life, failed, budget);
+      const picks = found && fewerDear(srcs, found, req, life - req.life);
       if (extra.stats) extra.stats.nodes += budget.nodes;
       budget.nodes = 0;
       if (budget.overflow) return null;
