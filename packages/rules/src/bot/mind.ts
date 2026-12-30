@@ -81,14 +81,27 @@ function drawsFor(t: Table, text: string): number {
   const s = plain(text);
   const harm = aimOf(text) === 'harm';
   const mine = /\btarget [^.]*\byou (?:control|own)\b/.test(s);
-  const theirs = /\btarget [^.]*(?:\bopponents? controls?|\byou don't control)\b/.test(s) || (harm && prey(t, text) > 0);
+  const theirs = /\btarget [^.]*(?:\bopponents? controls?|\byou don't control)\b/.test(s) || (harm && canHit(t, text));
   return drawsIn(text, [...(mine || !theirs ? ['holder' as const] : []), ...(/\btarget player\b/.test(s) && !harm ? ['player' as const] : [])]);
+}
+
+/**
+ * Whether an opponent has anything these words could target (CR 601.2c), as far as he can tell. What
+ * that would be worth is another question (prey): damage may be dealt to a creature that survives it.
+ */
+function canHit(t: Table, text: string): boolean {
+  const s = plain(text);
+  if (!/\btarget\b/.test(s) || /\bany target\b|\btarget (?:player|opponent)\b/.test(s)) return true;
+  const fits = (o: ObjectView): boolean =>
+    /\btarget [^.]*\bpermanent/.test(s) ? !(is(o, 'land') && /\bnonland\b/.test(s))
+      : (['creature', 'artifact', 'enchantment', 'planeswalker', 'land'] as const).some((kind) => is(o, kind) && new RegExp('\\btarget [^.]*\\b' + kind).test(s));
+  return t.foes.some((seat) => boardOf(t, seat).some((o) => !has(o, 'hexproof') && !has(o, 'shroud') && fits(o)));
 }
 
 /** Whether a mode has something for him to point it at, as far as he can tell. */
 const canPoint = (t: Table, mode: string): boolean => {
   const aim = aimOf(mode);
-  return aim === 'harm' ? prey(t, mode) > 0 : aim !== 'help' || creaturesOf(t, t.me).length > 0 || /\btarget player\b/.test(plain(mode));
+  return aim === 'harm' ? canHit(t, mode) : aim !== 'help' || creaturesOf(t, t.me).length > 0 || /\btarget player\b/.test(plain(mode));
 };
 
 /** The fewest cards that n of these modes draw together; Infinity when there are not so many. */
@@ -109,21 +122,34 @@ function decksMe(t: Table, text: string): boolean {
   return fewest(draws.filter((_d, i) => canPoint(t, choice.modes[i] as string)), choice.least) > left;
 }
 
+/** The words without the modes that draw more than he has left: what they offer him is nothing he can take, so it adds no worth. */
+function withinReach(t: Table, text: string): string {
+  const choice = modesIn(text);
+  if (!choice || choice.random) return text;
+  const left = libraryOf(t) - drawsFor(t, choice.rest);
+  const open = choice.modes.filter((m) => drawsFor(t, m) <= left);
+  return open.length === choice.modes.length ? text : [choice.rest, ...open].join('\n');
+}
+
 /** The modes he takes, best first, as long as all of them together do not draw him out of the game and the least number can still be reached. */
 function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, scores: readonly { i: number; score: number }[], rest: string): number[] {
   const draws = b.texts.map((text) => drawsFor(t, text));
   const usable = b.texts.map((text) => canPoint(t, text));
-  let left = libraryOf(t) - drawsFor(t, rest);
-  const taken: number[] = [];
-  for (const { i, score } of scores) {
-    if (taken.length >= b.max || (taken.length >= b.min && score <= 0.3)) break;
-    const others = draws.filter((_d, j) => j !== i && usable[j] && !taken.includes(j));
-    if ((draws[i] ?? 0) + fewest(others, Math.max(0, b.min - taken.length - 1)) > left) continue;
-    taken.push(i);
-    left -= draws[i] ?? 0;
+  // First counting only on modes he has something to point at, then on any: he may be wrong about those.
+  for (const sure of [true, false]) {
+    let left = libraryOf(t) - drawsFor(t, rest);
+    const taken: number[] = [];
+    for (const { i, score } of scores) {
+      if (taken.length >= b.max || (taken.length >= b.min && score <= 0.3)) break;
+      const others = draws.filter((_d, j) => j !== i && (usable[j] || !sure) && !taken.includes(j));
+      if ((sure && !usable[i]) || (draws[i] ?? 0) + fewest(others, Math.max(0, b.min - taken.length - 1)) > left) continue;
+      taken.push(i);
+      left -= draws[i] ?? 0;
+    }
+    if (taken.length >= b.min) return taken;
   }
-  // No choice leaves him enough cards, or enough to point at: the best ones, as they come.
-  return taken.length >= b.min ? taken : scores.slice(0, b.min).map((s) => s.i);
+  // No choice leaves him enough cards: the best ones, as they come.
+  return scores.slice(0, b.min).map((s) => s.i);
 }
 
 const key = (a: Action): string => (a.t === 'cast' || a.t === 'playLand' ? a.t + ' ' + a.obj + ' ' + a.face : a.t === 'activate' ? a.t + ' ' + a.obj + ' ' + a.ability : a.t);
@@ -261,7 +287,7 @@ function prey(t: Table, text: string, phrase = text): number {
 function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boolean, o: BotOptions): number {
   const v = t.view;
   const own = card.def ? t.own(card.def.name) : undefined;
-  const text = own?.text ?? card.rules?.abilities.map((a) => a.text).join('\n') ?? '';
+  let text = own?.text ?? card.rules?.abilities.map((a) => a.text).join('\n') ?? '';
   const line = (own?.typeLine ?? card.rules?.types.join(' ') ?? '').toLowerCase();
   const cost = manaValue(own?.manaCost ?? '');
   const creature = line.includes('creature');
@@ -291,6 +317,7 @@ function castScore(t: Table, card: ObjectView, face: 'front' | 'back', main: boo
 
   // Not a spell that draws him out of the game, nor a permanent that does so as it enters.
   if (decksMe(t, lasting ? plain(text).split(/[.\n]/).filter((s) => /^\s*when [^,]*\benters\b/.test(s) && !/you may/.test(s)).join('. ') : text)) return 0;
+  if (!lasting) text = withinReach(t, text);
 
   const aim = aimOf(text);
   let score = 0;
@@ -366,7 +393,7 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
   const words = plain(h.label);
   const at = words.indexOf(':');
   const cost = at > 0 ? words.slice(0, at) : words;
-  const effect = at > 0 ? words.slice(at + 1) : words;
+  let effect = at > 0 ? words.slice(at + 1) : words;
   const conf = h.action.t === 'activate' ? obj.rules?.abilities.find((a) => h.action.t === 'activate' && a.i === h.action.ability)?.conf : undefined;
   if (conf === 'none' || v.stack.length > 0) return 0;
 
@@ -395,6 +422,7 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
   }
 
   if (decksMe(t, effect)) return 0;
+  effect = withinReach(t, effect);
   const loyal = /^\s*\[?([+-]?\d+|0)\]?$/.exec(cost);
   let score = Math.max(0, gainIn(effect));
   const aim = aimOf(effect);

@@ -18,8 +18,8 @@ const ownOf = (...cards: CardSpec[]) => (name: string) => {
 };
 
 /** Seat 0 casts the card and the computer player answers everything seat 0 is asked; the other seat takes defaults. */
-function castAs(card: CardSpec, library: CardSpec[]) {
-  const sc = scenario({ players: 2, hands: [[card], []], pools: ['GGGG', ''], libraries: [library, forests(3, 'Far Wood')] });
+function castAs(card: CardSpec, library: CardSpec[], theirs: CardSpec[] = []) {
+  const sc = scenario({ players: 2, hands: [[card], []], pools: ['GGGG', ''], battlefield: [[], theirs], libraries: [library, forests(3, 'Far Wood')] });
   let state = sc.state;
   const asked: string[] = [];
   const step = (seat: number, action: Parameters<typeof apply>[3]): void => {
@@ -112,6 +112,33 @@ describe('drawing from a library that has too few cards', () => {
     expect(move('Destroy target creature. Its controller draws a card.', beast(), beast())).toBe('cast');
     expect(move('Exile target creature you control. Its controller draws two cards. You gain 12 life.', beast(), beast())).toBe('pass');
     expect([move('Target player draws two cards.', beast(), []), move('Target player draws two cards.', beast(), [], 2)]).toStrictEqual(['pass', 'cast']);
+  });
+  it('a mode can be chosen when there is something to target, whatever that is worth', () => {
+    const cub = (toughness: number) => [creature('Test Cub', '{1}{G}', 2, toughness)];
+    const zap = 'Test Study deals 1 damage to target creature.';
+    const move = (card: CardSpec, theirs: CardSpec[]) => {
+      const sc = scenario({ players: 2, hands: [[card], []], pools: ['GGGG', ''], battlefield: [[], theirs], libraries: [[], forests(3, 'Far Wood')] });
+      return decide(viewFor(sc.state, sc.lib, 0), fresh(), { level: 'steady', own: ownOf(card), dice: () => 0.99 })?.t;
+    };
+    const drain = modal('Choose one', zap + ' You gain 12 life.', 'Draw a card.');
+    expect([move(drain, cub(2)), move(drain, [])]).toStrictEqual(['cast', 'pass']);
+    const { state } = castAs(drain, [], cub(2));
+    expect(state.players[0]).toMatchObject({ status: 'playing', life: 52 });
+    const pair = modal('Choose two', 'You gain 12 life.', zap, 'Draw a card.');
+    expect([move(pair, cub(2)), move(pair, [])]).toStrictEqual(['cast', 'pass']);
+    expect(castAs(pair, [], cub(2)).state.players[0]).toMatchObject({ status: 'playing', life: 52 });
+    // One damage that kills nothing is not worth a card, with or without a draw he cannot take beside it.
+    const poke = modal('Choose one', zap, 'Draw a card.');
+    expect([move(poke, cub(2)), move(written('Test Study', 'Sorcery', '{1}{G}', zap), cub(2)), move(poke, cub(1))]).toStrictEqual(['pass', 'pass', 'cast']);
+  });
+  it('asked for two modes, takes the two that do not draw him out, also when he sees nothing to target', () => {
+    for (const theirs of [[creature('Test Cub', '{1}{G}', 2, 2)], []]) {
+      const sc = scenario({ players: 2, battlefield: [[], theirs], libraries: [[], forests(3, 'Far Wood')] });
+      const texts = ['You gain 12 life.', 'Test Study deals 1 damage to target creature.', 'Draw a card.'];
+      const myPrompt = { id: 'p1', seat: 0, for: null, title: 'choosing modes', body: { k: 'modes', min: 2, max: 2, texts }, default: { k: 'modes', modes: [0, 1] } } as unknown as Prompt;
+      const move = decide({ ...viewFor(sc.state, sc.lib, 0), myPrompt, waiting: [{ seat: 0, what: 'choosing' }] } as SeatView, fresh(), { level: 'steady', own: () => undefined, dice: () => 0.99 });
+      expect(move).toMatchObject({ answer: { k: 'modes', modes: [0, 1] } });
+    }
   });
   it('trusts no safe mode to be the one picked at random', () => {
     const relic = (head: string) => written('Test Relic', 'Artifact', '{1}', '{G}: ' + head + ' —\n• You gain 12 life.\n• Draw a card.');
