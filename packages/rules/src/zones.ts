@@ -15,12 +15,12 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import { drawEffects, dredgeable, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { drawEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
 import { preparedAfterEntering } from './prepared.js';
-import { askEnterCopy, entersAsCopy, runEnterCopy } from './enterCopy.js';
+import { askEnterCopy, entersAsCopy, madeTogether, runEnterCopy } from './enterCopy.js';
 import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal.js';
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
@@ -338,7 +338,7 @@ function moveOne(
   // "You may have ~ enter as a copy of ...": nothing about how it enters is applied before that is settled (enterCopy.ts).
   const copier = leaving.req.to === 'battlefield' && leaving.req.cause !== 'fix' && !leaving.req.faceDown && (obj.zone !== 'battlefield' || leaving.returned)
     && entersAsCopy(state, lib, obj, leaving.req.controller ?? obj.owner);
-  const entering = copier ? { req: leaving.req, later: [], reveal: [] } : replaceEntering(state, lib, obj, leaving.req, leaving.returned);
+  const entering = copier ? { req: leaving.req, later: [], reveal: [] } : replaceEntering(state, lib, obj, leaving.req, leaving.returned, enteredTogether(state, batchNo));
   // "... exile that card and create a token": the token comes with the replaced move (CR 614.6).
   const instead = leaving.token;
   if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, 1);
@@ -433,11 +433,11 @@ export function loyaltyAfterTransform(state: GameState, lib: CardLibrary, id: Ob
 }
 
 /** All that is said about how a permanent enters, for one that has settled what it is a copy of (enterCopy.ts, CR 614.12). */
-function enterAsItIs(state: GameState, lib: CardLibrary, obj: GameObject, stack: StackData | null, more: readonly ReplacementIR[]): void {
+function enterAsItIs(state: GameState, lib: CardLibrary, obj: GameObject, stack: StackData | null, more: readonly ReplacementIR[], beside: readonly ObjId[]): void {
   const d = chars(state, lib, obj.id);
   const own: AbilityIR[] = d.abilities.map((a) => a.ir);
   for (const rep of more) own.push({ kind: 'replacement', rep, id: '', conf: 'understood', span: { line: 0, start: 0, end: 0, text: '' } } as unknown as AbilityIR);
-  const changes = enteringChanges(state, lib, d, own, d.controller, { ...obj, stack });
+  const changes = enteringChanges(state, lib, d, own, d.controller, { ...obj, stack }, undefined, beside);
   if (changes.tapped) obj.status.tapped = true;
   for (const [kind, n] of Object.entries(changes.counters)) obj.counters[kind] = (obj.counters[kind] ?? 0) + n;
   const kind = startingCounter(d.types);
@@ -513,7 +513,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
   // CR 614.12: replacement effects on how it enters, its own and other permanents'.
   const v = def.values;
   const entering = enteringChanges(state, lib, { id: '', types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors, name: v.name, abilities: [], kind: 'token', owner: controller }, v.abilities, controller, opts.spell ?? null,
-    makeObject({ id: 'entering', kind: 'token', owner: controller, controller, zone: 'battlefield', timestamp: state.nextTimestamp, tokenDef: def }));
+    makeObject({ id: 'entering', kind: 'token', owner: controller, controller, zone: 'battlefield', timestamp: state.nextTimestamp, tokenDef: def }), opts.beside);
   // The copy of a spell has the choices made for the spell, and so has the token it becomes (CR 707.10, 107.3m, 702.33d).
   const cast = opts.spell?.stack ?? null;
   for (let i = 0; i < opts.n; i++) {
@@ -553,6 +553,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
     emit(state, 'public', { k: 'created', obj: obj.id, zone: 'battlefield', controller, ...(opts.copied ? { copied: true as const } : {}) });
     ids.push(obj.id);
   }
+  madeTogether(state, [...opts.beside ?? [], ...ids]);
   return ids;
 };
 
@@ -750,7 +751,7 @@ function memoOf(t: Task): MoveMemo | null {
  */
 export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if (isReplaceTask(t as Task)) return runReplaceTask(state, lib, t as Task, resumeDraw);
-  if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterCopy') return runEnterCopy(state, lib, t as Task, (obj, stack, more) => enterAsItIs(state, lib, obj, stack, more));
+  if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterCopy') return runEnterCopy(state, lib, t as Task, (obj, stack, more, beside) => enterAsItIs(state, lib, obj, stack, more, beside));
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === 'enterChoice') return runEnterChoice(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTER_REVEAL) return runEnterReveal(state, lib, t as Task);
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === ENTERS_UNDER) return runEntersUnder(state, lib, t as Task);

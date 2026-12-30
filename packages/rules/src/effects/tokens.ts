@@ -143,13 +143,13 @@ function tokensPerOpponent(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
 /** One lot of them, counted with the ones made before it ("those tokens"). */
 export function tokenAt(run: Run, step: StepOf<'_tokenAt'>, answers: Answer[] | null): Out {
   const before = [...run.memo.them];
-  const out = makeTokens(run, step.step, answers, step.attacks);
+  const out = makeTokens(run, step.step, answers, step.attacks, before);
   if (out === 'asked') return out;
   run.memo.them = [...before, ...run.memo.them];
   return out;
 }
 
-export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null, attacks: Target | null = null): Out {
+export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null, attacks: Target | null = null, before: readonly ObjId[] = []): Out {
   const { state, lib, memo } = run;
   if (step.eachOpponent && !attacks) return tokensPerOpponent(run, step, answers);
   const n = whole(quantity(run, step.n));
@@ -210,7 +210,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     // A token an effect added is only created: "tapped and attacking" is said of the tokens the instruction makes.
     for (const g of plans[k]?.groups ?? []) {
       const left = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);
-      made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking }));
+      made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...before, ...made] }));
     }
   }
   if (step.attachTo) {

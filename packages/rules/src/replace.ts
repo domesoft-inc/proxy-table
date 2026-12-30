@@ -540,18 +540,27 @@ export const asEntering = (state: GameState, lib: CardLibrary, obj: GameObject, 
 /** Whether a permanent's ability says how others enter: only then is it worth working out what this one will be. */
 const saysHowOthersEnter = (ir: AbilityIR): boolean => ir.kind === 'replacement' && ir.rep.event === 'enter' && ir.rep.match.what !== undefined && ir.rep.match.what !== 'self';
 
-/** The state without that permanent among those on the battlefield, only to count in: one that enters as a copy has been put there already (enterCopy.ts), and does not count itself (CR 614.12). */
-const withoutIt = (state: GameState, id: ObjId): GameState => (state.zones.battlefield.includes(id) ? { ...state, zones: { ...state.zones, battlefield: state.zones.battlefield.filter((x) => x !== id) } } : state);
+/**
+ * The state without these among the permanents on the battlefield, only to look at: one that enters as a copy
+ * has been put there already (enterCopy.ts), and does not count itself; and what enters at the same moment is
+ * put there one after the other, and does not see the rest as there (CR 614.12, 603.6a).
+ */
+const without = (state: GameState, ids: readonly ObjId[]): GameState => (state.zones.battlefield.some((x) => ids.includes(x)) ? { ...state, zones: { ...state.zones, battlefield: state.zones.battlefield.filter((x) => !ids.includes(x)) } } : state);
+
+/** What entered in the moves of that number (events.ts), those of one moment. */
+export const enteredTogether = (state: GameState, batch: number): ObjId[] => state.events.flatMap(({ e }) => (e.k === 'zone' && e.to === 'battlefield' && e.batch === batch && e.new !== null ? [e.new] : []));
 
 /**
  * What the replacement effects make of a permanent entering the battlefield (CR 614.1c-d,
  * 614.12). d: the object as it is before it enters (on the stack, in a graveyard) or the
- * token's values; controller: who it enters under.
+ * token's values; controller: who it enters under. beside: what enters at the same moment and has
+ * been put there before it.
  */
 export function enteringChanges(
-  state: GameState, lib: CardLibrary, d: Pick<Derived, 'id' | 'types' | 'subtypes' | 'supertypes' | 'colors' | 'name' | 'abilities'> & Partial<Derived>,
-  own: readonly AbilityIR[], controller: Seat, from: GameObject | null, entering?: GameObject,
+  now: GameState, lib: CardLibrary, d: Pick<Derived, 'id' | 'types' | 'subtypes' | 'supertypes' | 'colors' | 'name' | 'abilities'> & Partial<Derived>,
+  own: readonly AbilityIR[], controller: Seat, from: GameObject | null, entering?: GameObject, beside: readonly ObjId[] = [],
 ): Entering {
+  const state = without(now, [d.id, ...beside]);
   const out: Entering = { tapped: false, counters: {}, later: [], reveal: [] };
   let untapped = false;
   const applyOne = (rep: ReplacementIR, src: ObjId | null, srcController: Seat): void => {
@@ -562,7 +571,7 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersTapped') out.tapped = true;
     else if (rep.apply.k === 'entersUntapped') untapped = true;
     else if (rep.apply.k === 'entersWithCounters') {
-      const n = amount(withoutIt(state, d.id), lib, rep.apply.n, from, controller, d.id);
+      const n = amount(state, lib, rep.apply.n, from, controller, d.id);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
   };
@@ -624,7 +633,7 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
       if (!matchBody(state, what, now, src.controller, src.id) || matchBody(state, what, before, src.controller, src.id)) continue;
       if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
       if (apply.k === 'entersTapped' && ir.rep.unlessReveal === undefined && ir.rep.unlessPayLife === undefined) out.tapped = true;
-      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(withoutIt(state, now.id), lib, apply.n, null, now.controller, now.id) });
+      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(without(state, [now.id, ...beside]), lib, apply.n, null, now.controller, now.id) });
     }
   }
   return out;
@@ -635,12 +644,12 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
  * returning: it comes back to the battlefield from the battlefield as a new object ("instead
  * return it to the battlefield"), which is entering too. later: see Entering.
  */
-export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false): { req: MoveRequest; later: Entering['later']; reveal: EnterAsk[] } {
+export function replaceEntering(state: GameState, lib: CardLibrary, obj: GameObject, req: MoveRequest, returning = false, beside: readonly ObjId[] = []): { req: MoveRequest; later: Entering['later']; reveal: EnterAsk[] } {
   if (req.to !== 'battlefield' || (obj.zone === 'battlefield' && !returning) || req.cause === 'fix') return { req, later: [], reveal: [] };
   const d = chars(state, lib, obj.id);
   if (req.faceDown) applyFaceDown(d);   // CR 708.2a: its own abilities don't say how it enters
   const controller = req.controller ?? obj.owner;
-  const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj, req.faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj);
+  const changes = enteringChanges(state, lib, d, d.abilities.map((a) => a.ir), controller, obj, req.faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj, beside);
   if (changes.untapped && req.tapped) req = { ...req, tapped: false };
   if (!changes.tapped && Object.keys(changes.counters).length === 0) return { req, later: [], reveal: changes.reveal };
   const counters = { ...req.counters };
