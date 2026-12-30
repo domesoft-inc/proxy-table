@@ -102,9 +102,15 @@ const offered = (run: Run, step: StepOf<'may'>, e: EffectIR): string => (step.wh
 /** Instructions of an effect in the words of the card, for its controller. */
 export function inWords(run: Run, e: EffectIR): string {
   if (e.steps.length === 0) return describe(e);
+  // Of a single card set aside ("if it's a land card, you may put it onto the battlefield") the question names it: there is no choice among several.
+  const aside = objectsOf(run, { t: 'aside' });
+  const only = aside.length === 1 ? findObject(run.state, aside[0] as ObjId) : undefined;
+  const named = only && only.revealedTo === 'all' && !only.status.faceDown ? chars(run.state, run.lib, only.id).name : only ? 'that card' : null;
+  const words = chainText(e.steps);
+  const said = named === null ? words : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
   // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
   let quotes = 0;
-  return bareVerb(chainText(e.steps)).replace(/^you /, '').replace(/ ?"|~/g, (m) => {
+  return bareVerb(said).replace(/^you /, '').replace(/ ?"|~/g, (m) => {
     if (m !== '~') { quotes += m === '"' ? -1 : 1; return m; }
     return quotes > 0 ? 'this permanent' : sourceDerived(run)?.name ?? 'this card';
   });

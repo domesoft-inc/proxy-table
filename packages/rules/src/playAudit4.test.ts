@@ -175,3 +175,13 @@ describe('"at the beginning of your next end step, sacrifice it unless you pay" 
     expect(end(t, say(true))).toStrictEqual([]);
   });
 });
+
+describe('"reveal the top card of your library. If it\'s a land card, you may put it onto the battlefield tapped"', () => {
+  const guide = being('Test Guide', 'Scout', '2/2', "When ~ enters, reveal the top card of your library. If it's a land card, you may put it onto the battlefield tapped. Otherwise, draw a card.");
+  it('the question names that card: it is no choice among several (CR 608.2d)', () => {
+    const t = playTable({ libraries: [[basic('Swamp', 'Test Bog'), basic('Plains')], lands(1)[0] ?? []], hands: [[guide], []] });
+    t.cast(0, 'Test Guide', say(true));
+    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []))).toStrictEqual(['You may: put Test Bog onto the battlefield under your control tapped']);
+    expect(board(t)).toContain('Test Bog');
+  });
+});
