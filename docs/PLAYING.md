@@ -477,7 +477,7 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   Skyrim, NBA or America), and three treasure chests on one of those win something out of that chest.
   That happens to about one card in a hundred.
 - **Minesweeper:** free to play. Clear every square that has no mine. The fields are 9×9 (pays 15),
-  16×16 (30), 30×30 (50), 50×50 (70) and 100×100 (100). Right-click, or press **Flag**, to mark a mine.
+  16×16 (100), 30×30 (250), 50×50 (750) and 100×100 (1,000). Right-click, or press **Flag**, to mark a mine.
   The whole field always fits on screen, so
   the squares get small on the biggest ones. On those you will sometimes have to guess.
 - **Marble Race:** type how many marbles race (from 2 to as many as you like), the number of the

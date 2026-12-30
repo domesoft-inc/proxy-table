@@ -4,10 +4,10 @@
 /** Smallest first. `pays`: Pizza Rolls for clearing it. */
 export const MINE_SIZES = [
   { id: 'beginner', name: 'Beginner', side: 9, mines: 10, pays: 15 },
-  { id: 'medium', name: 'Medium', side: 16, mines: 40, pays: 30 },
-  { id: 'hard', name: 'Hard', side: 30, mines: 140, pays: 50 },
-  { id: 'huge', name: 'Huge', side: 50, mines: 400, pays: 70 },
-  { id: 'colossal', name: 'Colossal', side: 100, mines: 1500, pays: 100 },
+  { id: 'medium', name: 'Medium', side: 16, mines: 40, pays: 100 },
+  { id: 'hard', name: 'Hard', side: 30, mines: 140, pays: 250 },
+  { id: 'huge', name: 'Huge', side: 50, mines: 400, pays: 750 },
+  { id: 'colossal', name: 'Colossal', side: 100, mines: 1500, pays: 1000 },
 ] as const;
 export type MineSize = (typeof MINE_SIZES)[number]['id'];
 export const mineSize = (id: string) => MINE_SIZES.find((s) => s.id === id);
