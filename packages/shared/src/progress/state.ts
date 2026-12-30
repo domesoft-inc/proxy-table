@@ -10,6 +10,8 @@ export const REFRESHES = 3;
 export const REFRESH_WINDOW_MS = 12 * 60 * 60 * 1000;
 
 export interface Progress {
+  /** The locked screens already handed over (UNLOCKS). */
+  unlocked?: UnlockId[];
   level: number;
   /** XP into the next level. */
   xp: number;
@@ -39,9 +41,28 @@ export function capBoard(p: Progress, random: () => number = Math.random): void 
 }
 /** The store opens at level 1. */
 export const hasStoreKey = (p: Progress): boolean => p.level >= 1;
-/** The casino is not shown before this level; reaching it drops a casino chip. */
+/** The casino is not shown before this level. */
 export const CASINO_LEVEL = 10;
-export const hasCasino = (p: Progress): boolean => p.level >= CASINO_LEVEL;
+
+/**
+ * What stays hidden until a level. Each arrives as a drop with the first game finished at that level or
+ * later, so someone already past it gets it with their next game. A new locked screen is a line here.
+ */
+export const UNLOCKS = [
+  { id: 'sportsbook', level: 1 },
+  { id: 'casino', level: CASINO_LEVEL },
+] as const;
+export type UnlockId = (typeof UNLOCKS)[number]['id'];
+
+/** Hands over whatever the level has earned and was not yet given; returns what that was. */
+function unlock(p: Progress): UnlockId[] {
+  const due = UNLOCKS.filter((u) => p.level >= u.level && !p.unlocked?.includes(u.id)).map((u) => u.id);
+  if (due.length) p.unlocked = [...(p.unlocked ?? []), ...due];
+  return due;
+}
+
+export const hasSportsbook = (p: Progress): boolean => !!p.unlocked?.includes('sportsbook');
+export const hasCasino = (p: Progress): boolean => !!p.unlocked?.includes('casino');
 
 const FIRST_CHEST = 'chest-universal';
 const DRAFT_THEMES: readonly ChestTheme[] = CHEST_THEMES.map((t) => t.id).filter((t) => t !== 'universal');
@@ -76,7 +97,8 @@ const chestId = (id: string): string => (CHESTS.some((c) => c.id === id) ? id : 
 export interface LevelUp {
   level: number;
   storeKey?: true;
-  casinoChip?: true;
+  /** The challenge board grew by one here. */
+  newChallenge?: true;
   chest?: string;
   draft?: string[];
 }
@@ -103,7 +125,7 @@ function addXp(p: Progress, amount: number, random: () => number): LevelUp[] {
       up.draft = draft(random);
       p.drafts.push(up.draft);
     }
-    if (p.level === CASINO_LEVEL) up.casinoChip = true;
+    if (boardSize(p.level) > boardSize(p.level - 1)) up.newChallenge = true;
     ups.push(up);
   }
   fillBoard(p, random);
@@ -114,7 +136,9 @@ function addXp(p: Progress, amount: number, random: () => number): LevelUp[] {
 
 /** XP from outside a game (the testing screen). */
 export function grantXp(p: Progress, amount: number, random: () => number = Math.random): LevelUp[] {
-  return addXp(p, amount, random);
+  const levels = addXp(p, amount, random);
+  unlock(p);
+  return levels;
 }
 
 export interface Receipt {
@@ -133,6 +157,8 @@ export interface Receipt {
   welcomeXp: number;
   totalXp: number;
   levels: LevelUp[];
+  /** The locked screens this game opened. */
+  unlocks?: UnlockId[];
   /** Scratch cards dropped. */
   cards?: number;
 }
@@ -165,7 +191,8 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
   const welcomeXp = p.level === 0 ? Math.max(0, costOf(1) - p.xp - earned) : 0;
   const levels = addXp(p, earned + welcomeXp, random);
   p.rolls += rolls;
-  return { won, draw: !!result.draw, factors: factorsOf(stats), score: scoreOf(stats), rolls, placement: placementOf(stats, at), baseXp, streak: p.streak, multiplier, matchXp, challenges: done, welcomeXp, totalXp: earned + welcomeXp, levels };
+  const unlocks = unlock(p);
+  return { ...(unlocks.length ? { unlocks } : {}), won, draw: !!result.draw, factors: factorsOf(stats), score: scoreOf(stats), rolls, placement: placementOf(stats, at), baseXp, streak: p.streak, multiplier, matchXp, challenges: done, welcomeXp, totalXp: earned + welcomeXp, levels };
 }
 
 /** Takes draft `index` and keeps one of its chests. */
