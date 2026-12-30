@@ -163,7 +163,7 @@ export function selfNames(rawName: string, subtypes: readonly string[] = []): Se
   const bw = base.split(/\s+/);
   for (let k = 2; k < bw.length; k++) add(bw.slice(0, k).join(' '));
   // A rank and a surname: "Ensign Vale" for "Ensign Mira Vale".
-  if (bw.length > 2 && /^[A-Z]/.test(bw[0] as string) && /^[A-Z]/.test(bw[bw.length - 1] as string)) add(bw[0] + ' ' + bw[bw.length - 1]);
+  if (bw.length > 2 && /^[A-Z]/.test(bw[0] as string) && !RULES_WORDS.has((bw[0] as string).toLowerCase()) && /^[A-Z]/.test(bw[bw.length - 1] as string)) add(bw[0] + ' ' + bw[bw.length - 1]);
   const words = base.split(/\s+/).filter((x) => /^[A-Z][A-Za-z'-]+$/.test(x));
   const own = new Set(subtypes.map((s) => s.toLowerCase()));
   const short = new Set<string>();
