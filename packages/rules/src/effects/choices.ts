@@ -183,7 +183,7 @@ export function inWords(run: Run, e: EffectIR, asked?: Seat): string {
   const said = named === null ? putThere(run, e, words, asked) : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
   // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
   let quotes = 0;
-  return bareVerb(said).replace(/^you /, '').replace(/^it connives\b/, 'have it connive').replace(/ ?"|~/g, (m) => {
+  return bareVerb(said).replace(/^you /, '').replace(/^it connives\b/, 'have it connive').replace(/^(it|~) (become|lose)\b/, 'have $1 $2').replace(/ ?"|~/g, (m) => {
     if (m !== '~') { quotes += m === '"' ? -1 : 1; return m; }
     return quotes > 0 ? 'this permanent' : sourceDerived(run)?.name ?? 'this card';
   });

@@ -1,6 +1,7 @@
 // Readings that played as if right and were not, found by playing forty more cards of the precons one by
 // one, each with an invented card of the same wording: the seventeenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
 import { aimAt, both, countersOf, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
@@ -98,5 +99,29 @@ describe('"put a +1/+1 counter on ~. When you do, ...": not when ~ has gone (CR 
   it('a counter on some creature you control is still put when ~ has gone', () => {
     const t = jaw('put a +1/+1 counter on a creature you control. When you do, you gain 3 life.', true);
     expect(lives(t)).toStrictEqual([43, 40]);
+  });
+});
+
+describe('"you may have ~ become an artifact creature": not asked when ~ has gone (CR 608.2d)', () => {
+  const car = (words: string, goes: boolean): PlayTable => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[ox('Calf', 1, 1), doom], []], battlefield: [[readCard('Test Car', 'Artifact — Vehicle', '{2}', 'Whenever another creature you control enters, you may have Test Car ' + words, '3/3')], []] });
+    t.put(0, 'Test Calf');
+    while (t.sc.all('Test Calf', { zone: 'battlefield' }).length === 0) t.d.pass(t.sc.state.turn.priority as number);
+    if (goes) t.cast(0, 'Test Doom', aimAt(['Test Car']));
+    else t.settle(say(true));
+    return t;
+  };
+  const turn = 'become an artifact creature until end of turn.';
+  it('there it is asked, in the words of the offer, and becomes one', () => {
+    const t = car(turn, false);
+    expect(questions(t)).toStrictEqual([[0, 'You may: have Test Car become an artifact creature in addition to its other types until end of turn']]);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Car')).types).toContain('creature');
+  });
+  it('gone, nobody is asked, and "if you do" does not hold', () => {
+    expect(questions(car(turn, true))).toStrictEqual([]);
+    for (const words of ['gain flying until end of turn. If you do, you gain 3 life.', 'get +1/+1 until end of turn. If you do, you gain 3 life.', 'become an artifact creature until end of turn. If you do, you gain 3 life.']) {
+      const [gone, there] = [car(words, true), car(words, false)];
+      expect([questions(gone), lives(gone)[0], questions(there).length, lives(there)[0]], words).toStrictEqual([[], 40, 1, 43]);
+    }
   });
 });

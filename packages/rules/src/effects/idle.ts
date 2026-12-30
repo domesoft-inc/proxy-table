@@ -95,8 +95,9 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
     const to = attachable(run, s.to, nothing);
     return what?.length === 0 || to?.length === 0 || (what?.length === 1 && to?.length === 1 && what[0] === to[0]);
   }
-  // With the permanent gone, nothing becomes a copy (CR 608.2c, 608.2d): "if you do" has nothing to follow.
-  if (s.op === 'becomeCopy') return s.what.t === 'self' && !objectsOf(run, s.what).some((id) => findObject(state, id)?.zone === 'battlefield');
+  // With the permanent gone, nothing becomes a copy or anything else, and nothing gains or gets anything (CR 608.2c, 608.2d):
+  // "if you do" has nothing to follow. ("It gains flashback" is said of a card in a graveyard, so only of ~ itself is that certain.)
+  if (s.op === 'becomeCopy' || s.op === 'become' || s.op === 'pump' || s.op === 'grant') return s.what.t === 'self' && run.st.kind !== 'spell' && run.st.sourceLki?.zone === 'battlefield' && !objectsOf(run, s.what).some((id) => findObject(state, id)?.zone === 'battlefield');
   if (!ACTS.has(s.op)) return false;
   const on = (s.op === 'counters' ? s.on : 'what' in s ? s.what : undefined) as Ref | undefined;
   if (on === undefined || typeof on !== 'object' || !(on.t === 'it' || on.t === 'self' || (on.t === 'target' && on.req.what === 'object'))) return false;
