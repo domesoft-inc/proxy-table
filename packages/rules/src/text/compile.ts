@@ -981,7 +981,9 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // "Tap X untapped tokens you control: Add X mana": mana.ts cannot ask which to tap, so it is carried out as any other ability is
   // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
   const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
-  const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect) && !tapsAnyNumber;
+  // A cost that moves a card from a library makes it no mana ability (CR 605.1a).
+  const mills = pieces.parts.some((x) => x.k === 'mill');
+  const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect) && !tapsAnyNumber && !mills;
   const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}) };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).

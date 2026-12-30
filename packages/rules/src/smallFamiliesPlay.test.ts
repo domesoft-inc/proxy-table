@@ -53,10 +53,10 @@ describe('the lines are read, and what is close to them and means something else
 });
 
 describe('costs', () => {
-  it('a mana ability that mills', () => {
+  it('mana from an ability that mills as its cost: it uses the stack, being no mana ability (CR 605.1a)', () => {
     const t = playTable({ battlefield: [[relic('{T}, Mill a card: Add {G}.')], []], libraries: [deck(3), deck()] });
     const had = t.sc.state.players[0]!.pool.length;
-    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Relic'), ability: 0, choice: null });
+    t.activate(0, 'Test Relic', 0);
     expect([t.sc.state.players[0]!.pool.length - had, t.sc.state.zones.library[0]!.length, t.sc.state.zones.graveyard[0]!.length]).toStrictEqual([1, 2, 1]);
   });
   it('is not offered with nothing left to mill (CR 118.3)', () => {

@@ -209,3 +209,22 @@ describe('Junk, Powerstone and Shard tokens have what the rules give them (CR 11
     expect([of('spell', 'Test Relic'), of('spell', 'Test Colt'), of('ability', 'Test Colt'), maySpend(unit!, null)]).toStrictEqual([true, false, true, true]);
   });
 });
+
+describe('an ability that mills as its cost is no mana ability (CR 605.1a)', () => {
+  const relic = (text: string): PlayTable => playTable({ libraries: lands(2), battlefield: [[readCard('Test Relic', 'Artifact', '{1}', text)], []] });
+  it('"{T}, Mill a card: Add {C}" goes on the stack and adds its mana as it resolves', () => {
+    const t = relic('{T}, Mill a card: Add {C}.');
+    const id = t.sc.id('Test Relic');
+    const had = t.sc.state.players[0]!.pool.length;
+    expect(t.d.refuse(0, { t: 'manaAbility', obj: id, ability: 0, choice: null })).toMatch(/no mana ability/);
+    t.d.act(0, { t: 'activate', obj: id, ability: 0 });
+    expect([t.sc.state.zones.stack.length, t.sc.state.players[0]!.pool.length - had, t.sc.state.zones.graveyard[0]!.length]).toStrictEqual([1, 0, 1]);
+    t.settle();
+    expect(t.sc.state.players[0]!.pool.length - had).toBe(1);
+  });
+  it('paying life is no such move: still a mana ability', () => {
+    const t = relic('{T}, Pay 1 life: Add {C}.');
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Relic'), ability: 0, choice: null });
+    expect([t.sc.state.zones.stack.length, t.life(0)]).toStrictEqual([0, 39]);
+  });
+});
