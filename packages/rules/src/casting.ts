@@ -25,7 +25,7 @@ import { randomModes } from './random.js';
 import type { AbilityIR, AbilityOf, Comparison, Confidence, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
-import { faceOf, getDef, halfCosts, isModalDfc, manaValueOf } from './library.js';
+import { faceOf, getDef, halfCosts, isAdventure, isModalDfc, manaValueOf } from './library.js';
 import { manaSources, xManaSources } from './mana.js';
 import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, playLandForbidden, reductionAims, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -133,6 +133,8 @@ function faceProblem(state: GameState, lib: CardLibrary, obj: GameObject, face: 
   if (!card) return null;
   const def = getDef(lib, card.def);
   if (def.isToken) return def.name + ' is a token, not a card: it can be neither cast nor played.';
+  // CR 715.3: an adventurer card may be cast as its spell half, from where it is normally cast.
+  if (face === 'back' && isAdventure(def) && (obj.zone === 'hand' || obj.zone === 'command')) return null;
   if (face === 'back' && def.faces.length > 1 && !isModalDfc(def)) {
     return def.name + ' is cast and played front face up only: its other face comes up when it transforms.';
   }
@@ -1342,7 +1344,7 @@ export function playableActions(state: GameState, lib: CardLibrary, seat: Seat):
     for (const card of cards) {
       const def = cardOf(state, card);
       // CR 712.8b, 712.9: only a modal double-faced card offers its back face.
-      const faces: ('front' | 'back')[] = def && isModalDfc(getDef(lib, def.def)) ? ['front', 'back'] : ['front'];
+      const faces: ('front' | 'back')[] = def && (isModalDfc(getDef(lib, def.def)) || (isAdventure(getDef(lib, def.def)) && (card.zone === 'hand' || card.zone === 'command'))) ? ['front', 'back'] : ['front'];
       for (const face of faces) {
         if (playLandProblem(state, lib, seat, card.id, face) === null) {
           hints.push({ action: { t: 'playLand', obj: card.id, face }, obj: card.id, label: 'Play' });

@@ -6,6 +6,7 @@ import { RULES_LIMITS } from '@proxytable/shared';
 import {
   applyCharOverrides,
   compileCard,
+  twoParts,
   defKey,
   explainAbility,
   isAutomatic,
@@ -145,13 +146,16 @@ export function readSeat(seat: number, cards: ReadonlyMap<string, RulesCard>, ov
     const isBack = listed.side === 'back' && backs.has(nameKey(listed.name));
     const w: RulesCard = isBack ? { ...listed, side: 'front', layout: 'normal' } : listed;
     const backWire = !isBack && w.transform !== undefined ? cards.get(nameKey(w.transform)) : undefined;
-    const front = asRead(w);
-    const back = backWire ? asRead(backWire) : undefined;
+    // An adventurer card or a prepared creature is one card with both halves' words (CR 715).
+    const parts = backWire ? null : twoParts(asRead(w));
+    const front = parts ? parts.front : asRead(w);
+    const back = parts ? parts.back : backWire ? asRead(backWire) : undefined;
+    const otherWire = parts ? asWire(parts.back, { ...w, side: 'back' }) : backWire && back ? asWire(back, backWire) : undefined;
     const compiled = compileCard(front, overrides, { owner: seat, keywords: book, names, ...(back ? { back } : {}) });
     const def = makeDef({
       owner: seat,
       card: asWire(front, w),
-      ...(back && backWire ? { back: asWire(back, backWire), extraBack: compiled.faces[1]?.abilities ?? [] } : {}),
+      ...(otherWire ? { back: otherWire, extraBack: compiled.faces[1]?.abilities ?? [] } : {}),
       extra: compiled.faces[0]?.abilities ?? [],
     });
     def.compiled = compiled;

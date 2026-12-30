@@ -82,7 +82,7 @@ export { describe as describeEvent } from './log.js';
 export { KEYWORDS, keywordByName } from './keywords.js';
 
 /** The card-text compiler (docs section 3): printed text to ability IR, with a confidence per ability. */
-export { COMPILER_VERSION, compileCard, compileCards, compileText, learnKeywords, learnNames, learnSubtypes } from './text/compile.js';
+export { COMPILER_VERSION, compileCard, compileCards, compileText, learnKeywords, learnNames, learnSubtypes, twoParts } from './text/compile.js';
 export type { CompileOptions, KeywordBook } from './text/compile.js';
 export { explainAbilities, explainAbility } from './text/explain.js';
 export * from './overrides.js';

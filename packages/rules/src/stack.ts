@@ -4,6 +4,8 @@
 // resolve by themselves are objects with nothing to carry out: permanent spells, and spells and
 // abilities whose effect is empty. Everything else becomes the 'resolveByHand' prompt of docs
 // section 2.6: the controller does what the text says with fixes, then answers Done.
+import { grantCast } from './castWays.js';
+import { getDef, isAdventure } from './library.js';
 import { apartProblem } from './targetChoice.js';
 import { announcedReqs } from './division.js';
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
@@ -259,7 +261,11 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // with flashback is exiled instead.
     // CR 702.27a: a spell whose buyback was paid goes back to hand as it resolves.
     const bought = wasKicked(obj) && chars(state, lib, obj.id).keywords.includes('buyback');
-    zones.moveObject(state, lib, makeMoveRequest(id, flashedBack(state, lib, obj) ? 'exile' : bought ? 'hand' : 'graveyard', 'resolve'));
+    // CR 715.3d: a resolved Adventure is exiled, and its caster may cast the creature from there.
+    const card = obj.kind === 'card' && obj.face === 'back' && obj.card !== null ? state.cards[obj.card] : undefined;
+    const adventure = card !== undefined && isAdventure(getDef(lib, card.def));
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, adventure || flashedBack(state, lib, obj) ? 'exile' : bought ? 'hand' : 'graveyard', 'resolve'));
+    if (adventure && moved.k === 'moved' && moved.obj !== null) grantCast(state, [moved.obj], obj.controller, 'permanent');
   }
   emit(state, 'public', { k: 'resolve', obj: id });
 }

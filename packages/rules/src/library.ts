@@ -261,6 +261,11 @@ export function isModalDfc(def: Pick<CardDef, 'layout' | 'faces'>): boolean {
   return def.faces.length > 1 && /^modal/i.test(def.layout.trim());
 }
 
+/** An adventurer card: two halves, the second an Adventure spell (CR 715.1). */
+export function isAdventure(def: Pick<CardDef, 'layout' | 'faces'>): boolean {
+  return def.faces.length > 1 && def.layout.trim().toLowerCase() === 'adventure';
+}
+
 /** A face of a def; a card without a back face gives its front for 'back'. */
 export function faceOf(def: CardDef, face: 'front' | 'back'): FaceDef {
   return (face === 'back' ? def.faces[1] : undefined) ?? (def.faces[0] as FaceDef);

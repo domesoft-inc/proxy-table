@@ -11,7 +11,7 @@ import type { Answer, Prompt } from '../prompts.js';
 import type { WireCard } from '../library.js';
 import type { ObjId, Seat } from '../state.js';
 import { stackTop } from '../state.js';
-import { compileCard } from '../text/compile.js';
+import { compileCard, twoParts } from '../text/compile.js';
 import { driver, everyoneStopsEverywhere } from './harness.js';
 import type { CardSpec, Scenario, ScenarioOptions } from './scenario.js';
 import { scenario } from './scenario.js';
@@ -20,13 +20,20 @@ import { scenario } from './scenario.js';
  * An invented card given as its rules text and compiled by the text compiler: what the type
  * line says ('Creature — Soldier', 'Instant', 'Artifact — Equipment'), its cost and its text.
  */
-export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec; layout?: 'split' } = {}): CardSpec {
+export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec; layout?: 'split' | 'adventure' | 'prepare' } = {}): CardSpec {
   const mainType = (typeLine.split(' \u{2014} ')[0] ?? typeLine).split(' ').pop() ?? typeLine;
   const card: WireCard = {
     name, text, typeLine, mainType, manaCost, colors: [], colorIdentity: [], layout: more.layout ?? (more.back ? 'transform' : 'normal'), side: 'front',
     isToken: false, related: [], ...(more.pt !== undefined ? { pt: more.pt } : {}), ...(more.loyalty !== undefined ? { loyalty: more.loyalty } : {}),
   };
-  const compiled = compileCard({ ...card, cmc: 0, printings: [] } as unknown as Card);
+  const whole = { ...card, cmc: 0, printings: [] } as unknown as Card;
+  const parts = twoParts(whole);
+  if (parts) {
+    const wire = (c: Card): WireCard => ({ ...card, name: c.name, text: c.text, typeLine: c.typeLine, mainType: c.mainType, manaCost: c.manaCost });
+    const read = compileCard(parts.front, null, { back: parts.back });
+    return { card: wire(parts.front), extra: read.faces[0]?.abilities ?? [], commander: false, back: { card: { ...wire(parts.back), side: 'back' }, extra: read.faces[1]?.abilities ?? [], commander: false } };
+  }
+  const compiled = compileCard(whole);
   const spec: CardSpec = { card, extra: compiled.faces[0]?.abilities ?? [], commander: false };
   if (more.back) spec.back = { ...more.back, card: { ...more.back.card, side: 'back', layout: 'transform' } };
   return spec;

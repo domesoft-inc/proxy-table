@@ -1849,6 +1849,26 @@ function lowerKeys(r: Record<string, string>): KeywordBook {
  * Compiles a card (its front face; a Cockatrice back face is its own card entry, pass it as back
  * to read both). Pure: the same card, overrides and options give the same result.
  */
+/**
+ * An adventurer card or a prepared creature (CR 715) as a deck database writes it: one card with
+ * both halves' text, types and costs, the text parted by a line of three dashes. null for any
+ * other card.
+ */
+export function twoParts(card: Card): { front: Card; back: Card } | null {
+  const layout = card.layout.trim().toLowerCase();
+  if (layout !== 'adventure' && layout !== 'prepare') return null;
+  const texts = card.text.split(/\n[ \t]*---[ \t]*\n/);
+  const names = card.name.split(' // ');
+  const types = card.typeLine.split(' // ');
+  const costs = card.manaCost.split(' // ');
+  if (texts.length !== 2 || names.length !== 2 || types.length !== 2 || costs.length !== 2) return null;
+  const spell = types[1] as string;
+  return {
+    front: { ...card, text: (texts[0] as string).trim(), typeLine: types[0] as string, manaCost: costs[0] as string },
+    back: { ...card, name: names[1] as string, text: (texts[1] as string).trim(), typeLine: spell, mainType: spell.startsWith('Instant') ? 'Instant' : 'Sorcery', manaCost: costs[1] as string, pt: undefined },
+  };
+}
+
 export function compileCard(card: Card, overrides?: OverrideFile | null, opts: CompileOptions & { back?: Card } = {}): CompiledCard {
   const faces = [compileFace(card, overrides, opts)];
   if (opts.back) faces.push(compileFace(opts.back, overrides, opts));
