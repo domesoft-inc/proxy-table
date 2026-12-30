@@ -53,3 +53,28 @@ describe('"you may have ~ become a copy ... If you do": nothing follows when ~ i
     expect([questions(t).length, power(t, 'Test Beast'), power(t, 'Test Mime')]).toStrictEqual([1, 6, 6]);
   });
 });
+
+describe('"chooses up to two creatures they control, then sacrifices the rest" (CR 608.2d, 701.21a)', () => {
+  const fiend = being('Test Fiend', 'Demon', '5/4', "Flying\nAt the beginning of each opponent's end step, that player chooses up to two creatures they control, then sacrifices the rest.");
+  const run = (n: number, choose: Chooser = () => undefined): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [Array.from({ length: n }, (_, i) => ox('Ox ' + i)), [fiend]] });
+    advance(t, (s) => s.turn.active === 1, choose);
+    return t;
+  };
+  const asks = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.title + ': ' + p.body.text] : []));
+  it('says that it is about what stays, and a player who does not answer keeps all they may', () => {
+    const t = run(4);
+    expect([asks(t), board(t)]).toStrictEqual([['choosing what is kept: Choose up to 2 of these to keep.'], ['Ox 0', 'Ox 1', 'Test Fiend']]);
+    expect(board(run(2))).toStrictEqual(['Ox 0', 'Ox 1', 'Test Fiend']);
+  });
+  it('fewer may be kept, and with no creature nobody is asked', () => {
+    expect(board(run(3, pick('Ox 2')))).toStrictEqual(['Ox 2', 'Test Fiend']);
+    expect(board(run(3, pick()))).toStrictEqual(['Test Fiend']);
+    expect(asks(run(0))).toStrictEqual([]);
+  });
+  it('a choice of up to two that is about something else still proposes nothing', () => {
+    const t = playTable({ libraries: lands(2), hands: [[spell('Test Snare', 'Tap up to two creatures.')], []], battlefield: [[ox()], []] });
+    t.cast(0, 'Test Snare');
+    expect(t.sc.find('Test Ox').status.tapped).toBe(false);
+  });
+});

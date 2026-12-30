@@ -468,12 +468,14 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (step.atMost && most === null) { memo.them = []; return MANUAL('Choose cards within the total the card says (the engine could not work it out).'); }
   const limit = step.atMost && most !== null ? { stat: step.atMost.stat, n: most, values: statsOf(run, from, step.atMost.stat) } : null;
   if (limit) from = from.filter((id) => (limit.values[id] ?? 0) <= limit.n);
+  // "... then sacrifices the rest": the question says that it is about what stays, and whoever does not answer keeps all they may.
+  const keeps = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true);
   const unseen = step.aside === true && from.some((id) => { const o = getObject(state, id); return o.zone !== 'exile' && o.zone !== 'graveyard' && o.revealedTo !== 'all'; });
   if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || inOrder(run, max) !== '')) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (inOrder(run, max) || purpose(run, max > 1)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
-      default: { k: 'chooseObjects', objs: from.slice(0, min) },
+      seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
+      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
+      default: { k: 'chooseObjects', objs: from.slice(0, keeps && !limit && !step.differentNames ? max : min) },
     }));
   }
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id));
@@ -592,7 +594,7 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
       seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: kept === ' to keep' ? 'choosing what is kept' : 'choosing for an effect',
       body: { k: 'chooseObjects', from, min: min(from), max, ...(limit ? { atMost: limit } : {}),
         text: limit ? 'Choose any number of these with total ' + (limit.stat === 'manaValue' ? 'mana value' : limit.stat) + ' ' + limit.n + ' or less' + kept + '.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (n === 1 ? 'one of these' : n + ' of these') + kept + '.' },
-      default: { k: 'chooseObjects', objs: limit ? fitting(from, limit) : step.upTo ? [] : from.slice(0, max) },
+      default: { k: 'chooseObjects', objs: limit ? fitting(from, limit) : step.upTo && kept !== ' to keep' ? [] : from.slice(0, max) },
     }));
   }
   memo.them = picked.flat();
