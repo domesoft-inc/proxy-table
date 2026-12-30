@@ -156,6 +156,19 @@ function asideInPrivate(run: Run): boolean {
   return only !== undefined && only.revealedTo !== 'all';
 }
 
+/** "Return it to the battlefield under your control", of a card a library was revealed for: it never was there, and it has a name (CR 608.2d). */
+function putThere(run: Run, e: EffectIR, words: string, asked?: Seat): string {
+  const [s] = e.steps;
+  if (s?.op !== 'move' || s.to !== 'battlefield' || s.what.t !== 'it') return words;
+  const blind = run.blind ?? null;
+  const [id, ...more] = objectsOf(run, s.what);
+  run.blind = blind;
+  const card = id === undefined || more.length > 0 ? undefined : findObject(run.state, id);
+  if (card?.zone !== 'library') return words;
+  const seen = card.revealedTo === 'all' || (asked !== undefined && card.revealedTo.includes(asked));
+  return words.replace(/^return it to the battlefield( under your control)?/, () => 'put ' + (seen ? chars(run.state, run.lib, card.id).name : 'that card') + ' onto the battlefield');
+}
+
 /** Instructions of an effect in the words of the card, for the player who carries them out. asked: who alone reads them, and so may be told a card only they see. */
 export function inWords(run: Run, e: EffectIR, asked?: Seat): string {
   if (e.steps.length === 0) return describe(e);
@@ -164,7 +177,7 @@ export function inWords(run: Run, e: EffectIR, asked?: Seat): string {
   const only = aside.length === 1 ? findObject(run.state, aside[0] as ObjId) : undefined;
   const named = only && (only.revealedTo === 'all' || (asked !== undefined && only.revealedTo.includes(asked))) && !only.status.faceDown ? chars(run.state, run.lib, only.id).name : only ? 'that card' : null;
   const words = chainText(e.steps);
-  const said = named === null ? words : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
+  const said = named === null ? putThere(run, e, words, asked) : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
   // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
   let quotes = 0;
   return bareVerb(said).replace(/^you /, '').replace(/^it connives\b/, 'have it connive').replace(/ ?"|~/g, (m) => {

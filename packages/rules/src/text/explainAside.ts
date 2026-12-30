@@ -8,6 +8,8 @@ const total = (t: Total | undefined): string => (t === undefined ? '' : ' with t
 
 export function putRestText(s: Extract<StepIR, { op: 'putRest' }>): string {
   const to = s.to === 'hand' ? "into its owner's hand" : s.to === 'graveyard' ? "into its owner's graveyard" : "on the bottom of its owner's library" + (s.to === 'bottomRandom' ? ' in a random order' : '');
+  // (Only cards of one's own library are set aside so.)
+  if (s.hits && s.to === 'hand') return 'put it into your hand';
   return s.hits ? 'if it is still there, put that card ' + to : 'put the rest ' + to.replace("its owner's", "their owner's");
 }
 

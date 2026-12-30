@@ -92,4 +92,7 @@ describe('"You may put that card onto the battlefield. If you don\'t, put it int
     expect([zoneOf(t, 'Test Veil'), t.sc.find('Test Veil').attachedTo]).toStrictEqual(['battlefield', { obj: t.sc.id('Test Ox') }]);
     expect(zoneOf(sing('creature', no), 'Test Veil')).toBe('hand');
   });
+  it('the question names the card, which does not return from anywhere (CR 608.2d)', () => {
+    expect(questions(sing('creature', no))).toStrictEqual([[0, 'You may: put Test Veil onto the battlefield. If you do not: put it into your hand.']]);
+  });
 });

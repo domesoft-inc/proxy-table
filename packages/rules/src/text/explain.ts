@@ -919,6 +919,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const plain = (t: StepIR | undefined): string | null => (t?.op === 'token' && t.n === 1 && Object.keys(t).every((k) => k === 'op' || k === 'spec' || k === 'n') ? t.spec.predefined ?? null : null);
         const [a, b] = [s.body, s.ifYouDont].map((e) => (e.steps.length === 1 ? plain(e.steps[0]) : null));
         if (a && b) return one('create ' + article(a + ' token') + ' or ' + article(b + ' token'));
+        // "You may put that card onto the battlefield. If you don't, put it into your hand": a card of the library, that does not return.
+        const [put, back] = [s.body.steps[0], s.ifYouDont.steps[0]];
+        if (s.body.steps.length === 1 && put?.op === 'move' && put.to === 'battlefield' && put.what.t === 'it' && back?.op === 'putRest' && back.hits) return one('you may put it onto the battlefield' + (put.tapped ? ' tapped' : '') + ". If you don't, " + chainText(s.ifYouDont.steps));
       }
       if (s.who !== 'you' && s.body.steps.every((b) => 'who' in b && b.who === s.who) && !s.ifYouDo && !s.whenYouDo && !s.ifYouDont) {
         const asYou = s.body.steps.map((b) => ({ ...b, who: 'you' }) as StepIR);
