@@ -100,8 +100,10 @@ function hiddenSource(state: GameState, obj: GameObject, seat: Seat | null): boo
  * but the id would let the seat follow the card inside the hidden zone, so it is blanked
  * ('' in place of an id, null where the field allows it, dropped from a list of ids).
  * state is the state after the action that made the events. Pure; the events are not changed.
+ * keys: 'kept' leaves the key of the physical card in each move. Such events are for a host's own bookkeeping (which of a
+ * seat's cards was cast, which is a token) and are never sent to anyone.
  */
-export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null, events: readonly GameEvent[]): GameEvent[] {
+export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null, events: readonly GameEvent[], keys: 'sent' | 'kept' = 'sent'): GameEvent[] {
   const viewer = viewerSeat(state, seat);
   const hidden = new Set<string>();
   // What the view shows this seat, it may be told of: also the top card it may look at (CR 401.5).
@@ -116,7 +118,7 @@ export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null,
       sent = { ...ev };
       delete sent.was;
     }
-    if (sent.e.k === 'zone') sent = keyless(state, sent, sent.e);
+    if (keys === 'sent' && sent.e.k === 'zone') sent = keyless(state, sent, sent.e);
     out.push(hidden.size === 0 ? sent : (scrub(sent, hidden, null) as GameEvent));
   }
   return out;
