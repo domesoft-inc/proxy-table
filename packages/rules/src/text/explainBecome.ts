@@ -57,8 +57,8 @@ export function becomeText(mods: readonly BecomeMod[], say?: (q: Quantity) => st
       const pt = after && after.k === 'setPT' && typeof after.power === 'number' && typeof after.toughness === 'number' ? after : null;
       const words = (pt ? num(pt.power) + '/' + num(pt.toughness) + ' ' : '') + (color ? and(color.colors.map((c) => COLOR_NAMES[c])) + ' ' : '') + typeWords(m);
       const last = mods[i + (color ? 1 : 0) + (pt ? 1 : 0) + 1]?.modify;
-      const has = last && last.k === 'addAbilities' && last.abilities.every((a) => a.kind === 'keyword') ? last : null;
-      out.push('becomes ' + article(words) + (has ? ' with ' + and(has.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : ''))) : '')
+      const has = last && last.k === 'addAbilities' ? last : null;
+      out.push('becomes ' + article(words) + (has ? ' with ' + and(has.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : '"' + a.span.text + '"'))) : '')
         + (m.k === 'addTypes' ? ' in addition to its other ' + (color ? 'colors and types' : 'types') : ''));
       i += (color ? 1 : 0) + (pt ? 1 : 0) + (has ? 1 : 0);
       continue;

@@ -31,7 +31,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
 
 /** The amounts this package added, or null. */
 export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>): string | null {
-  return q.happened === 'playersAttacked' ? 'the number of opponents you attacked this turn'
+  return q.happened === 'instantSorcerySpell' ? "the number of instant and sorcery spells you've cast this turn" : q.happened === 'playersAttacked' ? 'the number of opponents you attacked this turn'
     : q.happened === 'cardLeftGraveyard' ? 'the number of cards that left your graveyard this turn'
     : q.happened === 'counterOnCreature' ? 'the number of times you put counters on a creature this turn'
     : q.happened === 'tokenCreated' ? 'the number of tokens you created this turn'

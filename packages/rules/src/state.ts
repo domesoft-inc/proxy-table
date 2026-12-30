@@ -661,6 +661,8 @@ export interface TurnLog {
   /** Spells cast by each seat (CR 601.2i), and those that were not creature spells. */
   spells: number[];
   noncreatureSpells: number[];
+  /** Instant and sorcery spells cast by each seat; absent until one is. */
+  instantSorcerySpells?: number[];
   /** Life lost and gained by each seat (CR 119.3); paying life and damage are losses. */
   lifeLost: number[];
   lifeGained: number[];
@@ -752,6 +754,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (!log) return 0;
   // What turnFacts.ts keeps: lists by seat, and the table of damage to players.
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
+  if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
   if (what === 'counterOnCreature') return seats.reduce((n, s) => n + (log.countersOnCreatures?.[s] ?? 0), 0);
   if (what === 'permanentDied') return seats.reduce((n, s) => n + (log.permanentsDied?.[s] ?? 0), 0);

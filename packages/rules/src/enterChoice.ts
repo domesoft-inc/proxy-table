@@ -48,6 +48,18 @@ export function chooseAfterEntering(state: GameState, lib: CardLibrary, id: ObjI
   if (enterChoices(chars(state, lib, id)).length > 0) queue(state, { k: 'custom', module: 'zones', name: 'enterChoice', stage: 0, memo: { obj: id, at: 0 } });
 }
 
+/** The types a player is offered: those everyone can see, and one to fall back on. */
+export function typesToOffer(state: GameState, lib: CardLibrary): { options: string[]; fallback: string } {
+  const options = seen(state, lib, 'types');
+  return { options, fallback: options[0] ?? 'Human' };
+}
+
+/** "Choose a creature type. ..." of a resolving spell (CR 608.2d): remembered on the spell, for the rest of what it says. */
+export function rememberType(state: GameState, spell: ObjId, type: string): void {
+  const obj = findObject(state, spell);
+  if (obj) writeChosen(obj, { ...chosenOf(obj), types: [typeWord(type)] });
+}
+
 /** Creature types and card names everyone can see, to offer beside typing one: never anything from a hidden zone. */
 function seen(state: GameState, lib: CardLibrary, what: 'types' | 'names'): string[] {
   const out: string[] = [];

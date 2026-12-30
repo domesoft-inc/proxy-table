@@ -1,7 +1,7 @@
 // Zone changes an effect makes (CR 400.7, 110.2): back to a hand, onto the battlefield from a
 // graveyard, exile or a hand, and onto or under a library. How a permanent arrives is said after
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
-import type { StepIR } from '../../ir.js';
+import type { Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -64,6 +64,9 @@ const wholeGraveyards: P<Move['what']> = map(alt(
   map(lit('your graveyard'), () => ({ controller: 'you' as const })),
 ), (whose) => ({ t: 'each' as const, filter: { ...whose, zone: 'graveyard' as const } }));
 
+/** Target cards of your own graveyard: "your library" is then their owner's (CR 400.3). */
+const yourYard = (what: Ref): boolean => what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you';
+
 export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('exile'), opt(lit('all cards from')), wholeGraveyards), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
@@ -71,6 +74,16 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).
   map(seq(word('put'), objectRef, lit("into ~ owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what: what.t === 'self' ? { t: 'it' } : what, to: 'library', pos: 2 }]),
   map(seq(word('shuffle'), objectRef, lit("into its owner's library")), ([, what]): Steps => [{ op: 'shuffleInto', what }]),
+  // "Put your commander into your hand from the command zone" (CR 903.3): with two of them, one is chosen.
+  map(lit('put your commander into your hand from the command zone'), (): Steps => [{ op: 'chooses', who: 'you', filter: { commander: true, owner: 'you', zone: 'command' }, n: 1, any: true }, { op: 'returnToHand', what: { t: 'it' } }]),
+  // "Each player shuffles their hand and graveyard into their library" (CR 701.24): one shuffle for both.
+  map(alt(map(lit('each player shuffles their hand and graveyard into their library'), () => 'eachPlayer' as const), map(lit('shuffle your hand and graveyard into your library'), () => 'you' as const)), (who): Steps => [
+    ...(['hand', 'graveyard'] as const).map((zone): StepIR => ({ op: 'move', what: { t: 'each', filter: who === 'you' ? { zone, controller: 'you' } : { zone } }, to: 'library' })),
+    { op: 'shuffle', who },
+  ]),
+  // "Shuffle any number of target cards from your graveyard into your library" (CR 701.24): one shuffle for all of them.
+  map(seq(word('shuffle'), objectRef, lit('into your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'shuffleInto', what }] : null)),
+  map(seq(word('put'), objectRef, lit('on the bottom of your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'move', what, to: 'library', pos: 'bottom' }] : null)),
   map(lit('shuffle your graveyard into your library'), (): Steps => [{ op: 'shuffleInto', what: { t: 'each', filter: { zone: 'graveyard', controller: 'you' } } }]),
   map(seq(word('return'), objectRef, ownersHand), ([, what]): Steps => [{ op: 'returnToHand', what }]),
   // "return a land you control to its owner's hand": your own, chosen as it resolves, not a target (CR 608.2d, 115.1).

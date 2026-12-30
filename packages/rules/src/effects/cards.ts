@@ -91,18 +91,20 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
     memo.them = moveNoted(run, 'discarded', all, 'graveyard', 'discard');
     return 'next';
   }
+  const upTo = step.op === 'discard' && step.upTo === true;
   if (!answers) {
     // CR 701.9a, 101.4a: each player chooses in secret, all at once.
     const prompts: Prompt[] = [];
     const asked: Seat[] = [];
     for (const seat of seats) {
       const hand = handOf(seat);
-      if (hand.length <= n || n === 0) continue;
+      if ((!upTo && hand.length <= n) || n === 0 || hand.length === 0) continue;
       asked.push(seat);
+      const most = Math.min(n, hand.length);
       prompts.push(makePrompt(state, {
         seat, title: 'choosing what to discard', private: true,
-        body: { k: 'chooseObjects', from: hand, min: n, max: n, text: 'Discard ' + (n === 1 ? 'a card' : n + ' cards') + '.' },
-        default: { k: 'chooseObjects', objs: hand.slice(0, n) },
+        body: { k: 'chooseObjects', from: hand, min: upTo ? 0 : n, max: most, text: 'Discard ' + (upTo ? 'up to ' : '') + (most === 1 ? 'a card' : most + ' cards') + '.' },
+        default: { k: 'chooseObjects', objs: upTo ? [] : hand.slice(0, n) },
       }));
     }
     if (prompts.length > 0) {
@@ -118,7 +120,7 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
     let chosen = k >= 0 ? chosenOf(answers, k).filter((id) => hand.includes(id)) : [];
     chosen = [...new Set(chosen)];
     // A hand no larger than the number, or an answer the board outgrew: from the top of the list.
-    if (chosen.length < Math.min(n, hand.length)) chosen = [...chosen, ...hand.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, hand.length));
+    if (!upTo && chosen.length < Math.min(n, hand.length)) chosen = [...chosen, ...hand.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, hand.length));
     all.push(...chosen.slice(0, n));
   }
   memo.them = moveNoted(run, 'discarded', all, 'graveyard', 'discard');

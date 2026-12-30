@@ -12,7 +12,7 @@
 //  - A colour said together with "in addition to its other types" could be meant either way: not read.
 //  - "with base power and toughness 3/3" and "becomes a 3/3 ...": layer 7b (CR 613.4b).
 import type { Color } from '@proxytable/shared';
-import type { BecomeMod, Duration, KeywordId, Quantity, Ref, StaticIR, StepIR } from '../../ir.js';
+import type { AbilityIR, BecomeMod, Duration, KeywordId, Quantity, Ref, StaticIR, StepIR } from '../../ir.js';
 import { keywordAbility, OTHER_SUBTYPES } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
@@ -70,6 +70,8 @@ interface Spec {
   keeps: 'types' | 'colorsAndTypes' | null;
   /** "with haste": keywords it has for as long (CR 613.1f). */
   keywords: KeywordId[];
+  /** 'with "Whenever this creature attacks, ..."': an ability it has for as long. */
+  quoted: AbilityIR[];
   legendary: boolean;
 }
 
@@ -79,6 +81,14 @@ const inAddition: P<'types' | 'colorsAndTypes'> = alt(
 );
 const withBase: P<[number, number]> = map(seq(lit('with base power and toughness'), basePT), ([, pt]) => pt);
 const withKeywords: P<KeywordId[]> = map(seq(word('with'), keywordList), ([, ks]) => ks);
+
+/** 'with "Whenever this creature attacks, ..."' or, after keywords, 'and "..."': read as abilities of what it becomes; one that is not read whole is not read at all. */
+const withQuoted: P<AbilityIR[]> = (t, i, c) => {
+  const r = seq(word('with', 'and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, i, c);
+  if (!r) return null;
+  const abilities = c.compileQuoted(r.v[1]);
+  return abilities.length === 0 ? null : { v: abilities, i: r.i };
+};
 
 /** "a 2/2 red and white Clown creature", "green Elk creature with base power and toughness 3/3", "black Zombies in addition to their other colors and types". */
 const spec: P<Spec> = (t, i, c) => {
@@ -112,11 +122,14 @@ const spec: P<Spec> = (t, i, c) => {
   if (subtypes.length === 0 && types.length === 0) return null;
   let keeps: Spec['keeps'] = null;
   let keywords: KeywordId[] = [];
+  let quoted: AbilityIR[] = [];
   for (let round = 0; round < 3; round++) {
     const base = pt === null ? withBase(t, at, c) : null;
     if (base) { pt = base.v; at = base.i; continue; }
     const has = keywords.length === 0 ? withKeywords(t, at, c) : null;
     if (has) { keywords = has.v; at = has.i; continue; }
+    const says = quoted.length === 0 ? withQuoted(t, at, c) : null;
+    if (says) { quoted = says.v; at = says.i; continue; }
     if (keeps !== null) continue;
     const kept: { v: 'types' | 'colorsAndTypes'; i: number } | null = inAddition(t, at, c);
     if (kept) { keeps = kept.v; at = kept.i; }
@@ -124,7 +137,7 @@ const spec: P<Spec> = (t, i, c) => {
   // A capitalised word with no article, no card type and nothing else that says a type is meant
   // may be an adjective of the card's own making ("is Unblockable"): only subtypes known as such.
   if (!article && !known && types.length === 0 && keeps === null && pt === null) return null;
-  return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords, legendary: legendary !== null }, i: at };
+  return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords, quoted, legendary: legendary !== null }, i: at };
 };
 
 const gains = (ks: readonly KeywordId[]): BecomeMod => ({ layer: '6', modify: { k: 'addAbilities', abilities: ks.map((k) => keywordAbility(k)) } });
@@ -149,7 +162,8 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
   else out.push({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes } });
   if (s.colors.length > 0) out.push({ layer: '5', modify: s.keeps === 'colorsAndTypes' ? { k: 'addColors', colors: s.colors } : { k: 'setColors', colors: s.colors } });
   if (s.pt) out.push({ layer: '7b', modify: { k: 'setPT', power: s.pt[0], toughness: s.pt[1] } });
-  if (s.keywords.length > 0) out.push(gains(s.keywords));
+  const has = [...s.keywords.map((k) => keywordAbility(k)), ...s.quoted];
+  if (has.length > 0) out.push({ layer: '6', modify: { k: 'addAbilities', abilities: has } });
   return out;
 }
 
@@ -309,7 +323,7 @@ export function settleBecome<T extends { kind: string }>(body: T | null): T | nu
 export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, itsGoaded];
 
 /** "~ becomes a 2/2 red and white Clown creature until end of turn. It's still a land.": two sentences, one instruction. */
-export const becomeAcross: P<Steps> = map(seq(said(true), punct('.'), stillA), ([steps]) => steps);
+export const becomeAcross: P<Steps> = map(seq(said(true), opt(punct('.')), stillA), ([steps]) => steps);
 
 // ---------------------------------------------------------------------------------------------
 // What a static ability does (StaticIR)

@@ -1265,7 +1265,9 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // A Saga's chapter: "I, II — effect" (CR 714.2). The numerals arrive as the line's label.
   const chapters = chapterNumbers(piece.label);
   if (chapters && piece.modes.length === 0) {
-    const steps = effectBody(piece.text, lex(piece.text), c).steps;
+    // "I — Stampede! — Other creatures ...": the chapter's own name, which means nothing (CR 207.2c).
+    const said = piece.text.replace(/^[A-Z][A-Za-z'!?,. -]{0,40} — (?=[A-Z~])/, '');
+    const steps = effectBody(said, lex(said), c).steps;
     if (steps.length === 0) return [unread(piece.text, span)];
     return [finish({ kind: 'triggered', when: { ev: 'chapter', chapters }, optional: false, effect: { steps } }, span)];
   }

@@ -13,6 +13,7 @@ import { exiledStat } from './namedTokens.js';
 import { turnFactAmount } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './condition.js';
+import { target } from './target.js';
 
 /** "opponents who control more creatures than you", "opponent who has more cards in hand than you": the players a condition holds for, counted. */
 const playersWho: P<Quantity> = map(
@@ -80,6 +81,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(statOwner, stat), ([of, s]) => ({ stat: s, of })),
   map(seq(opt(word('the')), word('total', 'combined'), stat, word('of'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f })),
   map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f, greatest: true as const })),
+  // "the power of target creature you control" (CR 608.2h).
+  map(seq(word('the'), stat, word('of'), lazy(() => target)), ([, s, , of]) => (of.t === 'target' && of.req.what === 'object' && of.req.max === 1 ? { stat: s, of } : null)),
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
   // What happened this turn (state.ts TurnLog).
@@ -94,6 +97,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life you gained this turn')), () => ({ happened: 'lifeGained' as const, who: 'you' as const })),
   map(seq(opt(lit('the amount of')), opt(word('the')), lit('life you lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'you' as const })),
   map(lit("the number of spells you've cast this turn"), () => ({ happened: 'spell' as const, who: 'you' as const })),
+  map(alt(lit("the number of instant and sorcery spells you've cast this turn"), lit('the number of instant and sorcery spells you cast this turn')), () => ({ happened: 'instantSorcerySpell' as const, who: 'you' as const })),
   map(lit('the number of spells you cast this turn'), () => ({ happened: 'spell' as const, who: 'you' as const })),
 );
 

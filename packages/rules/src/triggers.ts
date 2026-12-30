@@ -464,6 +464,7 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
       bump(log.spells, b.controller);
       const d = find(b.obj);
       if (d && !d.types.includes('creature')) bump(log.noncreatureSpells, b.controller);
+      if (d && (d.types.includes('instant') || d.types.includes('sorcery'))) bump((log.instantSorcerySpells ??= Array.from({ length: state.seats }, () => 0)), b.controller);
       return;
     }
     case 'life': {

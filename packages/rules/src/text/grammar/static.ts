@@ -142,12 +142,21 @@ export type StaticRead = { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' 
 
 /** "<affected> <changes> [as long as <condition>]", or the condition first. */
 const affectedChanges: P<StaticRead> = alt<P<StaticRead>[]>(
+  // "As long as ~ is in your graveyard and you control a Mountain, creatures you control have haste": it works from there (CR 113.6b).
+  (t, i, c) => {
+    const where = seq(alt(lit('as long as ~ is in your graveyard'), lit('as long as this card is in your graveyard')), opt(seq(word('and'), condition)), punct(','))(t, i, c);
+    const rest = where ? affectedChanges(t, where.i, c) : null;
+    if (!where || !rest || rest.v.cond || rest.v.zone || rest.v.mods.some((m) => 'rule' in m) || JSON.stringify(rest.v.mods).includes('"t":"self"')) return null;
+    const cond = where.v[1]?.[1];
+    return { v: { mods: rest.v.mods, zone: 'graveyard', ...(cond ? { cond } : {}) }, i: rest.i };
+  },
   (t, i, c) => {
     const a = affected(t, i, c);
     if (!a) return null;
     const ch = changes(a.v)(t, a.i, c);
     if (!ch) return null;
-    const cond = opt(asLongAs)(t, ch.i, c) as { v: ConditionIR | undefined; i: number };
+    // "~ can't be blocked if you control a Spacecraft": of a static ability "if" says what "as long as" says (CR 611.3a).
+    const cond = opt(alt(asLongAs, map(seq(word('if'), condition), ([, k]) => k)))(t, ch.i, c) as { v: ConditionIR | undefined; i: number };
     return { v: cond.v ? { mods: ch.v, cond: cond.v } : { mods: ch.v }, i: cond.i };
   },
   (t, i, c) => {

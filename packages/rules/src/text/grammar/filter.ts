@@ -122,8 +122,31 @@ const lastWithArticle: P<unknown> = (t, i, c) => {
 };
 const nounJoin = alt(lastWithArticle, orJoin);
 
+/**
+ * The nouns of a list. A list ends in "or" or "and": what follows a comma alone is the next part of
+ * the sentence ("as long as you control a Mountain, creatures you control have haste").
+ */
+const nounList: P<Noun[]> = (t, i, c) => {
+  const first = noun(t, i, c);
+  if (!first) return null;
+  const all = [first.v];
+  let keep = 1;
+  let at = first.i;
+  let end = first.i;
+  for (;;) {
+    const join = nounJoin(t, at, c);
+    const next = join ? noun(t, join.i, c) : null;
+    if (!join || !next || next.i === at) break;
+    const bare = join.i === at + 1 && t[at]?.k === 'punct';
+    all.push(next.v);
+    at = next.i;
+    if (!bare) { keep = all.length; end = at; }
+  }
+  return { v: all.slice(0, keep), i: end };
+};
+
 /** Nouns joined by "or" and commas: alternatives within one field only. */
-const nounGroup: P<Noun> = map(many(noun, nounJoin, 1), (input) => {
+const nounGroup: P<Noun> = map(nounList, (input) => {
   let ns = input;
   if (ns.length === 1) return ns[0] as Noun;
   // "instant or sorcery spell", "artifact or creature card": the last noun's kind is everyone's.

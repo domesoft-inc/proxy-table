@@ -72,6 +72,7 @@ type Given = Pick<Sacrifice, 'filter' | 'n' | 'all' | 'greatest'>;
 const given: P<Given> = alt<P<Given>[]>(
   // "a creature with the greatest power among creatures they control": one of those tied for it.
   map(seq(count, filterPhrase, alt(lit('with the greatest power among creatures they control'), lit('with the greatest power among creatures that player controls'))), ([n, f]): Given => ({ filter: f.f, n, greatest: 'power' })),
+  map(seq(word('all'), filterPhrase, lit('they control that are one or more colors')), ([, f]): Given | null => (f.f.not || f.f.colorless ? null : { filter: { ...f.f, not: { colorless: true } }, n: 0, all: true })),
   map(seq(word('all'), filterPhrase, opt(lit('they control'))), ([, f]): Given => ({ filter: f.f, n: 0, all: true })),
   map(seq(count, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given => ({ filter: f.f, n })),
   map(seq(word('another'), filterPhrase), ([, f]): Given | null => (f.plural ? null : { filter: { ...f.f, other: true }, n: 1 })),

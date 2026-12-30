@@ -156,7 +156,8 @@ describe('hands and libraries', () => {
     t.cast(0, 'Test Edict', take('Bear A', 'Bear B'));
     const lib = t.sc.state.zones.library[0]!;
     expect([t.hand(0).length, lib.length]).toStrictEqual([1, 13]);
-    expect(['Bear A', 'Bear B'].every((n) => t.sc.find(n).zone === 'library')).toBe(true);
+    // The end of the list is the top of the library: the second one chosen is drawn first.
+    expect(t.names(lib.slice(-2))).toStrictEqual(['Bear A', 'Bear B']);
   });
   it('"if you do" asks whether a card was discarded', () => {
     const t = playTable({ hands: [[sorcery('Discard a card. If you do, draw two cards.')], []], libraries: [deck(), deck()] });

@@ -215,6 +215,9 @@ function placed(a: AbilityIR): boolean {
   }
 }
 
+/** Whether an effect asks for a creature type as it resolves (StepIR chooseValue). */
+const asksType = (a: AbilityIR): boolean => JSON.stringify(a).includes('"of":"creatureType"') && a.kind !== 'replacement';
+
 /** The kinds of choice the abilities of a face make as its permanent enters. */
 function made(abilities: readonly AbilityIR[]): Set<Kind> {
   const out = new Set<Kind>();
@@ -234,13 +237,17 @@ function made(abilities: readonly AbilityIR[]): Set<Kind> {
  * otherwise partial, for its controller to confirm or carry out by hand.
  */
 export function settleChoices(abilities: readonly AbilityIR[]): AbilityIR[] {
-  if (!abilities.some((a) => a.kind !== 'unread' && speaks(a))) return [...abilities];
+  if (!abilities.some((a) => a.kind !== 'unread' && (speaks(a) || asksType(a)))) return [...abilities];
   const have = made(abilities);
   return abilities.map((a): AbilityIR => {
     if (a.kind === 'unread' || a.conf !== 'understood') return a;
+    // Only a spell remembers the type it chose as it resolves (enterChoice.ts rememberType).
+    if (a.kind !== 'spell' && asksType(a)) return { ...a, conf: 'partial', why: 'a creature type is chosen as this resolves, which the engine follows only for a spell' };
     const needs = [...speaksOf(a, new Set())];
     if (needs.length === 0) return a;
-    if (!needs.every((k) => have.has(k))) return { ...a, conf: 'partial', why: 'this speaks of a choice the engine does not see the card make as it enters' };
+    // "Choose a creature type. ...": a spell makes the choice itself as it resolves, before it speaks of it.
+    const itself = a.kind === 'spell' && a.effect.steps[0]?.op === 'chooseValue' && a.effect.steps[0].of === 'creatureType' ? new Set<Kind>(['creatureType']) : new Set<Kind>();
+    if (!needs.every((k) => have.has(k) || itself.has(k))) return { ...a, conf: 'partial', why: 'this speaks of a choice the engine does not see the card make as it enters' };
     if (!placed(a)) return { ...a, conf: 'partial', why: 'this speaks of the choice made as the card entered in a place where the engine does not follow it yet' };
     return a;
   });
