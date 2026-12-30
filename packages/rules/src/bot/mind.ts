@@ -7,6 +7,7 @@
 import type { Action } from '../actions.js';
 import type { ActionHint, ObjectView, SeatView } from '../contracts.js';
 import type { Answer, Prompt } from '../prompts.js';
+import { LAND_SUBTYPES } from '../ir.js';
 import { isAnswerShape } from '../prompts.js';
 import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
@@ -710,6 +711,12 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     named.add(called);
     return true;
   });
+  // "That share a land type": those with a type of the best card's, or the answer is refused.
+  if (b.shareLandType) {
+    const typesOf = (id: ObjId): string[] => plain((o => (o?.def ? t.own(o.def.name)?.typeLine : undefined) ?? '')(find(t, id))).split(/[^a-z' -]+|--?| /).filter((w) => LAND_SUBTYPES.has(w));
+    for (const kind of typesOf(order[0] ?? '')) return { k: 'chooseObjects', objs: order.filter((id) => typesOf(id).includes(kind)).slice(0, b.max) };
+    return { k: 'chooseObjects', objs: order.slice(0, Math.min(1, b.max)) };
+  }
   return { k: 'chooseObjects', objs: order.slice(0, Math.max(b.min, Math.min(n, b.from.length))) };
 }
 

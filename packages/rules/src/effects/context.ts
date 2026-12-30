@@ -21,6 +21,7 @@ import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, zoneList } from '../state.js';
+import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
@@ -497,6 +498,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('startingLife' in q || 'playersWho' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
+  if ('commanderColors' in q) return commanderColors(run.state, run.lib, run.you);
   if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(run.state, objectsOf(run, { t: 'it' })[0]) : commanderCasts(run.state, run.you);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;

@@ -38,6 +38,7 @@ import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog } from './state.js';
+import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion } from './statics.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
@@ -238,6 +239,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     return vs.includes(null) ? null : vs.filter((v) => v === true).length;
   }
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion);
+  if ('commanderColors' in q) return commanderColors(state, lib, ctx.controller);
   if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(state, ctx.it?.id) : commanderCasts(state, ctx.controller);
   if ('countersOn' in q) {
     if (q.countersOn.t === 'it') return ctx.it ? countersOf(ctx.it.counters, q.kind) : null;

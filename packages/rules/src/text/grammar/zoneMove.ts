@@ -50,9 +50,11 @@ const ownersHand = alt(lit("to its owner's hand"), lit("to their owner's hand"),
 
 /** "target player's graveyard": every card that player has there, the player being the target (CR 115.1). */
 const theirGraveyard: P<Move['what']> = map(alt(
+  // "any number of target players' graveyards": none, one or several of them.
+  map(lit("any number of target players' graveyards"), () => ({ players: 'any' as const, text: 'any number of target players', min: 0, max: 99 })),
   map(lit("target player's graveyard"), () => ({ players: 'any' as const, text: 'target player' })),
   map(lit("target opponent's graveyard"), () => ({ players: 'opponent' as const, text: 'target opponent' })),
-), (who) => ({ t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who.players, min: 1, max: 1, text: who.text } } }));
+), (who) => ({ t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who.players, min: 'min' in who ? who.min : 1, max: 'max' in who ? who.max : 1, text: who.text } } }));
 
 /** The chooser's own is what "chooses" means: the words "you control" are not said twice. */
 const theirOwn = ({ controller: _c, ...f }: Extract<Move['what'], { t: 'each' }>['filter']) => f;

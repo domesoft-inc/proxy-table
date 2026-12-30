@@ -101,22 +101,36 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
         changeCounters(state, { obj: id }, kind, -(held[kind] ?? 0), run.you);
       }
     }
+    // "Each opponent loses all counters" (CR 122.1): poison counters are kept apart from the others.
+    for (const seat of playersOfRef(run, step.on)) {
+      const p = state.players[seat];
+      if (!p) continue;
+      const held: Record<string, number> = { ...p.counters, ...(p.poison > 0 ? { poison: p.poison } : {}) };
+      for (const [kind, n] of Object.entries(held)) {
+        if (n <= 0 || (step.kind !== '*' && kind !== step.kind)) continue;
+        resultLog(run).countersRemoved += n;
+        changeCounters(state, { player: seat }, kind, -n, run.you);
+      }
+    }
     if (ids.length > 0) memo.them = ids;
     return 'next';
   }
-  const n = whole(quantity(run, step.n));
-  if (n === null) return MANUAL('Put or remove the counters (the engine could not work out how many).');
+  const all = whole(quantity(run, step.n));
+  if (all === null) return MANUAL('Put or remove the counters (the engine could not work out how many).');
   const ids = objectsOf(run, step.on);
   // Counters that were not there were not removed (CR 609.3).
   if (step.remove) began(run, 'countersRemoved');
-  if (step.remove) for (const id of ids) resultLog(run).countersRemoved += Math.min(n, countersOn(getObject(state, id), step.kind));
+  if (step.remove) for (const id of ids) resultLog(run).countersRemoved += Math.min(all, countersOn(getObject(state, id), step.kind));
   else began(run, 'countersPut');
   const on = (id: ObjId): number => getObject(state, id).counters[step.kind] ?? 0;
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
   const force = step.remove ? [] : rulesInForce(state, run.lib);
   const may = (on: Target): boolean => step.remove === true || !countersForbidden(state, run.lib, on, step.kind, force);
   // Putting counters meets "twice that many" and "that many plus one" (CR 614.1a; replaceTasks.ts asks about their order).
+  const own = step.own === undefined ? null : new Map(ids.map((id) => [id, Math.max(0, chars(state, run.lib, id)[step.own as 'power'] ?? 0)]));
   for (const id of ids) {
+    const n = own ? own.get(id) ?? 0 : all;
+    if (n === 0 && own) continue;
     if (!may({ obj: id })) continue;
     if (step.remove) changeCounters(state, { obj: id }, step.kind, -n, run.you);
     else {
@@ -125,7 +139,7 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
       if (chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
     }
   }
-  for (const seat of playersOfRef(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -n : n, run.you);
+  for (const seat of playersOfRef(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : all, run.you);
   if (ids.length > 0) memo.them = ids;
   return 'next';
 }

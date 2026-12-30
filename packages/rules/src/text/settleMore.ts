@@ -218,6 +218,15 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
   const b = body as unknown as Rec;
   // "Each other opponent" needs an event that names a player: only an instruction can have one.
   if (body.kind !== 'triggered' && body.kind !== 'activated' && body.kind !== 'spell' && JSON.stringify(body).includes('"eachOtherOpponent"')) return null;
+  // "Target Villain you control gains menace. It connives.": of an event without an object "it" is that target, which is yours (CR 701.50a).
+  if (connivesIt(body) && body.kind === 'triggered' && (b.when as TriggerIR).ev === 'step') {
+    const eff = (b.effect as EffectIR).steps;
+    const named = eff.filter((s) => JSON.stringify(s).includes('"t":"target"'));
+    const w = named.length === 1 && 'what' in (named[0] as StepIR) ? (named[0] as unknown as { what: Ref }).what : undefined;
+    if (w?.t === 'target' && w.req.max === 1 && w.req.filter?.controller === 'you' && eff[0] === named[0]) {
+      return settleMore(JSON.parse(JSON.stringify(body).split('{"t":"bound","name":"it"}').join(JSON.stringify(w))) as T, text);
+    }
+  }
   if (connivesIt(body) && !(body.kind === 'triggered' && [b.when as TriggerIR, ...((b.when as TriggerIR).or ?? [])].every((w) => !w.oneOrMore && (w.filter?.controller === 'you' || w.filter?.nameIsSelf === true)))) return null;
   switch (body.kind) {
     case 'static': {

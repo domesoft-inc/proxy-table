@@ -5,7 +5,7 @@ import { controllerOf } from '../characteristics.js';
 import { giveControl, mayTake } from '../control.js';
 import type { ControlChange } from '../control.js';
 import { emit } from '../events.js';
-import { findObject, getObject } from '../state.js';
+import { findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { durationOf, objectsOf, players } from './context.js';
 
@@ -17,6 +17,11 @@ export function control(run: Run, step: StepOf<'control'>): Out {
   const { state, lib, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
   memo.them = ids;
+  if (step.toOwner) {
+    const home = ids.map((id) => getObject(state, id)).filter((o) => controllerOf(state, lib, o) !== o.owner && isPlaying(state, o.owner) && mayTake(state, lib, o, o.owner)).map((o): ControlChange => ({ obj: o.id, to: o.owner }));
+    if (home.length > 0) giveControl(state, lib, home, { source: run.self, controller: run.you, duration: 'permanent', youControl: false });
+    return 'next';
+  }
   const to = step.who === undefined ? run.you : players(run, step.who, step.whoRef)[0];
   // Nobody to give it to (the player left, or was a target that is no longer legal, CR 608.2b).
   if (to === undefined) return 'next';

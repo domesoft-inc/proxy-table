@@ -8,7 +8,7 @@ import type { Color, CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, openPrompts, takeAnswer, takeAnswers } from './agenda.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
-import { tax } from './commander.js';
+import { commanderColors, tax } from './commander.js';
 import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contracts.js';
 import { emit } from './events.js';
 import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity } from './ir.js';
@@ -311,7 +311,8 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
 
 type ObjectPart = Extract<CostPart, { k: 'sacrifice' | 'discard' | 'exile' | 'returnToHand' | 'tapOther' }>;
 
-const quantity = (q: Quantity, x: number | null): number | null =>
+const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: CardLibrary; seat: Seat }): number | null =>
+  typeof q === 'object' && 'commanderColors' in q ? (who ? commanderColors(who.state, who.lib, who.seat) : null) :
   typeof q === 'number' ? (Number.isInteger(q) && q >= 0 ? q : null) : typeof q === 'object' && 'x' in q ? x : null;
 
 const WORD: Record<ObjectPart['k'], string> = { sacrifice: 'sacrifice', discard: 'discard', exile: 'exile', returnToHand: 'return to hand', tapOther: 'tap' };
@@ -364,7 +365,7 @@ function checkParts(
   for (let i = 0; i < cost.parts.length; i++) {
     const part = cost.parts[i] as CostPart;
     if (part.k === 'unread') return refuse('This cost was not understood and has to be paid by hand: ' + part.text);
-    const n = quantity(part.n, x);
+    const n = quantity(part.n, x, { state, lib, seat });
     if (n === null) return refuse('The engine cannot work out how much this costs. Pay it by hand.');
     if (part.k === 'life') { life += n; continue; }
     if (part.k === 'removeCounters') {
@@ -473,8 +474,8 @@ function sourceOf(state: GameState, id: ObjId | null): ObjId | null {
   return obj?.stack?.kind !== undefined && obj.stack.kind !== 'spell' ? obj.stack.source : null;
 }
 
-function lifeOfParts(cost: CostIR, x: number | null): number {
-  return cost.parts.reduce((n, p) => n + (p.k === 'life' ? quantity(p.n, x) ?? 0 : 0), 0);
+function lifeOfParts(cost: CostIR, x: number | null, who: { state: GameState; lib: CardLibrary; seat: Seat }): number {
+  return cost.parts.reduce((n, p) => n + (p.k === 'life' ? quantity(p.n, x, who) ?? 0 : 0), 0);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -573,7 +574,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
   let life = 0;
   for (const part of cost.parts) {
     if (part.k === 'unread') return false;
-    const n = quantity(part.n, x ?? 0);
+    const n = quantity(part.n, x ?? 0, { state, lib, seat });
     if (n === null) return false;
     if (part.k === 'life') life += n;
     else if (part.k === 'removeCounters') {
@@ -661,7 +662,7 @@ export function refreshPayPrompt(state: GameState, lib: CardLibrary): void {
 }
 
 function planFor(state: GameState, lib: CardLibrary, ctx: PayContext): PaymentPlan | null {
-  const extra: PlanExtra = { exclude: ctx.cost.tap && ctx.source !== null ? [ctx.source] : [], reserveLife: lifeOfParts(ctx.cost, ctx.x) };
+  const extra: PlanExtra = { exclude: ctx.cost.tap && ctx.source !== null ? [ctx.source] : [], reserveLife: lifeOfParts(ctx.cost, ctx.x, { state, lib, seat: ctx.seat }) };
   return planPaymentWith(state, lib, ctx.seat, ctx.cost, { x: ctx.x, forObj: ctx.obj }, extra);
 }
 

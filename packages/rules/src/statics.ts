@@ -29,6 +29,7 @@ import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, obje
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
+import { commanderColors } from './commander.js';
 import { attackingPlayer, monarchOf, playerIs } from './monarch.js';
 import { castHow } from './foretell.js';
 
@@ -151,6 +152,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion);
+  if ('commanderColors' in q) return lib ? commanderColors(state, lib, you) : null;
   if ('commanderCasts' in q) return q.commanderCasts === 'it' ? null : commanderCasts(state, you);
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);

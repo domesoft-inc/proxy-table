@@ -238,3 +238,8 @@ export const checkDeck: CommanderModule['checkDeck'] = (lib, deck: DeckSetup) =>
   }
   return warnings;
 };
+
+/** The number of colors in the colour identity of a player's commanders together (CR 903.4). */
+export function commanderColors(state: GameState, lib: CardLibrary, you: Seat): number {
+  return identity(lib, Object.values(state.cards).filter((c) => c.commander && c.owner === you).map((c) => c.def)).length;
+}

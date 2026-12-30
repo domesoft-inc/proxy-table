@@ -11,6 +11,7 @@ import { PROMPT_OWNER } from './contracts.js';
 import * as costs from './costs.js';
 import { chars } from './characteristics.js';
 import { crewAnswerProblem } from './crew.js';
+import { withSharedType } from './landTypes.js';
 import * as mulligan from './mulligan.js';
 import type { CardLibrary } from './library.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
@@ -151,6 +152,13 @@ function sameNameProblem(state: GameState, lib: CardLibrary, prompt: Prompt, ans
   return new Set(names).size === names.length ? null : 'Two of those have the same name: choose cards that each have a different name.';
 }
 
+/** Why a choice of cards that must "share a land type" is no answer (CR 205.3i), or null. */
+function landTypeProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
+  if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.shareLandType) return null;
+  const there = answer.objs.filter((id) => findObject(state, id) !== undefined);
+  return withSharedType(state, lib, there).length === there.length ? null : 'Those have no land type in common: choose cards that share one.';
+}
+
 /** The longest free text a player may answer with (a creature type, a name). */
 export const MAX_FREE_TEXT = 200;
 
@@ -164,6 +172,8 @@ export const validateAnswer: AnswersModule['validateAnswer'] = (state: GameState
   // "that each have different names" (CR 201.2a) needs the game to know the names.
   const names = sameNameProblem(state, lib, prompt, answer);
   if (names !== null) return names;
+  const lands = landTypeProblem(state, lib, prompt, answer);
+  if (lands !== null) return lands;
   const owner = PROMPT_OWNER[prompt.body.k];
   if (owner === undefined) return null;
   const check = ownerCheckers()[owner];

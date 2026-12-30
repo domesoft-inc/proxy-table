@@ -115,6 +115,8 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
     settle();
   }
   memo.them = scr.made.filter((id) => findObject(state, id) !== undefined);
+  // "... then return it to its owner's hand": the spell that was copied.
+  if (step.thenReturn && findObject(state, scr.orig)?.zone === 'stack') moveAll(run, [scr.orig], 'hand', 'effect');
   return 'next';
 }
 

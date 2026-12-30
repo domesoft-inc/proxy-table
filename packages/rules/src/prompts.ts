@@ -89,7 +89,9 @@ export type PromptBody =
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */
       totalPower?: number;
       /** "that each have different names" (CR 201.2a): an answer with two cards of one name is refused (answers.ts). */
-      differentNames?: true }
+      differentNames?: true;
+      /** "that share a land type" (CR 205.3i): an answer whose cards have no land type in common is refused (answers.ts). */
+      shareLandType?: true }
   | { k: 'choosePlayer'; options: Seat[]; text: string }
   | { k: 'chooseColor'; options: Color[]; text: string }
   | { k: 'chooseNumber'; min: number; max: number; text: string }

@@ -48,12 +48,21 @@ export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Ans
   return 'next';
 }
 
+const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+
 export function pump(run: Run, step: StepOf<'pump'>): Out {
   const { state, memo } = run;
   const p = quantity(run, step.p);
   const t = quantity(run, step.t);
   if (p === null || t === null) return MANUAL('Change the power and toughness (the engine could not work out the amount).');
   const ids = objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield');
+  if (step.double) {
+    // CR 701.10b: each gets as much as it has now; what one of them gets does not count for another.
+    const now = ids.map((id) => chars(state, run.lib, id));
+    for (const d of now) addEffect(run, '7c', [d.id], { k: 'addPT', power: step.double === 'toughness' ? 0 : d.power ?? 0, toughness: step.double === 'power' ? 0 : d.toughness ?? 0 }, step.dur);
+    memo.them = ids;
+    return 'next';
+  }
   // CR 613.4c, 611.2c.
   addEffect(run, '7c', ids, { k: 'addPT', power: p, toughness: t }, step.dur);
   memo.them = ids;
@@ -70,7 +79,7 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   let abilities = step.abilities;
   if (step.oneOf && abilities.length > 1) {
     // "Gains your choice of flying, vigilance, or lifelink" (CR 608.2d): chosen now, in front of everyone.
-    const names = abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : a.span.text));
+    const names = abilities.map((a) => (a.kind === 'keyword' ? (a.kw === 'protection' && a.filter?.colors?.length === 1 ? 'protection from ' + COLOR_WORDS[a.filter.colors[0] ?? 'W'] : KEYWORDS[a.kw].name.toLowerCase()) : a.span.text));
     if (!answers && ids.length > 0) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing an ability',

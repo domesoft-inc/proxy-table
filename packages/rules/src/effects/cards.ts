@@ -5,6 +5,7 @@ import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { laterDuration } from '../later.js';
 import type { StepIR } from '../ir.js';
+import { withSharedType } from '../landTypes.js';
 import { matchBody } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
@@ -19,10 +20,27 @@ import { began, moveNoted } from './results.js';
 import { randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 
-export function draw(run: Run, step: StepOf<'draw'>): Out {
+export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = null): Out {
   const { state, lib } = run;
   const n = whole(quantity(run, step.n));
   if (n === null) return MANUAL('Draw the cards (the engine could not work out how many).');
+  if (step.upTo && n > 0) {
+    // "Its controller may draw up to two cards": each says how many, in turn order (CR 608.2d, 101.4).
+    const seats = players(run, step.who, step.whoRef);
+    if (seats.length === 0) return 'next';
+    if (!answers) {
+      return askFor(run, seats.map((seat) => makePrompt(state, {
+        seat, for: run.obj.id, title: 'choosing how many cards to draw',
+        body: { k: 'chooseNumber', min: 0, max: n, text: 'Draw how many cards, up to ' + n + '?' }, default: { k: 'chooseNumber', n },
+      })), 'sequential');
+    }
+    began(run, 'drew');
+    seats.forEach((seat, i) => {
+      const a = answers[i];
+      drawCards(state, lib, seat, a?.k === 'chooseNumber' ? Math.max(0, Math.min(n, Math.floor(a.n))) : n);
+    });
+    return 'next';
+  }
   began(run, 'drew');
   for (const seat of players(run, step.who, step.whoRef)) drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
   return 'next';
@@ -245,6 +263,7 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
       });
       return ids.filter((id) => place(id, new Set()));
     }
+    if (step.shareLandType) return withSharedType(state, lib, ids);
     if (!step.differentNames) return ids;
     const seen = new Set<string>();
     return ids.filter((id) => { const name = chars(state, lib, id).name.toLowerCase(); if (seen.has(name)) return false; seen.add(name); return true; });
@@ -265,7 +284,7 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
       const max = Math.min(n, oneOfEach(from).length);
       return askFor(run, makePrompt(state, {
         seat, title: scr.lib ? 'searching their library' : 'searching', private: true,
-        body: { k: 'chooseObjects', from, min: 0, max, text: 'Choose ' + (step.anyNumber ? 'any number' : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + (step.differentNames ? ', each with a different name.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}) },
+        body: { k: 'chooseObjects', from, min: 0, max, text: 'Choose ' + (step.anyNumber ? 'any number' : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
         default: { k: 'chooseObjects', objs: [] },
       }));
     }

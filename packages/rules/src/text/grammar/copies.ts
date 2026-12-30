@@ -121,6 +121,9 @@ export function foldCopies(steps: StepIR[], whole?: string): StepIR[] {
       const amended = amendCopy(out, (c) => ({ ...c, newTargets: true }));
       if (amended) { out = amended; continue; }
     }
+    // "Copy target spell, then return it to its owner's hand": "it" is the spell that was copied.
+    const copied = out[out.length - 1];
+    if (s.op === 'returnToHand' && s.what.t === 'it' && copied?.op === 'copySpell' && copied.what.t === 'target') { out = [...out.slice(0, -1), { ...copied, thenReturn: true }]; continue; }
     out.push(s);
   }
   // "Otherwise, B." after a payment with its "if they do".

@@ -999,6 +999,8 @@ export interface CombatRuleEffect {
   /** With duration 'whileSource': the permanent it ends with; youControl: and only while the effect's controller controls that. */
   source?: ObjId;
   youControl?: true;
+  /** Of each of objs, only while it has a counter of this kind ("for as long as it has a vow counter on it"). */
+  whileCounter?: string;
   /** With match: only what this player controls ("creatures that player controls"). */
   matchSeat?: Seat;
   controller: Seat;
