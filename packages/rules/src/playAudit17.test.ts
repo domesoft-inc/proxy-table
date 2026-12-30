@@ -162,3 +162,19 @@ describe('"you may cast a spell from your hand without paying its mana cost" wit
     expect(run('You may cast an instant or sorcery spell from your graveyard without paying its mana cost.', [giant]).prompt).toBeUndefined();
   });
 });
+
+describe('"you may attach that Equipment to target creature": which Equipment (CR 608.2d)', () => {
+  const sword = (name: string): CardSpec => readCard(name, 'Artifact — Equipment', '{1}', 'Equipped creature gets +1/+1.\nEquip {2}');
+  const hammer = (words: string): CardSpec => readCard('Test Hammer', 'Artifact — Equipment', '{4}', words + '\nEquip {4}');
+  it('is said, of two that entered together, so that one can be attached and the other not', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[spell('Forge', 'Return all artifact cards from your graveyard to the battlefield.')], []], graveyards: [[sword('Test Blade'), sword('Test Shield')], []], battlefield: [[hammer('Whenever Test Hammer or another Equipment you control enters, you may attach that Equipment to target creature you control.'), ox('Ox')], []] });
+    t.cast(0, 'Test Forge', both(aimAt(['Test Ox']), (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.body.text.includes('Test Blade') } : undefined)));
+    expect(questions(t).map(([, text]) => text).sort()).toStrictEqual(['Blade', 'Shield'].map((n) => 'You may: attach it to target creature you control (Test ' + n + ' to Test Ox)'));
+    expect([t.sc.find('Test Blade').attachedTo, t.sc.find('Test Shield').attachedTo]).toStrictEqual([{ obj: t.sc.id('Test Ox') }, null]);
+  });
+  it('and which creature, when that is the one that entered', () => {
+    const t = playTable({ libraries: [lands(), lands()], hands: [[ox('Elk')], []], battlefield: [[hammer('Whenever a creature you control enters, you may attach target Equipment you control to it.'), sword('Test Blade')], []] });
+    t.cast(0, 'Test Elk', both(aimAt(['Test Blade']), say(false)));
+    expect(questions(t)).toStrictEqual([[0, 'You may: attach target equipment you control to it (Test Blade to Test Elk)']]);
+  });
+});

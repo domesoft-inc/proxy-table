@@ -231,6 +231,12 @@ const NOT_NOW: ReadonlySet<string> = new Set(['body', 'abilities', 'effect', 'if
 /** Which one "it" is, after an offer that begins with it ("exile it (Test Ox)"): several such questions follow each other when several creatures die together. */
 function whichIt(run: Run, e: EffectIR): string {
   // The targets it names, by name: with only one to choose the game chose it, and the player was never asked (CR 608.2d).
+  // "Attach it to target creature": which Equipment as well as which creature.
+  const [tie] = e.steps;
+  if (tie?.op === 'attach' && e.steps.length === 1 && (tie.what.t === 'it' || tie.to.t === 'it')) {
+    const ends = [tie.what, tie.to].map((ref) => (ref.t === 'it' || ref.t === 'target' ? objectsOf(run, ref).map((id) => openName(run, id)) : []));
+    if (ends.every((names) => names.length === 1 && names[0] !== '')) return ' (' + ends.map(([name]) => name).join(' to ') + ')';
+  }
   const aimed: string[] = [];
   JSON.stringify(e.steps, (k, v: unknown) => {
     if (NOT_NOW.has(k)) return undefined;
