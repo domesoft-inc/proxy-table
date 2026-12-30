@@ -9,6 +9,7 @@ import { makePrompt } from '../agenda.js';
 import type { ResultOf, StepIR } from '../ir.js';
 import type { Answer } from '../prompts.js';
 import type { Seat } from '../state.js';
+import { findObject } from '../state.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { offerText } from './choices.js';
@@ -95,7 +96,9 @@ export function inTurn(run: Run, step: StepOf<'_inTurn'>): Out {
 /** "Each creature that convoked this spell connives": the body once for each of them, which is "it" meanwhile. */
 export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
   const before = run.st.bindings.it ?? null;
-  return [...objectsOf(run, step.what).flatMap((id): QStep[] => [{ op: '_it', binding: { obj: id } }, ...step.body.steps]), { op: '_it', binding: before }];
+  // CR 701.50b: a creature that convoked the spell and has left since connives as it last was.
+  const each = step.what.t === 'convoked' ? (run.obj.stack?.convoked ?? []).filter((id) => findObject(run.state, id)?.zone !== 'phased') : objectsOf(run, step.what);
+  return [...each.flatMap((id): QStep[] => [{ op: '_it', binding: { obj: id } }, ...step.body.steps]), { op: '_it', binding: before }];
 }
 
 export function setIt(run: Run, step: StepOf<'_it'>): Out {
