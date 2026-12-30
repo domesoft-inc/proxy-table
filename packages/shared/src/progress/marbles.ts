@@ -26,5 +26,6 @@ export interface MarbleRace {
 
 /** What a win pays, the stake included: one marble in `marbles` wins. */
 export function marblePays(bet: number, marbles: number, length: MarbleLength): number {
-  return Math.floor(bet * marbles * marbleLength(length)!.share);
+  // In whole numbers, as a share like 0.94 of them would pay a roll short now and then.
+  return Number((BigInt(bet) * BigInt(marbles) * BigInt(Math.round(marbleLength(length)!.share * 100))) / 100n);
 }
