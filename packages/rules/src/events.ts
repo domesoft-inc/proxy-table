@@ -176,7 +176,7 @@ export type EventBody =
   /** A permanent turned to its other face (CR 701.27). */
   | { k: 'transform'; obj: ObjId }
   /** A permanent did a keyword action: it explored or connived (CR 701.44, 701.50); still said when it has left meanwhile. */
-  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exerted' | 'turnedFaceUp';
+  | { k: 'acted'; obj: ObjId; act: 'explores' | 'connives' | 'exploits' | 'exerted' | 'turnedFaceUp';
       /** Turned face up for a cost with {X}: the X chosen (CR 702.37f). */
       x?: number }
   /** Enlist (CR 702.154a): obj attacks, and tapped was tapped for it. */

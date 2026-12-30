@@ -136,7 +136,7 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   return 'next';
 }
 
-function holdsNow(run: Run, cond: ConditionIR): boolean | null {
+export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
   // What this very effect has done so far this turn counts (CR 608.2h): the log is brought up to date first.
   if (JSON.stringify(cond).includes('"turned"') || cond.c === 'happened' || cond.c === 'turnFact' || (cond.c === 'is' && cond.filter.enteredThisTurn)) syncTurnLog(run.state, run.lib);
   switch (cond.c) {
@@ -171,6 +171,7 @@ function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       const list = objectsOf(run, cond.what).flatMap((id) => findObject(run.state, id)?.stack?.targets ?? []).flat();
       return list.some((t) => ('player' in t ? cond.player === true : findObject(run.state, t.obj)?.zone === 'battlefield' && matchBody(run.state, cond.filter, chars(run.state, run.lib, t.obj), run.you, run.self, filterEnv(run))));
     }
+    case 'playerChosen': return run.st.bindings.player !== undefined;
     case 'stillThere': return objectsOf(run, { t: 'aside' }).length > 0;
     case 'nobodyChosen': return run.memo.nobody === true;
     case 'couldNot': return typeof run.memo.did === 'boolean' ? !run.memo.did : null;

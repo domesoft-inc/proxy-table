@@ -4,6 +4,7 @@ import { insteadOfScry } from './replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { laterDuration } from '../later.js';
+import { holdsNow } from './flow.js';
 import type { StepIR } from '../ir.js';
 import { withSharedType } from '../landTypes.js';
 import { matchBody } from '../layers.js';
@@ -239,7 +240,7 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   const other = where.filter((z) => z !== 'library');
   // The parts of this instruction, in memo.scr: whether the library is searched ("and/or": the
   // player says), then what was found, then where the cards found go when they go to two places.
-  const scr: { lib?: boolean; found?: ObjId[]; placed?: ObjId[][] } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as typeof scr) : {};
+  const scr: { lib?: boolean; found?: ObjId[]; placed?: ObjId[][]; field?: boolean } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as typeof scr) : {};
   memo.scr = scr;
   const shuffles = (): void => {
     zones.shuffleLibrary(state, lib, seat);
@@ -368,9 +369,22 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
     memo.them = top;
     return 'next';
   }
+  // "If an opponent controls more lands than you, you may put that card onto the battlefield tapped": asked with the card in front of everyone.
+  if (step.mayEnter && scr.field === undefined) {
+    if (answers) scr.field = answers[0]?.k === 'yesNo' && answers[0].yes;
+    else if (rest.length === 0 || (step.mayEnter.cond !== undefined && holdsNow(run, step.mayEnter.cond) !== true)) scr.field = false;
+    else {
+      if (step.reveal) showTo(state, rest, 'all');
+      return askFor(run, makePrompt(state, {
+        seat, for: run.obj.id, title: 'deciding where the card found goes',
+        body: { k: 'yesNo', text: 'Put the card you found onto the battlefield' + (step.mayEnter.tapped ? ' tapped' : '') + '? If not, it goes to your hand.' }, default: { k: 'yesNo', yes: true },
+      }));
+    }
+  }
+  const onto = scr.field === true;
   const moved: ObjId[] = [];
   split.forEach((part, i) => moved.push(...moveAll(run, placed[i] ?? [], part.to, 'effect', arrive(part.to, part.tapped))));
-  moved.push(...moveAll(run, rest, step.to, 'effect', arrive(step.to, step.tapped)));
+  moved.push(...moveAll(run, rest, onto ? 'battlefield' : step.to, 'effect', arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
   // CR 701.20a: shown to everyone when the effect says so (a card put onto the battlefield or into a graveyard already is).
   if (step.reveal) showTo(state, moved.filter((id) => { const z = findObject(state, id)?.zone; return z === 'hand' || z === 'library'; }), 'all');
   // CR 701.23: every search of a library ends with its shuffle; a "then shuffle" that follows is this one.
@@ -381,7 +395,7 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
 
 /** A search several players make at the same time as it stands; one with more to decide on the way (where, which goes where) is not. */
 export const searchedTogether = (s: StepIR | undefined): s is Extract<StepIR, { op: 'search' }> =>
-  s?.op === 'search' && s.who === 'thatPlayer' && !s.zones && !s.split && !s.oneOf && !s.shareLandType && !s.differentNames && !s.notSelfName && s.filter.name !== '~'
+  s?.op === 'search' && s.who === 'thatPlayer' && !s.zones && !s.split && !s.mayEnter && !s.oneOf && !s.shareLandType && !s.differentNames && !s.notSelfName && s.filter.name !== '~'
     && s.to !== 'library' && !/"thatPlayer"/.test(JSON.stringify([s.n, s.filter]));
 
 /**

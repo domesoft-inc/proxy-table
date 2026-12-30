@@ -109,7 +109,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   map(seq(lit("can't be blocked except by"), filterPhrase), ([, f]) => (f.plural && !f.f.not && Object.keys(f.f).length > 1 ? [rule({ k: 'cantBeBlockedBy', affected: who, by: { not: f.f } })] : null)),
   map(lit('(is|are) every basic land type in addition to (its|their) other types'), () =>
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] } }]),
-  map(lit('(has|have) all activated abilities of all creature cards exiled with ~'), () => [{ layer: '6' as const, affected: who, modify: { k: 'addLinkedActivated' as const } }]),
+  map(seq(lit('(has|have) all activated abilities of all'), word('creature', 'land', 'artifact'), lit('cards exiled with'), alt(lit('~'), word('it'))), ([, w]) => [{ layer: '6' as const, affected: who, modify: { k: 'addLinkedActivated' as const, ...(w === 'creature' ? {} : { cards: w as 'land' | 'artifact' }) } }]),
   map(lit('(is|are) every creature type'), () => [{ layer: '4' as const, affected: who, modify: { k: 'everyCreatureType' as const } }]),
   // "is a Wizard in addition to its other types" (CR 205.1b), "is green in addition to its other colors" (CR 105.3).
   map(seq(word('is', 'are'), opt(word('a', 'an')), subtypes1, besidesTypes), ([, , subs]) =>

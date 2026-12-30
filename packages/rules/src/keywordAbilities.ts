@@ -195,6 +195,19 @@ const echo = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => (a.cost === unde
   effect: { steps: [{ op: 'pay', who: 'you', cost: a.cost, otherwise: { steps: [{ op: 'sacrifice', what: ME }] } }] },
 }]);
 
+/** CR 702.110a-b: it exploits a creature as its controller sacrifices one, also when that is itself. */
+const EXPLOIT: AbilityIR[] = [made('Exploit (when it enters, you may sacrifice a creature)', {
+  kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
+  effect: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'playerSacrifices', who: 'you', filter: { types: ['creature'] }, n: 1, exploits: true }] } }] },
+})];
+
+/** CR 702.49a-c: activated from the hand while an attacker of yours is unblocked; the card enters attacking what that one attacked. */
+const ninjutsu = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
+  kind: 'activated', conf: 'understood', span: dataSpan(a.span.text),
+  cost: { ...a.cost, parts: [...a.cost.parts, { k: 'returnToHand', what: { t: 'choose', filter: { types: ['creature'], controller: 'you', attacking: true, blocked: false } }, n: 1 }] },
+  mana: false, timing: 'instant', zone: 'hand', effect: { steps: [{ op: 'move', what: ME, to: 'battlefield', from: 'hand', under: 'you', tapped: true, attacking: true, asReturned: true }] },
+} satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>]);
+
 /** CR 702.92a. */
 const LIVING_WEAPON: AbilityIR[] = [made('Living weapon (when it enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it)', {
   kind: 'triggered', when: { ev: 'enters', filter: SELF }, optional: false,
@@ -281,7 +294,7 @@ const BY_N = new Map<string, AbilityIR[]>();
 
 /** Keywords moreKeywordAbilities makes abilities for. */
 export const MORE_ABILITY_KEYWORDS: readonly KeywordId[] = ['melee', 'rampage', 'renown', 'vanishing', 'storm', 'cascade', 'crew', 'suspend', 'syphon', 'myriad', 'mobilize', 'hideaway', 'mentor', 'evolve', 'fabricate', 'squad', 'replicate', 'evoke',
-  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed'];
+  'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'jobSelect', 'echo', 'livingWeapon', 'unearth', 'flanking', 'impending', 'station', 'foretell', 'dethrone', 'backup', 'annihilator', 'afflict', 'bushido', 'battleCry', 'training', 'decayed', 'exploit', 'ninjutsu'];
 
 /** The abilities one instance of a keyword stands for; none for a keyword that works some other way. */
 export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
@@ -289,6 +302,8 @@ export function moreKeywordAbilities(a: AbilityOf<'keyword'>): readonly AbilityI
     case 'melee': return MELEE;
     case 'mentor': return MENTOR;
     case 'evolve': return EVOLVE;
+    case 'exploit': return EXPLOIT;
+    case 'ninjutsu': return ninjutsu(a);
     case 'evoke': return EVOKE;
     case 'flanking': return FLANKING;
     case 'impending': return IMPENDING;

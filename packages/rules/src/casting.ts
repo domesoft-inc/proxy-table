@@ -29,7 +29,8 @@ import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { manaSources, paidManaSources, xManaSources } from './mana.js';
+import { manaSources, paidManaSources, slowMana, xManaSources } from './mana.js';
+import { addsMana } from './text/grammar/addsMana.js';
 import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
@@ -416,7 +417,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   // The same answer whether the hidden card has one or not (CR 708.5).
   const hidden = ability?.kind === 'activated' && ability.special?.k === 'turnUp' && controllerOf(state, lib, obj) !== seat;
   if (!ability || ability.kind !== 'activated' || hidden) return 'That is not an ability you can activate.';
-  if (ability.mana) return 'A mana ability does not use the stack: activate it as a mana ability.';
+  if (ability.mana && !slowMana(state, lib, d, index)) return 'A mana ability does not use the stack: activate it as a mana ability.';
   if (obj.zone !== (ability.zone ?? 'battlefield')) return 'That ability cannot be activated from there.';
   // CR 602.2: the controller of the source, or its owner where it has no controller.
   // Or whoever the ability says may activate it ("any player may activate this ability").
@@ -427,7 +428,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (ability.special) return ability.special.k === 'turnUp' ? null : ability.special.k === 'foretell' ? foretellProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
-  const banned = activateForbidden(state, lib, seat, d, false, ability.loyalty !== undefined);
+  const banned = activateForbidden(state, lib, seat, d, ability.mana, ability.loyalty !== undefined);
   if (banned !== null) return banned;
   if (ability.timing === 'sorcery' || ability.loyalty !== undefined) {
     // CR 602.5d, 606.3.
@@ -879,6 +880,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       // CR 117.3c: the player who cast it receives priority. CR 608.2g: not one cast while
       // something resolves; that effect goes on (castDuringResolution).
       if (!nested) givePriority(state, seat);
+      if (st.ability?.kind === 'activated' && st.ability.mana) {
+        // CR 605.3b: a mana ability resolves as soon as it is activated; nobody can answer it.
+        st.atOnce = true;
+        pushTask(state, { k: 'resolveTop', phase: 'effects', step: 0, stage: 0, memo: { obj: obj.id } });
+      }
       return;
     }
   }
@@ -1432,6 +1438,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (req === null) return true;
     if (targetForbidden(state, lib, target, obj)) return false;   // CR 702.11d, 702.18: a player with hexproof or shroud
     if (req.what === 'object') return false;
+    if (req.onTurn && target.player !== state.turn.active) return false;
     const who = req.players ?? 'any';
     return who === 'any' || (who === 'you') === (target.player === you);
   }
@@ -1679,7 +1686,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
     for (const perm of [...controlledBy(state, lib, seat), ...objectsIn(state, 'hand', seat), ...objectsIn(state, 'graveyard', seat), ...others]) {
       const d = chars(state, lib, perm.id);
       d.abilities.forEach((a, i) => {
-        if (a.ir.kind !== 'activated' || a.ir.mana) return;
+        if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
         if (!costs.canPay(state, lib, seat, reducedActivation(state, lib, seat, perm.id, a.ir), perm.id)) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
@@ -1697,13 +1704,18 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
   }
   if (free || paying) {
     // CR 605.3a: mana abilities with priority, or while paying.
-    for (const src of [...manaSources(state, lib, seat), ...paidManaSources(state, lib, seat)]) {
+    // (With priority, one that is offered above as it is with its cost still to pay is not offered twice.)
+    const paid = paidManaSources(state, lib, seat).filter((src) => !free || !slowMana(state, lib, chars(state, lib, src.source), src.ability));
+    for (const src of [...manaSources(state, lib, seat), ...paid]) {
       const text = findObject(state, src.source) ? chars(state, lib, src.source).abilities[src.ability]?.ir.span.text ?? 'Add mana' : 'Add mana';
       if (src.produces.length <= 1) {
         hints.push({ action: { t: 'manaAbility', obj: src.source, ability: src.ability, choice: null }, obj: src.source, label: text });
       } else {
+        // What comes with the mana is said on each of its buttons (CR 605.3b).
+        const ir = findObject(state, src.source) ? chars(state, lib, src.source).abilities[src.ability]?.ir : undefined;
+        const rest = ir?.kind === 'activated' && !ir.effect.steps.every(addsMana) && text.includes('. ') ? '. ' + text.slice(text.indexOf('. ') + 2) : '';
         src.produces.forEach((made, choice) => {
-          hints.push({ action: { t: 'manaAbility', obj: src.source, ability: src.ability, choice }, obj: src.source, label: 'Add ' + made.map((m) => '{' + m + '}').join('') });
+          hints.push({ action: { t: 'manaAbility', obj: src.source, ability: src.ability, choice }, obj: src.source, label: 'Add ' + made.map((m) => '{' + m + '}').join('') + rest });
         });
       }
     }

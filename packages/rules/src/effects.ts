@@ -32,6 +32,7 @@ import type { GameState, Json, ObjId, TaskOf } from './state.js';
 import { findObject } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { describe, handedOn } from './effects/context.js';
+import { setEffectsRunner } from './effectsRunner.js';
 import { byHand } from './effects/byHand.js';
 import { draw, mill, shuffle, impulse, discard, discardOrSacrifice, scry, search, searchTogether, dig } from './effects/cards.js';
 import { shuffleInto, shuffleLibraries } from './effects/shuffleInto.js';
@@ -67,7 +68,7 @@ import { explore } from './effects/explore.js';
 import { reselect } from './effects/reselect.js';
 import { ringTempts } from './effects/ring.js';
 import { castNow, mayCast } from './effects/casts.js';
-import { aim, putRest } from './effects/aside.js';
+import { aim, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
@@ -198,6 +199,8 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   pushTask(state, { ...t, phase: 'finish', stage: 0, memo: { obj: obj.id } });
 }
 
+setEffectsRunner(runEffects);
+
 /**
  * A number that changes when the game does: every object but the resolving one, the zones, the
  * players (life, counters, mana), the effects in force and what waits to happen. Questions and
@@ -308,7 +311,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   revealUntil,
   extraTurn, extraPhase, endTurn, endCombat: endTurn, _endTurn: endTurn, skip, removeFromCombat,
   mayCast,
-  castNow, putRest, aim, piles,
+  castNow, putRest, recall, aim, piles,
   hideaway, dealOut,
   replace,
   copySpell,

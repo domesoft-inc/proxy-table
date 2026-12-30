@@ -24,9 +24,9 @@ const has: P<{ among: ObjectFilter; kind: SharedKind }> = alt<P<{ among: ObjectF
 
 /** The two sentences, read together. Whom it is given to are permanents already spoken of or described, never a target. */
 export const sharedKeywords: P<StepIR[]> = map(
-  seq(objectRef, word('gain', 'gains'), kind, lit('until end of turn'), opt(punct(',')), has, punct('.'), lit('the same is true for'), kinds),
-  ([what, , first, , , cond, , , rest]): StepIR[] | null => {
-    const all = [first, ...rest];
+  seq(objectRef, word('gain', 'gains'), kind, lit('until end of turn'), opt(punct(',')), has, opt(map(seq(punct('.'), lit('the same is true for'), kinds), ([, , k]) => k))),
+  ([what, , first, , , cond, rest]): StepIR[] | null => {
+    const all = [first, ...(rest ?? [])];
     if (cond.kind !== first || new Set(all).size !== all.length || (what as Ref).t === 'target') return null;
     return [{ op: 'shareKeywords', what, among: cond.among, kinds: all, dur: 'untilEOT' }];
   },

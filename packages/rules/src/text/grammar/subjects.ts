@@ -34,8 +34,9 @@ const OBJECT_VERBS: ReadonlySet<string> = new Set(['untap', 'tap', 'create', 're
  * "they" are the things of the event, of which the engine knows one: not read.
  */
 function afterObjects(t: readonly Token[], i: number): boolean {
+  // Or in the same sentence: "put a +1/+1 counter on each creature you control and they gain vigilance until end of turn".
   const stop = t[i - 1];
-  if (!stop || stop.k !== 'punct' || stop.p !== '.') return false;
+  if (!stop || !((stop.k === 'punct' && stop.p === '.') || (stop.k === 'word' && stop.w === 'and'))) return false;
   let j = i - 2;
   while (j >= 0) {
     const tk = t[j] as Token;

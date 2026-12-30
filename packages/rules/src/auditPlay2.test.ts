@@ -268,7 +268,7 @@ describe('the X of a spell that made an ability trigger (CR 107.3e)', () => {
   });
   it('and "when you next cast" one', () => {
     const t = playTable({ libraries: lands(2), battlefield: [[readCard('Test Lens', 'Artifact', '{1}', '{T}: Add {C}{C}. When you next cast a spell with {X} in its mana cost this turn, you draw a card and gain half X life, rounded down.')], []], hands: [[blaze('Blaze A')], []] });
-    t.activate(0, 'Test Lens', 0);
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Lens'), ability: 0, choice: null });   // CR 605.1a: a mana ability, whatever else it does
     t.cast(0, 'Blaze A', xIs(5));
     expect([t.hand(0).length, t.life(0)]).toStrictEqual([1, 47]);
   });

@@ -5,7 +5,7 @@
 // equal to that creature's power"), the words mean something named earlier: the one target or the
 // event's object the noun fits is put in its place. With none or several, nobody can tell, and the
 // line is not understood.
-import type { AbilityIR, EffectIR, Ref, StepIR } from '../ir.js';
+import type { AbilityIR, CostIR, EffectIR, Ref, StepIR } from '../ir.js';
 import type { Kinds, ThatNoun } from './grammar/referents.js';
 import { fits, kindsOfFilter, kindsOfRef } from './grammar/referents.js';
 
@@ -86,14 +86,17 @@ export interface Settled { body: Body; unclear: string | null }
 
 /** Decides every "that <noun>" of an effect whose targets are numbered, and takes the nouns off. */
 export function settleThat(body: Body): Settled {
-  const b = body as Body & { effect?: EffectIR; when?: { ev: string; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
+  const b = body as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
   if (!b.effect || !/"noun":|"saidIt":/.test(JSON.stringify(b.effect))) return { body, unclear: null };
   let unclear: string | null = null;
+  let recalled = false;
 
   const resolve = (noun: ThatNoun, st: State, later: boolean, each: boolean): Ref => {
     const plain: Ref = { t: 'it' };
     // Nothing was spoken of yet: no event about an object, no instruction that acts on one.
     if (!st.any) {
+      // "Sacrifice another nontoken creature: Return that card ...": the one card the cost took (StepIR recall).
+      if (noun === 'card' && !each && b.cost?.parts.filter((p) => p.k === 'sacrifice').length === 1 && b.cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'choose' && p.n === 1)) { recalled = true; return plain; }
       unclear ??= 'what "' + (each ? 'each of them' : 'that ' + noun) + '" means: nothing is named before it';
       return plain;
     }
@@ -210,7 +213,7 @@ export function settleThat(body: Body): Settled {
     start.seen.push(event);
   }
   const effect = strip(runEffect(b.effect, start, false)) as EffectIR;
-  return { body: { ...body, effect } as Body, unclear };
+  return { body: { ...body, effect: recalled ? { ...effect, steps: [{ op: 'recall' }, ...effect.steps] } : effect } as Body, unclear };
 }
 
 /** Every noun note taken off: for what settleThat does not look into (a quoted ability) and for readings that never reach it. */

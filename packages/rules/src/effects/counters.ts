@@ -12,6 +12,7 @@ import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersOfRef, quantity, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
+import { proliferations } from '../replace.js';
 import { putCounters } from '../replaceTasks.js';
 
 /** As many again of each counter the object has, or of one kind (CR 701.10e). */
@@ -247,6 +248,10 @@ export function proliferate(run: Run, step: StepOf<'proliferate'>, answers: read
     return 'next';
   }
   const kinds = (c: Record<string, number>): string[] => Object.keys(c).filter((k) => (c[k] ?? 0) > 0);
+  if (!answers && !step.settled) {
+    const times = Math.min(proliferations(state, run.lib, run.you), 100);
+    if (times > 1) return Array.from({ length: times }, () => ({ op: 'proliferate' as const, settled: true as const }));
+  }
   if (!answers) {
     const from = state.zones.battlefield.filter((id) => kinds(getObject(state, id).counters).length > 0);
     const seats = state.players.filter((p) => isPlaying(state, p.seat) && (p.poison > 0 || kinds(p.counters).length > 0)).map((p) => p.seat);

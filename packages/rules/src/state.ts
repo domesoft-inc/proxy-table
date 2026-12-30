@@ -372,6 +372,8 @@ export interface PaidRecord {
   discarded: ObjId[];
   exiled: ObjId[];
   returned: ObjId[];
+  /** What a creature returned as a cost was attacking as it left (ninjutsu, CR 702.49c). */
+  attacked?: Target;
 }
 
 /** A value bound while an ability triggers or resolves: "that creature", "the sacrificed creature's power". */
@@ -415,6 +417,8 @@ export interface StackData {
   castFrom: ZoneName | null;
   /** It was cast during its caster's main phase; noted only for a card that asks (ConditionIR castHow yourMain). */
   castInMain?: true;
+  /** A mana ability carrying out what it says: it is never on the stack for the players, and its controller has priority again after it (CR 605.3b; manaRider.ts). */
+  atOnce?: true;
   /** Decides at resolution: automatic, confirm the reading first, or resolve by hand. */
   confidence: Confidence;
   bindings: Record<string, Binding>;
@@ -555,6 +559,8 @@ export interface PlayerState {
   /** Other player counters: energy, experience (CR 122.1). */
   counters: Record<string, number>;
   pool: ManaUnit[];
+  /** Whom their creatures attacked in the last combat phase of theirs that ended ("during your last combat"); absent when no player was attacked. */
+  lastCombat?: { obj: ObjId; seat: Seat }[];
   /** Lands played this turn and how many the player may play (CR 305.2). */
   landsPlayed: number;
   landDrops: number;
@@ -576,8 +582,6 @@ export interface PlayerState {
   attackedPower?: number;
   /** Whom this player attacked (the player, not a planeswalker of theirs; CR 508.1b) and in which turn: this turn or their one before. */
   attackedPlayers?: { seat: Seat; turn: number }[];
-  /** Which creature attacked which player in this player's combat phase being played or last played, and in the one before; kept only in a game with a card that asks (lastCombat.ts). */
-  combatHits?: { now: { id: ObjId; seat: Seat }[]; before: { id: ObjId; seat: Seat }[] };
   /** playing; lost: out by a rule; left: conceded or removed. Both are out of the game (CR 800.4a). */
   status: 'playing' | 'lost' | 'left';
   lossReason: LossReason | null;
@@ -648,6 +652,8 @@ export interface CombatBlocker { id: ObjId; blocking: ObjId[] }
 export interface CombatState {
   attackers: CombatAttacker[];
   blockers: CombatBlocker[];
+  /** Which player each creature declared attacking a player attacks (CR 508.1); absent when none does. */
+  declared?: { obj: ObjId; seat: Seat }[];
   /** CR 508.1 and 509.1 have been completed this combat. */
   attackersDeclared: boolean;
   blockersDeclared: boolean;
@@ -917,7 +923,8 @@ export type Modification =
   /** "Are every creature type" (CR 205.3m). elsewhere: also its controller's creature spells and owned creature cards off the battlefield. */
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
-  | { k: 'addLinkedActivated' }
+  /** cards: "of all land cards exiled with ~"; creature cards when absent. */
+  | { k: 'addLinkedActivated'; cards?: CardType }
   /**
    * "Has the power, toughness, and creature types of the last creature card exiled with it" (CR 607.2a,
    * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.

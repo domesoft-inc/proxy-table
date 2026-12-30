@@ -49,7 +49,7 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
  */
 export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] | null): Out {
   // "They may cast that card": everything below is about the player who may. Once the spell is on the stack nobody is asked any more.
-  const by = step.by && asked.memo.sub !== 1 ? players(asked, step.by)[0] : asked.you;
+  const by = step.by && asked.memo.sub !== 1 ? players(asked, step.by, step.byRef)[0] : asked.you;
   if (by === undefined) return 'next';
   const run: Run = by === asked.you ? asked : { ...asked, you: by };
   const { state, lib, memo } = run;

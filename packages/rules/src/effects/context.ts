@@ -44,7 +44,7 @@ export type QStep = StepIR
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
-  | { op: '_inTurn'; at: 'start' | 'did' | 'end' }
+  | { op: '_inTurn'; at: 'start' | 'did' | 'done' | 'end' }
   /** "Each player searches their library for ...": all of these players at the same time (effects/cards.ts searchTogether). */
   | { op: '_searchTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'search' }> }
   /** Inside StepIR eachOne: what "it" is from here on. */
@@ -99,6 +99,8 @@ export interface Memo {
   /** Who did what the last eachDoes said ("each player who discarded a card this way"), and the number of the last instruction before it (effects/inTurn.ts). */
   doers?: Seat[];
   turnsFrom?: number;
+  /** What the players of a running eachDoes acted on so far: "those creatures" afterwards. */
+  turnsThem?: ObjId[];
   /** The cards a look or reveal of this resolution showed, and who could see each before (looks.ts): put back when it ends. */
   looked?: { id: ObjId; prev: Seat[] | 'all' }[];
 }
@@ -203,6 +205,11 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : [];
     }
     case 'player': return [];
+    case 'wasAttached': {
+      const was = run.st.source ?? run.self;
+      const left = was === null ? undefined : [...state.events].reverse().find((e) => e.e.k === 'zone' && e.e.from === 'battlefield' && (e.e.old === was || e.e.new === was));
+      return left?.e.k !== 'zone' ? [] : (left.e.held ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield' && matchesObjectFilter(state, ref.filter, chars(state, lib, id), run.you, run.self, filterEnv(run)));
+    }
     case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
     case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined);
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);

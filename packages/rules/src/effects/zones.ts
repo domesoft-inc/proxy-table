@@ -15,6 +15,7 @@ import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeSacrificed } from '../playerRules.js';
 import { findObject, getObject, hasKeyword, hasType, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
+import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, players, quantity, whole } from './context.js';
 import { useRegeneration } from '../replace.js';
 import { moveNoted } from './results.js';
@@ -91,14 +92,16 @@ export function ofGreatest(all: Derived[], stat: 'power' | 'manaValue' | undefin
 export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSacrifices' }>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   // "sacrifices all ...": more than any battlefield holds, so every one that fits and nothing to choose.
-  const n = step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
-  if (n === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
+  const each = step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
+  if (each === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
   const seats = players(run, step.who, step.whoRef);
   const fitting = (seat: Seat) => {
     const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
     if (step.rest) return all.filter((d) => !memo.them.includes(d.id));
     return ofGreatest(all, step.greatest);
   };
+  // "A tenth of the creatures they control, rounded up": of all of them, also one that can't be sacrificed (CR 107.1a).
+  const count = (seat: Seat): number => (step.share ? Math[step.share.up ? 'ceil' : 'floor'](fitting(seat).length / step.share.of) : each);
   const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
     .filter((id) => !cantBeSacrificed(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
   if (!answers) {
@@ -107,6 +110,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     const asked: Seat[] = [];
     for (const seat of seats) {
       const from = options(seat);
+      const n = count(seat);
       if (from.length <= n || n === 0) continue;
       asked.push(seat);
       prompts.push(makePrompt(state, {
@@ -124,12 +128,15 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   const all: ObjId[] = [];
   for (const seat of seats) {
     const from = options(seat);
+    const n = count(seat);
     const k = asked.indexOf(seat);
     let chosen = k >= 0 ? [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)) : [];
     if (chosen.length < Math.min(n, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, from.length));
     all.push(...chosen.slice(0, n));
   }
   const without = step.elseDiscard === undefined ? [] : seats.filter((seat) => options(seat).length === 0);
+  // Told before the creature goes, so that one that exploits itself still sees it (CR 702.110b).
+  if (step.exploits && all.length > 0 && run.self !== null && findObject(state, run.self)?.zone === 'battlefield') noteActed(state, run.self, 'exploits');
   const gone = moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice');
   if (!step.rest) memo.them = gone;
   if (without.length === 0) return 'next';
@@ -144,7 +151,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
  * what the source attacks, else what the first attacker attacks, else the first opponent. It was
  * never declared as an attacker, so there is no 'attack' event. Outside that combat it just enters.
  */
-function enterAttacking(run: Run, ids: readonly ObjId[]): void {
+function enterAttacking(run: Run, ids: readonly ObjId[], asked?: Target): void {
   const { state, lib } = run;
   const combat = state.turn.combat;
   if (!combat) return;
@@ -153,7 +160,7 @@ function enterAttacking(run: Run, ids: readonly ObjId[]): void {
     if (!d || d.controller !== state.turn.active || !hasType(d, 'creature') || combat.attackers.some((a) => a.id === id)) continue;
     const src = combat.attackers.find((a) => a.id === (run.self ?? run.st.source)) ?? combat.attackers[0];
     const first = opponentsOf(state, d.controller)[0];
-    const target: Target | null = src?.target ?? (first !== undefined ? { player: first } : null);
+    const target: Target | null = asked ?? src?.target ?? (first !== undefined ? { player: first } : null);
     const defender = target === null ? null : defenderFor(state, lib, target);
     if (target !== null && defender !== null) combat.attackers.push({ id, target: clone(target), defender, blockedBy: [], blocked: false });
   }
@@ -231,7 +238,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     else if (to) getObject(state, id).attachedTo = { ...to };
   }
   if (step.to === 'library' && step.random) for (const seat of new Set(moved.map((id) => getObject(state, id).owner))) randomizeBottom(state, seat, moved.filter((id) => getObject(state, id).owner === seat));
-  if (step.to === 'battlefield' && step.attacking) enterAttacking(run, moved);
+  if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : undefined);
   if (step.transformed) for (const id of moved) turnOver(run, id);
   memo.them = moved;
   return 'next';

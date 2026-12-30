@@ -171,8 +171,8 @@
 // exile until another permanent leaves; playing exiled cards only on turns a commander attacked;
 // revealing for a land or nonland card instead of drawing; counters for mana from artifacts; a copy
 // that keeps its ability; the activated abilities of exiled cards; a Saga's final chapter as a trigger.
-// Known limits of those: "tap X untapped tokens: add X mana" is carried out on the stack, which by the
-// rules a mana ability would not be (CR 605.3b); cards a draw replacement reveals go to the bottom in
+// Known limits of those: "tap X untapped tokens: add X mana" is activated with priority only, not in
+// the middle of a payment (CR 605.3a); cards a draw replacement reveals go to the bottom in
 // the order revealed; Class levels are read up to level 3.
 // Closed after those: morph, megamorph and disguise; a card type chosen as a permanent enters and protection from the
 // chosen color; a creature or a card of your graveyard chosen at random; "with the greatest mana value among"; a copy of
@@ -184,8 +184,7 @@
 // cast; compleated, damage as though with wither and damage that can't be prevented; a library each player searches,
 // all at once; bestow on a card an effect lets be cast for its mana cost; "can't have hexproof"; a modified creature as a
 // cost; "shares a card type with" the sacrificed permanent; who may activate an ability together with when. Still by
-// hand: keywords handed on by "the same is true for", choosing an opponent by whom a creature attacked before, mana that
-// can't pay generic costs, companion.
+// hand: mana that can't pay generic costs, companion.
 
 export interface IrGap {
   id: string;
@@ -394,7 +393,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cast-permissions',
-    what: 'Permissions to cast that castWays.ts does not keep (CR 601.3): cards exiled with a permanent ("you may play cards exiled with ~"), and a card another player owns outside the wordings of linked.ts. "For as long as it remains exiled" and mana of any type for the cards the same effect exiled, flash for others, the top of the library, a graveyard and effects that name their cards are read and enforced.',
+    what: 'Permissions to cast that castWays.ts does not keep (CR 601.3): cards exiled with a permanent when nothing read on the card exiles them, and a card another player owns outside the wordings of linked.ts. "You may play cards exiled with ~" is read when another ability of the card exiles them. "For as long as it remains exiled" and mana of any type for the cards the same effect exiled, flash for others, the top of the library, a graveyard and effects that name their cards are read and enforced.',
     example: 'You may play cards exiled with ~.',
     survey: 5,
     compiledAs: 'unread',

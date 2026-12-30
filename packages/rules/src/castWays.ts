@@ -190,6 +190,12 @@ function grantedYardKeywords(state: GameState, lib: CardLibrary, obj: GameObject
   return out;
 }
 
+/** "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them" (CR 702.74a, 611.3a): evoke as each such rule gives it. */
+export function evokeGiven(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): AbilityIR[] {
+  if (nowhere(state)) return [];
+  return ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'spellsEvoke' && m.src.controller === seat && fits(state, m.rule.spells, d, seat, m.src.id) ? [keywordAbility('evoke', { cost: clone(m.rule.cost) })] : []));
+}
+
 /**
  * What a card's keyword lets it be cast from its owner's graveyard for, or null: flashback (CR
  * 702.34a) and escape (CR 702.138a) for their cost, mayhem (CR 702.187b) likewise but only on the
@@ -318,8 +324,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         out.push({ way, text: text + andPay(p) });
       }
     }
-    // The card's own alternative costs, with their conditions (CR 118.9, 702.137a).
-    for (const a of abilities) {
+    // The card's own alternative costs, with their conditions (CR 118.9, 702.137a), and evoke that a permanent gives to spells cast from hand.
+    for (const a of [...abilities, ...(zone === 'hand' ? evokeGiven(state, lib, seat, d) : [])]) {
       if (a.kind === 'keyword' && a.kw === 'spectacle' && a.cost) {
         // CR 702.137a: only if an opponent lost life this turn.
         if (condition(state, lib, { c: 'happened', what: 'lifeLost', who: 'opponent' }, { controller: seat, source: obj.id }) === true) out.push(altWay('spectacle', a.cost, p));

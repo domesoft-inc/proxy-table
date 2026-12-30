@@ -11,8 +11,9 @@ import { protectedFrom } from '../rules.js';
 import type { ObjId, Seat, Target } from '../state.js';
 import { findObject, getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, filterEnv, moveAll, objectsOf } from './context.js';
+import { MANUAL, askFor, filterEnv, moveAll, objectsOf } from './context.js';
 import { randomizeBottom } from './looks.js';
+import { resultItems } from './results.js';
 
 /** What each of these has of a stat, for a choice under a total (PromptBody chooseObjects atMost). */
 export function statsOf(run: Run, ids: readonly ObjId[], stat: TotalStat): Record<ObjId, number> {
@@ -20,6 +21,14 @@ export function statsOf(run: Run, ids: readonly ObjId[], stat: TotalStat): Recor
 }
 
 /** "Put the rest on the bottom of your library in a random order" (CR 401.4, 400.3): each card to its owner's zone. */
+/** "That card", of what was sacrificed to pay for the ability (CR 608.2k): the card where the payment put it, while it is still there. */
+export function recall(run: Run): Out {
+  const paid = resultItems(run, 'sacrificed', undefined, true);
+  if (paid === null) return MANUAL('That card, sacrificed to pay for this (the engine no longer knows which it was).');
+  run.memo.them = paid.flatMap((x) => (x.now !== null && x.to !== 'battlefield' && findObject(run.state, x.now)?.zone === x.to ? [x.now] : []));
+  return 'next';
+}
+
 export function putRest(run: Run, step: StepOf<'putRest'>): Out {
   const { state, memo } = run;
   const ids = (step.hits ? memo.hits ?? [] : memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);

@@ -70,11 +70,13 @@ describe("an opponent it didn't attack during your last combat", () => {
     expect(mayAttack(t, 0, 'Test Drake')).toStrictEqual([1]);
   });
 
-  it('a game without such a card remembers nothing', () => {
+  it('what a creature attacked is kept when its combat is over', () => {
     const t = playTable({ battlefield: [[placed(creature('Test Bear', '{1}', 2, 2), {})], []], libraries: [lib(), lib()] });
     toAttack(t, 0);
     attack(t, 0, 'Test Bear', 1);
-    expect(t.sc.state.players[0]!.combatHits).toBeUndefined();
+    expect(t.sc.state.players[0]!.lastCombat).toBeUndefined();
+    while (t.sc.state.turn.active === 0) { const s = t.sc.state; const w = waitingOn(s)[0]!; t.d.act(w.seat, defaultAnswer(s, t.sc.lib, w.seat)!); }
+    expect(t.sc.state.players[0]!.lastCombat).toStrictEqual([{ obj: t.sc.id('Test Bear'), seat: 1 }]);
   });
 });
 

@@ -276,9 +276,19 @@ export function revealsInstead(state: GameState, lib: CardLibrary, seat: Seat): 
   return effectsOn(state, lib, 'draw').some((c) => c.rep.apply.k === 'revealKindInstead' && seatFits(state, lib, c, seat));
 }
 
+/** Whether the cards revealed on the way go to the bottom in a random order (the effect says so). */
+export function revealsAtRandom(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return effectsOn(state, lib, 'draw').some((c) => c.rep.apply.k === 'revealKindInstead' && c.rep.apply.random === true && seatFits(state, lib, c, seat));
+}
+
 /** The effects that replace this player's scry with something else (CR 701.22, 614.1a). */
 export function scryEffects(state: GameState, lib: CardLibrary, seat: Seat): Applicable[] {
   return effectsOn(state, lib, 'scry').filter((c) => c.rep.apply.k === 'instead' && seatFits(state, lib, c, seat));
+}
+
+/** How many times this player proliferates for each time they would (CR 701.34, 614.1a): each such effect doubles what the others made of it. */
+export function proliferations(state: GameState, lib: CardLibrary, seat: Seat): number {
+  return effectsOn(state, lib, 'proliferate').filter((c) => seatFits(state, lib, c, seat)).reduce((n, c) => n * (c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1), 1);
 }
 
 /**

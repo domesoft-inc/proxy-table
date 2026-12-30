@@ -10,10 +10,9 @@ import { emit } from '../events.js';
 import type { EffectIR, ResultOf, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
-import { hitLastCombat } from '../lastCombat.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
-import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
@@ -130,7 +129,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const none = lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
-    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
+    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const [choice, act] = step.body.steps;
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
@@ -175,19 +174,20 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
  */
 export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer' }>, answers: Answer[] | null): Out {
   const { state } = run;
-  const spared = step.unattacked ? hitLastCombat(state, run.you, run.self) : [];
-  const seats = (step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state)).filter((s) => !spared.includes(s));
+  const seats = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
   const top = Math.max(...seats.map((s) => state.players[s]?.life ?? 0));
-  const options = step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : seats;
+  const spared = (s: Seat): boolean => !(playerOf(state, run.you).lastCombat ?? []).some((a) => a.obj === run.self && a.seat === s);
+  const options = step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : step.notAttacked ? seats.filter(spared) : seats;
   const what = step.from === 'opponent' ? 'an opponent' : 'a player';
-  if (!answers && !step.random && options.length > 1) {
+  if (step.random && options.length > 1) options.splice(0, options.length, options[nextInt(state, options.length)] as Seat);
+  if (!answers && options.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing ' + what,
       body: { k: 'choosePlayer', options, text: 'Choose ' + what + '.' }, default: { k: 'choosePlayer', seat: options[0] as Seat },
     }));
   }
   const a = answers?.[0];
-  const chosen = a && a.k === 'choosePlayer' && options.includes(a.seat) ? a.seat : options[step.random && options.length > 1 ? nextInt(state, options.length) : 0];
+  const chosen = a && a.k === 'choosePlayer' && options.includes(a.seat) ? a.seat : options[0];
   delete run.memo.nobody;
   if (chosen === undefined) { delete run.st.bindings.player; run.memo.nobody = true; } else {
     run.st.bindings.player = { player: chosen };
@@ -204,8 +204,15 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
  * from a graveyard"); with upTo the player may choose fewer, also none. Nothing is targeted
  * (CR 115.1): hexproof and the like do not stop the choice.
  */
-export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, answers: Answer[] | null): Out {
+export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, answers: Answer[] | null, taken: readonly ObjId[] = []): Out {
   const { state, lib, memo } = run;
+  if (step.plus) {
+    const { plus: _plus, ...alone } = step;
+    const had = [...memo.them];
+    const out = playerChooses(run, alone, answers, had);
+    if (out === 'next') memo.them = [...had, ...memo.them];
+    return out;
+  }
   if (step.kinds) return choosesOfEachKind(run, step, step.kinds, answers);
   const n = whole(quantity(run, step.n));
   // "Each player ..." / "each opponent ...": one after the other in turn order (groupChooses); one player's choice, also "up to", is below.
@@ -258,6 +265,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     const yard = scr.yard ?? yards[0];
     from = from.filter((id) => getObject(state, id).owner === yard);
   }
+  if (taken.length > 0) from = from.filter((id) => !taken.includes(id));
   // "At random": the generator chooses (rng.ts), and nobody is asked.
   if (step.random) {
     const left = [...from];

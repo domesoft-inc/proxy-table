@@ -85,6 +85,9 @@ export function mendOffer(text: string): string {
   if (half) return text.replace(half[0], (half[1] ?? '') + 'Destroy ' + half[2] + ', then its controller creates two half-sized copies of it.');
   const more = /(a token that's a copy of target [^.]+)\. If that token is an? (\w+), instead create two tokens that are copies of it\./.exec(text);
   if (more) return text.replace(more[0], more[1] + ', or two such tokens if it is a ' + more[2] + '.');
+  // "..., choose an artifact or land that player controls. Destroy the chosen permanents.": what was chosen just before.
+  const picks = /(\bfor each (?:opponent|player), (?:you )?choose an? [^.]+)\. (Destroy|Exile|Tap) the chosen (?:permanents|creatures)\./.exec(text);
+  if (picks) return text.replace(picks[0], picks[1] + ', then ' + (picks[2] as string).toLowerCase() + ' them.');
   // "Choose up to four target cards ... . Return them to the battlefield": the same targets, returned in one sentence.
   const chosen = /^Choose ((?:up to \w+ )?target [^.]+)\. Return them (to [^.]+)\.$/.exec(text);
   if (chosen) return 'Return ' + chosen[1] + ' ' + chosen[2] + '.';

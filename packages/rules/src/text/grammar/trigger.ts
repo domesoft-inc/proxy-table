@@ -172,6 +172,7 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   opposingEvent(map(seq(subject, word('blocks'), opt(word('by')), word('a', 'an'), filterPhrase), ([f, , , , o]) => (o.plural ? null : { ev: 'blocks' as const, filter: f, opposing: kindOf(o.f) }))),
   // "untaps" is "becomes untapped" (CR 701.26b, 603.2e).
   map(seq(subject, alt(lit('becomes untapped'), word('untaps'))), ([f]) => ({ ev: 'untapped' as const, filter: f })),
+  map(seq(subject, lit('exploits a creature')), ([f]) => ({ ev: 'exploits' as const, filter: f })),   // CR 702.110b
   map(seq(subject, word('explores', 'connives')), ([f, ev]) => ({ ev: ev as 'explores' | 'connives', filter: f })),   // CR 701.44, 701.50
   // "Whenever you exert a creature" (CR 701.43): only its controller exerts a permanent.
   map(seq(lit('you exert'), subject), ([, f]) => ({ ev: 'exerted' as const, filter: f.nameIsSelf ? f : withController(f, 'you') })),
@@ -308,6 +309,7 @@ const stepEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(lit('the beginning of'), whoseStep, stepName), ([, w, s]) => ({ ev: 'step' as const, step: s, whose: w })),
   map(alt(lit('the beginning of combat on your turn'), lit('the beginning of your combat on your turn')), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'your' as const })),
   map(lit('the beginning of each combat'), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),
+  map(lit('end of combat on your turn'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'your' as const })),
   map(lit('the end of combat'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'each' as const })),
 );
 

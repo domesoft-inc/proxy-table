@@ -14,10 +14,13 @@ import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
+import { ifCond } from './condition.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { amount, count, forEach, thatMany, whereX } from './quantity.js';
 import { itRef } from './target.js';
+import { castTheirs } from './aside.js';
+import { sharedKeywords } from './sharedKeywords.js';
 
 type Steps = StepIR[];
 type Look = Extract<StepIR, { op: 'look' }>;
@@ -392,4 +395,21 @@ const fromShownHand: P<Steps> = map(
 /** Clauses of one sentence (effect.ts clause). */
 export const libraryClauses: P<Steps>[] = [looks, putAway, revealsAway, searchBoth, searches, chosenVerb];
 /** Instructions that run over a full stop (effect.ts acrossSentences). */
-export const libraryAcross: P<Steps> = alt(revealUntil, fromShownHand, choiceFirst);
+/**
+ * "Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may
+ * put that card onto the battlefield tapped. If you don't put the card onto the battlefield, put it into
+ * your hand. Then shuffle." (CR 701.23a, 608.2d).
+ */
+const foundThenPlaced: P<Steps> = map(
+  seq(lit('search your library for a'), filterPhrase, opt(punct(',')), opt(word('and')), lit('reveal it'), punct('.'), opt(map(seq(lazy(() => ifCond), opt(punct(','))), ([cond]) => cond)),
+    lit('you may put'), alt(lit('that card'), word('it')), lit('onto the battlefield'), opt(word('tapped')), punct('.'),
+    lit("if you don't"), opt(alt(lit('put the card onto the battlefield'), lit('put that card onto the battlefield'), lit('put it onto the battlefield'))), opt(punct(',')),
+    lit('put'), alt(word('it'), lit('that card')), lit('into your hand'), alt(seq(punct('.'), opt(word('then'))), seq(opt(punct(',')), word('then'))), word('shuffle')),
+  ([, f, , , , , cond, , , , tapped]): Steps | null => {
+    const { zone, controller, ...said } = f.f;
+    return f.plural || (zone !== undefined && zone !== 'library') || controller !== undefined ? null
+      : [{ op: 'search', who: 'you', filter: sortFilter(said), to: 'hand', n: 1, reveal: true, mayEnter: { ...(cond ? { cond } : {}), ...(tapped ? { tapped: true as const } : {}) } }];
+  },
+);
+
+export const libraryAcross: P<Steps> = alt(sharedKeywords, lazy(() => castTheirs), revealUntil, fromShownHand, choiceFirst, foundThenPlaced);

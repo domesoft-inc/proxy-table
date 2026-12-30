@@ -5,7 +5,7 @@ import type { P } from './kit.js';
 import { alt, lit, map, number, opt, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase } from './filter.js';
-import { objectRef, target } from './target.js';
+import { itRef, objectRef, target } from './target.js';
 
 type Steps = StepIR[];
 
@@ -13,8 +13,9 @@ type Steps = StepIR[];
  * "Put its counters on target creature", "put those counters on ...": as many of each kind as the
  * permanent that left had (CR 122.8; text/settleMore.ts keeps it to an ability about one that left).
  */
-const putThose: P<Steps> = map(seq(word('put'), alt(lit('those counters'), lit('its counters')), word('on'), target), ([, , , on]) =>
-  (on.t === 'target' && on.req.what === 'object' && on.req.max === 1 ? [{ op: 'counters', kind: '*', n: 0, on, like: { t: 'it' } }] : null));
+const putThose: P<Steps> = alt<P<Steps>[]>(map(seq(word('put'), lit("~ 's counters on"), alt(target, itRef)), ([, , on]) =>
+  (on.t === 'it' || (on.t === 'target' && on.req.what === 'object' && on.req.max === 1) ? [{ op: 'counters', kind: '*', n: 0, on, like: { t: 'self' } }] : null)), map(seq(word('put'), alt(lit('those counters'), lit('its counters')), word('on'), target), ([, , , on]) =>
+  (on.t === 'target' && on.req.what === 'object' && on.req.max === 1 ? [{ op: 'counters', kind: '*', n: 0, on, like: { t: 'it' } }] : null)));
 
 /** "Move any number of counters from target permanent you control onto a second target permanent you control" (CR 122.5, 608.2d). */
 const moveAny: P<Steps> = map(seq(lit('move any number of'), opt(counterKind), word('counters'), word('from'), objectRef, word('onto', 'to'), objectRef), ([, kind, , , from, , to]) =>

@@ -1,5 +1,5 @@
 // Where "those counters" and "that had a counter put on them this way" (grammar/counterMoves.ts) mean something.
-import type { EffectIR, StepIR, TriggerIR } from '../ir.js';
+import type { CostIR, EffectIR, StepIR, TriggerIR } from '../ir.js';
 
 const GONE: readonly string[] = ['dies', 'leaves'];
 
@@ -11,8 +11,19 @@ export function counterMovesFit(body: object): boolean {
   const words = JSON.stringify(body);
   if (words.includes('"like":{')) {
     const when = 'when' in body ? body.when as TriggerIR : null;
+    // "Put ~'s counters on that creature", after ~ was sacrificed to pay for the ability (CR 122.8, 608.2h).
+    const ownOnly = !words.includes('"like":{"t":"it"');
+    if (ownOnly && 'cost' in body && soldItself(body.cost as CostIR)) return amongFits(body, words);
     if (!when || ![when, ...(when.or ?? [])].every((w) => GONE.includes(w.ev) && !w.oneOrMore)) return false;
   }
+  if (words.includes('"t":"wasAttached"') && !('cost' in body && soldItself(body.cost as CostIR))) return false;
+  return amongFits(body, words);
+}
+
+/** Whether paying that cost sacrifices the permanent it is on. */
+const soldItself = (cost: CostIR): boolean => cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'self');
+
+function amongFits(body: object, words: string): boolean {
   if (!words.includes('"among":true')) return true;
   const fits = (steps: readonly StepIR[]): boolean => steps.every((s, i) => {
     if (s.op === 'chooses' && s.among && s.filter.controller === 'you') return steps[i - 1]?.op === 'proliferate' || steps[i - 1]?.op === 'counters';

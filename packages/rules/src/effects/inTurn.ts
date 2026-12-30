@@ -64,7 +64,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
     return [{ op: '_inTurn', at: 'start' }, { op: '_searchTogether', seats: first ? seats.filter((_s, i) => said[i]) : seats, step: hunt[0] }, { op: '_inTurn', at: 'end' }];
   }
   const out: QStep[] = [{ op: '_inTurn', at: 'start' }];
-  seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first ? [{ ...first, said: said[i] === true }, ...step.body.steps.slice(1)] : step.body.steps)));
+  seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first ? [{ ...first, said: said[i] === true }, ...step.body.steps.slice(1)] : step.body.steps), { op: '_inTurn', at: 'done' }));
   out.push({ op: '_player', binding: before }, { op: '_inTurn', at: 'end' });
   return out;
 }
@@ -75,10 +75,16 @@ export function inTurn(run: Run, step: StepOf<'_inTurn'>): Out {
   if (step.at === 'start') {
     memo.doers = [];
     memo.turnsFrom = log.seq;
+    memo.turnsThem = [];
+  } else if (step.at === 'done') {
+    memo.turnsThem = [...new Set([...(memo.turnsThem ?? []), ...memo.them])];
   } else if (step.at === 'did') {
     const b = run.st.bindings.player;
     if (b && 'player' in b) memo.doers = [...(memo.doers ?? []), b.player as Seat];
   } else {
+    // "Those creatures", "they": what every one of them chose or made, not only the last player.
+    if (memo.turnsThem && memo.turnsThem.length > 0) memo.them = memo.turnsThem;
+    delete memo.turnsThem;
     // What each did in their turn was done by one instruction of the card.
     const from = memo.turnsFrom ?? log.seq;
     for (const o of log.objs) if (o.at > from) o.at = log.ran[o.of] ?? o.at;

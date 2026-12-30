@@ -11,10 +11,11 @@
 // seen them. Cards revealed on their way elsewhere are shown, the game waits for their
 // controller to go on, and then they move (CR 400.7: as new objects nobody has seen).
 import { makePrompt } from '../agenda.js';
+import { randomizeBottom } from '../bottom.js';
+export { randomizeBottom } from '../bottom.js';
 import { allChars } from '../characteristics.js';
 import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
-import { shuffle } from '../rng.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
@@ -47,20 +48,6 @@ export function endLooks(state: GameState, memo: Memo): void {
     if (o && (o.zone === 'library' || o.zone === 'hand')) o.revealedTo = l.prev === 'all' ? 'all' : [...l.prev];
   }
   delete memo.looked;
-}
-
-/**
- * Puts the cards just moved to the bottom of a library into a random order there (CR 701.20,
- * "in a random order"): the places they hold are dealt out again with the game's generator. No
- * event says which card went where, so nobody can tell, the seats that saw them move included.
- */
-export function randomizeBottom(state: GameState, seat: Seat, ids: readonly ObjId[]): void {
-  const library = zoneList(state, 'library', seat);
-  const places = ids.map((id) => library.indexOf(id)).filter((i) => i >= 0).sort((a, b) => a - b);
-  if (places.length < 2) return;
-  const cards = places.map((i) => library[i] as ObjId);
-  shuffle(state, cards);
-  places.forEach((at, k) => { library[at] = cards[k] as ObjId; });
 }
 
 export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): Out {

@@ -118,6 +118,8 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   sunburst: info('sunburst', 'Sunburst', '702.44', 4),
   compleated: info('compleated', 'Compleated', '702.150', 4),
   mentor: info('mentor', 'Mentor', '702.134', 4),
+  exploit: info('exploit', 'Exploit', '702.110', 4),
+  ninjutsu: info('ninjutsu', 'Ninjutsu', '702.49', 4, 'cost'),
   evolve: info('evolve', 'Evolve', '702.100', 4),
   fabricate: info('fabricate', 'Fabricate', '702.123', 4, 'number'),
   forestwalk: info('forestwalk', 'Forestwalk', '702.14', 4),

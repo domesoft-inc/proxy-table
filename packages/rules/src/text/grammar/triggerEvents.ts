@@ -189,6 +189,11 @@ const playEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     const k = f.plural ? null : spellKind(f.f);
     return k ? { ev: 'cast' as const, whose: w, ...k, aimed: true as const } : null;
   }),
+  // "an Aura spell that targets a modified permanent you control" (CR 115.1): one such permanent among its targets is enough.
+  map(seq(whoseWord, word('cast', 'casts'), word('a', 'an'), filterPhrase, lit('that targets'), word('a', 'an'), filterPhrase), ([w, , , f, , , at]) => {
+    const k = f.plural || at.plural || (at.f.zone !== undefined && at.f.zone !== 'battlefield') ? null : spellKind(f.f);
+    return k ? { ev: 'cast' as const, whose: w, ...k, targets: at.f } : null;
+  }),
 );
 
 const CREATURE: ObjectFilter = { types: ['creature'] };

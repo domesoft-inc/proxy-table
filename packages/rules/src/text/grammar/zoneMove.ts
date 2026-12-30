@@ -1,7 +1,7 @@
 // Zone changes an effect makes (CR 400.7, 110.2): back to a hand, onto the battlefield from a
 // graveyard, exile or a hand, and onto or under a library. How a permanent arrives is said after
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
-import type { Ref, StepIR } from '../../ir.js';
+import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -125,6 +125,12 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     if (f.f.zone !== 'hand' || f.f.controller !== 'you') return null;
     const { controller: _c, ...filter } = f.f;
     return [{ op: 'chooses', who: 'you', filter, n }, arrive({ t: 'it' }, h)];
+  }),
+  // "put a creature card and/or a land card from your hand onto the battlefield": up to one of each, chosen in turn and put there together (CR 608.2d, 608.2f).
+  map(seq(word('put'), word('a', 'an'), filterPhrase, word('and'), punct('/'), word('or'), word('a', 'an'), filterPhrase, lit('onto the battlefield'), how), ([, , a, , , , , b, , h]): Steps | null => {
+    if (a.plural || b.plural || b.f.zone !== 'hand' || b.f.controller !== 'you' || (a.f.zone !== undefined && a.f.zone !== 'hand') || (a.f.controller !== undefined && a.f.controller !== 'you')) return null;
+    const one = (f: ObjectFilter): ObjectFilter => { const { controller: _c, ...rest } = f; return { ...rest, zone: 'hand' }; };
+    return [{ op: 'chooses', who: 'you', filter: one(a.f), n: 1, upTo: true }, { op: 'chooses', who: 'you', filter: one(b.f), n: 1, upTo: true, plus: true }, arrive({ t: 'it' }, h)];
   }),
   // "put a land card from your hand or graveyard onto the battlefield tapped".
   // "put up to X land cards from your hand and/or graveyard onto the battlefield tapped": fewer may be chosen, from either or both.

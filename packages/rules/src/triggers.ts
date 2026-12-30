@@ -414,6 +414,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'castHow': return ctx.source === null ? null : castHow(findObject(state, ctx.source), c);
     case 'playerIs': return playerIs(state, ctx.that ?? ctx.controller, c.as);
     case 'attackingPlayer': return attackingPlayer(state, ctx.it ? ctx.it.id : ctx.source, c.as);
+    case 'playerChosen': return null;
     case 'extraPaid': return ctx.source === null ? null : (findObject(state, ctx.source)?.stack?.extras ?? []).length > 0;
     case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
@@ -961,6 +962,12 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   }
   // CR 603.2h: the nth spell; the nth card drawn or loss of life, which one event may pass (three cards drawn at once).
   if (when.aimed && !(fact.aimedAt ?? 0)) return false;
+  if (when.targets) {
+    const at = fact.subject ? findObject(state, fact.subject.id)?.stack?.targets.flat() ?? [] : [];
+    const wanted = when.targets;
+    const all = ctx.lib;
+    if (all === undefined || !at.some((t) => 'obj' in t && findObject(state, t.obj)?.zone === 'battlefield' && matchesFilter(state, wanted, characteristics.chars(state, all, t.obj), ctx, all))) return false;
+  }
   if (when.bySpell) {
     const by = fact.bindings.targeter;
     if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'spell') return false;

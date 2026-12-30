@@ -24,6 +24,7 @@ import { faceOf, findDef, manaValueOf, printedValues } from './library.js';
 import { chosenOf, wordHolds } from './chosen.js';
 import { countersOf } from './filterMore.js';
 import { linkedCount, linkedIds } from './linked.js';
+import { intrinsicAbilities } from './layers.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Seat } from './state.js';
 import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, objectsIn, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact } from './turnFacts.js';
@@ -328,6 +329,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'castHow': return castHow(state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);
     case 'attackingPlayer': return attackingPlayer(state, source, c.as);
+    case 'playerChosen': return null;
     case 'extraPaid': return (state.objects[source]?.stack?.extras ?? []).length > 0;
     case 'gifted': return (state.objects[source]?.designations ?? []).includes('gifted');   // CR 702.174
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
@@ -406,10 +408,12 @@ function abilityEffects(
     } else continue;
     let modify = mod.modify;
     if (modify.k === 'addLinkedActivated') {
+      const wanted = modify.cards ?? 'creature';
       const theirs = linkedIds(state, obj.id, 'exiled').flatMap((id) => {
         const card = state.objects[id];
-        const v = card ? printedValues(state, lib, card) : null;
-        return v?.types.includes('creature') ? v.abilities.filter((x) => x.kind === 'activated') : [];
+        const v = card && !card.status.faceDown ? printedValues(state, lib, card) : null;
+        // A land card has the mana ability of each of its basic land types too (CR 305.6).
+        return v?.types.includes(wanted) ? [...v.abilities, ...intrinsicAbilities(v).map((x) => x.ir)].filter((x) => x.kind === 'activated') : [];
       });
       if (theirs.length === 0) continue;
       modify = { k: 'addAbilities', abilities: theirs };

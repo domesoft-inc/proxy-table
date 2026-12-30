@@ -170,8 +170,10 @@ const untapNotDraw: P<Rep> = map(seq(lit('if you would draw a card'), comma, lit
   (f.plural || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null : { event: 'draw', match: { player: 'you' }, apply: { k: 'untapInstead', filter: f.f }, optional: true }));
 
 const revealNotDraw: P<Rep> = map(seq(lit('if you would draw a card'), comma, lit('you may instead choose land or nonland and reveal cards from the top of your library until you reveal a card of the chosen kind'), punct('.'),
-  lit('put that card into your hand and put all other cards revealed this way on the bottom of your library in any order')),
-  (): Rep => ({ event: 'draw', match: { player: 'you' }, apply: { k: 'revealKindInstead' }, optional: true }));
+  lit('put that card into your hand and put all other cards revealed this way on the bottom of your library in'), alt(map(lit('any order'), () => false), map(lit('a random order'), () => true))),
+  ([, , , , , random]): Rep => ({ event: 'draw', match: { player: 'you' }, apply: { k: 'revealKindInstead', ...(random ? { random: true as const } : {}) }, optional: true }));
+/** "If you would proliferate, proliferate twice instead" (CR 701.34, 614.1a). */
+const wouldProliferate: P<Rep> = map(seq(lit('if you would proliferate'), comma, lit('proliferate twice instead')), (): Rep => ({ event: 'proliferate', match: { player: 'you' }, apply: { k: 'change', by: 0, times: 2 } }));
 
 const loses = (n: number): ReplacementOutcome => ({ k: 'instead', effect: { steps: [{ op: 'loseLife', who: 'thatPlayer', n }] } });
 const wouldScry: P<Rep> = alt<P<Rep>[]>(
@@ -221,7 +223,7 @@ const castAgain: P<Rep> = map(
   });
 
 /** A replacement ability of a permanent, read whole (static.ts hooks it in beside "~ enters tapped"). */
-export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, yardForExile, diesForToken, tokensCreated, countersPut, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, triggersAgain, drawnAgain, castAgain, causedAgain), (r) => [r]);
+export const generalReplacement: P<Rep[]> = map(alt<P<Rep>[]>(wouldDie, yardForExile, diesForToken, tokensCreated, countersPut, wouldDeal, preventSome, doubleAll, preventForCounters, preventForItsCounters, drawnBesides, drawnByYou, lifeGained, cardDrawn, untapNotDraw, revealNotDraw, wouldScry, wouldProliferate, triggersAgain, drawnAgain, castAgain, causedAgain), (r) => [r]);
 
 // --- made by a spell or ability for a while --------------------------------------------------
 

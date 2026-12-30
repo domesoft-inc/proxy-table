@@ -7,10 +7,10 @@
 //
 // Supported mana abilities (Stage 1): the cost is {T}, {Q}, sacrificing the source, paying
 // life and removing counters from the source; the effect is "add mana" steps with a fixed
-// number. "Remove X counters from ~: Add X mana" is supported too: activated with priority, it
+// number, and whatever else the ability says (manaRider.ts). "Remove X counters from ~: Add X mana" is supported too: activated with priority, it
 // asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
-// player makes that mana first (poolFor). Anything else ("deals damage to you", "for each ...") is reported as
-// unsupported and never offered or planned: the players use a fix for it.
+// player makes that mana first (poolFor). Anything else (another creature
+// sacrificed, X tokens tapped) is activated step by step with priority and resolves at once (slowMana).
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { amountNow, branchNow, colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from './couldProduce.js';
@@ -20,13 +20,15 @@ import { allChars, chars, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
 import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
+import { plainRider, riderLife, runRider } from './manaRider.js';
+import { addsMana } from './text/grammar/addsMana.js';
 import { emit } from './events.js';
-import type { AbilityOf, AmongMana, EachColorMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR } from './ir.js';
+import type { AbilityOf, AmongMana, EachColorMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task, ZoneName } from './state.js';
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
-import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, rulesInForce } from './playerRules.js';
+import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeLocked, manaTurnsColorless, rulesInForce } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
 import { activationLimitProblem } from './restrictions.js';
 import { assignUnits, requirementsOf } from './payment.js';
@@ -68,7 +70,11 @@ export interface ManaAbilityInfo {
   bonus?: number;
   /** The permanent that produces each of those units, in order. */
   bonusFrom?: { source: ObjId; snow: boolean; artifact: boolean }[];
-  /** null when this module can carry the ability out; otherwise why not. */
+  /** What the ability does besides adding mana, carried out with it (CR 605.3b; manaRider.ts). */
+  rider?: StepIR[];
+  /** The life that takes from the ability's controller, as far as can be told before it happens. */
+  riderLife?: number;
+  /** null when this module can carry the ability out; otherwise why not (then it is activated as slowMana says). */
   unsupported: string | null;
   /**
    * The cost has X (CR 107.3, 605): "Remove X storage counters from ~: Add X mana ...". counters:
@@ -152,10 +158,15 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   // so an ability of which only part of the mana carries it is left to the players (CR 106.6a).
   const riders = new Set<string>();
   for (const said of ir.effect.steps) {
+    // What adds no mana happens with it, in its turn (CR 605.3b): "~ deals 1 damage to you", "if ..., you gain 1 life".
+    if (!addsMana(said)) { (info.rider ??= []).push(said); continue; }
     // "If ..., add {C}{C} instead" (CR 608.2c): asked as the ability is activated, which is when it resolves (CR 605.3b).
+    if (said.op === 'if' && [said.then, said.otherwise].some((e) => e !== undefined && e.steps.length !== 1)) { bad('what it adds is found out as it resolves'); continue; }
     const step = said.op === 'if' ? branchNow(state, lib, d, said) : said;
     if (step === null) { bad('what it adds depends on what the engine cannot tell'); continue; }
-    if (step.op !== 'addMana') { bad('it does more than add mana'); continue; }
+    if (step.op !== 'addMana') { bad('whether it adds mana is found out as it resolves'); continue; }
+    // "Put a charge counter on ~. Add {C} for each ...": what comes first may change how much.
+    if (info.rider && num(step.n) === null) { bad('what it does first may change the mana it adds'); continue; }
     riders.add(JSON.stringify(step.whenSpent ?? null));
     // "Add {R} for each charge counter on ~": counted as the ability is activated, before its cost is paid (CR 605.3b, 608.2h).
     const counted = typeof step.n === 'object' && 'countersOn' in step.n && step.n.countersOn.t === 'self' ? countersOf(d.counters, step.n.kind) : null;
@@ -186,6 +197,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     steps++;
   }
   if (steps === 0) bad('it adds no mana');
+  if (info.rider) info.riderLife = riderLife(state, lib, d, info.rider);
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
   if (info.tap && hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
@@ -391,7 +403,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   const d = chars(state, lib, id);
   const info = readManaAbility(state, lib, d, index, field);
   if (!info) return refuse(d.name + ' has no mana ability with that number.');
-  if (info.unsupported) return refuse('The engine cannot activate this mana ability by itself (' + info.unsupported + '). Use a fix to add the mana.');
+  if (info.unsupported) return refuse('This mana ability asks more than a payment can (' + info.unsupported + '): activate it when you have priority, before you pay.');
   if (info.tap && obj.status.tapped) return refuse(d.name + ' is already tapped.');
   if (info.untap && !obj.status.tapped) return refuse(d.name + ' is not tapped.');
   if ((info.tap || info.untap) && sickForTap(state, obj, d)) return refuse(d.name + ' came under your control this turn, so it cannot use {T} yet.');
@@ -468,13 +480,22 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
  * Activates without the timing check: payment calls this while the 'pay' prompt is answered
  * (the prompt is already gone by then). CR 605.3b: resolves at once.
  */
-export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, index: number, choice: number | null): Outcome {
+export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, index: number, choice: number | null, paying = true): Outcome {
   const checked = checkActivation(state, lib, seat, id, index);
   if (!checked.ok) return checked;
   const { obj, d, info } = checked;
   if (info.x) return refuse(d.name + ' asks for X: activate it yourself, before you pay.');
   const option = pickOption(info, choice);
   if (typeof option !== 'number') return option;
+  if (paying && info.rider) {
+    // The payment has the game to itself: a rider that would ask somebody something is found out on a copy.
+    const trial = clone(state);
+    const before = trial.agenda.length;
+    const pending = trial.pending;
+    const there = findObject(trial, id);
+    if (there) carryOut(trial, lib, seat, there, d, info, index, unitsOf(d, info, option), 0);
+    if (trial.agenda.length !== before || trial.pending !== pending) return refuse(d.name + ' asks a question as it adds its mana. Cancel, activate it first, then pay with the mana.');
+  }
   carryOut(state, lib, seat, obj, d, info, index, unitsOf(d, info, option), 0);
   return { ok: true };
 }
@@ -503,6 +524,18 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
   addMana(state, seat, units);
   emit(state, 'public', { k: 'mana', seat, source: id, added: units.map((u) => u.type), activated: true });
+  if (info.rider && ir?.kind === 'activated') runRider(state, lib, seat, d, index, ir, info.rider, x);
+}
+
+/**
+ * Whether a mana ability is activated step by step, as any other ability is (casting.ts): its cost or
+ * its mana needs questions this module does not ask, or it is worth activating for its rider alone and
+ * its cost has mana to be made. It still resolves at once, without the stack (CR 605.3b; stack.ts),
+ * but only with priority: the questions of a payment under way leave no room for its own.
+ */
+export function slowMana(state: GameState, lib: CardLibrary, d: Derived, index: number): boolean {
+  const info = readManaAbility(state, lib, d, index);
+  return info !== null && (info.unsupported !== null || (info.rider !== undefined && info.mana !== undefined));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -610,7 +643,7 @@ export function activateManaAbility(state: GameState, lib: CardLibrary, seat: Se
     pushTask(state, { k: 'custom', module: 'mana', name: X_TASK, stage: 0, memo: { seat, obj, ability, x: null, picked: [] } });
     return { ok: true };
   }
-  return activateNow(state, lib, seat, obj, ability, choice);
+  return activateNow(state, lib, seat, obj, ability, choice, payingNow(state, seat));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -624,6 +657,13 @@ export interface ManaSourceDetail extends ManaSource {
   restriction: SpendRestrictionIR | null;
   tap: boolean;
   life: number;
+  /** The life its rider takes (manaRider.ts), and whether it has one at all. */
+  riderLife: number;
+  rider: boolean;
+  /** Whether a payment may set its rider off by itself. */
+  plain: boolean;
+  /** Whether paying the cost itself takes more than tapping. */
+  dear: boolean;
 }
 
 export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Seat): ManaSourceDetail[] {
@@ -640,9 +680,10 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       if (info.x || info.mana) return;
       const produces = info.options.filter((o) => o.length > 0);
       if (produces.length === 0) return;
+      const dear = info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.putCounters.length > 0 || info.mill !== undefined;
       found.push({
         source: d.id, ability: index, produces,
-        costly: info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.putCounters.length > 0 || info.mill !== undefined,
+        costly: dear || info.rider !== undefined, dear, rider: info.rider !== undefined, riderLife: info.riderLife ?? 0, plain: plainRider(info.rider ?? []),
         isLand: d.types.includes('land'),
         snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'),
         restriction: info.restriction, tap: info.tap || info.untap, life: info.life,
@@ -697,6 +738,6 @@ export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]
 /** Mana empties as a step or phase ends (CR 500.5); all: also what an effect lets a player keep until the turn ends. lib: with it, the rules that keep mana are asked. */
 export function emptyPools(state: GameState, all = true, lib: CardLibrary | null = null): void {
   const force = lib !== null && state.players.some((p) => p.pool.length > 0) ? rulesInForce(state, lib) : [];
-  for (const p of state.players) p.pool = p.pool.filter((u) => (!all && u.keep === true) || keepsMana(force, p.seat, u.type));
+  for (const p of state.players) p.pool = p.pool.flatMap((u) => ((!all && u.keep === true) || keepsMana(force, p.seat, u.type) ? [u] : manaTurnsColorless(force, p.seat) ? [{ ...u, type: 'C' as const }] : []));
 }
 

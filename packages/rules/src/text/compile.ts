@@ -31,6 +31,7 @@ import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditi
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
 import { effectBody } from './grammar/effect.js';
 import { clone } from '../clone.js';
+import { addsMana, movesLibrary, notItsOwn } from './grammar/addsMana.js';
 import { ENLIST, enlistLine } from './grammar/enlist.js';
 import { exertLine, NOT_EXERTED } from './grammar/exert.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
@@ -74,7 +75,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 33;
+export const COMPILER_VERSION = 35;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -216,13 +217,13 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'multikicker', 'suspend',
   'escape', 'spectacle', 'ascend', 'fading', 
   'banding', 'flanking', 'evolve', 'extort',
-  'provoke', 'ninjutsu', 'emerge', 'entwine',
+  'provoke', 'emerge', 'entwine',
   'madness', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'disturb',
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond',
   'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'cleave', 'craft', 'daybound',
-  'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
+  'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning',
 ];
@@ -436,7 +437,8 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
       case 'regenerate': return { ...s, what: ref(s.what) };
-      case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
+      case 'rule': case 'transform': case 'mayCast': case 'copySpell': case 'acted': return { ...s, what: ref(s.what) };
+      case 'castNow': return { ...s, what: ref(s.what), ...(s.byRef ? { byRef: ref(s.byRef) } : {}) };
       case 'combatRule': { const what = ref(s.what); return s.rule.k === 'mustBlock' && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
       case 'becomeBlocked': return { ...s, what: ref(s.what) };
       case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;
@@ -499,9 +501,9 @@ function ownWords(s: StepIR): string {
   return text(s);
 }
 
-/** True when an effect names a target anywhere (a mana ability has none, CR 605.1a). */
-function hasTarget(e: EffectIR): boolean {
-  return JSON.stringify(e).includes('"t":"target"');
+/** True when the ability itself names a target (a mana ability has none, CR 605.1a): what it gives to something else, or sets up for later (CR 603.7), chooses its own targets then. */
+function hasOwnTarget(e: EffectIR): boolean {
+  return e.steps.length > 0 && JSON.stringify(e, (k, v: unknown) => (notItsOwn(k, v) ? undefined : v)).search(/"t":"target"|"target(?:Player|Opponent)"/) >= 0;
 }
 
 /** Trigger events that say which player "that player" is (triggers.ts binds it). */
@@ -560,7 +562,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       case 'delayed': out = s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
-        const own = ownWords(s);
+        // The condition of a card found names its own player ("if an opponent controls more lands than you").
+        const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);
         // "Choose an opponent. That player ...": the player chosen as the effect resolves.
         if (s.op === 'choosePlayer') st.named = true;
         if (!st.named && own.includes('"thatPlayer"')) {
@@ -998,9 +1001,12 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     const read: Parameters<typeof buildCost>[0][number][] = [];
     const unreadParts: CostPart[] = [];
     let any = false;
-    for (const [s, e] of parts) {
-      const slice = before.slice(s, e);
-      const r = whole(seq(opt(word('and')), many(costPart, opt(word('and')), 1)))(slice, 0, c);
+    for (let k = 0; k < parts.length; k++) {
+      const [s, e] = parts[k] as [number, number];
+      const upTo = (end: number) => whole(seq(opt(word('and')), many(costPart, opt(word('and')), 1)))(before.slice(s, end), 0, c);
+      let r = upTo(e);
+      // "... from among other artifacts, creatures, and planeswalkers you control": the commas are of the list, not of the cost.
+      for (let j = k + 1; !r && j < parts.length; j++) { r = upTo((parts[j] as [number, number])[1]); if (r) k = j; }
       if (r) { read.push(...r.v[1]); any = true; } else unreadParts.push({ k: 'unread', text: sliceText(text, toks, s, e) });
     }
     if (!any && !before.some((tk) => tk.k === 'sym')) return null;
@@ -1013,11 +1019,11 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // "Tap X untapped tokens you control: Add X mana": mana.ts cannot ask which to tap, so it is carried out as any other ability is
   // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
   const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
-  // A cost that moves a card from a library makes it no mana ability (CR 605.1a).
-  const mills = pieces.parts.some((x) => x.k === 'mill');
-  // "Add {C}. If you control ..., add {C}{C} instead" could add mana whichever way it goes (CR 605.1a).
-  const adds = (s: StepIR): boolean => s.op === 'addMana' || (s.op === 'if' && (s.cond.c === 'controls' || s.cond.c === 'compare') && s.otherwise !== undefined && [s.then, s.otherwise].every((e) => e.steps.length === 1 && e.steps[0]?.op === 'addMana'));
-  const mana = loyalty === undefined && steps.length > 0 && steps.every(adds) && !hasTarget(effect) && !tapsAnyNumber && !mills;
+  // A cost or an effect that moves a card to or from a library makes it no mana ability (CR 605.1a).
+  const library = pieces.parts.some((x) => x.k === 'mill') || steps.some(movesLibrary);
+  // CR 605.1a: no target, it could add mana as it resolves, and it is no loyalty ability. Whatever else
+  // it does happens with it (manaRider.ts). A line with words nobody read is not one the engine runs by itself.
+  const mana = loyalty === undefined && steps.some(addsMana) && !hasOwnTarget(effect) && !tapsAnyNumber && !library && !JSON.stringify(effect).includes('"op":"manual"');
   const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}) };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).
@@ -1543,7 +1549,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   // "~ can't be blocked by Walls, and whenever ~ attacks, ...": a static ability and a triggered one
   // written as one sentence are two abilities (CR 113.3); the first must read whole.
   const joined = piece.modes.length === 0 ? /^(.+?),? and ((?:whenever|when|at the beginning of)\b.+)$/i.exec(piece.text) : null;
-  if (joined && readStatic(lex(joined[1] as string), c)) {
+  // Not inside a quoted ability: 'has "Whenever you cast a spell and whenever you draw a card, ..."' is one line.
+  if (joined && (joined[1] as string).split('"').length % 2 === 1 && readStatic(lex(joined[1] as string), c)) {
     const part = (text: string): Piece => ({ line: piece.line, raw: piece.raw, text, reminders: [], modes: [], notes: [] });
     return [...compilePiece(part(joined[1] as string), f), ...compilePiece(part(cap(joined[2] as string)), f)];
   }
