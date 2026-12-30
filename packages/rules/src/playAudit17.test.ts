@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { aimAt, both, countersOf, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { eventsFor, viewFor } from './view.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = ''): CardSpec => readCard('Test ' + name, 'Creature — ' + type, '{1}', text, pt);
@@ -123,5 +124,41 @@ describe('"you may have ~ become an artifact creature": not asked when ~ has gon
       const [gone, there] = [car(words, true), car(words, false)];
       expect([questions(gone), lives(gone)[0], questions(there).length, lives(there)[0]], words).toStrictEqual([[], 40, 1, 43]);
     }
+  });
+});
+
+describe('"you may cast a spell from your hand without paying its mana cost" with none that can be cast (CR 400.2, 701.20e)', () => {
+  const lore = (words: string): CardSpec => readCard('Test Lore', 'Sorcery', '{5}{G}', words);
+  const cheap = 'You may cast a spell with mana value 2 or less from your hand without paying its mana cost.';
+  const giant = readCard('Test Giant', 'Creature — Giant', '{5}', '', '5/5');
+  /** What seat 1, seat 2 and a spectator have been sent, step by step, until the question is open and after a no. */
+  const run = (words: string, hand: CardSpec[]) => {
+    const t = playTable({ players: 3, libraries: [lands(), lands(), lands()], hands: [[lore(words), ...hand], [], []] });
+    const heard: string[][] = [[], [], []];
+    const { act } = t.d;
+    t.d.act = (seat, action) => {
+      const r = act(seat, action);
+      [1, 2, null].forEach((v, i) => heard[i]?.push(JSON.stringify([viewFor(r.state, t.sc.lib, v), eventsFor(r.state, t.sc.lib, v, r.events)])));
+      return r;
+    };
+    t.put(0, 'Test Lore');
+    while (!t.sc.state.pending && t.sc.state.zones.stack.length > 0) t.d.pass(t.sc.state.turn.priority as number);
+    const prompt = t.sc.state.pending?.prompts[0];
+    t.settle();
+    return { t, prompt, heard };
+  };
+  it('the player is told, and every other seat and a spectator see the same as when one can be', () => {
+    const none = run(cheap, [giant]);
+    const one = run(cheap, [ox('Ox')]);
+    expect(none.prompt).toMatchObject({ seat: 0, private: true, body: { k: 'chooseObjects', from: [], max: 0, text: 'No card in your hand can be cast this way.' } });
+    expect(one.prompt).toMatchObject({ seat: 0, private: true, body: { k: 'chooseObjects', max: 1 } });
+    expect(none.heard).toStrictEqual(one.heard);
+    expect(none.heard.join()).not.toContain('Test Giant');
+    expect(one.heard.join()).not.toContain('Test Ox');
+    expect([none.t.names(none.t.hand(0)), none.t.sc.state.zones.stack]).toStrictEqual([['Test Giant'], []]);
+  });
+  it('an empty hand hides nothing, and neither does a graveyard: nothing is asked', () => {
+    expect(run(cheap, []).prompt).toBeUndefined();
+    expect(run('You may cast an instant or sorcery spell from your graveyard without paying its mana cost.', [giant]).prompt).toBeUndefined();
   });
 });
