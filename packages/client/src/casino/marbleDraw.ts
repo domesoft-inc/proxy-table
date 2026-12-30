@@ -74,6 +74,8 @@ export interface Painter {
   paint(race: Race, backers: readonly Backer[], banner?: string): void;
   /** Confetti where the winner crossed. */
   celebrate(race: Race): void;
+  /** Whether that height on the course was on screen at the last paint. */
+  shows(y: number): boolean;
 }
 
 export function createPainter(canvas: HTMLCanvasElement): Painter {
@@ -574,6 +576,11 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
 
   let was = 0;
   return {
+    shows(y) {
+      if (camera === null || !shown) return true;
+      const view = HIGH / (WIDE / shown.width);
+      return y > camera - 40 && y < camera + view + 40;
+    },
     paint(race, backers, banner = '') {
       if (!g) return;
       if (race !== shown) {

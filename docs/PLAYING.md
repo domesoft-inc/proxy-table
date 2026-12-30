@@ -484,6 +484,10 @@ you unlock the challenge board it appears down the right side of the main screen
 three challenges and gains one more every ten levels (four at level 10, five at level 20). You can
 use the Store, the Inventory and your chests whether or not anybody is hosting.
 
+**New screens arrive as drops.** The **Sportsbook** (level 1) and the **Casino** (level 10) stay hidden
+until a finished game hands them to you, on its results screen. If you were already past the level, your
+next game does it. A level that adds a challenge to your board says so there too.
+
 **When a rules game ends** you get your own results screen. Scroll down to see all of it, then press
 **Continue**.
 
@@ -520,15 +524,15 @@ answering during it. A free table has no end and no rules to count with, so it h
 
 ## The casino
 
-The casino stays hidden until you reach **level 10**. The game that gets you there drops a **Casino Chip** on your
-receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the casino floor: click a game to play it. There is no real money
+The casino stays hidden until you reach **level 10**. The game that gets you there, or your next one if you are
+already past it, drops a **Casino Chip** on your receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the casino floor: click a game to play it. There is no real money
 in it. Playing alone works with nobody hosting;
 playing with friends needs your game server. Beside each game played
 with Pizza Rolls are your own stats: how often you have played, and the rolls spent and gained.
 
 - **Plinko:** pick a bet and drop a ball down the pegs. It falls and bounces like a real one, and the
   slot it lands in multiplies your bet.
-- **Scratch cards:** you cannot buy them. Finishing a game of Magic can drop some: one
+- **Scratch cards:** you cannot buy them. From level 10, finishing a game of Magic can drop some: one
   for winning and one more for every 30 points of match score, up to six. They come in thirty
   rarities, and the rarer the card the more Pizza Rolls it pays. Drag across the card to scratch it;
   three money bags win the rolls, about one card in five. About one card in five is themed (Magic,
@@ -1073,7 +1077,7 @@ game then misbehaves, close the window and start again.
 
 ## Wagers on your games
 
-In an online game, a **Wagers** icon sits at the left of the waiting room. Click it to open the
+Once the **Sportsbook** has dropped (your first finished game from level 1), in an online game a **Wagers** icon sits at the left of the waiting room. Click it to open the
 **Sportsbook**, and click it again to put it away; it stays the way you left it. Bet your own Pizza Rolls
 before the game starts; nobody else's are touched.
 

@@ -1,6 +1,6 @@
 // Scratch cards: won by playing Magic, scratched here. The profile settles a card at the first
 // scratch and pays at once; the rest of the scratching only shows what it was.
-import { CARDS_KEPT, ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCORE_PER_CARD, SCRATCH_THEMES, SCRATCH_TIERS, THEMED_CHANCE, dropCard, type ActionResult, type ScratchCard } from '@proxytable/shared';
+import { CARDS_KEPT, CASINO_LEVEL, ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCORE_PER_CARD, SCRATCH_THEMES, SCRATCH_TIERS, THEMED_CHANCE, dropCard, type ActionResult, type ScratchCard } from '@proxytable/shared';
 import { act, changeLocal, profile, profileState } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { itemById } from '../store/catalog.js';
@@ -69,7 +69,7 @@ export function openScratch(root: HTMLElement, onClose: () => void): void {
       [[picture('🎁', 'small', ''), make('span', '', 'Cosmetic (any card)')], inHundred(ITEM_CHANCE * THEMED_CHANCE)],
       ['Themed cards dropped', inHundred(THEMED_CHANCE)],
     ],
-    footnote: `Finish a game of Magic to earn cards: one for winning and one for every ${SCORE_PER_CARD} points of match score, up to ${MAX_DROPS}. Thirty rarities: the rarer the card, the more rolls it pays.`,
+    footnote: `From level ${CASINO_LEVEL}, finish a game of Magic to earn cards: one for winning and one for every ${SCORE_PER_CARD} points of match score, up to ${MAX_DROPS}. Thirty rarities: the rarer the card, the more rolls it pays.`,
     extras,
     draw() {
       const waiting = profile().scratchCards ?? [];

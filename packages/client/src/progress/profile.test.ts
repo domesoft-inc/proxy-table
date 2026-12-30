@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { freshProfile, noStats } from '@proxytable/shared';
+import { CASINO_LEVEL, freshProfile, noStats } from '@proxytable/shared';
 import { PRICE, ITEMS } from '../store/catalog.js';
 import { buy, coins, owns } from '../store/wallet.js';
 import { closeProfile, noteBotGame, openProfile, parseBackup, payGame, practiceReceipt, profile, profileState, replaceProfile, resetLocal, saved, type GameResultMsg, type ProfileBacking } from './profile.js';
@@ -38,6 +38,8 @@ describe('the profile on this computer', () => {
     const { backing } = disk();
     await openProfile(backing);
     const won = { ...result('bots'), stats: { ...noStats(), recurred: 100 } };
+    // At the level where cards drop at all.
+    replaceProfile({ ...freshProfile(), level: CASINO_LEVEL, unlocked: ['casino'] });
     noteBotGame(won);
     await saved();
     expect(practiceReceipt(won).cards).toBeUndefined();

@@ -343,7 +343,9 @@ export const noteBotGame = (result: GameResultMsg): void =>
 export function practiceReceipt(result: GameResultMsg): Receipt {
   const copy = structuredClone(profile());
   if (result.deck) setDeck(copy, result.deck);
-  return finishGame(copy, result.stats, result);
+  // Nothing is handed over by a game that does not count.
+  const { unlocks: _, ...receipt } = finishGame(copy, result.stats, result);
+  return receipt;
 }
 
 /** A new player id. getRandomValues works over plain http, unlike randomUUID. */

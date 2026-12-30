@@ -1,7 +1,8 @@
 // The screen after a game: the verdict, the card of the match, the XP receipt tallying up and
 // everything that happened, over everything until closed.
 import './scoreboard.css';
-import { CASINO_LEVEL, MANA, hasCasino, manaTotal, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
+import { MANA, SCRATCH_THEMES, SCRATCH_TIERS, boardSize, manaTotal, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
+import { picture } from '../casino/pictures.js';
 import { profile } from './profile.js';
 import { onReceipts, tableReceipts } from './social.js';
 import { onWagerOutcome, wagerOutcome } from './wagers.js';
@@ -225,13 +226,32 @@ function wagerLines(box: HTMLElement, earned: number, gameId: string): void {
 }
 
 /** The drop that opens the casino. */
-function chipDrop(delay: number): HTMLElement {
-  const el = make('div', 'sb-chip-drop');
+/** A drop on the receipt: what it looks like, then its name and a line about it. */
+function drop(kind: string, art: HTMLElement, name: string, about: string, delay: number): HTMLElement {
+  const el = make('div', `sb-drop ${kind}`);
   el.style.animationDelay = `${delay}ms`;
   const words = make('span');
-  words.append(make('b', '', 'Casino Chip'), make('small', '', `Level ${CASINO_LEVEL} drop: the Casino is now open on the main screen`));
-  el.append(make('i', 'sb-chip', '♠'), words);
+  words.append(make('b', '', name), make('small', '', about));
+  el.append(art, words);
   return el;
+}
+
+/** The scratch cards this game dropped, each as a little ticket in its rarity's colour. */
+function cardDrops(count: number, delay: number): HTMLElement {
+  const row = make('span', 'sb-tickets');
+  for (const card of (profile().scratchCards ?? []).slice(-count)) {
+    const tier = SCRATCH_TIERS[card.tier]!;
+    const ticket = make('i', 'sb-ticket');
+    ticket.setAttribute('style', `--tier: ${tier.color}`);
+    ticket.title = `${tier.name}${card.theme ? ` · ${SCRATCH_THEMES[card.theme].label}` : ''}`;
+    ticket.append(picture(card.theme ? SCRATCH_THEMES[card.theme].icons[0] : '🍕', '', ticket.title), make('small', '', tier.name));
+    row.append(ticket);
+  }
+  return drop('sb-card-drop', row, `${count} scratch card${count === 1 ? '' : 's'}`, `Scratch ${count === 1 ? 'it' : 'them'} in the Casino`, delay);
+}
+
+function chipDrop(delay: number): HTMLElement {
+  return drop('sb-chip-drop', make('i', 'sb-chip', '♠'), 'Casino Chip', 'The Casino is now open on the main screen', delay);
 }
 
 function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement {
@@ -272,18 +292,29 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
   rolls.prepend(make('em', '', 'Pizza Roll payout'));
   if (wagers) root.append(wagers);
   // Nothing tells of the casino before it opens; the cards wait there.
-  if (r.cards && hasCasino(profile())) note(`${r.cards} scratch card${r.cards === 1 ? '' : 's'}: scratch ${r.cards === 1 ? 'it' : 'them'} in the Casino`, '🎟');
+  if (r.cards) {
+    root.append(cardDrops(r.cards, delay()));
+    row += 1;
+  }
   // A huge challenge can be worth a hundred levels: sum them up instead of listing each.
   const many = r.levels.length > 6;
   if (many) {
     note(`${n(r.levels.length)} levels, up to level ${n(r.levels[r.levels.length - 1]!.level)}`, '⬆');
     note(`${n(r.levels.filter((l) => l.draft).length)} new chest picks`, '🎁');
   }
-  for (const up of many ? r.levels.filter((l) => l.storeKey || l.casinoChip) : r.levels) {
+  for (const up of many ? r.levels.filter((l) => l.storeKey || l.newChallenge) : r.levels) {
     if (up.storeKey) note('Level 1: Store Key unlocked, plus a Rare Chest', '🔑');
     else note(`Level ${up.level}${up.draft ? ': pick 1 of 3 chests' : ''}`, '⬆');
-    if (up.casinoChip) root.append(chipDrop(delay()));
-    if (up.casinoChip) row += 1;
+    if (up.newChallenge) {
+      root.append(drop('sb-board-drop', make('i', 'sb-board', '★'), 'New challenge slot', `Level ${up.level}: your challenge board now holds ${boardSize(up.level)}`, delay()));
+      row += 1;
+    }
+  }
+  // What the level opens: handed over here, and only then shown on the main screen.
+  for (const id of r.unlocks ?? []) {
+    root.append(id === 'casino' ? chipDrop(delay())
+      : drop('sb-book-drop', picture('🏆', 'sb-book', ''), 'Sportsbook', 'Place wagers from the waiting room before a game', delay()));
+    row += 1;
   }
   if (r.levels.some((l) => l.draft || l.chest)) root.append(make('p', 'sb-dim', 'Your chests are waiting in your Inventory on the main screen.'));
   return root;

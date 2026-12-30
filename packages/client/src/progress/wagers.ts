@@ -7,6 +7,7 @@ import {
   MARKETS, WAGER_KINDS, WAGER_STATS, chance, describeWager, rangesFor, seenFor, timesFor,
   wagerWon, type GameFacts, type Market, type Profile, type ServerMsg, type Wager, type WagerKind,
 } from '@proxytable/shared';
+import { hasSportsbook } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
 import { getPref, setPref } from '../prefs.js';
 import { picture } from '../casino/pictures.js';
@@ -286,7 +287,8 @@ function fold(): void {
 
 /** Called each time the waiting room is drawn, before the game starts. `slot` is its left side. */
 export function showLobbyWagers(slot: HTMLElement, next: LobbyBets | null): void {
-  if (!next) {
+  // No Sportsbook before it has dropped.
+  if (!next || !hasSportsbook(profile())) {
     slot.replaceChildren();
     board = icon = lobby = null;
     return;
@@ -476,7 +478,7 @@ function endGame(): void {
 
 /** Called each time the game is drawn, for a seated player: the bets lock. */
 export function showGameWagers(next: GameBets | null): void {
-  if (!next) return endGame();
+  if (!next || !hasSportsbook(profile())) return endGame();
   board = icon = lobby = null;
   if (game?.room !== next.room) {
     result = receipts = null;

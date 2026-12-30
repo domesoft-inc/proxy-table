@@ -175,7 +175,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
         advance(Math.max(1, Math.min(4, Math.round((now - was) / 1000 / STEP))));
         if (Math.random() < 0.25) clink();
         // Before the painter takes them.
-        for (const hit of race.hits) obstacle[hit.kind]();
+        // Only what the camera has in view is heard.
+        for (const hit of race.hits) if (painter.shows(hit.y)) obstacle[hit.kind]();
         stand();
         if (race.winner !== null || race.time > race.seconds * 4) {
           over = now;

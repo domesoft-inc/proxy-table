@@ -15,5 +15,6 @@ function levelUp(levels: number): void {
 
 /** The buttons, or nothing when the profile shown is the player's own. */
 export const testLevels = (): HTMLButtonElement[] => (profileState().test
-  ? [button('st-btn cs-test', 'Test: level up', () => levelUp(1)), button('st-btn cs-test', 'Test: level up 10', () => levelUp(10))]
+  ? [button('st-btn cs-test', 'Test: level up', () => levelUp(1)), button('st-btn cs-test', 'Test: level up 10', () => levelUp(10)),
+    button('st-btn cs-test', 'Test: show all the drops', () => void import('./testDrops.js').then((m) => m.showTestDrops()))]
   : []);
