@@ -171,6 +171,14 @@ describe('"create a Food token or a Treasure token"', () => {
     expect(asked).toStrictEqual(['You may: create a Food token. If you do not: create a Treasure token.']);
     expect(t.sc.state.zones.battlefield.map((id) => nameOf(t, id))).toContain('Treasure');
   });
+  it('is not said that short when a token is tapped or the choice has a limit', () => {
+    const said = (text: string) => { const [a] = written('Test Card', 'Sorcery', '{1}', text).extra; expect(a?.conf, text).toBe('understood'); return explainAbility(a!); };
+    expect(said("You may create a Food token. If you don't, create a Treasure token.")).toBe('Create a Food token or a Treasure token.');
+    for (const text of ["You may create a tapped Food token. If you don't, create a Treasure token.", "You may create a Food token. If you don't, create a tapped Treasure token."]) expect(said(text)).toBe(text);
+    const fair = written('Test Fair', 'Sorcery', '{1}', 'Create a Food token or a Treasure token.').extra[0]!;
+    const limited = { ...fair, effect: { steps: fair.kind === 'spell' ? fair.effect.steps.map((s) => ({ ...s, once: true })) : [] } } as typeof fair;
+    expect(explainAbility(limited)).toBe("You may create a Food token. If you don't, create a Treasure token. Do this only once each turn.");
+  });
   it('another "you may" is asked and explained as before', () => {
     const nap = written('Test Nap', 'Sorcery', '{1}', 'You may gain 1 life.');
     const t = playTable({ hands: [[nap], []] });
