@@ -42,7 +42,7 @@ import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, 
 import { tapOrUntap, pump, grant, goad, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { become } from './effects/become.js';
-import { counters, doubleCounters, proliferate } from './effects/counters.js';
+import { counters, doubleCounters, moveCounters, proliferate } from './effects/counters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
 import { life, damage, fight, prevent } from './effects/damage.js';
@@ -56,6 +56,8 @@ import { combatRule, becomeBlocked } from './effects/combat.js';
 import { becomeMonarchStep, designate, emblem } from './effects/designations.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
+import { acted } from './effects/acted.js';
+import { explore } from './effects/explore.js';
 import { castNow, mayCast } from './effects/casts.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
@@ -224,6 +226,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   loseLife: life,
   damage,
   doubleCounters,
+  moveCounters,
   destroy,
   regenerate,
   exile,
@@ -254,6 +257,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   becomeCopy,
   encore, _encoreToken: encoreToken,
   discover: cascade,
+  explore, acted,
   myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt,
   addMana: mana,
   modal, _chosen: chosenModal, _list: ownList,

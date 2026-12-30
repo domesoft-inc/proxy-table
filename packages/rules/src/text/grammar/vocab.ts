@@ -81,7 +81,7 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'toxic', 'cycling', 'flashback', 'changeling',
   'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'improvise', 'delve', 'evoke', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'echo', 'monstrosity', 'monstrous', 'adapt', 'populate', 'discover', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
-  'rebound', 'retrace', 'sunburst', 'mayhem', 'unearth', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking',
+  'rebound', 'retrace', 'sunburst', 'mayhem', 'unearth', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
 ]);
 
 /**

@@ -144,8 +144,9 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
-    return a === null || b === null ? null : a - b;
+    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
+  if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('total' in q) {
     // "the greatest power among creature cards in your graveyard": cards outside the battlefield
     // have their printed values (CR 208.2). On the battlefield the layers would have to run first.
@@ -249,12 +250,11 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     }
     case 'forPlayer': {
       let seats: Seat[];
+      if (c.who === 'thatPlayer') return null;   // Only an event has one.
       if (c.who === 'defendingPlayer') {
         const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
         if (seat === undefined) return null;
         seats = [seat];
-      } else if (c.who === 'thatPlayer') {
-        return null;
       } else {
         seats = apnapOrder(state).filter((s) => isPlaying(state, s) && (c.who === 'aPlayer' || c.who === 'eachPlayer' || s !== you));
       }
@@ -271,7 +271,8 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'sinceLastUpkeep': return sinceLastUpkeep(state, state.objects[source]);
     case 'escaped': return (state.objects[source]?.designations ?? []).includes('escaped');   // CR 702.138c
     case 'youCast': return false;   // Only an ability that triggers as it enters asks (text/settleCast.ts).
-    case 'designated': return c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
+    case 'theirTurn': return that === undefined ? null : state.turn.active === that;
+    case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     // CR 712.4a is asked by triggers only (compile.ts settleOwnWords).
     case 'ownAll': case 'manual': return null;
   }

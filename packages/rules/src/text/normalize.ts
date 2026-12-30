@@ -134,7 +134,7 @@ export function isNameCutAtTitleBreak(name: string, short: string): boolean {
 }
 
 const OBJECT_WORDS = ['creature', 'artifact', 'enchantment', 'land', 'permanent', 'card', 'spell', 'equipment', 'aura',
-  'vehicle', 'token', 'planeswalker', 'saga', 'battle', 'siege', 'instant', 'sorcery', 'artifact creature', 'legendary creature']
+  'vehicle', 'token', 'planeswalker', 'saga', 'battle', 'siege', 'spacecraft', 'planet', 'class', 'case', 'room', 'instant', 'sorcery', 'artifact creature', 'legendary creature']
   .sort((a, b) => b.length - a.length);
 const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLowerCase()), 'the', 'of', 'card', 'lord', 'king', 'queen', 'sir', 'lady']);
 
@@ -255,6 +255,9 @@ export function replaceSelf(s: string, names: SelfNames): string {
   out = out.replace(TITLE_AFTER_SELF, '~');
   // "the ~" and "~ ~" from a name used with its article or twice over.
   out = out.replace(/\bthe ~/gi, '~').replace(/~(?:\s*,?\s+~)+/g, '~');
+  // In the exceptions of a copy "he" and "her" are what "it" and "its" are on other cards: "except his name is ~" (CR 707.9b).
+  out = out.replace(/(\benter as a copy of\b[^.]*?\bexcept\b)([^.]*)/i, (_, a: string, b: string) => a + b
+    .replace(/\b(?:his|her)\b/gi, 'its').replace(/\b(?:he|she)(?='s\b)/gi, 'it').replace(/\b(?:he|she)\b/gi, 'it').replace(/\bon him\b/gi, 'on it'));
   // Pronouns in a self-reference position (the group writes "him" and "her" for the card).
   out = out.replace(/\b(?:him|her)self\b/gi, 'itself').replace(/\bhis\b/gi, "~'s").replace(/\b(?:he|she)\b/gi, '~').replace(/\b(?:him|her)\b/gi, '~');
   return out;

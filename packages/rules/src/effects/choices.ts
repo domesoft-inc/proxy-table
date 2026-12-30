@@ -189,7 +189,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   let from = step.among ? memo.them.filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
     : step.any && !hand ? wide()
     : allChars(state, lib, hand ? 'hand' : 'battlefield')
-      .filter((d) => (hand ? d.owner === seat && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self) : d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id);
+      .filter((d) => (hand ? d.owner === seat && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)) : d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id);
   if (step.any && zone === 'graveyard' && step.filter.controller === undefined) {
     // "from a graveyard": the cards of one graveyard (CR 404.2), named first when several hold cards that fit.
     const yards = [...new Set(from.map((id) => getObject(state, id).owner))];

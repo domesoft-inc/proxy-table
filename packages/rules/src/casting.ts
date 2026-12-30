@@ -41,7 +41,7 @@ import {
   permanentsOf, playerOf, sameTarget, task,
 } from './state.js';
 import { costText, effectText } from './text/explain.js';
-import { collect, condition } from './triggers.js';
+import { collect, condition, itOf, quantity as amountOf } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import type { Prompt } from './prompts.js';
 import * as zones from './zones.js';
@@ -530,7 +530,7 @@ export function partPrompt(state: GameState, lib: CardLibrary, seat: Seat, id: O
  * the caller has asked.
  */
 export function castDuringResolution(
-  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean },
+  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean },
   resume: (spell: ObjId) => Task, declined: Task,
 ): Refusal | { ok: true; spell: ObjId } {
   const problem = castNowProblem(state, lib, seat, id, opts);
@@ -555,7 +555,8 @@ export function castDuringResolution(
   spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
   const via = opts.via ?? undefined;
   if (opts.free) spell.stack.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
-  else if (via !== undefined) spell.stack.way = { cost: 'normal', label: '', via };
+  else if (via !== undefined || opts.exile) spell.stack.way = { cost: 'normal', label: '', ...(via !== undefined ? { via } : {}) };
+  if (opts.exile && spell.stack.way) spell.stack.way.exile = true;
   state.casting = { obj: spell.id, seat, checkpoint, nested: true };
   pushTask(state, resume(spell.id));
   queueCast(state, lib, spell.id, []);
@@ -1276,6 +1277,13 @@ function targetEnv(state: GameState, lib: CardLibrary, obj: GameObject): FilterE
     lib,
     // "target Dragon card with mana value X or less": X is announced before targets are chosen (CR 601.2b-c).
     ...(typeof obj.stack?.x === 'number' ? { x: obj.stack.x } : {}),
+    // "with mana value less than or equal to ~'s power", "... to that damage": as things stand, with what the ability was put on the stack with.
+    amount: (q) => {
+      const st = obj.stack;
+      if (typeof q === 'object' && 'bound' in q) { const b = st?.bindings[q.bound]; return b && 'n' in b ? b.n : null; }
+      const last = st?.bindings.itLki;
+      return amountOf(state, lib, q, { controller: obj.controller, source: sourceOf(obj), lki: st?.sourceLki ?? null, lib, it: st ? itOf(state, lib, st.bindings) ?? (last && 'lki' in last ? last.lki : null) : null });
+    },
     look: (ref) => {
       if (ref.t === 'self') return sourceDerivedOf(state, lib, obj);
       if (ref.t === 'enchanted' || ref.t === 'equipped') {
@@ -1368,7 +1376,7 @@ function ownAdditional(d: Derived): { mana: CostSymbol[]; parts: CostPart[] } {
       if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
       mana.push(...clone(m.rule.cost.mana ?? []));
       for (const part of m.rule.cost.parts) {
-        if (part.k === 'unread' || part.k === 'removeCounters' || typeof part.n !== 'number') continue;
+        if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || typeof part.n !== 'number') continue;
         if (namesObjects(part) && part.what.t === 'self') continue;
         parts.push(clone(part));
       }

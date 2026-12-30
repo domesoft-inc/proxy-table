@@ -21,7 +21,7 @@ import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, stamp, zoneList } from '../state.js';
 import { commanderCasts, devotion } from '../statics.js';
-import { quantity as quantityBy, syncTurnLog } from '../triggers.js';
+import { quantity as amountAround, syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import { manaSpent } from '../spent.js';
 import { colorsAmong } from '../keywordEnters.js';
@@ -164,7 +164,7 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
       const owners = ref.of ? playersOfRef(run, ref.of) : null;
       // Wither and infect leave no marked damage: the log is brought up to date before it is asked (CR 702.80a).
       if (seen.filter.wasDealtDamage) syncTurnLog(state, lib);
-      return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(ref.controls ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+      return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(zone === 'battlefield' ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
     }
     // The driver asks which one before the instruction runs (effects/pick.ts); reached any other way, nobody was asked.
     case 'oneOf': run.blind = 'which one was meant'; return [];
@@ -293,6 +293,14 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
     if (!was) run.blind = 'what was sacrificed';
     return was;
   }
+  // The creature tapped to pay for the ability (station, CR 702.184a): as it is, or as it last was on the battlefield (CR 608.2h).
+  if (ref.t === 'bound' && ref.name === TAPPED_FOR_COST) {
+    const paid = run.st.paid.tapped.find((x) => x !== run.st.source);
+    const now = paid === undefined ? undefined : findObject(run.state, paid);
+    const was = paid === undefined ? null : now && now.zone === 'battlefield' ? chars(run.state, run.lib, paid) : leftAs(run.state, paid);
+    if (!was) run.blind = 'what was tapped';
+    return was;
+  }
   const id = objectsOf(run, ref)[0];
   const here = id === undefined ? undefined : findObject(run.state, id);
   // What an instruction just took off the battlefield is spoken of as it last was there (CR 608.2h).
@@ -319,6 +327,8 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
 
 /** The binding name of what was sacrificed as a cost (the reader's "the sacrificed creature's power"). */
 export const SACRIFICED = 'sacrificed';
+/** The permanent tapped as a cost of the ability, besides its source. */
+export const TAPPED_FOR_COST = 'tappedForCost';
 
 /** The bindings of what "it" or "them" means beyond the first object: also1, also2, ... */
 const ALSO = /^also\d+$/;
@@ -387,7 +397,7 @@ function lastSacrificed(state: GameState, seat: Seat): Derived | null {
 
 /** What a filter may ask about the game around an object while an instruction runs (filterMore.ts). */
 export function filterEnv(run: Run): FilterEnv {
-  return { lib: run.lib, look: (ref) => derivedOf(run, ref), ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
+  return { lib: run.lib, look: (ref) => derivedOf(run, ref), amount: (q) => quantity(run, q), ...(typeof run.st.x === 'number' ? { x: run.st.x } : {}) };
 }
 
 /** A number, worked out now (CR 608.2h); null when the engine cannot tell. */
@@ -455,12 +465,11 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('minus' in q) {
     const a = quantity(run, q.minus[0]);
     const b = quantity(run, q.minus[1]);
-    return a === null || b === null ? null : a - b;
+    return a === null || b === null ? null : q.abs ? Math.abs(a - b) : a - b;
   }
+  if ('startingLife' in q || 'playersWho' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(run.state, run.you);
-  if ('startingLife' in q) return run.state.settings.startingLife;
-  if ('playersWho' in q) return quantityBy(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.

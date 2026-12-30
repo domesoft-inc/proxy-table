@@ -2,6 +2,7 @@
 // counters, damaged, colorCount, inCombatWith, powerVs, notRef, anyOf), as grammar/filterMore.ts
 // reads them back. explain.ts adds them to its adjectives and suffixes.
 import type { ObjectFilter, Ref } from '../ir.js';
+import { quantityText } from './explain.js';
 import { KEYWORDS } from '../keywords.js';
 
 /** The alternatives grammar/filterMore.ts and filter.ts read from one word or from two joined by "or": "historic", "modified", "noncreature or Dragon". */
@@ -64,6 +65,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.enteredThisTurn) out.push('that entered this turn');
   if (f.not?.enteredThisTurn) out.push("that didn't enter this turn");
   // (grammar/eachWhose.ts reads these two back.)
+  if (f.manaValueVs) out.push('with mana value ' + ({ '<=': 'less than or equal to ', '<': 'less than ', '=': 'equal to ', '>=': 'greater than or equal to ', '>': 'greater than ', '!=': 'other than ' } as Record<string, string>)[f.manaValueVs.cmp] + quantityText(f.manaValueVs.n));
   if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');
   if (f.controllerDamagedBy) out.push('whose controller was dealt combat damage by ~ this turn');
   if (f.linkedTo === 'exiled') out.push('exiled with ~');

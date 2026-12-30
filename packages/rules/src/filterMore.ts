@@ -7,7 +7,7 @@
 // A field that cannot be judged with what the caller knows never matches: nothing is guessed. The
 // reader keeps such filters out of the places that could not judge them (text/settleMore.ts).
 import { goadedBy, ruleBoard } from './rules.js';
-import type { Comparison, ObjectFilter, Ref } from './ir.js';
+import type { Comparison, ObjectFilter, Quantity, Ref } from './ir.js';
 import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
@@ -27,6 +27,8 @@ export interface FilterEnv {
   look?: (ref: Ref) => Derived | null;
   /** The X of the spell or ability whose effect asks ("with mana value X"); absent where there is none to know. */
   x?: number;
+  /** An amount as the spell or ability that asks can work it out (manaValueVs); absent where none is asking. */
+  amount?: (q: Quantity) => number | null;
 }
 
 const compare = (a: number, cmp: Comparison, b: number): boolean =>
@@ -36,7 +38,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 export function hasMore(f: ObjectFilter): boolean {
   return f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
-    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.controllerDamagedBy !== undefined
+    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.controllerDamagedBy !== undefined
     || f.goaded !== undefined || f.xCost !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
@@ -95,6 +97,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.attackedThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.attacked.includes(d.id) ?? false))) return false;
   // "with mana value X": only where X is known (an effect that resolves).
   if (f.manaValueX && !(env?.x !== undefined && compare(d.manaValue, f.manaValueX, env.x))) return false;
+  if (f.manaValueVs) {
+    const n = env?.amount?.(f.manaValueVs.n) ?? null;
+    if (n === null || !compare(d.manaValue, f.manaValueVs.cmp, n)) return false;
+  }
   // "whose controller was dealt combat damage by ~ this turn": by the turn's log, for who controls it now (CR 510.2).
   // A source that has left since is the permanent it last was (CR 608.2h): the log has it by the id it had then.
   if (f.controllerDamagedBy) {

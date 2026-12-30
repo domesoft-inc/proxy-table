@@ -9,6 +9,7 @@ import { keywordName } from './vocab.js';
 import { counted, moreFewer, others, saidOfPlayer, versus, withoutZone } from './otherPlayers.js';
 import { cardName, namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
+import { againstStart } from './startingLife.js';
 import { chanceCondition } from './chanceWords.js';
 import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
@@ -94,6 +95,7 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~ has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
   map(seq(lit('~'), word('is'), isA), ([, , filter]) => ({ c: 'is' as const, what: SELF, filter })),
   map(seq(lit('~ has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
+  map(seq(lit('~ has fewer than'), number, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '<' as const, b: n })),
   map(seq(lit('~ has'), word('a', 'an'), counterKind, onIt), ([, , kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('~ has'), hasA), ([, filter]) => ({ c: 'is' as const, what: SELF, filter })),
 );
@@ -204,12 +206,6 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who: 'aPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
 );
 
-/** "you have at least 7 life more than your starting life total" (CR 103.4, 119.1). */
-const startingLife: P<ConditionIR> = map(
-  seq(lit('you have'), alt(map(seq(lit('at least'), number, lit('life more')), ([, n]) => n), map(seq(number, lit('or more life more')), ([n]) => n)), lit('than your starting life total')),
-  ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: { minus: [{ startingLife: true as const }, -n] as [Quantity, Quantity] } }),
-);
-
 const greatestStat: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 /** "you control the artifact with the greatest mana value or tied for the greatest mana value": one of yours has as much as any there is. */
 const hasGreatest: P<ConditionIR> = map(
@@ -229,7 +225,6 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   lazy(() => turnFactCondition),
   aboutOthers,
   lifeVersus,
-  startingLife,
   aboutAttached,
   hasGreatest,
   // "you control Brass Warden", "you control both Brass Warden and Tin Sentry": cards of the pool by name (named.ts).
@@ -292,6 +287,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('you cast it'), () => ({ c: 'youCast' as const })),
   // "you're the monarch", "you have the city's blessing" (designations.ts).
   lazy(() => designationCondition),
+  lazy(() => againstStart),
   map(lit("a player's life total is less than or equal to half their starting life total"), () => ({ c: 'halfLife' as const })),
   // "a player lost 4 or more life this turn", "that player has more cards in hand than you": last, so that what the lines above read stays as it is.
   playerSaid,

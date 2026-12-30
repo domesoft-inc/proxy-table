@@ -19,7 +19,7 @@ import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
+import { filterEnv, MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
 
 /**
  * Shows cards for the time of this resolution only: as showTo, and the memo keeps who could see
@@ -143,7 +143,7 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   // From the top down, to the first card that fits (CR 701.20a); with none, the whole library.
   const top = [...zoneList(state, 'library', seat)].reverse();
   const fits = new Set(allChars(state, lib, 'library')
-    .filter((d) => d.owner === seat && matchBody(state, { ...step.until, controller: 'any' }, d, seat, run.self)).map((d) => d.id));
+    .filter((d) => d.owner === seat && matchBody(state, { ...step.until, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   const at = top.findIndex((id) => fits.has(id));
   if (!answers) {
     const revealed = at < 0 ? top : top.slice(0, at + 1);

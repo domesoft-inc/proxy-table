@@ -14,7 +14,7 @@ import { drawCards, searchForbidden } from '../playerRules.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
+import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
 import { moveNoted } from './results.js';
 import { randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
@@ -72,11 +72,11 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
   const spared = step.op === 'discard' ? step.unlessControls : undefined;
   // "... unless they control a Plains": judged for each of them as the instruction is carried out (CR 608.2c).
   const seats = players(run, step.who, step.whoRef)
-    .filter((seat) => spared === undefined || !allChars(state, run.lib, 'battlefield').some((d) => d.controller === seat && matchBody(state, { ...spared, controller: 'any' }, d, seat, run.self)));
+    .filter((seat) => spared === undefined || !allChars(state, run.lib, 'battlefield').some((d) => d.controller === seat && matchBody(state, { ...spared, controller: 'any' }, d, seat, run.self, filterEnv(run))));
   // "Discard a black card": only the cards of the hand that fit.
   const only = step.op === 'discard' ? step.filter : undefined;
   const handOf = (seat: Seat): ObjId[] => (only === undefined ? [...zoneList(state, 'hand', seat)]
-    : allChars(state, run.lib, 'hand').filter((d) => d.owner === seat && matchBody(state, { ...only, controller: 'any' }, d, seat, run.self)).map((d) => d.id));
+    : allChars(state, run.lib, 'hand').filter((d) => d.owner === seat && matchBody(state, { ...only, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   if (step.op === 'discard' && step.random) {
     // CR 701.9b: at random. The generator picks among the cards that could be discarded; the
     // cards are seen only as they reach the graveyard, like any discard.
@@ -222,7 +222,7 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
   const barred = step.notSelfName ? sourceDerived(run)?.name.toLowerCase() : undefined;
   if (step.notSelfName && barred === undefined) return MANUAL('Search for the cards with another name than this one (the engine no longer knows that name).');
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
-    .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self)).map((d) => d.id));
+    .filter((d) => d.owner === seat && d.name.toLowerCase() !== barred && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   /**
    * "that each have different names" (CR 201.2a): one card of each name. It counts how many can be
    * found; an answer with two cards of one name never gets here, answers.ts refuses it and the
@@ -234,7 +234,7 @@ export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answer
       // "A Forest card and a Plains card": each card kept stands for a different one of them.
       const held = new Map<number, ObjId>();
       const place = (id: ObjId, seen: Set<number>): boolean => kinds.some((f, i) => {
-        if (seen.has(i) || !matchBody(state, { ...f, controller: 'any' }, chars(state, lib, id), seat, run.self)) return false;
+        if (seen.has(i) || !matchBody(state, { ...f, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run))) return false;
         seen.add(i);
         const other = held.get(i);
         if (other !== undefined && !place(other, seen)) return false;
@@ -348,7 +348,7 @@ export function dig(run: Run, step: Extract<StepIR, { op: 'dig' }>, answers: Ans
   const top = topOf(state, seat, n);
   if (top.length === 0) return 'next';
   const fits = (): ObjId[] => (step.filter
-    ? allChars(state, lib, 'library').filter((d) => top.includes(d.id) && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self)).map((d) => d.id)
+    ? allChars(state, lib, 'library').filter((d) => top.includes(d.id) && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)
     : top);
   if (!answers) {
     showTo(state, top, step.reveal ? 'all' : [seat]);

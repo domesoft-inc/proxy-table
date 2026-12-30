@@ -13,7 +13,6 @@ import type { AnswerChecker, CostsModule, Refusal, TaskRunner } from './contract
 import { emit } from './events.js';
 import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity } from './ir.js';
 import { namesObjects } from './ir.js';
-import { putCounters } from './replaceTasks.js';
 import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
@@ -21,7 +20,8 @@ import {
 } from './mana.js';
 import { exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import type { CostChanges } from './playerRules.js';
-import { cantBeSacrificed, counted, lifeLocked, spellCostChanges } from './playerRules.js';
+import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
+import { putCounters } from './replaceTasks.js';
 import { condition } from './triggers.js';
 import type { PaymentPlan, Prompt } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, TaskOf, ZoneName } from './state.js';
@@ -344,7 +344,12 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
 }
 
 interface Resolved { part: ObjectPart; objs: ObjId[] }
-interface PartsCheck { ok: true; objects: Resolved[]; life: number; counters: { kind: string; n: number }[]; mill: number }
+/** Whether counters of a kind can be put on the source as a cost: it is on the battlefield and no rule in force forbids it (CR 118.3, 614.17b). */
+export function canPutOn(state: GameState, lib: CardLibrary, source: ObjId | null, kind: string): boolean {
+  return source !== null && findObject(state, source)?.zone === 'battlefield' && !countersForbidden(state, lib, { obj: source }, kind);
+}
+
+interface PartsCheck { ok: true; objects: Resolved[]; life: number; counters: { kind: string; n: number }[]; put: { kind: string; n: number }[]; mill: number }
 
 /** Checks every non-mana part of a cost; chosen[i] are the objects for parts[i]. */
 function checkParts(
@@ -352,6 +357,7 @@ function checkParts(
 ): PartsCheck | Refusal {
   const objects: Resolved[] = [];
   const counters: { kind: string; n: number }[] = [];
+  const put: { kind: string; n: number }[] = [];
   const taken = new Set<ObjId>();
   let life = 0;
   let mill = 0;
@@ -368,13 +374,13 @@ function checkParts(
       continue;
     }
     if (part.k === 'putCounters') {
-      if (source === null || findObject(state, source)?.zone !== 'battlefield') return refuse('There is nothing to put the counter on.');
-      counters.push({ kind: part.kind, n: 0 - n });
+      if (!canPutOn(state, lib, source, part.kind)) return refuse('The ' + part.kind + ' counters cannot be put on it now.');
+      put.push({ kind: part.kind, n });
       continue;
     }
     if (part.k === 'mill') {
       mill += n;
-      if (zoneList(state, 'library', seat).length < mill) return refuse('There are not that many cards to mill.');   // CR 701.17b
+      if (state.zones.library[seat]!.length < mill) return refuse('There are not enough cards in your library to mill.');
       continue;
     }
     let objs: ObjId[];
@@ -401,7 +407,7 @@ function checkParts(
     }
     objects.push({ part, objs });
   }
-  return { ok: true, objects, life, counters, mill };
+  return { ok: true, objects, life, counters, put, mill };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -520,13 +526,12 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
     const have = getObject(state, source as ObjId);
-    // CR 122.1, 616.1: counters put on it as a cost are put like any others.
-    if (c.n < 0) { putCounters(state, lib, have.id, c.kind, 0 - c.n, seat); continue; }
     const left = (have.counters[c.kind] ?? 0) - c.n;
     if (left > 0) have.counters[c.kind] = left; else delete have.counters[c.kind];
     emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
   }
-  const moves = [] as ReturnType<typeof makeMoveRequest>[];
+  for (const c of parts.put) putCounters(state, lib, source as ObjId, c.kind, c.n, seat);
+  const moves = (parts.mill > 0 ? state.zones.library[seat]!.slice(-parts.mill).reverse() : []).map((id) => makeMoveRequest(id, 'graveyard', 'mill'));
   for (const { part, objs } of parts.objects) {
     if (part.k === 'tapOther') {
       // Only crew asks for a total power (CR 702.122a); its own line says who tapped for what.
@@ -540,7 +545,6 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     const into = part.k === 'sacrifice' ? paid.sacrificed : part.k === 'discard' ? paid.discarded : part.k === 'exile' ? paid.exiled : paid.returned;
     into.push(...objs);
   }
-  for (const id of parts.mill > 0 ? zoneList(state, 'library', seat).slice(-parts.mill).reverse() : []) moves.push(makeMoveRequest(id, 'graveyard', 'mill'));
   if (moves.length > 0) moveObjects(state, lib, moves);
   return { ok: true, paid };
 };
@@ -576,9 +580,9 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
       const obj = source === null ? undefined : findObject(state, source);
       if (!obj || (obj.counters[part.kind] ?? 0) < n) return false;
     } else if (part.k === 'putCounters') {
-      if (source === null || findObject(state, source)?.zone !== 'battlefield') return false;
+      if (!canPutOn(state, lib, source, part.kind)) return false;
     } else if (part.k === 'mill') {
-      if (zoneList(state, 'library', seat).length < n) return false;
+      if (state.zones.library[seat]!.length < n) return false;
     } else if (part.all) {
       continue;   // CR 118.5: an empty hand can be discarded.
     } else if (part.k === 'tapOther' && part.totalPower !== undefined) {

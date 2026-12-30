@@ -39,7 +39,7 @@ export function staticAmount(q: Quantity): boolean {
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';
   if ('countersOn' in q) return q.countersOn.t === 'self';
-  if ('happened' in q) return true;
+  if ('happened' in q || 'startingLife' in q) return true;
   if ('times' in q) return staticAmount(q.of);
   if ('minus' in q) return staticAmount(q.minus[0]) && staticAmount(q.minus[1]);
   return false;

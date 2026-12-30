@@ -6,7 +6,7 @@ import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { RULES_WORDS } from './vocab.js';
+import { RULES_WORDS, subtypeWord } from './vocab.js';
 import { linkedRef } from './linked.js';
 
 const req = (what: TargetReq['what'], min: number, max: number, extra: Partial<TargetReq> = {}): TargetReq =>
@@ -22,6 +22,7 @@ const howMany: P<HowMany> = alt<P<HowMany>[]>(
   map(lit('up to x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const } })),
   // "X target creatures": exactly that many; both bounds come down to it (division.ts announcedReqs).
   map(word('x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const }, exactly: true as const })),
+  map(lit('up to one hundred'), () => ({ min: 0, max: ANY_NUMBER })),
   map(seq(lit('up to'), number), ([, n]) => ({ min: 0, max: n })),
   map(lit('up to one'), () => ({ min: 0, max: 1 })),
   // "any number of target creatures" (CR 115.1): none, or as many as there are.
@@ -63,6 +64,8 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
       ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) })),
     map(seq(fixed, word('target'), word('another', 'other'), filterPhrase),
       ([n, , , f]) => req('object', n.min, n.max, { filter: sortFilter({ ...f.f, other: true }) })),
+    // "a second target permanent", "a third target creature": one more, different from those before it (CR 115.3).
+    map(seq(word('a'), word('second', 'third'), word('target'), filterPhrase), ([, , , f]) => req('object', 1, 1, { filter: sortFilter({ ...f.f, other: true }) })),
     // "up to two other targets": anything, but none of the targets named before it (compile.ts marks it apart, CR 115.3).
     map(seq(fixed, word('other'), word('targets', 'target')), ([n]) => req('any', n.min, n.max, { filter: { other: true } })),
   );
@@ -81,6 +84,8 @@ export const target: P<Ref> = map(targetReq, (r) => ({ t: 'target' as const, i: 
 export const itRef: P<Ref> = alt<P<Ref>[]>(
   // "that creature": the noun is noted, and settleThat.ts decides which earlier thing it means.
   thatRef('creature', 'permanent', 'card', 'token', 'spell', 'land', 'artifact', 'enchantment'),
+  // "that Knight": the thing spoken of, by its subtype.
+  (t, i, c) => map(seq(word('that'), subtypeWord(c.ownSubtypes)), (): Ref => ({ t: 'it', noun: 'permanent' }))(t, i, c),
   map(alt(
     word('it', 'itself', 'them'),
     seq(word('that', 'those'), word('creatures', 'permanents', 'cards', 'tokens', 'player')),
@@ -89,11 +94,13 @@ export const itRef: P<Ref> = alt<P<Ref>[]>(
 
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
 export const eachRef: P<Ref> = alt<P<Ref>[]>(
-  // "each creature target player controls": one target, the player (CR 115.1).
-  map(seq(word('each', 'all'), filterPhrase, target, word('controls')), ([, f, who]): Ref | null =>
-    (who.t === 'target' && who.req.what === 'player' && who.req.min === 1 && who.req.max === 1 && f.f.controller === undefined && f.f.zone === undefined ? { t: 'each', filter: f.f, of: who, controls: true } : null)),
   map(seq(word('each', 'all'), filterPhrase), ([, f]) => ({ t: 'each' as const, filter: f.f })),
 );
+
+/** "each creature target player controls", "creatures target opponent controls": the player is the target (CR 115.1). */
+const eachOfTarget: P<Ref> = map(seq(opt(word('each', 'all')), filterPhrase, word('target'), word('player', 'opponent'), word('controls')), ([each, f, , who]) =>
+  ((each === undefined && !f.plural) || f.f.controller !== undefined || f.f.zone !== undefined ? null
+    : { t: 'each' as const, filter: f.f, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who === 'opponent' ? 'opponent' as const : 'any' as const, min: 1, max: 1, text: 'target ' + who } } }));
 
 const bareEach: P<Ref> = map(filterPhrase, (f) => (f.plural ? { t: 'each' as const, filter: f.f } : null));
 
@@ -116,6 +123,7 @@ export const objectRef: P<Ref> = alt<P<Ref>[]>(
   // "each of up to three target creatures": every one of the targets (CR 115.1).
   map(seq(lit('each of'), target), ([, r]) => r),
   othersThanTarget,
+  eachOfTarget,
   oneOfThem,
   eachRef,
   itRef,

@@ -27,6 +27,7 @@ import type { TypoRule } from './typos.js';
 import type { P, ParseCtx } from './grammar/kit.js';
 import { alt, end, lit, many, map, opt, punct, seq, whole, word } from './grammar/kit.js';
 import { cost as wholeCost, costPart, buildCost } from './grammar/cost.js';
+import { eventAnswers, eventIf } from './grammar/eventConditions.js';
 import { CAST_NTH, THAT_TARGET, condition, ifAttached, ifCond, unless } from './grammar/condition.js';
 import { effectBody } from './grammar/effect.js';
 import { mendOffer, momentFirst } from './grammar/payments.js';
@@ -358,7 +359,7 @@ function numberEffect(effect: EffectIR): EffectIR {
   // "Another target creature" after an earlier target of the same effect: not what was chosen for
   // those (CR 115.3, TargetReq.apart). With no target before it, "another" is "other than this permanent".
   const apart = (req: TargetReq): TargetReq => {
-    if (next === 0 || req.filter?.other !== true || !/\b(?:another|other) targets?\b|\btarget (?:another|other)\b/i.test(req.text)) return req;
+    if (next === 0 || req.filter?.other !== true || !/\b(?:another|other) targets?\b|\btarget (?:another|other)\b|\ba (?:second|third) target\b/i.test(req.text)) return req;
     const { other: _o, ...filter } = req.filter;
     return { ...req, filter, apart: true };
   };
@@ -418,6 +419,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         return drop({ ...s, cond: { ...s.cond, what }, then: branch(s.then), otherwise: s.otherwise === undefined ? undefined : branch(s.otherwise) });
       }
       case 'doubleCounters': return { ...s, on: ref(s.on) };
+      case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
       case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': return { ...s, what: ref(s.what) };
       case 'combatRule': { const what = ref(s.what); return s.rule.k === 'mustBlock' && s.rule.whom ? { ...s, what, rule: { ...s.rule, whom: ref(s.rule.whom) } } : { ...s, what }; }
@@ -489,6 +491,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && JSON.stringify(body.ifCond).includes('"who":"thatPlayer"');
   if (!asksThem && !JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
+  // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
+  const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {
     const w = body.when;
@@ -496,10 +500,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       // "... becomes the target of a spell or ability an opponent controls, ... that player ...": who controls what targets it (CR 115.1).
       || (e.ev === 'becomesTarget' && e.whose !== undefined) || namesPlayer(e))) return body;
     // "if that player controls more creatures than you" of an event that is about no player: nobody is meant.
-    if (asksThem && body.ifCond) return { ...body, ifCond: { c: 'manual', text: conditionText(body.ifCond) } };
+    if (asksThem && body.ifCond && !theirs) return { ...body, ifCond: { c: 'manual', text: conditionText(body.ifCond) } };
   }
-  // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
-  const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
   const st: { named: boolean; prev?: StepIR } = { named: false };
   const eff = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : { steps: fix(e.steps) });
   const fix = (steps: readonly StepIR[]): StepIR[] => steps.map((s): StepIR => {
@@ -508,7 +510,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'may': out = { ...s, body: eff(s.body) as EffectIR, ...(s.ifYouDo ? { ifYouDo: eff(s.ifYouDo) as EffectIR } : {}), ...(s.whenYouDo ? { whenYouDo: eff(s.whenYouDo) as EffectIR } : {}), ...(s.ifYouDont ? { ifYouDont: eff(s.ifYouDont) as EffectIR } : {}) }; break;
       case 'flip': out = { ...s, ...(s.win ? { win: eff(s.win) as EffectIR } : {}), ...(s.lose ? { lose: eff(s.lose) as EffectIR } : {}) }; break;
       case 'if': case 'pay':
-        if (s.op === 'if' && s.cond.c === 'forPlayer' && s.cond.who === 'thatPlayer' && !st.named) { out = { op: 'manual', text: cap(effectText({ steps: [s] })) }; break; }
+        if (s.op === 'if' && s.cond.c === 'forPlayer' && s.cond.who === 'thatPlayer' && !st.named && !(theirs && st.prev === undefined)) { out = { op: 'manual', text: cap(effectText({ steps: [s] })) }; break; }
         if (s.op === 'pay' && s.who === 'thatPlayer' && !st.named) { out = { op: 'manual', text: cap(effectText({ steps: [s] })) }; break; }
         if (s.op === 'pay' && s.each) {
           // "For each opponent who doesn't, ... that player": the player whose answer it is (effects/counterspells.ts).
@@ -923,7 +925,10 @@ const duringTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(lit('during your turn'), () => ({ c: 'yourTurn' as const })),
   map(alt(lit("during an opponent's turn"), lit("during each opponent's turn"), lit("during your opponents' turns")), () => ({ c: 'not' as const, cond: { c: 'yourTurn' as const } })),
 );
-const triggerHead = map(seq(alt(thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(punct(',')), opt(seq(ifCond, opt(punct(','))))), ([when, during, comma, cond]) => {
+const triggerHead = map(seq(alt(thisWayTrigger(trigger), trigger, stateTrigger), opt(duringTurn), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([when, during, comma, said]) => {
+  // What only the event can answer is asked only of an event that does (eventConditions.ts).
+  if (said?.[2] && !eventAnswers(when, said[0])) return null;
+  const cond = said ? [said[0], undefined] as [ConditionIR, undefined] : undefined;
   // "... during your main phase, if you control ..., ...": both must hold.
   const both = during && cond ? [{ c: 'all' as const, conds: [during, cond[0]] }, undefined] as [ConditionIR, undefined] : null;
   return [when, comma, both ?? (during ? [during, undefined] as [ConditionIR, undefined] : cond)] as const;
@@ -1144,6 +1149,25 @@ function atLevel(a: AbilityIR, level: number): AbilityIR {
   if (a.kind === 'triggered') return { ...a, ifCond: a.ifCond ? { c: 'all', conds: [has, a.ifCond] } : has };
   return a.kind === 'unread' ? a : unread(a.span.text, a.span, 'a Class level ability the engine cannot hold back until that level');
 }
+
+/** "8+ | Flying": a station symbol, N or more charge counters, and the first ability of its part of the text box (CR 722.2). */
+const STATION_SYMBOL = /^(\d+)\+\s*\|\s*(\S.*)$/s;
+const charged = (n: number): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'self' }, kind: 'charge' }, cmp: '>=', b: n });
+
+/** An ability beside a station symbol: the permanent has it as long as it has that many charge counters (CR 722.2a). */
+function stationed(a: AbilityIR, n: number): AbilityIR {
+  if (a.kind === 'unread') return a;
+  if (a.kind === 'static') return { ...a, cond: a.cond ? { c: 'all', conds: [charged(n), a.cond] } : charged(n) };
+  if (a.kind === 'keyword' || a.kind === 'triggered' || a.kind === 'activated') {
+    return a.conf === 'understood' ? { kind: 'static', cond: charged(n), mods: [{ layer: '6', affected: { t: 'self' }, modify: { k: 'addAbilities', abilities: [a] } }], conf: 'understood', span: a.span } : unread(a.span.text, a.span, a.why);
+  }
+  return unread(a.span.text, a.span, 'an ability beside a station symbol the engine cannot hold back until then');
+}
+
+/** The power and toughness box of a station card (CR 722.2b): a creature with the printed numbers from that many counters on. */
+const stationCreature = (n: number, span: Span): AbilityIR => ({
+  kind: 'static', cond: charged(n), mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'addTypes', supertypes: [], types: ['creature'], subtypes: [] } }], conf: 'understood', span,
+});
 
 function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[] {
   const span = spanOf(p);
@@ -1518,7 +1542,20 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   let openSpell: Piece | null = null;
   /** A Class (CR 716): the level whose abilities the lines now read belong to. */
   let level = 1;
-  for (const p of pieces) {
+  /** A station card (CR 722): the number of the station symbol the lines now read stand beside, and from how many counters it is a creature. */
+  let station: number | null = null;
+  const symbols = pieces.flatMap((p) => { const m = STATION_SYMBOL.exec(p.text); return m ? [Number(m[1])] : []; });
+  // The power and toughness box is beside the symbol the reminder text names; without reminder text, beside the last.
+  const said = pieces.flatMap((p) => p.reminders).map((r) => /artifact creature at (\d+)\+/i.exec(r)?.[1]).find((n) => n !== undefined);
+  const creatureAt = card.pt === undefined || card.pt === '' || tl.types.includes('creature') || symbols.length === 0 ? null : said !== undefined ? Number(said) : Math.max(...symbols);
+  for (const printedPiece of pieces) {
+    const symbol = f.isSpell ? null : STATION_SYMBOL.exec(printedPiece.text);
+    const p: Piece = symbol ? { ...printedPiece, text: symbol[2] as string } : printedPiece;
+    if (symbol) {
+      station = Number(symbol[1]);
+      open = null;
+      if (station === creatureAt) abilities.push(stationCreature(station, spanOf(p)));
+    }
     const lo = over?.lines?.[String(p.line)];
     const next = !lo && f.subtypes.includes('Class') ? /^((?:\{[^}]+\})+): level ([23])\.?$/i.exec(p.text) : null;
     if (next && Number(next[2]) === level + 1) {
@@ -1570,6 +1607,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
           continue;
         }
       }
+      if (station !== null) { const n = station; abilities.push(...made.map((x) => stationed(x, n))); continue; }
       abilities.push(...(level === 1 ? made : made.map((x) => atLevel(x, level))));
       const only = made.length === 1 ? made[0] : undefined;
       openSpell = f.isSpell && !lo && only && only.kind === 'spell' && only.conf === 'understood' && p.modes.length === 0 ? p : null;

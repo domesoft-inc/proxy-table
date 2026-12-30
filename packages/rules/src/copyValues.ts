@@ -7,7 +7,7 @@ import type { CopiableValues, GameObject, GameState } from './state.js';
 
 /** True while a copy effect gives the object its copiable values (CR 707.2, 613.1a): what it is by itself is then not what it is. */
 export function isCopying(state: GameState, obj: GameObject): boolean {
-  return (obj.kind === 'card' && obj.copyOf !== null)
+  return ((obj.kind === 'card' || obj.kind === 'token') && obj.copyOf !== null)
     || state.effects.some((e) => e.layer === '1' && e.modify.k === 'copy' && 'locked' in e.affected && e.affected.locked.includes(obj.id));
 }
 

@@ -63,7 +63,9 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
   const ids = objectsOf(run, step.what);
   const linked = step.what.t === 'linked' && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile'; });
   const faceUp = step.any === true && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
-  const named = linked || faceUp ? { mine: ids.filter((id) => findObject(state, id)?.zone === 'exile' || !step.any), others: false } : ownCards(run, ids);
+  // Any player's card in a graveyard, which all may see, is cast like one's own; afterwards it goes to its owner's zones (CR 400.3, 601.2a).
+  const dead = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'graveyard'; });
+  const named = dead ? { mine: ids, others: false } : linked || faceUp ? { mine: ids.filter((id) => findObject(state, id)?.zone === 'exile' || !step.any), others: false } : ownCards(run, ids);
   if (named.others) return MANUAL('Cast that card as the effect says: the game does this by itself only for your own cards.');
   const faces = step.transformed ? { face: 'back' as const, transformed: true } : {};
   /** The face that can be played as a land now: either one of a modal double-faced card (CR 712.11b). */
@@ -98,7 +100,8 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
   } else if (!answers) {
     const secret = cands.some((id) => { const o = findObject(state, id); return o !== undefined && (hiddenZone(o.zone) || o.status.faceDown) && o.revealedTo !== 'all'; });
     const verb = step.play ? 'play' : 'cast';
-    if (cands.length > 1) {
+    // Of a kind the player may pick from (a spell from the hand) even the only one is shown, not just spoken of.
+    if (cands.length > 1 || step.what.t === 'each') {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a card to ' + verb, private: secret,
         body: { k: 'chooseObjects', from: cands, min: step.optional ? 0 : 1, max: 1, text: (step.optional ? 'You may ' + verb + ' one of these' : cap(verb) + ' one of these') + how + '.' },
@@ -145,7 +148,7 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
   // The effect as it goes on when the cast is taken back (CR 734.1): past this instruction, nothing cast.
   const without: Memo = { ...memo, q: memo.q.slice(1), sub: 0, scr: null, asked: null, them: [], ...(typeof memo.pre === 'number' ? { pre: null, did: false } : {}) };
   const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;
-  const began = castDuringResolution(state, lib, run.you, chosen, { free, via: run.self, ...faces, ...(part ? { face: part } : {}) },
+  const began = castDuringResolution(state, lib, run.you, chosen, { free, exile: step.exile === true, via: run.self, ...faces, ...(part ? { face: part } : {}) },
     (spell) => ({ ...run.t, memo: asJson({ ...memo, sub: 1, scr: { spell }, asked: null }) }),
     { ...run.t, memo: asJson(without) });
   if (!began.ok) { memo.them = []; return 'next'; }

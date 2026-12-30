@@ -64,11 +64,18 @@ interface Ctx {
   defender?: Seat;
   /** What the event was about ("it" in an intervening "if": "if its mana value is ..."), when the caller knows. */
   it?: Derived | null;
+  /** The player the event was about ("that player"), when the caller knows. */
+  player?: Seat;
 }
 
-/** What "it" is for an ability on the stack, for its intervening "if" as it resolves (CR 603.4); undefined when nothing is bound or it is gone. */
+/**
+ * What "it" is for an ability on the stack, for its intervening "if" as it resolves (CR 603.4): a
+ * permanent that left as it last was on the battlefield (CR 603.10a, 608.2h); undefined when nothing
+ * is bound or it is gone.
+ */
 export function itOf(state: GameState, lib: CardLibrary, bindings: Readonly<Record<string, Binding>>): Derived | undefined {
-  const it = bindings.it;
+  const { it, itLki } = bindings;
+  if (itLki && 'lki' in itLki && itLki.lki.zone === 'battlefield') return itLki.lki;
   return it && 'obj' in it && findObject(state, it.obj) ? characteristics.chars(state, lib, it.obj) : undefined;
 }
 
@@ -154,6 +161,12 @@ function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number
   return out;
 }
 
+/** Who "that player" is for an ability on the stack: the player its event was about, else who controls (or last controlled) "it". */
+export function playerOfEvent(bindings: Readonly<Record<string, Binding>>, it: Derived | undefined): Seat | undefined {
+  const p = bindings.player;
+  return p && 'player' in p ? p.player : it?.controller;
+}
+
 /** Remembered per effect of the library, which is frozen and shared: a constant of the card, never game state. */
 const READS = new WeakMap<object, ReadonlySet<string>>();
 
@@ -197,7 +210,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   }
   if ('minus' in q) {
     const [a, b] = q.minus.map((x) => quantity(state, lib, x, ctx));
-    return a === null || b === null || a === undefined || b === undefined ? null : a - b;
+    return a === null || b === null || a === undefined || b === undefined ? null : q.abs ? Math.abs(a - b) : a - b;
   }
   if ('total' in q) {
     if (q.of.controller === 'defendingPlayer' || q.of.controller === 'thatPlayer' || q.of.controller === 'controllerOfIt') return null;
@@ -207,7 +220,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
   if ('happened' in q) return happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
-  if ('startingLife' in q) return state.settings.startingLife;
+  if ('startingLife' in q) return state.settings.startingLife + q.startingLife;
   if ('playersWho' in q) {
     const vs = apnapOrder(state).filter((s) => isPlaying(state, s) && (q.among === 'all' || s !== ctx.controller)).map((s) => condition(state, lib, q.playersWho, { ...ctx, that: s }));
     return vs.includes(null) ? null : vs.filter((v) => v === true).length;
@@ -215,6 +228,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(state, ctx.controller);
   if ('countersOn' in q) {
+    if (q.countersOn.t === 'it') return ctx.it ? countersOf(ctx.it.counters, q.kind) : null;
     if (q.countersOn.t !== 'self' || ctx.source === null) return null;
     const src = findObject(state, ctx.source);
     return src ? countersOf(src.counters, q.kind) : ctx.lki ? countersOf(ctx.lki.counters, q.kind) : null;
@@ -290,6 +304,11 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
         const { zone: _zone, ...rest } = c.filter;
         return matchesFilter(state, rest, characteristics.chars(state, lib, to), ctx, lib);
       }
+      // What the event was about.
+      if (c.what.t === 'it' && ctx.it) {
+        const { zone: _zone, ...rest } = c.filter;
+        return matchesFilter(state, rest, ctx.it, ctx, lib);
+      }
       // Only the source itself can be judged without a resolving spell or ability (effects.ts does the rest).
       if (c.what.t !== 'self' || ctx.source === null) return null;
       const d = findObject(state, ctx.source) ? characteristics.chars(state, lib, ctx.source) : ctx.lki ?? null;
@@ -319,8 +338,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
         if (seat === undefined) return null;
         seats = [seat];
       } else if (c.who === 'thatPlayer') {
-        if (ctx.that === undefined) return null;
-        seats = [ctx.that];
+        if (ctx.player === undefined) return null;
+        seats = [ctx.player];
       } else {
         seats = apnapOrder(state).filter((s) => isPlaying(state, s) && (c.who === 'aPlayer' || c.who === 'eachPlayer' || s !== ctx.controller));
       }
@@ -346,8 +365,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     }
     // CR 726.1, 702.131c: designations of the controller.
     case 'ownAll': return ownedTogether(state, lib, c.names, ctx.controller, ctx.source) !== null;   // CR 712.4a
-    case 'designated': if (c.anyone) return c.as === 'monarch' ? monarchOf(state) !== null : null;
-      return c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
+    case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
+    case 'designated': return c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
   }
 }
@@ -641,6 +660,10 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const now = f.subject.counters.lore ?? 0;
       out.push({ ...f, lore: [now - b.delta, now] });
       return out;
+    }
+    case 'acted': {
+      const f = objFact(b.act, b.obj);
+      return f ? [f] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
       const f = objFact(b.k === 'monstrous' ? 'becomesMonstrous' : b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
@@ -1128,8 +1151,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           let wholeByHand = false;
           if (ir.ifCond) {
             const def = fact.bindings.defender;
-            const about = fact.bindings.player;
-            const seen: Ctx = { ...ctx, it: fact.subject, ...(def && 'player' in def ? { defender: def.player } : {}), ...(about && 'player' in about ? { that: about.player } : {}) };
+            const about = fact.player ?? playerOfEvent(fact.bindings, fact.subject ?? undefined);
+            const seen: Ctx = { ...ctx, it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
               if (limited && ir.spentByEvent) limited.usedAbilities.push(index);

@@ -38,6 +38,7 @@ describe('the lines are read, and what is close to them and means something else
   ])('%s', (text) => expect(automatic(text)).toBe(true));
   it.each([
     'When ~ dies, if that player controls more creatures than you, draw a card.',
+    'Whenever a creature enters, if that player controls more creatures than you, draw a card.',
     'As long as that player controls more creatures than you, creatures you control get +1/+1.',
     '{T}, Mill a creature card: Add {G}.',
     'At the beginning of your upkeep, investigate once for each opponent who has more cards in exile than you.',
@@ -107,6 +108,16 @@ describe('players a condition holds for', () => {
     expect(t.life(0)).toBe(43);
     const even = table([bear('Bear A')]);
     nextTurn(even); nextTurn(even);
+    expect(even.life(0)).toBe(40);
+  });
+  it('"that player" of what an opponent\'s permanent does is who controls it (CR 603.4)', () => {
+    const table = (mine: CardSpec[]) => playTable({ battlefield: [[relic('Whenever a creature an opponent controls enters, if that player controls more creatures than you, you gain 3 life.'), ...mine], []],
+      hands: [[readCard('Test Gift', 'Sorcery', '{W}', 'Each opponent creates a 1/1 white Soldier creature token.')], []] });
+    const t = table([]);
+    t.cast(0, 'Test Gift');
+    expect(t.life(0)).toBe(43);
+    const even = table([bear('Bear A')]);
+    even.cast(0, 'Test Gift');
     expect(even.life(0)).toBe(40);
   });
   it('for each opponent, you create: they are all yours', () => {

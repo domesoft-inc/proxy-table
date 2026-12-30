@@ -140,7 +140,7 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
   for (const id of ids) {
     const d = at(b, id);
     if (!d || d.controller !== active || !isCombatCreature(d) || d.tapped || already.has(id)) continue;
-    if ((cantAttack(d.keywords) && !hasRule(state, rb, 'ignoresDefender', d)) || hasRule(state, rb, 'cantAttack', d)) continue;                 // CR 702.3b, 508.1c
+    if (cantAttack(d.keywords) && !hasRule(state, rb, 'ignoresDefender', d) || hasRule(state, rb, 'cantAttack', d)) continue;                 // CR 702.3b, 508.1c
     if (isSummoningSick(state, getObject(state, id)) && !ignoresSummoningSickness(d.keywords)) continue;   // CR 302.6, 702.10b
     // CR 508.1c: "can't attack unless <a state of the game>". What speaks of the declaration itself is checked with it.
     if (staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) === null

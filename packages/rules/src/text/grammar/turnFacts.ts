@@ -123,7 +123,7 @@ const entered: P<ConditionIR> = map(
   seq(alt(map(lit('~'), () => SELF), map(alt(word('it'), lit('that (creature|permanent|artifact|land|token)')), () => IT)), word('entered'), opt(lit('the battlefield')), thisTurn),
   ([what]) => ({ c: 'is' as const, what, filter: { enteredThisTurn: true as const } }));
 
-const stat: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
+export const statWord: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 const than: P<Comparison> = alt<P<Comparison>[]>(
   map(lit('is less than or equal to'), () => '<=' as const),
   map(lit('is greater than or equal to'), () => '>=' as const),
@@ -131,9 +131,9 @@ const than: P<Comparison> = alt<P<Comparison>[]>(
   map(lit('is greater than'), () => '>' as const),
 );
 /** "the toughness of the equipped creature": the same as "equipped creature's toughness". */
-const statOf: P<Quantity> = map(seq(word('the'), stat, word('of'), alt(attached, map(lit('~'), () => SELF))), ([, s, , of]) => ({ stat: s, of }));
+const statOf: P<Quantity> = map(seq(word('the'), statWord, word('of'), alt(attached, map(lit('~'), () => SELF))), ([, s, , of]) => ({ stat: s, of }));
 /** "its mana value is less than the toughness of the equipped creature": a stat of what the event or the instruction before was about. */
-const itsStat: P<ConditionIR> = map(seq(word('its'), stat, than, alt(statOf, lazy(() => quantityPhrase))), ([, s, cmp, b]) => ({ c: 'compare' as const, a: { stat: s, of: IT }, cmp, b }));
+const itsStat: P<ConditionIR> = map(seq(word('its'), statWord, than, alt(statOf, lazy(() => quantityPhrase))), ([, s, cmp, b]) => ({ c: 'compare' as const, a: { stat: s, of: IT }, cmp, b }));
 
 /**
  * "a creature or planeswalker an opponent controlled was dealt excess damage this turn" (CR 120.10):

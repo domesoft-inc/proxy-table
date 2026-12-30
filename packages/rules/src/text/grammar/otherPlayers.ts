@@ -19,6 +19,7 @@ export const others: P<Others> = alt<P<Others>[]>(
   map(lit('that player'), () => 'thatPlayer' as const),
 );
 export const moreFewer: P<'>' | '<'> = alt(map(word('more'), () => '>' as const), map(word('fewer', 'less'), () => '<' as const));
+const orBeyond: P<Comparison> = alt<P<Comparison>[]>(map(lit('or more'), () => '>=' as const), map(alt(lit('or fewer'), lit('or less')), () => '<=' as const));
 /** The permanents both sides are counted by: no controller of their own, on the battlefield. */
 export const counted: P<ObjectFilter> = map(filterPhrase, (f) => (!f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : withoutZone(f.f)));
 export const versus = (who: Others, f: ObjectFilter, cmp: '>' | '<'): ConditionIR => ({
@@ -37,5 +38,8 @@ export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { cards: 'hand' as const, of: 'thatPlayer' as const } })),
   map(seq(word('has', 'have'), moreFewer, lit('life than you'), opt(word('do'))), ([, cmp]) =>
     ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { lifeOf: 'thatPlayer' as const } })),
+  map(seq(word('has', 'have'), number, orBeyond, lit('cards in hand')), ([, n, cmp]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp, b: n })),
+  map(lit('(has|have) no cards in hand'), () => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '<=' as const, b: 0 })),
+  map(seq(word('has', 'have'), number, orBeyond, word('life')), ([, n, cmp]) => ({ c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp, b: n })),
   map(seq(word('lost'), opt(seq(number, lit('or more'))), lit('life this turn')), ([, n]) => ({ c: 'happened' as const, what: 'lifeLost' as const, who: 'thatPlayer' as const, ...(n ? { n: ['>=', n[0]] as [Comparison, number] } : {}) })),
 );

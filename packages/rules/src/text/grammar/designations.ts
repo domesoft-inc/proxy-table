@@ -85,7 +85,7 @@ export const designationCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit("you're the monarch"), lit('you are the monarch')), () => MONARCH),
   map(alt(lit("you don't have the city's blessing"), lit("you do not have the city's blessing")), () => no(BLESSING)),
   map(lit("you have the city's blessing"), () => BLESSING),
-  map(lit('there is no monarch'), () => no({ ...MONARCH, anyone: true } as ConditionIR)),
+  map(lit('there is no monarch'), () => ({ c: 'designated' as const, as: 'noMonarch' as const })),
 );
 
 // ---------------------------------------------------------------------------------------------

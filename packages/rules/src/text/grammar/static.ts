@@ -24,6 +24,7 @@ import { skipStatic } from './turns.js';
 import { monarchStatic } from './designations.js';
 import { generalReplacement } from './replacement.js';
 import { revealOrTapped } from './revealLand.js';
+import { enterCopy } from './enterCopy.js';
 
 type Affected = { filter: ObjectFilter } | { t: 'self' } | { t: 'enchanted' } | { t: 'equipped' };
 
@@ -279,6 +280,7 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   // "Instead" in general: zone changes, tokens, counters, damage, life, cards (grammar/replacement.ts).
   lazy(() => generalReplacement),
   lazy(() => entersUnder),   // "As ~ enters, choose an opponent, ~ enters under their control" (grammar/control.ts)
+  lazy(() => enterCopy),   // "You may have ~ enter as a copy of any creature on the battlefield" (grammar/enterCopy.ts)
   lazy(() => revealOrTapped),   // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless ..." (grammar/revealLand.ts)
 );
 

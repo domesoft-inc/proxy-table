@@ -24,7 +24,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'powerVs' || k === 'notRef' || k === 'inCombatWith' || k === 'attached' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
+    if (k === 'powerVs' || k === 'notRef' || k === 'inCombatWith' || k === 'attached' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
   }
@@ -87,6 +87,15 @@ function itIsSelfInTargets<T>(v: T): T {
   if (Array.isArray(v)) return v.map(itIsSelfInTargets) as T;
   if (!isRec(v)) return v;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'req' ? itIsSelf(x) : itIsSelfInTargets(x)])) as T;
+}
+
+/** v with "another target ... card from a graveyard" read as another than what the event was about (CR 115.3 has no word on it: the card's "another" follows what it named last). */
+function notTheDead(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(notTheDead);
+  if (!isRec(v)) return v;
+  const f = v.filter;
+  if (v.what === 'object' && typeof v.text === 'string' && isRec(f) && f.other === true && f.zone === 'graveyard' && f.notRef === undefined) return { ...v, filter: { ...f, notRef: { t: 'it' } } };
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, notTheDead(x)]));
 }
 
 /** What a trigger or a condition can look at besides the object (triggers.ts moreEnv): the source and what it is attached to. */
@@ -188,7 +197,9 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
 
 /** Rule changes rules.ts judges with the whole battlefield at hand, so what is attached can be asked. */
 const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender'];
-const WORDS = /"k":"inCombat"|"(?:manaValueX|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+/** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
+const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v));
+const WORDS = /"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
@@ -199,6 +210,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
   const b = body as unknown as Rec;
   // "Each other opponent" needs an event that names a player: only an instruction can have one.
   if (body.kind !== 'triggered' && body.kind !== 'activated' && body.kind !== 'spell' && JSON.stringify(body).includes('"eachOtherOpponent"')) return null;
+  if (connivesIt(body) && !(body.kind === 'triggered' && [b.when as TriggerIR, ...((b.when as TriggerIR).or ?? [])].every((w) => !w.oneOrMore && (w.filter?.controller === 'you' || w.filter?.nameIsSelf === true)))) return null;
   switch (body.kind) {
     case 'static': {
       for (const mod of (b.mods ?? []) as Rec[]) {
@@ -228,9 +240,10 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       if (hasIt && ownStat({ when: first, cond }) && !/\bthan (?:his|her) (?:power|toughness)\b/i.test(text)) return null;
       const when = hasIt ? itIsSelf(first) : first;
       const ifCond = fought && cond.c === 'turnFact' && cond.fact.k === 'inCombat' ? { ...cond, fact: { ...cond.fact, what: { t: 'self' as const } } } : hasIt && cond ? itIsSelf(cond) : cond;
-      if (!seenFromSource({ when, ifCond }) || moreFields({ when, ifCond }).has('notRef') || offBattlefield({ when, ifCond })) return null;
+      if (!seenFromSource({ when, ifCond }) || moreFields({ when, ifCond }).has('notRef') || moreFields({ when, ifCond }).has('manaValueVs') || offBattlefield({ when, ifCond })) return null;
       const gone = events.some((w) => w.ev === 'dies' || w.ev === 'leaves');
-      const said = b.effect as EffectIR;
+      // "Whenever a creature you control dies, return another target card from your graveyard": other than that creature.
+      const said = (events.every((w) => w.ev === 'dies' && !w.oneOrMore && !mine) ? notTheDead(b.effect) : b.effect) as EffectIR;
       // "... destroy all creatures blocking or blocked by it", first thing after "When ~ dies": by ~.
       const effect = mine && gone && said.steps[0] ? { ...said, steps: [firstIsSelf(said.steps[0]), ...said.steps.slice(1)] } : said;
       return { ...b, when, ...(ifCond ? { ifCond } : {}), effect: { ...effect, steps: settleSteps(effect.steps, { ...(events.length === 1 ? { when } : {}), sacrificed: false, gone }) } } as unknown as T;
@@ -255,6 +268,12 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       if (rep?.event === 'damage' && rep.match) {
         const { source, ...rest } = rep.match;
         return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'counters') ? body : null;
+      }
+      // "Enter as a copy of any creature card in your graveyard that was put there ...": the full matcher looks (enterCopy.ts).
+      const copied = b.rep as { apply?: Rec } | undefined;
+      if (copied?.apply?.k === 'entersAsCopy') {
+        const { of, ...rest } = copied.apply;
+        return moreFields(rest).size === 0 && !offBattlefield({ of }) && only({ of }, 'counters', 'damaged', 'attached', 'colorCount', 'anyOf', 'enteredThisTurn', 'diedThisTurn') ? body : null;
       }
       return moreFields(body).size === 0 ? body : null;
     }

@@ -40,6 +40,8 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
     let have = had;
     for (const s of steps) {
       if (s.op === 'draw' && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
+      // "with mana value less than or equal to that damage": the same.
+      if (!have && /"manaValueVs":\{"cmp":"[<>=!]+","n":\{"bound":"amount"/.test(ownWords(s))) ok = false;
       if (s.op === 'roll' || s.op === 'chooseValue') have = true;
       // A delayed trigger has its own event (CR 603.7): "that many" in it is that event's number or none.
       if (s.op === 'delayed') {

@@ -25,7 +25,8 @@ import type { CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task } from './state.js';
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
-import { activateForbidden, cantBeSacrificed, lifeLocked } from './playerRules.js';
+import { activateForbidden, cantBeSacrificed, countersForbidden, lifeLocked } from './playerRules.js';
+import { putCounters } from './replaceTasks.js';
 import { activationLimitProblem } from './restrictions.js';
 import { condition } from './triggers.js';
 import { moveObject, moveObjects } from './zones.js';
@@ -49,6 +50,8 @@ export interface ManaAbilityInfo {
   removeCounters: { kind: string; n: number }[];
   /** Cards milled to pay for it (CR 701.17b). */
   mill?: number;
+  /** "Put a -0/-1 counter on ~" as part of the cost. */
+  putCounters: { kind: string; n: number }[];
   /** Each entry is one possible result of one activation, in the order a choice indexes. */
   options: ManaType[][];
   restriction: SpendRestrictionIR | null;
@@ -114,7 +117,7 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (!entry || entry.ir.kind !== 'activated' || !entry.ir.mana) return null;
   const ir: AbilityOf<'activated'> = entry.ir;
   const info: ManaAbilityInfo = {
-    index, tap: ir.cost.tap === true, untap: ir.cost.untap === true, sacrificeSelf: false, life: 0, removeCounters: [],
+    index, tap: ir.cost.tap === true, untap: ir.cost.untap === true, sacrificeSelf: false, life: 0, removeCounters: [], putCounters: [],
     options: [[]], restriction: null, oncePerTurn: ir.limit === 'oncePerTurn', unsupported: null,
   };
   const bad = (why: string): void => { info.unsupported ??= why; };
@@ -126,7 +129,8 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
     else if (part.k === 'life' && num(part.n) !== null) info.life += num(part.n) as number;
     else if (part.k === 'removeCounters' && num(part.n) !== null) info.removeCounters.push({ kind: part.kind, n: num(part.n) as number });
     else if (part.k === 'removeCounters' && isX(part.n) && part.kind !== '*') (info.x ??= { counters: [], made: null }).counters.push(part.kind);
-    else if (part.k === 'mill') info.mill = (info.mill ?? 0) + part.n;
+    else if (part.k === 'mill' && num(part.n) !== null) info.mill = (info.mill ?? 0) + (num(part.n) as number);
+    else if (part.k === 'putCounters' && num(part.n) !== null) info.putCounters.push({ kind: part.kind, n: num(part.n) as number });
     else bad('its cost has a part the engine cannot pay by itself');
   }
   let options: ManaType[][] = [[]];
@@ -374,6 +378,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   if (info.mill !== undefined && zoneList(state, 'library', seat).length < info.mill) return refuse('There are not that many cards to mill.');
   if (info.sacrificeSelf && cantBeSacrificed(state, lib, id)) return refuse(d.name + " can't be sacrificed.");
   for (const c of info.removeCounters) if ((obj.counters[c.kind] ?? 0) < c.n) return refuse(d.name + ' does not have enough ' + c.kind + ' counters.');
+  for (const c of info.putCounters) if (countersForbidden(state, lib, { obj: id }, c.kind)) return refuse('No ' + c.kind + ' counters can be put on ' + d.name + '.');
   if (info.x && xMax(obj, info) < 1) return refuse(d.name + ' has no ' + (info.x.counters[0] ?? '') + ' counters to remove.');
   return { ok: true, obj, d, info };
 }
@@ -450,6 +455,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
     emit(state, 'public', { k: 'counters', on: { obj: id }, kind: c.kind, delta: -c.n, by: seat });
   }
   if (info.mill !== undefined) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-info.mill).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
+  for (const c of info.putCounters) putCounters(state, lib, id, c.kind, c.n, seat);
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
   addMana(state, seat, units);
   emit(state, 'public', { k: 'mana', seat, source: id, added: units.map((u) => u.type), activated: true });
@@ -592,7 +598,7 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       if (produces.length === 0) return;
       found.push({
         source: d.id, ability: index, produces,
-        costly: info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.mill !== undefined,
+        costly: info.sacrificeSelf || info.life > 0 || info.removeCounters.length > 0 || info.putCounters.length > 0 || info.mill !== undefined,
         isLand: d.types.includes('land'),
         snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'),
         restriction: info.restriction, tap: info.tap || info.untap, life: info.life,
