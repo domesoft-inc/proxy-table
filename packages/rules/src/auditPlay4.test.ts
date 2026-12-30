@@ -121,3 +121,25 @@ describe('an intervening "if" about a creature that has left again (CR 603.4, 60
     expect([cast([], []), cast([ox('Test Elk')], []), cast([ox()], []), cast([token('Test Ox', 1, 1)], []), cast([], [ox()])]).toStrictEqual([1, 1, 0, 0, 0]);
   });
 });
+
+describe('"Do this only once each turn" (CR 603.2h)', () => {
+  const sage = being('Test Sage', 'Wizard', '3/3', 'Whenever one or more opponents lose life, you may cast target instant or sorcery card from your graveyard. If that spell would be put into your graveyard, exile it instead. Do this only once each turn.');
+  const pings = ['One', 'Two', 'Three'].map((n) => spell('Test Ping ' + n, 'Each opponent loses 1 life.', '{R}'));
+  it('declined, it triggers again; done, it does not trigger again until the next turn', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[sage], []], hands: [pings, []], graveyards: [[spell('Test Boon', 'You gain 5 life.'), spell('Test Balm', 'You gain 7 life.')], []] });
+    const asks = (name: string, yes: boolean, at: string): number => {
+      const from = t.asked.length;
+      t.cast(0, name, both(aimAt([at]), say(yes)));
+      return t.asked.slice(from).filter((p) => p.body.k === 'targets').length;
+    };
+    expect(asks('Test Ping One', false, 'Test Boon')).toBe(1);
+    expect([asks('Test Ping Two', true, 'Test Boon'), t.life(0)]).toStrictEqual([1, 45]);
+    expect([asks('Test Ping Three', true, 'Test Balm'), t.life(0), exiled(t)]).toStrictEqual([0, 45, ['Test Boon']]);
+  });
+  it('two that triggered before it was done: only one of them does it', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[being('Test Host', 'Cat', '2/2', 'Whenever you cast a noncreature spell, you may pay X life, where X is that spell\'s mana value. If you do, create a 1/1 colorless Hero creature token and put X +1/+1 counters on it. Do this only once each turn.')], []], hands: [[spell('Test Slow', 'You gain 1 life.', '{3}'), spell('Test Quick', 'You gain 1 life.', '{2}')], []] });
+    t.put(0, 'Test Slow');
+    t.cast(0, 'Test Quick', say(true));
+    expect([board(t), countersOf(t, 'Hero'), t.life(0)]).toStrictEqual([['Test Host', 'Hero'], 2, 40]);
+  });
+});
