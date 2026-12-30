@@ -154,4 +154,19 @@ describe('costs that are paid with cards (CR 118.3, 601.2h, 702.74a)', () => {
     t.cast(0, 'Test Elk');
     expect(t.asked.flatMap((p) => (p.body.k === 'modes' ? p.body.texts : []))).toContain('Pay its evoke cost {R} rather than its mana cost');
   });
+  it('of several cards the payer chooses one, and is told what for', () => {
+    expect(evoke('Test Spark', 'Test Flash')).toStrictEqual({ asked: ['Pay its evoke cost (exile a red card in your hand) rather than its mana cost', 'Choose what to exile to pay for Test Imp'], hand: ['Test Flash'] });
+  });
+  it('the only card that can pay is no question', () => {
+    expect(evoke('Test Spark')).toStrictEqual({ asked: ['Pay its evoke cost (exile a red card in your hand) rather than its mana cost'], hand: [] });
+  });
+  it('so with a sacrifice for an ability', () => {
+    const altar = readCard('Test Altar', 'Artifact', '{1}', 'Sacrifice a creature: You gain 1 life.');
+    const given = (n: number): unknown[] => {
+      const t = playTable({ libraries: lands(2), battlefield: [[altar, ...['Test Ox', 'Test Yak'].slice(0, n).map((name) => creature(name, '{1}', 2, 2))], []] });
+      t.activate(0, 'Test Altar', 0);
+      return [t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : [])), lives(t)[0], t.sc.state.zones.battlefield.length];
+    };
+    expect([given(1), given(2)]).toStrictEqual([[[], 41, 1], [['Choose what to sacrifice to pay for Test Altar'], 41, 2]]);
+  });
 });

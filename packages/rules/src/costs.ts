@@ -868,6 +868,12 @@ const SAY: Record<ObjectPart['k'], string> = {
   sacrifice: 'Choose what to sacrifice', discard: 'Choose what to discard', exile: 'Choose what to exile',
   returnToHand: 'Choose what to return to your hand', tapOther: 'Choose what to tap', toGraveyard: 'Choose what to put into its owner\'s graveyard', counterOn: 'Choose what to put the counters on',
 };
+/** What is being paid for, by name: a spell, or the source of an ability. */
+function payingFor(state: GameState, lib: CardLibrary, ctx: PayContext): string {
+  const id = findObject(state, ctx.obj)?.stack?.kind === 'spell' ? ctx.obj : ctx.source;
+  const o = id === null ? undefined : findObject(state, id);
+  return o && !o.status.faceDown ? ' to pay for ' + chars(state, lib, o.id).name : '';
+}
 /** Prompt titles: what the player is doing, as the table reads it after their name (prompts.ts). */
 const DOING: Record<ObjectPart['k'], string> = {
   sacrifice: 'choosing what to sacrifice', discard: 'choosing what to discard', exile: 'choosing what to exile',
@@ -935,6 +941,9 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
     const sources = spread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source));
     if (spread.length === 1 && choose.length === 0 && enough && spread.every((c, k) => c.n === 0 || sources[k]?.length === 1 || sumOf(sources[k] ?? []) === c.n)) {
       memo = { choose: spread.map((c) => c.i), chosen: spread.map((c, k) => (sources[k] ?? []).flatMap((s) => Array.from({ length: s.has }, () => counterKey(s.id, s.kind))).slice(0, c.n)) };
+    } else if (spread.length === 0 && choose.length === 1 && doable && choose.every((c) => crewOf(c) === undefined && candidatesFor(state, lib, ctx.seat, c.part, ctx.source).length === c.n)) {
+      // So with cards and permanents: as many as there are of them is no question either (CR 118.3).
+      memo = { choose: choose.map((c) => c.i), chosen: choose.map((c) => candidatesFor(state, lib, ctx.seat, c.part, ctx.source)) };
     } else if (choose.length + spread.length > 0 && doable && enough) {
       const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
       const prompts: Prompt[] = choose.map((c, k) => {
@@ -950,7 +959,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, t) => {
         }
         return makePrompt(state, {
           seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard',
-          body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] },
+          body: { k: 'chooseObjects', from, min: c.n, max: c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) },
           default: { k: 'chooseObjects', objs: each?.[k] ?? from.slice(0, c.n) },
         });
       });
