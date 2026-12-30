@@ -123,3 +123,62 @@ describe('replacement effects whose order changes nothing are not asked about (C
     expect(strike(giant('Giant A', 'that much damage plus 1'), giant('Giant B', 'double that damage'))).toStrictEqual([[40, 34], 1]);
   });
 });
+
+describe('a cost that cannot be paid at all is not begun (CR 601.2h, 602.2b, 118.3)', () => {
+  const offers = (t: PlayTable, name: string): number => legalActions(t.sc.state, t.sc.lib, 0).filter((h) => h.obj === t.sc.id(name)).length;
+  const shut = (text: string): CardSpec => readCard('Test Ward', 'Enchantment', '{1}', text);
+  const sprout = placed(being('Test Sprout', 'Elf Druid', '0/2', '{T}: Add {G}.\nPut a -1/-1 counter on this creature: Untap this creature.'), { tapped: true });
+  const free = (t: PlayTable, name: string, ability: number): string => { const before = t.sc.state; const why = t.d.refuse(0, { t: 'activate', obj: t.sc.id(name), ability }); expect(t.sc.state).toBe(before); return why; };
+  it('"Put a -1/-1 counter on this creature" where none can be put', () => {
+    const t = playTable({ battlefield: [[sprout, shut("Creatures you control can't have counters put on them.")], []] });
+    expect([offers(t, 'Test Sprout'), free(t, 'Test Sprout', 1)]).toStrictEqual([0, 'You cannot pay this cost: Put a -1/-1 counter on Test Sprout.']);
+  });
+  it('and where one can, it untaps, also as its last act', () => {
+    const t = playTable({ battlefield: [[sprout], []] });
+    t.activate(0, 'Test Sprout', 1);
+    expect([countersOf(t, 'Test Sprout', '-1/-1'), t.sc.find('Test Sprout').status.tapped]).toStrictEqual([1, false]);
+    t.activate(0, 'Test Sprout', 1);
+    expect([board(t), t.sc.state.zones.stack]).toStrictEqual([[], []]);
+  });
+  it('a sacrifice, a discard, life', () => {
+    const altar = rock('Test Altar', 'Sacrifice a creature: You gain 1 life.\nDiscard two cards: You gain 1 life.\nPay 5 life: Draw a card.');
+    const t = playTable({ life: [4, 40], libraries: lands(2), battlefield: [[altar], []], hands: [[ox()], []] });
+    expect([0, 1, 2].map((i) => free(t, 'Test Altar', i))).toStrictEqual(['You cannot pay this cost: Sacrifice a creature.', 'You cannot pay this cost: Discard 2 cards.', 'You cannot pay this cost: Pay 5 life.']);
+    const u = playTable({ life: [6, 40], libraries: lands(2), battlefield: [[altar, ox('Test Yak')], []], hands: [[ox(), ox('Test Cow')], []] });
+    for (const i of [0, 1, 2]) u.activate(0, 'Test Altar', i);
+    expect([lives(u), u.hand(0).length, board(u)]).toStrictEqual([[3, 40], 1, ['Test Altar']]);
+  });
+  it('without the mana the ability may still be begun: mana can be made on the way (CR 602.2b, 601.2g)', () => {
+    const t = playTable({ pools: ['', ''], libraries: lands(2), battlefield: [[rock('Test Tome', '{1}: Draw a card.')], []] });
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Tome'), ability: 0 });
+    expect(t.sc.state.pending?.prompts[0]?.body.k).toBe('pay');
+  });
+  const seraph = readCard('Test Seraph', 'Legendary Creature — Angel', '{4}{W}{W}{W}', "You may pay {W} and tap four untapped creatures you control with flying rather than pay this spell's mana cost.\nFlying, lifelink", '7/7');
+  const birds = (n: number): CardSpec[] => Array.from({ length: n }, (_, i) => being('Bird ' + i, 'Bird', '1/1', 'Flying'));
+  it('an alternative cost that cannot be paid is not among the ways', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [birds(3), []], hands: [[seraph], []] });
+    t.cast(0, 'Test Seraph');
+    expect([asked(t, 'modes'), board(t).length]).toStrictEqual([0, 4]);
+    const u = playTable({ libraries: lands(2), battlefield: [birds(4), []], hands: [[seraph], []] });
+    u.cast(0, 'Test Seraph', modes(1));
+    expect([asked(u, 'modes'), u.sc.state.zones.battlefield.filter((id) => u.sc.state.objects[id]?.status.tapped).length]).toStrictEqual([1, 4]);
+  });
+  it('a spell none of whose costs can be paid is refused', () => {
+    const rite = readCard('Test Rite', 'Sorcery', '{1}', 'As an additional cost to cast this spell, pay 5 life.\nDraw two cards.');
+    const t = playTable({ life: [4, 40], libraries: lands(2), hands: [[rite], []] });
+    expect([offers(t, 'Test Rite'), t.d.refuse(0, { t: 'cast', obj: t.sc.id('Test Rite'), face: 'front' })]).toStrictEqual([0, 'You cannot pay this cost: Pay 5 life.']);
+  });
+  it('nor is it offered by "you may cast a Hero spell from your hand without paying its mana cost" (CR 118.9d)', () => {
+    const plan = readCard('Test Plan', 'Sorcery', '{X}{U}', 'Draw X cards. If X is 5 or more, you may cast a Hero spell from your hand without paying its mana cost.');
+    const hero = readCard('Test Hero', 'Creature — Human Hero', '{4}', 'As an additional cost to cast this spell, sacrifice an artifact.\nFlying', '3/3');
+    const go = (x: number, yes: boolean, ...field: CardSpec[]): [number, string[]] => {
+      const t = playTable({ libraries: lands(2), battlefield: [field, []], hands: [[plan, hero], []] });
+      t.cast(0, 'Test Plan', both((p) => (p.body.k === 'x' ? { k: 'x', x } : undefined), say(yes), (p, q) => (yes && p.body.k === 'chooseObjects' && p.body.min === 0 ? pick('Test Hero')(p, q) : undefined)));
+      return [asked(t, 'chooseObjects') + asked(t, 'yesNo'), board(t)];
+    };
+    expect(go(5, true)).toStrictEqual([0, []]);
+    expect(go(5, true, rock())[1]).toStrictEqual(['Test Hero']);
+    expect(go(5, false, rock())).toStrictEqual([1, ['Test Rock']]);
+    expect(go(4, true, rock())).toStrictEqual([0, ['Test Rock']]);
+  });
+});

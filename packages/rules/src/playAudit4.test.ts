@@ -68,10 +68,7 @@ describe('a cost paid with a card "exiled with" the source (CR 607.2a, 118.3)', 
   it('with none of its own left the cost cannot be paid', () => {
     const t = table([], [ox('Test Stray')]);
     const at = abilityOf(t, 'Test Den', 'Draw a card');
-    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Den'), ability: at });
-    const asked = t.sc.state.pending?.prompts[0];
-    expect(asked?.body.k === 'pay' && asked.body.plan === null).toBe(true);
-    expect(t.d.refuse(0, { t: 'answer', prompt: asked?.id ?? '', answer: { k: 'pay', plan: { taps: [], fromPool: [], life: 0, x: null } } })).not.toBe('');
+    expect(t.d.refuse(0, { t: 'activate', obj: t.sc.id('Test Den'), ability: at })).toBe("You cannot pay this cost: Put a creature exiled with Test Den into its owner's graveyard.");
     expect(exiled(t)).toStrictEqual(['Test Stray']);
   });
 });

@@ -489,7 +489,10 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   const from = card.zone;
   const foretold = isForetold(card);
   // CR 601.2b: the ways it may be cast, worked out while the card is still where it is cast from.
-  const ways = waysOf(state, lib, seat, card, face, info);
+  // One whose sacrifice, discard, life or the like nobody could pay is none of them (CR 601.2h, 118.3); with no other the spell is not begun.
+  const all = waysOf(state, lib, seat, card, face, info);
+  const ways = all.filter((w) => wayProblem(state, lib, seat, card, face, info, w.way) === null);
+  if (ways.length === 0 && all[0]) return no(wayProblem(state, lib, seat, card, face, info, all[0].way) ?? 'You cannot pay for that spell.');
 
   // The way suggested is the first that can be paid as things stand.
   const taxed = from === 'command' ? commanderTax(state, cardOf(state, card)?.key ?? '') : 0;
@@ -556,6 +559,9 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
   const only = castOnlyProblem(state, lib, seat, obj, info.name, abilities);
   if (only !== null) return only;
   if (!opts.free && info.noManaCost) return info.name + ' has no mana cost, so it cannot be cast by paying for it.';
+  // CR 118.9d, 601.2h: what the card itself or a rule adds is paid also when its mana cost is not.
+  const unpayable = costs.partsProblem(state, lib, seat, { parts: [...ownAdditional(d).parts, ...costs.changedParts(state, lib, seat, d)] }, face === obj.face ? obj.id : null);
+  if (unpayable !== null) return unpayable;
   // CR 601.2c: what it would need to target must be there.
   const asSpell: GameObject = { ...obj, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: obj.zone }) };
   if ((face === obj.face || castAsPart(state, lib, obj)) && !targetsThere(turnedTo(state, lib, obj, face), lib, seat, asSpell)) return 'There is no legal target for ' + info.name + '.';
@@ -666,6 +672,9 @@ export const startActivate: CastingModule['startActivate'] = (state, lib, seat, 
   if (problem !== null) return no(problem);
   const source = chars(state, lib, id);
   const ability = source.abilities[index]?.ir as AbilityOf<'activated'>;
+  // CR 602.2b, 601.2h: a sacrifice, a discard or the like that cannot be made is known before anything is asked.
+  const unpayable = costs.partsProblem(state, lib, seat, ability.cost, id);
+  if (unpayable !== null) return no(unpayable);
 
   const checkpoint = clone(state);
   // CR 602.2a: the ability is created on the stack, independent of its source (CR 113.7a).
@@ -1557,6 +1566,17 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   return firstTargets(needed, needed.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
 }
 
+/** What a way of casting this card has its caster pay besides mana: its own cost, what the card adds and what the rules in force add (CR 601.2f, 118.8). */
+const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>
+  [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast).parts, ...costs.changedParts(at, lib, seat, asCast)];
+
+/** Why this way of casting the card could not be paid for whatever mana there is, or null (costs.partsProblem). */
+function wayProblem(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): string | null {
+  const up = chars(turnedTo(state, lib, card, face), lib, card.id);
+  const asCast = turnedDown(way) ? asFaceDown(up) : way?.tag === BESTOW_TAG ? asBestowed(up) : up;
+  return costs.partsProblem(state, lib, seat, { parts: partsOfWay(state, lib, seat, way, info, asCast) }, face === card.face ? card.id : null);
+}
+
 /**
  * Whether seat could pay for casting this face of a card by one of the ways it may be cast, as far
  * as that is known before it is cast (CR 601.2b, 118.9): its mana cost, an alternative cost, or
@@ -1579,7 +1599,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     const manas: CostSymbol[][] = (halves ?? [[]]).flatMap((half) => costs.changedMana(at, lib, seat, asCast, [...(base.mana ?? []), ...half, ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []));
     // Mana that may only be spent on some spells counts for the card it could pay for (CR 106.6).
     // Life and the like that a rule in force adds to every such spell count too.
-    const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
+    const parts = partsOfWay(at, lib, seat, way, info, asCast);
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
     const help = helpers(at, lib, seat, helpWords(at, lib, seat, asCast), card.id, way?.tag);
     return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts }, card.id, face === card.face ? card.id : null, null));

@@ -693,7 +693,7 @@ The rules layer is in `ui/rules/` and does nothing at a free table.
 | `newGame(lib, setup, seed)` | A new game: commanders in the command zone, libraries shuffled, hands drawn, the first mulligan question waiting. `setup` is `{ decks: { commanders, cards }[] (def keys), settings, startingPlayer }`; `lib` is a `CardLibrary` from `makeLibrary(makeDef(...))`. |
 | `apply(state, lib, seat, action, v)` | The only way a game changes. Returns `{ ok: true, state, events, final }` or `{ ok: false, reason, fix }`. Never mutates `state`; never throws for anything a player sent. `final` means the action cannot be undone (it showed hidden cards). |
 | `viewFor(state, lib, seat \| null)` | Everything one seat (or a spectator) may see: `SeatView`, with `myPrompt`, `myActions`, `waiting`. |
-| `legalActions(state, lib, seat)` | What the seat can do now, as hints with labels. Everything offered is accepted. |
+| `legalActions(state, lib, seat)` | What the seat can do now, as hints with labels. Everything offered is accepted. A cast or activation with a cost other than mana that cannot be paid (a sacrifice, a discard, life) is not offered, and `apply` refuses it with the reason; one that only lacks mana may be begun, as mana can be made while paying (601.2g). |
 | `defaultAnswer(state, lib, seat)` | The action that moves the game on for that seat: its prompt's default, `cancel` for a cost it cannot pay, `pass` with priority; null when the game is not waiting for it. |
 | `waitingOn(state)` | Who the game waits for, with text safe for everyone. Empty only when the game is over. |
 | `describeEvent(state, lib, event, names)` | The public log line of an event, or null. |
