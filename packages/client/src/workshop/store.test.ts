@@ -353,6 +353,50 @@ describe('a damaged file beside the copy', () => {
     expect((await again.open('Test.xml')).doc.xml).toBe(doc.xml);
   });
 
+  it('is not removed on its own either until it has been kept aside', async () => {
+    const failing = async () => {
+      const all = disks();
+      const saved = await edit(all.workshop, 'Gamma Elk');
+      await all.work.write(STATE, bytes(CUT));
+      const disk = { full: true };
+      const workshop = createWorkshop(all.library, { ...all.work, write: (path, data) => (disk.full && path.endsWith('.damaged') ? Promise.reject(new Error('full')) : all.work.write(path, data)) });
+      return { ...all, saved, disk, workshop, before: new Map(all.work.files) };
+    };
+    const kept = (work: ReturnType<typeof memoryDisk>) => [[...work.files.keys()], text(work.files.get(`${STATE}.damaged`))];
+    const only = [[`${STATE}.damaged`], CUT];
+
+    // Edited back to what it was.
+    const back = await failing();
+    const { doc } = await back.workshop.open('Test.xml');
+    const same = editCard(doc, 0, card('Alpha Ox'));
+    await expect(back.workshop.save(same)).rejects.toThrow('kept aside');
+    expect(back.work.files).toEqual(back.before);
+    back.disk.full = false;
+    await back.workshop.save(same);
+    expect(kept(back.work)).toEqual(only);
+
+    // Its upload has arrived: the set opens, and another set can still be uploaded.
+    const arrived = await failing();
+    await arrived.library.write('customsets/Test.xml', bytes(arrived.saved.xml));
+    await arrived.library.write('customsets/Other.xml', bytes(SYNCED));
+    const other = await arrived.workshop.open('Other.xml');
+    await arrived.workshop.save(editCard(other.doc, 0, card('Delta Yak')));
+    const opened = await arrived.workshop.open('Test.xml');
+    expect([opened.doc.xml, opened.incoming]).toEqual([arrived.saved.xml, 'arrived']);
+    expect(await arrived.workshop.offerUpload()).toEqual({ files: ['Other.xml'], held: [] });
+    for (const [path, data] of arrived.before) expect(arrived.work.files.get(path), path).toEqual(data);
+    arrived.disk.full = false;
+    await arrived.workshop.open('Test.xml');
+    expect([COPY, STATE].some((path) => arrived.work.files.has(path))).toBe(false);
+    expect(text(arrived.work.files.get(`${STATE}.damaged`))).toBe(CUT);
+
+    // Thrown away by the player: gone, whatever could be kept.
+    const thrown = await failing();
+    await thrown.workshop.open('Test.xml');
+    expect((await thrown.workshop.discard('Test.xml')).xml).toBe(SYNCED);
+    expect(thrown.work.files.size).toBe(0);
+  });
+
   it('costs the groups or the waiting renames, not the set', async () => {
     const { work, workshop } = disks();
     const groups = { names: ['Frogs'], of: { 'alpha ox': 'Frogs' } };

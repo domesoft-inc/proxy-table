@@ -96,14 +96,17 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     await work.write(`${path}.damaged`, bytes);
     unkept.delete(path);
   };
+  /** Before a record is written over or removed: fails while a damaged one there has no copy. */
+  const ensureKept = async (path: string): Promise<void> => {
+    const old = unkept.get(path);
+    if (!old) return;
+    await keepAside(path, old).catch((error: unknown) => {
+      throw new Error(`A damaged file could not be kept aside, so it was left as it is (${error instanceof Error ? error.message : String(error)}).`);
+    });
+  };
   /** Every record is written through here. */
   const writeRecord = async (path: string, record: unknown): Promise<void> => {
-    const old = unkept.get(path);
-    if (old) {
-      await keepAside(path, old).catch((error: unknown) => {
-        throw new Error(`A damaged file could not be kept aside, so nothing was written over it (${error instanceof Error ? error.message : String(error)}).`);
-      });
-    }
+    await ensureKept(path);
     await work.write(path, encode(JSON.stringify(record)));
   };
   /**
@@ -120,7 +123,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     } catch {
       // Damaged, as below.
     }
-    // One that cannot be kept yet still opens; writeRecord() then tries again.
+    // One that cannot be kept yet still opens; ensureKept() then tries again.
     await keepAside(path, bytes).catch(() => {});
     return 'damaged';
   };
@@ -133,7 +136,9 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     }
     return found ?? { origins: [], offered: [] };
   };
-  const drop = async (file: string): Promise<void> => {
+  /** `thrownAway`: by the player, who wants none of it back. */
+  const drop = async (file: string, thrownAway = false): Promise<void> => {
+    if (!thrownAway) await ensureKept(`state/${file}.json`);
     // The copy first: without it the other two are never read.
     for (const path of [`${UPLOAD}/${file}`, `base/${file}`, `state/${file}.json`]) await work.remove(path);
     unkept.delete(`state/${file}.json`);
@@ -192,7 +197,8 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     if (before?.copy === sum) base = before.base ?? base;
     // Unless it is an upload that was undone and has not come back yet.
     if (copy === theirs && !(base === theirs && state.offered.length > 0)) {
-      await drop(file);
+      // While its damaged record cannot be kept, the copy stays for a later time; it is the shared file already.
+      if (await ensureKept(`state/${file}.json`).then(() => true, () => false)) await drop(file);
       return { doc: freshDoc(file, copy), incoming: 'arrived', ...damaged() };
     }
     let doc: SetDoc = { file, xml: copy, base, origins: kept.origins, ...(kept.deleted ? { deleted: kept.deleted } : {}) };
@@ -247,7 +253,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
       const xml = await synced(file);
       // First, or the second copy would keep what was thrown away with nothing left to mend it.
       if (copies && (await copies.list('')).some((e) => e.name === file) && !(await copyOut(file, xml))) throw new Error('The copy in Documents could not be reset, so nothing was discarded. Close the file and try again.');
-      await drop(file);
+      await drop(file, true);
       untold.delete(file);
       return freshDoc(file, xml);
     }),
@@ -259,11 +265,9 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     offerUpload: () => inTurn(async () => {
       const offer: { files: string[]; held: string[]; uncopied?: boolean } = { files: [], held: [] };
       for (const file of (await files(work, UPLOAD)).sort((a, b) => a.localeCompare(b))) {
-        if ((await open(file)).incoming === 'conflict') {
-          offer.held.push(file);
-          continue;
-        }
-        if ((await read(work, `${UPLOAD}/${file}`)) === null) continue;
+        const { incoming } = await open(file);
+        if (incoming === 'conflict') offer.held.push(file);
+        if (incoming !== 'none' || (await read(work, `${UPLOAD}/${file}`)) === null) continue;
         const state = await readState(file);
         const sum = md5((await work.read(`${UPLOAD}/${file}`)).bytes);
         state.offered = [...state.offered.filter((s) => s !== sum), sum].slice(-OFFERED_KEPT);
