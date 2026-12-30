@@ -14,11 +14,12 @@ export function closeConfirm(): void {
   close?.();
 }
 
-/** Asks, and runs `onYes` only if the player presses the `yes` button. Cancel, Escape or a press beside it does nothing. */
-export function askConfirm(question: string, yes: string, onYes: () => void): void {
+/** Asks, and runs `onYes` only if the player presses the `yes` button; `onNo` if the question goes any other way. */
+export function askConfirm(question: string, yes: string, onYes: () => void, onNo?: () => void): void {
   closeConfirm();
+  let agreed = false;
   const cancel = h('button.btn', { type: 'button', onclick: () => closeConfirm() }, 'Cancel');
-  const ok = h('button.btn.accent', { type: 'button', onclick: () => (closeConfirm(), onYes()) }, yes);
+  const ok = h('button.btn.accent', { type: 'button', onclick: () => ((agreed = true), closeConfirm(), onYes()) }, yes);
   const box = h(
     'div.pt-confirm',
     { role: 'alertdialog', ariaModal: 'true', ariaLabel: question },
@@ -48,5 +49,6 @@ export function askConfirm(question: string, yes: string, onYes: () => void): vo
     document.removeEventListener('keydown', onKey);
     backdrop.remove();
     if (opener && typeof opener.focus === 'function' && opener.isConnected) opener.focus();
+    if (!agreed) onNo?.();
   };
 }

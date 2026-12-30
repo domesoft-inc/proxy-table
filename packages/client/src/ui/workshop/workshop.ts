@@ -55,8 +55,8 @@ const describe = (error: unknown): string => (error instanceof Error ? error.mes
 const stem = (file: string): string => file.replace(/\.xml$/i, '');
 const NO_CLASH: Clash = { number: [], name: [] };
 
-/** Returns a way to close it without questions, its last change saved first. */
-export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): () => Promise<void> {
+/** Returns a way to close it, its last change saved first; false if the player chose to stay. */
+export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): () => Promise<boolean> {
   let doc: SetDoc | null = null;
   let entries: Entry[] = [];
   /** The cards of the file now and as it was, for the list. */
@@ -902,10 +902,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
 
   // --- moving about ---
   /** Goes on with `go`, asking first when XML was typed and not applied. */
-  const leaving = (go: () => void): void => {
+  const leaving = (go: () => void, stay?: () => void): void => {
     const xml = editor.querySelector<HTMLTextAreaElement>('.ws-xml');
     if (!xml || xml.value === shownXml) return go();
-    askConfirm('Discard the XML you typed and did not apply?', 'Discard', go);
+    askConfirm('Discard the XML you typed and did not apply?', 'Discard', go, stay);
   };
   const choose = (at: number): void => {
     if (at === chosen) return;
@@ -1162,9 +1162,10 @@ export function openWorkshop({ workshop, library, showUploads }: WorkshopDeps): 
   return async () => {
     (document.activeElement as HTMLElement | null)?.blur();
     // XML typed and not applied is asked about here as it is everywhere else.
-    await new Promise<void>((go) => leaving(go));
+    if (!(await new Promise<boolean>((answer) => leaving(() => answer(true), () => answer(false))))) return false;
     timers.forEach(clearTimeout);
     await lastSave.catch(() => {});
     shut();
+    return true;
   };
 }

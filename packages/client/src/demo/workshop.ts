@@ -71,11 +71,23 @@ function picker(label: string, folder: boolean, take: (files: File[]) => void): 
 
 const bytesOf = async (file: File): Promise<Uint8Array> => new Uint8Array(await file.arrayBuffer());
 
-let closeLast: (() => Promise<void>) | undefined;
+interface Screen { files: Files; imported: boolean; work: ReturnType<typeof memoryDisk> }
+
+let closeLast: (() => Promise<boolean>) | undefined;
+let shown: Screen = { files: {}, imported: false, work: memoryDisk() };
+let opening: Promise<void> = Promise.resolve();
+
+/** One after the other, each building on the one before, so that no import is lost to the next. */
+function open(change: (before: Screen) => Screen): void {
+  opening = opening.then(async () => {
+    if (!closeLast || (await closeLast())) show(change(shown));
+  });
+}
 
 /** Opens the workshop on these files, with the import buttons in its header. */
-async function open(files: Files, imported: boolean, work = memoryDisk()): Promise<void> {
-  await closeLast?.();
+function show(screen: Screen): void {
+  shown = screen;
+  const { files, imported, work } = screen;
   const library = memoryDisk(files);
   const workshop = createWorkshop(library, work);
   closeLast = openWorkshop({
@@ -91,15 +103,17 @@ async function open(files: Files, imported: boolean, work = memoryDisk()): Promi
   const sets = picker('Import set files', false, (chosen) => {
     void Promise.all(chosen.map(async (f) => [`customsets/${f.name}`, await bytesOf(f)] as const)).then((read) => {
       if (read.length === 0) return;
-      const pictures = imported ? Object.entries(files).filter(([path]) => path.startsWith('pics/')) : [];
-      void open(Object.fromEntries([...pictures, ...read]), true);
+      open((before) => {
+        const pictures = before.imported ? Object.entries(before.files).filter(([path]) => path.startsWith('pics/')) : [];
+        return { files: Object.fromEntries([...pictures, ...read]), imported: true, work: memoryDisk() };
+      });
     });
   });
   const pictures = picker('Import pictures', true, (chosen) => {
     const images = chosen.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
     // A set's pictures are in a folder named after it, however deep the chosen folder is.
     void Promise.all(images.map(async (f) => [`pics/CUSTOM/${f.webkitRelativePath.split('/').slice(-2).join('/')}`, await bytesOf(f)] as const)).then((read) => {
-      if (read.length > 0) void open({ ...files, ...Object.fromEntries(read) }, imported, work);
+      if (read.length > 0) open((before) => ({ ...before, files: { ...before.files, ...Object.fromEntries(read) } }));
     });
   });
   document.querySelector('.ws-head .ws-saved')!.before(sets, pictures);
@@ -107,13 +121,11 @@ async function open(files: Files, imported: boolean, work = memoryDisk()): Promi
 
 export async function startWorkshopDemo(): Promise<void> {
   const bytes = (s: string): Uint8Array => new TextEncoder().encode(s);
-  await open(
-    {
+  const files: Files = {
       ...Object.fromEntries(Object.entries(EXAMPLES).map(([set, cards]) => [`customsets/${set}.xml`, bytes(setFile(...cards).replaceAll('<name>Test</name>', `<name>${set}</name>`).replaceAll('>Test</set>', `>${set}</set>`))])),
       'pics/CUSTOM/Test/Puddle Knight.png': await picture('Puddle Knight', '#8a7f4a'),
       'pics/CUSTOM/Test/Sudden Drizzle.png': await picture('Sudden Drizzle', '#35607f'),
       'pics/CUSTOM/Test/Lantern Marsh.png': await picture('Lantern Marsh', '#2f6b56'),
-    },
-    false,
-  );
+    };
+  show({ files, imported: false, work: memoryDisk() });
 }
