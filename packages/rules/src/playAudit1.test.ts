@@ -140,6 +140,13 @@ describe('"Each creature that convoked this spell connives" when one of them has
     const t = cast('Test Rat', ['Test Rat', 'Test Bat']);
     expect([board(t), countersOf(t, 'Test Bat'), t.sc.state.zones.library[0]!.length, yard(t, 0).sort()]).toStrictEqual([['Test Bat', 'Their Ox'], 1, 1, ['Card A', 'Card B', 'Test Plot', 'Test Rat']]);
   });
+  it('one that another player has taken since: that player draws, discards and puts the counter (CR 701.50a)', () => {
+    const t = playTable({ libraries: [[ox('Card A'), ox('Card B')], [ox('Card X'), ox('Card Y')]], pools: ['BBBB', ''], hands: [[scheme], []], battlefield: [[ox('Test Rat'), ox('Test Bat')], [ox('Their Ox')]] });
+    t.put(0, 'Test Plot', both(aimAt(['Their Ox']), (p, x) => (p.body.k === 'chooseObjects' && p.title.includes('convoke') ? pick('Test Rat', 'Test Bat')(p, x) : undefined)));
+    t.d.act(0, { t: 'fix', op: { op: 'control', obj: t.sc.id('Test Rat'), to: 1, until: 'permanent' } });
+    t.settle();
+    expect([yard(t, 0).sort(), yard(t, 1).sort(), countersOf(t, 'Test Rat'), countersOf(t, 'Test Bat')]).toStrictEqual([['Card A', 'Test Plot'], ['Card X', 'Their Ox'], 1, 1]);
+  });
   it('with all of them there each does; one that did not convoke does not', () => {
     const t = cast('Their Ox', ['Test Rat']);
     expect([countersOf(t, 'Test Rat'), countersOf(t, 'Test Bat'), t.sc.state.zones.library[0]!.length]).toStrictEqual([1, 0, 2]);
