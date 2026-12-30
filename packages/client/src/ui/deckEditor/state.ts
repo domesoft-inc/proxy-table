@@ -104,7 +104,7 @@ export class EditorState {
   private saving: Promise<void> = Promise.resolve();
   /** True once the deck is among My decks (a new, untouched deck is not). */
   private stored = false;
-  private deleting = false;
+  private deletingId: string | null = null;
   private offReplaced: () => void = () => {};
   private offFlush: () => void = () => {};
 
@@ -276,7 +276,7 @@ export class EditorState {
       this.timers.clear(this.timer);
       this.timer = null;
     }
-    if (this.deleting || (this.saved !== 'unsaved' && this.saved !== 'failed')) return this.saving;
+    if (this.deck.id === this.deletingId || (this.saved !== 'unsaved' && this.saved !== 'failed')) return this.saving;
     const deck = this.deck;
     this.setSaved('saving');
     this.saving = this.saving
@@ -342,16 +342,19 @@ export class EditorState {
     if (id === this.deck.id) {
       if (this.timer !== null) this.timers.clear(this.timer);
       this.timer = null;
-      this.deleting = true;
+      this.deletingId = id;
       try {
         await this.saving;
-        this.saved = 'empty';
+        if (this.deck.id === id) this.saved = 'empty';
         await this.decks.remove(id);
-        await this.replace(emptyDeck('', this.timers.now()), false);
+        // Another deck opened meanwhile stays, with its history.
+        if (this.deck.id === id) {
+          await this.replace(emptyDeck('', this.timers.now()), false);
+          this.setPref('lastDeck', null);
+        }
       } finally {
-        this.deleting = false;
+        this.deletingId = null;
       }
-      this.setPref('lastDeck', null);
     } else await this.decks.remove(id);
   }
 

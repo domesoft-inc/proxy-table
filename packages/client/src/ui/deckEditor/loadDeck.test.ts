@@ -136,3 +136,20 @@ describe('a deck deleted while a save is under way', () => {
     made.state.dispose();
   });
 });
+
+describe('another deck opened while one is being deleted', () => {
+  it('is saved and stays open', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    await made.state.saveNow();
+    const gone = made.state.remove(made.state.deck.id);
+    await made.state.newDeck();
+    made.state.add(cardNamed('Plains'), MAIN);
+    const id = made.state.deck.id;
+    await made.state.saveNow();
+    await gone;
+    expect(made.state.deck.id).toBe(id);
+    expect(await made.state.decks.load(id)).toBeDefined();
+    made.state.dispose();
+  });
+});
