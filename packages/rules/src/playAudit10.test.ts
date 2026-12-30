@@ -146,3 +146,31 @@ describe('a token that is a copy of an Aura enchants what its controller chooses
     expect(t.sc.all('Test Curse').map((o) => o.attachedTo)).toStrictEqual([{ player: 1 }, { player: 1 }]);
   });
 });
+
+describe('squad and replicate do not trigger when their cost was not paid (CR 603.4, 702.157a, 702.56a)', () => {
+  const crew = being('Test Crew', 'Human Soldier', '2/2', 'Squad {1}');
+  const paying = (n: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined);
+  const triggered = (t: PlayTable): number => t.sc.state.events.filter(({ e }) => e.k === 'trigger').length;
+  it('squad: once for the creature that was cast, and not for the tokens', () => {
+    const t = playTable({ libraries: lands(2), pools: ['CC', ''], hands: [[crew], []] });
+    t.cast(0, 'Test Crew', paying(2));
+    expect([board(t), triggered(t)]).toStrictEqual([['Test Crew', 'Test Crew', 'Test Crew'], 1]);
+    expect(t.asked.map((p) => p.body.k)).not.toContain('orderTriggers');
+  });
+  it('squad paid no times, and a creature that was not cast', () => {
+    const t = playTable({ libraries: lands(2), hands: [[crew], []] });
+    t.cast(0, 'Test Crew', paying(0));
+    expect([board(t), triggered(t)]).toStrictEqual([['Test Crew'], 0]);
+    const back = playTable({ libraries: lands(2), hands: [[spell('Test Rise', 'Return target creature card from your graveyard to the battlefield.')], []], graveyards: [[crew], []] });
+    back.cast(0, 'Test Rise', aimAt(['Test Crew']));
+    expect([board(back), triggered(back)]).toStrictEqual([['Test Crew'], 0]);
+  });
+  it('replicate', () => {
+    const run = (n: number): [number, number] => {
+      const t = playTable({ libraries: lands(2), pools: ['CC', ''], hands: [[spell('Test Spark', 'You gain 1 life.\nReplicate {1}')], []] });
+      t.cast(0, 'Test Spark', paying(n));
+      return [t.life(0), triggered(t)];
+    };
+    expect([run(0), run(2)]).toStrictEqual([[41, 0], [43, 1]]);
+  });
+});
