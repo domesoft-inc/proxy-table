@@ -17,11 +17,11 @@
 .ws-label { color: var(--dim); font-size: 11px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
 
 /* header */
-.ws-head { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: rgb(19 24 36 / 72%); backdrop-filter: blur(14px); }
+.ws-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: rgb(19 24 36 / 72%); backdrop-filter: blur(14px); }
 .ws-title { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .ws-title h2 { font-size: 17px; font-weight: 750; letter-spacing: -0.01em; }
 .ws-logo { width: 28px; height: 28px; border-radius: 9px; background: conic-gradient(from 210deg, var(--accent), var(--accent-2), var(--gold), var(--accent)); box-shadow: 0 0 22px rgb(157 140 255 / 55%); }
-.ws-tabs { display: flex; gap: 2px; padding: 3px; overflow-x: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.ws-tabs { flex: none; max-width: 100%; display: flex; gap: 2px; padding: 3px; overflow-x: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
 .ws-tab { padding: 6px 14px; white-space: nowrap; background: none; border: 0; border-radius: 9px; color: var(--dim); font-weight: 600; transition: background 140ms, color 140ms; }
 .ws .ws-tab:hover:not(:disabled) { color: var(--text); }
 .ws .ws-tab.current { background: var(--panel-2); color: var(--text); box-shadow: 0 1px 8px rgb(0 0 0 / 40%); }
