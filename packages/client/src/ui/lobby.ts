@@ -519,7 +519,8 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
         names: view.players.map((p) => p.name),
         turn: (view.settings.mode === 'rules' ? rulesView?.turn.number : view.turn?.number) ?? 1,
         rules: view.settings.mode === 'rules',
-        life: view.players.map((p) => p.life),
+        // As drawn: in a rules game the room's own view still holds the totals of the lobby.
+        life: shown.players.map((p) => p.life),
         libraryCounts: view.players.map((p) => p.libraryCount),
       });
       renderTable(shown, {
