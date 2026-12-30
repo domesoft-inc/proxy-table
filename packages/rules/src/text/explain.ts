@@ -1427,6 +1427,7 @@ export function conditionText(c: ConditionIR): string {
     case 'result': {
       const more = c.n ? c.n[1] + (c.n[0] === '<=' ? ' or fewer ' : c.n[0] === '=' ? ' ' : ' or more ') : null;
       const tail = ' this way';
+      if (c.hand) return 'your hand was discarded' + tail;
       if (c.was) return 'it was ' + aFilter(c.filter ?? {});
       if (c.of === 'died') return (more !== null ? more + resultNoun('x', c.filter, true).replace(/ x$/, '') + ' died' : article(resultNoun('x', c.filter, false).replace(/ x$/, '')) + ' died') + tail;
       if (c.of === 'returned') return (more !== null ? more + resultNoun(c.of, c.filter, true).replace(' returned ', ' were returned ') : article(resultNoun(c.of, c.filter, false)).replace(' returned ', ' was returned ')) + tail;

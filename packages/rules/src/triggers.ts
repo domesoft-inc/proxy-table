@@ -1442,6 +1442,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
         // CR 603.7a: a delayed trigger does not see what happened before it was created.
         if (e.seq < dt.created) continue;
         if (!isPlaying(state, ctx.controller) || !eventsOf(dt.when).some((w) => triggerMatches(state, w, fact, ctx, lib))) continue;
+        // "When it dies this turn, if you control your commander, ...": asked as it would trigger too, not only as it resolves (CR 603.4).
+        const meanwhile = eventsOf(dt.when).find((w) => triggerMatches(state, w, fact, ctx, lib))?.while;
+        if (meanwhile && condition(state, lib, meanwhile, { ...ctx, it: fact.subject }) === false) continue;
         const ability: AbilityOf<'triggered'> = {
           kind: 'triggered', conf: dt.confidence, span: dataSpan(dt.text), when: clone(dt.when), optional: false, effect: clone(dt.effect),
         };

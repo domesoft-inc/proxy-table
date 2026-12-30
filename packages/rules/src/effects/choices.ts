@@ -7,7 +7,7 @@ import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
 import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
-import type { EffectIR, PlayerRef, Quantity, ResultOf, StepIR, TotalStat } from '../ir.js';
+import type { EffectIR, PlayerRef, Quantity, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { cantBeSacrificed, countersForbidden, rulesInForce } from '../playerRules.js';
@@ -18,6 +18,7 @@ import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
 import { doesNothing } from './idle.js';
+import { doneAs } from './results.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole } from './context.js';
@@ -106,9 +107,6 @@ function askModes(run: Run, step: Modal, open: number | undefined, answers: Answ
 /** A list of modes chosen before (CR 700.2): the instructions of the modes chosen take its place. */
 export const chosenModal = (_run: Run, step: StepOf<'_chosen'>): Out => step.steps;
 
-/** What an optional instruction must really have done for "if you do" to hold (effects/results.ts). */
-const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
-
 /** What a player does alone, said in full by a verb and a number. */
 const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gainLife', 'loseLife', 'scry', 'surveil', 'playerSacrifices', 'search', 'shuffle']);
 
@@ -184,7 +182,7 @@ export function inWords(run: Run, e: EffectIR, asked?: Seat): string {
   const named = only && (only.revealedTo === 'all' || (asked !== undefined && only.revealedTo.includes(asked))) && !only.status.faceDown ? chars(run.state, run.lib, only.id).name : only ? 'that card' : null;
   const words = chainText(e.steps);
   const said = named === null ? putThere(run, e, words, asked) : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
-  return namedWords(bareVerb(said).replace(/^you /, '').replace(/^it connives\b/, 'have it connive'), sourceDerived(run)?.name ?? 'this card');
+  return namedWords(bareVerb(said).replace(/^you /, '').replace(/^it connives\b/, 'have it connive').replace(/^(it|~) (become|lose)\b/, 'have $1 $2'), sourceDerived(run)?.name ?? 'this card');
 }
 
 /**
@@ -238,6 +236,12 @@ const NOT_NOW: ReadonlySet<string> = new Set(['body', 'abilities', 'effect', 'if
 /** Which one "it" is, after an offer that begins with it ("exile it (Test Ox)"): several such questions follow each other when several creatures die together. */
 function whichIt(run: Run, e: EffectIR): string {
   // The targets it names, by name: with only one to choose the game chose it, and the player was never asked (CR 608.2d).
+  // "Attach it to target creature": which Equipment as well as which creature.
+  const [tie] = e.steps;
+  if (tie?.op === 'attach' && e.steps.length === 1 && (tie.what.t === 'it' || tie.to.t === 'it')) {
+    const ends = [tie.what, tie.to].map((ref) => (ref.t === 'it' || ref.t === 'target' ? objectsOf(run, ref).map((id) => openName(run, id)) : []));
+    if (ends.every((names) => names.length === 1 && names[0] !== '')) return ' (' + ends.map(([name]) => name).join(' to ') + ')';
+  }
   const aimed: string[] = [];
   JSON.stringify(e.steps, (k, v: unknown) => {
     if (NOT_NOW.has(k)) return undefined;
@@ -331,15 +335,15 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (step.ifYouDont && lone?.op === 'counters' && lone.on.t === 'self' && !objectsOf(run, lone.on).some((id: ObjId) => state.objects[id]?.zone === 'battlefield')) return [...step.ifYouDont.steps];
   // "You may exile up to one other target artifact" with none chosen: there is nothing to say yes to (CR 601.2c, 608.2d).
   if (!step.must && lone && 'what' in lone && typeof lone.what === 'object' && lone.what.t === 'target' && lone.what.req.min === 0 && announcedTargets(run, lone.what.i).length === 0) return [...(step.ifYouDont?.steps ?? [])];
-  // "When you do" follows what was done (CR 603.12): not where no counter can be put.
-  const none = lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
+  // "When you do" follows what was done (CR 603.12): not where no counter can be put, nor where what it speaks of has gone.
+  const none = (step.must && doesNothing(run, step.body)) || lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
     const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const [choice, act] = step.body.steps;
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
-    const of = last === undefined ? undefined : DONE_AS[last.op];
+    const of = doneAs(last);
     return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];
   }
   // What can only do nothing (the token to exile has ceased to exist, no artifact to sacrifice) cannot be chosen: nobody
@@ -371,7 +375,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const only = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
   // "Sacrifice one of them" is a choice and the instruction itself: that one counts.
   const act = only ?? (step.body.steps.length === 2 && step.body.steps[0]?.op === 'chooses' ? step.body.steps[1] : undefined);
-  const done = act === undefined ? undefined : DONE_AS[act.op];
+  const done = doneAs(act);
   const gate = (steps: QStep[]): QStep[] => (done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done }, then: { steps: steps as StepIR[] } }]);
   // "You may discard a card. If you do, it deals 1 damage": a discarded card deals no damage, so "it" is
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".

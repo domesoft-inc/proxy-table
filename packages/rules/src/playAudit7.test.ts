@@ -173,8 +173,9 @@ describe('a cost that cannot be paid at all is not begun (CR 601.2h, 602.2b, 118
     const hero = readCard('Test Hero', 'Creature — Human Hero', '{4}', 'As an additional cost to cast this spell, sacrifice an artifact.\nFlying', '3/3');
     const go = (x: number, yes: boolean, ...field: CardSpec[]): [number, string[]] => {
       const t = playTable({ libraries: lands(2), battlefield: [field, []], hands: [[plan, hero], []] });
-      t.cast(0, 'Test Plan', both((p) => (p.body.k === 'x' ? { k: 'x', x } : undefined), say(yes), (p, q) => (yes && p.body.k === 'chooseObjects' && p.body.min === 0 ? pick('Test Hero')(p, q) : undefined)));
-      return [asked(t, 'chooseObjects') + asked(t, 'yesNo'), board(t)];
+      t.cast(0, 'Test Plan', both((p) => (p.body.k === 'x' ? { k: 'x', x } : undefined), say(yes), (p, q) => (yes && p.body.k === 'chooseObjects' && p.body.max > 0 && p.body.min === 0 ? pick('Test Hero')(p, q) : undefined)));
+      // (With no card that can be cast its player is only told so.)
+      return [t.asked.filter((p) => p.body.k === 'yesNo' || (p.body.k === 'chooseObjects' && p.body.max > 0)).length, board(t)];
     };
     expect(go(5, true)).toStrictEqual([0, []]);
     expect(go(5, true, rock())[1]).toStrictEqual(['Test Hero']);

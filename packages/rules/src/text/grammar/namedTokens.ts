@@ -6,6 +6,7 @@
 //    of the token, so it belongs with the token's making when that depends on a condition.
 // The token phrases themselves are in token.ts.
 import type { AbilityIR, ConditionIR, Quantity, ResultOf, StepIR } from '../../ir.js';
+import { wholeHand } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, seq, word } from './kit.js';
 
@@ -29,7 +30,7 @@ export function ifYouDid(prev: StepIR | undefined): ConditionIR | null {
   if (!prev) return null;
   if (prev.op === 'tap' && prev.orUntap) return null;
   // "Discard a card. If you do, ...", "Sacrifice a creature. If you do, ...": told to you.
-  if ((prev.op === 'discard' && !prev.all) || (prev.op === 'playerSacrifices' && !prev.all)) return prev.who === 'you' ? { c: 'result', of: prev.op === 'discard' ? 'discarded' : 'sacrificed' } : null;
+  if ((prev.op === 'discard' && !prev.all) || (prev.op === 'playerSacrifices' && !prev.all)) return prev.who === 'you' ? { c: 'result', of: prev.op === 'discard' ? 'discarded' : 'sacrificed', ...(wholeHand(prev) ? { hand: true as const } : {}) } : null;
   const of = DID[prev.op];
   return of === undefined ? null : { c: 'result', of };
 }

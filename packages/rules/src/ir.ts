@@ -1452,6 +1452,7 @@ export type ConditionIR =
   | { c: 'unpaid' }
   /** "If an artifact was destroyed this way": the instruction before did it to one or more (n) such objects (CR 608.2c). */
   | { c: 'result'; of: ResultOf; filter?: ObjectFilter; n?: [Comparison, number]; paid?: true;
+      /** "Discard your hand. If you do": that was done, whatever the hand held (CR 118.5). */ hand?: true;
       /** "If it was an artifact": only what it was is asked, wherever it went instead (CR 608.2h, 903.9b). */ was?: true }
   /** "If an opponent is dealt 6 or more damage this way": one such player was, by the damage instruction before (CR 120.3). */
   | { c: 'dealtThisWay'; who: 'anOpponent' | 'aPlayer' | 'you'; n: [Comparison, number] }
@@ -2171,6 +2172,9 @@ export type Duration = 'untilEOT' | 'untilYourNextTurn' | 'whileSource' | 'perma
 // ---------------------------------------------------------------------------------------------
 // Small builders for IR supplied as data (Stage 1 cards, intrinsic abilities, tests)
 // ---------------------------------------------------------------------------------------------
+
+/** "Discard your hand": every card in it, which may be none and is a discard of the hand all the same (CR 118.5, 701.9a). */
+export const wholeHand = (s: StepIR): boolean => s.op === 'discard' && !s.filter && !s.random && (s.all === true || (typeof s.n === 'object' && 'cards' in s.n && s.n.cards === 'hand' && s.n.of === s.who));
 
 /** The span of an ability that was not read from text. */
 export function dataSpan(text: string): Span {

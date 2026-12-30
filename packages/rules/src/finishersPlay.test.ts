@@ -113,7 +113,7 @@ describe('a cheaper spell of the same kind, or a token instead', () => {
     const run = (choose: string[], hand = [big, small, other, creature('Test Elf', '{1}', 1, 1)]): [number, boolean] => {
       const t = playTable({ libraries: libs().slice(0, 2), hands: [hand, []], battlefield: [[pair], []] });
       const had = t.life(0);
-      t.cast(0, 'Test Lesson', (p) => (p.body.k === 'chooseObjects' ? (expect(t.names(p.body.from)).toStrictEqual(['Test Hint']), pick(...choose)(p, t)) : undefined));
+      t.cast(0, 'Test Lesson', (p) => (p.body.k === 'chooseObjects' && p.body.max > 0 ? (expect(t.names(p.body.from)).toStrictEqual(['Test Hint']), pick(...choose)(p, t)) : undefined));
       const token = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).find((d) => d.name === 'First Ember Bright');
       return [t.life(0) - had, token?.keywords.includes('haste') === true];
     };

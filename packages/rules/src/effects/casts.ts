@@ -10,7 +10,7 @@ import { matchBody } from '../layers.js';
 import { manaValueOf, printedValues } from '../library.js';
 import type { Answer } from '../prompts.js';
 import type { Json, ObjId } from '../state.js';
-import { findObject } from '../state.js';
+import { findObject, zoneList } from '../state.js';
 import { canSee } from '../view.js';
 import { lookingAt } from './choices.js';
 import { began as startsCasting, noteHere } from './results.js';
@@ -130,6 +130,14 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing a card to ' + (step.play ? 'play' : 'cast'), private: true,
       body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: 'You are looking at these cards. None of them can be ' + (step.play ? 'played' : 'cast') + '.' },
+      default: { k: 'chooseObjects', objs: [] },
+    }));
+  }
+  // Nor of a hand: that none of its cards can be cast is for its player alone to know (CR 400.2). An empty one hides nothing.
+  if (cands.length === 0 && !answers && step.what.t === 'each' && step.what.filter.zone === 'hand' && zoneList(state, 'hand', run.you).some((id) => findObject(state, id)?.revealedTo !== 'all')) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'choosing a card to ' + (step.play ? 'play' : 'cast'), private: true,
+      body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: 'No card in your hand can be ' + (step.play ? 'played' : 'cast') + ' this way.' },
       default: { k: 'chooseObjects', objs: [] },
     }));
   }

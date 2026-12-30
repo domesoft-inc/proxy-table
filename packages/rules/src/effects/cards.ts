@@ -6,6 +6,7 @@ import { allChars, chars } from '../characteristics.js';
 import { laterDuration } from '../later.js';
 import { holdsNow } from './flow.js';
 import type { StepIR } from '../ir.js';
+import { wholeHand } from '../ir.js';
 import { withSharedType } from '../landTypes.js';
 import { matchBody } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
@@ -159,9 +160,6 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null, amo
   return 'next';
 }
 
-/** "Discard their hand": all of it, whatever the number. */
-const wholeHand = (s: CountStep): boolean => typeof s.n === 'object' && 'cards' in s.n && s.n.cards === 'hand' && s.n.of === 'thatPlayer';
-
 /** A discard several players make at the same time as it stands: a plain number of cards of each one's own hand, or all of it. */
 export const discardedTogether = (s: StepIR | undefined): s is CountStep =>
   s?.op === 'discard' && s.who === 'thatPlayer' && !s.whoRef && (typeof s.n === 'number' || wholeHand(s)) && !s.random && !s.unlessControls && !/"thatPlayer"/.test(JSON.stringify(s.filter ?? null));
@@ -174,6 +172,8 @@ export const discardedTogether = (s: StepIR | undefined): s is CountStep =>
 export function discardTogether(run: Run, step: StepOf<'_discardTogether'>, answers: Answer[] | null): Out {
   const out = discard(run, wholeHand(step.step) ? { ...step.step, all: true as const } : step.step, answers, step.seats.filter((seat) => isPlaying(run.state, seat)));
   if (out !== 'next') return out;
+  // Who discarded their hand did so also when it held no card (CR 118.5).
+  if (wholeHand(step.step)) { run.memo.doers = step.seats.filter((seat) => isPlaying(run.state, seat)); return 'next'; }
   const log = resultLog(run);
   const gone = log.objs.filter((o) => o.of === 'discarded' && o.at === log.ran.discarded).map((o) => o.lki.owner);
   run.memo.doers = step.seats.filter((seat) => gone.includes(seat));
