@@ -79,10 +79,10 @@ function cants(state: GameState, lib: CardLibrary, seat: Seat, what: Rule<'playe
 }
 
 /** A filter about spells or sources, wherever the object is: the zone a filter names is not asked. */
-function fits(state: GameState, filter: ObjectFilter | undefined, d: Derived, f: InForce): boolean {
+function fits(state: GameState, filter: ObjectFilter | undefined, d: Derived, f: InForce, lib?: CardLibrary): boolean {
   if (filter === undefined) return true;
   const { zone: _zone, ...rest } = filter;
-  return matchesFilter(state, rest, d, { controller: f.controller, source: f.source });
+  return matchesFilter(state, rest, d, { controller: f.controller, source: f.source }, lib);
 }
 
 /** Whether a rule about objects is about d (as rules.ts reads "affected"). */
@@ -462,7 +462,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     const rule = f.rule;
     if (rule.k !== 'costChange' || rule.self) continue;
     const who = f.seats !== null ? f.seats.includes(caster) : rule.who === 'you' ? caster === f.controller : rule.who === 'eachOpponent' ? caster !== f.controller : rule.who === 'eachPlayer';
-    if (!who || !fits(state, rule.spells, { ...d, controller: caster }, f)) continue;
+    if (!who || !fits(state, rule.spells, { ...d, controller: caster }, f, lib)) continue;
     // "Spells you cast that target the chosen player": the player chosen for the source is among the spell's targets (CR 601.2c, 614.12).
     if (rule.targetsChosenPlayer && !targetsChosen(state, d.id, f.source)) continue;
     // "Spells that target ~": the source of the rule is among the spell's targets.

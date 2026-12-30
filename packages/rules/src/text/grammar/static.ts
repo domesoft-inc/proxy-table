@@ -187,6 +187,8 @@ const spellsYouCast: P<{ spells: ObjectFilter; who: 'you' | 'eachOpponent' }> = 
 
 /** Rule changes that are not about one group of objects (CR 305.2, 402.2, 601.2f). */
 const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
+  map(seq(lit('spells you cast that share a card type with the exiled card'), word('cost', 'costs'), manaRun, word('less'), opt(lit('to cast'))), ([, , delta]) =>
+    ({ mods: [rule({ k: 'costChange', spells: { typeOfExiled: true }, who: 'you', delta, reduce: true })] })),
   map(seq(spellsYouCast, word('cost', 'costs'), manaRun, word('less', 'more'), opt(lit('to cast'))), ([s, , delta, dir]) =>
     ({ mods: [rule({ k: 'costChange', spells: s.spells, who: s.who, delta, reduce: dir === 'less' })] })),
   map(lit('you may play an additional land on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: 1 })] })),

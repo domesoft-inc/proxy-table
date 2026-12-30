@@ -11,6 +11,7 @@ import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import { chars, controllerOf } from './characteristics.js';
+import { linkedIds } from './linked.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
 import { readTurnLog } from './state.js';
 import { foughtTheGone } from './turnFacts.js';
@@ -35,7 +36,7 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 export function hasMore(f: ObjectFilter): boolean {
   return f.attackingYou === true || f.onCreature === true || f.targetsYou === true || f.noManaSpent === true || f.notFromHand === true || f.onSource === true || f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
     || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
-    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.notPutByMe !== undefined || f.controllerDamagedBy !== undefined
+    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.notPutByMe !== undefined || f.controllerDamagedBy !== undefined
     || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
 }
 
@@ -98,6 +99,11 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.mvWithinIt) {
     const of = env?.look?.({ t: 'it' })?.manaValue;
     if (of === undefined || d.manaValue > of) return false;
+  }
+  if (f.typeOfExiled) {
+    const lib = env?.lib;
+    const types = linkedIds(state, source, 'exiled').flatMap((id: ObjId) => (state.objects[id] && lib ? chars(state, lib, id).types : []));
+    if (!d.types.some((t) => types.includes(t))) return false;
   }
   if (f.unlikeYourAuras) {
     const lib = env?.lib;
