@@ -40,3 +40,12 @@ describe('the wheel’s featured item', () => {
     expect(wonFeatured(p, now + 6 * HOUR)).toBe(false);
   });
 });
+
+it('never features the same item twice running', () => {
+  let before = '';
+  for (let at = Date.UTC(2026, 0, 1); at < Date.UTC(2028, 0, 1); at += 6 * HOUR) {
+    const { id } = featuredItem(at);
+    expect(id).not.toBe(before);
+    before = id;
+  }
+});
