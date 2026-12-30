@@ -28,7 +28,7 @@ function factsOf(ui: Ui): BattlefieldFacts {
     }
   }
   const apart = (card: CardView): string => (hosts.has(card.iid) ? card.iid : '');
-  if (!rules) return { host: (card) => card.attachedTo ?? null, signature: apart };
+  if (!rules) return { host: (card) => card.attachedTo ?? null, signature: (card) => JSON.stringify([apart(card), card.attacking ?? null]) };
   return {
     lane: (card) => {
       const types = rules.object(card.iid)?.rules?.types;
