@@ -627,6 +627,8 @@ export type StepIR =
    * player" (the 'player' binding) for the rest of the effect and for what it sets up.
    */
   /** mostLife: "a player with the most life or tied for most life". */
+  /** "Change the target of target spell with a single target": you choose a different legal one if there is one (CR 115.7a). */
+  | { op: 'changeTarget'; what: Ref }
   | { op: 'choosePlayer'; from: 'opponent' | 'any'; mostLife?: true }
   /**
    * "Target opponent chooses a creature they control": that player picks n of their own permanents
@@ -1609,6 +1611,8 @@ export interface TargetReq {
   upTo?: Quantity;
   /** With upTo, "X target creatures": exactly that many, not fewer (CR 601.2c). */
   exactly?: true;
+  /** "target spell with a single target" (CR 115.7). */
+  singleTargetSpell?: true;
   /**
    * "another target creature", "up to two other target players", said after an earlier "target" of
    * the same spell or ability: none of the targets chosen for the requirements before this one

@@ -1156,6 +1156,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (!matchesFilter(state, d, rest, you, sourceOf(obj), targetEnv(state, lib, obj))) return false;
   } else if (!matchesFilter(state, d, filter, you, sourceOf(obj), targetEnv(state, lib, obj))) return false;
   // CR 702.11b hexproof, 702.18a shroud, 702.16b protection from the spell or the ability's source.
+  if (req.singleTargetSpell && findObject(state, d.id)?.stack?.targets.flat().length !== 1) return false;
   const seen = d.keywords.includes('hexproof') && d.controller !== you && ignoresHexproof(state, lib, you) ? { ...d, keywords: d.keywords.filter((k) => k !== 'hexproof') } : d;
   return untargetable(state, seen, you, sourceDerivedOf(state, lib, obj)) === null && !targetForbidden(state, lib, target, obj);
 }

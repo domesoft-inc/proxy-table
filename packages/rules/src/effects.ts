@@ -60,7 +60,7 @@ import { castNow, mayCast, ownerMayCast } from './effects/casts.js';
 import { hideaway } from './effects/hideaway.js';
 import { castSuspended, suspend } from './effects/suspend.js';
 import { replace } from './effects/replace.js';
-import { cascade, copySpell } from './effects/copies.js';
+import { cascade, changeTarget, copySpell } from './effects/copies.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL, PAY_LIFE } from './enterReveal.js';
 import { cloak } from './cloak.js';
@@ -277,6 +277,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   hideaway,
   replace,
   copySpell,
+  changeTarget,
   cascade,
   suspend, castSuspended,
   cloak, meld,

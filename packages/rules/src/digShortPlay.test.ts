@@ -11,7 +11,7 @@ describe('lands put down, and proliferate for each one short', () => {
     const t = playTable({ hands: [[survey], []], battlefield: [[rock], []], libraries: [[field, fill(1), fill(2), fill(3), fill(4), fill(5)], []] });
     t.sc.find('Stone').counters.charge = 1;
     t.cast(0, 'Survey', (p) => (p.body.k === 'chooseObjects' && p.body.max > 0 && p.body.from.includes(t.sc.id('Field')) ? { k: 'chooseObjects', objs: [t.sc.id('Field')] }
-      : p.body.k === 'proliferate' ? { k: 'proliferate', objs: [t.sc.id('Stone')], players: [] } as never : undefined));
+      : undefined));
     expect(t.sc.find('Field').status.tapped).toBe(true);
     expect(t.asked.length).toBeGreaterThan(1);
   });

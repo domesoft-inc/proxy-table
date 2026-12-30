@@ -15,6 +15,39 @@ import { randomizeBottom } from './looks.js';
 
 const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;
 
+// --- changeTarget ----------------------------------------------------------------------------
+
+/**
+ * CR 115.7a: the one target of a spell is changed to another that is legal for the spell, chosen by
+ * whoever's effect this is. With no other legal target it stays as it was.
+ */
+export function changeTarget(run: Run, step: StepOf<'changeTarget'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const id = objectsOf(run, step.what).find((o) => findObject(state, o)?.zone === 'stack' && o !== run.obj.id);
+  const spell = id === undefined ? undefined : findObject(state, id);
+  if (!spell?.stack || spell.stack.targets.flat().length !== 1) return 'next';
+  const offer = newTargetsOffer(state, lib, spell);
+  if (!offer) return 'next';
+  const i = offer.now.findIndex((list) => list.length === 1);
+  const now = offer.now[i]?.[0];
+  if (now === undefined) return 'next';
+  const legal = offer.legal.map((list, j) => (j === i ? list.filter((t) => JSON.stringify(t) !== JSON.stringify(now)) : []));
+  const others = legal[i] ?? [];
+  if (others.length === 0) return 'next';
+  const a = answers?.[0];
+  if (!a) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: spell.id, title: 'choosing a new target for the spell',
+      body: { k: 'targets', reqs: offer.reqs, legal },
+      default: { k: 'targets', chosen: legal.map((list, j) => (j === i ? list.slice(0, 1) : [])) },
+    }));
+  }
+  const chosen = a.k === 'targets' ? a.chosen[i]?.[0] : undefined;
+  spell.stack.targets[i] = [{ ...(chosen ?? (others[0] as typeof now)) }];
+  announceTargets(state, spell);
+  return 'next';
+}
+
 // --- copySpell -------------------------------------------------------------------------------
 
 /** Where a copySpell instruction is: the copies still to make, those made, and the question open. */
