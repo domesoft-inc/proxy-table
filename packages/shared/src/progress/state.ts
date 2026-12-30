@@ -39,6 +39,9 @@ export function capBoard(p: Progress, random: () => number = Math.random): void 
 }
 /** The store opens at level 1. */
 export const hasStoreKey = (p: Progress): boolean => p.level >= 1;
+/** The casino is not shown before this level; reaching it drops a casino chip. */
+export const CASINO_LEVEL = 10;
+export const hasCasino = (p: Progress): boolean => p.level >= CASINO_LEVEL;
 
 const FIRST_CHEST = 'chest-universal';
 const DRAFT_THEMES: readonly ChestTheme[] = CHEST_THEMES.map((t) => t.id).filter((t) => t !== 'universal');
@@ -73,6 +76,7 @@ const chestId = (id: string): string => (CHESTS.some((c) => c.id === id) ? id : 
 export interface LevelUp {
   level: number;
   storeKey?: true;
+  casinoChip?: true;
   chest?: string;
   draft?: string[];
 }
@@ -99,6 +103,7 @@ function addXp(p: Progress, amount: number, random: () => number): LevelUp[] {
       up.draft = draft(random);
       p.drafts.push(up.draft);
     }
+    if (p.level === CASINO_LEVEL) up.casinoChip = true;
     ups.push(up);
   }
   fillBoard(p, random);

@@ -3,7 +3,7 @@ import { CHESTS } from './catalog.js';
 import { BOARD_SIZE, boardSize, capFor, TEMPLATES, advance, deal, fits, templateOf, textOf, type Challenge, type DeckProfile } from './challenges.js';
 import { costOf, dividerStep, dividers } from './levels.js';
 import { applyAction, freshProfile, normalizeProfile, type Profile, type ProfileAction } from './profile.js';
-import { REFRESH_WINDOW_MS, draft, finishGame, grantXp, hasStoreKey, refreshChallenge, refreshesLeft, setDeck } from './state.js';
+import { CASINO_LEVEL, REFRESH_WINDOW_MS, draft, finishGame, freshProgress, grantXp, hasCasino, hasStoreKey, refreshChallenge, refreshesLeft, setDeck, type LevelUp } from './state.js';
 import { baseXpFor, noStats, placementOf, rollsFor, scoreOf, type MatchStats } from './stats.js';
 
 const DECK: DeckProfile = { name: 'Test', cards: ['Llanowar Elves', 'Shock'], colors: ['R', 'G'], types: { creature: 20, instant: 6 } };
@@ -257,5 +257,18 @@ describe('a board that grows with the level', () => {
     expect(normalizeProfile(JSON.parse(JSON.stringify(p))).board).toHaveLength(5);
     reach(600);
     expect(p.board).toHaveLength(63);
+  });
+});
+
+describe('the casino', () => {
+  it('opens at level 10, which drops a casino chip once', () => {
+    const p = freshProgress();
+    const below: LevelUp[] = [];
+    while (p.level < CASINO_LEVEL - 1) below.push(...grantXp(p, costOf(p.level + 1) - p.xp, () => 0.5));
+    expect(hasCasino(p)).toBe(false);
+    expect(below.some((up) => up.casinoChip)).toBe(false);
+    expect(grantXp(p, costOf(CASINO_LEVEL), () => 0.5)[0]).toMatchObject({ level: CASINO_LEVEL, casinoChip: true });
+    expect(hasCasino(p)).toBe(true);
+    expect(grantXp(p, costOf(p.level + 1), () => 0.5)[0]!.casinoChip).toBeUndefined();
   });
 });

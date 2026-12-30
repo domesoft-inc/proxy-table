@@ -464,7 +464,8 @@ answering during it. A free table has no end and no rules to count with, so it h
 
 ## The casino
 
-**Casino**, the button with the poker chip on the main screen, opens the casino floor: click a game to play it. There is no real money
+The casino stays hidden until you reach **level 10**. The game that gets you there drops a **Casino Chip** on your
+receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the casino floor: click a game to play it. There is no real money
 in it. Playing alone works with nobody hosting;
 playing with friends needs your game server. Beside each game played
 with Pizza Rolls are your own stats: how often you have played, and the rolls spent and gained.

@@ -1,7 +1,8 @@
 // The screen after a game: the verdict, the card of the match, the XP receipt tallying up and
 // everything that happened, over everything until closed.
 import './scoreboard.css';
-import { MANA, manaTotal, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
+import { CASINO_LEVEL, MANA, hasCasino, manaTotal, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
+import { profile } from './profile.js';
 import { onReceipts, tableReceipts } from './social.js';
 import { onWagerOutcome, wagerOutcome } from './wagers.js';
 import { backUrl } from '../store/apply.js';
@@ -223,6 +224,16 @@ function wagerLines(box: HTMLElement, earned: number, gameId: string): void {
   box.replaceChildren(...lines);
 }
 
+/** The drop that opens the casino. */
+function chipDrop(delay: number): HTMLElement {
+  const el = make('div', 'sb-chip-drop');
+  el.style.animationDelay = `${delay}ms`;
+  const words = make('span');
+  words.append(make('b', '', 'Casino Chip'), make('small', '', `Level ${CASINO_LEVEL} drop: the Casino is now open on the main screen`));
+  el.append(make('i', 'sb-chip', '♠'), words);
+  return el;
+}
+
 function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement {
   let row = 0;
   const delay = (): number => 500 + row * 120;
@@ -260,16 +271,19 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
   const rolls = line(`${n(p.rolls)} for placing + ${n(r.score)} score`, r.rolls, (x) => `+${n(x)} 🍕`, 'rolls');
   rolls.prepend(make('em', '', 'Pizza Roll payout'));
   if (wagers) root.append(wagers);
-  if (r.cards) note(`${r.cards} scratch card${r.cards === 1 ? '' : 's'}: scratch ${r.cards === 1 ? 'it' : 'them'} in the Casino`, '🎟');
+  // Nothing tells of the casino before it opens; the cards wait there.
+  if (r.cards && hasCasino(profile())) note(`${r.cards} scratch card${r.cards === 1 ? '' : 's'}: scratch ${r.cards === 1 ? 'it' : 'them'} in the Casino`, '🎟');
   // A huge challenge can be worth a hundred levels: sum them up instead of listing each.
   const many = r.levels.length > 6;
   if (many) {
     note(`${n(r.levels.length)} levels, up to level ${n(r.levels[r.levels.length - 1]!.level)}`, '⬆');
     note(`${n(r.levels.filter((l) => l.draft).length)} new chest picks`, '🎁');
   }
-  for (const up of many ? r.levels.filter((l) => l.storeKey) : r.levels) {
+  for (const up of many ? r.levels.filter((l) => l.storeKey || l.casinoChip) : r.levels) {
     if (up.storeKey) note('Level 1: Store Key unlocked, plus a Rare Chest', '🔑');
     else note(`Level ${up.level}${up.draft ? ': pick 1 of 3 chests' : ''}`, '⬆');
+    if (up.casinoChip) root.append(chipDrop(delay()));
+    if (up.casinoChip) row += 1;
   }
   if (r.levels.some((l) => l.draft || l.chest)) root.append(make('p', 'sb-dim', 'Your chests are waiting in your Inventory on the main screen.'));
   return root;

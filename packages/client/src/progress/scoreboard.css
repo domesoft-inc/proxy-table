@@ -113,3 +113,9 @@ body:has(> .pt-over) .sb-scroll { padding-top: 62px; }
 .sb-over .sb-line.wager.up b { color: #7dff8a; }
 .sb-over .sb-line.wager.down b { color: #ff6b7a; }
 .sb-over .sb-line.wager.sum { font-size: 1.15em; font-weight: 900; border-top: 2px solid rgba(232, 182, 74, 0.6); }
+/* The casino chip, dropped on reaching the level that opens the casino. */
+.sb-chip-drop { display: flex; align-items: center; gap: 14px; margin-block: 8px; padding: 12px 14px; border-radius: 10px; border: 1px solid #f2c230; background: linear-gradient(90deg, rgba(163, 25, 47, 0.55), rgba(242, 194, 48, 0.12)); }
+.sb-chip-drop span { display: grid; gap: 2px; }
+.sb-chip-drop b { font-size: 1.15em; color: #ffd75e; }
+.sb-chip { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; border: 6px dashed #f4ead0; background: radial-gradient(circle, #c8213c 55%, #7c1022); box-shadow: 0 0 0 2px #a3192f, 0 0 18px rgba(255, 215, 94, 0.6); color: #fff; font-style: normal; font-size: 22px; animation: sb-chip-flip 900ms ease-out both; animation-delay: inherit; }
+@keyframes sb-chip-flip { from { transform: rotateY(720deg) scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }

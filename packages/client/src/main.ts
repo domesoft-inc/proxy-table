@@ -15,7 +15,7 @@ import { loadTokenArt } from './data/tokenArt.js';
 import { isDesktopApp, setKnownHosts } from './net/serverAddress.js';
 import { createSeatStore } from './net/seatStore.js';
 import { startCosmetics } from './store/apply.js';
-import { hasStoreKey, itemEntry } from '@proxytable/shared';
+import { hasCasino, hasStoreKey, itemEntry } from '@proxytable/shared';
 import { browserBacking, onProfile, noteBotGame, openProfile, payGameSaved, practiceReceipt, profile, profileState, type ProfileBacking } from './progress/profile.js';
 import { button, challengeBoard, make, xpBar } from './progress/ui.js';
 import { testLevels } from './progress/testLevels.js';
@@ -71,13 +71,15 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
       const card = make('section', 'pg-card pg-head pg-menu');
       const purse = make('b');
       const note = make('p', 'pg-dim');
+      const casino = casinoEntrance(openCasinoLayer);
       const say = (): void => {
         const { profile: p, problem } = profileState();
         const items = p.owned.filter((id) => itemEntry(id)).length;
         const waiting = p.chests.length + p.drafts.length;
-        purse.textContent = `${p.rolls.toLocaleString('en-US')} Pizza Rolls · ${items.toLocaleString('en-US')} items${p.scratchCards?.length ? ` · ${p.scratchCards.length} scratch card${p.scratchCards.length > 1 ? 's' : ''}` : ''}${waiting ? ` · ${waiting} chest${waiting > 1 ? 's' : ''} waiting` : ''}`;
+        purse.textContent = `${p.rolls.toLocaleString('en-US')} Pizza Rolls · ${items.toLocaleString('en-US')} items${hasCasino(p) && p.scratchCards?.length ? ` · ${p.scratchCards.length} scratch card${p.scratchCards.length > 1 ? 's' : ''}` : ''}${waiting ? ` · ${waiting} chest${waiting > 1 ? 's' : ''} waiting` : ''}`;
         note.textContent = problem ?? '';
         note.hidden = !problem;
+        casino.hidden = !hasCasino(p);
       };
       say();
       const off = onProfile(() => (card.isConnected ? say() : off()));
@@ -86,7 +88,7 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
         purse,
         button('ptl-btn', 'Inventory', () => openInventoryLayer(openShop, openDeckEditor)),
         button('ptl-btn', 'Match History', openHistoryLayer),
-        casinoEntrance(openCasinoLayer),
+        casino,
       );
       card.append(xpBar(), row, note);
       // Only on the test profile of development pages.
@@ -112,7 +114,8 @@ async function profileBacking(): Promise<ProfileBacking> {
 export async function startApp(root: HTMLElement): Promise<void> {
   const params = new URLSearchParams(location.search);
   const demo = import.meta.env.DEV && params.has('demo');
-  const fixtures = import.meta.env.DEV && params.has('fixtures');
+  // The demo file (demo/fileDemo.ts) says so itself: a file's address cannot be relied on to carry it.
+  const fixtures = import.meta.env.DEV && (params.has('fixtures') || 'proxyTableDemo' in globalThis);
   if (import.meta.env.DEV && params.has('workshop')) {
     startCosmetics();
     await (await import('./demo/workshop.js')).startWorkshopDemo();
