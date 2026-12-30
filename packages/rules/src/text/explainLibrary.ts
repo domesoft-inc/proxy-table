@@ -53,7 +53,9 @@ export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): 
   const { name, ...unnamed } = s.filter;
   const kind = Object.keys(unnamed).length === 0 ? '' : w.filterText(unnamed, false).replace(/ ?card$/, '');
   const noun = (kind === '' ? '' : kind + ' ') + (many ? 'cards' : 'card') + (name === undefined ? '' : ' named ' + name) + (s.notSelfName ? ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '') + (s.shareLandType ? ' that share a land type' : '');
-  const what = s.anyNumber ? 'any number of ' + noun : s.n === 1 ? w.article(noun) : (s.split ? '' : 'up to ') + w.amountText(s.n) + ' ' + noun;
+  // "A basic land card or a card named ...": descriptions side by side, one of them a name.
+  const either = !many && Object.keys(s.filter).join() === 'anyOf' && s.filter.anyOf?.some((f) => f.name !== undefined) ? s.filter.anyOf : null;
+  const what = either ? either.map(({ name: n, ...f }) => w.article((Object.keys(f).length === 0 ? '' : w.filterText(f, false).replace(/ ?card$/, '') + ' ') + 'card') + (n === undefined ? '' : ' named ' + n)).join(' or ') : s.anyNumber ? 'any number of ' + noun : s.n === 1 ? w.article(noun) : (s.split ? '' : 'up to ') + w.amountText(s.n) + ' ' + noun;
   const zones = s.zones ?? ['library'];
   const where = 'your ' + (zones.length === 1 ? zones[0] : zones.length === 2 ? zones.join(' and/or ') : zones.slice(0, -1).join(', ') + ', and/or ' + zones[zones.length - 1]);
   const it = many ? 'them' : 'it';
