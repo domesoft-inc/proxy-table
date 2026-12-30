@@ -5,11 +5,17 @@ import { escapeXml, unescapeXml } from './xmlText.js';
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const inText = (block: string, edit: (text: string) => string): string =>
-  block.replace(/(<text>)([\s\S]*?)(<\/text>)/, (whole, open: string, raw: string, close: string) => {
-    const text = unescapeXml(raw);
-    const next = edit(text);
-    // Left as spelled unless it changes.
-    return next === text ? whole : `${open}${escapeXml(next)}${close}`;
+  block.replace(/(<text>)([\s\S]*?)(<\/text>)/, (_, open: string, raw: string, close: string) => {
+    // Markup inside the text is not text: a comment is left, and what CDATA holds is as written.
+    const parts = raw.split(/(<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>)/).map((part) => {
+      if (part.startsWith('<!--')) return part;
+      if (part.startsWith('<![CDATA[')) return `<![CDATA[${edit(part.slice(9, -3))}]]>`;
+      const text = unescapeXml(part);
+      const next = edit(text);
+      // Left as spelled unless it changes.
+      return next === text ? part : escapeXml(next);
+    });
+    return `${open}${parts.join('')}${close}`;
   });
 
 /**

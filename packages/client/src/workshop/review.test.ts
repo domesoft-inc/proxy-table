@@ -205,3 +205,8 @@ it('keeps a rename for a set it cannot read', async () => {
   await relinkSets(workshop, ['B.xml', 'Gone.xml'], 'Ox', 'Elk');
   expect((await workshop.renames())[0]?.files).toEqual(['B.xml']);
 });
+
+it('keeps CDATA and comments in rules text', () => {
+  const block = card('A', { text: '<![CDATA[A card named Ox.]]><!-- named Ox --> &amp; a card named Ox.' });
+  expect(renameReferences(block, 'Ox', 'Bull')).toContain('<text><![CDATA[A card named Bull.]]><!-- named Ox --> &amp; a card named Bull.</text>');
+});
