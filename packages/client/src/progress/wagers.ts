@@ -21,7 +21,7 @@ const WAIT_MS = 8000;
 
 export interface LobbyBets {
   room: string;
-  /** Seats by name, and the bettor's own. */
+  /** Seats by name, and the bettor's own; -1 for someone watching. */
   names: string[];
   mine: number;
   startingLife: number;
@@ -35,6 +35,10 @@ export interface GameBets {
   rules: boolean;
   life: number[];
   libraryCounts: number[];
+  /** Watching without a seat: nothing of the game's result is sent to them as a player's is. */
+  watching?: boolean;
+  /** The rules game is over, so the life totals shown are the last. */
+  over?: boolean;
 }
 
 const n = (value: number): string => value.toLocaleString('en-US');
@@ -375,8 +379,26 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
   return settling;
 }
 
+/** A watcher goes by the end-of-match rows everyone is sent: who won, what each did, how long it took. */
+function judgeWatched(at: GameBets): void {
+  if (!at.over || !receipts?.gameId) return;
+  const rows = new Map(receipts.rows.map((r) => [r.seat, r]));
+  const winner = receipts.rows.find((r) => r.won)?.seat;
+  void settle(at.room, {
+    winner: winner ?? null,
+    life: [...at.life],
+    turns: at.turn,
+    seconds: receipts.rows.find((r) => r.seconds !== undefined)?.seconds ?? null,
+    stats: at.names.map((_, seat) => {
+      const stats = rows.get(seat)?.stats;
+      return stats ? Object.fromEntries(WAGER_STATS.map((key) => [key, stats[key]])) : null;
+    }),
+  }, true, receipts.gameId);
+}
+
 function judge(): void {
   const at = game;
+  if (at?.rules && at.watching) return judgeWatched(at);
   if (!at?.rules || !result || receipts?.gameId !== result.gameId) return;
   const rows = receipts.rows;
   const facts: GameFacts = {
@@ -476,7 +498,7 @@ function endGame(): void {
   chip = null;
 }
 
-/** Called each time the game is drawn, for a seated player: the bets lock. */
+/** Called each time the game is drawn, for a seated player or a watcher: the bets lock. */
 export function showGameWagers(next: GameBets | null): void {
   if (!next || !hasSportsbook(profile())) return endGame();
   board = icon = lobby = null;
@@ -488,6 +510,7 @@ export function showGameWagers(next: GameBets | null): void {
   } else game = { ...next, opened: game.opened };
   if (betsIn(next.room).some((w) => !w.locked)) void act({ k: 'wagerLock', room: next.room }).then(drawChip);
   drawChip();
+  if (next.watching) judge();
 }
 
 export function hideWagers(): void {

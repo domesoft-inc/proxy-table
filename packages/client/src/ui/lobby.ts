@@ -512,9 +512,10 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       const watchers = info && info.spectators > 0 ? ` · ${watchingText(info.spectators)}` : '';
       const looking = client.rules.view;
       if (panel) spectatorPanel.update({ names: view.players.map((p) => p.name), out: view.players.map((_, i) => looking !== null && !looking.result && looking.players[i]?.status !== 'playing'), chosen: isOut && seat === null ? own : seat, whole: !rules, allCursors: getPref(ALL_CURSORS, false), autoFollow: getPref(AUTO_FOLLOW, false), windows: getPref(WINDOWS, true), bigPreview: getPref(BIG_PREVIEW, true) });
-      // The bets placed in the waiting room lock here. A watcher has none.
-      showGameWagers(client.spectator ? null : {
+      // The bets placed in the waiting room lock here, a watcher's too.
+      showGameWagers({
         room,
+        ...(client.spectator ? { watching: true, over: !!rulesView?.result } : {}),
         names: view.players.map((p) => p.name),
         turn: (view.settings.mode === 'rules' ? rulesView?.turn.number : view.turn?.number) ?? 1,
         rules: view.settings.mode === 'rules',
@@ -554,16 +555,16 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     // Still before the start.
     if (!waiting) showWaitingRoom(enteringText);
     waiting!.update(view, status.state === 'joined', client.rules, info);
-    // Wagers: before the start, for a seated player. The test page lets one person try them against
-    // the computer.
+    // Wagers: before the start, for players and watchers. The test page lets one person try them
+    // against the computer.
     if (view && !view.started) {
       const people = view.players.length - (info?.bots?.length ?? 0);
       const test = profileState().test;
-      showLobbyWagers(waiting!.wagers, client.spectator || (offline && !test) ? null : {
+      showLobbyWagers(waiting!.wagers, offline && !test ? null : {
         room,
         // Alone, the board waits for company.
         names: people < 2 && !test ? [] : view.players.map((p) => p.name),
-        mine: view.seat,
+        mine: client.spectator ? -1 : view.seat,
         startingLife: view.settings.startingLife,
         rules: view.settings.mode === 'rules',
       });

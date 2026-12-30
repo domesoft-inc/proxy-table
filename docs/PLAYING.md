@@ -1083,7 +1083,8 @@ game then misbehaves, close the window and start again.
 
 Once the **Sportsbook** has dropped (your first finished game from level 1), in an online game a **Wagers** icon sits at the left of the waiting room. Click it to open the
 **Sportsbook**, and click it again to put it away; it stays the way you left it. Bet your own Pizza Rolls
-before the game starts; nobody else's are touched.
+before the game starts; nobody else's are touched. People watching the game can bet too, if they join
+to watch before it starts and have the Sportsbook themselves.
 
 1. Type how many Pizza Rolls to stake: any amount you have, or **All in** for the lot.
 2. Click any outcome. You can place as many as 20 bets, of as many kinds as you like.
