@@ -5,7 +5,8 @@ import { asFake } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
 import { openCasino } from './casino.js';
 
-vi.mock('./sound.js', () => ({ lever: vi.fn(), tick: vi.fn(), thunk: vi.fn(), blip: vi.fn(), jingle: vi.fn() }));
+// Every sound, as the games' own timers may ring any of them after a test is done.
+vi.mock('./sound.js');
 
 useFakeDom();
 
