@@ -13,6 +13,19 @@ const NAMES: Record<string, readonly [file: string, name: string]> = {
   '🦅': ['eagle', 'Eagle'], '🗽': ['liberty', 'Statue of Liberty'], '🎆': ['fireworks', 'Fireworks'], '⭐': ['star', 'Star'], '🍔': ['burger', 'Burger'], '🤠': ['hat', 'Cowboy hat'],
 };
 
+/** Kept, so that the browser holds on to what was fetched. */
+let ready: HTMLImageElement[] = [];
+/** Fetches and unpacks every picture ahead of time: one must be there the moment it is uncovered. */
+export function preloadPictures(): void {
+  if (ready.length) return;
+  ready = Object.values(FILES).map((url) => {
+    const img = new Image();
+    img.src = url;
+    void img.decode?.().catch(() => undefined);
+    return img;
+  });
+}
+
 export const pictureName = (icon: string): string => NAMES[icon]?.[1] ?? icon;
 
 /** `alt` '' where words beside it already say what it is. */

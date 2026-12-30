@@ -204,27 +204,65 @@ export const explosion = (): void => {
 // Scratch cards.
 
 /**
- * A coin dragged over silver: the scrape's body, the grit on top of it and flakes crackling off.
- * `speed`, 0 to 1: a quick drag is louder and brighter. The strokes overlap, so it is one sound.
+ * The sound of a coin on paper, to be looped: hiss with the lows taken out, broken up unevenly the
+ * way the edge catches on the fibres a few hundred times a second.
  */
-export const rasp = sparingly(45, (speed: number = 0.5): void => {
-  const loud = 0.35 + 0.65 * speed;
-  noise([
-    { at: 0, seconds: 0.11, hz: 850 + 700 * speed + Math.random() * 200, loud: 0.75 * loud, q: 1.1 },
-    { at: 0, seconds: 0.08, hz: 2600 + 1800 * speed + Math.random() * 600, loud: 0.4 * loud, q: 2 },
-    ...Array.from({ length: 3 }, () => ({ at: Math.random() * 0.045, seconds: 0.008, hz: 3000 + Math.random() * 4000, loud: 0.9 * loud, q: 6 })),
-  ]);
-});
-/** A place rubbed clean. */
-const cleared = (): void => {
-  noise([{ at: 0, seconds: 0.05, hz: 1500, loud: 0.6, q: 2 }]);
-  play([{ at: 0, hz: 260, to: 620, seconds: 0.07, wave: 'sine', loud: 0.3 }]);
-};
+export function paperGrain(length: number, rate: number, random: () => number = Math.random): Float32Array {
+  const out = new Float32Array(length);
+  let left = 0;
+  let bite = 0;
+  let before = 0;
+  let high = 0;
+  let soft = 0;
+  for (let i = 0; i < length; i++) {
+    if (left-- <= 0) {
+      left = Math.floor(rate * (0.0006 + 0.0022 * random()));
+      bite = 0.25 + 0.75 * random() ** 2;
+    }
+    const white = random() * 2 - 1;
+    high = 0.8 * (high + white - before);
+    before = white;
+    // A little off the very top: paper is dry, not sharp.
+    soft += 0.55 * (high - soft);
+    out[i] = soft * bite;
+  }
+  return out;
+}
+
+let scrape: { of: AudioContext; source: AudioBufferSourceNode; gain: GainNode } | null = null;
+
+/** The coin moving: it sounds for as long as this goes on being called. `speed`, 0 to 1. */
+export function rasp(speed = 0.5): void {
+  try {
+    const volume = gainFor('cards');
+    const audio = volume > 0 ? audioContext() : null;
+    if (!audio) return;
+    if (audio.state !== 'running') void audio.resume().catch(() => undefined);
+    if (scrape?.of !== audio) {
+      const buffer = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+      buffer.getChannelData(0).set(paperGrain(buffer.length, audio.sampleRate));
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const gain = audio.createGain();
+      gain.gain.value = 0;
+      source.connect(gain).connect(audio.destination);
+      source.start();
+      scrape = { of: audio, source, gain };
+    }
+    const now = audio.currentTime;
+    const { source, gain } = scrape;
+    source.playbackRate.setTargetAtTime(0.75 + 0.5 * speed, now, 0.02);
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime((0.35 + 0.65 * speed) * volume, now, 0.012);
+    // Nothing more from the coin: it has stopped.
+    gain.gain.setTargetAtTime(0, now + 0.07, 0.025);
+  } catch {
+    // No sound here.
+  }
+}
 /** A picture uncovered, a step higher for each one. */
-export const uncover = (nth: number): void => {
-  cleared();
-  play([{ at: 0.05, hz: 600 * 1.08 ** nth, seconds: 0.2, wave: 'sine', loud: 0.18 }]);
-};
+export const uncover = (nth: number): void => play([{ at: 0, hz: 600 * 1.08 ** nth, seconds: 0.14, wave: 'sine', loud: 0.14 }]);
 
 // Marble race.
 

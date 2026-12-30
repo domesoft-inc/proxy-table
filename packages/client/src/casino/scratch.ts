@@ -5,7 +5,7 @@ import { act, changeLocal, profile, profileState } from '../progress/profile.js'
 import { button, make } from '../progress/ui.js';
 import { itemById } from '../store/catalog.js';
 import { foil } from './foil.js';
-import { picture, pictureName } from './pictures.js';
+import { picture, pictureName, preloadPictures } from './pictures.js';
 import { n, openRoom, type Room } from './room.js';
 import { blip, deal, jingle, rasp, uncover, womp } from './sound.js';
 
@@ -13,6 +13,7 @@ const nameOf = (card: ScratchCard): string => `${SCRATCH_TIERS[card.tier]!.name}
 const inHundred = (chance: number): string => `${+(chance * 100).toFixed(1)} in 100`;
 
 export function openScratch(root: HTMLElement, onClose: () => void): void {
+  preloadPictures();
   /** The card on the table, and what it came to once the first place has been scratched. */
   let card: ScratchCard | null = null;
   let came: ActionResult['scratched'] | null = null;

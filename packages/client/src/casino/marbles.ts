@@ -149,6 +149,12 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     let over = 0;
     let words = '';
     painter.paint(race, backers, '3');
+    // A throwaway race, run behind the countdown: the browser has then made the race code fast before
+    // it is needed, not during the first moments of the real one.
+    setTimeout(() => {
+      const warm = makeRace(Math.min(race.count, 60), race.seconds, Math.random);
+      for (let i = 0; i < 600 && warm.winner === null; i++) step(warm);
+    }, 200);
     timer = setInterval(() => {
       // Left while they were running.
       if (!canvas.isConnected) return clearInterval(timer);
