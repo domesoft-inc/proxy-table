@@ -105,3 +105,26 @@ describe('a creature type chosen as the creature enters (CR 614.12, 616.1f)', ()
     expect(countersOf(t, 'Test Mimic Two')).toBe(0);
   });
 });
+
+describe('"It can\'t be blocked" after an instruction about this creature, which is gone (CR 608.2c, 608.2h)', () => {
+  const turtle = being('Test Turtle', 'Turtle', '4/4', "Whenever this creature or another artifact you control enters, put a +1/+1 counter on this creature. It can't be blocked this turn.");
+  const golem = readCard('Test Golem', 'Artifact Creature — Golem', '{1}', 'Haste', '1/1');
+  const table = (): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [[turtle], [ox()]], hands: [[golem, doom], []] });
+    t.put(0, 'Test Golem');
+    resolveOne(t);
+    expect(t.sc.state.zones.stack).toHaveLength(1);
+    return t;
+  };
+  it('it is not the artifact that entered', () => {
+    const t = table();
+    t.cast(0, 'Test Doom', aimAt(['Test Turtle']));
+    expect(blockChoices(t, [['Test Golem', 1]])).toStrictEqual({ 'Test Ox': ['Test Golem'] });
+  });
+  it('still there, it is this creature', () => {
+    const t = table();
+    t.settle();
+    expect(countersOf(t, 'Test Turtle')).toBe(1);
+    expect(blockChoices(t, [['Test Golem', 1], ['Test Turtle', 1]])).toStrictEqual({ 'Test Ox': ['Test Golem'] });
+  });
+});

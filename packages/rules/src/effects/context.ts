@@ -239,11 +239,13 @@ export function spokenOf(run: Run, f: ObjectFilter): { filter: ObjectFilter; sea
 /**
  * What an instruction acted on is "it" and "they" for the next one (CR 608.2c). One that named objects
  * and found none ("up to one target creature" with none chosen, "each Elf you control" with no Elf)
- * leaves "it" nothing to be, never what was spoken of before; one about players leaves it alone.
+ * leaves "it" nothing to be, never what was spoken of before; one about players leaves it alone. The
+ * source of the ability that has gone is still "it", as it last was (CR 608.2h), and nothing more is done to it.
  */
 export function speakOf(run: Run, ref: Ref, ids: readonly ObjId[]): void {
   const none = ref.t === 'each' || (ref.t === 'target' && ref.req.what !== 'player' && !(run.st.targets[ref.i] ?? []).some((t) => 'player' in t));
   if (ids.length > 0 || none) run.memo.them = [...ids];
+  else if (ref.t === 'self' && run.st.source !== null) run.memo.them = [run.st.source];
 }
 
 /** The players a reference names: a player target, a bound player, a PlayerRef. */
