@@ -76,7 +76,7 @@ export function pick(run: Run, step: StepOf<'_pick'>, answers: Answer[] | null):
   if (!answers && from.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing one of them',
-      body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose one of these' + purpose(run, false) + '.' },
+      body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose one of these' + purpose(run, false, from) + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, 1) },
     }));
   }

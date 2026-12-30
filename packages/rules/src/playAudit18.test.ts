@@ -69,6 +69,17 @@ describe('"mill three cards, then you may put a land card from among the milled 
   });
 });
 
+describe('a choice among revealed cards says what the chosen one is for (CR 608.2d)', () => {
+  const cry = readCard('Test Cry', 'Sorcery', '{0}', 'Reveal the top six cards of your library. You may put a permanent card from among them onto the battlefield with an indestructible counter on it. You may put a permanent card from among them into your hand. Put the rest into your graveyard.');
+  it('to the battlefield, then to the hand', () => {
+    const t = playTable({ libraries: [['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((n) => ox(n)), []], hands: [[cry], []] });
+    const order = ['A', 'B'];
+    t.cast(0, 'Test Cry', (p, x) => (p.body.k === 'chooseObjects' && p.body.max > 0 ? take(order.shift() ?? '')(p, x) : undefined));
+    expect(choices(t).filter((c) => c.startsWith('Choose'))).toStrictEqual(['Choose up to 1 of these to put onto the battlefield.', 'Choose up to 1 of these to put into your hand.']);
+    expect([board(t), hand(t), yard(t).sort()]).toStrictEqual([['A'], ['B'], ['C', 'D', 'E', 'F', 'Test Cry']]);
+  });
+});
+
 describe('the words of an ability a token or another permanent was given name it (CR 201.5)', () => {
   /** Every text any seat or a spectator is sent now, and the log. */
   const raw = (t: PlayTable): string[] => JSON.stringify([
