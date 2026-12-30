@@ -10,6 +10,7 @@ import { openPrompts } from './agenda.js';
 import { hasBlessing } from './blessing.js';
 import { emblemText, emblemsOf } from './emblems.js';
 import { monarchOf } from './monarch.js';
+import { namedWords, ownWords } from './ownWords.js';
 import { loseStoppedBy } from './playerRules.js';
 import { chars, controllerOf } from './characteristics.js';
 import { chosenOf, hasChoice } from './chosen.js';
@@ -210,7 +211,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
       attachedTo: obj.attachedTo ? clone(obj.attachedTo) : null,
       keywords: [...d.keywords],
       conf: leastOf(d.abilities.map((a) => a.ir.conf)),
-      abilities: d.abilities.map((a, i) => ({ i, text: a.ir.span.text, conf: a.ir.conf, usable: usable.has(obj.id + '#' + i) })),
+      abilities: d.abilities.map((a, i) => ({ i, text: ownWords(a.ir.span.text, d), conf: a.ir.conf, usable: usable.has(obj.id + '#' + i) })),
       partial: d.partial,
       // CR 707.2: what a permanent is a copy of is as public as the permanent.
       ...(obj.zone === 'battlefield' && isCopying(state, obj) ? { copy: true as const } : {}),
@@ -248,7 +249,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     const made: TokenPrint | null = token ? {
       supertypes: [...token.values.supertypes], types: [...token.values.types], subtypes: [...token.values.subtypes], colors: [...token.values.colors],
       pt: token.values.power !== null && token.values.toughness !== null ? stat(token.values.power) + '/' + stat(token.values.toughness) : null,
-      text: token.values.abilities.map((a) => a.span.text),
+      text: token.values.abilities.map((a) => ownWords(a.span.text, { kind: 'token', types: token.values.types })),
     } : null;
     return {
       id: obj.id,
@@ -296,6 +297,7 @@ export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => {
     } else {
       const from = knownSource(state, obj, viewer);
       source = from && sourceOf(from.key, from.name);
+      text = namedWords(text, from?.name ?? 'this permanent');
     }
     return {
       id: obj.id,

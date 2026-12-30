@@ -1,0 +1,64 @@
+// Readings that played as if right and were not, found by playing what real cards print, each with
+// invented cards: the eighteenth list of the audit by play.
+import { describe, expect, it } from 'vitest';
+import { chars } from './characteristics.js';
+import { legalActions } from './engine.js';
+import { describe as logLine } from './log.js';
+import { advance } from './testing/advance.js';
+import { aimAt, both, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { eventsFor, viewFor } from './view.js';
+
+const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
+const being = (name: string, type: string, pt: string, text = '', cost = '{0}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
+const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec => readCard(name, type, cost, text);
+const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard(name, 'Instant', cost, text);
+const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
+const doom = spell('Test Doom', 'Destroy target permanent.');
+const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
+const hand = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.hand[seat] ?? []);
+const yard = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
+const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
+const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
+const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
+/** Chooses the objects of these names among those offered. */
+const take = (...names: string[]): Chooser => (p, t) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => names.includes(t.names([id])[0] ?? '')).slice(0, p.body.max) } : undefined);
+/** Everybody takes their defaults, but for what choose says, until that turn's step. */
+const until = (t: PlayTable, step: string, choose: Chooser = () => undefined): void => {
+  for (let i = 0; i < 400 && !(t.sc.state.turn.step === step && t.sc.state.zones.stack.length === 0 && !t.sc.state.pending && t.sc.state.pendingTriggers.length === 0); i++) {
+    const p = t.sc.state.pending?.prompts[0];
+    if (p) { t.asked.push(p); t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: choose(p, t) ?? p.default as never }); } else t.d.pass(t.sc.state.turn.priority as number);
+  }
+};
+
+describe('the words of an ability a token or another permanent was given name it (CR 201.5)', () => {
+  /** Every text any seat or a spectator is sent now, and the log. */
+  const raw = (t: PlayTable): string[] => JSON.stringify([
+    [0, 1, null].map((seat) => { const { myActions, battlefield, stack, myPrompt } = viewFor(t.sc.state, t.sc.lib, seat); return [myActions, battlefield, stack, myPrompt]; }),
+    legalActions(t.sc.state, t.sc.lib, 0), t.sc.state.events.map((e) => logLine(t.sc.state, t.sc.lib, e, ['Ann', 'Ben'])),
+  ]).match(/.{0,30}~.{0,20}/g) ?? [];
+  it('a token: on the battlefield, in the menu, on the stack and in the log', () => {
+    const hatch = readCard('Test Hatch', 'Sorcery', '{0}', 'Create a 1/1 green Snake creature token with "{T}, Sacrifice this token: Draw a card."');
+    const t = playTable({ libraries: lands(2), hands: [[hatch], []] });
+    t.cast(0, 'Test Hatch');
+    until(t, 'upkeep'); until(t, 'main1'); until(t, 'upkeep'); until(t, 'main1');
+    expect(raw(t)).toStrictEqual([]);
+    expect(legalActions(t.sc.state, t.sc.lib, 0).map((h) => h.label)).toContain('{T}, Sacrifice this token: Draw a card.');
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Snake'), ability: 0 });
+    expect(viewFor(t.sc.state, t.sc.lib, 1).stack.map((s) => s.text)).toStrictEqual(['{T}, Sacrifice Snake: Draw a card.']);
+    expect(raw(t)).toStrictEqual([]);
+    t.settle();
+    expect(raw(t)).toStrictEqual([]);
+  });
+  it('a token that triggers, and what an enchantment gives a card', () => {
+    const lord = thing('Test Banner', 'Enchantment', 'Creatures you control have "Whenever this creature attacks, put a +1/+1 counter on this creature."');
+    const t = playTable({ libraries: lands(2), battlefield: [[ox(), lord], []] });
+    expect(raw(t)).toStrictEqual([]);
+    const texts = viewFor(t.sc.state, t.sc.lib, 1).battlefield.flatMap((o) => o.rules?.abilities.map((a) => a.text) ?? []);
+    expect(texts).toContain('Whenever this creature attacks, put a +1/+1 counter on this creature.');
+    fight(t, [['Test Ox', 1]]);
+    expect(raw(t)).toStrictEqual([]);
+    expect(lives(t)).toStrictEqual([40, 37]);
+  });
+});

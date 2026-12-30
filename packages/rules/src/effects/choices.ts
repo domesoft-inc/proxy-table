@@ -22,6 +22,7 @@ import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole } from './context.js';
 import { chainText } from '../text/explain.js';
+import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
 
 /**
@@ -183,12 +184,7 @@ export function inWords(run: Run, e: EffectIR, asked?: Seat): string {
   const named = only && (only.revealedTo === 'all' || (asked !== undefined && only.revealedTo.includes(asked))) && !only.status.faceDown ? chars(run.state, run.lib, only.id).name : only ? 'that card' : null;
   const words = chainText(e.steps);
   const said = named === null ? putThere(run, e, words, asked) : words.replace(/\breturn one of them to the battlefield/g, () => 'put ' + named + ' onto the battlefield').replace(/\bone of them\b/g, () => named);
-  // Inside quotation marks is an ability of something else, whose "~" is that permanent and not the source (CR 201.5).
-  let quotes = 0;
-  return bareVerb(said).replace(/^you /, '').replace(/^it connives\b/, 'have it connive').replace(/ ?"|~/g, (m) => {
-    if (m !== '~') { quotes += m === '"' ? -1 : 1; return m; }
-    return quotes > 0 ? 'this permanent' : sourceDerived(run)?.name ?? 'this card';
-  });
+  return namedWords(bareVerb(said).replace(/^you /, '').replace(/^it connives\b/, 'have it connive'), sourceDerived(run)?.name ?? 'this card');
 }
 
 /**

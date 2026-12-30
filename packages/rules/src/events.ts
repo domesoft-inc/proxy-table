@@ -5,6 +5,7 @@
 // ones into log lines. apply() returns the ones an action produced, for cues and tests.
 //
 // state.events is a bounded ring, not a history: old events fall off once triggers have read them.
+import { namedWords } from './ownWords.js';
 import type { FixOp } from './actions.js';
 import type { CardKey, Derived, GameState, LossReason, MoveCause, ObjId, Seat, Step, Target, ZoneName } from './state.js';
 import { HIDDEN_ZONES } from './state.js';
@@ -57,7 +58,7 @@ function detailOf(state: GameState, body: EventBody): EventDetail | null {
       if (obj.status.faceDown || (lki && (lki.faceDown || HIDDEN_ZONES.includes(lki.zone)))) return null;
       return {
         ...(lki && lki.kind !== 'ability' && lki.name !== '' ? { name: lki.name } : {}),
-        ...(st.text !== '' ? { text: st.text } : {}),
+        ...(st.text !== '' ? { text: namedWords(st.text, lki?.name || 'this permanent') } : {}),
         ...(st.x !== null ? { x: st.x } : {}),
         ...(st.castFrom !== null ? { from: st.castFrom } : {}),
         ...(st.way && st.way.label !== '' ? { way: st.way.label } : {}),

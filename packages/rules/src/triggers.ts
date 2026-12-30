@@ -25,6 +25,7 @@ import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
 import { announceTargets, effectSteps, enoughModes, markDeadModes, modalMax, modeTexts, namedReqs, suggestedModes, targetCandidates, targetReqs } from './casting.js';
 import * as characteristics from './characteristics.js';
+import { namedWords } from './ownWords.js';
 import { ENLISTED } from './enlist.js';
 import { clone } from './clone.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
@@ -1633,7 +1634,7 @@ function whoseItIs(state: GameState, lib: CardLibrary, mine: readonly PendingTri
 /** The ordering prompt for one seat's triggers, default: the order they triggered. */
 function orderPrompt(state: GameState, lib: CardLibrary, seat: Seat, mine: readonly PendingTrigger[]) {
   // A quoted ability says "~" for what has it: here its name, as the player reads it.
-  const said = (t: PendingTrigger): string => (t.sourceLki ? t.text.replaceAll('~', () => t.sourceLki?.name ?? '~') : t.text);
+  const said = (t: PendingTrigger): string => (t.sourceLki ? namedWords(t.text, t.sourceLki.name) : t.text);
   const items: TriggerOption[] = mine.map((t) => ({ id: t.id, source: t.source, text: said(t) + (mine.some((x) => x !== t && x.text === t.text) ? aboutWhich(state, lib, t) : '') }));
   const labels = items.map((x) => x.text);
   items.forEach((x, i) => { x.text += whoseItIs(state, lib, mine, labels, i); });
