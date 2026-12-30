@@ -75,3 +75,22 @@ describe('"an ability of an artifact" is one of a permanent, not of an artifact 
     expect(t.life(0)).toBe(41);
   });
 });
+
+describe('"shuffle any number of target cards from your graveyard into your library" with none chosen (CR 701.24d)', () => {
+  const clock = thing('Test Clock', 'Artifact', '{0}, Exile this artifact: Shuffle any number of target cards from your graveyard into your library.');
+  const use = (...aim: string[]): PlayTable => {
+    const t = playTable({ libraries: [Array.from({ length: 12 }, (_x, i) => ox('Card ' + (i + 1))), []], battlefield: [[clock], []], graveyards: [[ox('Test Elk'), ox('Test Ram')], []] });
+    t.activate(0, 'Test Clock', 0, aimAt(aim));
+    return t;
+  };
+  const shuffles = (t: PlayTable): number => t.sc.state.events.filter((e) => e.e.k === 'shuffle').length;
+  it('the library is shuffled all the same, once', () => {
+    const t = use();
+    expect([shuffles(t), yard(t)]).toStrictEqual([1, ['Test Elk', 'Test Ram']]);
+    expect(t.names([...(t.sc.state.zones.library[0] ?? [])].reverse())).not.toStrictEqual(Array.from({ length: 12 }, (_x, i) => 'Card ' + (i + 1)));
+  });
+  it('with some chosen, those go with it', () => {
+    const t = use('Test Elk');
+    expect([shuffles(t), yard(t), t.sc.find('Test Elk').zone]).toStrictEqual([1, ['Test Ram'], 'library']);
+  });
+});
