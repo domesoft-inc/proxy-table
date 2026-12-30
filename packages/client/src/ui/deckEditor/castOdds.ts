@@ -104,6 +104,9 @@ function payWithBundles(need: Need, turn: number, lands: readonly (readonly Bund
   }));
 }
 
+/** Deals repeat the same few lands, so what was worked out once is kept, per cost. */
+const worked = new WeakMap<Need, Map<string, boolean>>();
+
 /** Whether these lands, one more a turn, can pay the cost by this turn. */
 function castable(need: Need, turn: number, lands: readonly (readonly Bundle[])[]): boolean {
   const merged = lands.map((ways) => Array.from({ length: Math.max(0, ...ways.map((w) => w.length)) }, (_, i) => ways.reduce((mask, w) => mask | (w[i] ?? 0), 0)));
@@ -122,7 +125,13 @@ function castable(need: Need, turn: number, lands: readonly (readonly Bundle[])[
   }
   if (count > most) return false;
   // One mana a land: the check above is already exact.
-  return merged.every((l) => l.length <= 1) || payWithBundles(need, turn, lands);
+  if (merged.every((l) => l.length <= 1)) return true;
+  const known = worked.get(need) ?? new Map<string, boolean>();
+  worked.set(need, known);
+  const key = turn + ':' + lands.map((ways) => ways.map((w) => w.join(',')).join('/')).sort().join(';');
+  let can = known.get(key);
+  if (can === undefined) known.set(key, (can = payWithBundles(need, turn, lands)));
+  return can;
 }
 
 /** A card's mana value: as its file says, or counted from its cost where the file says nothing. */
