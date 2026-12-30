@@ -25,6 +25,14 @@ export function fullyAutomatic(steps: readonly StepIR[]): boolean {
 const PT_LAYERS: readonly string[] = ['7a', '7b', '7c', '7d'];
 
 /**
+ * Whether the engine applies this part of a static ability a permanent was given (layers.ts applyGranted): a
+ * rule, power and toughness, and keywords the permanent gives itself ("During your turn, this creature has
+ * first strike"). Changeling is not among those: it says what the permanent is, which layer 4 settled.
+ */
+export const givenPartWorks = (m: Extract<import('../ir.js').AbilityIR, { kind: 'static' }>['mods'][number]): boolean =>
+  'rule' in m || PT_LAYERS.includes(m.layer) || (m.layer === '6' && 't' in m.affected && m.affected.t === 'self' && m.modify.k === 'addAbilities' && m.modify.abilities.every((a) => a.kind === 'keyword' && a.kw !== 'changeling'));
+
+/**
  * Whether the engine applies a replacement effect itself (replace.ts): the event and what happens
  * instead must be a pair it carries out, with numbers it can work out. "You may ... instead" is
  * applied only where somebody is asked: untapping instead of drawing (replaceTasks.ts).
@@ -66,11 +74,12 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
   const costOk = (c: CostIR | undefined): boolean => c === undefined || c.parts.every((p) => p.k !== 'unread');
   const nested = (abs: readonly AbilityIR[]): boolean => abs.every(isAutomatic);
   // A static ability a permanent is given, when it changes characteristics (CR 613.1), is applied
-  // only if all of it works in layer 7 (layers.ts applyGranted); given one that changes types,
-  // colours or abilities, the permanent says "check this". Rule changes are read as given.
-  const given = (abs: readonly AbilityIR[]): boolean => nested(abs) && abs.every((x) => x.kind !== 'static' || x.mods.every((m) => 'rule' in m || PT_LAYERS.includes(m.layer)));
+  // only if every part of it is one layers.ts applyGranted applies; given one that changes types,
+  // colours or the abilities of others, the permanent says "check this". Rule changes are read as given.
+  const given = (abs: readonly AbilityIR[]): boolean => nested(abs) && abs.every((x) => x.kind !== 'static' || x.mods.every(givenPartWorks));
   const stepsOk = (steps: readonly StepIR[]): boolean => fullyAutomatic(steps) && steps.every((s) => {
     if (s.op === 'grant') return given(s.abilities);
+    if (s.op === 'become') return s.mods.every((m) => m.modify.k !== 'addAbilities' || given(m.modify.abilities));
     if (s.op === 'token') return nested(s.spec.abilities);
     if (s.op === 'may') return stepsOk(s.body.steps) && stepsOk(s.ifYouDo?.steps ?? []) && stepsOk(s.whenYouDo?.steps ?? []) && stepsOk(s.ifYouDont?.steps ?? []);
     if (s.op === 'flip') return stepsOk(s.win?.steps ?? []) && stepsOk(s.lose?.steps ?? []);
