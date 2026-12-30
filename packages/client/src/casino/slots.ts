@@ -1,6 +1,7 @@
 // The slot machine, played with Pizza Rolls. The spin is
 // made and saved by the profile before the reels stop; the screen only shows it.
 import './casino.css';
+import { testRefill } from './refill.js';
 import { statsPanel } from './stats.js';
 import { BETS, FREE_BET, SYMBOLS, freeSpinsLeft, type Spin } from '@proxytable/shared';
 import { act, onProfile, profile, profileState } from '../progress/profile.js';
@@ -238,6 +239,6 @@ export function openSlots(root: HTMLElement, onClose: () => void): void {
   page.append(head, machine, note);
   // Never true of a player's own profile, so never in the app.
   if (profileState().test) page.append(button('st-btn cs-test', 'Test: show a win', showWin));
-  page.append(pays, stats.element);
+  page.append(...testRefill(), pays, stats.element);
   root.append(page);
 }

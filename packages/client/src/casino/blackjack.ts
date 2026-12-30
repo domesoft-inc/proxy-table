@@ -4,6 +4,7 @@ import './casino.css';
 import { BETS, handValue, type Hand, type ProfileAction } from '@proxytable/shared';
 import { act, onProfile, profile, profileState } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
+import { testRefill } from './refill.js';
 import { blip, jingle, tick } from './sound.js';
 import { statsPanel } from './stats.js';
 
@@ -142,6 +143,6 @@ export function openBlackjack(root: HTMLElement, onClose: () => void): void {
   rules.append(make('p', 'pg-dim', 'The dealer draws to 16 and stands on any 17. Each hand is dealt from a fresh deck. No splitting or insurance yet.'));
 
   draw();
-  page.append(head, felt, note, rules, stats.element);
+  page.append(head, felt, note, ...testRefill(), rules, stats.element);
   root.append(page);
 }

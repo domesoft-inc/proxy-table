@@ -23,6 +23,9 @@ describe('the casino', () => {
     const press = (name: string) => el.find(name, (x) => x.classList.contains(name)).click();
     expect(el.textContent).toContain('Slot machine');
     el.find('blackjack', (x) => x.classList.contains('cs-game') && x.textContent.includes('Blackjack')).click();
+    el.find('refill', (x) => x.tagName.toLowerCase() === 'button' && x.textContent.startsWith('Test: add')).click();
+    expect(el.textContent).toContain('1,000,100 Pizza Rolls');
+    changeLocal((p) => void (p.rolls = 100));
     press('cs-deal');
     await settle();
     expect(profile().rolls).toBe(75);
