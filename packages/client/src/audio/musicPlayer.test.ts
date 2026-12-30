@@ -383,7 +383,7 @@ describe('the song of a game', () => {
   const songOf = (asked: TrackId[]) => asked.filter((id) => id.startsWith('calm')).at(-1);
 
   it('is picked at random and is all of one song', async () => {
-    const { music, asked, made } = setup({ rolls: [0.5] });
+    const { music, asked, made } = setup({ rolls: [0.2] });
     music.play('game');
     await made();
     expect(asked.filter((id) => id !== 'heart').every((id) => id.endsWith('@storm'))).toBe(true);
@@ -402,7 +402,7 @@ describe('the song of a game', () => {
       music.play('menu');
       await made();
     }
-    expect(played).toEqual(['calm@dunes', 'calm@storm', 'calm', 'calm@dunes']);
+    expect(played).toEqual(['calm@neon', 'calm@deep', 'calm', 'calm@neon']);
   });
 
   it('can be chosen by name, for trying them out', async () => {
