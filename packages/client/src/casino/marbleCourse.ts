@@ -1,6 +1,11 @@
 // A marble course, different every time: a stack of contraptions picked and laid out at random.
 // Only shapes here; marbleSim.ts moves marbles through them.
 
+/** On for the first `on` seconds of every `period`. */
+import { MORE } from './marbleMore.js';
+
+export interface Beat { period: number; on: number; phase: number }
+
 export interface Disc {
   x: number;
   y: number;
@@ -12,6 +17,12 @@ export interface Disc {
   slide?: { reach: number; rate: number; phase: number };
   /** Going round (x, y). */
   orbit?: { r: number; rate: number; phase: number };
+  /** Riding up and down. */
+  bob?: { reach: number; rate: number; phase: number };
+  /** Swelling by up to `by` and back. */
+  grow?: { by: number; rate: number; phase: number };
+  /** Gone for the first `open` seconds of every `period`. */
+  blink?: { period: number; open: number; phase: number };
   /** When a marble last struck it, for the screen. */
   struck: number;
 }
@@ -30,6 +41,8 @@ export interface Bar {
   flap?: { reach: number; rate: number; phase: number };
   /** Gone for the first `open` seconds of every `period`. */
   blink?: { period: number; open: number; phase: number };
+  /** Riding up and down. */
+  bob?: { reach: number; rate: number; phase: number };
   /** A belt carries what lies on it this fast along its length. */
   carry: number;
   struck: number;
@@ -37,7 +50,7 @@ export interface Bar {
 
 export type Zone =
   /** A blast of air over a box. */
-  | { kind: 'fan'; x: number; y: number; w: number; h: number; fx: number; fy: number }
+  | { kind: 'fan'; x: number; y: number; w: number; h: number; fx: number; fy: number; beat?: Beat }
   /** Drags marbles round and in; `turn` is 1 or -1. */
   | { kind: 'vortex'; x: number; y: number; r: number; turn: number }
   /** Low gravity over a box. */
@@ -47,17 +60,22 @@ export type Zone =
   /** Thick slime: slows whatever is in it. */
   | { kind: 'goo'; x: number; y: number; w: number; h: number }
   /** Shoves marbles away from its middle. */
-  | { kind: 'push'; x: number; y: number; r: number }
+  | { kind: 'push'; x: number; y: number; r: number; beat?: Beat }
+  /** Pulls marbles to its middle, in pulses so that none is held for good. */
+  | { kind: 'magnet'; x: number; y: number; r: number; beat: Beat }
   /** Catches a marble and fires it out along its swinging barrel. */
   | { kind: 'cannon'; x: number; y: number; r: number; phase: number; struck: number }
   /** Whatever touches the mouth comes out at (tx, ty). */
   | { kind: 'portal'; x: number; y: number; r: number; tx: number; ty: number; struck: number };
 
-export const SECTIONS = [
+const OWN = [
   'pegs', 'ramps', 'windmills', 'bumpers', 'hammers', 'belts', 'springs', 'portals', 'fans', 'vortex', 'sliders',
   'gears', 'funnel', 'flippers', 'seesaws', 'bumpercars', 'orbits', 'roulette', 'pistons', 'boosters', 'repulsors',
   'goo', 'moon', 'cannons', 'trampolines', 'giantwheel', 'trapdoors', 'diamonds', 'sawblades', 'pachinko',
 ] as const;
+type Own = (typeof OWN)[number];
+type More = keyof typeof MORE;
+export const SECTIONS: readonly (Own | More)[] = [...OWN, ...(Object.keys(MORE) as More[])];
 export type Section = (typeof SECTIONS)[number];
 
 export interface Course {
@@ -70,7 +88,7 @@ export interface Course {
   sections: { kind: Section; y: number; height: number }[];
 }
 
-const HEIGHTS: Record<Section, number> = { pegs: 260, ramps: 420, windmills: 320, bumpers: 300, hammers: 290, belts: 380, springs: 340, portals: 360, fans: 320, vortex: 340, sliders: 340,
+const HEIGHTS: Record<Own, number> = { pegs: 260, ramps: 420, windmills: 320, bumpers: 300, hammers: 290, belts: 380, springs: 340, portals: 360, fans: 320, vortex: 340, sliders: 340,
   gears: 320, funnel: 360, flippers: 320, seesaws: 380, bumpercars: 320, orbits: 340, roulette: 360, pistons: 380, boosters: 340, repulsors: 320,
   goo: 280, moon: 320, cannons: 340, trampolines: 320, giantwheel: 440, trapdoors: 360, diamonds: 320, sawblades: 340, pachinko: 300 };
 
@@ -98,7 +116,11 @@ function lay(course: Course, kind: Section, left: number, wide: number, y: numbe
   /** A barrel's angle when the barrel is at rest, so no two swing together. */
   const any = (): number => between(0, 6);
 
-  switch (kind) {
+  if (kind in MORE) {
+    MORE[kind as More].lay({ course, left, wide, y, mid, side, between, sign, any, disc, bar, shelf, wheel });
+    return;
+  }
+  switch (kind as Own) {
     case 'pegs':
       for (let row = 0; row < 4; row++) {
         for (let x = left + 30 + (row % 2) * 35; x < left + wide - 20; x += 70) disc(x + between(-12, 12), y + 30 + row * 55 + between(-9, 9), 6, 'peg');
@@ -274,7 +296,8 @@ function lay(course: Course, kind: Section, left: number, wide: number, y: numbe
 }
 
 /** A course `width` across with its finish line at `finish`: every section drawn anew. */
-export function makeCourse(width: number, finish: number, random: () => number): Course {
+/** `only`: a course of just these, for a test. */
+export function makeCourse(width: number, finish: number, random: () => number, only: readonly Section[] = SECTIONS): Course {
   const course: Course = { width, finish, discs: [], bars: [], zones: [], sections: [] };
   const units = Math.max(1, Math.round(width / 600));
   const unit = width / units;
@@ -282,14 +305,14 @@ export function makeCourse(width: number, finish: number, random: () => number):
   let bag: Section[] = [];
   for (let y = 110; y < finish - 140; ) {
     if (!bag.length) {
-      bag = [...SECTIONS];
+      bag = [...only];
       for (let i = bag.length - 1; i > 0; i--) {
         const j = Math.floor(random() * (i + 1));
         [bag[i], bag[j]] = [bag[j]!, bag[i]!];
       }
     }
     const kind = bag.pop()!;
-    const height = HEIGHTS[kind];
+    const height = kind in MORE ? MORE[kind as More].height : HEIGHTS[kind as Own];
     for (let u = 0; u < units; u++) lay(course, kind, u * unit, unit, y, random);
     course.sections.push({ kind, y, height });
     y += height;

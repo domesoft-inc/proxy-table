@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SECTIONS } from './marbleCourse.js';
 import { MOST_SHOWN, STEP, makeRace, step, type Race } from './marbleSim.js';
 
 const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -49,4 +50,16 @@ describe('marble race physics', () => {
     expect(crowd.count).toBe(MOST_SHOWN);
     expect(crowd.width).toBe(1600);
   });
+});
+
+describe('every contraption', () => {
+  it('lets marbles through when a course is made of it alone', () => {
+    expect(SECTIONS).toHaveLength(80);
+    for (const [at, kind] of SECTIONS.entries()) {
+      for (const seed of [1, 2]) {
+        const race = run(makeRace(8, 15, seeded(seed * 4099 + at * 31), [kind]));
+        expect(race.winner, `${kind}, seed ${seed}`).not.toBeNull();
+      }
+    }
+  }, 120_000);
 });

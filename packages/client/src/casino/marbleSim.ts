@@ -1,6 +1,6 @@
 // The marble physics: marbles fall through a course of contraptions and knock into each other. No
 // screen in here, so a race can be run by a test.
-import { makeCourse, type Bar, type Course, type Disc, type Zone } from './marbleCourse.js';
+import { makeCourse, type Bar, type Course, type Disc, type Section, type Zone } from './marbleCourse.js';
 
 export const STEP = 1 / 120;
 /** The most marbles that are really raced; beyond it each one on the course stands for a pack. */
@@ -46,10 +46,13 @@ function file(race: Race): void {
       if (band) add(band);
     }
   };
-  for (const d of race.discs) put(d.y - d.r - (d.swing?.length ?? 0) - (d.orbit?.r ?? 0), d.y + d.r + (d.orbit?.r ?? 0), (b) => b.discs.push(d));
+  for (const d of race.discs) {
+    const out = d.r + (d.grow?.by ?? 0) + (d.orbit?.r ?? 0) + (d.bob?.reach ?? 0);
+    put(d.y - out - (d.swing?.length ?? 0), d.y + out, (b) => b.discs.push(d));
+  }
   for (const bar of race.bars) {
-    const rise = bar.spin || bar.flap ? bar.half : Math.abs(Math.sin(bar.angle)) * bar.half;
-    put(bar.y - rise, bar.y + rise, (b) => b.bars.push(bar));
+    const tall = (bar.spin || bar.flap ? bar.half : Math.abs(Math.sin(bar.angle)) * bar.half) + (bar.bob?.reach ?? 0);
+    put(bar.y - tall, bar.y + tall, (b) => b.bars.push(bar));
   }
   for (const z of race.zones) {
     if ('h' in z) put(z.y, z.y + z.h, (b) => b.zones.push(z));
@@ -57,12 +60,12 @@ function file(race: Race): void {
   }
 }
 
-export function makeRace(marbles: number, seconds: number, random: () => number): Race {
+export function makeRace(marbles: number, seconds: number, random: () => number, only?: readonly Section[]): Race {
   const count = Math.min(MOST_SHOWN, marbles);
   const r = count <= 60 ? 10 : count <= 200 ? 8 : count <= 600 ? 6.5 : count <= 1500 ? 5.5 : 4.5;
   const width = count <= 60 ? 600 : count <= 200 ? 760 : count <= 600 ? 900 : count <= 1500 ? 1200 : 1600;
   const race: Race = {
-    ...makeCourse(width, PACE * seconds, random),
+    ...makeCourse(width, PACE * seconds, random, only),
     r, count, seconds, random,
     x: new Float64Array(count), y: new Float64Array(count), vx: new Float64Array(count), vy: new Float64Array(count),
     near: [], hits: [],
@@ -86,7 +89,18 @@ export function makeRace(marbles: number, seconds: number, random: () => number)
 }
 
 /** Where a swinging hammer's head is now. */
+/** How big a disc is just now. */
+export const discR = (d: Disc, time: number): number => (d.grow ? d.r + d.grow.by * (0.5 + 0.5 * Math.sin(time * d.grow.rate + d.grow.phase)) : d.r);
+const rise = (o: { bob?: Disc['bob'] }, time: number): number => (o.bob ? Math.sin(time * o.bob.rate + o.bob.phase) * o.bob.reach : 0);
+/** Whether a pulsing zone is pushing just now. */
+export const beating = (z: { beat?: { period: number; on: number; phase: number } }, time: number): boolean => !z.beat || (time + z.beat.phase) % z.beat.period < z.beat.on;
+
 export function discAt(d: Disc, time: number): [number, number] {
+  const [x, y] = path(d, time);
+  return [x, y + rise(d, time)];
+}
+
+function path(d: Disc, time: number): [number, number] {
   if (d.slide) return [d.x + Math.sin(time * d.slide.rate + d.slide.phase) * d.slide.reach, d.y];
   if (d.orbit) return [d.x + Math.cos(time * d.orbit.rate + d.orbit.phase) * d.orbit.r, d.y + Math.sin(time * d.orbit.rate + d.orbit.phase) * d.orbit.r];
   if (!d.swing) return [d.x, d.y];
@@ -101,11 +115,12 @@ export function barAt(bar: Bar, time: number): { x: number; y: number; x1: numbe
   const turn = bar.angle + bar.spin * time + (bar.flap ? Math.sin(time * bar.flap.rate + bar.flap.phase) * bar.flap.reach : 0);
   const ax = Math.cos(turn) * bar.half;
   const ay = Math.sin(turn) * bar.half;
-  return { x, y: bar.y, x1: x - ax, y1: bar.y - ay, x2: x + ax, y2: bar.y + ay };
+  const y = bar.y + rise(bar, time);
+  return { x, y, x1: x - ax, y1: y - ay, x2: x + ax, y2: y + ay };
 }
 
 /** A trapdoor that is open just now. */
-export const gone = (bar: Bar, time: number): boolean => !!bar.blink && (time + bar.blink.phase) % bar.blink.period < bar.blink.open;
+export const gone = (o: { blink?: Bar['blink'] }, time: number): boolean => !!o.blink && (time + o.blink.phase) % o.blink.period < o.blink.open;
 
 /** Which way a cannon's barrel points just now: downward, swinging. */
 export const aim = (z: { phase: number }, time: number): number => Math.PI / 2 + Math.sin(time * 2.2 + z.phase) * 1.25;
@@ -193,6 +208,7 @@ function zones(race: Race, i: number, list: readonly Zone[]): void {
   for (const z of list) {
     const x = race.x[i]!;
     const y = race.y[i]!;
+    if ('beat' in z && !beating(z, race.time)) continue;
     if ('h' in z) {
       if (x < z.x || x > z.x + z.w || y < z.y || y > z.y + z.h) continue;
       if (z.kind === 'goo') {
@@ -219,6 +235,11 @@ function zones(race: Race, i: number, list: readonly Zone[]): void {
       const inward = 420 * STEP;
       race.vx[i] = race.vx[i]! + (-dy / d) * round - (dx / d) * inward;
       race.vy[i] = race.vy[i]! + (dx / d) * round - (dy / d) * inward;
+    } else if (z.kind === 'magnet') {
+      if (d > z.r) continue;
+      const pull = 1500 * (0.4 + 0.6 * (1 - d / z.r)) * STEP;
+      race.vx[i] = race.vx[i]! - (dx / d) * pull;
+      race.vy[i] = race.vy[i]! - (dy / d) * pull;
     } else if (z.kind === 'push') {
       if (d > z.r) continue;
       const shove = 2000 * (1 - d / z.r) * STEP;
@@ -277,15 +298,16 @@ export function step(race: Race): void {
     if (band) {
       zones(race, i, band.zones);
       for (const d of band.discs) {
+        if (gone(d, race.time)) continue;
         const [px, py] = discAt(d, race.time);
         let sx = 0;
         let sy = 0;
-        if (d.swing || d.slide || d.orbit) {
+        if (d.swing || d.slide || d.orbit || d.bob) {
           const [bx, by] = discAt(d, race.time - STEP);
           sx = (px - bx) / STEP;
           sy = (py - by) / STEP;
         }
-        if (bounce(race, i, px, py, d.r + r, sx, sy, d.kind === 'bumper' ? 320 : d.kind === 'saw' ? 260 : 0) && d.kind !== 'peg') {
+        if (bounce(race, i, px, py, discR(d, race.time) + r, sx, sy, d.kind === 'bumper' ? 320 : d.kind === 'saw' ? 260 : 0) && d.kind !== 'peg') {
           if (race.time - d.struck > 0.15) note(race, { x: px, y: py, kind: d.kind });
           d.struck = race.time;
         }
@@ -297,8 +319,9 @@ export function step(race: Race): void {
         const slid = bar.slide ? Math.cos(race.time * bar.slide.rate + bar.slide.phase) * bar.slide.reach * bar.slide.rate : 0;
         const turning = bar.spin + (bar.flap ? Math.cos(race.time * bar.flap.rate + bar.flap.phase) * bar.flap.reach * bar.flap.rate : 0);
         const sx = -(py - at.y) * turning + slid + Math.cos(bar.angle) * bar.carry;
-        const sy = (px - at.x) * turning + Math.sin(bar.angle) * bar.carry;
-        const moving = turning || bar.slide;
+        const lift = bar.bob ? Math.cos(race.time * bar.bob.rate + bar.bob.phase) * bar.bob.reach * bar.bob.rate : 0;
+        const sy = (px - at.x) * turning + Math.sin(bar.angle) * bar.carry + lift;
+        const moving = turning || bar.slide || bar.bob;
         if (!bounce(race, i, px, py, r + 5, moving ? sx : 0, moving ? sy : 0, bar.kind === 'spring' ? 430 : 0)) continue;
         if (bar.carry) {
           // The belt takes hold.

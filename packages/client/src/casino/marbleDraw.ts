@@ -1,7 +1,8 @@
 // Painting a marble race: glossy rolling marbles, lit metal and neon contraptions, sparks, a camera
 // that eases after the leader, and a scoreboard over the top. Reads the race, never changes it.
 import type { Section } from './marbleCourse.js';
-import { aim, barAt, discAt, gone, type Race } from './marbleSim.js';
+import { beating, discR, aim, barAt, discAt, gone, type Race } from './marbleSim.js';
+import { MORE } from './marbleMore.js';
 
 export const WIDE = 960;
 export const HIGH = 720;
@@ -11,11 +12,14 @@ export interface Backer { marble: number; label: string; colour: string }
 
 const HUES = 16;
 const hueOf = (i: number): number => ((i * 137.5) % 360);
-const TITLES: Record<Section, string> = { pegs: 'PEG FOREST', ramps: 'THE SLIDES', windmills: 'WINDMILLS', bumpers: 'BUMPER ALLEY', hammers: 'HAMMER TIME', belts: 'CONVEYORS', springs: 'SPRINGBOARDS', portals: 'PORTALS', fans: 'WIND TUNNEL', vortex: 'WHIRLPOOL', sliders: 'SHIFTING FLOORS',
+/** What the contraptions of marbleMore.ts are called, or lit. */
+const from = <T>(pick: (c: (typeof MORE)[keyof typeof MORE]) => T): Record<keyof typeof MORE, T> =>
+  Object.fromEntries(Object.entries(MORE).map(([kind, c]) => [kind, pick(c)])) as Record<keyof typeof MORE, T>;
+const TITLES: Record<Section, string> = { ...from((c) => c.title), pegs: 'PEG FOREST', ramps: 'THE SLIDES', windmills: 'WINDMILLS', bumpers: 'BUMPER ALLEY', hammers: 'HAMMER TIME', belts: 'CONVEYORS', springs: 'SPRINGBOARDS', portals: 'PORTALS', fans: 'WIND TUNNEL', vortex: 'WHIRLPOOL', sliders: 'SHIFTING FLOORS',
   gears: 'GEAR WORKS', funnel: 'THE FUNNEL', flippers: 'FLIPPERS', seesaws: 'SEESAWS', bumpercars: 'BUMPER CARS', orbits: 'ORBITERS', roulette: 'ROULETTE', pistons: 'PISTONS', boosters: 'BOOST PADS', repulsors: 'REPULSORS',
   goo: 'SLIME PIT', moon: 'MOON GRAVITY', cannons: 'CANNONS', trampolines: 'TRAMPOLINES', giantwheel: 'THE BIG WHEEL', trapdoors: 'TRAPDOORS', diamonds: 'DIAMOND FIELD', sawblades: 'BUZZSAWS', pachinko: 'PACHINKO' };
 /** Each section's light, as a hue. */
-const LIGHT: Record<Section, number> = { pegs: 42, ramps: 205, windmills: 14, bumpers: 320, hammers: 0, belts: 130, springs: 80, portals: 270, fans: 185, vortex: 235, sliders: 25,
+const LIGHT: Record<Section, number> = { ...from((c) => c.hue), pegs: 42, ramps: 205, windmills: 14, bumpers: 320, hammers: 0, belts: 130, springs: 80, portals: 270, fans: 185, vortex: 235, sliders: 25,
   gears: 35, funnel: 210, flippers: 340, seesaws: 160, bumpercars: 55, orbits: 290, roulette: 355, pistons: 15, boosters: 95, repulsors: 5,
   goo: 110, moon: 250, cannons: 20, trampolines: 195, giantwheel: 300, trapdoors: 30, diamonds: 175, sawblades: 0, pachinko: 45 };
 
@@ -187,6 +191,18 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       c.fillRect(20, s.y - 14, race.width - 40, 2);
     }
     for (const z of race.zones) {
+      // A pulsing one shows faintly while it rests.
+      c.globalAlpha = 'beat' in z && !beating(z, t) ? 0.18 : 1;
+      if (z.kind === 'magnet') {
+        if (!near(z.y, z.r)) continue;
+        c.fillStyle = 'rgba(255,70,90,0.1)';
+        c.beginPath();
+        c.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        c.fill();
+        // Rings drawing inward.
+        for (let k = 0; k < 3; k++) ring(z.x, z.y, z.r * (1 - ((t * 0.9 + k / 3) % 1)) + 4, 'rgba(255,120,140,0.7)', 3);
+        continue;
+      }
       if (z.kind === 'boost') {
         if (!near(z.y, z.h + 20)) continue;
         const lit = Math.max(0, 1 - (t - z.struck) / 0.25);
@@ -312,8 +328,9 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
         }
       }
     }
+    c.globalAlpha = 1;
     for (const bar of race.bars) {
-      if (!near(bar.y, bar.half + 20)) continue;
+      if (!near(bar.y, bar.half + (bar.bob?.reach ?? 0) + 20)) continue;
       const at = barAt(bar, t);
       const lit = Math.max(0, 1 - (t - bar.struck) / 0.25);
       if (bar.kind === 'blade') {
@@ -377,38 +394,45 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       }
     }
     for (const d of race.discs) {
-      if (!near(d.y, (d.swing?.length ?? 0) + (d.orbit?.r ?? 0) + 60)) continue;
+      if (!near(d.y, (d.swing?.length ?? 0) + (d.orbit?.r ?? 0) + (d.bob?.reach ?? 0) + (d.grow?.by ?? 0) + 60)) continue;
       const [x, y] = discAt(d, t);
+      const size = discR(d, t);
+      // A pane of nothing while it is gone: it says where it will be back.
+      if (gone(d, t)) {
+        ring(x, y, size, 'rgba(255,255,255,0.18)', 2);
+        continue;
+      }
       const lit = Math.max(0, 1 - (t - d.struck) / 0.3);
       if (d.kind === 'saw') {
+        if (d.swing) beam(d.x, d.y - d.swing.length, x, y, 5, 215);
         c.fillStyle = '#c9d2df';
         c.beginPath();
         for (let k = 0; k <= 32; k++) {
           const a = (k / 32) * Math.PI * 2 + t * 9;
-          const out = k % 2 ? d.r + 7 : d.r - 3;
+          const out = k % 2 ? size + 7 : size - 3;
           c.lineTo(x + Math.cos(a) * out, y + Math.sin(a) * out);
         }
         c.fill();
-        orb(x, y, d.r * 0.7, 215, lit);
+        orb(x, y, size * 0.7, 215, lit);
         orb(x, y, 6, 0, lit);
       } else if (d.kind === 'hammer') {
         const top = d.y - d.swing!.length;
         beam(d.x, top, x, y, 7, 215);
         orb(d.x, top, 10, 215, 0);
-        orb(x, y, d.r, 0, lit);
+        orb(x, y, size, 0, lit);
         for (let k = 0; k < 8; k++) {
           const a = (k * Math.PI) / 4;
-          orb(x + Math.cos(a) * d.r, y + Math.sin(a) * d.r, 5, 40, 0);
+          orb(x + Math.cos(a) * size, y + Math.sin(a) * size, 5, 40, 0);
         }
       } else if (d.kind === 'bumper') {
         c.fillStyle = `hsla(320,100%,65%,${0.16 + lit * 0.4})`;
         c.beginPath();
-        c.arc(x, y, d.r * (1.5 + lit * 0.4), 0, Math.PI * 2);
+        c.arc(x, y, size * (1.5 + lit * 0.4), 0, Math.PI * 2);
         c.fill();
-        orb(x, y, d.r + lit * 3, 320, lit);
-        ring(x, y, d.r * 0.62, '#fff', 3);
-        ring(x, y, d.r * 0.3, `hsl(50,100%,${60 + lit * 35}%)`, 5);
-      } else orb(x, y, d.r + 1, 42, 0);
+        orb(x, y, size + lit * 3, 320, lit);
+        ring(x, y, size * 0.62, '#fff', 3);
+        ring(x, y, size * 0.3, `hsl(50,100%,${60 + lit * 35}%)`, 5);
+      } else orb(x, y, size + 1, 42, 0);
     }
   }
 

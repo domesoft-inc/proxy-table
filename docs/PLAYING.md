@@ -484,7 +484,7 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - **Marble Race:** type how many marbles race (from 2 to as many as you like), the number of the
   marble you think will win, how much to bet (any amount you have, or **All in**)
   and how long the course is (about 15, 30 or 60 seconds). Only one marble wins, so the more there are
-  the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new, mixed from 30 kinds of
+  the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new, mixed from 80 kinds of
   obstacle: windmills, cannons, buzzsaws, trapdoors, flippers, slime, moon gravity and many more. Leaving during a race loses
   your bet.
   With **With friends**, up to four of you race on your game server: anyone can change the marbles or
