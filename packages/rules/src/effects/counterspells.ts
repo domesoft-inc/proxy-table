@@ -92,7 +92,17 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
       }));
     }
     const a = answers?.[0];
-    if (a && a.k === 'yesNo' && a.yes && payNow(run, payer, step.unless, target.id)) {
+    // With more to pay it with than it takes, which is the payer's choice (CR 118.3): the creature to sacrifice, the card to discard.
+    const which = a && a.k === 'yesNo' && a.yes ? toPick(run, payer, step.unless, target.id) : null;
+    if (which) {
+      return askFor(run, makePrompt(state, {
+        seat: payer, for: target.id, title: 'choosing what to pay with', private: which.part.k === 'discard',
+        body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(step.unless) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
+      }));
+    }
+    const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, lib, payer, step.unless, target.id, run.obj.id) : null;
+    if (spread) return askFor(run, spread);
+    if (a && (a.k === 'divide' ? payNow(run, payer, step.unless, target.id, undefined, a.amounts) : a.k === 'chooseObjects' ? payNow(run, payer, step.unless, target.id, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, payer, step.unless, target.id))) {
       memo.paid = true;
       return 'next';
     }
@@ -164,7 +174,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       if (which) {
         memo.scr = done;
         return askFor(run, makePrompt(state, {
-          seat, for: run.obj.id, title: 'choosing what to pay with',
+          seat, for: run.obj.id, title: 'choosing what to pay with', private: which.part.k === 'discard',
           body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(cost) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
         }));
       }
