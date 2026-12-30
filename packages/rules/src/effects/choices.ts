@@ -361,6 +361,11 @@ export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, 
   const { state, lib } = run;
   const from = fittingChoice(run, step, seat);
   // "Sacrifice one of them": only a permanent that player still controls and may sacrifice (CR 701.21a), not one that died meanwhile.
+  // "Put a -1/-1 counter on a creature you control": not one it can't be put on (CR 608.2d, 614.17).
+  if (next?.op === 'counters' && !next.remove && next.on.t === 'it') {
+    const force = rulesInForce(state, lib);
+    return from.filter((id) => !countersForbidden(state, lib, { obj: id }, next.kind, force));
+  }
   if (!forSacrifice(next)) return from;
   return from.filter((id) => findObject(state, id)?.zone === 'battlefield' && chars(state, lib, id).controller === seat && !cantBeSacrificed(state, lib, id));
 }

@@ -137,4 +137,16 @@ describe('"Creatures you control can\'t have -1/-1 counters put on them" (CR 614
     expect(cast([angel], enters('Creature — Horror', '5/5'))).toStrictEqual({});
     expect(cast([angel], enters('Artifact'))).toStrictEqual({ '-1/-1': 2 });
   });
+  it('"you may put a -1/-1 counter on a creature you control. If you do, ..." is not offered (CR 608.2d)', () => {
+    const offer = (text: string, board: CardSpec[], pick?: string): unknown[] => {
+      const t = playTable({ libraries: lands(2), hands: [[readCard('Test Pact', 'Sorcery', '{B}', text)], []], battlefield: [board, []] });
+      t.cast(0, 'Test Pact', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseObjects' && pick ? { k: 'chooseObjects', objs: [t.sc.id(pick)] } : undefined));
+      return [t.asked.filter((p) => p.body.k === 'yesNo').length, t.hand(0).length];
+    };
+    const ox = creature('Test Ox', '{1}', 3, 3);
+    for (const text of ['You may put a -1/-1 counter on a creature you control. If you do, draw two cards.', 'You may blight 1. If you do, draw two cards.']) {
+      expect(offer(text, [ox])).toStrictEqual([1, 2]);
+      expect(offer(text, [ox, angel])).toStrictEqual([0, 0]);
+    }
+  });
 });
