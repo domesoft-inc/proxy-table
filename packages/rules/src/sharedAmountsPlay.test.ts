@@ -82,6 +82,18 @@ describe('small wordings', () => {
     t.cast(0, 'Bargain', aimAt(['Lost']));
     expect([countNamed(t, 'Mine'), countNamed(t, 'Theirs'), t.names(t.hand(0))]).toStrictEqual([1, 0, ['Lost']]);
   });
+  it('"any number of target players each lose 2 life and sacrifice a creature": the same players do both, and you do neither (CR 115.1, 608.2c)', () => {
+    const toll = spell('Toll', 'Any number of target opponents each lose 2 life and sacrifice a creature of their choice. You draw a card.');
+    const t = playTable({ players: 4, pools: ['R', '', '', ''], hands: [[toll], [], [], []], battlefield: [[beast('Mine')], [beast('A')], [beast('B')], [beast('C')]], libraries: [deck(), deck(), deck(), deck()] });
+    const life = [0, 1, 2, 3].map((s) => t.life(s));
+    t.cast(0, 'Toll', aimAt([1, 3]));
+    expect(t.asked.filter((p) => p.body.k === 'targets')).toHaveLength(1);
+    expect(life.map((n, s) => n - t.life(s))).toStrictEqual([0, 2, 0, 2]);
+    expect(['Mine', 'A', 'B', 'C'].map((n) => countNamed(t, n))).toStrictEqual([1, 0, 1, 0]);
+    expect(t.hand(0)).toHaveLength(1);
+    // A verb that does not fit those players is not given to you.
+    expect(readings(written('Odd', 'Sorcery', '{R}', 'Any number of target players each lose 2 life and put a +1/+1 counter on target creature.'))).not.toStrictEqual(['understood']);
+  });
   it('two lands returned as a cost', () => {
     const t = playTable({ pools: ['G', ''], battlefield: [[beast('Moss', "{G}, Return two lands you control to their owner's hand: Draw a card."), basic('Forest', 'A'), basic('Forest', 'B')], []], libraries: [deck(), deck()] });
     t.activate(0, 'Moss', 0);

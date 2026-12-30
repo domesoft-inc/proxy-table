@@ -3,9 +3,9 @@
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
 import { clone } from '../../clone.js';
 import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, EffectIR, ResultOf, StepIR, TriggerIR, TargetReq } from '../../ir.js';
-import { keywordAbility } from '../../ir.js';
+import { keywordAbility, SAME_PLAYERS } from '../../ir.js';
 import type { Token } from '../lexer.js';
-import { sliceText } from '../lexer.js';
+import { lex, sliceText } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, seq, tok, whole, word } from './kit.js';
 import { landPermission, playerSteps } from './playerRules.js';
@@ -23,7 +23,7 @@ import { player } from './player.js';
 import { amount, count, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach } from './quantity.js';
 import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target } from './target.js';
 import { carriedSubject, discardsHand, playerSacrifices, search, shuffle } from './thirdPerson.js';
-import { inTurn } from './inTurn.js';
+import { inTurn, TOLD } from './inTurn.js';
 import { otherMay, toldTo } from './otherMay.js';
 import { shuffleIntoClauses } from './shuffleInto.js';
 import { becomeCopyClauses, copyIfFound, foundOne } from './becomeCopy.js';
@@ -811,6 +811,20 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
         i = r3.i - subject.length;
         continue;
       }
+    }
+    // "Any number of target players each lose 2 life and sacrifice a creature": the verb is theirs, all of them, and never yours.
+    const group = before && 'whoRef' in before && before.whoRef?.t === 'target' && before.whoRef.req.max > 1 ? before : null;
+    const told = group && verb?.k === 'word' ? TOLD[verb.w] : undefined;
+    if (group && 'who' in group && told !== undefined && verb) {
+      const t4 = [...t.slice(0, i), ...lex('target player').map((tk) => ({ ...tk, from: verb.from, to: verb.from })), { ...verb, w: told, raw: told } as Token, ...t.slice(i + 1)];
+      const r4 = clause(t4, i, c);
+      if (r4 && (r4.i === to + 2 || at(t4, r4.i, joiner, c) !== null || at(t4, r4.i, end, c) !== null) && r4.v.every((s) => 'who' in s && s.who === 'targetPlayer')) {
+        steps.push(...r4.v.map((s) => ({ ...s, who: group.who, whoRef: { ...group.whoRef, i: SAME_PLAYERS } }) as StepIR));
+        i = r4.i - 2;
+        continue;
+      }
+      steps.push({ op: 'manual', text: sliceText(text, t, i, to) });
+      return steps;
     }
     const r = clause(t, i, c);
     if (r && (r.i === to || at(t, r.i, joiner, c) !== null || at(t, r.i, end, c) !== null)) {

@@ -31,7 +31,7 @@ const whoOfThem: P<Who> = map(seq(everyone, word('who', 'that'), alt<P<Omit<Who,
 const forWhom: P<Who> = map(seq(word('for'), whoOfThem, opt(punct(','))), ([, w]) => w);
 
 /** Verbs in the base form as told to one other player. */
-const TOLD: Readonly<Record<string, string>> = {
+export const TOLD: Readonly<Record<string, string>> = {
   discard: 'discards', draw: 'draws', sacrifice: 'sacrifices', search: 'searches', shuffle: 'shuffles', put: 'puts', reveal: 'reveals', return: 'returns',
   gain: 'gains', lose: 'loses', mill: 'mills', create: 'creates', scry: 'scries', surveil: 'surveils',
 };

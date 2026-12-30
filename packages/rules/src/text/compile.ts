@@ -10,7 +10,7 @@ import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
 import type { ManaType } from '../state.js';
-import { minConfidence } from '../ir.js';
+import { minConfidence, SAME_PLAYERS } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
 import { parseTypeLine } from '../typeLine.js';
@@ -372,8 +372,10 @@ function numberEffect(effect: EffectIR): EffectIR {
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
   // other (CR 115.1). One phrase, one target: later steps about "target player" mean the same one.
   let playerTarget: Ref | null = null;
+  let groupTarget: Ref | null = null;
   const who = <T extends { who: PlayerRef; whoRef?: Ref }>(s: T): T => {
-    if (s.whoRef) return { ...s, whoRef: ref(s.whoRef) };
+    if (s.whoRef?.t === 'target' && s.whoRef.i === SAME_PLAYERS && groupTarget) return { ...s, whoRef: groupTarget };
+    if (s.whoRef) return { ...s, whoRef: (groupTarget = ref(s.whoRef)) };
     if (s.who !== 'targetPlayer' && s.who !== 'targetOpponent') return s;
     if (playerTarget === null) {
       const opponent = s.who === 'targetOpponent';
