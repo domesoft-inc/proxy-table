@@ -57,3 +57,21 @@ describe('another player who may search is told for what (CR 608.2d, 702.124j)',
     expect(zoneOf(t, 'Test Brother')).toBe('hand');
   });
 });
+
+describe('a copy of a token you control, with none to choose (CR 609.3)', () => {
+  const mirror = readCard('Test Mirror', 'Enchantment', '{1}', "Whenever you cast a noncreature spell, create a token that's a copy of a non-Saga token you control.");
+  const zap = readCard('Test Zap', 'Instant', '{R}', 'You gain 1 life.');
+  const cast = (mine: CardSpec[]): PlayTable => {
+    const t = playTable({ hands: [[zap], []], battlefield: [[mirror, ...mine], [token('Test Fly', 1, 1)]] });
+    t.cast(0, 'Test Zap');
+    return t;
+  };
+  it('nothing is created, and nobody is told to do it by hand', () => {
+    const t = cast([ox('Ox')]);
+    expect(t.asked.filter((p) => p.body.k !== 'pay')).toStrictEqual([]);
+    expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(['Test Mirror', 'Test Ox', 'Test Fly']);
+  });
+  it('with one it is copied', () => {
+    expect(cast([token('Test Bug', 1, 1)]).sc.all('Test Bug', { zone: 'battlefield' })).toHaveLength(2);
+  });
+});

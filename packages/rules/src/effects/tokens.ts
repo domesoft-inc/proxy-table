@@ -179,6 +179,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // Nothing was chosen as that target, or it was gone or illegal before this began: no token of it (CR 608.2b).
   const copied = step.spec.copyOf;
   if (copied?.t === 'target' && !defs[0] && !run.blind && announcedTargets(run, copied.i).every((x) => 'obj' in x && (findObject(state, x.obj) !== undefined || run.st.lostTargets?.includes(x.obj)))) { memo.them = []; return 'next'; }
+  // "A copy of a token you control" with none to choose: no token either (CR 609.3).
+  if (copied?.t === 'it' && !defs[0] && !run.blind && memo.none === true && memo.them.length === 0) return 'next';
   if (n === null || defs.some((d) => !d) || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');
   // "If one or more tokens would be created under your control, twice that many ..." (CR 614.1a):
   // what each player really creates, in the order that player chose when two or more effects apply
