@@ -215,7 +215,7 @@ export function prevent(run: Run, step: StepOf<'prevent'>): Out {
   state.shields = [...(state.shields ?? []).filter((s) => s.turn === state.turn.number), {
     ...(id ? { id } : {}),
     turn: state.turn.number, combat: step.combat === true, objs, side: step.side ?? 'both',
-    ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
+    ...(step.player ? { seats: players(run, step.player) } : {}), ...(step.player && step.andPermanents ? { withPermanents: true as const } : {}), ...(step.sources ? { sources: { filter: clone(step.sources), you: run.you } } : {}),
     ...(step.thisCombat ? { thisCombat: true as const } : {}),
     ...(step.avenge && sourceDerived(run) ? { avenge: clone(sourceDerived(run)!) } : {}),
   }];

@@ -5,9 +5,9 @@
 // def null and is drawn from its values. A match never changes what an effect's token is, only
 // names it. For a token the players make by hand (fix.ts) the entry, or the rules' own definition
 // of a predefined token, also supplies the abilities the hand-made values left out.
-import { PREDEFINED_TOKENS } from './builtin.js';
+import { PREDEFINED_BACKS, PREDEFINED_TOKENS } from './builtin.js';
 import { clone } from './clone.js';
-import type { AbilityIR } from './ir.js';
+import type { AbilityIR, Quantity, TokenSpec } from './ir.js';
 import type { CardDef, CardLibrary, DefKey, FaceDef } from './library.js';
 import { findDef } from './library.js';
 import type { CopiableValues, Seat, StatValue, TokenDef } from './state.js';
@@ -80,6 +80,25 @@ export function tokenEntryFor(lib: CardLibrary, values: CopiableValues, how: Tok
   for (const seat of how.seats ?? []) for (const d of tokens) if (d.owner === seat) add(d);
   for (const d of tokens) add(d);
   return ordered.find((d) => d.faces.length === 1 && fits(d.faces[0] as FaceDef, values, how.abilities));
+}
+
+/** What a token described by its words is (CR 111.4), or by its name alone when the rules say the rest (CR 111.10). size: its power or toughness as a number. */
+export function statedToken(lib: CardLibrary, spec: TokenSpec, how: Omit<TokenMatch, 'abilities'>, size: (q: Quantity | undefined) => StatValue | null): TokenDef {
+  if (spec.predefined !== undefined && Object.hasOwn(PREDEFINED_TOKENS, spec.predefined)) {
+    // An entry of the same name and types only lends its picture.
+    const values = clone(PREDEFINED_TOKENS[spec.predefined]) as CopiableValues;
+    const back = PREDEFINED_BACKS[spec.predefined];
+    return { values, def: tokenEntryFor(lib, values, { ...how, abilities: false })?.key ?? null, ...(back ? { back: clone(back) as CopiableValues } : {}) };
+  }
+  const values: CopiableValues = {
+    // Its name is its subtypes unless the effect names it.
+    name: spec.name ?? (spec.subtypes.length > 0 ? spec.subtypes.join(' ') : 'Token'),
+    manaCost: [], colors: [...spec.colors], supertypes: [...spec.supertypes], types: [...spec.types], subtypes: [...spec.subtypes],
+    power: size(spec.power), toughness: size(spec.toughness), loyalty: null, abilities: clone(spec.abilities),
+  };
+  // What the text says is what the token is; a card-database entry that is the very same token
+  // (name, types, colours, power and toughness, abilities) names it, so its picture can be shown.
+  return { values, def: tokenEntryFor(lib, values, { ...how, abilities: true })?.key ?? null };
 }
 
 /** The predefined token (CR 111.10) these values name: an artifact with that subtype and that name. */

@@ -1,0 +1,37 @@
+// Invented set files for the workshop's tests and its dev page.
+export const card = (name: string, more: { text?: string; mana?: string; type?: string; extra?: string } = {}): string => [
+  '<card>',
+  `      <name>${name}</name>`,
+  `      <text>${more.text ?? 'Vigilance'}</text>`,
+  '      <prop>',
+  '        <layout>normal</layout>',
+  '        <side>front</side>',
+  `        <type>${more.type ?? 'Creature — Ox'}</type>`,
+  '        <maintype>Creature</maintype>',
+  `        <manacost>${more.mana ?? '2W'}</manacost>`,
+  '        <cmc>3</cmc>',
+  '        <colors>W</colors>',
+  '        <coloridentity>W</coloridentity>',
+  '        <pt>2/2</pt>',
+  '      </prop>',
+  '      <set rarity="common" num="1">Test</set>',
+  ...(more.extra ? [`      ${more.extra}`] : []),
+  '      <tablerow>2</tablerow>',
+  '    </card>',
+].join('\r\n');
+
+export const setFile = (...cards: string[]): string => [
+  '\uFEFF<?xml version="1.0" encoding="utf-8"?>',
+  '<cockatrice_carddatabase version="4">',
+  '  <sets>',
+  '    <set>',
+  '      <name>Test</name>',
+  '    </set>',
+  '  </sets>',
+  '  <!-- <card><name>Ghost</name></card> -->',
+  '  <cards>',
+  ...cards.map((c) => `    ${c}`),
+  '  </cards>',
+  '</cockatrice_carddatabase>',
+  '',
+].join('\r\n');

@@ -130,6 +130,23 @@ export function setPile(el: HTMLElement, pile: PileInfo | null): void {
   else piles.delete(el);
 }
 
+/** The offer to stack a battlefield card with its identical copies (null: there are none to add). */
+export interface StackInfo {
+  count: number;
+  stack(): void;
+}
+
+const stacks = new WeakMap<HTMLElement, StackInfo>();
+
+export function setStack(el: HTMLElement, info: StackInfo | null): void {
+  if (info) stacks.set(el, info);
+  else stacks.delete(el);
+}
+
+/** A menu with "stack the copies" right under the card's name. */
+const withStack = (menu: MenuEntry[], info: StackInfo | undefined): MenuEntry[] =>
+  info ? [menu[0]!, { label: `Stack all ${info.count} identical copies`, action: () => info.stack() }, ...menu.slice(1)] : menu;
+
 /** The pile a card element is the face of, if it is one (a rules game acts on all of it with Shift, and points arrows at it). */
 export function pileOf(el: HTMLElement): PileInfo | undefined {
   return piles.get(el);
@@ -393,13 +410,14 @@ export class CardElements {
       if (isSelected(m.card.iid) && selectionSize() > 1 && selection(ui).length > 1) return openMenu(e.clientX, e.clientY, selectionMenu(ui));
       clearSelection();
       const inPile = m.zone === 'battlefield' ? piles.get(el) : undefined;
+      const toStack = m.zone === 'battlefield' ? stacks.get(el) : undefined;
       // In a rules game every card has a menu: its actions and the fixes, whoever owns it.
-      if (ui.rules) openMenu(e.clientX, e.clientY, withSplit(rulesCardMenu(ui, m.card, m.zone), inPile));
+      if (ui.rules) openMenu(e.clientX, e.clientY, withStack(withSplit(rulesCardMenu(ui, m.card, m.zone), inPile), toStack));
       else if (m.mine) {
         const pile = inPile;
         // Every card menu starts with the card's name; a pile's own section follows it.
         const own = cardMenu(ui, m.card, m.zone);
-        openMenu(e.clientX, e.clientY, pile ? [own[0]!, ...pileMenu(ui, pile), { header: 'This card' }, ...own.slice(1)] : own);
+        openMenu(e.clientX, e.clientY, withStack(pile ? [own[0]!, ...pileMenu(ui, pile), { header: 'This card' }, ...own.slice(1)] : own, toStack));
       }
     });
     this.longPress(el);
@@ -474,7 +492,10 @@ export class CardElements {
         const m = this.meta.get(el);
         if (!m) return;
         if (this.ui().spectating) watcherMenu(this.ui(), m.card, e);
-        else openMenu(e.clientX, e.clientY, rulesCardMenu(this.ui(), m.card, m.zone));
+        else {
+          const here = m.zone === 'battlefield';
+          openMenu(e.clientX, e.clientY, withStack(withSplit(rulesCardMenu(this.ui(), m.card, m.zone), here ? piles.get(el) : undefined), here ? stacks.get(el) : undefined));
+        }
       }, LONG_PRESS_MS);
     });
     el.addEventListener('pointerup', cancel);

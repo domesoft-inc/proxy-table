@@ -65,7 +65,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
       // (An attack told of the attacking creature, "a creature attacks you": explain.ts has the words.)
       if (!w.attackers && (!w.defender || w.whose === undefined)) return null;
       const { controller: _c, ...kind } = f ?? {};
-      const whom = w.defender === 'you' ? ' you' : w.defender === 'notYou' ? ' a player other than you' : w.defender === 'player' ? ' a player' : w.defender === 'youOrYours' ? ' you or a planeswalker you control' : w.defender ? ' one of your opponents or a planeswalker an opponent controls' : '';
+      const whom = w.defender === 'you' ? ' you' : w.defender === 'notYou' ? ' a player other than you' : w.defender === 'player' ? ' a player' : w.defender === 'enchanted' ? ' enchanted player' : w.defender === 'youOrYours' ? ' you or a planeswalker you control' : w.defender ? ' one of your opponents or a planeswalker an opponent controls' : '';
       return 'Whenever ' + who + ' attack' + s + whom + (w.attackers ? ' with ' + count(w.attackers) + ' ' + h.filterText(kind, true) : '');
     }
     case 'blocks': {

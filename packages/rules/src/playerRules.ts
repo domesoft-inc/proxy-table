@@ -11,6 +11,7 @@
 // The rules in force come from three places: static abilities of permanents (rules.ruleBoard,
 // with their conditions), static abilities of spells that work on the stack (CR 113.6), and
 // rules a resolved effect made for a while (GameState.playerRules).
+import { libraryFacts } from './library.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { allChars, chars } from './characteristics.js';
 import { chosenFor } from './chosen.js';
@@ -135,14 +136,8 @@ export function castForbidden(state: GameState, lib: CardLibrary, seat: Seat, d:
 }
 
 /** Whether any card of the game says abilities can't be activated: the battlefield is only derived for that when one does. */
-const forbidding = new WeakMap<CardLibrary, boolean>();
 function someCardForbids(lib: CardLibrary): boolean {
-  let has = forbidding.get(lib);
-  if (has === undefined) {
-    has = Object.values(lib.defs).some((d) => JSON.stringify(d).includes('"k":"cantActivate"'));
-    forbidding.set(lib, has);
-  }
-  return has;
+  return libraryFacts(lib).cantActivate;
 }
 
 /** Why a rule stops the seat from activating an ability of this source, or null. mana: it is a mana ability, which is an activated ability too (CR 602.5, 605.1a). */

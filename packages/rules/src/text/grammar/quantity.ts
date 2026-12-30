@@ -5,8 +5,7 @@ import type { Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase } from './filter.js';
-import { COLOR_WORDS } from './vocab.js';
-import type { Color } from '@proxytable/shared';
+import { colorWord } from './vocab.js';
 import { forEachCounter } from './counterWords.js';
 import { amountThisWay, forEachThisWay } from './thisWay.js';
 import { amountSpent, forEachSpent } from './spent.js';
@@ -69,7 +68,9 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
   map(seq(lit('the number of'), counterKind, word('counter', 'counters'), word('on'), counterHolder), ([, kind, , , on]) => ({ countersOn: on, kind })),
   map(seq(lit('the number of cards in your'), word('hand', 'graveyard', 'library')), ([, z]) => ({ cards: z as 'hand' | 'graveyard' | 'library', of: 'you' as const })),
-  map(seq(lit('the number of'), filterPhrase, lit('target player controls')), ([, f]) => ({ count: f.f, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: 'any' as const, min: 1, max: 1, text: 'target player' } } })),
+  // Until the targets are numbered, i says which printed phrase it is (its place in the text), so that
+  // the copies "where X is ..." makes of one phrase stay one target (compile.ts numberEffect).
+  (t, i, c) => map(seq(lit('the number of'), filterPhrase, lit('target player controls')), ([, f]) => ({ count: f.f, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'any' as const, min: 1, max: 1, text: 'target player' } } }))(t, i, c),
   map(seq(lit('the number of'), filterPhrase), ([, f]) => ({ count: f.f })),
   map(seq(statOwner, stat), ([of, s]) => ({ stat: s, of })),
   map(seq(opt(word('the')), word('total', 'combined'), stat, word('of'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f })),
@@ -80,7 +81,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // What happened this turn (state.ts TurnLog).
   map(alt(lit('the number of creatures controlled by any number of target opponents'), lit('for each creature controlled by any number of target opponents')), () => ({ count: { types: ['creature' as const] }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: 'opponent' as const, min: 0, max: 20, text: 'any number of target opponents' } } })),
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
-  map(seq(lit('your devotion to'), word('white', 'blue', 'black', 'red', 'green')), ([, c]) => ({ devotion: COLOR_WORDS[c as keyof typeof COLOR_WORDS] as Color })),
+  map(seq(lit('your devotion to'), colorWord), ([, c]) => ({ devotion: c })),
   map(lit('the number of tokens you created this turn'), () => ({ happened: 'tokenCreated' as const, who: 'you' as const })),
   map(seq(lit('the number of opponents who have'), number, lit('or more poison counters')), ([, n]) => ({ playersPoisoned: n })),
   map(lit('the number of poison counters that player has'), () => ({ poisonOf: 'thatPlayer' as const })),

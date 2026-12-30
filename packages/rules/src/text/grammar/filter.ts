@@ -10,7 +10,7 @@ import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
-import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, keywordName, singular, subtypeWord, titleCase } from './vocab.js';
+import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtypeWord } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { linkedSuffix } from './linked.js';
 import { moreAdjective, moreSuffix, thatIsMore } from './filterMore.js';
@@ -165,9 +165,11 @@ const nounGroup: P<Noun> = map(nounList, (input) => {
     const last = ns[ns.length - 1] as Noun;
     return { ...last, subtypes: ns.map((n) => n.subtypes[0] as string), plural: ns.some((n) => n.plural) };
   }
-  // "Dragon creature or planeswalker": what stands before the first card type is said of each, as "legendary" is.
+  // "Dragon creature or planeswalker", "Wall creature or artifact": the subtype belongs to the card
+  // type it stands before (CR 205.3); the other card type is a whole description of its own (anyOf).
+  // It is never spread over the second card type: an artifact that is no Wall is meant too.
   if (first.types.length === 1 && first.subtypes.length === 1 && ns.slice(1).every((n) => n.types.length === 1 && n.subtypes.length === 0 && n.token === first.token)) {
-    return { ...first, types: ns.map((n) => n.types[0] as CardType), plural: ns.some((n) => n.plural) };
+    return { ...first, types: [], subtypes: [], plural: ns.some((n) => n.plural), anyOf: [{ types: first.types, subtypes: first.subtypes }, ...ns.slice(1).map((n) => ({ types: n.types }))] };
   }
   // "Zombies and/or artifacts": a subtype or a card type, each a whole description (anyOf).
   if (ns.length === 2 && ns.every((n) => n.types.length + n.subtypes.length === 1 && n.zone === undefined && n.token === undefined) && first.types.length !== (ns[1] as Noun).types.length && ns.every((n) => n.plural)) {
@@ -204,7 +206,6 @@ const statSuffix = (name: 'power' | 'toughness' | 'manaValue', words: string): P
 
 /** "or" between the alternatives of a "that's a ..." clause; "and" there would mean both at once, which is not read. */
 const eitherJoin = alt(seq(punct(','), word('or')), word('or'), punct(','));
-const colorWord: P<Color> = tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk.w] ?? null : null));
 
 /**
  * What follows "that's" / "that is" / "that are": creature types ("a Fungus or Saproling",
@@ -224,7 +225,7 @@ const thatIs: P<Suffix> = (t, i, c) => alt<P<Suffix>[]>(
 const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
-  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) ? titleCase(singular(tk.w).w) : null))), ([, s]) => s), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
+  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c)), ([, s]) => s.subtype), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
   map(lit('with base power or toughness 1'), () => ({ baseEither: 1 })),
   map(lit('you control'), () => ({ controller: 'you' as const })),
   map(lit("you don't control"), () => ({ controller: 'opponent' as const })),
@@ -303,10 +304,17 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   tok((tk): Adj | null => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? { more: { power: ['=', Number(tk.p)], toughness: ['=', Number(tk.t)] } } : null)),
 );
 
+/** The comma of "non-Saga, nonland permanent": only between two exclusions. */
+export const betweenNon: P<unknown> = (t, i) => {
+  const non = (k: number): boolean => { const tk = t[k]; return tk?.k === 'word' && /^non-?[a-z]/.test(tk.w); };
+  const tk = t[i];
+  return tk?.k === 'punct' && tk.p === ',' && non(i - 1) && non(i + 1) ? { v: null, i: i + 1 } : null;
+};
+
 /** The whole phrase. The value also says whether its noun was plural. */
 export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
   const lead = opt(alt(map(word('another'), () => 'another'), map(word('other'), () => 'other')))(t, i, c) as { v: string | undefined; i: number };
-  const adjs = many(adjective)(t, lead.i, c) as { v: Adj[]; i: number };
+  const adjs = many(adjective, opt(betweenNon))(t, lead.i, c) as { v: Adj[]; i: number };
   const nouns = nounGroup(t, adjs.i, c);
   if (!nouns) return null;
   const sufs = many(suffix)(t, nouns.i, c) as { v: Suffix[]; i: number };

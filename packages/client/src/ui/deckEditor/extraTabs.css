@@ -1,0 +1,10 @@
+.de-extra { --de-heat: #338ced; display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.de-extra .de-an-scroll { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px; }
+.de-extra .de-an-panel { align-self: stretch; flex: none; }
+.de-extra-note { margin: 0; }
+.de-extra-pair { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 24px; }
+.de-extra-choice { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.de-extra-card { width: 240px; height: 335px; flex: none; }
+.de-extra-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.de-flash-name { margin: 0; font-size: 1.5rem; }
+.de-flash-answer { max-width: 320px; white-space: pre-line; }

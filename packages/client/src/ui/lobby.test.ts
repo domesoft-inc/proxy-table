@@ -9,6 +9,7 @@ import { lobbyView, makeView, playerSummary, SOLDIERS, useFakeDom } from '../tes
 import { demoIndex } from '../demo/demoCards.js';
 import { roomOf, rulesPlayer, seatView } from '../testing/rulesKit.js';
 import { enterLobby, type Lobby } from './lobby.js';
+import { songFor } from '../audio/songList.js';
 import { playMusic } from '../audio/musicPlayer.js';
 import { Overrides } from './overrides.js';
 
@@ -557,6 +558,8 @@ describe('in a room', () => {
     expect(music()).toBe('lobby');
     ws.receive({ t: 'state', view: makeView({ players: [playerSummary(0, {}, { name: 'Ann' }), playerSummary(1, {}, { name: 'Bea' })] }) });
     expect(music()).toBe('game');
+    // Everyone given this code hears the same song.
+    expect(vi.mocked(playMusic).mock.lastCall?.[1]).toBe(songFor('QWER'));
     root.button('Leave').click();
     (document.body as unknown as FakeElement).find('confirm box', (el) => el.className === 'pt-confirm-backdrop').button('Leave').click();
     expect(music()).toBe('menu');

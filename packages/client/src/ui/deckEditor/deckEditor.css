@@ -17,6 +17,7 @@
 .de h1, .de h2, .de h3, .de h4, .de p { margin: 0; }
 .de-loading { padding: 40px; color: var(--pt-text-dim); }
 .de-dim { color: var(--pt-text-dim); }
+.de-unknown { margin: 0; color: var(--pt-text-dim); font-size: var(--pt-fs-sm); }
 .de-warn { color: var(--pt-warn); }
 .de button { font: inherit; }
 .de .btn.danger, .de .mini.danger { color: var(--pt-danger); }
@@ -61,7 +62,7 @@
 
 /* ---- tabs ---- */
 .de-tabs, .de-panes { gap: 2px; padding: 6px 8px 0; background: var(--pt-surface); border-bottom: 1px solid var(--pt-border); overflow-x: auto; }
-.de-tabs { display: flex; }
+.de-tabs { display: flex; flex-wrap: wrap; }
 .de-tab { padding: 6px 12px; border: 1px solid transparent; border-bottom: 0; border-radius: var(--pt-radius-sm) var(--pt-radius-sm) 0 0; background: none; color: var(--pt-text-dim); font-weight: 600; font-size: var(--pt-fs-sm); cursor: pointer; white-space: nowrap; }
 .de-tab:hover { color: var(--pt-text); }
 .de-tab[aria-selected='true'] { background: var(--pt-bg); border-color: var(--pt-border); color: var(--pt-text); box-shadow: 0 1px 0 var(--pt-bg); }
@@ -132,7 +133,7 @@
 .de-menu-label { flex: 1; }
 .de-menu-hint { color: var(--pt-text-dim); font-size: var(--pt-fs-xs); }
 .de-menu-sep { height: 1px; margin: 4px 6px; background: var(--pt-border); }
-.de-history-list { display: grid; max-height: 320px; overflow: auto; }
+.de-history-list { display: grid; max-height: 240px; overflow: auto; }
 .de-help-pop { max-width: min(640px, calc(100% - 8px)); }
 .de-help-body { display: grid; gap: 10px; padding: 14px; }
 .de-help-section h4 { margin-bottom: 4px; font-size: var(--pt-fs-md); color: var(--pt-accent); }
@@ -170,11 +171,20 @@
 .de-dialog-head { display: flex; align-items: center; justify-content: space-between; }
 .de-dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .de-where { padding: 8px 10px; border-left: 3px solid var(--pt-accent-2); border-radius: var(--pt-radius-sm); background: color-mix(in srgb, var(--pt-accent-2) 9%, transparent); }
-.de-deck-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 240px; overflow: auto; }
+.de-deck-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: 240px; overflow: auto; }
 .de-deck-list li { display: flex; align-items: center; gap: 6px; }
-.de-deck-open { flex: 1; display: grid; gap: 1px; padding: 6px 10px; border: 1px solid var(--pt-border); border-radius: var(--pt-radius-sm); background: var(--pt-surface-2); color: var(--pt-text); text-align: left; cursor: pointer; min-width: 0; }
+.de-deck-list li[hidden] { display: none; }
+.de-deck-open { flex: 1; display: flex; align-items: center; gap: 12px; padding: 6px 10px; border: 1px solid var(--pt-border); border-radius: var(--pt-radius-sm); background: var(--pt-surface-2); color: var(--pt-text); text-align: left; cursor: pointer; min-width: 0; }
 .de-deck-open:hover { border-color: var(--pt-accent); }
 .de-deck-open .de-dim { font-size: var(--pt-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.de-load-art { flex: none; width: 76px; height: 56px; display: grid; place-items: center; overflow: hidden; border-radius: var(--pt-radius-sm); background: var(--pt-surface-3); color: var(--pt-text-dim); font-weight: 800; }
+.de-load-art { position: relative; }
+.de-load-art .de-card { position: absolute; top: -16px; left: -7px; width: 90px; aspect-ratio: 63 / 88; }
+.de-load-text { display: grid; gap: 1px; min-width: 0; }
+.de-load-meta { display: flex; align-items: center; gap: 6px; }
+.de-load-more { font-size: var(--pt-fs-lg); line-height: 1; }
+.de-load-search { width: 100%; }
+.de-overlay ~ .de-popover { z-index: 60; }
 .de-deck-title { font-weight: 700; }
 .de-tag { margin-left: 8px; padding: 0 6px; border: 1px solid var(--pt-accent-2); border-radius: 8px; color: var(--pt-accent-2); font-size: var(--pt-fs-xs); font-weight: 600; }
 .de .de-paste { width: 100%; resize: vertical; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: var(--pt-fs-sm); }
@@ -350,3 +360,11 @@
 .de-card.worn-card { overflow: visible; }
 .de-info .de-panel-head { flex-wrap: wrap; gap: 6px; }
 .de-info-scroll { overflow-x: hidden; }
+/* "Load deck" gets the room of the editor: as many decks side by side as fit, one list to scroll. */
+.de-dialog.wide.de-load { width: min(1500px, 100%); height: 100%; }
+.de-load .de-dialog-body { align-content: start; flex: 1; gap: 8px; }
+.de-load .de-deck-list { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); max-height: none; overflow: visible; gap: 8px; }
+.de-load .de-deck-list > li.de-dim, .de-load .de-deck-list > li.de-warn { grid-column: 1 / -1; }
+.de-load .de-deck-list li { min-width: 0; gap: 4px; }
+.de-load .de-deck-open { align-self: stretch; gap: 10px; padding: 6px 8px; }
+.de-load .de-deck-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

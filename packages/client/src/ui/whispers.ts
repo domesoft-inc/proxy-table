@@ -5,6 +5,9 @@ import { onLeftRoom, onServerMessage } from '../net/serverBus.js';
 
 export type Whisper = Extract<ServerMsg, { t: 'whisper' }>;
 
+/** How many lines a chat keeps: the oldest go first. */
+export const CHAT_KEPT = 200;
+
 let send: ((m: ClientMsg) => boolean) | null = null;
 let room = '';
 let kept: Whisper[] = [];
@@ -22,7 +25,7 @@ onServerMessage((message, using) => {
     room = message.id;
     kept = [];
   } else if (message.t === 'whisper') {
-    kept.push(message);
+    kept = [...kept, message].slice(-CHAT_KEPT);
     for (const listener of [...listeners]) listener(message);
   }
 });

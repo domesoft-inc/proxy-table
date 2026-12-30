@@ -1,9 +1,9 @@
 // The rules game's dock, at the bottom of the rail: the turn as a line of step pips (the current one
 // lit, your stops ringed: click a pip to set or clear a stop), whose turn it is and whom the game
 // waits for, the question being asked, ONE big button that always says what it will do (Space), the
-// two "pass until" buttons, and a row of tools. Built once; a new view only changes text and what
+// "pass until" buttons, and a row of tools. Built once; a new view only changes text and what
 // is greyed out, so a click is never lost to a redraw.
-import { STEPS } from '@proxytable/rules';
+import { STEPS } from './basics.js';
 import type { Step } from '@proxytable/rules';
 import { askConfirm } from '../confirm.js';
 import { h, setChildren, setText, symbolEl } from '../dom.js';
@@ -34,6 +34,7 @@ export class RulesBar {
   private readonly promptBox = h('div.r-prompt-box');
   private readonly primary: HTMLButtonElement;
   private readonly endTurn: HTMLButtonElement;
+  private readonly untilMine: HTMLButtonElement;
   private readonly untilChange: HTMLButtonElement;
   private readonly stopPassing: HTMLButtonElement;
   private readonly cancel: HTMLButtonElement;
@@ -53,6 +54,11 @@ export class RulesBar {
       'button.btn.small.r-sec',
       { type: 'button', dataset: { key: 'E' }, title: 'Pass now and keep passing until this turn ends (you still stop if an opponent casts something)', onclick: () => void rules().passUntil('endOfTurn', { el: this.endTurn }) },
       'Pass to end of turn',
+    );
+    this.untilMine = h(
+      'button.btn.small.r-sec',
+      { type: 'button', title: 'Pass now and keep passing until your next turn (you still stop if an opponent casts something)', onclick: () => void rules().passUntil('myTurn', { el: this.untilMine }) },
+      'Pass until your turn',
     );
     this.untilChange = h(
       'button.btn.small.r-sec',
@@ -76,7 +82,7 @@ export class RulesBar {
       this.notice,
       this.promptBox,
       this.primary,
-      h('div.r-secondary', null, this.endTurn, this.untilChange, this.stopPassing, this.cancel, this.undo),
+      h('div.r-secondary', null, this.endTurn, this.untilMine, this.untilChange, this.stopPassing, this.cancel, this.undo),
       h(
         'div.r-utility',
         null,
@@ -251,17 +257,21 @@ export class RulesBar {
     const passing = stops?.passUntil ?? null;
     const canPass = view.myActions.some((x) => x.action.t === 'pass');
     this.endTurn.disabled = rules.spectator || !playing;
+    this.untilMine.disabled = rules.spectator || !playing;
     this.untilChange.disabled = rules.spectator || !playing;
-    // While the game asks a question the answer comes first: the two "pass until" buttons step aside.
+    // While the game asks a question the answer comes first: the "pass until" buttons step aside.
     this.endTurn.hidden = passing !== null || view.myPrompt !== null || rules.spectator;
+    this.untilMine.hidden = passing !== null || view.myPrompt !== null || rules.spectator;
     this.untilChange.hidden = passing !== null || view.myPrompt !== null || rules.spectator;
     // Someone watching has nothing to press: the status line says whom the game waits for.
     this.primary.hidden = rules.spectator;
     this.stopPassing.hidden = passing === null;
-    setText(this.stopPassing, passing?.k === 'endOfTurn' ? 'Passing to end of turn: stop' : 'Passing until something happens: stop');
+    setText(this.stopPassing, passing?.k === 'endOfTurn' ? 'Passing to end of turn: stop' : passing?.k === 'myTurn' ? 'Passing until your turn: stop' : 'Passing until something happens: stop');
     this.endTurn.title = canPass ? 'Pass now and keep passing until this turn ends' : 'Keep passing until this turn ends';
     this.cancel.hidden = !view.myActions.some((x) => x.action.t === 'cancel');
-    this.undo.hidden = !rules.undoable;
+    // Always in its place beside the pass buttons, greyed out when there is nothing to take back.
+    this.undo.hidden = rules.spectator;
+    this.undo.disabled = !rules.undoable;
     this.fix.disabled = rules.spectator;
     // None of these is anything to someone watching.
     for (const button of [this.fix, this.stops, this.more]) button.hidden = rules.spectator;

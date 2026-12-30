@@ -16,14 +16,13 @@
 // stays a creature is not said), a copy "for each" of anything but the storm count, and "enters
 // as a copy of". ("Becomes a copy of" is read in becomeCopy.ts.)
 import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js';
-import type { Color } from '@proxytable/shared';
 import type { CardType, Modification } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, not, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount } from './quantity.js';
 import { objectRef, target } from './target.js';
-import { COLOR_WORDS, subtypeWord } from './vocab.js';
+import { besidesTypes, colorWord, subtypeWord } from './vocab.js';
 import { granted } from './effect.js';
 
 type Steps = StepIR[];
@@ -174,7 +173,7 @@ export const exception: P<Modification> = alt<P<Modification>[]>(
     lit("it isn't legendary"), lit('it is not legendary'), lit("it's not legendary"), lit("the token isn't legendary"), lit('the token is not legendary'),
     lit("they aren't legendary"), lit('they are not legendary'), lit("they're not legendary"), lit("the tokens aren't legendary"), lit('the tokens are not legendary'),
   ), (): Modification => ({ k: 'removeTypes', supertypes: ['legendary'], types: [], subtypes: [] })),
-  map(seq(is, opt(word('a', 'an')), moreTypes, alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types'))), ([, , ts]): Modification =>
+  map(seq(is, opt(word('a', 'an')), moreTypes, besidesTypes), ([, , ts]): Modification =>
     ({ k: 'addTypes', supertypes: [], types: ts.types, subtypes: ts.subtypes })),
   map(alt(lit('it has no mana cost'), lit('they have no mana cost')), (): Modification => ({ k: 'noManaCost' })),
   map(seq(opt(word('it', 'they')), word('has', 'have', 'gains', 'gain'), lazy(() => granted)), ([, , abilities]): Modification => ({ k: 'addAbilities', abilities: abilities as AbilityIR[] })),
@@ -197,10 +196,10 @@ const numbered: P<Modification[]> = map(
 );
 /** "it's a 3/3 black Zombie creature in addition to its other types": that size and colour, and those types as well (CR 707.9b). */
 const sizedAsWell: P<Modification[]> = map(
-  seq(is, word('a', 'an'), ptNumbers, opt(word('white', 'blue', 'black', 'red', 'green')), moreTypes, alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types'))),
+  seq(is, word('a', 'an'), ptNumbers, opt(colorWord), moreTypes, besidesTypes),
   ([, , [p, tg], color, ts]): Modification[] => [
     { k: 'setPT', power: p, toughness: tg },
-    ...(color !== undefined ? [{ k: 'setColors' as const, colors: [COLOR_WORDS[color] as Color] }] : []),
+    ...(color !== undefined ? [{ k: 'setColors' as const, colors: [color] }] : []),
     { k: 'addTypes', supertypes: [], types: ts.types, subtypes: ts.subtypes },
   ],
 );
@@ -212,8 +211,9 @@ const copyEach: P<Steps> = map(
   seq(lit('for each'), filterPhrase, punct(','), word('create'), alt(
     map(lit("a tapped and attacking token that's a copy of"), () => true),
     map(lit("a token that's a copy of"), () => false),
-  ), alt(lit('that permanent'), lit('that token'), lit('that creature'), word('it'))),
-  ([, f, , , attacking]): Steps => [{ op: 'token', n: 1, ...(attacking ? { tapped: true as const, attacking: true as const } : {}), spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'each', filter: sortFilter(f.f) } } }],
+  ), alt(map(alt(lit('that permanent'), lit('that token'), lit('that creature')), () => false), map(word('it'), () => true))),
+  // Bare "it" is each of them only where nothing else can be meant: noted, and settleThat.ts decides.
+  ([, f, , , attacking, it]): Steps => [{ op: 'token', n: 1, ...(attacking ? { tapped: true as const, attacking: true as const } : {}), spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'each', filter: sortFilter(f.f), ...(it ? { saidIt: true as const } : {}) } } }],
 );
 
 /** "For each other opponent, create a token that's a copy of ~ tapped and attacking that player, except it isn't legendary" (CR 508.4). */

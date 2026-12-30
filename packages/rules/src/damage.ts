@@ -50,12 +50,9 @@ function prevented(state: GameState, board: readonly Derived[], hit: Hit, target
   return p.all ? hit.n : Math.min(hit.n, p.stop);
 }
 
-/** The same, as what prevents: all of the damage whatever its amount, or up to stop of it. */
-function prevention(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { all: boolean; stop: number } {
-  const ALL = { all: true, stop: 0 };
-  if (target && protectedFrom(state, target, hit.src)) return ALL;
-  if ('player' in hit.to && (isProtected(state, hit.to.player) || protectedByStatic(board, hit.to.player, hit.src))) return ALL;
-  let stop = 0;
+/** The static abilities that prevent damage of this hit (CR 604.2, 615.1), and whose they are. */
+function staticPreventions(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { src: ObjId; n: number | 'all'; countersOnIt?: string }[] {
+  const out: { src: ObjId; n: number | 'all'; countersOnIt?: string }[] = [];
   for (const src of board) {
     for (const entry of src.abilities) {
       const ir = entry.ir;
@@ -72,10 +69,21 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
         if (m.player === 'you' ? seat !== src.controller : m.player === 'eachOpponent' ? seat === src.controller : m.player !== 'eachPlayer') continue;
       }
       if (m.what === undefined && m.player === undefined) continue;
-      const n = ir.rep.apply.n;
-      if (n === 'all') return ALL;
-      if (typeof n === 'number') stop += n;
+      const { n, countersOnIt } = ir.rep.apply;
+      if (n === 'all' || typeof n === 'number') out.push({ src: src.id, n, ...(countersOnIt !== undefined ? { countersOnIt } : {}) });
     }
+  }
+  return out;
+}
+
+/** The same, as what prevents: all of the damage whatever its amount, or up to stop of it. */
+function prevention(state: GameState, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): { all: boolean; stop: number } {
+  const ALL = { all: true, stop: 0 };
+  if (target && protectedFrom(state, target, hit.src)) return ALL;
+  let stop = 0;
+  for (const p of staticPreventions(state, board, hit, target, combat)) {
+    if (p.n === 'all') return ALL;
+    stop += p.n;
   }
   // Effects that prevent all damage this turn (CR 615.1); a shield of another turn is over.
   for (const s of state.shields ?? []) {
@@ -85,6 +93,8 @@ function prevention(state: GameState, board: readonly Derived[], hit: Hit, targe
     if (s.seats) {
       if ('player' in hit.to && s.seats.includes(hit.to.player)) return ALL;
       if (s.avenge && target && hasType(target, 'planeswalker') && s.seats.includes(target.controller)) return ALL;
+      // "to you and permanents you control": whoever controls it as the damage would be dealt (CR 615.1; shields.ts covers).
+      if (s.withPermanents && target && s.seats.includes(target.controller)) return ALL;
       continue;
     }
     if (s.objs === null) return ALL;
@@ -113,17 +123,25 @@ function tellShields(state: GameState, seat: Seat, n: number, combat: boolean): 
   }
 }
 
-/** The counters a static prevention puts on what it protects, and whose ability it is; null when none does. */
-function preventionCounters(state: GameState, board: readonly Derived[], hit: Hit, target: Derived): { kind: string; src: ObjId } | null {
-  for (const src of board) {
-    for (const entry of src.abilities) {
-      const ir = entry.ir;
-      if (ir.kind !== 'replacement' || ir.rep.event !== 'damage' || ir.rep.apply.k !== 'prevent' || !ir.rep.apply.countersOnIt) continue;
-      const m = ir.rep.match;
-      if (m.what !== undefined && m.what !== 'self' && 'obj' in hit.to && matchBody(state, m.what, target, src.controller, src.id)) return { kind: ir.rep.apply.countersOnIt, src: src.id };
-    }
+/**
+ * The counters static preventions put on what they protect, each for the damage it prevented itself
+ * (CR 615.5), and whose ability it is. stopped: how much of the hit was prevented by anything but the
+ * shields that are used up; each effect takes its share of what the ones before it left, so no damage
+ * counts twice. Where another effect could have prevented the same damage, its controller would choose
+ * between them (CR 616.1): the ones with counters are taken, in the order of the battlefield.
+ */
+function preventionCounters(state: GameState, board: readonly Derived[], hit: Hit, target: Derived, combat: boolean, stopped: number): { kind: string; n: number; src: ObjId }[] {
+  const out: { kind: string; n: number; src: ObjId }[] = [];
+  let left = stopped;
+  if (left <= 0) return out;
+  for (const p of staticPreventions(state, board, hit, target, combat)) {
+    if (p.countersOnIt === undefined) continue;
+    const n = p.n === 'all' ? left : Math.min(p.n, left);
+    if (n <= 0) continue;
+    out.push({ kind: p.countersOnIt, n, src: p.src });
+    left -= n;
   }
-  return null;
+  return out;
 }
 
 function shieldPlan(state: GameState, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly Hit[], combat: boolean, picks: readonly number[]): ShieldPlan | null {
@@ -252,8 +270,10 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (by) back.push({ src: by, n: whole - Math.max(0, n), to: byId.get(hit.src.id)?.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
     if (n < whole && 'player' in hit.to) tellShields(state, hit.to.player, whole - Math.max(0, n), combat);
     // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
-    const rider = target && n < whole ? preventionCounters(state, board, hit, target) : null;
-    if (rider && target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, whole - Math.max(0, n), undefined, 0, rider.src);
+    const byShields = (shielded?.used ?? []).reduce((sum, u) => (u.hit === dealt.length ? sum + u.n : sum), 0);
+    for (const rider of target && n < whole ? preventionCounters(state, board, hit, target, combat, whole - Math.max(0, n) - byShields) : []) {
+      if (target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, rider.n, undefined, 0, rider.src);
+    }
     if (n <= 0) { dealt.push(0); continue; }
     // The changes its affected player put after prevention apply to what is left (CR 616.1e).
     for (const c of changes.after[dealt.length] ?? []) n = Math.max(0, Math.floor(n * c.times) + c.by);

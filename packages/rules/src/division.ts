@@ -14,6 +14,8 @@ import type { Quantity, Ref, StepIR, TargetReq } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
 import { allChars, chars } from './characteristics.js';
+import type { ModeLists } from './modes.js';
+import { chosenSteps, modeLists } from './modes.js';
 import type { GameObject, GameState, Seat, StackData, Target } from './state.js';
 import { opponentsOf } from './state.js';
 import { itOf, quantity } from './triggers.js';
@@ -21,9 +23,8 @@ import { itOf, quantity } from './triggers.js';
 type Divided = Extract<StepIR, { op: 'damage' | 'counters' }> & { divide: true };
 
 /** The instruction of the stack object that divides an amount among targets, with the number of its target requirement; one at most is read. */
-function dividedStep(steps: readonly StepIR[], modes: readonly number[]): { step: Divided; i: number } | null {
-  const chosen = steps.flatMap((s) => (s.op === 'modal' ? modes.flatMap((m) => s.modes[m]?.steps ?? []) : [s]));
-  for (const s of chosen) {
+function dividedStep(steps: readonly StepIR[], lists: ModeLists): { step: Divided; i: number } | null {
+  for (const s of chosenSteps(steps, lists)) {
     if ((s.op !== 'damage' && s.op !== 'counters') || s.divide !== true) continue;
     const ref: Ref = s.op === 'damage' ? s.to : s.on;
     if (ref.t === 'target') return { step: s as Divided, i: ref.i };
@@ -51,8 +52,9 @@ function totalOf(st: StackData, n: Quantity): number | null {
 export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObject): TargetReq[] {
   const st = obj.stack;
   const steps = effectSteps(state, lib, obj);
-  const slots = targetSlots(steps, st?.modes ?? []);
-  const d = st ? dividedStep(steps, st.modes) : null;
+  const lists = st ? modeLists(steps, st) : [];
+  const slots = targetSlots(steps, lists);
+  const d = dividedStep(steps, lists);
   const total = d && st ? totalOf(st, d.step.n) : null;
   // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one the engine can't tell is left to the player.
   const itLki = st?.bindings.itLki;
@@ -66,7 +68,11 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const seats = req.onePer === 'opponent' ? opponentsOf(state, obj.controller) : state.players.map((_p, i) => i as Seat);
       // "Counter up to one target spell that player controls": the groups are of the zone the targets come from.
       const board = allChars(state, lib, req.filter?.zone ?? 'battlefield');
-      return { ...req, max: seats.length, groups: seats.map((seat) => board.filter((c) => c.controller === seat).map((c) => c.id)) };
+      const groups = seats.map((seat) => board.filter((c) => c.controller === seat).map((c) => c.id));
+      // "For each opponent, destroy target creature that player controls": one for each such player
+      // who has a legal target (CR 601.2c); at most one each (targetChoice.ts), so that many in all.
+      const needed = req.min === 0 ? 0 : groups.filter((ids) => ids.some((id) => isLegalTarget(state, lib, obj, req, { obj: id }))).length;
+      return { ...req, min: needed, max: seats.length, groups };
     }
     if (req.share) {
       const board = allChars(state, lib, 'battlefield');
@@ -87,9 +93,10 @@ function layout(state: GameState, lib: CardLibrary, obj: GameObject): { step: Di
   const st = obj.stack;
   if (!st) return null;
   const steps = effectSteps(state, lib, obj);
-  const d = dividedStep(steps, st.modes);
+  const lists = modeLists(steps, st);
+  const d = dividedStep(steps, lists);
   if (!d) return null;
-  const slots = targetSlots(steps, st.modes);
+  const slots = targetSlots(steps, lists);
   const at = slots.findIndex((slot) => slot.i === d.i);
   const slot = slots[at];
   if (!slot) return null;

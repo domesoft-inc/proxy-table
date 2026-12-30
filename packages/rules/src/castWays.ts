@@ -329,8 +329,7 @@ export function mayPlayLandFrom(state: GameState, lib: CardLibrary, seat: Seat, 
   if (obj.zone === 'hand') return true;
   const given = grants(state, seat, obj.id);
   if (given.some((e) => !e.cast?.spellsOnly)) return true;
-  // "You may cast that card" is no leave to play a land, whoever owns it.
-  if (obj.owner !== seat && given.length === 0) return true;
+  // "You may cast that card" is no leave to play a land, whoever owns it: only a static ability can still allow it.
   return staticsFor(state, lib, seat, obj, d).some((s) => s.rule.play === true || (s.rule.cards.types ?? []).includes('land'));
 }
 

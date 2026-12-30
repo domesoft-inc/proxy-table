@@ -4,7 +4,7 @@ import { gainFor } from '../audio/volumes.js';
 import { SOUNDS } from './content/sounds.js';
 import { buildSound } from './sound/builder.js';
 import { RATE } from './sound/dsp.js';
-import { render, type SoundRequest, type Take } from './sound/render.js';
+import type { SoundRequest } from './sound/render.js';
 
 /** The last few sounds, so one spammed in a match is only made once. */
 const ready = new Map<string, AudioBuffer>();
@@ -12,10 +12,7 @@ const KEEP = 24;
 /** Sounds being made, with the moment each was first asked for. */
 const making = new Map<string, { asked: number; buffer: Promise<AudioBuffer | null> }>();
 
-const requestFor = (id: string): SoundRequest => ({ kind: 'recipe', key: SOUNDS.find((s) => s.id === id)?.name ?? id });
-
-/** The samples of a sound, made on the spot: for tests. The app plays through `playSound`. */
-export const take = (id: string): Take | null => render(requestFor(id));
+export const requestFor = (id: string): SoundRequest => ({ kind: 'recipe', key: SOUNDS.find((s) => s.id === id)?.name ?? id });
 
 async function make(ctx: AudioContext, id: string): Promise<AudioBuffer | null> {
   const made = await buildSound(requestFor(id));

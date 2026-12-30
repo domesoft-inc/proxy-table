@@ -80,7 +80,8 @@
 .r-chips, .r-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .r-list { flex-direction: column; align-items: stretch; }
 .r-chip { display: inline-flex; align-items: center; padding: 3px 9px; border: 1px solid var(--pt-border); border-radius: 12px; background: var(--pt-bg); cursor: pointer; text-align: left; transition: border-color var(--pt-fast), background var(--pt-fast); }
-.r-chip:hover { border-color: var(--pt-accent); }
+.r-chip:hover:not(:disabled) { border-color: var(--pt-accent); }
+.r-chip:disabled { opacity: 0.45; cursor: default; }
 .r-chip.on { background: var(--pt-accent); border-color: var(--pt-accent); color: var(--pt-accent-ink); font-weight: 700; }
 /* Where attackers are aimed: red, as the seat marked ⚔ and the attack arrows. */
 .r-aim .r-chip.on { background: var(--pt-danger); border-color: var(--pt-danger); color: #fff; }

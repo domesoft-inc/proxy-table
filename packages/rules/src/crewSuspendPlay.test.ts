@@ -3,23 +3,16 @@
 // directions (what the wording does, and what it must not do).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import { defaultStops, type GameState, type Seat } from './state.js';
 import { expectDefaultsValid } from './testing/harness.js';
-import { fight, pick, playTable, written, type PlayTable } from './testing/play.js';
+import { fight, pick, playTable, written, type PlayTable, readCard } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  expect(card.extra.map((a) => [a.conf, isAutomatic(a)]), name + ': ' + text).toStrictEqual(card.extra.map(() => ['understood', true]));
-  return card;
-};
 const vanilla = (name: string, pt: string): CardSpec => written(name, 'Creature — Beast', '{1}{G}', '', { pt });
 const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const d = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
@@ -46,8 +39,8 @@ const crewPrompt = (t: PlayTable): Prompt => {
 };
 
 describe('crew (CR 702.122)', () => {
-  const wagon = read('Test Wagon', 'Artifact — Vehicle', '{3}', 'Crew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)', '4/3');
-  const glider = read('Test Glider', 'Artifact — Vehicle', '{2}', 'Flying\nCrew 3', '3/2');
+  const wagon = readCard('Test Wagon', 'Artifact — Vehicle', '{3}', 'Crew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)', '4/3');
+  const glider = readCard('Test Glider', 'Artifact — Vehicle', '{2}', 'Flying\nCrew 3', '3/2');
   const crew = (t: PlayTable, seat: Seat, name: string, ...with_: string[]): GameEvent[] =>
     t.activate(seat, name, ruleAbility(t, name, 'crew'), with_.length > 0 ? pick(...with_) : undefined);
 
@@ -143,13 +136,13 @@ describe('crew (CR 702.122)', () => {
 });
 
 describe('suspend (CR 702.62)', () => {
-  const omen = read('Test Omen', 'Sorcery', '{4}{R}', 'Each opponent loses 3 life.\nSuspend 2—{R} (Rather than cast this card from your hand, you may pay {R} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, cast it without paying its mana cost.)');
+  const omen = readCard('Test Omen', 'Sorcery', '{4}{R}', 'Each opponent loses 3 life.\nSuspend 2—{R} (Rather than cast this card from your hand, you may pay {R} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, cast it without paying its mana cost.)');
   const suspendIt = (t: PlayTable, seat: Seat, name: string): GameEvent[] => t.activate(seat, name, ruleAbility(t, name, 'suspend'));
   const time = (t: PlayTable, name: string): number => t.sc.find(name).counters.time ?? 0;
 
   it('is read with its number and cost; without a number only when the reminder text says it', () => {
     expect(omen.extra[1]).toMatchObject({ kind: 'keyword', kw: 'suspend', n: 2, cost: { mana: [{ kind: 'color', c: 'R' }] } });
-    const typed = read('Test Elder', 'Creature — Dragon', '{6}{R}', 'Flying\nSuspend- {2}\n(Rather than cast this card from your hand, pay {2} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, cast it without paying its mana cost.)', '5/5');
+    const typed = readCard('Test Elder', 'Creature — Dragon', '{6}{R}', 'Flying\nSuspend- {2}\n(Rather than cast this card from your hand, pay {2} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, cast it without paying its mana cost.)', '5/5');
     expect(typed.extra).toHaveLength(2);
     expect(typed.extra[1]).toMatchObject({ kind: 'keyword', kw: 'suspend', n: 2, cost: { mana: [{ kind: 'generic', n: 2 }] } });
     // No number anywhere, or a reminder that names another cost: by hand.
@@ -157,7 +150,7 @@ describe('suspend (CR 702.62)', () => {
       const card = written('Test Vague', 'Creature — Dragon', '{6}{R}', text, { pt: '5/5' });
       expect(card.extra.map((a) => a.kind), text).toStrictEqual(['unread']);
     }
-    const listed = read('Test Swift', 'Creature — Bird', '{3}{W}', 'Flash, suspend 4—{1}{W}', '1/1');
+    const listed = readCard('Test Swift', 'Creature — Bird', '{3}{W}', 'Flash, suspend 4—{1}{W}', '1/1');
     expect(listed.extra.map((a) => (a.kind === 'keyword' ? a.kw : a.kind))).toStrictEqual(['flash', 'suspend']);
   });
 
@@ -218,7 +211,7 @@ describe('suspend (CR 702.62)', () => {
   });
 
   it('only when its owner could cast the card: a sorcery in their own main phase with an empty stack, an instant at any time', () => {
-    const flashy = read('Test Hex', 'Instant', '{3}{B}', 'Each opponent loses 1 life.\nSuspend 1—{B}');
+    const flashy = readCard('Test Hex', 'Instant', '{3}{B}', 'Each opponent loses 1 life.\nSuspend 1—{B}');
     const theirTurn = playTable({ turn: { active: 1, step: 'main1', priority: 0 }, hands: [[omen, flashy], []] });
     expect(offered(theirTurn, 0, 'Test Omen', 'suspend')).toBe(false);
     expect(theirTurn.d.refuse(0, { t: 'activate', obj: theirTurn.sc.id('Test Omen'), ability: ruleAbility(theirTurn, 'Test Omen', 'suspend') })).toMatch(/only when you could cast it/);
@@ -236,7 +229,7 @@ describe('suspend (CR 702.62)', () => {
   });
 
   it('a creature cast this way has haste and attacks the turn it comes', () => {
-    const drake = read('Test Drake', 'Creature — Drake', '{4}{U}', 'Flying\nSuspend 1—{U}', '3/3');
+    const drake = readCard('Test Drake', 'Creature — Drake', '{4}{U}', 'Flying\nSuspend 1—{U}', '3/3');
     const t = playTable({ hands: [[drake], []], libraries: [deck(), deck()] });
     suspendIt(t, 0, 'Test Drake');
     until(t, mainOf(1, t.sc.state.turn.number));
@@ -253,7 +246,7 @@ describe('suspend (CR 702.62)', () => {
   });
 
   it('a card that cannot be cast when the last counter comes off stays exiled, with no counters and no more countdown', () => {
-    const smash = read('Test Smash', 'Sorcery', '{2}{R}', 'Destroy target artifact.\nSuspend 1—{R}');
+    const smash = readCard('Test Smash', 'Sorcery', '{2}{R}', 'Destroy target artifact.\nSuspend 1—{R}');
     const t = playTable({ hands: [[smash], []], libraries: [deck(), deck()] });
     suspendIt(t, 0, 'Test Smash');
     until(t, mainOf(1, t.sc.state.turn.number));
@@ -268,7 +261,7 @@ describe('suspend (CR 702.62)', () => {
 });
 
 describe('time counters on exiled cards (CR 702.62)', () => {
-  const warden = read('Test Warden', 'Creature — Dragon', '{5}{R}', "Whenever Test Warden becomes blocked by one or more creatures, exile those creatures with three time counters on them. If they don't have suspend, they gain suspend.", '5/5');
+  const warden = readCard('Test Warden', 'Creature — Dragon', '{5}{R}', "Whenever Test Warden becomes blocked by one or more creatures, exile those creatures with three time counters on them. If they don't have suspend, they gain suspend.", '5/5');
   const time = (t: PlayTable, name: string): number => t.sc.find(name).counters.time ?? 0;
 
   it('"becomes blocked by one or more creatures": the blockers are exiled with time counters and gain suspend; their owner casts them later', () => {
@@ -310,8 +303,8 @@ describe('time counters on exiled cards (CR 702.62)', () => {
   });
 
   it('"exile target creature with two time counters on it": with the sentence about suspend it comes back, without it the counters just sit', () => {
-    const delay = read('Test Delay', 'Instant', '{1}{W}', "Exile target creature with two time counters on it. If it doesn't have suspend, it gains suspend.");
-    const banish = read('Test Banish', 'Instant', '{1}{W}', 'Exile target creature with two time counters on it.');
+    const delay = readCard('Test Delay', 'Instant', '{1}{W}', "Exile target creature with two time counters on it. If it doesn't have suspend, it gains suspend.");
+    const banish = readCard('Test Banish', 'Instant', '{1}{W}', 'Exile target creature with two time counters on it.');
     const t = playTable({ hands: [[delay, banish], []], battlefield: [[], [vanilla('Their Bear', '2/2'), vanilla('Their Ox', '2/4')]], libraries: [deck(20), deck(20)] });
     t.cast(0, 'Test Delay', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id('Their Bear') }]] } : undefined));
     t.cast(0, 'Test Banish', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id('Their Ox') }]] } : undefined));
@@ -331,7 +324,7 @@ describe('time counters on exiled cards (CR 702.62)', () => {
 });
 
 describe('the usual stops and a Vehicle not yet crewed', () => {
-  const wagon = read('Test Wagon', 'Artifact — Vehicle', '{3}', 'Crew 2', '4/3');
+  const wagon = readCard('Test Wagon', 'Artifact — Vehicle', '{3}', 'Crew 2', '4/3');
   const bear = (): CardSpec => vanilla('Test Bear', '2/2');
   /** A table with the stops players start with, not the harness's stop-everywhere. */
   const usual = (opts: Parameters<typeof playTable>[0]): PlayTable => {

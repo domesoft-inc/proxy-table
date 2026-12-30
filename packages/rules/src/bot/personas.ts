@@ -227,11 +227,46 @@ export const VOICES: Record<string, Voice> = {
   },
 };
 
-/** What a chat line sounds like, roughly. */
-export function hearing(text: string): Heard {
-  const t = text.toLowerCase();
-  if (/\b(fuck\w*|shit\w*|suck\w*|trash|bad|stupid|idiot|loser|noob|hate|dumb\w*|garbage|ugly|worst|pathetic|crap)\b/.test(t)) return 'insult';
-  if (/\b(hi|hello|hey|yo|howdy|sup|glhf|good luck)\b/.test(t)) return 'greet';
-  if (/\b(gg|good game|well played|nice|good|great|cool|awesome|thanks?|love)\b/.test(t)) return 'praise';
+// An insult is a hard word said TO somebody: "you suck", "stupid bot", "your deck is trash". The same
+// words about a draw, a hand or the speaker ("not bad", "my bad", "bad luck", "I hate mana screw")
+// are table talk, and nobody is answered sharply, or rung at, for them.
+const WHOM = "(?:you|u|ya|ur|bot|robot|computer|machine)";
+const HARD = '(?:stupid|idiot\\w*|loser|noob|dumb\\w*|pathetic|moron\\w*|useless|worthless|ugly|trash|garbage|awful|terrible|bad|worst|crap\\w*|shit\\w*)';
+const EXTRA = "(?:(?:so|such|really|totally|absolutely|just|a|an|the|total|complete|absolute|fucking|pretty|very|too|kind of|all) )*";
+/** What the listener's own name is read as (hearing). */
+const NAMED = 'thisplayer';
+/** What somebody has that an insult can be about: a deck, a play; not the luck of the game. */
+const THING = "(?!(?:\\w+ )?(?:luck|hands?|draws?|topdecks?|mulligans?|mana|lands?|rolls?|dice)\\b)\\w+(?: \\w+)?";
+const INSULTS: readonly RegExp[] = [
+  // The same said of the listener by name. "Bad" and the like need an "is": "my bad J.A.R.V.I.S." and "J.A.R.V.I.S. bad luck" are table talk.
+  new RegExp('\\b(?:fuck|screw|hate|damn) ' + NAMED + '\\b'),
+  new RegExp('\\b' + NAMED + "(?:'s " + THING + ')? (?:is|was) ' + EXTRA + HARD + '\\b'),
+  new RegExp('\\b' + NAMED + "(?:'s " + THING + ')? ' + EXTRA + '(?:suck|stink|blow)s?\\b'),
+  new RegExp('\\b(?:stupid|dumb\\w*|pathetic|useless|worthless) ' + NAMED + '\\b'),
+  // "fuck you", "I hate you", "screw this bot"
+  new RegExp('\\b(?:fuck|screw|hate|damn) (?:(?:this|the|that) )?' + WHOM + '\\b'),
+  /\bfuck off\b/,
+  // "you are so bad", "you're trash", "u idiot", "ur the worst"
+  new RegExp('\\b' + WHOM + "(?:'re|'s| are| is| r)? " + EXTRA + HARD + '\\b'),
+  new RegExp("\\b(?:you're|youre) " + EXTRA + HARD + '\\b'),
+  // "stupid bot"
+  new RegExp('\\b' + HARD + ' (?:bot|robot|computer|machine)\\b'),
+  // "you suck", "this bot sucks"
+  new RegExp('\\b' + WHOM + ' ' + EXTRA + '(?:suck|stink|blow)s?\\b'),
+  // "your deck sucks", "your deck is garbage"
+  new RegExp('\\b(?:your|ur) ' + THING + ' (?:sucks?|stinks?|(?:is|are|was|were) ' + EXTRA + HARD + ')\\b'),
+  // Nothing but the word: "idiot", "you loser!"
+  /^\W*(?:you |u )?(?:stupid|idiot\w*|loser|noob|dumb\w*|pathetic|moron\w*)\W*$/,
+];
+
+/** What a chat line sounds like, roughly. name: the listener's own, also written without its dots. */
+export function hearing(text: string, name = ''): Heard {
+  const me = name.toLowerCase();
+  const t = [me, me.replaceAll('.', '')].reduce((s, n) => (n === '' ? s : s.replaceAll(n, NAMED)), text.toLowerCase().replace(/[‘’]/g, "'"));
+  if (INSULTS.some((re) => re.test(t))) return 'insult';
+  // "Good luck" and "nice to meet you" open a game; any other kind word is praise, also after a hello.
+  const rest = t.replace(/\bgood luck\b|\bnice to (?:meet|see) (?:you|u|ya|y'all|everyone)\b/g, ' hello ');
+  if (/\b(gg|good game|well played|nice|good|great|cool|awesome|thanks?|love)\b/.test(rest)) return 'praise';
+  if (/\b(hi|hello|hey|yo|howdy|sup|glhf)\b/.test(rest)) return 'greet';
   return t.includes('?') ? 'question' : 'other';
 }

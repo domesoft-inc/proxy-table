@@ -101,9 +101,13 @@ export class TokensView {
     art.tabIndex = 0;
     for (const type of ['click', 'focus']) art.addEventListener(type, () => state.show(uses));
     const rows = this.listed(card.name);
+    const random = state.prefs.tokenArt[card.name]?.any !== undefined;
+    const any = h('button.de-token-print.random', { type: 'button', title: 'A different art, picked at random, for each one you make', onclick: () => (state.chooseRandomArt(card), this.draw()) }, 'Random');
+    any.setAttribute('aria-pressed', String(random));
     const strip = h(
       'div.de-token-prints',
       { role: 'group', 'aria-label': 'Art for ' + name.trim() },
+      any,
       ...card.printings.map((p) => {
         const ref: CardRef = { name: card.name, set: p.set, num: p.num };
         const button = h(
@@ -111,7 +115,7 @@ export class TokensView {
           { type: 'button', title: p.set + (p.num !== '' ? ' · ' + p.num : ''), 'aria-label': 'Use ' + p.set + ' · ' + p.num, onclick: () => (state.choosePrinting(card, ref), this.draw()) },
           cardBox(this.ctx, ref, card, 'de-token-thumb'),
         );
-        button.setAttribute('aria-pressed', String(uses.set === p.set && uses.num === p.num));
+        button.setAttribute('aria-pressed', String(!random && uses.set === p.set && uses.num === p.num));
         return button;
       }),
     );

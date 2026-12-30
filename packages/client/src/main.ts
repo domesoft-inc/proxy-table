@@ -47,7 +47,7 @@ function cardLibrary(first: CardIndex, rescan: Rescan | undefined): { cards: () 
 /** The main menu's card (level, XP, Pizza Rolls, inventory), the Store Key and the post-game tally. */
 onSpectatorResult((gameId) => void showTableResultsLater(gameId));
 
-function progression(openShop: () => void, openDeckEditor: () => void) {
+export function progression(openShop: () => void, openDeckEditor: () => void) {
   return {
     storeLocked: () => !hasStoreKey(profile()),
     paid(result: Parameters<typeof payGameSaved>[0], done: () => void, index: CardIndex): void {
@@ -60,8 +60,10 @@ function progression(openShop: () => void, openDeckEditor: () => void) {
     },
     noted(result: Parameters<typeof payGameSaved>[0], index: CardIndex): void {
       noteBotGame(result);
-      shareReceipt(result.gameId, practiceReceipt(result));
-      void showScoreboardLater(practiceReceipt(result), () => {}, result, index, true);
+      // Worked out once: it deals and rolls at random, and the others are to see what this player sees.
+      const receipt = practiceReceipt(result);
+      shareReceipt(result.gameId, receipt);
+      void showScoreboardLater(receipt, () => {}, result, index, true);
     },
     onChange: (fn: () => void) => void onProfile(fn),
     board: (): HTMLElement => challengeBoard(true),
@@ -106,6 +108,11 @@ export async function startApp(root: HTMLElement): Promise<void> {
   const params = new URLSearchParams(location.search);
   const demo = import.meta.env.DEV && params.has('demo');
   const fixtures = import.meta.env.DEV && params.has('fixtures');
+  if (import.meta.env.DEV && params.has('workshop')) {
+    startCosmetics();
+    await (await import('./demo/workshop.js')).startWorkshopDemo();
+    return;
+  }
   // The desktop app looks for a newer version while the cards load; a browser gets the server's copy anyway.
   // First of all, so that a fix can reach a player whose copy fails at anything below.
   if (isDesktopApp()) void import('./desktop/update.js').then(async (m) => m.offerUpdate(await m.shellUpdateDeps(), m.updateBar(document.body))).catch(() => {});
@@ -141,12 +148,15 @@ export async function startApp(root: HTMLElement): Promise<void> {
   // The desktop app keeps its own card folder, kept up to date from the group's shared one; a browser reads the player's Cockatrice folder.
   if (isDesktopApp()) {
     const desktop = await import('./desktop/startScreen.js');
+    void import('./desktop/deckFolder.js')
+      .then(async (m) => m.keepDeckCopies(defaultStore()))
+      .catch(() => {});
     const index = await desktop.prepareLibrary(root, { rejoining, onRescan });
     const library = cardLibrary(index, rescanner);
     const hosting = await import('./desktop/hostCard.js');
     // While this computer hosts, its own server comes first; otherwise the group's hosts in their order.
     const editor = deckEditorOpener(library.cards);
-    const lobby = enterLobby({ root, index, ...(library.rescan ? { rescan: library.rescan } : {}), overrides, onDeckEditor: editor, onStore: shop, progression: progression(shop, editor), hosts: () => [...hosting.ownServer(), ...desktop.savedHosts()], homeExtra: desktop.libraryRow });
+    const lobby = enterLobby({ root, index, ...(library.rescan ? { rescan: library.rescan } : {}), overrides, onDeckEditor: editor, onStore: shop, onWorkshop: async () => (await import('./desktop/workshop.js')).openDesktopWorkshop(), progression: progression(shop, editor), hosts: () => [...hosting.ownServer(), ...desktop.savedHosts()], homeExtra: desktop.libraryRow });
     let hostingNow = false;
     const host = hosting.theHosting(desktop.savedHosts);
     host.onChange(() => {

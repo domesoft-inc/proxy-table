@@ -1,7 +1,7 @@
 // Has sounds made without holding up the page: in a Web Worker, started when the first sound is
 // needed. Where there is no worker, or it fails to start, the page makes them itself, never at the
 // moment one is asked for and one at a time, so that it can draw and answer clicks in between.
-import { render, type SoundRequest, type Take } from './render.js';
+import type { SoundRequest, Take } from './render.js';
 
 /** What the page sends to the worker. */
 export interface BuildRequest {
@@ -17,8 +17,17 @@ export interface BuildReply {
 
 export type BuildSound = (request: SoundRequest) => Promise<Take | null>;
 
+export interface Builder extends BuildSound {
+  /**
+   * Gives up everything asked for and not yet made: the worker is stopped in the middle of its
+   * work, each of those requests is answered with null, and the next request starts a new worker.
+   * What the page itself is making (no worker) cannot be stopped and is left to finish.
+   */
+  drop(): void;
+}
+
 /** `onPage: false`: where there is no worker, make nothing instead of holding up the page. */
-export function createBuilder(options: { onPage?: boolean } = {}): BuildSound {
+export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   /** Null once workers have turned out not to work here. */
   let worker: Worker | null | undefined = typeof Worker === 'undefined' ? null : undefined;
   let nextId = 1;
@@ -27,18 +36,16 @@ export function createBuilder(options: { onPage?: boolean } = {}): BuildSound {
 
   const onPage: BuildSound = (request) => {
     if (options.onPage === false) return Promise.resolve(null);
-    const made = last.then(
-      () =>
-        new Promise<Take | null>((done) => {
-          setTimeout(() => {
-            try {
-              done(render(request));
-            } catch {
-              done(null);
-            }
-          }, 0);
-        }),
-    );
+    const made = last.then(async () => {
+      try {
+        // Every way of making a sound: fetched only here, where there is no worker that has it already.
+        const { render } = await import('./render.js');
+        await new Promise((next) => setTimeout(next, 0));
+        return render(request);
+      } catch {
+        return null;
+      }
+    });
     last = made;
     return made;
   };
@@ -63,7 +70,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): BuildSound {
     return created;
   };
 
-  return (request) => {
+  const build: BuildSound = (request) => {
     if (worker === null) return onPage(request);
     return new Promise((done) => {
       const id = nextId++;
@@ -77,6 +84,15 @@ export function createBuilder(options: { onPage?: boolean } = {}): BuildSound {
       }
     });
   };
+  const drop = (): void => {
+    if (!worker) return;
+    worker.terminate();
+    worker = undefined;
+    const left = [...waiting.values()];
+    waiting.clear();
+    for (const { done } of left) done(null);
+  };
+  return Object.assign(build, { drop });
 }
 
 let shared: BuildSound | undefined;

@@ -5,19 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { chars, controllerOf } from './characteristics.js';
 import { attackOptions } from './combat.js';
 import type { Target } from './state.js';
-import { aimAt, playTable, readings, written, type PlayTable } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, playTable, written, type PlayTable, readCard } from './testing/play.js';
+import { basic, placed } from './testing/scenario.js';
 
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(readings(card), name + ': ' + text).toStrictEqual(readings(card).map(() => 'understood'));
-  expect(card.extra.length, name).toBeGreaterThan(0);
-  return card;
-};
 const bear = (name: string) => written(name, 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
 const walker = (name: string) => placed(written(name, 'Legendary Planeswalker — Tester', '{2}', '', { loyalty: '3' }), { counters: { loyalty: 3 } });
 const plains = (tag: string) => [1, 2].map((i) => basic('Plains', tag + ' Plains ' + i));
-const aura = (name: string, text: string) => read(name, 'Enchantment — Aura', '{1}{W}', 'Enchant creature\n' + text);
+const aura = (name: string, text: string) => readCard(name, 'Enchantment — Aura', '{1}{W}', 'Enchant creature\n' + text);
 const libraries = (n: number) => Array.from({ length: n }, (_, s) => Array.from({ length: 8 }, (_, i) => basic('Forest', 'Spare ' + s + '-' + i)));
 
 /** What a creature of the active seat may attack: 'P1' for a player, a name for a permanent. */
@@ -59,7 +53,7 @@ describe("can't attack you or planeswalkers you control (CR 508.1c)", () => {
   });
 
   it('"each creature that\'s enchanted by an Aura you control": not one under another player\'s Aura, and the drain counts yours', () => {
-    const queen = read('Test Queen', 'Legendary Creature — Human Warlock', '{1}{W}{B}',
+    const queen = readCard('Test Queen', 'Legendary Creature — Human Warlock', '{1}{W}{B}',
       "Each creature that's enchanted by an Aura you control can't attack you or planeswalkers you control.\nAt the beginning of your end step, each opponent loses X life and you gain X life, where X is the number of Auras you control.", '2/4');
     const charm = () => aura('Test Charm', 'Enchanted creature gets +1/+1.');
     const theirs = aura('Other Charm', 'Enchanted creature gets +1/+1.');
@@ -102,7 +96,7 @@ describe('goad from an Aura (CR 701.15)', () => {
   });
 
   it('a goad instruction keeps the creature off its goader too', () => {
-    const jeer = read('Test Jeer', 'Sorcery', '{R}', 'Goad target creature.');
+    const jeer = readCard('Test Jeer', 'Sorcery', '{R}', 'Goad target creature.');
     const t = playTable({ players: 3, libraries: libraries(3), hands: [[jeer], [], []], battlefield: [[], [bear('Their Bear')], []] });
     t.cast(0, 'Test Jeer', aimAt(['Their Bear']));
     expect(toAttack(t, 1).must).toStrictEqual([t.sc.id('Their Bear')]);
@@ -111,7 +105,7 @@ describe('goad from an Aura (CR 701.15)', () => {
 });
 
 describe('Role tokens (CR 111.10, 704.5y)', () => {
-  const giver = (name: string, which: string) => read(name, 'Sorcery', '{1}{W}', 'Create a ' + which + ' Role token attached to target creature.');
+  const giver = (name: string, which: string) => readCard(name, 'Sorcery', '{1}{W}', 'Create a ' + which + ' Role token attached to target creature.');
   const size = (t: PlayTable, name: string) => {
     const d = chars(t.sc.state, t.sc.lib, t.sc.id(name));
     return [d.power, d.toughness, d.keywords];

@@ -44,8 +44,9 @@ registerTableFeature(({ root, opponentArea }, ui) => {
     said.classList.toggle('mine', to === ui.view.seat && !watching());
     said.hidden = false;
     if (said.parentNode !== root) root.append(said);
-    // Just above your own plate; watching, there is none and it stays in the corner.
-    const at = watching() ? undefined : plate(ui.view.seat)?.getBoundingClientRect?.();
+    // Just above the plate at the bottom: your own, or that of the player watched from. Over the
+    // whole table there is none and it stays in the corner.
+    const at = watching() && ui.pov === undefined ? undefined : plate(ui.view.seat)?.getBoundingClientRect?.();
     // Line up with whichever side of the window the plate is on, so that none of it is cut off.
     const onLeft = at !== undefined && at !== null && at.left + at.width / 2 < window.innerWidth / 2;
     said.style.left = at && onLeft ? Math.max(8, at.left) + 'px' : '';

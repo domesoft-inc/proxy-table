@@ -1,6 +1,7 @@
 // Effect clauses: what a spell or ability does (CR 608.2c, 701). A sentence is a chain of
 // clauses joined by ", then", "and", "," and the full stop; effectBody reads a whole effect and
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
+import { clone } from '../../clone.js';
 import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef, Quantity, Ref, EffectIR, StepIR, TriggerIR, TargetReq } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { Token } from '../lexer.js';
@@ -191,7 +192,13 @@ const create: P<Steps> = alt(
 );
 
 /** "each of them": what the instruction before was about. */
-const onWhat: P<Ref> = alt<P<Ref>[]>(map(alt(lit('each of them'), lit('each of those creatures')), () => ({ t: 'it' as const })), objectRef);
+// The noun is noted so that settleThat judges it: with nothing named before, or after the things were
+// destroyed or moved away, nobody can say what gets the counter (CR 608.2c).
+const onWhat: P<Ref> = alt<P<Ref>[]>(
+  map(lit('each of them'), (): Ref => ({ t: 'it', noun: 'permanent', each: true })),
+  map(lit('each of those creatures'), (): Ref => ({ t: 'it', noun: 'creature', each: true })),
+  objectRef,
+);
 const counters: P<Steps> = alt(
   map(seq(word('put'), thatMany, counterKind, word('counter', 'counters'), word('on'), objectRef), ([, n, kind, , , on]) => one({ op: 'counters', kind, n, on })),
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), onWhat, opt(forEach)), ([, n, kind, , , on, each]) => {
@@ -576,6 +583,24 @@ const lifeAsCreatures: P<Steps> = map(alt(lit("each player's life total becomes 
 const keepOneEach: P<Steps> = map(seq(lit('for each player'), punct(','), lit('choose a creature that player controls'), punct('.'), lit('each player sacrifices all creatures they control not chosen this way')), () => [{ op: 'keepOnly', who: 'eachPlayer', chooser: 'you', kinds: 'creature' }] as Steps);
 const acrossSentences: P<Steps> = alt(keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, youAndOpponentDraw, castsAcross, impulse, dig, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), suspendSentences);
 
+/**
+ * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
+ * (CR 115.1), so the marks that tell printed phrases apart (quantity.ts, "target player controls")
+ * are made different for each time and stay alike within it. Quoted abilities are finished already.
+ */
+function doneAt(steps: readonly StepIR[], time: number): StepIR[] {
+  const copy = (v: unknown, key = ''): unknown => {
+    if (Array.isArray(v)) return key === 'abilities' ? clone(v) : v.map((x) => copy(x));
+    if (typeof v !== 'object' || v === null) return v;
+    const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x, k)]));
+    const of = out.of as Ref | undefined;
+    // More than any text has words, so that no two marks meet, also in an action that does another.
+    if (out.count !== undefined && typeof of === 'object' && of.t === 'target') out.of = { ...of, i: -((Math.abs(of.i) + 1) * 4096 + time) };
+    return out;
+  };
+  return copy(steps) as StepIR[];
+}
+
 /** An invented keyword action the cards explain in reminder text: "loot", "recruit twice". */
 const actionWord: P<Steps> = (toks, i, c) => {
   const tk = toks[i];
@@ -584,8 +609,7 @@ const actionWord: P<Steps> = (toks, i, c) => {
   if (!steps) return null;
   const twice = toks[i + 1];
   const again = twice !== undefined && twice.k === 'word' && twice.w === 'twice';
-  const copy = (): StepIR[] => JSON.parse(JSON.stringify(steps)) as StepIR[];
-  return { v: again ? [...copy(), ...copy()] : copy(), i: i + (again ? 2 : 1) };
+  return { v: again ? [...doneAt(steps, 2 * i), ...doneAt(steps, 2 * i + 1)] : doneAt(steps, 2 * i), i: i + (again ? 2 : 1) };
 };
 
 const THIS_TURN = lit('this turn');
@@ -603,29 +627,28 @@ const preventTo: P<Pick<Extract<StepIR, { op: 'prevent' }>, 'what' | 'player' | 
   map(lit('to you'), () => ({ player: 'you' as const, side: 'to' as const })),
   map(seq(word('to'), objectRef), ([, what]) => ({ what, side: 'to' as const })),
 );
+/** "Prevent all [combat] damage that would be dealt": how each of these sentences begins. */
+const preventLead: P<{ op: 'prevent'; combat?: true }> = map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt')), ([, combat]) => ({ op: 'prevent' as const, ...(combat ? { combat: true as const } : {}) }));
 /** What a sentence that began with "Until end of turn, ..." prevents: its time is said there (CR 611.2). */
 export const preventUndated: P<Steps> = map(
-  seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), preventTo, opt(preventSources)),
-  ([, combat, , to, sources]) => one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), ...to, ...(sources ? { sources } : {}) }),
+  seq(preventLead, preventTo, opt(preventSources)),
+  ([lead, to, sources]) => one({ ...lead, ...to, ...(sources ? { sources } : {}) }),
 );
 /** "Prevent all combat damage that would be dealt this turn [to/by ...]" (CR 615.1): a one-turn effect, so "this turn" must be said. */
 const preventAll: P<Steps> = alt(
   map(lit("prevent all damage sources you don't control would deal to you and your planeswalkers this turn and send it back"), () => one({ op: 'prevent', player: 'you', side: 'to', sources: { controller: 'opponent' }, avenge: true })),
   // "... to and dealt by ~ this combat": it ends with the combat phase.
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), preventSide, objectRef, lit('this combat')), ([, combat, , side, what]) =>
-    one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), what, side, thisCombat: true as const })),
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), preventTo, THIS_TURN, opt(preventSources)), ([, combat, , to, , sources]) =>
-    (to.what && !sources ? null : one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), ...to, ...(sources ? { sources } : {}) }))),
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), THIS_TURN, preventSide, objectRef), ([, combat, , , side, what]) =>
-    one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), what, side })),
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), preventSide, objectRef, THIS_TURN), ([, combat, , side, what]) =>
-    one({ op: 'prevent', ...(combat ? { combat: true as const } : {}), what, side })),
-  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt'), THIS_TURN), ([, combat]) =>
-    one({ op: 'prevent', ...(combat ? { combat: true as const } : {}) })),
+  map(seq(preventLead, preventSide, objectRef, lit('this combat')), ([lead, side, what]) =>
+    one({ ...lead, what, side, thisCombat: true as const })),
+  map(seq(preventLead, preventTo, THIS_TURN, opt(preventSources)), ([lead, to, , sources]) =>
+    (to.what && !sources ? null : one({ ...lead, ...to, ...(sources ? { sources } : {}) }))),
+  map(seq(preventLead, THIS_TURN, preventSide, objectRef), ([lead, , side, what]) => one({ ...lead, what, side })),
+  map(seq(preventLead, preventSide, objectRef, THIS_TURN), ([lead, side, what]) => one({ ...lead, what, side })),
+  map(seq(preventLead, THIS_TURN), ([lead]) => one({ ...lead })),
 );
 
 /** The targets "that player controls" of a clause said once for each of several players; null when it has none. */
-function perController(steps: Steps, onePer: 'opponent' | 'player'): Steps | null {
+function perController(steps: Steps, onePer: 'opponent' | 'player', anyNumber = false): Steps | null {
   let found = 0;
   let many = false;
   const walk = (v: unknown): unknown => {
@@ -636,7 +659,10 @@ function perController(steps: Steps, onePer: 'opponent' | 'player'): Steps | nul
       // Only one each: other bounds per player are not kept (division.ts).
       if (req.max > 1) { many = true; return req; }
       found++;
-      return { ...req, min: 0, onePer, filter: { ...req.filter, controller: onePer === 'opponent' ? 'opponent' : 'any' }, text: req.text + ' (one for each ' + onePer + ')' };
+      // The printed least stays: "target" is one of each such player's who has a legal one, "up to
+      // one target" may be none (CR 601.2c; division.ts counts the players). "For any number of
+      // opponents" leaves each of them out or in.
+      return { ...req, min: anyNumber ? 0 : req.min, onePer, filter: { ...req.filter, controller: onePer === 'opponent' ? 'opponent' : 'any' }, text: req.text + (anyNumber ? ' (for any number of opponents)' : ' (for each ' + onePer + ')') };
     }
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
   };
@@ -644,14 +670,18 @@ function perController(steps: Steps, onePer: 'opponent' | 'player'): Steps | nul
   return found > 0 && !many ? out : null;
 }
 
+/** "For each opponent, ...", "for any number of opponents, ...", "for each player, ...": what the clause after it is said once for. */
+const forEachOf: P<'opponent' | 'some' | 'player'> = map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'some' as const), map(lit('for each player'), () => 'player' as const)), punct(',')), ([who]) => who);
+
 /** One clause; the longest reading wins. */
 export const clause: P<Steps> = longest<P<Steps>[]>(
   actionWord, preventAll, movesThisWay, lifeOfTargets,
-  map(seq(alt(map(lit('for each opponent'), () => 'opponent' as const), map(lit('for any number of opponents'), () => 'opponent' as const), map(lit('for each player'), () => 'player' as const)), punct(','), lazy(() => clause)),
-    ([onePer, , steps]) => perController(steps, onePer)),
+  // The clause is read once, and never a second "for each player, " inside it, which would mean nothing.
   // "For each player, exile up to one target ... that player controls until ~ leaves the battlefield" (CR 610.3).
-  map(seq(lit('for each player'), punct(','), lazy(() => clause), lit('until ~ leaves the battlefield')), ([, , steps]) =>
-    (steps.length === 1 && steps[0]?.op === 'exile' && !steps[0].until ? perController([{ ...steps[0], until: 'sourceLeaves' }], 'player') : null)),
+  map(seq(forEachOf, not(forEachOf), lazy(() => clause), opt(lit('until ~ leaves the battlefield'))), ([who, , steps, until]) => {
+    if (until === undefined) return who === 'some' ? perController(steps, 'opponent', true) : perController(steps, who);
+    return who === 'player' && steps.length === 1 && steps[0]?.op === 'exile' && !steps[0].until ? perController([{ ...steps[0], until: 'sourceLeaves' }], 'player') : null;
+  }),
   manaStep, poison, discardUnlessBend, draw, simplePlayerCards(['discard', 'discards'], 'discard'), simplePlayerCards(['mill', 'mills'], 'mill'), exileTop, scry,
   life(['gain', 'gains'], 'gainLife'), life(['lose', 'loses'], 'loseLife'), damage, create, counters, pump,
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
@@ -843,12 +873,18 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     // you control get +2/+2 and can't be blocked except by ...": the objects go on, and so does a time said at the start.
     if (before && ['rule', 'pump', 'grant', 'become'].includes(before.op) && verb && verb.k === 'word' && ["can't", 'can'].includes(verb.w)) {
       const it: Token = { k: 'word', w: 'it', raw: 'it', from: verb.from, to: verb.from };
-      const more = [...(lead ? t.slice(from, lead.i) : []), it];
-      const t2 = [...t.slice(0, i), ...more, ...t.slice(i)];
-      const r2 = clause(t2, i, c) ?? clause([...t.slice(0, i), it, ...t.slice(i)], i, c);
-      if (r2 && r2.i > i + more.length && (r2.i === to + more.length || at(t2, r2.i, joiner, c) !== null || at(t2, r2.i, end, c) !== null)) {
+      // First with that time put in front, then without it ("... and can't be blocked this turn" says its own). Each
+      // try counts places in its own list of words.
+      const tried = (more: readonly Token[]): { v: StepIR[]; i: number } | null => {
+        const t2 = [...t.slice(0, i), ...more, ...t.slice(i)];
+        const r2 = clause(t2, i, c);
+        if (!r2 || r2.i <= i + more.length) return null;
+        return r2.i === to + more.length || at(t2, r2.i, joiner, c) !== null || at(t2, r2.i, end, c) !== null ? { v: r2.v, i: r2.i - more.length } : null;
+      };
+      const r2 = (lead ? tried([...t.slice(from, lead.i), it]) : null) ?? tried([it]);
+      if (r2) {
         steps.push(...r2.v);
-        i = r2.i - more.length;
+        i = r2.i;
         continue;
       }
     }
@@ -1125,13 +1161,21 @@ export function effectBody(text: string, toks: readonly Token[], c: ParseCtx, fr
     if (lost !== null && continues((l) => (l.op === 'flip' && !l.lose ? { ...l, lose: body(lost) } : null))) return;
     const else_ = at(t, s, otherwise, c);
     if (else_ !== null && last && last.op === 'if' && !last.otherwise) {
-      // "Otherwise, put that card into your hand and draw a card if you control another Dragon": a condition
-      // at the end is said of the last instruction alone; the one before it is what "otherwise" does.
+      // "Otherwise, put that card into your hand, then draw a card if you control another Dragon": a
+      // condition at the end is said of the last instruction alone when a comma or "then" sets the one
+      // before it apart, as it is without "otherwise" ("A, then B if C"). With only "and" between
+      // them ("A and B if C") nobody can say whether A is conditional too: by hand, never guessed.
       for (let u = else_ + 1; u < e; u++) {
         const r = seq(opt(punct(',')), effectIf)(t, u, c);
         if (!r || r.i !== e) continue;
         let k = u - 1;
         while (k > else_ && !((toks[k] as Token).k === 'word' && ['and', 'then'].includes((toks[k] as Extract<Token, { k: 'word' }>).w))) k--;
+        const joint = toks[k] as Token;
+        const before = toks[k - 1] as Token | undefined;
+        if (k > else_ && !(joint.k === 'word' && joint.w === 'then') && !(before?.k === 'punct' && before.p === ',')) {
+          out.steps[out.steps.length - 1] = { ...last, otherwise: { steps: [{ op: 'manual', text: sliceText(text, toks, else_, e) }] } };
+          return;
+        }
         const first = k > else_ ? chain(text, toks, else_, k, c) : [];
         // Read as one sentence, so that "target opponent discards a card and draws a card" is that player's to the end.
         const whole = chain(text, toks, else_, u, c);

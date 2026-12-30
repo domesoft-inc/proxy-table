@@ -35,7 +35,7 @@ const levelled = (rows: readonly ReceiptRow[], name: string): string => {
  * Everyone's end of the match: a name and level each, and the receipt of whichever is picked. It
  * fills in as the others' apps send theirs. Returns the panel and what stops it listening.
  */
-function everyonePanel(gameId: string): { element: HTMLElement; stop(): void } {
+function everyonePanel(gameId: string, withStats = false): { element: HTMLElement; stop(): void } {
   const tabs = make('div', 'sb-players');
   const shown = make('div', 'sb-theirs');
   const element = panel('sb-everyone', 'Everyone’s experience', tabs, shown);
@@ -55,35 +55,57 @@ function everyonePanel(gameId: string): { element: HTMLElement; stop(): void } {
       }),
     );
     const row = rows.find((r) => r.seat === picked);
-    const key = row ? `${row.seat}|${row.receipt ? 1 : 0}` : '';
+    const key = row ? `${row.seat}|${row.receipt ? 1 : 0}|${JSON.stringify(row.stats ?? 0)}` : '';
     if (key === drawn) return;
     drawn = key;
-    shown.replaceChildren(...(!row ? [] : [row.receipt ? xpPanel(row.receipt, true) : make('p', 'sb-dim', 'Their receipt has not arrived yet.')]));
+    if (!row) return shown.replaceChildren();
+    shown.replaceChildren(
+      row.receipt ? xpPanel(row.receipt, true) : make('p', 'sb-dim', 'Their receipt has not arrived yet.'),
+      // A player has their own on their screen; a watcher has no other place to read them.
+      ...(withStats && row.stats ? [statsPanel({ stats: row.stats, seconds: row.seconds ?? 0 }, row.receipt, `${row.name}’s match statistics`)] : []),
+    );
   };
   draw();
   return { element, stop: onReceipts(draw) };
 }
 
-/** For someone who only watched: everyone's receipts and levels, and nothing of their own. */
+/** The one results screen of someone watching that is open, and the game it is about. */
+let tableResults: { gameId: string; close(): void } | null = null;
+
+/**
+ * For someone who only watched: everyone's statistics, receipts and levels, and nothing of their own. One at a
+ * time: asked for again for the game it already shows (the rows are sent again to whoever
+ * reconnects) it does nothing, and it closes itself when the players take the ending back.
+ */
 export function showTableResults(gameId: string): void {
+  if (tableResults?.gameId === gameId) return;
+  tableResults?.close();
   const root = make('div', 'sb-over draw still');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Match results');
   const scroll = make('div', 'sb-scroll');
   const sheet = make('div', 'sb-sheet');
-  const everyone = everyonePanel(gameId);
+  const everyone = everyonePanel(gameId, true);
   const head = make('header', 'sb-head');
-  head.append(make('h2', 'sb-verdict', 'Match over'), make('p', 'sb-facts', 'Pick a player to see their receipt'));
+  head.append(make('h2', 'sb-verdict', 'Match over'), make('p', 'sb-facts', 'Pick a player to see their statistics and receipt'));
   sheet.append(head, everyone.element);
   const foot = make('footer', 'sb-foot');
-  const go = button('sb-continue', 'Continue', () => {
+  const close = (): void => {
     everyone.stop();
+    withdrawn();
     root.remove();
+    if (tableResults?.close === close) tableResults = null;
+  };
+  // The ending was taken back: there is no match result to show any more.
+  const withdrawn = onReceipts(() => {
+    if (tableReceipts(gameId).length === 0) close();
   });
+  const go = button('sb-continue', 'Continue', close);
   foot.append(go);
   scroll.append(sheet);
   root.append(scroll, foot);
   document.body.append(root);
+  tableResults = { gameId, close };
   go.focus({ preventScroll: true });
 }
 
@@ -235,8 +257,8 @@ function xpPanel(r: Receipt, still: boolean): HTMLElement {
 /** One statistic: its name, the number, and what it added to the match score. */
 type Stat = [label: string, value: number | string, points?: number];
 
-function statGroups(s: MatchStats, r: Receipt, seconds: number): [string, Stat[]][] {
-  const paid = (key: Receipt['factors'][number]['key']): number => r.factors.find((f) => f.key === key)?.points ?? 0;
+function statGroups(s: MatchStats, r: Receipt | undefined, seconds: number): [string, Stat[]][] {
+  const paid = (key: Receipt['factors'][number]['key']): number => r?.factors.find((f) => f.key === key)?.points ?? 0;
   return [
     ['Damage', [
       ['Damage dealt', s.damage, paid('damage')],
@@ -286,11 +308,11 @@ function statGroups(s: MatchStats, r: Receipt, seconds: number): [string, Stat[]
 
 const MANA_NAME = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' } as const;
 
-function statsPanel(match: MatchReport, r: Receipt): HTMLElement {
+function statsPanel(match: MatchReport, r: Receipt | undefined, title = 'Match statistics'): HTMLElement {
   const grid = make('div', 'sb-groups');
-  for (const [title, stats] of statGroups(match.stats, r, match.seconds ?? 0)) {
+  for (const [heading, stats] of statGroups(match.stats, r, match.seconds ?? 0)) {
     const group = make('div', 'sb-group');
-    group.append(make('h4', '', title));
+    group.append(make('h4', '', heading));
     for (const [label, value, points] of stats) {
       const row = make('div', `sb-stat${value === 0 ? ' zero' : ''}`);
       row.append(make('span', '', label));
@@ -314,7 +336,7 @@ function statsPanel(match: MatchReport, r: Receipt): HTMLElement {
     mana.append(row);
   }
   grid.append(mana);
-  return panel('sb-stats', 'Match statistics', grid);
+  return panel('sb-stats', title, grid);
 }
 
 /**

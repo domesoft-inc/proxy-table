@@ -240,6 +240,8 @@ function autoPass(state: GameState, lib: CardLibrary, seat: Seat): boolean {
   const stops = player.stops;
   const t = state.turn;
   const top = stackTop(state);
+  // The wait for the seat's own turn is over once that turn has begun, stack or no stack.
+  if (stops.passUntil?.k === 'myTurn' && t.active === seat && t.number > stops.passUntil.turn) stops.passUntil = null;
   // A step chosen by hand waits for its player to move on: no stop setting passes it.
   if (top === null && t.held === seat) return false;
   let stop: boolean;
@@ -248,7 +250,7 @@ function autoPass(state: GameState, lib: CardLibrary, seat: Seat): boolean {
     const st = top.stack;
     if (st !== null && st.kind !== 'spell' && player.yields.includes(yieldKey(st.sourceLki, st.abilityIndex, st.text))) return true;
     if (top.controller !== seat) {
-      // Both kinds of "pass until" end when an opponent adds to the stack.
+      // Every kind of "pass until" ends when an opponent adds to the stack.
       stops.passUntil = null;
       stop = stops.onOpponentStack;
     } else {
@@ -259,6 +261,8 @@ function autoPass(state: GameState, lib: CardLibrary, seat: Seat): boolean {
     if (until !== null && until.k === 'endOfTurn') {
       if (t.number <= until.turn) return true;
       stops.passUntil = null;
+    } else if (until !== null && until.k === 'myTurn') {
+      return true;
     } else if (until !== null) {
       const changed = state.events.some((ev) =>
         ev.seq >= until.sinceSeq && !ROUTINE_EVENTS.includes(ev.e.k) && (ev.vis === 'public' || ev.vis.includes(seat)));

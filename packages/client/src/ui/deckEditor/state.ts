@@ -3,8 +3,8 @@
 import type { CardRef, DeckEntry, DeckList } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
 import type { KeyValueStore } from '../../data/kvStore.js';
-import { createMyDecks, deckListToStored, emptyDeck, freeName, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
-import { setTokenArt } from '../../data/tokenArt.js';
+import { onDeckReplaced, onDeckFlush, createMyDecks, deckListToStored, emptyDeck, freeName, newDeckId, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
+import { EDITOR_PREFS_KEY as PREFS_KEY, RANDOM_ART, setTokenArt, type TokenArt, type TokenArtPrefs } from '../../data/tokenArt.js';
 import { CardDb, preferredRef } from './cardDb.js';
 import type { GroupBy, SortKey } from './deckGroups.js';
 import { DeckHistory, addCard, addCommander, decrementCard, type CardToAdd, type Change, type ZoneRef, setAllPrintings } from './model.js';
@@ -12,7 +12,7 @@ import { DeckHistory, addCard, addCommander, decrementCard, type CardToAdd, type
 export type SavedState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'empty';
 
 /** What is remembered between visits. */
-export interface EditorPrefs {
+export interface EditorPrefs extends TokenArtPrefs {
   dbView: 'Visual' | 'Table';
   dbCardSize: number;
   deckCardSize: number;
@@ -23,20 +23,19 @@ export interface EditorPrefs {
   /** Widths of the middle and right columns, in pixels. */
   infoWidth: number;
   deckWidth: number;
-  panels: { type: string; option: string; hideMain?: boolean; hideRows?: boolean }[];
   includeSideboard: boolean;
   /** The analytics sections folded away. */
   foldedSections: string[];
-  /** The zones and groups folded away in the picture view. */
-  foldedStacks: string[];
   /** Whether the database tab shows its quick filters. */
   dbRefine: boolean;
   /** The printing chosen for a card name, used whenever that card is added. */
   chosenPrintings: Record<string, { set: string; num: string }>;
-  /** The same for tokens alone: games use it when the token is made. */
-  tokenArt: Record<string, { set: string; num: string }>;
+  /** The card combos named for each deck, by the deck's id. */
+  combos: Record<string, string[][]>;
   lastDeck: string | null;
   hidden: string[];
+  /** Tabs of the left column taken off the strip from the View menu. */
+  hiddenTabs: string[];
   /** Whether the deck's comments, format, banner card and tags are unfolded; null until the player chooses (then it goes by the window's height). */
   detailsOpen: boolean | null;
 }
@@ -51,23 +50,18 @@ export const DEFAULT_PREFS: EditorPrefs = {
   infoView: 'Both',
   infoWidth: 300,
   deckWidth: 340,
-  panels: [
-    { type: 'Mana Curve', option: 'type' },
-    { type: 'Mana Base', option: 'combinedBar' },
-    { type: 'Mana Devotion', option: 'combinedBar' },
-  ],
   includeSideboard: false,
   foldedSections: [],
-  foldedStacks: [],
   dbRefine: true,
   chosenPrintings: {},
   tokenArt: {},
+  combos: {},
   lastDeck: null,
   hidden: [],
+  hiddenTabs: ['Cut Helper', 'Flashcards', 'Combos'],
   detailsOpen: null,
 };
 
-const PREFS_KEY = 'deckeditor:prefs';
 export const AUTOSAVE_MS = 400;
 
 export interface Timers {
@@ -84,7 +78,7 @@ export class EditorState {
   readonly decks: MyDecks;
   readonly history = new DeckHistory();
   deck: StoredDeck;
-  prefs: EditorPrefs = { ...DEFAULT_PREFS, panels: DEFAULT_PREFS.panels.map((p) => ({ ...p })) };
+  prefs: EditorPrefs = { ...DEFAULT_PREFS };
   saved: SavedState = 'empty';
   /** The card the info panel shows. */
   shown: CardRef | null = null;
@@ -98,6 +92,9 @@ export class EditorState {
   private saving: Promise<void> = Promise.resolve();
   /** True once the deck is among My decks (a new, untouched deck is not). */
   private stored = false;
+  private deletingId: string | null = null;
+  private offReplaced: () => void = () => {};
+  private offFlush: () => void = () => {};
 
   constructor(
     readonly index: CardIndex,
@@ -107,6 +104,21 @@ export class EditorState {
     this.db = new CardDb(index);
     this.decks = createMyDecks(store, timers.now);
     this.deck = emptyDeck('', timers.now());
+    // The open deck's file was edited: take it in (Undo goes back), or the next save would undo the edit.
+    this.offFlush = onDeckFlush(async () => {
+      await this.saveNow();
+      // Not stored: the file must wait, or it would replace edits that exist only here.
+      if (this.saved === 'failed' || this.saved === 'unsaved') throw new Error('The open deck is not saved yet');
+    });
+    this.offReplaced = onDeckReplaced((deck) => {
+      if (deck.id !== this.deck.id) return;
+      // Edited since the folder was looked at: that edit is kept as a deck of its own.
+      if (this.saved === 'unsaved' || this.saved === 'saving' || this.saved === 'failed') {
+        const mine = this.deck;
+        void this.decks.list().then((all) => this.decks.save({ ...mine, id: newDeckId(), name: freeName(mine.name, all.map((d) => d.name)) })).catch((error: unknown) => console.warn('Edited deck not kept', error));
+      }
+      this.apply({ deck, reason: 'Read the changed deck file' });
+    });
   }
 
   // ---- listening ----
@@ -182,6 +194,13 @@ export class EditorState {
     this.show({ name: card.name, set: ref.set, num: ref.num });
   }
 
+  /** Every token of this kind made from now on gets one of its printings at random. */
+  chooseRandomArt(card: IndexCard): void {
+    this.setPref('tokenArt', { ...this.prefs.tokenArt, [card.name]: { ...RANDOM_ART, any: card.printings.map(({ set, num }) => ({ set, num })) } });
+    setTokenArt(this.prefs.tokenArt);
+    this.emit(this.deckListeners);
+  }
+
   toAdd(card: IndexCard, ref: CardRef = this.printingOf(card)): CardToAdd {
     return { name: card.name, set: ref.set, num: ref.num, isToken: card.isToken };
   }
@@ -251,7 +270,7 @@ export class EditorState {
       this.timers.clear(this.timer);
       this.timer = null;
     }
-    if (this.saved !== 'unsaved' && this.saved !== 'failed') return this.saving;
+    if (this.deck.id === this.deletingId || (this.saved !== 'unsaved' && this.saved !== 'failed')) return this.saving;
     const deck = this.deck;
     this.setSaved('saving');
     this.saving = this.saving
@@ -317,11 +336,23 @@ export class EditorState {
     if (id === this.deck.id) {
       if (this.timer !== null) this.timers.clear(this.timer);
       this.timer = null;
-      await this.saving;
-      this.saved = 'empty';
-      await this.decks.remove(id);
-      await this.replace(emptyDeck('', this.timers.now()), false);
-      this.setPref('lastDeck', null);
+      this.deletingId = id;
+      try {
+        await this.saving;
+        await this.decks.remove(id);
+        // Another deck opened meanwhile stays, with its history.
+        if (this.deck.id === id) {
+          await this.replace(emptyDeck('', this.timers.now()), false);
+          this.setPref('lastDeck', null);
+        }
+      } catch (error) {
+        this.deletingId = null;
+        // Still here, with an edit whose autosave was held back.
+        if (this.deck.id === id && (this.saved === 'unsaved' || this.saved === 'failed')) void this.saveNow();
+        throw error;
+      } finally {
+        this.deletingId = null;
+      }
     } else await this.decks.remove(id);
   }
 
@@ -335,6 +366,8 @@ export class EditorState {
   }
 
   dispose(): void {
+    this.offReplaced();
+    this.offFlush();
     void this.saveNow();
     this.deckListeners.clear();
     this.shownListeners.clear();

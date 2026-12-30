@@ -3,7 +3,8 @@
 # only ever reads small random pieces of it, when you add a computer player.
 # One line of talk per line:   personality moment | what to say
 # Lines starting with # are notes. {you} is the player it is talking to; {card} is the card in
-# question (not in replies). Remove the # from an example below to use it.
+# question. In a reply {card} is some card on the battlefield, and a reply that has it is only said
+# when there is one. Remove the # from an example below to use it.
 
 # Personalities: butler friendly saint coach rude mean evil salty braggart goblin
 

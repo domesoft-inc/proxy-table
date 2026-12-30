@@ -6,7 +6,9 @@ import type { Card, Color, ManaChoice } from '@proxytable/shared';
 import { parseCardDatabase, parseManaSource } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import type { AbilityIR } from '../ir.js';
-import { compileCards } from './compile.js';
+import { canonicalJson, hashString } from '../clone.js';
+import { COMPILER_VERSION, compileCards, compileText } from './compile.js';
+import { EXAMPLES } from './examples.js';
 
 const DIR = fileURLToPath(new URL('../../../shared/fixtures/', import.meta.url));
 const FILES = readdirSync(DIR).filter((f) => f.endsWith('.xml')).sort();
@@ -33,6 +35,25 @@ function plainChoices(a: AbilityIR, identity: readonly Color[]): ManaChoice[] | 
   if (s.choices === 'commanderIdentity') return identity.map((c) => times([c]));
   return Array.isArray(s.choices) ? s.choices.map(times) : null;
 }
+
+/**
+ * COMPILER_VERSION and what the fixtures and the example lines compiled to when it was last raised.
+ * When a change makes any of them compile differently this fails: raise COMPILER_VERSION
+ * (compile.ts) and write the new number and the new hash here, in the same commit.
+ */
+const READINGS = { version: 23, hash: '1523f08a4efa066e' };
+
+describe('COMPILER_VERSION is raised when readings change', () => {
+  it('the fixtures and the example lines compile as they did at this version', () => {
+    const cards = compileCards(CARDS.map((c) => c.card)).map(({ compilerVersion: _v, ...rest }) => rest);
+    const lines = EXAMPLES.map((e) => compileText(e.text, { isSpell: e.spell === true }));
+    const hash = hashString(canonicalJson({ cards, lines }));
+    if (hash !== READINGS.hash && COMPILER_VERSION === READINGS.version) {
+      expect.fail('Readings changed (hash ' + hash + ') but COMPILER_VERSION is still ' + COMPILER_VERSION + ': raise it in compile.ts, then write the new version and hash into READINGS.');
+    }
+    expect({ version: COMPILER_VERSION, hash }).toStrictEqual(READINGS);
+  });
+});
 
 describe('the compiler over the shared fixtures', () => {
   const compiled = compileCards(CARDS.map((c) => c.card));

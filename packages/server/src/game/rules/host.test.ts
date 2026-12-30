@@ -3,7 +3,7 @@
 // reaches a log. The socket-level behaviour is in server.rules.test.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RULES_LIMITS } from '@proxytable/shared';
-import { act, drop, peer, sit } from '../../testkit.js';
+import { act, drop, peer, sit, spectate } from '../../testkit.js';
 import { newGame } from '../testkit.js';
 import { rulesCard } from './cards.js';
 import { lastView, rulesCards, rulesDeck, rulesGame, rulesRegistry, type RulesMsg } from './testkit.js';
@@ -58,7 +58,10 @@ describe('a player who is out while the others play on', () => {
     expect(pov(ann)!.objects.map((o) => o.id)).toEqual(lastView(bob.got)!.hand.map((c) => c.id));
     expect(pov(cam)).toBeUndefined();
     // The players' pages are told that somebody watches, or they would not say where their mouse is.
-    expect(bob.of('room').at(-1)!.spectators).toBe(1);
+    // She has a seat, though, so she is no spectator.
+    expect(bob.of('room').at(-1)).toMatchObject({ spectators: 0, watching: 1 });
+    spectate(room);
+    expect(bob.of('room').at(-1)).toMatchObject({ spectators: 1, watching: 2 });
     room.pov.share(1, false);
     expect(pov(ann)).toMatchObject({ shared: false, objects: [] });
   });
@@ -377,6 +380,19 @@ describe('a finished rules game in its room', () => {
     drop(room, ann);
     reg.release(room);
     expect(reg.size).toBe(0);
+  });
+
+  it('tells whoever comes back that the ending was taken back while they were gone, and says nothing before there was one', () => {
+    const { room, ann, end } = started();
+    const watcher = peer();
+    room.tellTable(watcher);
+    expect(watcher.got).toEqual([]);
+    end();
+    room.tellTable(watcher);
+    expect(watcher.of('tableReceipts').at(-1)!.rows).toHaveLength(2);
+    act(room, ann, { t: 'undo' });
+    room.tellTable(watcher);
+    expect(watcher.of('tableReceipts').at(-1)).toEqual({ t: 'tableReceipts', gameId: '', rows: [] });
   });
 
   it('is kept for a player who was away at the end, for as long as any game, and no longer', () => {

@@ -2,6 +2,7 @@
 // as grammar/copies.ts reads them back. explain.ts calls these.
 import type { Quantity, Ref, StepIR } from '../ir.js';
 import type { Modification } from '../state.js';
+import { COLOR_NAMES } from './grammar/vocab.js';
 
 const times = (n: Quantity | undefined): string => {
   if (n === undefined || n === 1) return '';
@@ -38,6 +39,8 @@ export function exceptText(mods: readonly Modification[] | undefined, many: bool
       }
       case 'setPT': return is + ' ' + (m.power === null ? '' : String(m.power)) + '/' + (m.toughness === null ? '' : String(m.toughness));
       case 'setTypes': return is + ' ' + article((m.subtypes ?? []).join(' ')) + (m.subtypes ?? []).join(' ');
+      case 'setColors': return is + ' ' + (m.colors.length === 0 ? 'colorless' : m.colors.map((c) => COLOR_NAMES[c]).join(' and '));
+      case 'addColors': return is + ' ' + m.colors.map((c) => COLOR_NAMES[c]).join(' and ') + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
       case 'addAbilities': return it + ' ' + (many ? 'have' : 'has') + ' ' + m.abilities.map((a) => (a.kind === 'keyword' ? a.span.text.toLowerCase() : '"' + a.span.text + '"')).join(' and ');
       default: return it + ' ' + (many ? 'are' : 'is') + ' changed (' + m.k + ')';
     }

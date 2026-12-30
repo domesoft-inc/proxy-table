@@ -202,6 +202,16 @@ export function markPaidExtra(perm: GameObject): void {
   if (!(perm.designations ?? []).includes('paidExtra')) perm.designations = [...(perm.designations ?? []), 'paidExtra'];
 }
 
+/** CR 702.174a: the gift was promised: by the spell on the stack, or by the spell this permanent was. A declined gift (null) is not one. */
+export function wasGifted(obj: GameObject | undefined): boolean {
+  return obj !== undefined && ((obj.stack?.giftTo ?? null) !== null || (obj.designations ?? []).includes('gifted'));
+}
+
+/** Marks the permanent a spell with a promised gift became, so that its own abilities can ask (CR 702.174, 607.2). */
+export function markGifted(perm: GameObject): void {
+  if (!(perm.designations ?? []).includes('gifted')) perm.designations = [...(perm.designations ?? []), 'gifted'];
+}
+
 /** Marks the permanent a kicked spell became, so that its own abilities can ask (CR 702.33e, 607.2). */
 export function markKicked(perm: GameObject): void {
   if (!(perm.designations ?? []).includes('kicked')) perm.designations = [...(perm.designations ?? []), 'kicked'];
@@ -272,7 +282,7 @@ const isKicked = (c: ConditionIR): { what: 'kicked' | 'gifted' | 'paidExtra'; so
  */
 export function settleKicked(obj: GameObject, steps: StepIR[]): StepIR[] {
   // CR 702.174b: the promised card is drawn before anything else the spell does.
-  const promised = obj.stack?.giftTo !== undefined && obj.stack.giftTo !== null;
+  const promised = wasGifted(obj);
   const gift: StepIR[] = promised ? [{ op: 'draw', who: 'giftee', n: 1 }] : [];
   if (!steps.some(mentionsKicked)) return promised ? [...gift, ...steps] : steps;
   const kicked = wasKicked(obj);

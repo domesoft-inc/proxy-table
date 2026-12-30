@@ -228,8 +228,8 @@ export async function startedPair(server: RunningServer, room = 'ABCD') {
   b.send(deck('BRAVO'));
   await a.until(() => a.view.players.every((p) => p.hasDeck), 'both decks');
   // The game starts once every seat has voted for it.
-  a.send({ t: 'start' });
-  b.send({ t: 'start' });
+  a.send({ t: 'ready', on: true });
+  b.send({ t: 'ready', on: true });
   await Promise.all([a, b].map((c) => c.until(() => c.view.started, 'the start')));
   return { a, b };
 }

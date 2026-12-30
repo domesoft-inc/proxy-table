@@ -24,7 +24,7 @@ describe('parseCardDatabase: mini-set fixture', () => {
     expect(card).toMatchObject({
       manaCost: '1WU', cmc: 3, colors: ['W', 'U'], colorIdentity: ['W', 'U'], pt: '2/4',
       typeLine: 'Legendary Creature — Human Soldier', mainType: 'Creature', layout: 'normal', side: 'front', isToken: false,
-      related: [{ name: 'Soldier' }], printings: [{ set: 'Luke', num: '100', rarity: 'mythic' }],
+      related: [{ name: 'Soldier' }], printings: [{ set: 'Loom', num: '100', rarity: 'mythic' }],
     });
     expect(card.loyalty).toBeUndefined();
     expect(card.text.startsWith('Vigilance.\nWhenever you cast')).toBe(true);
@@ -39,7 +39,7 @@ describe('parseCardDatabase: mini-set fixture', () => {
   it('marks tokens and collects every printing', () => {
     expect(get('Soldier')).toMatchObject({
       isToken: true, typeLine: 'Token Creature — Soldier',
-      printings: [{ set: 'Luke', num: '8' }, { set: 'Luke2', num: '9', rarity: 'common' }],
+      printings: [{ set: 'Loom', num: '8' }, { set: 'Loom2', num: '9', rarity: 'common' }],
     });
   });
 
@@ -69,8 +69,8 @@ describe('parseCardDatabase: edge cases', () => {
   });
 
   it('keeps numeric-looking names, text and numbers as strings', () => {
-    const [card] = parse('<card><name>1996</name><text>007</text><prop><type>Land</type><pt>2/2</pt><loyalty>4</loyalty></prop><set num="0001" rarity="Common" muId="">Luke</set></card>');
-    expect(card).toMatchObject({ name: '1996', text: '007', loyalty: '4', printings: [{ set: 'Luke', num: '0001', rarity: 'Common' }] });
+    const [card] = parse('<card><name>1996</name><text>007</text><prop><type>Land</type><pt>2/2</pt><loyalty>4</loyalty></prop><set num="0001" rarity="Common" muId="">Loom</set></card>');
+    expect(card).toMatchObject({ name: '1996', text: '007', loyalty: '4', printings: [{ set: 'Loom', num: '0001', rarity: 'Common' }] });
   });
 
   it('decodes XML entities, normalizes CRLF, and ignores commented-out cards', () => {

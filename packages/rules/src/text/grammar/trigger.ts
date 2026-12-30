@@ -27,6 +27,9 @@ export const subject: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
 const underYourControl = opt(lit('under your control'));
 const theBattlefield = opt(lit('the battlefield'));
 
+/** "enters tapped", "enters untapped", or neither said (CR 110.5b). */
+const tappedOrNot: P<Pick<TriggerIR, 'tapped' | 'untapped'>> = map(opt(word('tapped', 'untapped')), (how) => (how === 'tapped' ? { tapped: true as const } : how === 'untapped' ? { untapped: true as const } : {}));
+
 const withController = (f: ObjectFilter, yours: unknown): ObjectFilter =>
   (yours === undefined ? f : sortFilter({ ...f, controller: 'you' }));
 
@@ -92,15 +95,22 @@ const targetingEvent: P<TriggerIR> = map(
   ([, , , by, , filter]) => ({ ev: 'becomesTarget' as const, filter, ...(by ? { whose: by } : {}), oneOrMore: true as const }),
 );
 
+/** "You or a planeswalker you control"; "you and/or one or more planeswalkers you control" is one attack on either too (CR 508.1b). */
+export const youOrYours: P<unknown> = alt<P<unknown>[]>(
+  lit('you or a planeswalker you control'),
+  seq(lit('you and'), punct('/'), lit('or one or more planeswalkers you control')),
+);
+
 /**
  * Who is attacked, after "attacks" (CR 506.2, 508.1b): the longest wording first, so that "attacks
  * you or a planeswalker you control" is never read as "attacks you".
  */
 export const attacked: P<NonNullable<TriggerIR['defender']>> = alt<P<NonNullable<TriggerIR['defender']>>[]>(
-  map(lit('you or a planeswalker you control'), () => 'youOrYours' as const),
+  map(youOrYours, () => 'youOrYours' as const),
   map(seq(alt(lit('one of your opponents'), lit('an opponent')), lit('or a planeswalker'), alt(lit('an opponent controls'), lit('they control'), lit('that player controls'))), () => 'notYouOrTheirs' as const),
   map(alt(lit('one of your opponents'), lit('an opponent'), lit('a player other than you'), lit('another player')), () => 'notYou' as const),
   map(lit('a player'), () => 'player' as const),
+  map(lit('enchanted player'), () => 'enchanted' as const),
   // (Not "attacks you may ...": a comma left out before "you may".)
   map(seq(word('you'), not(word('may'))), () => 'you' as const),
 );
@@ -114,8 +124,8 @@ const damaged: P<'your' | 'opponent' | 'each'> = alt(
 
 /** Events whose subject is the attached permanent or a group; the verbs may be plural. */
 const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
-  map(seq(alt(attachedSubject, groupSubject), word('enters', 'enter'), theBattlefield, underYourControl), ([a, , , y]) =>
-    (a.subject ? null : { ev: 'enters' as const, ...a, ...(y === undefined || !a.filter ? {} : { filter: withController(a.filter, y) }) })),
+  map(seq(alt(attachedSubject, groupSubject), word('enters', 'enter'), theBattlefield, tappedOrNot, underYourControl), ([a, , , how, y]) =>
+    (a.subject ? null : { ev: 'enters' as const, ...a, ...(y === undefined || !a.filter ? {} : { filter: withController(a.filter, y) }), ...how })),
   map(seq(alt(attachedSubject, groupSubject), word('dies', 'die')), ([a]) => ({ ev: 'dies' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(attacks|attack) alone')), ([a]) => (a.oneOrMore ? null : { ev: 'attacks' as const, ...a, alone: true as const })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), attacked), ([a, , d]) => ({ ev: 'attacks' as const, ...a, defender: d })),
@@ -154,16 +164,15 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('becomes unattached from a permanent')), ([f]) => ({ ev: 'unattached' as const, filter: f })),
   map(seq(subject, word('transforms'), lit('to its back face')), ([f]) => ({ ev: 'transforms' as const, filter: f, toBack: true as const })),
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
-  map(seq(subject, word('enters'), word('untapped')), ([f]) => ({ ev: 'enters' as const, filter: f, untapped: true as const })),
-  map(seq(subject, word('enters'), theBattlefield, underYourControl), ([f, , , y]) => ({ ev: 'enters' as const, filter: withController(f, y) })),
-  map(seq(subject, lit('dies or is put into exile from the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f, to: ['graveyard' as const, 'exile' as const] })),
+  map(seq(subject, word('enters'), theBattlefield, tappedOrNot, underYourControl), ([f, , , how, y]) => ({ ev: 'enters' as const, filter: withController(f, y), ...how })),
+  map(seq(subject, lit('dies or is put into exile from the battlefield')), ([f]): TriggerIR => ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] })),
   map(seq(subject, word('dies'), punct(','), lit("if it wasn't sacrificed")), ([f]) => ({ ev: 'dies' as const, filter: f, unsacrificed: true as const })),
   map(seq(subject, word('dies')), ([f]) => ({ ev: 'dies' as const, filter: f })),
   // "a creature dealt damage by ~ this turn dies" (CR 603.10a looks back at the turn).
   // "dealt combat damage by": only the damage of the combat damage step counts (CR 510.2).
   map(seq(word('a', 'an'), filterPhrase, word('dealt'), opt(word('combat')), lit('damage by'), alt(map(lit('~'), () => 'self' as const), map(lit('(equipped|enchanted) creature'), () => 'attached' as const)), lit('this turn dies')),
     ([, f, , combat, , by]) => (f.plural ? null : { ev: 'dies' as const, filter: kindOf(f.f), damagedBy: by, ...(combat ? { damagedInCombat: true as const } : {}) })),
-  map(seq(subject, lit('is put into exile from the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f, to: ['exile' as const] })),
+  map(seq(subject, lit('is put into exile from the battlefield')), ([f]): TriggerIR => ({ ev: 'leaves', filter: f, to: ['exile'] })),
   map(seq(subject, lit('is put into a graveyard from anywhere')), ([f]) => ({ ev: 'putIntoGraveyard' as const, filter: f })),
   map(seq(subject, lit('is put into a graveyard from the battlefield')), ([f]) => ({ ev: 'dies' as const, filter: f })),
   // "your graveyard": only a card, or a token, you own (CR 404.2), whoever controlled it. Not "dies": that is any graveyard.

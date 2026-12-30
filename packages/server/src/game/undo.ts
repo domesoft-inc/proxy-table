@@ -1,5 +1,5 @@
 // Undo: one step back, for the seat that acted last. game.ts takes the snapshot before each action.
-import type { ClientMsg } from '@proxytable/shared';
+import { undoLine, type ClientMsg } from '@proxytable/shared';
 import { log, name } from './seats.js';
 import { Refused, settings, type GameState, type Handler } from './state.js';
 
@@ -19,7 +19,7 @@ function undo(g: GameState, seat: number): void {
   g.undoSlot = null;
   // In the lobby the snapshot may be older than the settings; life always shows the current ones.
   if (!g.table.started) for (const p of g.table.players) p.life = settings(g).startingLife;
-  log(g, `${name(g, seat)} undoes their last action`);
+  log(g, undoLine(name(g, seat)));
 }
 
 export const undoHandlers = {

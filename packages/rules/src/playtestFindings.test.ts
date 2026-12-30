@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { describe as logLine } from './log.js';
-import { aimAt, both, fight, pick, playTable, readings, say, written } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, readings, say, written, countersOf } from './testing/play.js';
 
 const cutthroat = () => written('Test Cutthroat', 'Creature — Human', '{1}{B}', 'Deathtouch\nWhenever this creature deals combat damage to a player, you may discard a black card. If you do, it deals 1 damage to target creature.', { pt: '1/3' });
 const leech = () => ({ ...written('Test Leech', 'Creature — Leech', '{B}', 'Lifelink', { pt: '1/1' }) });
@@ -16,7 +16,6 @@ const ox = () => written('Test Ox', 'Creature — Ox', '{2}', '', { pt: '4/4' })
 const elder = () => written('Test Elder', 'Creature — Human', '{1}{W}', 'Whenever another creature you control enters, put a +1/+1 counter on target creature you control. If this is the second time this ability resolves, put a +1/+1 counter on each creature you control and draw a card instead.', { pt: '2/2' });
 const cub = () => written('Test Cub', 'Creature — Bear', '{1}', '', { pt: '1/1' });
 const drake = () => written('Test Drake', 'Creature — Drake', '{3}{U}', 'Flying, Siphon', { pt: '5/7' });
-const counters = (t: ReturnType<typeof playTable>, name: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).counters['+1/+1'] ?? 0;
 
 describe('"you may discard a card. If you do, it deals damage" (CR 608.2c)', () => {
   it('the damage comes from the creature, with its deathtouch, and not from the discarded card with its lifelink', () => {
@@ -46,9 +45,9 @@ describe('a sentence with a condition the compiler cannot read (CR 608.2c)', () 
   it('played: no counter is put by the engine, and the players are shown the line', () => {
     const t = playTable({ players: 2, hands: [[cub()], []], battlefield: [[elder(), ox()], []] });
     t.cast(0, 'Test Cub', aimAt(['Test Ox']));
-    expect(counters(t, 'Test Ox')).toBe(0);
-    expect(counters(t, 'Test Elder')).toBe(0);
-    expect(counters(t, 'Test Cub')).toBe(0);
+    expect(countersOf(t, 'Test Ox')).toBe(0);
+    expect(countersOf(t, 'Test Elder')).toBe(0);
+    expect(countersOf(t, 'Test Cub')).toBe(0);
     expect(t.asked.some((p) => p.body.k === 'resolveByHand')).toBe(true);
   });
 });

@@ -14,6 +14,7 @@ import { apartProblem } from './targetChoice.js';
 import { announcedReqs } from './division.js';
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
 import { ascendAsResolving } from './blessing.js';
+import { modeLists } from './modes.js';
 import { endCast, isLegalTarget, effectSteps, isPermanentSpell, targetReqs } from './casting.js';
 import { fingerprint, fullyAutomatic, runEffects } from './effects.js';
 import { condition, itOf } from './triggers.js';
@@ -27,7 +28,7 @@ import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, TaskOf } from './state.js';
 import { findObject, getObject, makeMoveRequest, stackTop } from './state.js';
 import * as zones from './zones.js';
-import { markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
+import { markGifted, markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { SUSPEND_TAG, hasteFromSuspend } from './suspend.js';
 import { DASH_TAG, WARP_TAG, dashedEnters, warpedEnters } from './dash.js';
@@ -138,7 +139,8 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
 function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): ObjId[] {
   const st = obj.stack;
   if (!st) return [];
-  const reqs = targetReqs(effectSteps(state, lib, obj), st.modes);
+  const steps = effectSteps(state, lib, obj);
+  const reqs = targetReqs(steps, modeLists(steps, st));
   // Targets that had to share a type and no longer do are all illegal (CR 608.2b).
   if (reqs.some((r) => r.share) && apartProblem(announcedReqs(state, lib, obj), st.targets) !== null) return st.targets.flat().flatMap((t) => ('obj' in t ? [t.obj] : []));
   return st.targets.flatMap((list, i) => list.flatMap((t) => ('obj' in t && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.obj] : [])));
@@ -147,7 +149,8 @@ function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): O
 function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const st = obj.stack;
   if (!st) return false;
-  const reqs = targetReqs(effectSteps(state, lib, obj), st.modes);
+  const steps = effectSteps(state, lib, obj);
+  const reqs = targetReqs(steps, modeLists(steps, st));
   let any = false;
   for (let i = 0; i < st.targets.length; i++) {
     for (const target of st.targets[i] ?? []) {
@@ -240,6 +243,8 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject)
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
     if (now && kicked) markKicked(now);
     if (now && paid) markPaidExtra(now);
+    // CR 702.174: likewise whether the gift was promised.
+    if (now && giftTo !== null) markGifted(now);
     // CR 702.157a: the permanent's squad ability asks how often its cost was paid.
     if (now && times > 0) now.paidTimes = times;
     // CR 702.138c: a permanent "escaped" if the spell it was had been cast for its escape cost.

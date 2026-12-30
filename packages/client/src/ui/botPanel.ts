@@ -78,9 +78,21 @@ interface Row {
 }
 
 const OPTIONS_KEY = 'proxytable.botOptions';
+const OPTIONS = [
+  ['personalities', 'Personalities'],
+  ['chat', 'Bot chat'],
+  ['cosmetics', 'Bot cosmetics'],
+] as const;
+/** The choices saved on this computer: only the ones there are, whatever else has been written there. */
 function keptOptions(): Partial<BotOptions> {
   try {
-    return JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') as Partial<BotOptions>;
+    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') as Record<string, unknown> | null;
+    const kept: Partial<BotOptions> = {};
+    for (const [key] of OPTIONS) {
+      const on = saved?.[key];
+      if (typeof on === 'boolean') kept[key] = on;
+    }
+    return kept;
   } catch {
     return {};
   }
@@ -106,11 +118,6 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
   const list = h('div.ptl-bots');
   const add = h('button.ptl-btn.ptl-bot-add', { type: 'button', onclick: () => send({ t: 'bot', op: 'add' }) });
   const hint = h('p.ptl-hint');
-  const OPTIONS = [
-    ['personalities', 'Personalities'],
-    ['chat', 'Bot chat'],
-    ['cosmetics', 'Bot cosmetics'],
-  ] as const;
   const boxes = OPTIONS.map(([key, label]) => {
     const input = h('input', { type: 'checkbox', checked: true });
     input.addEventListener('change', () => {
@@ -139,7 +146,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
     /** The items the deck sent was dressed in. */
     let sentLooks = '';
     let online = false;
-    /** What it owns, when cosmetics are on: its cards wear some of it. */
+    /** What it owns, when an older server says so: its cards wear some of it. A newer one dresses the deck itself. */
     let items: readonly string[] = [];
     /** Gives him another deck. A deck of his own that is not the one being played after all is not remembered as played. */
     const choose = (next: RowDeck): void => {
@@ -272,7 +279,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       if (chosen && connected && view.seat === 0 && !restored) {
         restored = true;
         const kept = keptOptions();
-        if (OPTIONS.some(([key]) => kept[key] !== undefined && kept[key] !== chosen[key])) send({ t: 'bot', op: 'options', ...kept });
+        if (OPTIONS.some(([key]) => kept[key] !== undefined && kept[key] !== chosen[key])) send({ ...kept, t: 'bot', op: 'options' });
       }
       if (!linesSent && chosen && connected && view.seat === 0 && bots?.length && hasBotLines()) {
         linesSent = true;

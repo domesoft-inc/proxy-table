@@ -45,6 +45,39 @@ export function damageIn(text: string): number | null {
   return hit === undefined ? null : amount(hit);
 }
 
+/** Somebody else these words may have draw: the controller or owner of something, or a player spoken of or targeted. */
+export type Drawer = 'holder' | 'player';
+
+/**
+ * How many cards these words have whoever says them draw: "draw two cards", "each player draws a card",
+ * a bare "draw" (as a question is sometimes put). What an opponent draws is never counted; what the
+ * controller or owner of something, or a player spoken of, draws only when that is he too (also).
+ */
+export function drawsIn(text: string, also: readonly Drawer[] = []): number {
+  const s = plain(text);
+  let n = 0;
+  for (const m of s.matchAll(/\bdraws?\b(?! step)(?: (x|\d+|an?|one|two|three|four|five|six|seven) (?:more |additional )?cards?)?/g)) {
+    const who = /\b(opponents?|target player|that player|other player|they|controller|owner)(?: may)? $/.exec(s.slice(0, m.index))?.[1];
+    const drawer: Drawer | null = who === 'controller' || who === 'owner' ? 'holder' : who === 'target player' || who === 'that player' || who === 'they' ? 'player' : null;
+    if (who === undefined || (drawer !== null && also.includes(drawer))) n += amount(m[1]);
+  }
+  return n;
+}
+
+/** The modes of words that ask to choose among some (CR 700.2), how many must be chosen, whether chance picks them, and the words around them; null when they ask for no such choice. */
+export function modesIn(text: string): { least: number; random: boolean; modes: string[]; rest: string } | null {
+  const m = /\bchoose (one or both|one or more|any number|up to (?:one|two|three)(?=(?: of them)?\s*[—:.-]?\s*(?:\n|•|$))|one|two|three)\b([^\n•]*)\n?/.exec(plain(text));
+  if (!m) return null;
+  const lines = plain(text).slice(m.index + m[0].length).split(/\n|(?=•)/).map((l) => l.trim()).filter((l) => l !== '');
+  const bulleted = lines.some((l) => l.startsWith('•'));
+  // Modes without bullets: the lines under a header that ends with a dash (text/split.ts).
+  if (!bulleted && !/[—-]\s*$/.test(m[2] ?? '')) return null;
+  const modes = bulleted ? lines.filter((l) => l.startsWith('•')) : lines;
+  if (modes.length === 0) return null;
+  const least = m[1] === 'any number' || m[1]?.startsWith('up to') ? 0 : m[1] === 'two' ? 2 : m[1] === 'three' ? 3 : 1;
+  return { least, random: /\bat random\b/.test(m[2] ?? ''), modes, rest: [plain(text).slice(0, m.index), ...lines.filter((l) => !modes.includes(l))].join('\n') };
+}
+
 export const sweeps = (text: string): boolean => /(?:destroy|exile) (?:all|each)|all creatures get -|damage to each creature|return all [^.]*owners?' hands?/.test(plain(text));
 /** One-sided sweeps spare me: "you don't control", "your opponents control". */
 export const sparesMe = (text: string): boolean => /you don't control|your opponents control|each opponent/.test(plain(text));
@@ -57,6 +90,20 @@ export const isTrick = (text: string): boolean => {
 };
 /** Words that would end the game for whoever says yes to them. */
 export const endsGame = (text: string): boolean => /(?:wins?|loses?) the game/.test(plain(text));
+
+/**
+ * A question without what it quotes: the ability a token or a permanent is given is nothing he pays
+ * now ('create a Goblin creature token with "Sacrifice this creature: Add {R}."'). A quoted ability
+ * that quotes another goes from the inside out.
+ */
+export function askedOf(question: string): string {
+  let s = question;
+  for (let was = ''; was !== s;) {
+    was = s;
+    s = s.replace(/(^|\s)"[^"]*[^"\s]"/, '$1');
+  }
+  return s;
+}
 
 /** What happens, apart from targets, in rough points: a card is worth about three. */
 export function gainIn(text: string): number {

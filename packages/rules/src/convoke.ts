@@ -87,19 +87,46 @@ export function runWaterbend(state: GameState, lib: CardLibrary, t: Task): void 
   }), { ...t, stage: 1 });
 }
 
+type Convoker = { id: ObjId; colors: readonly Color[] };
+
+/**
+ * Whether a creature of these colours pays this whole symbol with one mana of a colour (CR
+ * 702.51a). A hybrid symbol is paid with any one of its colours (CR 107.4e), a Phyrexian one with
+ * its colour (CR 107.4f); a bare {P} stands for one mana of any colour (shared/manaCost.ts).
+ */
+function paysWithColor(s: CostSymbol, colors: readonly Color[]): boolean {
+  switch (s.kind) {
+    case 'color': return colors.includes(s.c);
+    case 'hybrid': return s.options.some((o) => typeof o === 'string' && o !== 'C' && colors.includes(o));
+    case 'phyrexian':
+      if (s.options) return s.options.some((o) => typeof o === 'string' && o !== 'C' && colors.includes(o));
+      return s.c ? colors.includes(s.c) : colors.length > 0;
+    // CR 702.51a: generic mana is paid one at a time below; {C} and {S} are neither generic nor of a colour.
+    default: return false;
+  }
+}
+
+/** The generic amount a symbol may be paid with instead ({2/W}: 2; CR 107.4e), or 0 when it has none. */
+const genericOption = (s: CostSymbol): number =>
+  ((s.kind === 'hybrid' || s.kind === 'phyrexian') ? (s.options ?? []).reduce<number>((n, o) => (typeof o === 'number' && o > n ? o : n), 0) : 0);
+
 /**
  * The mana left of a cost once these creatures have paid their part, and which of them paid: each a
- * colored symbol of its color if one is left (those of fewer colors first), else {1}.
+ * colored symbol of its color if one is left (those of fewer colors first; a plain colored symbol
+ * before a hybrid one, which mana pays more easily), else {1}, also one of the generic mana a
+ * symbol like {2/W} may be paid with.
  */
-export function convokeReduce(mana: readonly CostSymbol[], creatures: readonly { id: ObjId; colors: readonly Color[] }[]): { mana: CostSymbol[]; paid: ObjId[] } {
+export function convokeReduce(mana: readonly CostSymbol[], creatures: readonly Convoker[]): { mana: CostSymbol[]; paid: ObjId[] } {
   const left = clone(mana) as CostSymbol[];
   const paid: ObjId[] = [];
   const rest: ObjId[] = [];
+  const order = left.map((_, i) => i).sort((a, b) => Number(left[a]?.kind !== 'color') - Number(left[b]?.kind !== 'color') || a - b);
   // Which creature pays for which colored symbol: as many symbols as can be paid at once, moving an
   // earlier creature to another of its colors when that lets a later one pay too.
-  const taken = new Map<number, { id: ObjId; colors: readonly Color[] }>();
-  const place = (c: { id: ObjId; colors: readonly Color[] }, seen: Set<number>): boolean => left.some((s, i) => {
-    if (s.kind !== 'color' || !c.colors.includes(s.c) || seen.has(i)) return false;
+  const taken = new Map<number, Convoker>();
+  const place = (c: Convoker, seen: Set<number>): boolean => order.some((i) => {
+    const s = left[i];
+    if (!s || !paysWithColor(s, c.colors) || seen.has(i)) return false;
     seen.add(i);
     const holder = taken.get(i);
     if (holder && !place(holder, seen)) return false;
@@ -112,7 +139,13 @@ export function convokeReduce(mana: readonly CostSymbol[], creatures: readonly {
   }
   for (const i of [...taken.keys()].sort((a, b) => b - a)) left.splice(i, 1);
   for (const id of rest) {
-    const i = left.findIndex((s) => s.kind === 'generic' && s.n > 0);
+    let i = left.findIndex((s) => s.kind === 'generic' && s.n > 0);
+    if (i < 0) {
+      // CR 107.4e, 601.2f: its caster may pay {2/W} as {2}, and then a creature pays for one of the two.
+      i = left.findIndex((s) => genericOption(s) > 0);
+      const n = i < 0 ? 0 : genericOption(left[i] as CostSymbol);
+      if (n > 0) left[i] = { kind: 'generic', n };
+    }
     const g = left[i];
     if (!g || g.kind !== 'generic') continue;
     if (g.n === 1) left.splice(i, 1);
@@ -121,6 +154,44 @@ export function convokeReduce(mana: readonly CostSymbol[], creatures: readonly {
   }
   return { mana: left, paid };
 }
+
+/** How many ways to share out one cost are looked at: {2/W}{2/U}{2/B}{2/R}{2/G} has 243, and symbols alike count as one kind. */
+const MAX_WAYS = 256;
+
+/**
+ * The ways these creatures may share out a cost, convokeReduce's own first and each once. In the
+ * others some symbols are kept from the creatures, to be paid with mana or life (CR 107.4e-f): with
+ * {1}{G/P} and no mana a green creature must pay {1}, and with {G/W}{G/U} and {W} it must pay {G/U}.
+ * Or a symbol like {2/W} is paid as {2}, by two creatures where a white one could pay it alone.
+ */
+export function convokeWays(mana: readonly CostSymbol[], creatures: readonly Convoker[]): { mana: CostSymbol[]; paid: ObjId[] }[] {
+  // The symbols a creature could pay by its color, those alike together: it does not matter which of them are kept.
+  const kinds = new Map<string, number[]>();
+  mana.forEach((s, i) => {
+    if (s.kind !== 'color' && s.kind !== 'hybrid' && s.kind !== 'phyrexian') return;
+    const key = JSON.stringify(s);
+    kinds.set(key, [...(kinds.get(key) ?? []), i]);
+  });
+  let plans: { kept: number[]; generic: number[] }[] = [{ kept: [], generic: [] }];
+  for (const alike of kinds.values()) {
+    const most = genericOption(mana[alike[0] as number] as CostSymbol) > 0 ? alike.length : 0;
+    const splits = alike.concat(-1).flatMap((_i, k) => Array.from({ length: Math.min(most, alike.length - k) + 1 }, (_g, g) => ({ kept: alike.slice(0, k), generic: alike.slice(k, k + g) })));
+    plans = plans.flatMap((p) => splits.map((s) => ({ kept: [...p.kept, ...s.kept], generic: [...p.generic, ...s.generic] }))).slice(0, MAX_WAYS);
+  }
+  const ways = new Map<string, { mana: CostSymbol[]; paid: ObjId[] }>();
+  for (const { kept, generic } of plans) {
+    const open = mana.flatMap((s, i): CostSymbol[] => (kept.includes(i) ? [] : [generic.includes(i) ? { kind: 'generic', n: genericOption(s) } : s]));
+    const { mana: left, paid } = convokeReduce(open, creatures);
+    const way = { mana: [...left, ...kept.map((i) => clone(mana[i] as CostSymbol))], paid };
+    const key = JSON.stringify([way.mana.map((s) => JSON.stringify(s)).sort(), [...paid].sort()]);
+    if (!ways.has(key)) ways.set(key, way);
+  }
+  return [...ways.values()];
+}
+
+/** The most of these creatures that can pay for something at once (CR 702.51a). */
+const mostPaid = (mana: readonly CostSymbol[], creatures: readonly Convoker[]): ObjId[] =>
+  convokeWays(mana, creatures).reduce<ObjId[]>((best, w) => (w.paid.length > best.length ? w.paid : best), []);
 
 /** The task that asks which creatures convoke, or null when nobody is to be asked. */
 export function convokeTask(state: GameState, lib: CardLibrary, spell: ObjId): Task | null {
@@ -143,7 +214,7 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
     const chosen = answer?.k === 'chooseObjects' ? able.filter((c) => answer.objs.includes(c.id)) : [];
-    st.convoked = convokeReduce(mana, chosen).paid;
+    st.convoked = mostPaid(mana, chosen);
     for (const c of st.convoked) {
       const creature = findObject(state, c);
       if (!creature) continue;
@@ -152,7 +223,9 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
     }
     return;
   }
-  const max = Math.min(able.length, mana.reduce((n, s) => n + (s.kind === 'generic' ? s.n : 1), 0));
+  // No more than can pay for something, so that a creature chosen is a creature tapped.
+  const max = mostPaid(mana, able).length;
+  if (max === 0) { st.convoked = []; return; }
   ask(state, makePrompt(state, {
     seat: obj.controller, for: obj.id, title: 'choosing creatures to convoke with',
     body: { k: 'chooseObjects', from: able.map((c) => c.id), min: 0, max, text: 'Convoke: tap any of your creatures. Each pays for {1} or one mana of its color.' },

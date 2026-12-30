@@ -328,7 +328,8 @@ export interface GameObject {
   /**
    * Markers of a permanent that last until it leaves the battlefield (a new object has none, CR
    * 400.7): 'renowned' (CR 702.112b), and 'kicked' for a permanent whose spell was kicked (CR
-   * 702.33d-e). Absent when it has none.
+   * 702.33d-e), and 'gifted' for one whose spell had its gift promised (CR 702.174). Absent when it
+   * has none.
    */
   designations?: string[];
   /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
@@ -396,8 +397,12 @@ export interface StackData {
   abilityIndex: number | null;
   /** Public text shown in the stack panel: the rules text of the ability, or what the player typed. */
   text: string;
-  /** Chosen modes, by index (CR 601.2b). Empty when not modal. */
+  /** Chosen modes, by index (CR 601.2b), of the first list of modes in the effect. Empty when not modal. */
   modes: number[];
+  /** The same for the second list and on, when the effect has more than one (CR 700.2; modes.ts). A list not asked about yet is not there. */
+  moreModes?: number[][];
+  /** "Choose up to two" or "any number" was answered with none (CR 700.2): said, so that nobody is asked again for the first list as it resolves. */
+  noModes?: true;
   /** The announced value of X (CR 107.3a). */
   x: number | null;
   /** One list per target requirement, in the order the requirements appear (CR 601.2c). */
@@ -504,10 +509,11 @@ export interface StopPrefs {
   /** Answer the commander zone-change prompts with "yes" for me (CR 903.9a, 903.9b). */
   autoCommanderToCommand: boolean;
   /**
-   * "Pass until": endOfTurn passes until that turn number ends; change passes until an event
-   * with seq at or after sinceSeq is visible to me. Both end when an opponent adds to the stack.
+   * "Pass until": endOfTurn passes until that turn number ends; myTurn passes until my next turn
+   * after that number; change passes until an event with seq at or after sinceSeq is visible to
+   * me. All end when an opponent adds to the stack.
    */
-  passUntil: null | { k: 'endOfTurn'; turn: number } | { k: 'change'; sinceSeq: number };
+  passUntil: null | { k: 'endOfTurn'; turn: number } | { k: 'myTurn'; turn: number } | { k: 'change'; sinceSeq: number };
 }
 
 /** The defaults of section 5.4 of docs/RULES-ENGINE.md. */
@@ -560,8 +566,6 @@ export interface PlayerState {
   yields: string[];
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c). Absent when there is none. */
   designations?: string[];
-  /** How often the squad cost of the spell that became it was paid (CR 702.157a). */
-  paidTimes?: number;
 }
 
 // ---------------------------------------------------------------------------------------------

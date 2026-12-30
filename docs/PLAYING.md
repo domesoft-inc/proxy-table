@@ -1,24 +1,47 @@
 # Playing Proxy Table
 
-Proxy Table is an online card table for your homemade cards. One friend, the **host**, runs a small
-program. Everyone, the host too, opens the table in a web browser. It shuffles, draws, untaps, keeps
-life totals and shows what you can cast. It never stops you from making a play.
+Proxy Table is an online card table for your homemade cards. One friend, the **host**, runs the game
+server; everyone else joins. It shuffles, draws, untaps, keeps life totals and shows what you can cast.
+At a **Free table** it never stops you from making a play. At a **Rules table** the game also runs the
+rules, and you can still put anything right by hand.
 
-## What everyone needs
+There are two ways to play: the **Windows app**, which is the simplest, and a **web browser**.
+
+## The Windows app
+
+1. Download the setup file from the [Releases page](https://github.com/domesoft-inc/proxy-table/releases)
+   and run it. Windows warns that the program is not signed: choose **More info**, then **Run anyway**.
+2. The first time, press **Download** to get the group's cards. If you already have them in Cockatrice,
+   press **I already have these in a Cockatrice folder** and only what differs is downloaded.
+3. Type your name. The app looks for whoever is hosting and shows the list of rooms.
+
+You do not need Cockatrice, and you have no folder to look after: each time it starts, the app fetches
+new and changed cards. **Re-scan cards** on the main menu does the same without a restart. When a new
+version is out, the app offers it: press **Update and restart**.
+
+**Hosting from the app.** If nobody is hosting, press **Host a game** on the main menu. It needs
+Tailscale, a free program, with an account of your own; the app tells you each step. Friends who only
+play do not need it. Keep the app open while you play: the server stops when it closes. The first time,
+send the address it shows to whoever keeps the group's card folder, so that everyone's app finds you.
+Until then friends can type it under **Use a different address**.
+
+App players can skip to [Decks and commander](#decks-and-commander). The next sections are for
+playing in a browser.
+
+## What browser players need
 
 - **Google Chrome or Microsoft Edge** on a computer. Firefox, Safari, phones and tablets are not
   supported.
-- **Your Cockatrice folder**, with the group's custom sets and your decks. Keep your sets up to date: a
-  card you don't have shows as a plain placeholder, or, if a real card has the same name, as that real
-  card with no warning. `START-HERE.html` in the project folder is the illustrated version of this
-  guide, including how to update and share sets.
+- **Your Cockatrice folder**, with the group's custom sets and your decks. Keep your sets up to date
+  (see [Updating cards and sets](#updating-cards-and-sets)): a card you don't have shows as a plain
+  placeholder, or, if a real card has the same name, as that real card with no warning.
 - **Internet**, for pictures of real cards (they come from Scryfall). Pictures of your custom cards come
   from your own computer.
 
-The host also needs `ProxyTable.exe`. It is a single file with everything inside; there is nothing else
-to install.
+Someone has to host: from the app (above), or with `ProxyTable.exe`, a single file with everything
+inside.
 
-## Start the host (one person)
+## Hosting with ProxyTable.exe
 
 1. Put `ProxyTable.exe` anywhere, for example on the Desktop, and double-click it.
 2. Windows may ask questions the first time:
@@ -80,9 +103,26 @@ address.
 ### Over the internet
 
 Tailscale and Cloudflare are other companies' tools. The host installs them and follows their
-instructions. None of the three ways below has been tried with Proxy Table yet.
+instructions.
 
-**1. A private network with Tailscale (recommended).** Only people you invite can reach your computer.
+**1. Tailscale Funnel (recommended).** Friends install nothing, and the address is the same every time.
+This is what **Host a game** in the Windows app does for you. By hand:
+
+- The host installs Tailscale and signs in with a free account. Your computer's name in Tailscale
+  becomes part of the address, which anyone can look up, so don't use your real name there.
+- With `ProxyTable.exe` running, open a PowerShell window and run:
+
+  ```
+  tailscale funnel 8787
+  ```
+
+- The first time it shows a web page where you turn Funnel on. The address can then take a few minutes
+  to start working.
+- Everyone opens the `https://` address it prints, the host too. Press Ctrl+C in that window when you
+  are done, and the address stops working.
+- Whoever has the address can see every room and join or watch, so send it only to friends.
+
+**2. A private network with Tailscale.** Only people you invite can reach your computer.
 
 - The host and each friend install Tailscale and sign in, each with their own account.
 - The host shares their computer with each friend (in Tailscale's admin page: Machines, your computer,
@@ -91,7 +131,7 @@ instructions. None of the three ways below has been tried with Proxy Table yet.
   `:8787`. That address starts with `100.`; Tailscale shows it, and the Proxy Table window should list
   it too.
 
-**2. A Cloudflare quick tunnel.** Friends install nothing.
+**3. A Cloudflare quick tunnel.** Friends install nothing.
 
 - The host installs Cloudflare's `cloudflared`, starts `ProxyTable.exe`, then in a second window runs:
 
@@ -104,10 +144,10 @@ instructions. None of the three ways below has been tried with Proxy Table yet.
   Cloudflare does not promise these free tunnels will stay up.
 - The address is new each time. Your browser treats it as a different website, so it won't remember
   your folder, name, deck or mana settings (Export them from the table before closing, below).
-- The server sees everyone behind the tunnel as one visitor, so its limits (20 connections at once, 10
-  new rooms a minute) are shared by the whole group. That is enough for four players.
+- The server sees everyone behind the tunnel (or Funnel) as one visitor, so its limits (20 connections
+  at once, 10 new rooms a minute) are shared by the whole group. That is enough for four players.
 
-**3. Port forwarding (least safe).** On your router, forward TCP port 8787 to the host computer. Friends
+**4. Port forwarding (least safe).** On your router, forward TCP port 8787 to the host computer. Friends
 open `http://` + your public IP address + `:8787`. Anyone on the internet can then reach the program,
 nothing is encrypted, and there is no lock: whoever opens the address sees the list of rooms and can
 join or watch any of them. Remove the forwarding when you are done.
@@ -133,8 +173,24 @@ the line above, press Enter, then confirm. It is the folder that holds `cards.xm
 
 The first time takes longer, because the whole card database is read. It is then saved in your browser.
 
-The host's program only receives your name, your chat messages, and the names, set codes and collector
-numbers of cards.
+The host's program only receives your name, your chat messages, the names, set codes and collector
+numbers of cards, and the playmat picture you choose. At a rules table it also gets the rules text of
+your deck's cards. Card pictures never leave your computer.
+
+## Updating cards and sets
+
+The Windows app does this for you. In a browser, your own Cockatrice folder is used, so update that,
+then press **Re-scan cards** on the main menu.
+
+- **New official cards:** in Cockatrice, **Help**, **Check for Card Updates…**, and follow the steps.
+- **A custom set that changed:** in Cockatrice, **Card Database**, **Open custom sets folder**. Copy the
+  new `.xml` over the old one, with the same file name. Don't use **Add custom sets/cards** for this: it
+  adds a second copy beside the old one.
+- **Its pictures:** **Card Database**, **Open custom image folder**. Put them in that set's own
+  sub-folder, for example `pics\CUSTOM\My Set\My Card.png`. Loose files are not found. A picture is
+  named after its card (jpg, jpeg, png or webp), with `_` for characters Windows does not allow.
+- **Everyone needs every set in play.** To share one, zip the set's `.xml` and its picture folder.
+- **Decks:** save the deck before the game starts. It cannot change during a game.
 
 ## Decks and commander
 
@@ -161,6 +217,14 @@ on another computer, press **Export .cod** and move the downloaded file into you
 folder. Clearing the browser's site data deletes My decks, so export the ones you care about ("Open…"
 has an **Export all** button).
 
+In the desktop app, every deck you save is also written as a `.cod` file into a folder named
+**Proxy Table Decks** in your Documents. It works the other way too: put a `.cod` file in that folder
+and it shows up in My decks when you next come back to the app. Edit a file there and its deck takes
+the change (**Undo** takes it back). If you also changed that deck in the app, the file becomes a second
+deck, so that neither is lost. The app never writes over or removes a file you put there yourself: if
+you change that deck in the app, it writes its own copy beside yours. Deleting a deck removes the
+file the app wrote for it, unless you have edited it since.
+
 **The screen** has three parts, with bars between them that you can drag:
 
 - On the left, four tabs: **Visual Deck View** (your deck as cards in columns), **Visual Database
@@ -171,6 +235,10 @@ has an **Export all** button).
 - On the right, **Deck**: the name, the commander, and the list.
 
 In a narrow window the three parts become tabs (Cards, Card, Deck).
+
+**Hiding what you don't use.** The **View** button lists the card panel, the deck panel and every tab.
+Untick one to hide it, and tick it to bring it back. **Cut Helper**, **Flashcards** and **Combos**
+start unticked. **Reset layout** puts everything back as it started.
 
 **Finding cards.** Type part of a name in the search box. The buttons under it narrow the list by
 colour, name, type, set, and anything else ("Filters"). "Custom only" shows only your group's own
@@ -200,17 +268,31 @@ in this app but is not played. "Group by" and "Sort" change how the list is arra
 **Deck Analytics** shows the mana curve, how many coloured mana symbols your cards ask for against how
 many lands make each colour, card types, average mana value and land count. The **Commander deck check**
 tells you in plain words about a deck that is not 100 cards, has two copies of a card, or has cards
-outside your commander's colours. It is advice only: you can save and play any deck. "In a rules
+outside your commander's colours. It is advice only: you can save and play any deck. The box above the
+keywords narrows them to one card type. "In a rules
 game" counts how many of your cards the rules table plays for you, partly, or leaves to you.
+
+**Tokens** (in the tokens tab) lists what your deck can make. Pick the art you want, or **Random** for a
+different art on each token you make.
 
 **Sample Hand** draws seven cards from the deck so you can see what an opening hand looks like, and
 works out the chance of drawing a card.
+
+**Cut Helper** shows two cards of your deck at a time. Keep one and a copy of the other moves to the
+maybeboard, until the deck is down to the size you set. Undo brings a card back.
+
+**Flashcards** shows a card's name; say what it does, then press **Show answer**. Cards you did not
+know come round again.
+
+**Combos** is where you name cards that work together and see the chance of having drawn them all by
+each turn. Combos are kept in this browser, for each deck, and are not part of an exported file.
 
 **Opening, importing and exporting.**
 
 - **Open…** lists My decks and the decks in your Cockatrice folder. Opening a Cockatrice deck makes a
   copy in My decks; the file in the folder is never changed. Here you can also duplicate, export or
-  delete a deck.
+  delete a deck (the ⋯ button beside it). Each deck shows its banner card, or else its commander, and
+  you can search by deck or commander name.
 - **Import…** takes a pasted list (lines like `1 Card Name`, with optional headings Commander, Deck,
   Sideboard) or a `.cod` or `.txt` file. If a name is not in your card database you are shown the
   closest names to pick from.
@@ -277,7 +359,7 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
 **What watchers see of your hand.** Watchers see your hand, your side panel (log, card, keywords and
 chat box) and the windows you open, with your mouse over them, the cards you drag and the cards you
 enlarge, including a search of your library. It is on from the start. To stop it, untick **Let
-watchers see my hand, side panel and open windows** under **Settings**, **Board**, **Watchers**; it
+watchers see my hand, side panel and open windows** under **Settings**, **Gameplay**, **Watchers**; it
 takes effect at once and stays off until you tick it again. The log tells the table when a hand is
 shown or hidden, and your hand says **Watchers can see your hand** while somebody is watching. Anyone
 can watch a room without a name, so an opponent who opens a second window could read your hand while
@@ -329,12 +411,12 @@ If something goes wrong:
 ## Playing against the computer (J.A.R.V.I.S.)
 
 Nobody online, and a deck to try? Press **Play against J.A.R.V.I.S.** on the first screen. That opens
-a **Rules table** with him in the second seat. He brings his own deck. Pick yours and press **Start
-game**.
+a **Rules table** with him in the second seat. He brings his own deck. Pick yours and press
+**Ready up**.
 
 This game runs on your own computer, so it **needs no server**: nobody has to be hosting. Nobody else
 can join or watch it, and it is not saved: if you leave or reload the page, it is gone. To have friends
-watch or join, open a room as described below.
+watch or join, open a room as described above.
 
 **Only two or three of you tonight?** Open a **Rules table** as usual, let your friends join, and press
 **Play against J.A.R.V.I.S.** in the waiting room before the start. He takes the empty seat. He lays out one of the built-in playmats, and anyone watching can see his
@@ -453,7 +535,7 @@ nobody hosting.
   card back is seen by everyone at the table: on your library, your hand and your face-down cards, and
   it takes the stage whenever you shuffle.
 - **Everyone starts with nothing.** Buy things with Pizza Rolls or win them from chests.
-- To turn effects off: **Settings** > **Card effects**. This also takes away the moving pictures on
+- To turn effects off: **Settings** > **Display and Sound** > **Card effects**. This also takes away the moving pictures on
   cards with keywords such as flying or haste (wings, flames and the like); the small keyword icons
   in the card's corner stay.
 - A change to a card's cosmetics during a game shows from your next game.
@@ -508,8 +590,9 @@ nobody hosting.
 - Battlefields are sorted into rows: creatures in front, other permanents, lands at the back. Identical
   cards share one **pile** with a number (**×3**); click the number to spread them out, Shift-click the
   pile to tap or untap all of them, or right-click for **Tap all**. Hold the pointer over the number for a
-  reminder. To break one pile up, right-click it and choose **Split into single cards**. To never have
-  piles, untick **Stack identical cards into one pile** under **Settings**, **Board**.
+  reminder. To break one pile up, right-click it and choose **Split into single cards**. Copies with
+  the same counters that are tapped alike can be stacked by hand: right-click one and choose **Stack all
+  identical copies**. Tokens of one name share a pile whatever their art. To never have piles, untick **Stack identical cards into one pile** under **Settings**, **Gameplay**.
 - **Several cards at once:** hold **Ctrl** and click each card (a click on a pile takes all of it). Then
   right-click any of them to tap, untap or move them all together. A click elsewhere or **Esc** lets go.
 - **A token's color:** tick it under **Fix… → Create tokens**. The token shows its colors as small
@@ -541,8 +624,9 @@ nobody hosting.
   gets on your nerves, tick **Mute** beside **Button press** in **Settings** > **Display and Sound**
   (that only changes it for you). Set the other volumes there too, or use your own sound files.
 - There is quiet music on the home screen and in the deck editor, and a lighter tune while you wait
-  in a room for the game to start. In a game it plays one of three songs,
-  picked at random, that starts calm and grows more dramatic when there are attacks, big hits or lots of cards heading to graveyards and exile, then settles again. A heartbeat
+  in a room for the game to start. In a game it plays one of eight songs,
+  and everyone in the room hears the same one, watchers too (a game against the computer picks its own
+  at random). It starts calm and grows more dramatic when there are attacks, big hits or lots of cards heading to graveyards and exile, then settles again. A heartbeat
   joins at 5 life or less (or when poison or commander damage is nearly fatal), and at 0 or less, while
   you are still in the game, the music turns heavenly. If you are watching, you hear what the player you
   are watching hears. It starts after your first click if your
@@ -553,6 +637,10 @@ nobody hosting.
   whenever the game waits for you, also on someone else's turn (with a softer chime).
 
 ## What can I cast?
+
+Under your life total, **Mana** shows how much you can spend now: what your untapped cards can make,
+plus any mana already floating, with the colours beside it. A card that makes either of two colours
+is counted under both. A **+** means some card may make more than the number says.
 
 Cards in your hand (and your commander) are marked using your **untapped** cards:
 
@@ -583,19 +671,11 @@ person can set them up and share the file.
 One tap makes that many mana of **one** of the colors you picked. It can't say "one blue **and** one black"
 (the Signets): pick both colors with ×1.
 
-These need setting today (checked on 20 December 2026, with a commander chosen):
+Cards that often need setting are the two-colour Signets, and cards that copy what other lands make, such
+as Exotic Orchard, Fellwar Stone and Reflecting Pool.
 
-- **Tyler's set** (330 cards): All Star Arena, Championship Champagne, Ring of Sol Rings, The NBA Finals
-  Ring Card
-- **Luke's set:** Apocrypha, Jarl Balgruuf the Greater, Nordic Barrow, Red Mountain, Skaal VIllage,
-  Skyrim Map, Soul Cairn, Sovngarde, Windhelm
-- **Token:** Soul Gem
-- **Real cards in the Reality Fracture Jace deck:** Azorius Signet, Dimir Signet, Exotic Orchard, Fellwar
-  Stone, Izzet Signet, Rakdos Signet, Reflecting Pool
-
-With a commander chosen, 5g Tower, Command Tower, Arcane Signet (also the Ring of Aquila) and Path of
-Ancestry work by themselves: they make the colors of your commander. Without a commander they need
-setting too.
+With a commander chosen, Command Tower, Arcane Signet and Path of Ancestry work by themselves: they make
+the colors of your commander. Without a commander they need setting too.
 
 ## Playing with rules
 
@@ -640,9 +720,11 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   **Attack with 2**, **No blocks**, **Done** and so on. **Space** (or **Enter**) presses it.
   When a card offers to play another card for free, the big button does nothing: click **Yes** or **No**
   (or press **1** or **2**), so that you cannot turn it down by accident.
-- Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until something
-  happens** keeps passing until something changes (press it again to stop). **Cancel** appears while you
-  are casting something and takes it back. **Undo** appears while you can take back your last action.
+- Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until your
+  turn** keeps passing until your next turn begins; **Pass until something happens** keeps passing until
+  something changes (press the button again to stop). The first two still stop if an opponent casts
+  something. **Cancel** appears while you
+  are casting something and takes it back. **Undo** is lit while you can take back your last action.
 - **Fix…**, **Stops…** and **More** (dice, coin, Concede) are in the last row. The **?** shows the keys.
 - Cards you can play glow green. Click one to play it: a land, a spell, an ability. A card with several
   choices opens a small menu at the card. Lands on your battlefield glow when they can make mana: click
@@ -794,6 +876,17 @@ you send the file yourself. The app keeps the newest 200. The free table has no 
 
 ## Table extras
 
+- **More deck analytics:** under **What it does**, what your removal and counterspells can deal with,
+  what you can do at instant speed, and cards that reward something beside the cards that supply it.
+  Under **Odds**, lands that enter tapped, and your average mana and creature power by turn. These
+  are estimates read from card text and sample games.
+- **Casting odds:** in the deck editor, **Deck Analytics**, **Odds** shows the chance of being able
+  to cast your commander by each turn, and the cards you are least likely to cast on time. It
+  counts lands only, not mana rocks or creatures.
+
+- **A UI theme's boxes:** to make them more solid or more see-through, move **Box opacity** under
+  **Settings**, **Display and Sound**, **UI theme boxes**.
+
 The gear button (**Settings**) has three tabs:
 
 - **Gameplay:** in a rules game, the steps where the game stops for you. The free table has nothing to
@@ -817,7 +910,7 @@ The gear button (**Settings**) has three tabs:
   A rude, mean or evil computer player rings yours over and over, and the notice says which one and why (you are slow, or you insulted it). Ring a computer player's bell and it answers in the chat; turning **Bot chat** off stops it.
 - **Big plays:** when someone else puts a card onto the battlefield (or, in a rules game, casts a
   spell), it is shown large for a moment. Lands, tokens and face-down cards are left out. Turn it off
-  under **Settings, Board, Big plays**.
+  under **Settings, Display and Sound, Big plays**.
 - **New card:** the card you have just drawn glows in your hand until you point at it or your turn
   passes (in a rules game, also when you pass priority).
 - **Free mulligans:** in the waiting room, **Game settings, Opening hand** sets how many mulligans cost
@@ -846,8 +939,7 @@ sends it again each time you join. Each room may hold about 1.4 MB of playmat pi
   you seem unable to cast then glow yellow, not dimmed.
 - When some mana source can't be read, a card with X in its cost says "X of at least N": the real
   limit may be higher.
-- A cost written `{P}` is treated as any one mana (colorless too), or 2 life. That is a guess; tell
-  Tyler if it is wrong. A few unusual cost symbols just glow yellow.
+- A cost written `{P}` is treated as any one mana (colorless too), or 2 life. That is a guess. A few unusual cost symbols just glow yellow.
 - Face-down cards never count as mana.
 
 **The table**
@@ -860,8 +952,7 @@ sends it again each time you join. Each room may hold about 1.4 MB of playmat pi
 
 **Connection**
 
-- If the host restarts the program, all games are gone. You are told so and land in a new, empty waiting
-  room.
+- If the host restarts the program, all games are gone. You go back to the list of rooms and are told so.
 - A chat message that could not be sent because you were disconnected stays in the box, with an error.
 
 **Your folder**
@@ -876,39 +967,11 @@ sends it again each time you join. Each room may hold about 1.4 MB of playmat pi
 - Only the folder you choose is read. If you moved your decks or pictures elsewhere in Cockatrice's
   settings, they are not found.
 
-## Still to do (not tried yet)
+## Host settings
 
-The program has been checked by automated tests and on one computer. These have **not** been done:
-
-- **A real playtest**, Tyler and one friend, with SGA Deck and Reality Fracture Jace. Add what goes wrong
-  to Known issues.
-- Choosing the real Cockatrice folder through Chrome's own folder window, with each button, and seeing how
-  long it takes.
-- Seeing custom and real card pictures on the table from that folder.
-- Playing from two separate computers, including the Windows firewall question and the steps under
-  **Friends can't connect?**
-- Playing over the internet (Tailscale, Cloudflare or port forwarding).
-- Trying drag and drop with a mouse, and smaller screen sizes.
-- Closing the tab mid-game and reopening it with Ctrl+Shift+T.
-- Putting a computer to sleep and waking it, to see the table reconnect by itself (tested by machine only).
-
-## For whoever builds the program
-
-On Windows, with Node 25.5 or newer (built and checked with 26.15.1), in the project folder:
-
-```
-npm.cmd ci
-npm.cmd run package
-```
-
-(`npm.cmd` rather than `npm`, so that PowerShell's script blocking does not get in the way.) This builds the web client and writes `release\ProxyTable.exe` (about 97 MB), with a copy of this guide
-next to it: give the host both. Close a running copy first. Without building the program, `npm run build -w @proxytable/client` followed by `npm run server`
-hosts a game the same way.
-
-### Host settings
-
-Set these as environment variables before starting (as with `PORT` above). The ones in the table take a
-whole number, except `HOST`; a wrong number stops the program with a message.
+For whoever runs `ProxyTable.exe` or `npm run server`. Set these as environment variables before
+starting (as with `PORT` above). The ones in the table take a whole number, except `HOST`; a wrong
+number stops the program with a message.
 
 | Setting | Meaning | Default |
 | --- | --- | --- |

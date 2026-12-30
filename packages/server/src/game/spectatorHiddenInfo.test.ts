@@ -46,7 +46,8 @@ const NAME = /S\d[NKF]\d\d\d/g;
 /** What a watcher of a manual room may be sent at all. */
 const SPECTATOR_TYPES = new Set(['spectator', 'room', 'state', 'log', 'cue']);
 
-const ref = (name: string): CardRef => ({ name, set: 'PRP', num: '1' });
+/** The number is the name, so that a printing sent for a hidden card is found as well as its name. */
+const ref = (name: string): CardRef => ({ name, set: 'PRP', num: name });
 const pad = (n: number): string => String(n).padStart(3, '0');
 
 function deck(seat: number): ClientMsg {

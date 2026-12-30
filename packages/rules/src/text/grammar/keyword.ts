@@ -4,10 +4,10 @@ import type { Quantity } from '../../ir.js';
 import type { CostIR, KeywordId, ObjectFilter } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, many, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lit, map, many, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { filterPhrase } from './filter.js';
-import { COLOR_WORDS, PLAIN_KEYWORDS, keywordName } from './vocab.js';
+import { PLAIN_KEYWORDS, colorWord, keywordName } from './vocab.js';
 import { moreGrantable, moreKeywordReads } from './keywordsMore.js';
 import { castKeywordReads } from './casts.js';
 import { copyKeywordReads } from './copyKeywords.js';
@@ -21,7 +21,7 @@ const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 
 /** CR 702.16a: "from <quality>": a colour, or a kind of object. "everything" has no filter. */
 const protectionQuality: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
-  tok((tk) => (tk.k === 'word' && COLOR_WORDS[tk.w] ? { colors: [COLOR_WORDS[tk.w]] } as ObjectFilter : null)),
+  map(colorWord, (color): ObjectFilter => ({ colors: [color] })),
   // The colour chosen for the object that gives the protection (statics.ts puts it in).
   map(lit('the chosen color'), (): ObjectFilter => ({ chosenColor: true })),
   map(alt(lit('each color'), lit('all colors')), (): ObjectFilter => ({ colors: ['W', 'U', 'B', 'R', 'G'] })),

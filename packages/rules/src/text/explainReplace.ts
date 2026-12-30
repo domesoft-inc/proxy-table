@@ -49,13 +49,21 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   if (r.event === 'zoneChange' && m.anyZone) return 'If a card or token would be put into a graveyard from anywhere, exile it instead';
   if (r.event === 'zoneChange' && m.what !== undefined && (a.k === 'moveInstead' || a.k === 'returnInstead')) {
     const head = once + thing(m.what, w) + ' would die, ';
-    if (a.k === 'moveInstead') return a.to === 'exile' ? head + 'exile it instead' : null;
+    // "... instead exile that card and create a 2/2 black Zombie creature token": the token is part of what happens instead.
+    if (a.k === 'moveInstead') return a.to !== 'exile' ? null : a.token ? head + 'instead exile that card and create ' + w.token(a.token, 1) : head + 'exile it instead';
     return head + 'instead return it to the battlefield' + (a.tapped ? ' tapped' : '') + (a.counters ? ' with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : '');
   }
   if (r.event === 'token' && (a.k === 'change' || a.k === 'also')) {
     const head = 'If one or more ' + (m.what !== undefined && m.what !== 'self' ? w.many(m.what) : 'tokens') + ' would be created under your control, ';
     if (a.k === 'change') return head + 'twice that many of those tokens are created instead';
     return head + 'those tokens plus ' + w.token(a.token, a.n).replace(/^an? /, 'an additional ') + ' are created instead';
+  }
+  // "If you would create a Clue, Food, or Treasure token, instead create one of each."
+  if (r.event === 'token' && a.k === 'otherTokens' && m.what !== undefined && m.what !== 'self') {
+    const made = a.tokens.map((t) => w.token(t, 1));
+    const kinds = m.what.subtypes ?? [];
+    const oneOfEach = kinds.length === a.tokens.length && a.tokens.every((t, i) => t.predefined === kinds[i]);
+    return 'If you would create ' + w.a(m.what) + ', instead create ' + (oneOfEach ? 'one of each' : made.length <= 2 ? made.join(' and ') : made.slice(0, -1).join(', ') + ', and ' + made[made.length - 1]);
   }
   if (r.event === 'counters' && a.k === 'change' && m.what !== undefined && m.counter !== undefined) {
     const n = (a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + num(typeof a.by === 'number' ? a.by : 0);
@@ -101,5 +109,8 @@ export function replaceStep(s: Extract<StepIR, { op: 'replace' }>, w: ReplaceWor
     const body = damageWords(r, r.match.source === undefined ? 'a source' : sourceText(r.match.source, w), s.dur === 'untilEOT' ? ' this turn' : '') ?? 'a replacement effect';
     return s.dur === 'untilEOT' ? body : w.dur(s.dur).trim() + ', ' + body;
   }
+  // Any other replacement, in the words it has as an ability, with how long it lasts before it.
+  const said = replacementMore(r, w);
+  if (said !== null) return w.dur(s.dur).trim() + ', ' + said.charAt(0).toLowerCase() + said.slice(1);
   return 'a replacement effect applies ' + w.dur(s.dur).trim();
 }

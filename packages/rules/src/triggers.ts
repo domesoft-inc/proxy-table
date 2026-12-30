@@ -25,11 +25,13 @@ import { announceTargets, effectSteps, modalMax, modeTexts, suggestedModes, targ
 import * as characteristics from './characteristics.js';
 import { clone } from './clone.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
+import type { Modal } from './modes.js';
+import { modalsOf, modesFor, nextList, settleModes } from './modes.js';
 import { randomModes } from './random.js';
 import type { AnswerChecker, TriggersModule } from './contracts.js';
 import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
-import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, ObjectFilter, Quantity, TriggerIR } from './ir.js';
+import type { AbilityIR, AbilityOf, Comparison, ConditionIR, Confidence, EffectIR, ObjectFilter, Quantity, TriggerIR } from './ir.js';
 import { dataSpan, minConfidence, worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
@@ -43,7 +45,7 @@ import { ownedTogether } from './meld.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { paidExtra, wasKicked } from './kicker.js';
+import { paidExtra, wasGifted, wasKicked } from './kicker.js';
 import { factPlayers, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact } from './turnFacts.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -140,14 +142,37 @@ function moreEnv(state: GameState, lib: CardLibrary | undefined, ctx: Ctx): Filt
  */
 function castBindings(fact: { ev: TriggerIR['ev']; nth?: number; before?: number; words?: number; paid?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
+  if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
+  const reads = bindingsRead(ir.effect);
   // Storm (CR 702.40a): the spells cast before it this turn, fixed as it triggers; copies are not cast and never counted.
-  if (fact.ev === 'cast' && fact.before !== undefined && JSON.stringify(ir.effect).includes('"bound":"castBefore"')) out.castBefore = { n: fact.before };
-  if (fact.ev === 'cast' && fact.nth !== undefined && JSON.stringify(ir.effect).includes('"bound":"castNth"')) out.castNth = { n: fact.nth };
+  if (fact.ev === 'cast' && fact.before !== undefined && reads.has('castBefore')) out.castBefore = { n: fact.before };
+  if (fact.ev === 'cast' && fact.nth !== undefined && reads.has('castNth')) out.castNth = { n: fact.nth };
   // The words of power a Shout was cast with, fixed as it triggers.
-  if (fact.ev === 'cast' && JSON.stringify(ir.effect).includes('"bound":"castWords"')) out.castWords = { n: fact.words ?? 0 };
+  if (fact.ev === 'cast' && reads.has('castWords')) out.castWords = { n: fact.words ?? 0 };
   // Squad and replicate (CR 702.157a, 702.56a): copies of copies, which paid nothing, are none.
-  if ((fact.ev === 'cast' || fact.ev === 'enters') && JSON.stringify(ir.effect).includes('"bound":"timesPaid"')) out.timesPaid = { n: fact.paid ?? 0 };
+  if (reads.has('timesPaid')) out.timesPaid = { n: fact.paid ?? 0 };
   return out;
+}
+
+/** Remembered per effect of the library, which is frozen and shared: a constant of the card, never game state. */
+const READS = new WeakMap<object, ReadonlySet<string>>();
+
+/** The names of the bindings an effect reads anywhere in it ({ bound: 'castNth' } and the like). */
+export function bindingsRead(effect: EffectIR): ReadonlySet<string> {
+  const known = READS.get(effect);
+  if (known) return known;
+  const names = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (typeof v !== 'object' || v === null) return;
+    if (Array.isArray(v)) { for (const x of v) walk(x); return; }
+    for (const [k, x] of Object.entries(v)) {
+      if (k === 'bound' && typeof x === 'string') names.add(x);
+      else walk(x);
+    }
+  };
+  walk(effect);
+  if (Object.isFrozen(effect)) READS.set(effect, names);
+  return names;
 }
 
 /** "your", "opponent" or "each" (the default), for the player an event concerns. */
@@ -308,7 +333,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'result': case 'dealtThisWay': case 'spentFrom': return null;
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
-    case 'gifted': return ctx.source === null ? null : findObject(state, ctx.source)?.stack?.giftTo !== undefined;
+    // CR 702.174: likewise the promised gift; one that was declined is not promised.
+    case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     case 'paidExtra': return ctx.source === null ? null : paidExtra(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
@@ -397,8 +423,12 @@ interface Fact {
   opposing?: Derived | null;
   /** The zone the object came from: for a zone change, a spell cast and a land played. */
   from?: ZoneName;
+  /** For leaves: the zone the permanent went to. */
+  to?: ZoneName;
   /** With from: whose zone that was (the owner of the card). */
   zoneOwner?: Seat;
+  /** For an entering: whether the permanent entered tapped, whatever became of it since (CR 110.5b). */
+  enteredTapped?: boolean;
   /** For a cast: the object whose ability or effect let the card be cast (StackData.way.via). */
   via?: ObjId;
   /** For counters put or removed: their kind. */
@@ -420,6 +450,8 @@ interface Around {
   wasControlledBy: Map<ObjId, Seat>;
   /** The counters of a kind put on an object by events of this batch after seq: what it has now less this is what it had then. */
   laterCounters: (id: ObjId, kind: string, seq: number) => number;
+  /** Whether a permanent was tapped after the event seq: what the next event of this batch that taps or untaps it changed, else as it is now. */
+  tappedAfter: (d: Derived, seq: number) => boolean;
 }
 
 /** Counts an event into the log of the turn (state.ts TurnLog). */
@@ -531,6 +563,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const out: Fact[] = [];
       if (b.to === 'battlefield' && b.new !== null) {
         const f = objFact('enters', b.new);
+        if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
         if (f) { f.from = b.from; f.zoneOwner = b.seat; const paid = b.new === null ? undefined : findObject(around.state, b.new)?.paidTimes; if (paid !== undefined) f.paid = paid; out.push(f); }
         if (f) out.push(...enteredWith(f, e.seq, around));
         // CR 714.3a: a Saga enters with a lore counter, which is its first chapter.
@@ -542,7 +575,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         const it: Record<string, Binding> = { itLki: { lki: clone(b.lki) } };
         if (b.new !== null) it.it = { obj: b.new };
         const leave = { ...base, subject: b.lki, player: b.lki.controller, looksBack: true, bindings: it, was: b.old, ...(b.held ? { held: b.held } : {}) };
-        out.push({ ...leave, ev: 'leaves' });
+        out.push({ ...leave, ev: 'leaves', to: b.to });
         if (b.to === 'graveyard') out.push({ ...leave, ev: 'dies', ...(b.cause === 'sacrifice' ? { sacrificed: true as const } : {}) });
         // CR 701.21a: a sacrifice; "that player" is who sacrificed it.
         if (b.cause === 'sacrifice') out.push({ ...leave, ev: 'sacrificed', bindings: { ...it, player: { player: b.lki.controller } } });
@@ -567,6 +600,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (b.zone !== 'battlefield') return [];
       const f = objFact('enters', b.obj);
       if (f) f.made = true;
+      if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
       return f ? [f, ...enteredWith(f, e.seq, around)] : [];
     }
     case 'attack': {
@@ -649,8 +683,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // Who let it be cast from there, for "a spell cast this way" (castWays.ts).
       const via = cast?.way?.via;
       const modes = cast?.modes ?? [];
-      const words = modes.length === 0 ? 0 : (subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : []))
-        .reduce((n, s) => n + (s.op === 'modal' ? modes.reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0) : 0), 0);
+      const words = !cast ? 0 : modalsOf((subject?.abilities ?? []).flatMap((a) => (a.ir.kind === 'spell' ? a.ir.effect.steps : [])))
+        .reduce((n, s, list) => n + modesFor(cast, list).reduce((k, m) => k + (s.names?.[m] ?? '').split(/\s+/).filter((w) => w !== '').length, 0), 0);
       return [{ ...base, ev: 'cast', subject, player: b.controller, modes, words, ...(cast?.times === undefined ? {} : { paid: cast.times }), bindings: { it: { obj: b.obj }, player: { player: b.controller } }, ...(from === undefined ? {} : { from, zoneOwner: subject?.owner ?? b.controller }), ...(via === undefined ? {} : { via }) }];
     }
     case 'activate': {
@@ -767,9 +801,12 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.ev !== fact.ev) return false;
   if (when.door !== undefined && when.door !== fact.door) return false;
   if (when.toBack && (!fact.subject || findObject(state, fact.subject.id)?.face !== 'back')) return false;
-  if (when.untapped && (!fact.subject || findObject(state, fact.subject.id)?.status.tapped !== false)) return false;
+  if (when.untapped && fact.enteredTapped !== false) return false;
+  if (when.tapped && fact.enteredTapped !== true) return false;
   if (when.combat && !fact.combat) return false;
   if (when.cycled && !fact.cycled) return false;
+  // "Is put into exile from the battlefield": only when it left for one of those zones (CR 603.6c).
+  if (when.to && (fact.to === undefined || !when.to.includes(fact.to))) return false;
   if (when.mode !== undefined && !(fact.modes ?? []).includes(when.mode)) return false;   // the mode that says it was chosen (CR 700.2)
   // "Attacks alone", "blocks alone" (CR 506.5): the only creature declared as an attacker, or as a
   // blocker. collect runs once every defending player has declared (priority.ts), so the count is whole.
@@ -863,6 +900,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
     const fits = when.defender === 'you' ? player === you
       : when.defender === 'notYou' ? player !== null && player !== you
       : when.defender === 'player' ? player !== null
+      : when.defender === 'enchanted' ? eventPlayerIs(state, 'enchanted', player, ctx.source, ctx.lki)
       : when.defender === 'youOrYours' ? player === you || walker === you
       : (player !== null && player !== you) || (walker !== null && walker !== you);
     if (!fits) return false;
@@ -988,7 +1026,11 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     return n;
   };
   const wasControlledBy = new Map<ObjId, Seat>(events.flatMap((x) => (x.e.k === 'zone' ? [[x.e.old, x.e.lki.controller] as [ObjId, Seat]] : [])));
-  const around: Around = { state, cameFrom, wasControlledBy, laterCounters };
+  const tappedAfter = (d: Derived, seq: number): boolean => {
+    const next = events.find((e) => e.seq > seq && (e.e.k === 'tap' || e.e.k === 'untap') && e.e.obj === d.id);
+    return next ? next.e.k === 'untap' : d.tapped;
+  };
+  const around: Around = { state, cameFrom, wasControlledBy, laterCounters, tappedAfter };
   // Counters of several kinds put on one permanent one after the other are one putting of
   // "one or more counters" (proliferate, CR 701.34); the same kind again is another.
   const counterRun = new Map<number, number>();
@@ -1251,15 +1293,27 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   }
   if (phase === 'modes' && answers) {
     const a = answers[0];
-    if (a?.k === 'modes') st.modes = [...new Set(a.modes)].sort((x, y) => x - y);
-    noteModes(state, st);
-  } else if (phase !== 'targets') {
-    const modal = steps.find((s) => s.op === 'modal');
-    // "Choose one at random": the game's generator picks as the ability is put on the stack (random.ts).
-    if (modal && modal.op === 'modal' && modal.random && st.modes.length === 0 && modal.modes.length > 0) st.modes = randomModes(state, lib, obj, steps, modal);
-    else if (modal && modal.op === 'modal' && st.modes.length === 0 && modal.modes.length > 0) {
+    const list = nextList(steps, st);
+    if (a?.k === 'modes' && list >= 0) {
+      settleModes(steps, st, list, a.modes);
+      if (list === 0) noteModes(state, st);   // the list that says "that hasn't been chosen this turn"
+    }
+  }
+  if (phase === null || phase === 'modes') {
+    // Each list of modes is asked about in turn (CR 700.2, modes.ts).
+    for (let list = nextList(steps, st); list >= 0; list = nextList(steps, st)) {
+      const modal = modalsOf(steps)[list] as Modal;
+      // "Choose one at random": the game's generator picks as the ability is put on the stack (random.ts).
+      if (modal.random && modal.modes.length > 0) {
+        settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
+        continue;
+      }
+      if (modal.modes.length === 0) {
+        settleModes(steps, st, list, []);
+        continue;
+      }
       // "That hasn't been chosen this turn" with every mode chosen: no legal choice, so the ability is removed (CR 700.2, 603.3c).
-      if (noModeLeft(state, st.source ?? '', st.abilityIndex ?? -1, st.ability as AbilityIR)) {
+      if (list === 0 && noModeLeft(state, st.source ?? '', st.abilityIndex ?? -1, st.ability as AbilityIR)) {
         zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
         return;
       }

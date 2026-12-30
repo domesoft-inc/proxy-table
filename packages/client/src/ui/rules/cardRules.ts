@@ -3,7 +3,7 @@
 // card's action, and the right-click menu with its actions and fixes (for any card, anyone's).
 import { fxMenace, fxRefused } from '../fx/live.js';
 import type { CardView, Zone } from '@proxytable/shared';
-import { chosenWords } from '@proxytable/rules';
+import { chosenWords } from './basics.js';
 import type { Action, ActionHint, ObjectView } from '@proxytable/rules';
 import { pileOf } from '../cards.js';
 import { h, symbolEl } from '../dom.js';

@@ -3,6 +3,7 @@
 // The themes (their colours and their forty places) are not part of what the app starts with: they
 // are fetched the first time one is worn. If that fails, the app keeps its ordinary look and can
 // still be used and updated.
+import { boxOpacity, boxTokens, onBoxOpacity } from './boxOpacity.js';
 import type { Theme } from './content/themes.js';
 import { SCENE_CSS } from './sceneCss.js';
 import { equipped, onWallet } from './wallet.js';
@@ -48,7 +49,7 @@ export function cosmeticCss(themeId: string | undefined, kit: ThemeKit | undefin
   const theme = kit?.THEMES.find((t) => t.id === themeId);
   // A theme that failed while the themes were loading has no colours: the ordinary look.
   if (kit && theme && !kit.themeFailed(theme.id)) {
-    const tokens = Object.entries(theme.tokens).map(([k, v]) => `${k}:${v};`).join('');
+    const tokens = Object.entries(boxTokens(theme.tokens, boxOpacity())).map(([k, v]) => `${k}:${v};`).join('');
     css += `:root:root{${tokens}}${kit.skinCss(theme.tier)}`;
   }
   return css;
@@ -101,5 +102,6 @@ export function startCosmetics(doc: Document = document, load: () => Promise<The
   apply();
   // Appended to the body so it comes after every stylesheet in the head.
   doc.body.append(style);
-  return onWallet(apply);
+  const stops = [onWallet(apply), onBoxOpacity(apply)];
+  return () => stops.forEach((stop) => stop());
 }

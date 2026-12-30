@@ -16,4 +16,5 @@
 .de-token-print { flex: 0 0 48px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 .de-token-print .de-card { width: 48px; height: 67px; }
 .de-token-print[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--pt-ok); }
+.de-token-print.random { height: 67px; border: 1px dashed var(--pt-border); color: var(--pt-text-dim); font-size: var(--pt-fs-xs); font-weight: 700; }
 .de-token-print:hover { box-shadow: 0 0 0 2px var(--pt-accent-2); }

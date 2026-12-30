@@ -1,61 +1,82 @@
 # Proxy Table
 
-A browser-based online Magic tabletop that reads Cockatrice custom sets and decks.
-Players use Chrome or Edge. 2-4 players per room, no accounts.
+An online tabletop for one friend group's homemade Magic cards. It reads a Cockatrice-style card
+folder, seats two to four players and does the bookkeeping: shuffling, drawing, untapping, life,
+counters, and showing what you can cast. It is made for about ten people and is not a public service.
 
-Developers: start with [HANDOFF.md](HANDOFF.md). See `design.md` for the spec and `docs/` for the plan.
+There are two kinds of table:
 
-## Playing with friends
+- **Free table:** you move the cards yourself. Nothing is ever refused or corrected.
+- **Rules table:** a Commander rules engine runs turns, mana, the stack and combat, and carries out the
+  card text it can read. Anything it gets wrong, the players can put right.
 
-**[docs/PLAYING.md](docs/PLAYING.md)** is the guide: starting the host, connecting friends, choosing the
-Cockatrice folder, playing, mana settings and known issues.
+## Playing
 
-In short, the host runs `release\ProxyTable.exe` (built with `npm run package`), or:
+The simplest way is the Windows app: download the setup exe from
+[Releases](https://github.com/domesoft-inc/proxy-table/releases) and run it (Windows warns that it is
+unsigned: "More info", then "Run anyway"). It downloads the group's cards, finds whoever is hosting,
+can host a game itself, and updates itself. The game also runs in Chrome or Edge from a server
+somebody hosts.
 
-```
-npm ci
-npm run build -w @proxytable/client
-npm run server
-```
+[docs/PLAYING.md](docs/PLAYING.md) is the guide for players and hosts.
 
-and everyone opens the address the server window prints, in Chrome or Edge.
+## Running it from the code
 
-## The desktop app
-
-For players the simplest way in is the Windows app: download the setup exe from this repo's
-[Releases](https://github.com/domesoft-inc/proxy-table/releases) page and run it (Windows warns that
-it is unsigned: "More info", then "Run anyway"). It downloads the group's cards, finds whoever is
-hosting, includes the deck editor, and updates itself. For working on it, see `docs/DESKTOP.md`.
-
-## Layout
-
-npm workspaces monorepo (Node 22 or newer):
-
-- `packages/shared` - pure logic (Cockatrice XML parsing, mana, affordability, deck parsing, protocol types)
-- `packages/server` - authoritative WebSocket game server
-- `packages/client` - Vite web client
-
-## Commands
+Needs [Node.js](https://nodejs.org) 22 or newer.
 
 ```
-npm ci           # install all workspaces exactly as package-lock.json says
-npm test         # Vitest, all packages
-npm run typecheck  # tsc --noEmit for every package (tsconfig.json and tsconfig.test.json)
-npm run server   # game server on PORT (default 8787, HOST limits it to one address); serves packages/client/dist once built
-npm run client   # Vite dev server for the web client; needs `npm run server` running (GAME_PORT if not 8787)
-                 # dev only: ?demo shows a sample table, ?fixtures plays for real with sample decks
-npm run build -w @proxytable/client   # production build into packages/client/dist (the server serves it)
-npm run package  # build release/ProxyTable.exe (Windows, Node 25.5 or newer): the server with the client inside,
-                 # and copy docs/PLAYING.md next to it
+npm ci               # install exactly what package-lock.json says
+npm test             # all tests
+npm run typecheck    # TypeScript, every package
+npm run server       # game server on port 8787 (PORT and HOST change that)
+npm run client       # Vite dev server for the client; needs the game server running
 ```
 
-Tests that read the real Cockatrice folder are skipped unless `COCKATRICE_DIR` points at it
-(for example `C:\Users\<you>\AppData\Local\Cockatrice\Cockatrice`). They read whatever sets and decks
-that folder holds, and skip when `decks/` or `tokens.xml` is missing:
+Open the address Vite prints with `?demo` for a sample table, or `?fixtures` to play for real with
+invented decks (open two tabs: create a room in one, join it in the other). Neither needs a card
+folder. The group's own cards, pictures and decks are not in this repo.
 
 ```
-COCKATRICE_DIR="C:\Users\<you>\AppData\Local\Cockatrice\Cockatrice" npm test
+npm run build -w @proxytable/client   # production client, which `npm run server` then serves
+npm run package                       # release/ProxyTable.exe: server and client in one file
+                                      # (Windows, Node 25.5 or newer)
 ```
+
+Tests that read a real Cockatrice folder are skipped unless `COCKATRICE_DIR` points at one.
+
+## How it fits together
+
+npm workspaces, all TypeScript apart from the small Rust shell of the desktop app:
+
+| Package | What it is |
+| --- | --- |
+| `packages/shared` | Pure logic both sides use: Cockatrice XML, decks, mana, "can I cast this", the messages between client and server |
+| `packages/server` | The game server (Node, WebSocket). It holds every room and decides what each player may see |
+| `packages/rules` | The rules engine: pure functions over plain JSON, with a reader that turns card text into abilities |
+| `packages/client` | The page (Vite, plain DOM, no framework): lobby, table, deck editor, store, card workshop |
+| `packages/desktop` | The Windows app: the same client in a Tauri window |
+
+- **Client and server.** Each client reads its player's card folder on their own computer and sends the
+  server names, sets and numbers of cards, never pictures. The server shuffles, keeps the game in
+  memory, and sends each player only what they may see.
+- **Rules engine.** A rules room on the server runs `packages/rules`. For it, each client also sends the
+  rules text of its player's own deck, which is kept in memory while the room lasts. A game against the
+  computer alone runs the same server code inside the page.
+- **Desktop app and card sync.** On start the app compares its own card folder with the group's shared
+  Google Drive folder and downloads what is new. A list in that folder tells it which game servers to try.
+- **Releases.** Merging a new version number to `main` builds the installer and publishes it on GitHub;
+  installed apps offer it on their next start. A merge that leaves the version alone releases nothing.
+
+## More
+
+- [CLAUDE.md](CLAUDE.md): the rules for changing this project, for AI assistants and people
+- [docs/PLAYING.md](docs/PLAYING.md): the guide for players and hosts
+- [docs/DESKTOP.md](docs/DESKTOP.md): the desktop app, the card sync, the card workshop, releases
+- [docs/RULES-ENGINE.md](docs/RULES-ENGINE.md): how the rules engine works
+- [docs/COMPUTER-PLAYER.md](docs/COMPUTER-PLAYER.md): the computer player
+- [docs/REVIEWS.md](docs/REVIEWS.md): how pull requests are reviewed
+
+Open work is in the [GitHub issues](https://github.com/domesoft-inc/proxy-table/issues).
 
 ## Licence
 

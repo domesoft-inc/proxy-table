@@ -74,15 +74,36 @@ export function memoryDisk(files: Record<string, Uint8Array> = {}): Disk & { fil
  * folder (on Windows, in %LOCALAPPDATA%).
  */
 export async function appDisk(): Promise<Disk> {
-  const fs = await import('@tauri-apps/plugin-fs');
   const chosen = chosenLibrary();
-  const base = chosen === null ? { baseDir: fs.BaseDirectory.AppLocalData } : {};
-  const at = (path: string): string => (chosen === null ? join('library', path) : pathIn(chosen, path));
+  return tauriDisk(chosen === null, (path) => (chosen === null ? join('library', path) : pathIn(chosen, path)));
+}
+
+/** The card workshop's own folder: "workshop" under the app's local data, wherever the cards are kept. */
+export async function workshopDisk(): Promise<Disk> {
+  return tauriDisk(true, (path) => join('workshop', path), true);
+}
+
+/** Where the player can reach the edited set files: "Proxy Table Decks" in Documents. */
+export const COPIES = 'Proxy Table Decks';
+export async function copiesDisk(): Promise<Disk> {
+  return tauriDisk('Document', (path) => (path === '' ? COPIES : join(COPIES, path)));
+}
+
+/**
+ * A disk over the real file system; `at` turns a path of the disk into one for the shell. A `careful`
+ * one holds the only copy of something: it says when a folder could not be listed, instead of
+ * calling it empty, and writes beside a file before putting the new one in its place.
+ */
+async function tauriDisk(local: boolean | 'Document', at: (path: string) => string, careful = false): Promise<Disk> {
+  const fs = await import('@tauri-apps/plugin-fs');
+  const base = local === 'Document' ? { baseDir: fs.BaseDirectory.Document } : local ? { baseDir: fs.BaseDirectory.AppLocalData } : {};
   return {
     async list(dir) {
       try {
         return (await fs.readDir(at(dir), base)).map((entry) => ({ name: entry.name, dir: entry.isDirectory }));
-      } catch {
+      } catch (error) {
+        // The copies in Documents too: taken for absent, one would be left holding a discarded edit.
+        if ((careful || local === 'Document') && (await fs.exists(at(dir), base))) throw error;
         return [];
       }
     },
@@ -93,13 +114,16 @@ export async function appDisk(): Promise<Disk> {
     async write(path, bytes) {
       const parent = at(path).replace(/[\\/][^\\/]*$/, '');
       await fs.mkdir(parent, { ...base, recursive: true });
-      await fs.writeFile(at(path), bytes, base);
+      if (!careful) return fs.writeFile(at(path), bytes, base);
+      await fs.writeFile(at(`${path}.tmp`), bytes, base);
+      await fs.rename(at(`${path}.tmp`), at(path), local ? { oldPathBaseDir: fs.BaseDirectory.AppLocalData, newPathBaseDir: fs.BaseDirectory.AppLocalData } : {});
     },
     async remove(path) {
       try {
         await fs.remove(at(path), base);
-      } catch {
-        // Already gone.
+      } catch (error) {
+        // Already gone; a careful disk makes sure that is why.
+        if (careful && (await fs.exists(at(path), base))) throw error;
       }
     },
   };

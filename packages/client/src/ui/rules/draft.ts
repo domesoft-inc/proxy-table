@@ -104,7 +104,7 @@ export class PromptDraft {
     const b = this.prompt.body;
     switch (b.k) {
       case 'targets':
-        return marksOf(b.legal[this.activeReq] ?? b.legal.flat());
+        return marksOf(b.legal[this.activeReq]?.filter((t) => !this.barred(this.activeReq, t)) ?? b.legal.flat());
       case 'bottom':
         return { objs: new Set(b.from), players: new Set() };
       case 'chooseObjects':
@@ -225,7 +225,29 @@ export class PromptDraft {
     return this.bump();
   }
 
-  /** Toggles a target in the active requirement, or the first one that offers it. */
+  /** targets: whether requirement i says "another target" and t is chosen for one before it (CR 601.2c, 115.3). */
+  barred(i: number, t: Target): boolean {
+    const b = this.prompt.body;
+    return b.k === 'targets' && b.reqs[i]?.apart === true && this.chosen.slice(0, i).some((list) => list.some((x) => sameTarget(x, t)));
+  }
+
+  /** targets: takes t for requirement i, or gives it back; one target may be chosen for two of them unless the later says "another". */
+  toggleFor(i: number, t: Target): boolean {
+    const b = this.prompt.body;
+    if (b.k !== 'targets' || this.barred(i, t) || !(b.legal[i] ?? []).some((x) => sameTarget(x, t))) return false;
+    const without = (list: readonly Target[]): Target[] => list.filter((x) => !sameTarget(x, t));
+    const now = this.chosen[i] ?? [];
+    this.activeReq = i;
+    if (without(now).length < now.length) this.chosen[i] = without(now);
+    else {
+      this.chosen[i] = [...now, t].slice(-Math.max(1, b.reqs[i]?.max ?? 1));
+      // Chosen here, it cannot be the "another target" of a later one.
+      this.chosen = this.chosen.map((list, j) => (j > i && b.reqs[j]?.apart ? without(list) : list));
+    }
+    return this.bump();
+  }
+
+  /** A click on the table: toggles a target in the active requirement, or the first one that offers it. */
   toggleTarget(t: Target): boolean {
     const b = this.prompt.body;
     if (b.k !== 'targets') return false;
@@ -239,10 +261,10 @@ export class PromptDraft {
     }
     const i = order.find((k) => offers(k) && (this.chosen[k]?.length ?? 0) < (b.reqs[k]?.max ?? 1)) ?? order.find((k) => offers(k));
     if (i === undefined) return false;
-    const list = [...(this.chosen[i] ?? []), t];
-    const max = b.reqs[i]?.max ?? 1;
-    this.chosen[i] = list.slice(Math.max(0, list.length - max));
-    return this.bump();
+    const active = this.activeReq;
+    const took = this.toggleFor(i, t);
+    this.activeReq = active;
+    return took;
   }
 
   setAttack(id: string, target: Target | null): void {

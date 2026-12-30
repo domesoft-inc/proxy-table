@@ -82,7 +82,7 @@ export function emptyZones(): Record<Zone, CardState[]> {
   return { library: [], hand: [], battlefield: [], graveyard: [], exile: [], command: [] };
 }
 
-/** The settings in force; an unchosen first-draw skip follows the number of seats. */
+/** The settings in force: what was chosen, and the defaults for the rest. */
 export function settings(g: GameState): GameSettings {
   return settingsFor(g.chosen);
 }

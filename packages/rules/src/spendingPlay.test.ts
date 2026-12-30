@@ -2,14 +2,9 @@
 // through engine.apply: the mana is in the pool, and the payment the engine proposes uses it only
 // where the restriction allows.
 import { describe, expect, it } from 'vitest';
-import { playTable, readings, written, type PlayTable } from './testing/play.js';
+import { playTable, readings, written, type PlayTable, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 
-const read = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
-  const card = written(name, type, cost, text, pt === undefined ? {} : { pt });
-  expect(readings(card), name + ': ' + text).toStrictEqual(readings(card).map(() => 'understood'));
-  return card;
-};
 const tapFor = (t: PlayTable, name: string): void => { t.d.act(0, { t: 'manaAbility', obj: t.sc.id(name), ability: 0, choice: null }); };
 const poolSize = (t: PlayTable): number => (t.sc.state.players[0]?.pool ?? []).length;
 /** Whether the engine finds a way to pay for casting this card now, with what is in the pool. */
@@ -42,25 +37,25 @@ const table = (source: CardSpec): PlayTable => {
 
 describe('mana that may be spent only on some things (CR 106.6)', () => {
   it('"only to cast artifact spells or activate abilities of artifacts"', () => {
-    const t = table(read('Test Foundry', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts.'));
+    const t = table(readCard('Test Foundry', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts.'));
     expect([canCast(t, 'Spare Relic'), canCast(t, 'Spare Beast')]).toStrictEqual([true, false]);
     expect([canActivate(t, 'Test Relic', 0), canActivate(t, 'Test Beast', 0)]).toStrictEqual([true, false]);
   });
 
   it('"only to activate abilities of creatures": no spell, and no other ability', () => {
-    const t = table(read('Test Kennel', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to activate abilities of creatures.'));
+    const t = table(readCard('Test Kennel', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to activate abilities of creatures.'));
     expect([canCast(t, 'Spare Relic'), canCast(t, 'Spare Beast')]).toStrictEqual([false, false]);
     expect([canActivate(t, 'Test Relic', 0), canActivate(t, 'Test Beast', 0)]).toStrictEqual([false, true]);
   });
 
   it('"only to cast creature spells or activate abilities": any ability, creature spells only', () => {
-    const t = table(read('Test Grove', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to cast creature spells or activate abilities.'));
+    const t = table(readCard('Test Grove', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to cast creature spells or activate abilities.'));
     expect([canCast(t, 'Spare Relic'), canCast(t, 'Spare Beast')]).toStrictEqual([false, true]);
     expect([canActivate(t, 'Test Relic', 0), canActivate(t, 'Test Beast', 0)]).toStrictEqual([true, true]);
   });
 
   it('"only to cast a creature spell" is the restriction to creature spells', () => {
-    const t = table(read('Test Den', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to cast a creature spell.'));
+    const t = table(readCard('Test Den', 'Land', '', '{T}: Add {C}{C}. Spend this mana only to cast a creature spell.'));
     expect([canCast(t, 'Spare Relic'), canCast(t, 'Spare Beast')]).toStrictEqual([false, true]);
     expect(canActivate(t, 'Test Beast', 0)).toBe(false);
   });

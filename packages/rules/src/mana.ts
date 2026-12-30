@@ -10,6 +10,7 @@
 // number. "Remove X counters from ~: Add X mana" is supported too: activated with priority, it
 // asks for X and for the mana (the xMana task below). Anything else (a mana cost, "deals damage to you", "for each ...") is reported as
 // unsupported and never offered or planned: the players use a fix for it.
+import { libraryFacts } from './library.js';
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { amountNow, isLandsMana, landsCouldProduce } from './couldProduce.js';
@@ -117,7 +118,7 @@ function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, said: reado
  * The reading of ability index of d, or null when it is not an activated mana ability. seat is
  * the controller (commander identity depends on it).
  */
-export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, index: number): ManaAbilityInfo | null {
+export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, index: number, field?: readonly Derived[]): ManaAbilityInfo | null {
   const entry = d.abilities[index];
   if (!entry || entry.ir.kind !== 'activated' || !entry.ir.mana) return null;
   const ir: AbilityOf<'activated'> = entry.ir;
@@ -181,28 +182,27 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (steps === 0) bad('it adds no mana');
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
-  if (info.tap && d.types.includes('land') && Object.values(lib.defs).some(givesTapBonus)) addTapBonuses(state, lib, d, info);
+  if (info.tap && d.types.includes('land') && hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
   return info;
 }
 
-/** Whether a card has such an ability at all: the battlefield is only searched when one in the game does. */
-const bonusCards = new WeakMap<CardDef, boolean>();
-function givesTapBonus(def: CardDef): boolean {
-  let has = bonusCards.get(def);
-  if (has === undefined) {
-    has = def.faces.some((f) => f.abilities.some((x) => x.kind === 'static' && x.mods.some((m) => 'rule' in m && m.rule.k === 'tapBonus')));
-    bonusCards.set(def, has);
-  }
-  return has;
+/**
+ * Whether any card of the game has such an ability at all: the battlefield is only searched when
+ * one does. A library is frozen when it is made (library.ts), so this is a constant of it, worked
+ * out once and never from the state of a game.
+ */
+function hasTapBonus(lib: CardLibrary): boolean {
+  return libraryFacts(lib).tapBonus;
 }
 
 /**
  * "Whenever enchanted land is tapped for mana, its controller adds an additional {G}" and its kind
  * (CR 605.1b, 605.4a): the mana comes with the land's, so it is part of each choice the ability
  * offers, and payment counts it. It is the other permanent's mana: not snow, and no rider of the land's.
+ * field: the characteristics of the battlefield, when the caller reads many lands and has them already.
  */
-function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo): void {
-  for (const src of allChars(state, lib, 'battlefield')) {
+function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[]): void {
+  for (const src of field ?? allChars(state, lib, 'battlefield')) {
     for (const a of src.abilities) {
       if (a.ir.kind !== 'static') continue;
       for (const m of a.ir.mods) {
@@ -356,12 +356,12 @@ export function sickForTap(state: GameState, obj: GameObject, d: Derived): boole
  * Whether seat could activate this ability now, ignoring timing (priority): the source's
  * condition (CR 605.1, 302.6, 118.3). On success gives what the caller needs.
  */
-export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, index: number): { ok: true; obj: GameObject; d: Derived; info: ManaAbilityInfo } | Refusal {
+export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, index: number, field?: readonly Derived[]): { ok: true; obj: GameObject; d: Derived; info: ManaAbilityInfo } | Refusal {
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield') return refuse('That is not on the battlefield.');
   if (controllerOf(state, lib, obj) !== seat) return refuse('You do not control that.');
   const d = chars(state, lib, id);
-  const info = readManaAbility(state, lib, d, index);
+  const info = readManaAbility(state, lib, d, index, field);
   if (!info) return refuse(d.name + ' has no mana ability with that number.');
   if (info.unsupported) return refuse('The engine cannot activate this mana ability by itself (' + info.unsupported + '). Use a fix to add the mana.');
   if (info.tap && obj.status.tapped) return refuse(d.name + ' is already tapped.');
@@ -571,7 +571,7 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
   }
   // Built as any other ability's mana is, with what other permanents add to it (CR 605.4a).
   const full: ManaAbilityInfo = { ...info, options: [produce], bonus: 0, bonusFrom: [] };
-  if (full.tap && d.types.includes('land') && Object.values(lib.defs).some(givesTapBonus)) addTapBonuses(state, lib, d, full);
+  if (full.tap && d.types.includes('land') && hasTapBonus(lib)) addTapBonuses(state, lib, d, full);
   const units = unitsOf(d, full, 0);
   carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, x);
 }
@@ -609,10 +609,12 @@ export interface ManaSourceDetail extends ManaSource {
 
 export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Seat): ManaSourceDetail[] {
   const found: ManaSourceDetail[] = [];
-  for (const d of allChars(state, lib, 'battlefield')) {
+  // One reading of the battlefield serves every land's "tapped for mana" additions (addTapBonuses).
+  const field = allChars(state, lib, 'battlefield');
+  for (const d of field) {
     if (d.controller !== seat) continue;
     d.abilities.forEach((_a, index) => {
-      const checked = checkActivation(state, lib, seat, d.id, index);
+      const checked = checkActivation(state, lib, seat, d.id, index, field);
       if (!checked.ok) return;
       const { info } = checked;
       // An ability that asks for X is not something a payment can tap by itself (xManaSources).

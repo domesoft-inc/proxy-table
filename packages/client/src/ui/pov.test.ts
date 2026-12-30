@@ -6,7 +6,7 @@ import type { CardIndex } from '../data/cardIndex.js';
 import { demoIndex } from '../demo/demoCards.js';
 import { setPref } from '../prefs.js';
 import { asElement, FakeElement } from '../testing/fakeDom.js';
-import { seatView } from '../testing/rulesKit.js';
+import { rulesPlayer, seatView } from '../testing/rulesKit.js';
 import { cardView, makeView, playerSummary, useFakeDom } from '../testing/tableKit.js';
 import './attackControl.js';
 import { enterLobby } from './lobby.js';
@@ -165,6 +165,26 @@ describe('watching from a side', () => {
     expect(ghostNames()).toEqual([]);
   });
 
+  it('leaves a knocked-out player\'s own cursor out of all the cursors', async () => {
+    // Bea has a seat of their own, and is then knocked out.
+    const feed = socket();
+    feed.onopen?.();
+    feed.receive({ t: 'roomList', rooms: [{ ...ROOM, mode: 'rules', started: false, seats: [{ name: 'Ann', connected: true }] }], now: 0 });
+    const name = root.find('name', (el) => el.className === 'name-input');
+    name.value = 'Bea';
+    name.dispatch('input');
+    root.button('Join').click();
+    await vi.advanceTimersByTimeAsync(0);
+    const ws = socket();
+    ws.onopen?.();
+    ws.receive({ t: 'seat', seatKey: 'k', seat: 1, room: 'QWER' });
+    ws.receive({ t: 'state', view: makeView({ seat: 1, players, settings: { ...DEFAULT_SETTINGS, mode: 'rules' } }) });
+    ws.receive({ t: 'rulesView', view: seatView({ viewer: 1, players: [rulesPlayer(0), rulesPlayer(1, { status: 'lost' })] }), v: 1 });
+    tick('Show all player cursors');
+    ws.receive(cursors({ seat: 0, zone: 'library' }, { seat: 1, zone: 'library' }));
+    expect(ghostNames()).toEqual(['Ann']);
+  });
+
   it('draws a player across the table as a dot, and no other', async () => {
     const ws = await watch(false);
     tick('Show all player cursors');
@@ -314,6 +334,21 @@ describe('being watched', () => {
     share.onServerMessage(room(1), send);
     // The line is gone from the hand only because the server was told to stop.
     expect([sent.at(-1), shown.at(-1)]).toEqual([{ t: 'share', on: false }, false]);
+    share.destroy();
+  });
+
+  it('counts a player who is out of the game and may follow, who is no spectator', () => {
+    const share = createWatchShare();
+    share.onServerMessage({ t: 'seat', seatKey: 'k', seat: 0, room: 'QWER' }, send);
+    share.onServerMessage(room(0), send);
+    expect(share.watched()).toBe(false);
+    share.onServerMessage({ ...room(0), watching: 1 }, send);
+    expect(share.watched()).toBe(true);
+    // Back in the game: nobody follows any more. A spectator alone counts too.
+    share.onServerMessage(room(0), send);
+    expect(share.watched()).toBe(false);
+    share.onServerMessage(room(1), send);
+    expect(share.watched()).toBe(true);
     share.destroy();
   });
 

@@ -26,7 +26,9 @@ import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './contro
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
-import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, StatValue, Task, TaskOf, TokenDef, ZoneName } from './state.js';
+import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
+import type { TokenSpec } from './ir.js';
+import { statedToken } from './tokenDefs.js';
 import {
   HIDDEN_ZONES, cardOf, findObject, getObject, makeMoveRequest, makeObject, makeStackData, objectsIn,
   playerOf, stamp, task, zoneList,
@@ -320,11 +322,9 @@ function moveOne(
   if (leaving.life) gainLife(state, lib, leaving.life.seat, leaving.life.n);
   const instead = leaving.token;
   if (instead) {
-    const t = instead.spec;
-    const stat = (n: unknown): StatValue | null => (typeof n === 'number' ? { n, star: false } : null);
-    const defOf = (s: typeof t) => ({ values: { name: s.name ?? (s.subtypes.join(' ') || 'Token'), manaCost: [], colors: [...s.colors], supertypes: [...s.supertypes], types: [...s.types], subtypes: [...s.subtypes], power: stat(s.power), toughness: stat(s.toughness), loyalty: null, abilities: clone(s.abilities) }, def: null });
+    const defOf = (s: TokenSpec): TokenDef => statedToken(lib, s, { seats: [instead.seat] }, (n) => (typeof n === 'number' ? { n, star: false } : null));
     // CR 614.1a: "twice that many" and the like meet it too; two or more apply in the order listed (nothing can be asked mid-move).
-    const plan = tokenPlan(state, lib, instead.seat, [{ def: defOf(t), n: 1 }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' ? { def: defOf(s as typeof t), n: q } : null));
+    const plan = tokenPlan(state, lib, instead.seat, [{ def: defOf(instead.spec), n: 1 }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' && s.types.length > 0 ? { def: defOf(s), n: q } : null));
     for (const c of plan.applied) markUsed(state, c);
     for (const g of plan.groups) createToken(state, lib, g.def, instead.seat, { n: g.n, tapped: false, attacking: null });
     for (const text of plan.byHand) emit(state, 'public', { k: 'note', text });

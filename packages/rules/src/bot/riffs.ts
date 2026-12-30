@@ -17,7 +17,7 @@ const riffs = (openers: string, closers: string, greet: string, praise: string, 
   replies: { greet: list(greet), praise: list(praise), insult: list(insult), question: list(question), other: list(other) },
 });
 
-export const RIFFS: Record<string, Riffs> = {
+const FIRST: Readonly<Record<string, Riffs>> = {
   butler: riffs(
     `Ahem.
      If I may.
@@ -643,10 +643,6 @@ const MORE: Record<string, Record<Heard, string>> = {
       LOOK, A BUG!`,
   },
 };
-for (const [who, sets] of Object.entries(MORE)) {
-  const replies = RIFFS[who]!.replies;
-  for (const [heard, text] of Object.entries(sets) as [Heard, string][]) replies[heard] = [...replies[heard], ...list(text)];
-}
 
 /** The foulest comebacks, for the ones who swear. About the game and the temper, never who someone is. */
 const FOUL: Record<string, string> = {
@@ -670,7 +666,6 @@ const FOUL: Record<string, string> = {
     Goddamn motherfucking shuffler, every single goddamn game.
     Oh go to hell, you horseshit-lucky bastard.`,
 };
-for (const [who, text] of Object.entries(FOUL)) RIFFS[who]!.replies.insult = [...RIFFS[who]!.replies.insult, ...list(text)];
 
 /** Replies that bring up a card everyone can see: said only when there is one. */
 const ABOUT_CARDS: Record<string, string> = {
@@ -715,12 +710,30 @@ const ABOUT_CARDS: Record<string, string> = {
     {card} IS MY COUSIN NOW.
     WHO LET {card} IN HERE???`,
 };
-for (const [who, text] of Object.entries(ABOUT_CARDS)) for (const heard of ['insult', 'question', 'other'] as const) RIFFS[who]!.replies[heard] = [...RIFFS[who]!.replies[heard], ...list(text)];
 
-/** A line with something before and after it. */
-export function riff(persona: string, line: string, dice: () => number): string {
+const HEARD: readonly Heard[] = ['greet', 'praise', 'insult', 'question', 'other'];
+/** Everything of one personality together, in the order it is written here. */
+function whole(who: string, first: Riffs): Riffs {
+  const said = (table: Record<string, string>): string[] => (table[who] === undefined ? [] : list(table[who]));
+  const about = said(ABOUT_CARDS);
+  const replies = Object.fromEntries(HEARD.map((heard) => [heard, Object.freeze([
+    ...first.replies[heard],
+    ...(MORE[who] ? list(MORE[who][heard]) : []),
+    ...(heard === 'insult' ? said(FOUL) : []),
+    ...(heard === 'insult' || heard === 'question' || heard === 'other' ? about : []),
+  ])])) as unknown as Riffs['replies'];
+  return Object.freeze({ ...first, replies: Object.freeze(replies) });
+}
+export const RIFFS: Readonly<Record<string, Riffs>> = Object.freeze(Object.fromEntries(Object.entries(FIRST).map(([who, first]) => [who, whole(who, first)])));
+
+/** A line with something before and after it. last: what stood around the line before, which is not said again at once. */
+export function riff(persona: string, line: string, dice: () => number, last: readonly string[] = []): { line: string; around: string[] } {
   const r = RIFFS[persona];
-  if (!r) return line;
-  const pick = (all: readonly string[]): string => all[Math.min(all.length - 1, Math.floor(dice() * all.length))]!;
-  return [pick(r.openers), line, pick(r.closers)].filter(Boolean).join(' ');
+  if (!r) return { line, around: [] };
+  const pick = (all: readonly string[]): string => {
+    const left = all.filter((s) => s === '' || !last.includes(s));
+    return left[Math.min(left.length - 1, Math.floor(dice() * left.length))]!;
+  };
+  const [before, after] = [pick(r.openers), pick(r.closers)];
+  return { line: [before, line, after].filter(Boolean).join(' '), around: [before, after] };
 }

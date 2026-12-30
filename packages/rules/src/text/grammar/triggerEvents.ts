@@ -20,7 +20,7 @@ import { thatRef } from './referents.js';
 import { nthEvent } from './triggerLimits.js';
 import { becomesMonarchEvent, namedPlayerEvent, namedPlayerStep } from './designations.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord } from './trigger.js';
+import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
 
 const SELF: ObjectFilter = { nameIsSelf: true };
 type Whose = 'your' | 'opponent' | 'each';
@@ -192,8 +192,15 @@ const combatEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     if (!p || p.controller !== undefined || (you !== undefined && w === 'your')) return null;
     return { ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(p, w), attackers: n, ...(you !== undefined ? { defender: 'you' as const } : {}) };
   }),
-  map(seq(alt(map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'each' as const)), word('attacks'), alt(map(lit('you or a planeswalker you control'), () => 'youOrYours' as const), map(word('you'), () => 'you' as const), map(lit('a player other than you'), () => 'notYou' as const))),
+  map(seq(alt(map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'each' as const)), word('attacks'), alt(map(youOrYours, () => 'youOrYours' as const), map(word('you'), () => 'you' as const), map(lit('a player other than you'), () => 'notYou' as const))),
     ([w, , d]) => ({ ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(CREATURE, w), defender: d })),
+  // Auras on players (CR 303.4m): "you attack enchanted player [with one or more creatures]", "enchanted player is attacked".
+  map(seq(whoseWord, word('attack', 'attacks'), lit('enchanted player'), opt(seq(word('with'), atLeast, filterPhrase))), ([w, , , n]) => {
+    const p = n === undefined ? CREATURE : n[2].plural ? permanent(n[2].f) : null;
+    if (!p || p.controller !== undefined) return null;
+    return { ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(p, w), ...(n === undefined ? {} : { attackers: n[1] }), defender: 'enchanted' as const };
+  }),
+  map(lit('enchanted player is attacked'), () => ({ ev: 'attacks' as const, oneOrMore: true as const, filter: CREATURE, defender: 'enchanted' as const })),
   map(seq(lit('~ and at least'), number, lit('other creatures attack')), ([, n]) => ({ ev: 'attacks' as const, filter: SELF, alongside: ['>=', n] as [Comparison, number] })),
   map(seq(lit('you block with'), atLeast, filterPhrase), ([, n, f]) => {
     const p = f.plural ? permanent(f.f) : null;
@@ -345,7 +352,7 @@ export const delayedThisTurn: P<TriggerIR> = map(seq(word('when', 'whenever'), o
  * instructions before spoke of is watched until the turn ends (CR 603.7b-c). on: what is meant.
  */
 export const watchedThisTurn: P<{ when: TriggerIR; on: Ref }> = map(
-  seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent', 'planeswalker', 'artifact', 'land', 'token'), map(word('it'), () => ({ t: 'it' as const }))),
+  seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent', 'planeswalker', 'artifact', 'land', 'token'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))),
     alt(map(word('dies'), () => 'dies' as const), map(lit('becomes tapped'), () => 'tapped' as const)), lit('this turn')),
   ([, on, ev]) => ({ when: { ev }, on }),
 );

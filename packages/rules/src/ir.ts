@@ -826,18 +826,20 @@ export type Ref =
   | { t: 'target'; i: number; req: TargetReq } // the i-th target requirement of the ability
   /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
   /** itself: "deals damage to itself": the one dealing the damage, whatever else was spoken of before (CR 608.2h; effects/damage.ts). */
-  | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true }
+  | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true;
+      /** A note of the reader beside noun, taken off with it (text/settleThat.ts): "each of them", said of things that are still there. */ each?: true }
   | { t: 'bound'; name: string }               // a StackData binding by name
   /** The player or planeswalker the source is attacking (CR 508.1b). */
   | { t: 'attackedBySelf' }
   /** of: only what that player owns ("target player's graveyard"). */
-  /** by: only what that player controls ("creatures target player controls"). */
-  | { t: 'each'; filter: ObjectFilter; of?: Ref; by?: Ref }  // every object that matches when the instruction runs
+  | { t: 'each'; filter: ObjectFilter; of?: Ref; by?: Ref;   // every object that matches when the instruction runs
+      /** A note of the reader, taken off again (text/settleThat.ts): the card called them "it" ("for each land you control, ... a copy of it"). */ saidIt?: true }
   /** What the source is attached to. noun: the card's word for it when that is not "creature" ("enchanted land"), for the explanation; the engine takes whatever it is attached to. */
   | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
   | { t: 'oneOf'; of: Ref }
-  | { t: 'player'; p: PlayerRef }
+  /** noun: of "that creature's controller", only while the text is read (text/settleThat.ts). */
+  | { t: 'player'; p: PlayerRef; noun?: 'creature' | 'permanent' }
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
   | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true }
   /**
@@ -1229,7 +1231,7 @@ export interface TriggerIR {
     | 'becomesTarget' | 'draws' | 'proliferates' | 'scries' | 'bends' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** A chapter of the Saga itself: its lore counters reached one of chapters (CR 714.2b). */
     | 'chapter'
-    /* untapped (below) is said only of 'enters'. */
+    /* untapped and tapped (below) are said only of 'enters'. */
     /**
      * More events. sacrificed: a player sacrificed a permanent (CR 701.21). discards: a card was
      * discarded (CR 701.9). countersPut and counterRemoved: counters went on or came off a permanent
@@ -1293,8 +1295,9 @@ export interface TriggerIR {
   eachVictim?: { counter: string };
   /** For a chapter: the chapter numbers that have this ability ("II, III"). */
   chapters?: number[];
-  /** "Enters untapped": it did not enter tapped. */
+  /** "Enters untapped": it did not enter tapped. tapped is the other way round. */
   untapped?: true;
+  tapped?: true;
   /**
    * Only the nth such event of the turn for that player (CR 603.2h): for a cast, their nth spell
    * ("your second spell each turn"); for draws, their nth card ("you draw your first card each
@@ -1322,6 +1325,11 @@ export interface TriggerIR {
   or?: TriggerIR[];
   /** The zone the object came from: "enters from exile", "cast from exile", "exiled from a graveyard", "put into a graveyard from a library". */
   from?: ZoneName[];
+  /**
+   * For leaves: only when it went to one of these zones ("is put into exile from the battlefield",
+   * "dies or is put into exile from the battlefield"; CR 603.6c, 603.10a).
+   */
+  to?: ZoneName[];
   /** With from: that zone is the ability's controller's own ("enters from your hand"). */
   fromWhose?: 'your';
   /**
@@ -1336,9 +1344,10 @@ export interface TriggerIR {
    * For attacks: who is attacked (CR 506.2, 508.1b). you: the ability's controller; notYou: another
    * player ("a player other than you", "one of your opponents"); player: any player, not a
    * planeswalker; youOrYours: "you or a planeswalker you control"; notYouOrTheirs: "one of your
-   * opponents or a planeswalker an opponent controls".
+   * opponents or a planeswalker an opponent controls"; enchanted: the player the source is attached
+   * to ("attacks enchanted player", CR 303.4m).
    */
-  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs';
+  defender?: 'you' | 'notYou' | 'player' | 'youOrYours' | 'notYouOrTheirs' | 'enchanted';
   /** Damage events: only damage that is not combat damage (CR 120.2). */
   noncombat?: true;
   /** For countersPut and counterRemoved: only counters of this kind. */
@@ -1756,7 +1765,11 @@ export interface TargetReq {
    * filter.other.
    */
   apart?: true;
-  /** "For each opponent, ... up to one target ... that player controls": at most one of each such player's (CR 601.2c). */
+  /**
+   * "For each opponent, ... target ... that player controls": at most one of each such player's
+   * (CR 601.2c). min 1 is one of each such player's who has a legal target; min 0 ("up to one
+   * target", "for any number of opponents") may leave any of them out.
+   */
   onePer?: 'opponent' | 'player';
   /** With onePer, filled in as the targets are asked for: what each such player controls (division.ts). */
   groups?: string[][];

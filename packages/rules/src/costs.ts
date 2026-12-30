@@ -214,14 +214,24 @@ export function changedParts(state: GameState, lib: CardLibrary, seat: Seat, d: 
 
 /** An activated ability's cost with what makes it cheaper taken off (CR 602.2b, 601.2f), as the permanent stands. */
 export function reducedActivation(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId, ir: AbilityOf<'activated'>): CostIR {
-  const less = ir.less;
-  if (!less || !ir.cost.mana) return ir.cost;
-  const ctx = { controller: seat, source };
-  if (less.cond && condition(state, lib, less.cond, ctx) !== true) return ir.cost;
-  const times = less.per === undefined ? 1 : counted(state, lib, less.per, seat, source, 0) ?? 0;
+  const off = ir.cost.mana ? activationLess(state, lib, seat, source, ir.less) : 0;
+  if (off === 0 || !ir.cost.mana) return ir.cost;
   const sum = split(ir.cost.mana, 0);
-  reduceBy(sum, { kind: 'generic', n: less.n * Math.max(0, Math.floor(times)) });
+  reduceBy(sum, { kind: 'generic', n: off });
   return { ...ir.cost, mana: [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest] };
+}
+
+/**
+ * How much generic mana "this ability costs {N} less to activate for each ..." or "... if ..."
+ * takes off now (CR 602.2b, 601.2f): 0 when it says nothing of the kind or its condition does not
+ * hold. The one place that works it out, for the cost offered (reducedActivation) and the cost
+ * paid (totalCost), so that the two cannot drift apart.
+ */
+function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, less: AbilityOf<'activated'>['less']): number {
+  if (!less) return 0;
+  if (less.cond && condition(state, lib, less.cond, { controller: seat, source }) !== true) return 0;
+  const times = less.per === undefined ? 1 : counted(state, lib, less.per, seat, source, 0) ?? 0;
+  return less.n * Math.max(0, Math.floor(times));
 }
 
 /** Builds a cost without absent-or-undefined fields: state must stay plain JSON. */
@@ -306,13 +316,8 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   }
   // "This ability costs {1} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f).
   const less = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? sd.ability.less : undefined;
-  if (less) {
-    const source = sourceOf(state, id);
-    const ctx = { controller: obj.controller, source };
-    const holds = !less.cond || condition(state, lib, less.cond, ctx) === true;
-    const times = less.per === undefined ? 1 : counted(state, lib, less.per, obj.controller, source, 0) ?? 0;
-    if (holds) reduceBy(sum, { kind: 'generic', n: less.n * Math.max(0, Math.floor(times)) });
-  }
+  const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less);
+  if (off > 0) reduceBy(sum, { kind: 'generic', n: off });
   const mana = [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest];
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
   if (base.waterbend) total.waterbend = clone(base.waterbend);

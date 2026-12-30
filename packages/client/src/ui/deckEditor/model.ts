@@ -21,6 +21,8 @@ export const SIDE: ZoneRef = { zone: 'side' };
 export const MAYBE: ZoneRef = { zone: 'maybe' };
 export const COMMANDER: ZoneRef = { zone: 'commander', customZone: COMMANDER_ZONE_NAME };
 export const MAX_COMMANDERS = 2;
+/** The most copies a row's count can be typed as. */
+export const MAX_COPIES = 999;
 
 /** The zone's name as Cockatrice shows it. */
 export function zoneLabel(ref: ZoneRef): string {
@@ -34,8 +36,8 @@ const sameZone = (e: DeckEntry, ref: ZoneRef): boolean => e.zone === ref.zone &&
 const refOf = (e: DeckEntry): ZoneRef => (e.customZone === undefined ? { zone: e.zone } : { zone: e.zone, customZone: e.customZone });
 
 /** Identifies a row of the deck: its zone, name and printing. */
-export function entryKey(e: Pick<DeckEntry, 'zone' | 'customZone' | 'name' | 'set' | 'num'>): string {
-  return [e.zone, e.customZone ?? (e.zone === 'commander' ? COMMANDER_ZONE_NAME : ''), e.name, e.set, e.num].join('\x01');
+export function entryKey(e: Pick<DeckEntry, 'zone' | 'customZone' | 'name' | 'set' | 'num' | 'uuid'>): string {
+  return [e.zone, e.customZone ?? (e.zone === 'commander' ? COMMANDER_ZONE_NAME : ''), e.name, e.set, e.num, ...(e.set === '' && e.uuid ? [e.uuid] : [])].join('\x01');
 }
 
 /** A card to put in the deck: its name, the printing, and whether it is a token. */
@@ -67,9 +69,11 @@ function makeEntry(card: CardToAdd, ref: ZoneRef, count: number): DeckEntry {
 }
 
 /** The row of a zone that holds this card: same name and, where both say, the same printing. */
-function findRow(entries: readonly DeckEntry[], card: Pick<CardToAdd, 'name' | 'set' | 'num'>, ref: ZoneRef): number {
+function findRow(entries: readonly DeckEntry[], card: Pick<CardToAdd, 'name' | 'set' | 'num' | 'uuid'>, ref: ZoneRef): number {
+  // With no set or number, the uuid is all that says which printing it is.
+  const otherPrinting = (e: DeckEntry): boolean => !!card.uuid && !!e.uuid && card.uuid !== e.uuid && (card.set === '' || e.set === '');
   return entries.findIndex(
-    (e) => sameZone(e, ref) && e.name === card.name && (card.set === '' || e.set === '' || e.set.toLowerCase() === card.set.toLowerCase()) && (card.num === '' || e.num === '' || e.num === card.num),
+    (e) => sameZone(e, ref) && e.name === card.name && !otherPrinting(e) && (card.set === '' || e.set === '' || e.set.toLowerCase() === card.set.toLowerCase()) && (card.num === '' || e.num === '' || e.num === card.num),
   );
 }
 
@@ -114,7 +118,7 @@ export function changeCount(deck: StoredDeck, key: string, delta: number): Chang
 export function setCount(deck: StoredDeck, key: string, count: number): Change | null {
   const entry = deck.entries.find((e) => entryKey(e) === key);
   if (!entry || !Number.isFinite(count)) return null;
-  const wanted = Math.max(0, Math.min(999, Math.floor(count)));
+  const wanted = Math.max(0, Math.min(MAX_COPIES, Math.floor(count)));
   if (entry.zone === 'commander' && wanted > 1) return null;
   return changeCount(deck, key, wanted - entry.count);
 }
@@ -168,6 +172,8 @@ export function moveEntry(deck: StoredDeck, key: string, target: ZoneRef): Chang
 
 // ---- commanders (ours) ----------------------------------------------------------------------
 
+/** Whether a row is of the deck that is played: the main deck and its commanders. */
+export const isPlayed = (e: Pick<DeckEntry, 'zone'>): boolean => e.zone === 'main' || e.zone === 'commander';
 export const commandersOf = (deck: StoredDeck): DeckEntry[] => deck.entries.filter((e) => e.zone === 'commander');
 
 /**

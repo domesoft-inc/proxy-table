@@ -12,6 +12,7 @@
 // this"), as do the few orders the engine does not keep (a keyword counter against "loses all
 // abilities"). An effect that changes WHAT another does (an amount counted from the board) is
 // not looked for: statics.ts counts from copiable values.
+import { libraryFacts } from './library.js';
 import type { Color } from '@proxytable/shared';
 import type { LayersModule } from './contracts.js';
 import type { AbilityIR, Comparison, KeywordId, ObjectFilter, Quantity } from './ir.js';
@@ -455,14 +456,8 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
 const FIRST_PT_LAYER = LAYERS.indexOf('7a');
 
 /** Whether any card of the game has a static ability about objects on the stack. */
-const granting = new WeakMap<CardLibrary, boolean>();
 function someCardGrantsToSpells(lib: CardLibrary): boolean {
-  let has = granting.get(lib);
-  if (has === undefined) {
-    has = Object.values(lib.defs).some((d) => JSON.stringify(d).includes('"zone":"stack"'));
-    granting.set(lib, has);
-  }
-  return has;
+  return libraryFacts(lib).stackGrants;
 }
 
 /** "Creature spells you control have trample": abilities that static abilities give to spells on the stack (CR 611.3a, 613.1f). */

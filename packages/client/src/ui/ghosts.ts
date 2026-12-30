@@ -2,7 +2,7 @@
 // colour, over whatever they are over (aim.ts), with that card or pile lit up. It lies over the
 // table and takes no clicks.
 import type { Aim } from '@proxytable/shared';
-import { isAcross, placeOf, type Place } from './aim.js';
+import { placeOf, seatsAcross, type Place } from './aim.js';
 import { cardBack } from './cardFace.js';
 import { cardSize } from './cardSize.js';
 import { h, setChildren, setText } from './dom.js';
@@ -54,6 +54,8 @@ export class GhostLayer {
     }
     this.lit = [];
     const drawn: HTMLElement[] = [];
+    // One look through the table for all the pointers.
+    const across = ghosts.some((g) => g.aim.zone !== 'panel') ? seatsAcross(root) : new Set<number>();
     for (const ghost of ghosts) {
       const windowed = ghost.aim.zone === 'panel';
       const place = windowed ? inWindow(ghost.aim) : placeOf(root, ghost.aim);
@@ -66,7 +68,7 @@ export class GhostLayer {
       const room = ghost.large ? largeSize() : null;
       mark.element.classList.toggle('near-bottom', place.y > (globalThis.innerHeight || Infinity) - (room?.height ?? PREVIEW_HEIGHT));
       // A player on the far side is a dot: only the look differs, never the place.
-      mark.element.classList.toggle('across', !windowed && isAcross(root, ghost.seat));
+      mark.element.classList.toggle('across', !windowed && across.has(ghost.seat));
       mark.element.classList.toggle('near-right', place.x > (globalThis.innerWidth || Infinity) - (room?.width ?? PREVIEW_WIDTH));
       const size = ghost.large ? largeSize() : null;
       mark.preview.classList.toggle('large', size !== null);

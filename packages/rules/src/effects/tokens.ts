@@ -1,12 +1,11 @@
 // Creating tokens (CR 111, 707.2).
-import { PREDEFINED_BACKS } from '../builtin.js';
 import { PREDEFINED_TOKENS } from '../builtin.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import type { Quantity, StepIR, TokenSpec } from '../ir.js';
 import type { CardDef } from '../library.js';
 import { defByName, faceValues, findDef, printedValues } from '../library.js';
-import { tokenBaseName, tokenEntryFor } from '../tokenDefs.js';
+import { statedToken, tokenBaseName } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
 import { copiableValuesOf } from '../copyValues.js';
 import type { CopiableValues, Derived, GameObject, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
@@ -75,10 +74,8 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const maker = sourceDefOf(run);
   const how = { prefer: maker?.related ?? [], seats: [run.obj.owner, run.you] };
   if (spec.predefined !== undefined && Object.hasOwn(PREDEFINED_TOKENS, spec.predefined)) {
-    // CR 111.10: the rules say what it is; an entry of the same name and types only lends its picture.
-    const values = clone(PREDEFINED_TOKENS[spec.predefined]) as CopiableValues;
-    const back = PREDEFINED_BACKS[spec.predefined];
-    return { values, def: given?.key ?? tokenEntryFor(lib, values, { ...how, abilities: false })?.key ?? null, ...(back ? { back: clone(back) as CopiableValues } : {}) };
+    const made = statedToken(lib, spec, how, () => null);
+    return given ? { ...made, def: given.key } : made;
   }
   if (given && given.faces[0]) return { values: clone(faceValues(given.faces[0])) as CopiableValues, def: given.key };
   if (spec.types.length === 0) {
@@ -90,15 +87,7 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     const named = linked ?? [run.obj.owner, run.you].flatMap((seat) => [defByName(lib, seat, spec.name as string), defByName(lib, seat, spec.name + ' Token')]).find((d) => d !== undefined);
     return named && named.faces[0] ? { values: clone(faceValues(named.faces[0])) as CopiableValues, def: named.key } : null;
   }
-  const values: CopiableValues = {
-    // CR 111.4: its name is its subtypes plus "Token" unless the effect names it.
-    name: spec.name ?? (spec.subtypes.length > 0 ? spec.subtypes.join(' ') : 'Token'),
-    manaCost: [], colors: [...spec.colors], supertypes: [...spec.supertypes], types: [...spec.types], subtypes: [...spec.subtypes],
-    power: statOf(run, spec.power), toughness: statOf(run, spec.toughness), loyalty: null, abilities: clone(spec.abilities),
-  };
-  // What the text says is what the token is; a card-database entry that is the very same token
-  // (name, types, colours, power and toughness, abilities) names it, so its picture can be shown.
-  return { values, def: tokenEntryFor(lib, values, { ...how, abilities: true })?.key ?? null };
+  return statedToken(lib, spec, how, (q) => statOf(run, q));
 }
 
 /** The card definition of the spell, or of the source of the ability, that is resolving; undefined when it has none. */

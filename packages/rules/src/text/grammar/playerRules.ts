@@ -6,14 +6,14 @@
 // game" / "loses the game" (CR 104.2b, 104.3e).
 //
 // Every reading here is whole or not at all: a sentence with words left over stays unread.
-import type { Color, CostSymbol } from '@proxytable/shared';
+import type { CostSymbol } from '@proxytable/shared';
 import { namedSuffix } from './named.js';
 import type { ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
-import { COLOR_WORDS } from './vocab.js';
-import { asLongAs, condition } from './condition.js';
+import { colorWord } from './vocab.js';
+import { asLongAs, condition, whileFirst } from './condition.js';
 import { manaRun } from './cost.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { duration } from './duration.js';
@@ -69,11 +69,20 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(lit('be the (target|targets) of spells or abilities'), () => ({ what: 'beTargeted' as const, by: 'anyone' as const })),
 );
 /** ... "during their main phases", "unless they're mana abilities" (CR 505.1, 605.1). */
-const cantWhen: P<Cant> = map(seq(cantOne, opt(alt(lit('during their main phases'), lit('during their own main phases'), lit('during their main phase'))), opt(alt(lit("unless they're mana abilities"), lit('unless they are mana abilities')))),
-  ([one, main, mana]): Cant | null => ((main || mana) && one.limitPerTurn !== undefined) || (mana && one.what !== 'activate') ? null
-    : { ...one, ...(main ? { during: 'ownMain' as const } : {}), ...(mana ? { exceptMana: true as const } : {}) });
-// ("Can't cast spells and can't activate abilities" says "can't" of each.)
-const cants: P<Cant[]> = many(cantWhen, seq(word('or', 'and'), opt(CANT)), 1);
+// Both stand once, after everything one "can't" is said of: "can't cast spells or activate abilities
+// during their main phases" limits the casting too. "Unless they're mana abilities" can only be
+// said of abilities: of the last thing listed, when that is the only "activate abilities" of the list.
+const cantList: P<Cant[]> = map(seq(many(cantOne, word('or', 'and'), 1), opt(alt(lit('during their main phases'), lit('during their own main phases'), lit('during their main phase'))), opt(alt(lit("unless they're mana abilities"), lit('unless they are mana abilities')))),
+  ([list, main, mana]): Cant[] | null => {
+    if (!main && !mana) return list;
+    if (main && list.some((one) => one.limitPerTurn !== undefined)) return null;
+    const last = list.length - 1;
+    if (mana && (list[last]?.what !== 'activate' || list.filter((one) => one.what === 'activate').length !== 1)) return null;
+    return list.map((one, i) => ({ ...one, ...(main ? { during: 'ownMain' as const } : {}), ...(mana && i === last ? { exceptMana: true as const } : {}) }));
+  });
+// "Can't cast spells during their main phases and can't activate abilities" says "can't" of each,
+// and what follows one of them is said of that one.
+const cants: P<Cant[]> = map(many(cantList, seq(word('or', 'and'), CANT), 1), (lists) => lists.flat());
 
 /** "<players> can't <this> or <that>", once for a group or (in an effect) any player an instruction can name. */
 const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[] }> => alt<P<{ who: W; cants: Cant[] }>[]>(
@@ -93,7 +102,6 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(alt(lit("players' life totals can't change"), lit("each player's life total can't change"), lit("life totals can't change")), () => ({ k: 'lifeCantChange' as const, who: 'eachPlayer' as const })),
 );
 
-const colorWord: P<Color> = tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk.w] ?? null : null));
 
 /** What "can't be the target of" is followed by: spells of a kind, or spells and abilities, of opponents or of anyone. */
 const targetedBy: P<NonNullable<Rule<'objectCant'>['by']>> = alt<P<NonNullable<Rule<'objectCant'>['by']>>[]>(
@@ -113,7 +121,7 @@ const targetedBy: P<NonNullable<Rule<'objectCant'>['by']>> = alt<P<NonNullable<R
 
 const cardZone: P<ZoneName> = alt<P<ZoneName>[]>(map(word('library', 'libraries'), () => 'library' as const), map(word('hand', 'hands'), () => 'hand' as const), map(word('graveyard', 'graveyards'), () => 'graveyard' as const), map(word('exile'), () => 'exile' as const));
 /** "Creatures your opponents control can't enter the battlefield from their libraries, hands, or graveyards" (CR 614.17a). */
-const cantEnter: P<StaticIR[]> = map(seq(filterPhrase, CANT, word('enter'), opt(lit('the battlefield')), word('from'), opt(word('their')), many(cardZone, seq(opt(punct(',')), opt(word('or', 'and'))), 1)), ([f, , , , , , from]) =>
+const cantEnter: P<StaticIR[]> = map(seq(filterPhrase, CANT, word('enter'), opt(lit('the battlefield')), word('from'), opt(word('their')), many(cardZone, alt<P<unknown>[]>(seq(punct(','), opt(word('or', 'and'))), word('or', 'and')), 1)), ([f, , , , , , from]) =>
   (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? [rule({ k: 'objectCant', affected: { filter: withoutZone(f.f) }, what: 'enter', from })] : null));
 
 /** Rules about objects: what they are about comes first. */
@@ -147,7 +155,7 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
   map(lit("each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"), () => ({ mods: [{ rule: { k: 'playerCant' as const, who: 'eachOpponent' as const, what: 'cast' as const, filter: { not: { types: ['creature' as const] } }, overLands: true as const } }] })),
   map(seq(lit('as long as ~ is on the stack'), opt(punct(',')), parts), ([, , mods]) => ({ mods, zone: 'stack' as const })),
-  map(seq(asLongAs, punct(','), parts), ([cond, , mods]) => ({ mods, cond })),
+  map(seq(whileFirst, parts), ([cond, mods]) => ({ mods, cond })),
   map(seq(parts, alt(lit('while you control ~'), lit('as long as you control ~'))), ([mods]) => ({ mods })),
   map(seq(parts, asLongAs), ([mods, cond]) => ({ mods, cond })),
   // "Your opponents can't cast spells during your turn": the rule holds while it is that turn.

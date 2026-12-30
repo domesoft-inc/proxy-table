@@ -5,6 +5,8 @@ import { mostOfOneName } from '../state.js';
 import { identityColors } from '../mana.js';
 import { ask } from '../agenda.js';
 import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../casting.js';
+import type { Modal } from '../modes.js';
+import { modeLists } from '../modes.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import { chosenFor } from '../chosen.js';
 import { emit } from '../events.js';
@@ -30,7 +32,12 @@ import { resultAmount, resultObjects } from './results.js';
 import { linkedObjects } from './linked.js';
 
 /** An instruction in the queue: the IR's own, or the reflexive trigger a "when you do" leaves behind (CR 603.12). */
-export type QStep = StepIR | { op: '_reflexive'; effect: EffectIR; text: string }
+export type QStep = StepIR
+  /** A list of modes chosen as the spell was cast or the ability put on the stack (CR 700.2, modes.ts), with what was chosen from it. */
+  | { op: '_chosen'; steps: StepIR[] }
+  /** One of the effect's own lists of modes that nobody was asked about yet: its place among them (modes.ts). */
+  | { op: '_list'; list: number; modal: Modal }
+  | { op: '_reflexive'; effect: EffectIR; text: string }
   /** The controller picks one of what of names; it becomes "it" for the instruction that follows (Ref oneOf, effects/pick.ts). */
   | { op: '_pick'; of: Ref }
   /** "That player" for the instructions that follow is this one, or nobody (a payment each player decides on, effects/counterspells.ts). */
@@ -48,6 +55,8 @@ export interface Memo {
   obj: ObjId | null;
   started: boolean;
   q: QStep[];
+  /** The effect's own lists of modes are '_chosen' and '_list' in q, so that a 'modal' there is one inside another instruction. Absent in a resolution begun in a game saved before that. */
+  listed?: true;
   sub: number;
   scr: Json;
   /** The game as it was when the first instruction began (fingerprint), to tell a resolution that changed nothing; null: no instructions. */
@@ -120,16 +129,20 @@ export function bindingObj(b: Binding | undefined): ObjId | null {
   return b && 'obj' in b ? b.obj : null;
 }
 
+function slotsOf(run: Run): ReturnType<typeof targetSlots> {
+  const steps = effectSteps(run.state, run.lib, run.obj);
+  return targetSlots(steps, modeLists(steps, run.st));
+}
+
 /** The targets chosen for requirement i that are still legal (CR 608.2b: the others are left out). */
 export function legalTargets(run: Run, i: number): Target[] {
   // The chosen targets are listed in the order of the requirements of the chosen modes (CR 700.2).
-  const slots = targetSlots(effectSteps(run.state, run.lib, run.obj), run.st.modes);
-  return chosenAt(run, slots.findIndex((slot) => slot.i === i));
+  return chosenAt(run, slotsOf(run).findIndex((slot) => slot.i === i));
 }
 
 /** The same by place in the list of chosen targets, for code that looks through all of them. */
 export function chosenAt(run: Run, at: number): Target[] {
-  const req = targetSlots(effectSteps(run.state, run.lib, run.obj), run.st.modes)[at]?.req ?? null;
+  const req = slotsOf(run)[at]?.req ?? null;
   return (run.st.targets[at] ?? []).filter((target) => isLegalTarget(run.state, run.lib, run.obj, req, target));
 }
 
@@ -550,6 +563,9 @@ export function describe(e: EffectIR): string {
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
     dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', hideaway: 'hide a card away', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', meld: 'meld cards', if: 'check a condition',
   };
-  const parts = e.steps.map((s) => (s.op === 'manual' ? s.text : words[s.op] ?? s.op));
+  const parts = e.steps.map((s) => (s.op === 'manual' ? s.text
+    // Which token, so that a choice between two of them can be told apart ("a Food token or a Treasure token").
+    : s.op === 'token' && s.spec.predefined !== undefined ? 'create ' + (/^[AEIOU]/.test(s.spec.predefined) ? 'an ' : 'a ') + s.spec.predefined + ' token'
+    : words[s.op] ?? s.op));
   return parts.join(', then ') || 'do nothing';
 }

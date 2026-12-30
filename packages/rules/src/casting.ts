@@ -24,7 +24,9 @@ import { reducedActivation } from './costs.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
 import { emit } from './events.js';
 import { randomModes } from './random.js';
-import type { AbilityIR, AbilityOf, Comparison, Confidence, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
+import type { Modal, ModeLists } from './modes.js';
+import { chosenSteps, modalsOf, modeLists, modesFor, nextList, onlyModes, settleModes } from './modes.js';
+import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { DefKey } from './library.js';
@@ -35,8 +37,8 @@ import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, land
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
-import { extraLandDrops, untargetable } from './rules.js';
-import type { CardType, CastStage, Derived, GameObject, GameState, ObjId, Seat, Target, Task } from './state.js';
+import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
+import type { CardType, CastStage, Derived, GameObject, GameState, ObjId, Seat, StackData, Target, Task } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
   permanentsOf, playerOf, sameTarget, task,
@@ -46,7 +48,7 @@ import { collect, condition, itOf } from './triggers.js';
 import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
-import { convokeReduce, convokers, convokeTask, runConvoke, runWaterbend, waterbendReduce, waterbendTask } from './convoke.js';
+import { convokers, convokeWays, convokeTask, runConvoke, runWaterbend, waterbendReduce, waterbendTask } from './convoke.js';
 import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, suspendProblem } from './suspend.js';
@@ -526,18 +528,32 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
 // The sub-steps (CR 601.2b-i, 602.2b)
 // ---------------------------------------------------------------------------------------------
 
+/** The questions asked as a spell is cast that are custom tasks of this module, by the name they are queued with. */
+const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrary, t: Task) => void>> = {
+  waterbend: runWaterbend,
+  way: runWay,         // castWays.ts: which way it is cast
+  extra: runExtra,     // castWays.ts: whether an optional additional cost is paid
+  kicker: runKicker,   // kicker.ts
+  times: runTimes,
+  gift: runGift,
+  either: runEither,
+  convoke: (state, lib, t) => {
+    const spell = findObject(state, String(t.memo.obj));
+    const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)).mana ?? [] : [];
+    runConvoke(state, lib, t, cost);
+  },
+};
+
 export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
   // The custom task is the question whether the spell is kicked (kicker.ts).
   // Or which way it is cast, or whether an optional additional cost is paid (castWays.ts).
-  if ((t as Task).k === 'custom') {
-    const name = (t as unknown as { name: string }).name;
-    if (name === 'convoke') {
-      const spell = findObject(state, String((t as Task).memo.obj));
-      const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)).mana ?? [] : [];
-      return runConvoke(state, lib, t as Task, cost);
-    }
-    if (name === 'waterbend') return runWaterbend(state, lib, t as Task);
-    return name === 'way' ? runWay(state, lib, t as Task) : name === 'extra' ? runExtra(state, lib, t as Task) : name === 'times' ? runTimes(state, lib, t as Task) : name === 'gift' ? runGift(state, lib, t as Task) : name === 'either' ? runEither(state, lib, t as Task) : runKicker(state, lib, t as Task);
+  const asked = t as Task;
+  if (asked.k === 'custom') {
+    const run = Object.hasOwn(CAST_QUESTIONS, asked.name) ? CAST_QUESTIONS[asked.name] : undefined;
+    // A name no question has is a mistake in the code that queued it: said at once (apply refuses the
+    // action and leaves the game as it was), not answered as if it were the kicker question.
+    if (!run) throw new Error('casting: no question named ' + asked.name);
+    return run(state, lib, asked);
   }
   const obj = findObject(state, t.obj);
   const st = obj?.stack;
@@ -554,12 +570,29 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
   switch (t.sub) {
     case 'modes': {
       // CR 601.2b: modes first, then the value of X.
+      // Each list of modes is asked about in turn (CR 700.2, modes.ts); the answer is for the one asked last.
       let stage = t.stage;
+      if (stage === 1) {
+        const list = nextList(steps, st);
+        settleModes(steps, st, list, takeAnswer(state, 'modes').modes);
+        // Another list is asked about next: a choice of this one that needs a target there is not is said at once (CR 601.2c, 601.2e).
+        if (nextList(steps, st) >= 0) {
+          const own = targetReqs(steps, modalsOf(steps).map((_m, k) => (k === list ? modesFor(st, k) : [])));
+          if (!own.every((req) => targetsFor(state, lib, obj, req))) {
+            endCast(state, 'cancelled');
+            return;
+          }
+        }
+        stage = 0;
+      }
       if (stage === 0) {
-        const modal = steps.find((s) => s.op === 'modal');
-        // "Choose one at random": nobody is asked (random.ts).
-        if (modal && modal.op === 'modal' && modal.random) st.modes = randomModes(state, lib, obj, steps, modal);
-        else if (modal && modal.op === 'modal') {
+        for (let list = nextList(steps, st); list >= 0; list = nextList(steps, st)) {
+          const modal = modalsOf(steps)[list] as Modal;
+          // "Choose one at random": nobody is asked (random.ts).
+          if (modal.random) {
+            settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
+            continue;
+          }
           const min = Math.min(modal.min, modal.modes.length);
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
@@ -749,22 +782,21 @@ function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: r
   const convoked = obj.stack?.convoked ?? [];
   if (convoked.length > 0 && cost.mana) {
     const creatures = convoked.map((id) => ({ id, colors: chars(state, lib, id).colors }));
-    return { ...cost, mana: convokeReduce(obj.stack?.way?.anyMana ? payableWith(obj.stack.way, cost.mana) : cost.mana, creatures).mana };
+    // Every creature tapped pays for something; of the ways to share it out, the first whose rest can be paid.
+    const ways = convokeWays(obj.stack?.way?.anyMana ? payableWith(obj.stack.way, cost.mana) : cost.mana, creatures).filter((w) => w.paid.length === creatures.length);
+    const rest = ways.map((w) => ({ ...cost, mana: w.mana }));
+    return rest.find((left) => costs.couldPayFor(state, lib, obj.controller, left, obj.id, obj.stack?.x ?? 0)) ?? rest[0] ?? cost;
   }
   return obj.stack?.way?.anyMana && cost.mana ? { ...cost, mana: payableWith(obj.stack.way, cost.mana) } : cost;
 }
 
 /** CR 601.2b, 601.2f: the additional costs of the modes chosen join the total cost. */
 function withModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[], cost: ReturnType<typeof costs.totalCost>): ReturnType<typeof costs.totalCost> {
-  const modal = steps.find((s): s is Extract<StepIR, { op: 'modal' }> => s.op === 'modal' && s.costs !== undefined);
-  if (!modal || !obj.stack || modeCostsWaived(state, lib, obj, modal)) return cost;
+  if (!obj.stack) return cost;
+  const extras = extraModeCosts(state, lib, obj, obj.stack, steps);
   const mana: CostSymbol[] = clone(cost.mana ?? []);
   const parts = [...cost.parts];
-  let any = false;
-  for (const i of obj.stack.modes) {
-    const extra = modal.costs?.[i];
-    if (!extra) continue;
-    any = true;
+  for (const extra of extras) {
     for (const s of extra.mana ?? []) {
       const generic = s.kind === 'generic' ? mana.find((m) => m.kind === 'generic') : undefined;
       if (s.kind === 'generic' && generic && generic.kind === 'generic') generic.n += s.n;
@@ -773,7 +805,13 @@ function withModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, step
     }
     parts.push(...clone(extra.parts));
   }
-  return any ? { ...cost, mana, parts } : cost;
+  return extras.length > 0 ? { ...cost, mana, parts } : cost;
+}
+
+/** The additional costs of the modes chosen, of every list of modes, that have to be paid now. */
+function extraModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, st: StackData, steps: readonly StepIR[]): CostIR[] {
+  const lists = modeLists(steps, st);
+  return modalsOf(steps).flatMap((modal, k) => (modal.costs === undefined || modeCostsWaived(state, lib, obj, modal) ? [] : (lists[k] ?? []).flatMap((i) => modal.costs?.[i] ?? [])));
 }
 
 /** The permanents a rule in force makes a spell cost more for targeting ("Spells your opponents cast that target ~ cost an additional 3 life to cast", CR 601.2f). */
@@ -860,10 +898,10 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
   }
   const payable = (x: number): boolean => {
     st.x = x;
-    let cost = wholeCost(state, lib, obj, steps);
+    const cost = wholeCost(state, lib, obj, steps);
     // CR 702.51a: untapped creatures may pay part of it, X included.
-    if (cost.mana && chars(state, lib, obj.id).keywords.includes('convoke')) cost = { ...cost, mana: convokeReduce(cost.mana, convokers(state, lib, seat)).mana };
-    return costs.couldPayFor(state, lib, seat, cost, obj.id, x);
+    const manas = cost.mana && chars(state, lib, obj.id).keywords.includes('convoke') ? convokeWays(cost.mana, convokers(state, lib, seat)).map((w) => w.mana) : [cost.mana];
+    return manas.some((mana) => costs.couldPayFor(state, lib, seat, mana ? { ...cost, mana } : cost, obj.id, x));
   };
   // Seldom is X above the mana there could be and a little that cost reductions take off: looked for there first.
   const made = manaSources(state, lib, seat).reduce((n, s) => n + Math.max(0, ...s.produces.map((p) => p.length)), 0);
@@ -903,8 +941,7 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   if (!st) return false;
   // CR 107.3b: a spell cast without paying its mana cost, or for another cost without X, has an X of 0 and nobody is asked.
   const d = st.kind === 'spell' ? chars(state, lib, obj.id) : null;
-  const modal = effectSteps(state, lib, obj).find((s): s is Extract<StepIR, { op: 'modal' }> => s.op === 'modal' && s.costs !== undefined);
-  const ofModes = modal && !modeCostsWaived(state, lib, obj, modal) ? st.modes.flatMap((i) => modal.costs?.[i]?.mana ?? []) : [];
+  const ofModes = extraModeCosts(state, lib, obj, st, effectSteps(state, lib, obj)).flatMap((extra) => extra.mana ?? []);
   const mana = d ? [...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
   // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
   return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && st.ability.loyaltyX !== undefined)
@@ -1003,8 +1040,8 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
  * reflexive or delayed trigger, CR 603.12, 603.7) are objects of their own: their targets are
  * chosen when THEY are activated or put on the stack (CR 602.2b, 603.3d), so they are not walked.
  */
-export function targetReqs(steps: readonly StepIR[], modes: readonly number[]): TargetReq[] {
-  return targetSlots(steps, modes).map((slot) => slot.req);
+export function targetReqs(steps: readonly StepIR[], lists: ModeLists): TargetReq[] {
+  return targetSlots(steps, lists).map((slot) => slot.req);
 }
 
 /**
@@ -1012,8 +1049,7 @@ export function targetReqs(steps: readonly StepIR[], modes: readonly number[]): 
  * The targets chosen are kept in this order (StackData.targets), so of a modal effect the list
  * holds only those of the chosen modes: a reference finds its own by its number, not by position.
  */
-export function targetSlots(steps: readonly StepIR[], modes: readonly number[]): { i: number; req: TargetReq }[] {
-  const chosen = steps.flatMap((s) => (s.op === 'modal' ? modes.flatMap((i) => s.modes[i]?.steps ?? []) : [s]));
+export function targetSlots(steps: readonly StepIR[], lists: ModeLists): { i: number; req: TargetReq }[] {
   const found = new Map<number, TargetReq>();
   const walk = (value: unknown): void => {
     if (typeof value !== 'object' || value === null) return;
@@ -1037,7 +1073,7 @@ export function targetSlots(steps: readonly StepIR[], modes: readonly number[]):
     }
     Object.values(rec).forEach(walk);
   };
-  walk(chosen);
+  walk(chosenSteps(steps, lists));
   return [...found.keys()].sort((a, b) => a - b).map((i) => ({ i, req: found.get(i) as TargetReq }));
 }
 
@@ -1054,13 +1090,27 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
 }
 
 /**
+ * Whether what a requirement needs is there to be targeted (CR 601.2c). without: what its caster
+ * could not pay for targeting (dearTargets, dearBefore) is no target to count on. "For each
+ * opponent, ... target ..." needs one for each such player who has a legal one, so nothing when
+ * nobody has (division.ts announcedReqs asks for that many).
+ */
+export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, req: TargetReq, without: readonly ObjId[] = []): boolean {
+  if (req.min === 0) return true;
+  const legal = targetCandidates(state, lib, as, req);
+  const open = legal.filter((c) => !('obj' in c && without.includes(c.obj)));
+  if (!req.onePer) return open.length >= req.min;
+  const players = (list: readonly Target[]): number => new Set(list.flatMap((c) => ('obj' in c ? [chars(state, lib, c.obj).controller] : []))).size;
+  return players(open) === players(legal);
+}
+
+/**
  * The modes the suggestion takes (CR 700.2): the first ones whose own targets are there, so that
  * the default answer can be carried through whenever any choice can; else simply the first.
  */
 export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, without: readonly ObjId[] = []): number[] {
   const min = Math.min(modal.min, modal.modes.length);
-  // without: what its caster could not pay for targeting (dearTargets, dearBefore) is no target a mode can count on.
-  const there = (mode: number): boolean => targetReqs(steps, [mode]).every((req) => req.min === 0 || targetCandidates(state, lib, as, req).filter((c) => !('obj' in c && without.includes(c.obj))).length >= req.min);
+  const there = (mode: number): boolean => targetReqs(steps, onlyModes(steps, modal, [mode])).every((req) => targetsFor(state, lib, as, req, without));
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);
   if (able.length >= min) return able.slice(0, min);
@@ -1289,18 +1339,20 @@ function ownAdditional(d: Derived, early = false): { mana: CostSymbol[]; parts: 
  */
 function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameObject, without: readonly ObjId[] = []): boolean {
   const steps = effectSteps(state, lib, as);
-  const modal = steps.find((s) => s.op === 'modal');
   const caster = { ...as, controller: seat };
-  const modes = modal && modal.op === 'modal' ? suggestedModes(state, lib, caster, steps, modal, without) : [];
-  const reqs = targetReqs(steps, modes);
-  // without: what its caster could not pay for targeting (dearBefore).
+  const lists = modalsOf(steps).map((modal) => suggestedModes(state, lib, caster, steps, modal, without));
+  const reqs = targetReqs(steps, lists);
+  if (!reqs.every((req) => targetsFor(state, lib, caster, req, without))) return false;
+  if (!reqs.some((req) => req.apart)) return true;
+  // CR 601.2c, 115.3: with "another target", there must be different ones to choose.
   const candidates = (req: TargetReq): Target[] => {
     const all = targetCandidates(state, lib, caster, req);
     return without.length === 0 ? all : all.filter((c) => !('obj' in c && without.includes(c.obj)));
   };
-  if (!reqs.some((req) => req.apart)) return reqs.every((req) => req.min === 0 || candidates(req).length >= req.min);
-  // CR 601.2c, 115.3: with "another target", there must be different ones to choose.
-  return firstTargets(reqs, reqs.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
+  // "For each opponent, ... another target ...": as many as there are opponents with a legal one (division.ts).
+  const announced = reqs.some((req) => req.onePer) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes: lists[0] ?? [], ...(lists.length > 1 ? { moreModes: lists.slice(1) } : {}) } }) : reqs;
+  const needed = reqs.map((req, i) => (req.onePer ? announced[i] ?? req : req));
+  return firstTargets(needed, needed.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
 }
 
 /**
@@ -1324,7 +1376,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     const parts = [...base.parts, ...own.parts, ...costs.changedParts(at, lib, seat, asCast)];
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
     const help = asCast.keywords.includes('convoke') ? convokers(at, lib, seat) : [];
-    return manas.map((mana) => (help.length > 0 ? convokeReduce(mana, help).mana : mana)).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null));
+    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null));
   });
 }
 
@@ -1340,7 +1392,7 @@ function dearBefore(state: GameState, lib: CardLibrary, seat: Seat, card: GameOb
   if (sources.length === 0) return [];
   const caster = { ...asSpell, controller: seat };
   const steps = effectSteps(state, lib, caster);
-  const reqs = targetReqs(steps, steps.flatMap((s) => (s.op === 'modal' ? s.modes.map((_m, i) => i) : [])));
+  const reqs = targetReqs(steps, modalsOf(steps).map((modal) => modal.modes.map((_m, i) => i)));
   return sources.filter((id) => !aimedWith(state, lib, caster, reqs, id).some((targets) => {
     const aimed: GameObject = { ...asSpell, stack: asSpell.stack ? { ...asSpell.stack, targets } : null };
     return couldPayToCast(state, lib, seat, card, face, info, asCast, tax, { ...state, objects: { ...state.objects, [card.id]: aimed } });
@@ -1352,7 +1404,8 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
     // CR 700.2: a mode chosen earlier this turn is not offered again by "that hasn't been chosen this turn".
     // Only the choice made as the ability is activated (CR 602.2b): a later choice inside its effect is another matter.
     const st = prompt.for === null || state.casting?.obj !== prompt.for ? undefined : findObject(state, prompt.for)?.stack;
-    const spent = st ? chosenModes(state, st.source, st.abilityIndex, st.ability) : [];
+    // It is the first list that says so (turnFacts.ts), and only its own choice is held to it.
+    const spent = st?.ability?.kind === 'activated' && nextList(st.ability.effect.steps, st) === 0 ? chosenModes(state, st.source, st.abilityIndex, st.ability) : [];
     return answer.modes.some((m) => spent.includes(m)) ? 'That mode was already chosen this turn.' : null;
   }
   if (prompt.body.k !== 'targets' || answer.k !== 'targets') return null;
@@ -1387,6 +1440,10 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
  * as the timing rules and the quick affordability check (costs.canPay) allow. Pure.
  */
 export function playableActions(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
+  return withOneBoard(state, lib, () => offered(state, lib, seat));
+}
+
+function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
   const hints: ActionHint[] = [];
   if (state.stage !== 'playing' || !isPlaying(state, seat)) return hints;
   if (canCancel(state, seat)) hints.push({ action: { t: 'cancel' }, obj: state.casting?.obj ?? null, label: 'Cancel' });

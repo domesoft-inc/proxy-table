@@ -1,15 +1,19 @@
 // The editor's dialogs: opening a deck (one of My decks, a copy of a folder deck, a file), bringing
 // in a pasted list, the deck as text to copy, and the questions asked before something is deleted.
-import { type DeckList } from '@proxytable/shared';
+import { colorIdentityOf, type CardRef, type DeckEntry, type DeckList } from '@proxytable/shared';
 import type { CardIndex, DeckFileInfo } from '../../data/cardIndex.js';
 import { myDeckId, type MyDeckInfo } from '../../data/myDecks.js';
-import { h, setChildren } from '../dom.js';
+import { isDesktopApp } from '../../net/serverAddress.js';
+import { h, setChildren, setText } from '../dom.js';
+import { deckMatches } from '../lobbyModel.js';
 import { TEXT_FORMATS, bookOf, deckAsCod, deckAsText, matchCards, nameFromFile, readDeckText, type TextFormat, type Unmatched } from './importDeck.js';
-import { closePopover, plural, select, type EditorCtx } from './kit.js';
+import { cardBox, closePopover, colorPips, menu, plural, select, type EditorCtx } from './kit.js';
 import { entryKey, replaceCard, replaceEntries, removeEntry } from './model.js';
 import { codFileName } from '@proxytable/shared';
 
-export const WHERE_DECKS_LIVE = 'Your decks are saved in this browser, on this computer. Use Export to put one in your Cockatrice decks folder.';
+export const WHERE_DECKS_LIVE = isDesktopApp()
+  ? 'Your decks are saved in the app, with a copy of each in the Proxy Table Decks folder in your Documents.'
+  : 'Your decks are saved in this browser, on this computer. Use Export to put one in your Cockatrice decks folder.';
 
 export interface DialogDeps extends EditorCtx {
   /** The decks of the Cockatrice folder (never My decks). */
@@ -51,6 +55,9 @@ export function dialog(ctx: Pick<EditorCtx, 'layer'>, title: string, body: HTMLE
   ctx.layer.append(overlay);
   return { element: box, close };
 }
+
+/** What deleting a deck takes with it. */
+export const DELETED_FROM = isDesktopApp() ? 'from the app, along with the file it wrote for it in your Proxy Table Decks folder (a file you put there yourself stays)' : 'from this browser';
 
 /** Asks before something that cannot be undone. Resolves true when the player agrees. */
 export function confirmDialog(ctx: Pick<EditorCtx, 'layer'>, title: string, text: string, yes: string): Promise<boolean> {
@@ -176,51 +183,144 @@ export function unmatchedDialog(ctx: EditorCtx, unmatched: readonly Unmatched[])
   draw();
 }
 
+/** What a row of "Load deck" shows of a deck beyond its name. */
+interface Face {
+  /** The banner card, else the first commander: the row's picture. */
+  card: CardRef | undefined;
+  commanders: string[];
+  colors: string;
+}
+
+function faceOf(ctx: DialogDeps, entries: readonly DeckEntry[], banner: string | undefined): Face {
+  const ref = (e: DeckEntry): CardRef => ({ name: e.name, set: e.set, num: e.num });
+  const commanders = entries.filter((e) => e.zone === 'commander');
+  const bannerName = banner?.trim() ?? '';
+  const bannerEntry = entries.find((e) => e.name === bannerName);
+  const card = bannerName !== '' ? (bannerEntry ? ref(bannerEntry) : { name: bannerName, set: '', num: '' }) : commanders[0] && ref(commanders[0]);
+  const found = new Set<string>();
+  for (const e of commanders.length > 0 ? commanders : entries.filter((x) => x.zone === 'main')) {
+    const data = ctx.state.index.findCard(ref(e));
+    if (data) for (const c of colorIdentityOf(data)) found.add(c);
+  }
+  return { card, commanders: commanders.map((e) => e.name), colors: [...'WUBRG'].filter((c) => found.has(c)).join('') };
+}
+
+const initials = (name: string): string => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
+
+/** One deck: its picture and name, what is in it, and any buttons of its own. */
+/** What a row's picture needs, kept while the deck is unchanged: reading every deck in full is slow. */
+const faces = new WeakMap<object, Map<string, { updatedAt: number; entries: readonly DeckEntry[]; banner: string }>>();
+
+class LoadRow {
+  readonly element: HTMLLIElement;
+  private readonly art = h('span.de-load-art', { 'aria-hidden': 'true' });
+  private readonly sub = h('span.de-load-commander.de-dim');
+  private readonly meta = h('span.de-load-meta.de-dim');
+  private commanders: string[] = [];
+
+  constructor(private readonly name: string, hint: string, open: () => unknown, tag: string, ...extra: HTMLElement[]) {
+    setText(this.art, initials(name));
+    this.element = h(
+      'li.de-load-row',
+      { dataset: { name } },
+      h(
+        'button.de-deck-open',
+        { type: 'button', title: hint, onclick: open },
+        this.art,
+        h('span.de-load-text', null, h('span.de-deck-title', null, name, tag !== '' ? h('span.de-tag', null, tag) : null), this.sub, this.meta),
+      ),
+      ...extra,
+    );
+  }
+
+  /** Fills in the picture and the details once the deck has been read. */
+  show(ctx: DialogDeps, face: Face, details: string): void {
+    this.commanders = face.commanders;
+    setText(this.sub, face.commanders.join(' & '));
+    setChildren(this.meta, [colorPips(face.colors), h('span', null, details)]);
+    if (!face.card) return;
+    this.art.dataset.card = face.card.name;
+    setChildren(this.art, [cardBox(ctx, face.card, ctx.state.index.findCard(face.card))]);
+  }
+
+  note(text: string): void {
+    setText(this.sub, text);
+  }
+
+  filter(query: string): void {
+    this.element.hidden = !deckMatches(query, this.name, this.commanders);
+  }
+}
+
 /** "Load deck": My decks, the Cockatrice folder's decks (opened as a copy), or a file. */
 export function openDeckDialog(ctx: DialogDeps): void {
   const { state } = ctx;
   const mine = h('ul.de-deck-list', { 'aria-label': 'My decks' });
   const folder = h('ul.de-deck-list', { 'aria-label': 'Decks in the Cockatrice folder' });
   const fileInput = h('input', { type: 'file', accept: '.cod,.txt,.dec,.mwDeck,text/plain,text/xml', multiple: true, hidden: true });
-  const drawMine = async (): Promise<void> => {
-    const decks = await state.decks.list().catch(() => [] as MyDeckInfo[]);
-    setChildren(
-      mine,
-      decks.length === 0
-        ? [h('li.de-dim', null, 'No decks yet. Every deck you build here is kept in this list.')]
-        : decks.map((deck) => {
-            const open = deck.id === state.deck.id;
-            const title = deck.name === '' ? 'Untitled deck' : deck.name;
-            return h(
-              'li',
-              null,
-              h(
-                'button.de-deck-open',
-                { type: 'button', title: 'Open ' + title, onclick: async () => {
-                  await state.open(deck.id);
-                  d.close();
-                } },
-                h('span.de-deck-title', null, title, open ? h('span.de-tag', null, 'open now') : null),
-                h('span.de-dim', null, plural(deck.cards, 'card') + (deck.commanders.length > 0 ? ' · ' + deck.commanders.join(' & ') : '') + ' · changed ' + when(deck.updatedAt)),
-              ),
-              h('button.btn.mini', { type: 'button', onclick: async () => {
-                const copy = await state.duplicate(deck.id);
-                if (copy) ctx.toast('Made “' + copy.name + '”.');
-                await drawMine();
-              } }, 'Duplicate'),
-              h('button.btn.mini', { type: 'button', onclick: async () => {
-                const full = await state.decks.load(deck.id);
-                if (full) ctx.download(codFileName(full.name), deckAsCod(open ? state.deck : full));
-              } }, 'Export'),
-              h('button.btn.mini.danger', { type: 'button', onclick: async () => {
-                if (!(await confirmDialog(ctx, 'Delete this deck?', '“' + title + '” will be deleted from this browser. This cannot be undone.', 'Delete'))) return;
-                await state.remove(deck.id);
-                await drawMine();
-              } }, 'Delete'),
-            );
-          }),
-    );
+  const search = h('input.de-load-search', { type: 'search', placeholder: 'Search decks or commanders', 'aria-label': 'Search decks', autocomplete: 'off', spellcheck: false });
+  let myRows: LoadRow[] = [];
+  let folderRows: LoadRow[] = [];
+  const filter = (): void => {
+    for (const row of [...myRows, ...folderRows]) row.filter(search.value);
   };
+  search.addEventListener('input', filter);
+
+  /** Set when the window closes, and counted up at each redraw: an older pass over the rows stops. */
+  let closed = false;
+  let pass = 0;
+  const seen = faces.get(state.store) ?? new Map<string, { updatedAt: number; entries: readonly DeckEntry[]; banner: string }>();
+  faces.set(state.store, seen);
+  const drawMine = async (): Promise<void> => {
+    const mineNow = ++pass;
+    const decks = await state.decks.list().catch(() => [] as MyDeckInfo[]);
+    const drawn = decks.map((deck) => {
+      const open = deck.id === state.deck.id;
+      const title = deck.name === '' ? 'Untitled deck' : deck.name;
+      const exportOne = async (): Promise<void> => {
+        const full = await state.decks.load(deck.id);
+        if (full) ctx.download(codFileName(full.name), deckAsCod(open ? state.deck : full));
+      };
+      const duplicate = async (): Promise<void> => {
+        const copy = await state.duplicate(deck.id);
+        if (copy) ctx.toast('Made “' + copy.name + '”.');
+        await drawMine();
+      };
+      const remove = async (): Promise<void> => {
+        if (!(await confirmDialog(ctx, 'Delete this deck?', '“' + title + '” will be deleted ' + DELETED_FROM + '. This cannot be undone.', 'Delete'))) return;
+        await state.remove(deck.id);
+        await drawMine();
+      };
+      const more: HTMLButtonElement = h(
+        'button.btn.mini.de-load-more',
+        { type: 'button', title: 'More for ' + title, 'aria-label': 'More for ' + title, onclick: () => menu(ctx, more, [
+          { label: 'Duplicate', run: () => void duplicate() },
+          { label: 'Export', run: () => void exportOne() },
+          { label: 'Delete', separator: true, run: () => void remove() },
+        ]) },
+        '⋯',
+      );
+      const row = new LoadRow(title, 'Open ' + title, async () => {
+        await state.open(deck.id);
+        d.close();
+      }, open ? 'open now' : '', more);
+      return { deck, open, row };
+    });
+    myRows = drawn.map((x) => x.row);
+    setChildren(mine, decks.length === 0 ? [h('li.de-dim', null, 'No decks yet. Every deck you build here is kept in this list.')] : myRows.map((r) => r.element));
+    for (const { deck, open, row } of drawn) {
+      if (closed || mineNow !== pass) return;
+      let kept = seen.get(deck.id);
+      if (open || kept?.updatedAt !== deck.updatedAt) {
+        const full = open ? state.deck : await state.decks.load(deck.id).catch(() => undefined);
+        kept = { updatedAt: deck.updatedAt, entries: full?.entries ?? [], banner: full?.bannerCard ?? '' };
+        if (full) seen.set(deck.id, kept);
+      }
+      row.show(ctx, faceOf(ctx, kept.entries, kept.banner), plural(deck.cards, 'card') + ' · changed ' + when(deck.updatedAt));
+    }
+    filter();
+  };
+
   const drawFolder = async (): Promise<void> => {
     let decks: DeckFileInfo[] = [];
     try {
@@ -228,31 +328,32 @@ export function openDeckDialog(ctx: DialogDeps): void {
     } catch (error) {
       return setChildren(folder, [h('li.de-warn', null, 'Could not list the folder’s decks: ' + (error instanceof Error ? error.message : String(error)))]);
     }
-    setChildren(
-      folder,
-      decks.length === 0
-        ? [h('li.de-dim', null, 'There are no decks in the Cockatrice folder’s decks folder.')]
-        : decks.map((deck) =>
-            h(
-              'li',
-              null,
-              h(
-                'button.de-deck-open',
-                { type: 'button', title: 'Open a copy of ' + deck.name, onclick: async () => {
-                  try {
-                    await adoptDeck(ctx, await ctx.folderDecks.loadDeck(deck.file), deck.file);
-                    d.close();
-                  } catch (error) {
-                    ctx.toast('That deck could not be read: ' + (error instanceof Error ? error.message : String(error)));
-                  }
-                } },
-                h('span.de-deck-title', null, deck.name),
-                h('span.de-dim', null, deck.file),
-              ),
-              h('span.de-dim', null, 'opens as a copy'),
-            ),
-          ),
-    );
+    const drawn = decks.map((deck) => {
+      const row = new LoadRow(deck.name, 'Open a copy of ' + deck.name, async () => {
+        try {
+          await adoptDeck(ctx, await ctx.folderDecks.loadDeck(deck.file), deck.file);
+          d.close();
+        } catch (error) {
+          ctx.toast('That deck could not be read: ' + (error instanceof Error ? error.message : String(error)));
+        }
+      }, 'opens as a copy');
+      return { deck, row };
+    });
+    folderRows = drawn.map((x) => x.row);
+    setChildren(folder, decks.length === 0 ? [h('li.de-dim', null, 'There are no decks in the Cockatrice folder’s decks folder.')] : folderRows.map((r) => r.element));
+    filter();
+    // One at a time, as the room's deck list reads them.
+    for (const { deck, row } of drawn) {
+      if (closed) return;
+      try {
+        const list = await ctx.folderDecks.loadDeck(deck.file);
+        const cards = list.entries.reduce((n, e) => n + (e.zone === 'main' || e.zone === 'commander' ? e.count : 0), 0);
+        row.show(ctx, faceOf(ctx, list.entries, list.bannerCard), plural(cards, 'card') + ' · ' + deck.file);
+      } catch {
+        row.note('This file cannot be read.');
+      }
+      filter();
+    }
   };
   fileInput.addEventListener('change', async () => {
     const files = [...(fileInput.files ?? [])];
@@ -273,6 +374,7 @@ export function openDeckDialog(ctx: DialogDeps): void {
     'div.de-dialog-body',
     null,
     h('p.de-where', null, WHERE_DECKS_LIVE),
+    search,
     h('div.de-dialog-head', null, h('h3', null, 'My decks'), h('button.btn.mini', { type: 'button', title: 'Download every one of My decks as its own .cod file', onclick: () => void exportAll(ctx) }, 'Export all')),
     mine,
     h('h3', null, 'Decks in your Cockatrice folder'),
@@ -280,7 +382,8 @@ export function openDeckDialog(ctx: DialogDeps): void {
     folder,
     h('div.de-dialog-actions', null, fileInput, h('button.btn', { type: 'button', onclick: () => fileInput.click() }, 'Import .cod or .txt files…'), h('button.btn', { type: 'button', onclick: () => (d.close(), importDialog(ctx)) }, 'Paste a list…')),
   );
-  const d = dialog(ctx, 'Load deck', body, { wide: true });
+  const d = dialog(ctx, 'Load deck', body, { wide: true, onClose: () => (closed = true) });
+  d.element.className += ' de-load';
   void drawMine();
   void drawFolder();
 }

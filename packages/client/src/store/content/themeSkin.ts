@@ -37,6 +37,8 @@ const BASE = [
   '::selection{background:var(--pt-accent);color:var(--pt-accent-ink);}',
   '*{scrollbar-color:color-mix(in srgb,var(--pt-accent) 70%,transparent) transparent;}',
   rule(FIELDS, 'border-color:var(--pt-border);'),
+  // These are filled by a gradient, which every tier's texture replaces: without this they are clear.
+  rule(['.ptl .ptl-card', '.ptl .ptl-dialog'], 'background-color:var(--pt-surface);'),
 ].join('');
 
 /** A hand that cannot draw a straight corner. */

@@ -1,6 +1,17 @@
-// The two background tracks, made from plain arithmetic like the other built-in sounds. Both are
-// original. Making one takes a second or so, so the page asks the sound worker for it
-// (store/sound/builder.ts). No imports: tools can load this file on its own.
+// The background tracks, made from plain arithmetic like the other built-in sounds. All are original.
+// Making one takes a second or so, so the page asks the sound worker for it (store/sound/builder.ts).
+// Here: the menu, the lobby, and the three songs built the same way. songs/ has the instruments and
+// the songs that each build in their own way.
+
+import { MUSIC_RATE, type Loop, type Samples, hz, voice, Tape, pluck, soften, pad, flute, bass, drum, snare, crash, reed, choir, chime, forget, type OwnSong } from './songs/synth.js';
+import type { SongId } from './songList.js';
+import { ball } from './songs/ball.js';
+import { clockwork } from './songs/clockwork.js';
+import { deep } from './songs/deep.js';
+import { neon } from './songs/neon.js';
+import { tavern } from './songs/tavern.js';
+
+export type { Loop } from './songs/synth.js';
 
 /**
  * The in-game music is layers that play together: a calm bed with a tension layer, an action layer,
@@ -8,155 +19,10 @@
  */
 export type GameLayer = 'calm' | 'tense' | 'battle' | 'onslaught' | 'cataclysm' | 'heavenCalm' | 'heavenTense' | 'heavenBattle' | 'heavenOnslaught' | 'heavenCataclysm';
 
-/** The in-game songs. A game plays one of them, chosen at random. */
-export const SONGS = ['march', 'storm', 'dunes'] as const;
-export type SongId = (typeof SONGS)[number];
-
 /** A layer of the march goes by its own name; the other songs add theirs. */
 type OfSong = GameLayer | 'ascend';
 /** `ascend` is no loop: it is played once, on the way up to heaven. */
 export type TrackId = 'menu' | 'lobby' | 'heart' | OfSong | `${OfSong}@${Exclude<SongId, 'march'>}`;
-
-export const MUSIC_RATE = 44100;
-
-/** One loop, left and right. Its end runs into its start, so it can repeat for ever. */
-export type Loop = [Float32Array, Float32Array];
-
-type Samples = Float64Array;
-
-const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
-
-function voice(seconds: number, fn: (t: number) => number): Samples {
-  const out = new Float64Array(Math.round(seconds * MUSIC_RATE));
-  for (let i = 0; i < out.length; i++) out[i] = fn(i / MUSIC_RATE);
-  return out;
-}
-
-/** The mix of one loop: instruments are placed on it, then it is given its room and level. */
-class Tape {
-  private readonly n: number;
-  private readonly dry: [Samples, Samples];
-  private readonly send: [Samples, Samples];
-  private seed = 7;
-
-  constructor(seconds: number) {
-    this.n = Math.round(seconds * MUSIC_RATE);
-    this.dry = [new Float64Array(this.n), new Float64Array(this.n)];
-    this.send = [new Float64Array(this.n), new Float64Array(this.n)];
-  }
-
-  /** Noise from -1 to 1, the same every time. */
-  rand = (): number => ((this.seed = (this.seed * 48271) % 2147483647) / 2147483647) * 2 - 1;
-
-  /** Adds a mono voice. Anything past the end wraps to the start, so the loop has no seam. */
-  add(at: number, samples: Samples, gain: number, pan: number, room: number): void {
-    const from = Math.round(at * MUSIC_RATE);
-    const l = gain * Math.cos(((pan + 1) * Math.PI) / 4);
-    const r = gain * Math.sin(((pan + 1) * Math.PI) / 4);
-    for (let i = 0; i < samples.length; i++) {
-      const j = (((from + i) % this.n) + this.n) % this.n;
-      const v = samples[i]!;
-      this.dry[0][j]! += v * l;
-      this.dry[1][j]! += v * r;
-      this.send[0][j]! += v * l * room;
-      this.send[1][j]! += v * r * room;
-    }
-  }
-
-  /** Damped feedback combs then all-passes. Run over the loop twice so the tail wraps. */
-  private room(input: Samples, delays: readonly number[]): Samples {
-    const n = this.n;
-    const out = new Float64Array(n);
-    for (const seconds of delays) {
-      const line = new Float64Array(Math.round(seconds * MUSIC_RATE));
-      let low = 0;
-      for (let i = 0, p = 0; i < n * 2; i++, p = (p + 1) % line.length) {
-        const y = line[p]!;
-        low += 0.45 * (y - low);
-        line[p] = input[i % n]! + low * 0.82;
-        if (i >= n) out[i - n]! += y / delays.length;
-      }
-    }
-    for (const seconds of [0.0051, 0.0017]) {
-      const line = new Float64Array(Math.round(seconds * MUSIC_RATE));
-      const source = out.slice();
-      for (let i = 0, p = 0; i < n * 2; i++, p = (p + 1) % line.length) {
-        const held = line[p]!;
-        line[p] = source[i % n]! + held * 0.5;
-        if (i >= n) out[i - n] = held - 0.5 * line[p]!;
-      }
-    }
-    return out;
-  }
-
-  /** The finished loop, its loudest sample at `peakDb`. */
-  finish(wetness: number, peakDb = -6): Loop {
-    const wet = [this.room(this.send[0], [0.0297, 0.0371, 0.0411, 0.0437]), this.room(this.send[1], [0.0313, 0.0359, 0.0427, 0.0461])];
-    const mix = this.dry.map((channel, c) => channel.map((v, i) => v + wet[c]![i]! * wetness));
-    let peak = 0;
-    for (const channel of mix) for (const v of channel) peak = Math.max(peak, Math.abs(v));
-    const level = 10 ** (peakDb / 20) / peak;
-    return [Float32Array.from(mix[0]!, (v) => v * level), Float32Array.from(mix[1]!, (v) => v * level)];
-  }
-}
-
-/** Plucked string (Karplus-Strong), for the harp. */
-function pluck(rand: () => number, midi: number, seconds = 2.2): Samples {
-  const period = MUSIC_RATE / hz(midi) - 0.5; // the two-point average adds half a sample
-  const size = Math.floor(period);
-  const frac = period - size;
-  const line = new Float64Array(Math.round(seconds * MUSIC_RATE));
-  let soft = 0;
-  for (let i = 0; i <= size; i++) line[i] = soft = soft * 0.55 + rand() * 0.45;
-  for (let i = size + 1; i < line.length; i++) {
-    const a = line[i - size]! * (1 - frac) + line[i - size - 1]! * frac;
-    const b = line[i - size - 1]! * (1 - frac) + (line[i - size - 2] ?? 0) * frac;
-    line[i] = 0.498 * (a + b);
-  }
-  const fade = Math.round(0.2 * MUSIC_RATE);
-  for (let i = 0; i < fade; i++) line[line.length - 1 - i]! *= i / fade;
-  return line;
-}
-
-/** Takes the pick's edge off. */
-function soften(samples: Samples): Samples {
-  let low = 0;
-  return samples.map((v) => (low += 0.3 * (v - low)));
-}
-
-/** Slow, wide string-like pad: a few detuned soft partials. */
-function pad(midi: number, length: number, detune: number): Samples {
-  const f = hz(midi) * detune;
-  const attack = 0.9;
-  const release = 1.4;
-  return voice(length + release, (t) => {
-    const env = Math.min(1, t / attack) * (t < length ? 1 : Math.max(0, 1 - (t - length) / release));
-    const w = 2 * Math.PI * f * t + 0.6 * Math.sin(2 * Math.PI * 4.2 * t) * 0.3;
-    return env * (Math.sin(w) + 0.32 * Math.sin(2 * w) + 0.14 * Math.sin(3 * w) + 0.05 * Math.sin(4 * w));
-  });
-}
-
-/** Breathy flute for the melody. */
-function flute(rand: () => number, midi: number, length: number): Samples {
-  const f = hz(midi);
-  let phase = 0;
-  let breath = 0;
-  return voice(length + 0.25, (t) => {
-    const env = Math.min(1, t / 0.09) * (t < length ? 1 : Math.max(0, 1 - (t - length) / 0.25));
-    const vibrato = 1 + 0.005 * Math.min(1, t / 0.5) * Math.sin(2 * Math.PI * 5 * t);
-    phase += (2 * Math.PI * f * vibrato) / MUSIC_RATE;
-    breath += 0.12 * (rand() - breath);
-    return env * (Math.sin(phase) + 0.18 * Math.sin(2 * phase) + 0.06 * Math.sin(3 * phase) + 0.06 * breath);
-  });
-}
-
-function bass(midi: number, length: number): Samples {
-  const f = hz(midi);
-  return voice(length + 0.3, (t) => {
-    const env = Math.min(1, t / 0.04) * Math.exp(-t * 0.35) * (t < length ? 1 : Math.max(0, 1 - (t - length) / 0.3));
-    return env * (Math.sin(2 * Math.PI * f * t) + 0.25 * Math.sin(4 * Math.PI * f * t));
-  });
-}
 
 /** The main menu and the deck editor: D dorian, 80 bpm, sixteen bars. */
 function menu(): Loop {
@@ -280,7 +146,7 @@ function lobby(): Loop {
 
 // ---- In the game. ----
 //
-// Three songs built the same way: 16 bars in five levels that are heard on top of one another. All
+// March, storm and dunes are built the same way: 16 bars in five levels that are heard on top of one another. All
 // of a song walks one rhythm and shares one theme, so a new level is the same music grown bigger,
 // and climbing only ever adds. Heaven is the same song again: a major key, harps and a choir.
 
@@ -305,7 +171,10 @@ interface Song {
   lead(rand: () => number, midi: number, seconds: number): Samples;
 }
 
-const SONG: Record<SongId, Song> = {
+type SharedId = 'march' | 'storm' | 'dunes';
+const OWN: Record<Exclude<SongId, SharedId>, OwnSong> = { tavern, clockwork, ball, deep, neon };
+
+const SONG: Record<SharedId, Song> = {
   /** A three-three-two march in D minor. */
   march: {
     tempo: 112,
@@ -362,76 +231,6 @@ const SONG: Record<SongId, Song> = {
   },
 };
 
-/** A drum: a thud that drops in pitch, with some skin noise. */
-function drum(rand: () => number, low: number, decay: number): Samples {
-  let noise = 0;
-  let phase = 0;
-  return voice(0.7, (t) => {
-    noise += 0.1 * (rand() - noise);
-    phase += (2 * Math.PI * (low + low * 0.7 * Math.exp(-t * 30))) / MUSIC_RATE;
-    return Math.min(1, t / 0.003) * (Math.sin(phase) * Math.exp(-t * decay) + noise * Math.exp(-t * 20));
-  });
-}
-
-/** A snare: a short tone with a rattle of noise. */
-function snare(rand: () => number): Samples {
-  let low = 0;
-  return voice(0.25, (t) => {
-    const noise = rand();
-    low += 0.25 * (noise - low);
-    return Math.min(1, t / 0.001) * (0.5 * Math.sin(2 * Math.PI * 190 * t) * Math.exp(-t * 28) + (noise - low) * 0.8 * Math.exp(-t * 18));
-  });
-}
-
-/** A cymbal crash: a long wash of bright noise. */
-function crash(rand: () => number): Samples {
-  let last = 0;
-  return voice(1.8, (t) => {
-    const noise = rand();
-    const bright = noise - last;
-    last = noise;
-    return bright * Math.min(1, t / 0.004) * Math.exp(-t * 2.6);
-  });
-}
-
-/** Bowed or blown: a saw-like tone with its top taken off. `bright`: how much top is left. */
-function reed(midi: number, length: number, attack: number, bright: number): Samples {
-  const f = hz(midi);
-  let low = 0;
-  return voice(length + 0.15, (t) => {
-    const env = Math.min(1, t / attack) * (t < length ? 1 : Math.max(0, 1 - (t - length) / 0.15));
-    let saw = 0;
-    for (let k = 1; k <= 7; k++) saw += Math.sin(2 * Math.PI * f * k * t) / k;
-    low += bright * (saw - low);
-    return env * low;
-  });
-}
-
-/** Many soft voices singing "ah", far off. */
-function choir(midi: number, length: number): Samples {
-  const f = hz(midi);
-  const out = new Float64Array(Math.round((length + 0.8) * MUSIC_RATE));
-  [0.995, 1, 1.006].forEach((detune, v) => {
-    let phase = v * 2.1;
-    for (let i = 0; i < out.length; i++) {
-      const t = i / MUSIC_RATE;
-      const env = Math.min(1, t / 0.18) * (t < length ? 1 : Math.max(0, 1 - (t - length) / 0.8));
-      phase += (2 * Math.PI * f * detune * (1 + 0.006 * Math.sin(2 * Math.PI * (4.6 + v * 0.4) * t))) / MUSIC_RATE;
-      out[i]! += (env / 3) * (Math.sin(phase) + 0.35 * Math.sin(2 * phase) + 0.22 * Math.sin(3 * phase) + 0.06 * Math.sin(5 * phase));
-    }
-  });
-  return out;
-}
-
-/** A small high chime. */
-function chime(midi: number): Samples {
-  const f = hz(midi);
-  return voice(2.4, (t) => {
-    const w = 2 * Math.PI * f * t;
-    return Math.min(1, t / 0.004) * (Math.sin(w) * Math.exp(-t * 2) + 0.3 * Math.sin(2.76 * w) * Math.exp(-t * 5));
-  });
-}
-
 interface Bar {
   tape: Tape;
   at: number;
@@ -485,7 +284,6 @@ function calm(song: Song, sky: boolean): Loop {
 /** Tense: the walk is struck now, on drum and bass, with strings ticking the eighths between. */
 function tense(song: Song, sky: boolean): Loop {
   const GAME_BEAT = 60 / song.tempo;
-  const GAME_BAR = GAME_BEAT * 4;
   return layer(song, sky, sky ? 0.55 : 0.3, -9, ({ tape, on, root, notes }) => {
     for (const beat of song.walk) {
       tape.add(on(beat), drum(tape.rand, 62, 11), 0.15, -0.1, 0.25);
@@ -502,7 +300,6 @@ function tense(song: Song, sky: boolean): Loop {
 /** Battle: war drums on the walk, a snare in the middle of the bar, and the theme on the horns. */
 function battle(song: Song, sky: boolean): Loop {
   const GAME_BEAT = 60 / song.tempo;
-  const GAME_BAR = GAME_BEAT * 4;
   return layer(song, sky, sky ? 0.55 : 0.3, -6, ({ tape, at, on, notes, theme }) => {
     for (const beat of song.walk) tape.add(on(beat), drum(tape.rand, 46, 7), 0.24, 0, 0.25);
     for (const beat of song.backbeat) tape.add(on(beat), snare(tape.rand), 0.13, 0.1, 0.3);
@@ -519,7 +316,6 @@ function battle(song: Song, sky: boolean): Loop {
 /** Onslaught: the walk at twice the pace, and sixteenths racing through it. */
 function onslaught(song: Song, sky: boolean): Loop {
   const GAME_BEAT = 60 / song.tempo;
-  const GAME_BAR = GAME_BEAT * 4;
   return layer(song, sky, sky ? 0.45 : 0.22, -7, ({ tape, on, root, notes }) => {
     for (let step = 0; step < 16; step++) {
       const beat = step / 4;
@@ -536,7 +332,6 @@ function onslaught(song: Song, sky: boolean): Loop {
 /** Cataclysm: a great drum on every beat, the theme an octave up, the whole choir and crashing metal. */
 function cataclysm(song: Song, sky: boolean): Loop {
   const GAME_BEAT = 60 / song.tempo;
-  const GAME_BAR = GAME_BEAT * 4;
   return layer(song, sky, sky ? 0.5 : 0.3, -7, ({ tape, at, on, notes, theme }) => {
     for (const beat of [0, 1, 2, 3]) tape.add(on(beat), drum(tape.rand, 40, 6), 0.2, 0, 0.3);
     for (const beat of song.walk) notes.forEach((n, i) => tape.add(on(beat), choir(n + 12, GAME_BEAT * 0.8), 0.06, -0.6 + 0.6 * i, 0.5));
@@ -563,9 +358,9 @@ function heart(): Loop {
  * The way up: a swell drawn in like a breath, a harp running up the home chord, and at 2.4 s it
  * opens into choir and chimes, where the heavenly song takes over.
  */
-function ascend(song: Song): Loop {
+function ascend(home: OwnSong['home']): Loop {
   const tape = new Tape(7);
-  const [root, notes] = song.heaven[0]!;
+  const [root, notes] = home;
   const OPEN = 2.4;
   tape.add(0, crash(tape.rand).reverse(), 0.1, 0, 0.5);
   for (let i = 0; i < 16; i++) {
@@ -591,7 +386,7 @@ function ascend(song: Song): Loop {
 }
 
 const LAYERS: Record<OfSong, (song: Song) => Loop> = {
-  ascend,
+  ascend: (song) => ascend(song.heaven[0]!),
   calm: (song) => calm(song, false),
   tense: (song) => tense(song, false),
   battle: (song) => battle(song, false),
@@ -604,10 +399,25 @@ const LAYERS: Record<OfSong, (song: Song) => Loop> = {
   heavenCataclysm: (song) => cataclysm(song, true),
 };
 
+/** One layer of a song with its own way of building, brought to the march's loudness. */
+function ownLayer(song: OwnSong, layer: OfSong): Loop {
+  if (layer === 'ascend') return ascend(song.home);
+  const heaven = layer.startsWith('heaven');
+  const level = ['calm', 'tense', 'battle', 'onslaught', 'cataclysm'].indexOf((heaven ? layer.slice(6) : layer).toLowerCase());
+  const trim = song.trims[layer]!;
+  const [left, right] = song.layer(level, heaven);
+  return [left.map((v) => v * trim), right.map((v) => v * trim)];
+}
+
 export function renderTrack(track: TrackId): Loop {
   if (track === 'menu') return menu();
   if (track === 'lobby') return lobby();
   if (track === 'heart') return heart();
   const [layerName, song = 'march'] = track.split('@') as [OfSong, SongId?];
-  return LAYERS[layerName](SONG[song]);
+  if (song === 'march' || song === 'storm' || song === 'dunes') return LAYERS[layerName](SONG[song]);
+  // The kept notes are only for the loop being made.
+  forget();
+  const loop = ownLayer(OWN[song], layerName);
+  forget();
+  return loop;
 }

@@ -5,8 +5,8 @@ import { PlaymatSocket } from './playmats.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apply, defaultAnswer, viewFor, waitingOn, type SeatView } from '@proxytable/rules';
 import { scenario, sorcery } from '@proxytable/rules/testing';
-import type { Aim, AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
-import { BotSeat, BOT_NAME, botName, COLLEAGUES } from './bot.js';
+import { PERSONAS, type Aim, type AnyClientMsg, type AnyServerMsg } from '@proxytable/shared';
+import { BotSeat, BOT_NAME, BY_HAND_MS, botName, COLLEAGUES } from './bot.js';
 import { defaultMove, lastView, NAME_PATTERN, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Peer, Room, RoomRegistry } from './rooms.js';
 import { drop, boot, connect, spectate } from './testkit.js';
@@ -82,7 +82,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('what it is asked to carry out by hand', () => {
   /** A table where seat 0 is asked to resolve its own unread sorcery by hand, as the view its seat is sent. */
-  function askedByHand(name: string, text: string): { view: SeatView; v: number } {
+  function askedByHand(name: string, text: string, id?: string): { view: SeatView; v: number } {
     const sc = scenario({ players: 2, hands: [[sorcery(name, '{G}', { text })], []], pools: ['G', ''] });
     let state = sc.state;
     const step = (seat: number, action: Parameters<typeof apply>[3]): void => {
@@ -96,7 +96,9 @@ describe('what it is asked to carry out by hand', () => {
       step(seat, defaultAnswer(state, sc.lib, seat)!);
     }
     expect(state.pending?.prompts[0]).toMatchObject({ seat: 0, body: { k: 'resolveByHand' } });
-    return { view: viewFor(state, sc.lib, 0), v: state.v };
+    const view = viewFor(state, sc.lib, 0);
+    if (id !== undefined && view.myPrompt) view.myPrompt.id = id;
+    return { view, v: state.v };
   }
   function seat(quiet: boolean): { bot: BotSeat; clock: ManualClock; sent: AnyClientMsg[] } {
     const clock = new ManualClock();
@@ -110,17 +112,66 @@ describe('what it is asked to carry out by hand', () => {
     const { bot, clock, sent } = seat(quiet);
     const first = askedByHand('Odd Rite', 'Each other player draws seven cards.');
     bot.send({ t: 'rulesView', view: first.view, v: first.v } as AnyServerMsg);
-    clock.advance(5000);
+    clock.advance(BY_HAND_MS);
     expect(sent.filter((m) => m.t === 'rules')).toMatchObject([{ t: 'rules', action: { t: 'answer', answer: { k: 'resolveByHand', done: true } } }]);
     const said = sent.filter((m): m is Extract<AnyClientMsg, { t: 'chat' }> => m.t === 'chat').map((m) => m.text).filter((l) => l.includes('Odd Rite'));
     expect(said).toHaveLength(1);
     expect(said[0]).toContain('"Each other player draws seven cards."');
     expect(said[0]).toMatch(/not carried out/);
     // The same card again later in the game: said again, never passed over.
-    const again = askedByHand('Odd Rite', 'Each other player draws seven cards.');
+    const again = askedByHand('Odd Rite', 'Each other player draws seven cards.', 'later');
     bot.send({ t: 'rulesView', view: again.view, v: first.v + 100 } as AnyServerMsg);
     clock.advance(5000);
     expect(sent.filter((m) => m.t === 'chat' && m.text.includes('Odd Rite'))).toHaveLength(2);
+  });
+
+  const done = (sent: AnyClientMsg[]) => sent.filter((m) => m.t === 'rules').length;
+  const said = (sent: AnyClientMsg[]) => sent.filter((m) => m.t === 'chat' && m.text.includes('Odd Rite')).length;
+  const asked = () => askedByHand('Odd Rite', 'Each other player draws seven cards.');
+
+  it('says so at once and leaves the table a moment before "done"; each change of the board gives it anew', () => {
+    const { bot, clock, sent } = seat(false);
+    const { view, v } = asked();
+    const show = (at: number) => bot.send({ t: 'rulesView', view, v: at } as AnyServerMsg);
+    show(v);
+    clock.advance(1000);
+    expect([said(sent), done(sent)]).toEqual([1, 0]);
+    clock.advance(BY_HAND_MS - 1500);
+    show(v + 1);   // somebody made a fix
+    clock.advance(BY_HAND_MS - 100);
+    expect([said(sent), done(sent)]).toEqual([1, 0]);
+    clock.advance(100);
+    expect([said(sent), done(sent)]).toEqual([1, 1]);
+  });
+
+  it('the same table sent again, as after a line of chat, does not make the moment longer', () => {
+    const { bot, clock, sent } = seat(false);
+    const { view, v } = asked();
+    for (let i = 0; i < 5; i++) {
+      bot.send({ t: 'rulesView', view, v } as AnyServerMsg);
+      clock.advance(BY_HAND_MS / 5);
+    }
+    expect(done(sent)).toBe(1);
+  });
+
+  it('refused, it answers again without another moment', () => {
+    const { bot, clock, sent } = seat(false);
+    const { view, v } = asked();
+    bot.send({ t: 'rulesView', view, v } as AnyServerMsg);
+    clock.advance(BY_HAND_MS);
+    bot.send({ t: 'rulesRefused', reason: 'No.', v } as never);
+    clock.advance(1000);
+    expect([said(sent), done(sent)]).toEqual([1, 2]);
+  });
+
+  it('waits no longer than before over an answer that is not about a part by hand', () => {
+    const { bot, clock, sent } = seat(false);
+    const { view, v } = asked();
+    const prompt = view.myPrompt!;
+    const other = { ...view, myPrompt: { ...prompt, body: { k: 'yesNo', text: 'Draw a card?' }, default: { k: 'yesNo', yes: true } } } as unknown as SeatView;
+    bot.send({ t: 'rulesView', view: other, v } as AnyServerMsg);
+    clock.advance(1000);
+    expect(done(sent)).toBe(1);
   });
 });
 
@@ -263,6 +314,27 @@ describe('a game against it', () => {
     expect(t.ann.log.filter((l) => /ran out of time|is away/.test(l))).toEqual([]);
   });
 
+  it('is counted once when it ends, not again at every line of chat, and again when it ends anew', () => {
+    const t = started(1, 'gentle');
+    const count = vi.spyOn(t.room.game, 'count');
+    drift(t, () => t.ann.view.waiting.some((w) => w.seat === t.ann.seat) && t.ann.view.turn.number > 0);
+    const life = (set: number) => t.ann.do({ t: 'rules', action: { t: 'fix', op: { op: 'life', seat: 1, set } }, v: t.ann.view.v });
+    life(0);
+    expect(t.room.game.over).toBe(true);
+    const once = count.mock.calls.length;
+    expect(once).toBeGreaterThan(0);
+    for (let i = 0; i < 5; i++) t.ann.do({ t: 'chat', text: 'gg' });
+    expect(count).toHaveBeenCalledTimes(once);
+    expect(t.ann.of('botResult')).toHaveLength(1);
+    // The players take the ending back, and the game ends that way again: a new ending, told again.
+    const verdict = vi.spyOn(t.room.game, 'verdict', 'get').mockReturnValue(null);
+    t.ann.do({ t: 'chat', text: 'no, wait' });
+    verdict.mockRestore();
+    t.ann.do({ t: 'chat', text: 'gg' });
+    expect(count.mock.calls.length).toBeGreaterThan(once);
+    expect(t.ann.of('botResult')).toHaveLength(2);
+  });
+
   it('is sent its own seat\'s view and no more than that seat may see', () => {
     const seen: { seat: number; view: SeatView; open: string }[] = [];
     const real = BotSeat.prototype.send;
@@ -395,6 +467,82 @@ describe('a game against it', () => {
   });
 });
 
+describe('a computer player who leaves', () => {
+  it('takes with it everything it was about to say or do', () => {
+    const t = started();
+    // Between a remark it has thought of and the moment it says it, after chat it may answer.
+    for (let i = 0; i < 10; i++) t.ann.do({ t: 'chat', text: 'hello J.A.R.V.I.S.' });
+    expect(t.clock.pending).toBeGreaterThan(0);
+    t.reg.discard(t.room);
+    expect(t.clock.pending).toBe(0);
+  });
+
+  it('and one who stays has nothing left to say of what it has said', () => {
+    const { bot, clock, sent } = talker();
+    const say = (n: number) => bot.send({ t: 'state', view: { seat: 1, players: [{ name: 'Ann' }, { name: 'Bot' }], log: Array.from({ length: n }, (_, i) => 'Ann: hello Bot ' + i) } } as never);
+    say(0);
+    say(3);
+    expect(clock.pending).toBe(3);
+    clock.advance(10_000);
+    expect(sent.filter((m) => m.t === 'chat')).toHaveLength(3);
+    expect(clock.pending).toBe(0);
+    say(4);
+    bot.options = { ...bot.options, chat: false };
+    clock.advance(10_000);
+    // Bot chat was turned off before the line was said.
+    expect(sent.filter((m) => m.t === 'chat')).toHaveLength(3);
+  });
+
+  function talker(): { bot: BotSeat; clock: ManualClock; sent: AnyClientMsg[] } {
+    const clock = new ManualClock();
+    const sent: AnyClientMsg[] = [];
+    const bot = new BotSeat({ level: 'steady', timers: clock, rng: () => 0.5, chatter: () => 0.1, act: (m) => sent.push(m), giveUp: () => undefined, company: () => true });
+    return { bot, clock, sent };
+  }
+});
+
+describe('the personality of a computer player', () => {
+  it('and all it says come from the room\'s own chance, so the same seed plays the same game', () => {
+    const game = () => {
+      const t = started(3);
+      drift(t, () => t.ann.view.turn.number >= 12);
+      return { bots: t.ann.of('room').at(-1)!.bots, said: t.ann.of('log').map((m) => m.text).filter((l) => l.startsWith(BOT_NAME + ': ')) };
+    };
+    const first = game();
+    expect(first.said.length).toBeGreaterThan(1);
+    expect(game()).toEqual(first);
+  });
+
+  it('is the one the host chooses, or drawn again', () => {
+    const { ann } = table();
+    expect(ann.bot({ op: 'add' })).toBeNull();
+    const persona = () => ann.of('room').at(-1)!.bots![0]!.persona;
+    const other = persona() === 'goblin' ? 'saint' : 'goblin';
+    expect(ann.bot({ op: 'set', seat: 1, persona: other })).toBeNull();
+    expect(persona()).toBe(other);
+    expect(ann.bot({ op: 'set', seat: 1, persona: 'nobody' })).toBe('Unknown personality.');
+    expect(persona()).toBe(other);
+    expect(ann.bot({ op: 'set', seat: 1, persona: 'random' })).toBeNull();
+    expect(PERSONAS.map((p) => p.id)).toContain(persona());
+  });
+});
+
+describe('with "Bot chat" off', () => {
+  it('a computer player rings nobody for being slow', () => {
+    const t = table();
+    t.ann.do(cards('S0'));
+    t.ann.do(rulesDeck('S0'));
+    expect(t.ann.bot({ op: 'add' })).toBeNull();
+    expect(t.ann.bot({ op: 'give', seat: 1, msg: cards('S1') })).toBeNull();
+    expect(t.ann.bot({ op: 'give', seat: 1, msg: rulesDeck('S1') })).toBeNull();
+    expect(t.ann.bot({ op: 'options', chat: false, personalities: false })).toBeNull();
+    t.ann.do({ t: 'start' });
+    drift(t, () => t.ann.view.waiting.length === 1 && t.ann.view.waiting[0]!.seat === 0 && t.ann.view.turn.number > 0);
+    t.clock.advance(400_000);
+    expect(t.ann.of('cue')).toEqual([]);
+  });
+});
+
 it('works over a real connection, for the host only', async () => {
   const server = await boot({ rateLimit: { perSecond: 10_000, burst: 10_000 }, rng: seeded(3) });
   const a = await connect(server);
@@ -411,6 +559,19 @@ it('works over a real connection, for the host only', async () => {
   await b.watch(a.room);
   b.send({ t: 'bot', op: 'add' });
   await b.until(() => b.msgs.some((m) => m.t === 'error' && /only watch/.test(m.text)), 'the refusal');
+  a.ws.terminate();
+});
+
+it('refuses a deck list sent to a computer player', async () => {
+  const server = await boot({ rateLimit: { perSecond: 10_000, burst: 10_000 }, rng: seeded(3) });
+  const a = await connect(server);
+  await a.create('Ann', { mode: 'rules' });
+  a.send({ t: 'bot', op: 'add' });
+  await a.until(() => a.view.players.length === 2, 'the computer player');
+  const mark = a.msgs.length;
+  a.send({ t: 'shareDeck', to: 1, deck: { name: 'Zz Deck', format: '', comments: '', entries: [{ name: 'Zz Card', set: 'ZZ', num: '7', count: 3, zone: 'main' }] } });
+  await a.sync();
+  expect(a.errorsSince(mark)).toEqual(['A computer player cannot be sent a deck list.']);
   a.ws.terminate();
 });
 

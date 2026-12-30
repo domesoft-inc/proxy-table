@@ -83,13 +83,19 @@ export function notePrints(seen: SeenPrints, ui: Pick<Ui, 'view' | 'rules'>): vo
   }
 }
 
+function printsOf(ui: Pick<Ui, 'view' | 'rules'>): SeenPrints {
+  const seen: SeenPrints = new Map();
+  notePrints(seen, ui);
+  return seen;
+}
+
 /**
  * For one drawing of the log: turns a line into text and name spans. A card on the table gives its
  * own printing, so that the same picture comes up: that of the player the line means, when players
- * have different ones. Players' names are left alone.
+ * have different ones. Players' names are left alone. `seen`: kept by the caller with notePrints;
+ * without it, what is on the table now.
  */
-export function nameLinker(ui: Pick<Ui, 'index' | 'view' | 'rules'>, seen: SeenPrints = new Map()): (text: string) => (string | HTMLElement)[] {
-  notePrints(seen, ui);
+export function nameLinker(ui: Pick<Ui, 'index' | 'view' | 'rules'>, seen: SeenPrints = printsOf(ui)): (text: string) => (string | HTMLElement)[] {
   const players = new Map(ui.view.players.map((p) => [p.name, p.seat]));
   const known = (name: string): boolean => !players.has(name) && (seen.has(seenKey('', name)) || ui.index?.byName.has(name) === true);
   return (text) =>

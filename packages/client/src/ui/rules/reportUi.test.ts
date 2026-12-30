@@ -199,6 +199,62 @@ describe('the Card reports list', () => {
   });
 });
 
+describe('a stored report of another shape', () => {
+  it('is still listed, and can be deleted and cleared', async () => {
+    const kept = createMemoryStore();
+    // As another version might have left it: a card and nothing about the game.
+    await kept.update<unknown>('cardReports', () => [{ id: 'x', card: { name: 'Zz Bear' } }]);
+    const store = createCardReports(kept);
+    useCardReports(store);
+    openReportsList();
+    await settle();
+    const list = body().find('the list', (el) => el.classList.contains('r-reports'));
+    expect(list.textContent).toContain('1 report');
+    expect(list.textContent).toContain('Zz Bear');
+    expect(list.textContent).not.toContain('Invalid Date');
+    expect(named(list, 'Clear all').disabled).toBe(false);
+    expect(named(list, 'Save all to a file').disabled).toBe(false);
+    list.find('delete Zz Bear', (el) => el.title === 'Delete the report on Zz Bear').click();
+    await settle();
+    expect(await store.list()).toEqual([]);
+  });
+});
+
+describe('stored reports without an id', () => {
+  it('are deleted one at a time', async () => {
+    const kept = createMemoryStore();
+    await kept.update<unknown>('cardReports', () => ['Zz Bear', 'Zz Wolf', 'Zz Crab'].map((name) => ({ card: { name } })));
+    const store = createCardReports(kept);
+    useCardReports(store);
+    openReportsList();
+    await settle();
+    const remove = (name: string) => body().find('delete ' + name, (el) => el.title === 'Delete the report on ' + name);
+    // Both pressed before the list is drawn again.
+    const [bear, wolf] = [remove('Zz Bear'), remove('Zz Wolf')];
+    bear.click();
+    wolf.click();
+    await settle();
+    expect((await store.list()).map((r) => r.card.name)).toEqual(['Zz Crab']);
+  });
+});
+
+describe('a stored report without an id beside one that has the id it would be given', () => {
+  it('is deleted alone, whichever comes first', async () => {
+    const without = { card: { name: 'Zz Bear' } };
+    for (const [stored, taken] of [
+      [[without, { id: 'no-id-0', card: { name: 'Zz Wolf' } }], 'after'],
+      [[{ id: 'no-id-1', card: { name: 'Zz Wolf' } }, without], 'before'],
+    ] as const) {
+      const kept = createMemoryStore();
+      await kept.update<unknown>('cardReports', () => stored);
+      const store = createCardReports(kept);
+      const bear = (await store.list()).find((r) => r.card.name === 'Zz Bear')!;
+      await store.remove(bear.id);
+      expect((await store.list()).map((r) => r.card.name), taken).toEqual(['Zz Wolf']);
+    }
+  });
+});
+
 describe('clearing while another report arrives', () => {
   it('keeps the report saved while the question was open', async () => {
     const store = reports();

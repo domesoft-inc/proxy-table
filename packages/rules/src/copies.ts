@@ -20,7 +20,7 @@ import { announcedReqs } from './division.js';
 import { emit } from './events.js';
 import type { AbilityIR, TargetReq } from './ir.js';
 import { OTHER_SUBTYPES } from './ir.js';
-import { markKicked, wasKicked } from './kicker.js';
+import { markGifted, markKicked, wasGifted, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { findDef, printedValues } from './library.js';
 import type { Prompt } from './prompts.js';
@@ -125,6 +125,7 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
   const def: TokenDef = { values: clone(obj.copyOf), def: obj.stack.copy?.def ?? null };
   const target = d.subtypes.includes('Aura') ? obj.stack.targets[0]?.[0] ?? null : null;
   const kicked = wasKicked(obj);
+  const gifted = wasGifted(obj);
   const made = zones.createToken(state, lib, def, obj.controller, { n: 1, tapped: false, attacking: null, copied: true })[0];
   const token = made === undefined ? undefined : findObject(state, made);
   if (token && target !== null && ('player' in target || findObject(state, target.obj)?.zone === 'battlefield')) {
@@ -133,6 +134,7 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
   }
   // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
   if (token && kicked) markKicked(token);
+  if (token && gifted) markGifted(token);   // CR 702.174
   zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
   return true;
 }

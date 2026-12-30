@@ -67,6 +67,18 @@ describe('cloak (CR 701.58)', () => {
     expect(t.sc.state.events.some((e) => e.e.k === 'reveal' && e.e.to === 'all' && e.e.objs.includes(id))).toBe(true);
   });
 
+  it('its enters trigger and static ability do not work face down, and turning it up is no entering (CR 708.3, 708.8)', () => {
+    const chief = card('Test Chief', 'Creature \u{2014} Bear', '{2}', 'When Test Chief enters, you gain 5 life.\nCreatures you control get +1/+1.', '3/3');
+    const t = cloaked(chief);
+    const id = only(t);
+    const power = () => chars(t.sc.state, t.sc.lib, id).power;
+    expect([t.life(0), t.life(1), power()]).toStrictEqual([40, 40, 2]);
+    t.d.act(0, { t: 'activate', obj: id, ability: 1 });
+    while (t.sc.state.pending) t.settle();
+    t.settle();
+    expect([t.life(0), t.life(1), power()]).toStrictEqual([40, 40, 4]);
+  });
+
   it('another card cannot be turned up, and enters as nothing but a 2/2', () => {
     const slow = card('Test Slow Relic', 'Artifact', '{1}', 'Test Slow Relic enters tapped.');
     const t = cloaked(slow);
@@ -184,8 +196,9 @@ describe('cards named that are not in the deck (CR 201.2)', () => {
 });
 
 describe('a condition at the end of what "otherwise" does (CR 608.2c)', () => {
-  const seer = card('Test Seer', 'Creature — Dragon', '{G}', "When Test Seer enters, reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put that card into your hand and draw a card if you control another Dragon.", '2/3');
-  it('is said of the last instruction alone', () => {
+  const seer = card('Test Seer', 'Creature — Dragon', '{G}', "When Test Seer enters, reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put that card into your hand, then draw a card if you control another Dragon.", '2/3');
+  // (With only "and" before it the sentence is by hand: text/reviewReader.test.ts.)
+  it('is said of the last instruction alone, after a comma or "then"', () => {
     for (const [other, land, hand] of [[true, false, 2], [false, false, 1], [true, true, 0]] as const) {
       const top = land ? Array.from({ length: 5 }, (_, i) => basic('Forest', 'Forest ' + i)) : filler;
       const t = playTable({ battlefield: [other ? [drake] : [relic]], hands: [[seer]], libraries: [top] });
@@ -336,7 +349,7 @@ describe('what X is as the targets are chosen (CR 603.3d, 603.10)', () => {
 
 describe('the player of an "otherwise" sentence', () => {
   it('is the one who draws under the condition at its end', () => {
-    const seer = card('Test Judge', 'Sorcery', '{G}', "Reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, target opponent discards a card and draws a card if you control a Dragon.");
+    const seer = card('Test Judge', 'Sorcery', '{G}', "Reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, target opponent discards a card, then draws a card if you control a Dragon.");
     for (const dragon of [true, false]) {
       const t = playTable({ battlefield: [dragon ? [drake] : [relic]], hands: [[seer], [again(bear, 'Held A'), again(bear, 'Held B')]], libraries: [filler, filler] });
       t.cast(0, 'Test Judge', aimAt([1]));

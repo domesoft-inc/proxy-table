@@ -1,16 +1,19 @@
 // From "cards loaded" to playing: the room list, the waiting room, the table, and back. All game
 // state comes from the server; this only decides which screen shows the latest view.
+import { tokenPrintingsFrom } from '../data/tokenArt.js';
 import { LIMITS, ROOM_GONE, type RoomSummary } from '@proxytable/shared';
 import { knowsPrinting, withPrinting } from '../data/imageResolver.js';
 import { flipRef } from './viewModel.js';
 import type { CardIndex } from '../data/cardIndex.js';
+import { myDeckId } from '../data/myDecks.js';
 import type { Rescan, RescanResult } from '../data/rescan.js';
 import { connect } from '../net/connection.js';
 import { firstAnswering } from '../net/findHost.js';
 import { isDesktopApp, serverChoice, socketUrl } from '../net/serverAddress.js';
 import { createRoomClient, type RoomClient } from '../net/roomClient.js';
 import type { Connection } from '../net/connection.js';
-import { profileOf } from '@proxytable/shared';
+import { profileOf, type DeckProfile } from '@proxytable/shared';
+import { songFor } from '../audio/songList.js';
 import { playMusic } from '../audio/musicPlayer.js';
 import type { GameResultMsg } from '../progress/profile.js';
 import { openRoomFeed, type RoomFeed } from '../net/roomFeed.js';
@@ -52,6 +55,8 @@ export interface LobbyServices {
    */
   onDeckEditor?: (closed?: () => void) => void;
   onStore?: () => void;
+  /** Opens the card workshop, in the desktop app. */
+  onWorkshop?: () => Promise<void>;
   /** Reads the card folder again; the home screen shows "Re-scan cards" only when this is given. */
   rescan?: Rescan;
   /** Progression, when the app has it: the store's lock, the XP card, the deck in use and where a finished game is paid. */
@@ -78,24 +83,32 @@ const WINDOWS = 'watch.windows';
 const BIG_PREVIEW = 'watch.bigPreview';
 type Entry = { how: 'create'; mode: RoomSummary['mode']; roomName: string; versus?: boolean } | { how: 'join'; room: string; roomName: string } | { how: 'watch'; room: string; roomName: string; side?: number | null | undefined };
 
-export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEditor, onStore, progression: rewards, desktop = isDesktopApp(), hosts, homeExtra }: LobbyServices): Lobby {
+export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEditor, onStore, onWorkshop, progression: rewards, desktop = isDesktopApp(), hosts, homeExtra }: LobbyServices): Lobby {
   /** The cards in use; a re-scan replaces them. Only from the home screen, so never under a room. */
   let index = loaded;
+  // Read when a deck is sent, so a card update is picked up.
+  tokenPrintingsFrom((name) => index.byName.get(name)?.printings);
   /**
    * The challenge board is dealt from the deck a finished game was played with, told with the result
    * as the game is paid: a result that turns out to be paid already (it is sent again on every
    * return to the room) changes nothing. Not from every deck tried on in the waiting room: that
    * dealt away part-done challenges.
    */
+  // This player's own reading of the deck, with its name, is better than the server's. One of their
+  // own decks is told by its id too, so that its record survives a rename and a namesake.
+  const playedDeck = (): DeckProfile | null => {
+    if (!deck) return null;
+    const id = myDeckId(deck.file);
+    return { ...profileOf(deck.summary.name, deck.summary.cards, index), ...(id ? { id } : {}) };
+  };
   const progression: LobbyServices['progression'] = rewards && {
     ...rewards,
     paid(result, done, cards) {
-      // This player's own reading of the deck, with its name, is better than the server's.
-      const played = deck ? profileOf(deck.summary.name, deck.summary.cards, index) : result.deck;
+      const played = playedDeck() ?? result.deck;
       rewards.paid(played ? { ...result, deck: played } : result, done, cards);
     },
     noted(result, cards) {
-      const played = deck ? profileOf(deck.summary.name, deck.summary.cards, index) : result.deck;
+      const played = playedDeck() ?? result.deck;
       rewards.noted?.(played ? { ...result, deck: played } : result, cards);
     },
   };
@@ -215,6 +228,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       onVersus: (name) => void enter({ how: 'create', mode: 'rules', roomName: `${name} vs. ${BOT_NAME}`.slice(0, LIMITS.maxRoomName), versus: true }, name),
       onDeckEditor,
       onStore,
+      onWorkshop,
       ...(rescan ? { onRescan: () => openRescan(rescan, index, rescanned) } : {}),
       ...(progression ? { storeLocked: progression.storeLocked(), progress: progression.card(), side: progression.board?.() } : {}),
       error,
@@ -353,7 +367,10 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     if (!client || !watchingNow) return [];
     const all = getPref(ALL_CURSORS, false);
     const players = client.view?.players ?? [];
+    // A player who is out watches from their own seat: their mouse needs no ghost.
+    const own = client.spectator ? undefined : client.view?.seat;
     return client.cursors
+      .filter((c) => c.seat !== own)
       // Only the watched player's windows are drawn, so only their pointer can be on one.
       .filter((c) => (all || c.seat === watchedSeat) && players[c.seat] && (c.aim.zone !== 'panel' || c.seat === watchedSeat))
       // Their own enlarged card, when it is drawn, says what they are looking at already.
@@ -438,7 +455,8 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     // A rules game is drawn once the engine's first view is in (it follows the start's state).
     if (view?.started && (view.settings.mode !== 'rules' || rulesView)) {
       endWaiting();
-      playMusic('game');
+      // A game against the computer is nobody else's to hear, and its room is always called the same.
+      playMusic('game', offline ? undefined : songFor(room));
       atTable = true;
       let shown = view;
       let rules: RulesController | undefined;
@@ -567,9 +585,19 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     let connection: Connection;
     if (entry.how === 'create' && local) {
       showWaitingRoom(enteringText);
-      const { connectOffline } = await import('../offline/offlineRoom.js');
+      // In a browser this part comes from the game server, which may be the very thing that is down.
+      const part = await import('../offline/offlineRoom.js').catch((error: unknown) => {
+        console.warn('The game against the computer could not be loaded.', error);
+        return null;
+      });
       if (mine !== journey) return;
-      connection = connectOffline(name, entry.roomName);
+      if (!part) return showHome('The game against the computer could not be loaded. Check your connection and try again.');
+      try {
+        connection = part.connectOffline(name, entry.roomName);
+      } catch (error) {
+        // The room would not seat the player (a name it does not take): its own words say why.
+        return showHome(error instanceof Error && error.message ? error.message : 'The game against the computer could not be started.');
+      }
     } else connection = connect(url, entry.how === 'create' ? '' : entry.room, name, { seats, ...how });
     client = createRoomClient(
       connection,

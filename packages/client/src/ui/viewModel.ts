@@ -66,19 +66,53 @@ export function laneOf(card: CardView, index: CardLookup): Lane {
 
 /**
  * The key two cards must share to be drawn as one pile, or null for a card that always stands
- * alone: hidden or face-down cards, commanders, and anything with a counter on it.
+ * alone: hidden or face-down cards, commanders, and anything with a counter on it. A card the
+ * player stacked `byHand` may have counters; its pile is then of cards with the very same ones.
  */
-export function pileKey(card: CardView, signature = ''): string | null {
+export function pileKey(card: CardView, signature = '', byHand = false, index?: CardLookup): string | null {
   if (card.ref === null || card.faceDown || card.commander) return null;
-  if (Object.values(card.counters).some((n) => n !== 0)) return null;
-  return [refKey(card.ref), card.owner, card.tapped ? 'tapped' : 'untapped', card.token ? 'token' : 'card', card.transformed ? 'flipped' : '', signature].join('\x02');
+  const counters = Object.entries(card.counters).filter(([, n]) => n !== 0).sort(([a], [b]) => a.localeCompare(b));
+  if (counters.length > 0 && !byHand) return null;
+  // A token's art does not keep it apart, but two tokens that only share a name stay apart: the key is
+  // what the printing says the token is. With no card data for it, the printing itself.
+  const found = card.token && index ? lookup(index, card) : undefined;
+  // Looked up by name only, the data is of some other printing and says nothing about this one.
+  const ref = card.ref;
+  const data = found && (ref.set === '' || !found.printings || found.printings.some((p) => p.set === ref.set && p.num === ref.num)) ? found : undefined;
+  const what = data ? [card.ref.name, data.typeLine, data.pt, data.text, [...(data.colors ?? [])].sort().join('')].join('\x01') : refKey(card.ref);
+  return [what, card.owner, card.tapped ? 'tapped' : 'untapped', card.token ? 'token' : 'card', card.transformed ? 'flipped' : '', signature, ...counters.map(([k, n]) => k + '=' + n)].join('\x02');
+}
+
+/**
+ * For every card a player could stack by hand, the iids of those it would stack with, itself among
+ * them: the same card with the same counters, tapped alike, with nothing attached either way. One
+ * pass over the battlefield, however many cards are asked about.
+ */
+export function stackableCopies(cards: readonly CardView[], facts: BattlefieldFacts = {}, index?: CardLookup): Map<string, string[]> {
+  const hosts = new Set(cards.map((c) => facts.host?.(c)).filter(Boolean));
+  const byKey = new Map<string, string[]>();
+  const byIid = new Map<string, string[]>();
+  for (const c of cards) {
+    const key = hosts.has(c.iid) || facts.host?.(c) ? null : pileKey(c, facts.signature?.(c) ?? '', true, index);
+    if (key === null) continue;
+    let group = byKey.get(key);
+    if (!group) byKey.set(key, (group = []));
+    group.push(c.iid);
+    byIid.set(c.iid, group);
+  }
+  return byIid;
+}
+
+/** The iids of the cards a player could stack with this one by hand, itself among them. */
+export function identicalCopies(card: CardView, cards: readonly CardView[], facts: BattlefieldFacts = {}, index?: CardLookup): string[] {
+  return stackableCopies(cards, facts, index).get(card.iid) ?? [];
 }
 
 /**
  * Arranges one player's battlefield into lanes. Identical cards with no counters and nothing
  * attached share a pile, placed where its first member was; an attached card goes under its host.
  * A pile with a card in `fanned` (by iid) is kept together but drawn card by card. Not `grouped`:
- * every card stands alone.
+ * every card stands alone. Cards in `stacked` were put together by the player, counters or not.
  */
 export function arrangeBattlefield(
   cards: readonly CardView[],
@@ -86,6 +120,7 @@ export function arrangeBattlefield(
   facts: BattlefieldFacts = {},
   fanned: ReadonlySet<string> = new Set(),
   grouped = true,
+  stacked: ReadonlySet<string> = new Set(),
 ): Record<Lane, BattlefieldUnit[]> {
   const here = new Map(cards.map((c) => [c.iid, c]));
   /** The card at the bottom of an attachment chain; itself when it is attached to nothing here. */
@@ -114,7 +149,8 @@ export function arrangeBattlefield(
   for (const card of roots) {
     const lane = facts.lane?.(card) ?? laneOf(card, index);
     const attachments = attached.get(card.iid) ?? [];
-    const key = attachments.length > 0 || !grouped ? null : pileKey(card, facts.signature?.(card) ?? '');
+    const byHand = stacked.has(card.iid);
+    const key = attachments.length > 0 || (!grouped && !byHand) ? null : pileKey(card, facts.signature?.(card) ?? '', byHand, index);
     const pile = key === null ? undefined : piles.get(key);
     if (pile) {
       pile.cards.push(card);
@@ -308,10 +344,12 @@ export function relatedTokenNames(card: Card): string[] {
   return card.related.filter((r) => r.attach !== 'transform').map((r) => r.name);
 }
 
-/** The CardRef sent to create a token: the printing this player chose, else its first, or the bare name. */
+/** The CardRef sent to create a token: the printing this player chose (or one at random, if that is the choice), else its first, or the bare name. */
 export function tokenRefFor(card: Card): CardRef {
   const own = tokenArt(card.name);
-  const printing = card.printings.find((p) => own !== undefined && p.set === own.set && p.num === own.num) ?? card.printings[0];
+  const printing = own?.any
+    ? card.printings[Math.floor(Math.random() * card.printings.length)]
+    : (card.printings.find((p) => own !== undefined && p.set === own.set && p.num === own.num) ?? card.printings[0]);
   return { name: card.name, set: printing?.set ?? '', num: printing?.num ?? '' };
 }
 

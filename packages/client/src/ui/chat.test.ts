@@ -1,12 +1,13 @@
 // The chat box: a message stays in the box unless it was really sent.
 import type { ClientMsg } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
-import { noteSend } from '../net/serverBus.js';
+import { emitServerMessage, noteSend } from '../net/serverBus.js';
 import { asFake } from '../testing/fakeDom.js';
 import { byClass, useFakeDom } from '../testing/tableKit.js';
 import { ChatPanel, groupLog, logText } from './chat.js';
 import { ChatTab } from './chatTab.js';
 import type { Ui } from './uiTypes.js';
+import { followWhispers } from './whispers.js';
 
 useFakeDom();
 
@@ -43,6 +44,63 @@ describe('sending chat', () => {
 
   it('sends nothing for an empty box', () => {
     expect(send('   ', true).sent).toEqual([]);
+  });
+});
+
+describe('the Chat tab\'s count of what has been said', () => {
+  const names = ['Ann', 'Bob'];
+  const whisper = (text: string, mine = false) => emitServerMessage({ t: 'whisper', from: mine ? 'Ann' : 'Bob', to: mine ? 'Bob' : 'Ann', text, ...(mine ? { mine: true } : {}) }, () => true);
+
+  it('starts at nothing: what was said before the tab was made is not news', () => {
+    emitServerMessage({ t: 'room', id: 'ZZZA', name: 'A room', mode: 'manual', spectators: 0 }, () => true);
+    whisper('zz earlier');
+    const tab = new ChatTab(() => {});
+    tab.update(['Ann: hi', 'Bob: yo', 'Ann draws a card.'], names, 'Ann');
+    expect(tab.said).toBe(0);
+    tab.update(['Ann: hi', 'Bob: yo', 'Ann draws a card.', 'Bob: again'], names, 'Ann');
+    expect(tab.said).toBe(1);
+    whisper('zz now');
+    expect(tab.said).toBe(2);
+    tab.destroy();
+  });
+
+  it('hands a new tab the last 200 whispers, and none of another room', () => {
+    emitServerMessage({ t: 'room', id: 'ZZZB', name: 'A room', mode: 'manual', spectators: 0 }, () => true);
+    for (let i = 0; i < 205; i++) whisper(`zz ${i}`);
+    const got: string[] = [];
+    const stop = followWhispers((w) => got.push(w.text));
+    expect([got.length, got[0], got.at(-1)]).toEqual([200, 'zz 5', 'zz 204']);
+    // One already listening is still told of each.
+    whisper('zz last');
+    expect(got.at(-1)).toBe('zz last');
+    stop();
+    const tab = new ChatTab(() => {});
+    tab.update(['Ann: hi', 'Bob: yo'], names, 'Ann');
+    const shown = byClass(asFake(tab.element), 'ct-lines').childNodes.map((n) => (n as ReturnType<typeof asFake>).textContent);
+    expect([shown.length, shown.at(-1)]).toEqual([200, 'Bobyo']);
+    tab.destroy();
+  });
+
+  it('leaves out what the player said themselves', () => {
+    const tab = new ChatTab(() => {});
+    tab.update([], names, 'Ann');
+    tab.update(['Ann: mine', 'Bob: theirs'], names, 'Ann');
+    whisper('zz to Bob', true);
+    expect(tab.said).toBe(1);
+    tab.destroy();
+  });
+});
+
+describe('a name that starts with another player\'s name', () => {
+  it('is not taken for the player themselves: what they say is news', () => {
+    const names = ['Ann', 'Ann: Bob'];
+    const tab = new ChatTab(() => {});
+    tab.update([], names, 'Ann');
+    tab.update(['Ann: Bob: hello'], names, 'Ann');
+    expect(tab.said).toBe(1);
+    tab.update(['Ann: Bob: hello', 'Ann: hi'], names, 'Ann');
+    expect(tab.said).toBe(1);
+    tab.destroy();
   });
 });
 

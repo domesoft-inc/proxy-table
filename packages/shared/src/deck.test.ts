@@ -21,15 +21,15 @@ describe('parseCod', () => {
     expect([sample.name, sample.format, sample.bannerCard]).toEqual(['Sample Commander', 'commander', 'General Tullius']);
     // Names keep trailing spaces and underscores; a missing set or number is ''; uuid is ignored.
     expect(sample.entries.map((e) => [e.name, e.zone, e.set, e.num, e.count])).toEqual([
-      ['Ahzidal 1', 'main', 'Luke', '3', 1],
-      ['120 Conch Street', 'main', 'Luke', '1', 3],
-      ['Buzzer Beater_ Final Possession', 'main', 'Tyler', '51', 1],
-      ['Sol Ring  ', 'main', 'Tyler', '232', 1],
+      ['Ahzidal 1', 'main', 'Loom', '3', 1],
+      ['120 Conch Street', 'main', 'Loom', '1', 3],
+      ['Buzzer Beater_ Final Possession', 'main', 'Thicket', '51', 1],
+      ['Sol Ring  ', 'main', 'Thicket', '232', 1],
       ['Plains', 'main', '', '', 4],
-      ['Abraham Lincoln', 'main', 'Luke', '4', 1],
-      ['General Tullius', 'commander', 'Luke', '100', 1],
-      ['Soldier', 'tokens', 'Luke', '8', 2],
-      ['Oracle Arena 2', 'side', 'Tyler', '187', 1],
+      ['Abraham Lincoln', 'main', 'Loom', '4', 1],
+      ['General Tullius', 'commander', 'Loom', '100', 1],
+      ['Soldier', 'tokens', 'Loom', '8', 2],
+      ['Oracle Arena 2', 'side', 'Thicket', '187', 1],
     ]);
   });
 
@@ -66,7 +66,7 @@ describe('parseCod', () => {
   });
 
   it('keeps numeric-looking names and collector numbers as strings', () => {
-    const [first] = parseCod(wrapDeck('<zone name="main"><card number="1" name="1996" setShortName="Luke" collectorNumber="0001"/></zone>')).entries;
+    const [first] = parseCod(wrapDeck('<zone name="main"><card number="1" name="1996" setShortName="Loom" collectorNumber="0001"/></zone>')).entries;
     expect([first?.name, first?.num]).toEqual(['1996', '0001']);
   });
 
