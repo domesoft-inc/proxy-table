@@ -185,3 +185,21 @@ describe('a deck that could not be deleted', () => {
     made.state.dispose();
   });
 });
+
+describe('an edit made while a deletion waits for an earlier save', () => {
+  it('is saved when the deletion then fails', async () => {
+    const made = makeCtx();
+    made.state.add(cardNamed('Plains'), MAIN);
+    const id = made.state.deck.id;
+    const first = made.state.saveNow();
+    made.state.decks.remove = async () => {
+      throw new Error('no room');
+    };
+    const gone = made.state.remove(id);
+    made.state.add(cardNamed('Plains'), MAIN);
+    await expect(gone).rejects.toThrow();
+    await first;
+    await vi.waitFor(async () => expect((await made.state.decks.load(id))!.entries[0]!.count).toBe(2));
+    made.state.dispose();
+  });
+});

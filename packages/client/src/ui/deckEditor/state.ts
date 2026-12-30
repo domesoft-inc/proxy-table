@@ -351,7 +351,6 @@ export class EditorState {
       this.deletingId = id;
       try {
         await this.saving;
-        if (this.deck.id === id) this.saved = 'empty';
         await this.decks.remove(id);
         // Another deck opened meanwhile stays, with its history.
         if (this.deck.id === id) {
