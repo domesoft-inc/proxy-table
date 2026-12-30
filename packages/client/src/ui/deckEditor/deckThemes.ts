@@ -27,8 +27,13 @@ export function answersOf(card: Pick<IndexCard, 'text'>): AnswerKind[] {
   for (const m of text.matchAll(/\bcounter target ([^.,;]*?)spells?\b/g)) {
     const words = (m[1] as string).trim();
     if (words === '') note(ANSWER_KINDS);
-    else if (words === 'noncreature') note(ANSWER_KINDS.filter((k) => k !== 'Creatures'));
-    else note(kindsNamed(words));
+    else {
+      const not = [...words.matchAll(/\bnon-?(\w+)/g)].map((x) => x[1] as string);
+      const rest = words.replace(/\bnon-?\w+,?/g, '').trim();
+      // Only exclusions ("nonland"): everything else. A named type as well: just that.
+      if (not.length > 0 && rest === '') note(ANSWER_KINDS.filter((k) => !not.includes(k.toLowerCase().slice(0, -1))));
+      else note(kindsNamed(words));
+    }
   }
   if (/deals? [^.]*\bdamage (?:to|divided[^.]*among)[^.]*\bany\b[^.]*targets?/.test(text)) note(['Creatures', 'Planeswalkers']);
   for (const m of text.matchAll(/damage (?:equal to [^.]*? )?to (?:up to \w+ )?(?:target|each) ([^.,;]*)/g)) note(kindsNamed(m[1] as string));

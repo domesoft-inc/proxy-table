@@ -52,3 +52,10 @@ describe('payoffs against support', () => {
     expect(themes.map((t) => t.name)).not.toContain('Human');
   });
 });
+
+describe('counterspells with a type ruled out', () => {
+  it('answer everything else', () => {
+    expect(hits('Counter target nonland spell.')).toEqual(['Creatures', 'Artifacts', 'Enchantments', 'Planeswalkers']);
+    expect(hits('Counter target nonartifact spell.')).toEqual(['Creatures', 'Enchantments', 'Planeswalkers']);
+  });
+});
