@@ -166,6 +166,15 @@ describe('the profile on this computer', () => {
     expect(profile().matches.map((m) => m.deck)).toEqual(['First', 'Second']);
   });
 
+  it('records which of the player’s own decks a game was played with, when the lobby says', async () => {
+    await openProfile(disk().backing);
+    const deck = { name: 'First', cards: [], colors: [], types: {} };
+    payGame({ ...result('a'), deck: { ...deck, id: 'deck-1' } });
+    // A deck from the card folder has no id.
+    payGame({ ...result('b'), deck });
+    expect(profile().matches.map((m) => [m.deck, m.deckId])).toEqual([['First', 'deck-1'], ['First', undefined]]);
+  });
+
   it('never writes over a file it cannot read', async () => {
     for (const bad of ['', '{"level": 3, "rol', 'null', '[]', '{}']) {
       const { file, backing } = disk(bad);

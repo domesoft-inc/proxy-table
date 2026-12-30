@@ -1,6 +1,6 @@
 // The record tab: how this deck has done in your games, from the matches kept in your profile.
 // A game is recorded when it is played with the rules engine to its end.
-import type { MatchRecord } from '@proxytable/shared';
+import { isLand, type MatchRecord } from '@proxytable/shared';
 import { onProfile, profile } from '../../progress/profile.js';
 import { h, setChildren } from '../dom.js';
 import { select, type EditorCtx } from './kit.js';
@@ -108,11 +108,14 @@ export class RecordView {
     const all = this.against === 'People only' ? people : this.against === 'Bots only' ? bots : [...people, ...bots];
     // As the lobby records it: trimmed here on both sides, and an unnamed deck by its stand-in name.
     const named = (deck: string): string => deck.trim() || 'Untitled deck';
-    const mine = this.scope === 'All my games' ? all : all.filter((m) => named(m.deck) === named(state.deck.name));
+    // A game recorded with a deck's id is that deck's, whatever either is called now. One recorded
+    // before ids were kept, or played from a deck in the card folder, can only go by the name.
+    const ours = (m: MatchRecord): boolean => (m.deckId !== undefined ? m.deckId === state.deck.id : named(m.deck) === named(state.deck.name));
+    const mine = this.scope === 'All my games' ? all : all.filter(ours);
     if (mine.length === 0) {
       return setChildren(this.body, [
-        h('p.de-empty', null, this.scope === 'This deck' && all.length > 0 ? 'No finished game with a deck of this name yet.' : 'No games recorded yet.'),
-        h('p.de-dim', null, 'A game is recorded when it is played with the rules engine, to its end.'),
+        h('p.de-empty', null, this.scope === 'This deck' && all.length > 0 ? 'No finished game with this deck yet.' : 'No games recorded yet.'),
+        h('p.de-dim', null, 'A game is recorded when it is played with the rules engine, to its end.' + (this.scope === 'This deck' ? ' Older games, and games with a deck from your card folder, are matched by the deck’s name.' : '')),
       ]);
     }
     const r = deckRecord(mine);
@@ -127,7 +130,7 @@ export class RecordView {
 
     const most = [...r.played].sort((a, b) => b[1].times - a[1].times || a[0].localeCompare(b[0], 'en')).slice(0, 15);
     // Only for one deck: across all of them "never played" means nothing.
-    const idle = this.scope === 'This deck' ? [...new Set(state.deck.entries.filter((e) => e.zone === 'main' && !/\bland\b/i.test(state.cardOf(e)?.typeLine ?? '')).map((e) => e.name))].filter((n) => !r.played.has(n)) : [];
+    const idle = this.scope === 'This deck' ? [...new Set(state.deck.entries.filter((e) => e.zone === 'main' && !isLand({ typeLine: state.cardOf(e)?.typeLine ?? '' })).map((e) => e.name))].filter((n) => !r.played.has(n)) : [];
     setChildren(this.body, [
       h(
         'div.de-rec-stats',

@@ -17,6 +17,7 @@
 .de h1, .de h2, .de h3, .de h4, .de p { margin: 0; }
 .de-loading { padding: 40px; color: var(--pt-text-dim); }
 .de-dim { color: var(--pt-text-dim); }
+.de-unknown { margin: 0; color: var(--pt-text-dim); font-size: var(--pt-fs-sm); }
 .de-warn { color: var(--pt-warn); }
 .de button { font: inherit; }
 .de .btn.danger, .de .mini.danger { color: var(--pt-danger); }
