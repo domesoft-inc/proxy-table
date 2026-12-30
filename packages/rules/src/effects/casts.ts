@@ -73,7 +73,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // or played from exile all the same, and goes to its owner's zones afterwards.
   const ids = objectsOf(run, step.what);
   const linked = step.what.t === 'linked' && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile'; });
-  const faceUp = (step.any === true || step.what.t === 'aside' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
+  const faceUp = (step.any === true || step.what.t === 'aside' || step.what.t === 'it' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
   // Any player's card in a graveyard, which all may see, is cast like one's own; afterwards it goes to its owner's zones (CR 400.3, 601.2a).
   const dead = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'graveyard'; });
   const named = dead ? { mine: ids, others: false } : linked || faceUp ? { mine: ids.filter((id) => findObject(state, id)?.zone === 'exile' || !step.any), others: false } : ownCards(run, ids);

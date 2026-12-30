@@ -217,6 +217,9 @@ export function replaceSelf(s: string, names: SelfNames): string {
   // "Create Ember Bright, a legendary ... token" on a card named Ash Bright: the token's own name, whatever word of it the card has too (CR 111.4).
   const parts = s.split(/(?<=\bcreate )((?:[A-Z][\w'-]* ?)+)(?=, a legendary\b)/);
   if (parts.length > 1) return parts.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
+  // "... token named Kobolds of Ember Keep" on Ember Keep: the token's whole name, the card's name in it too (CR 111.4).
+  const own = s.split(/(?<=\btoken named )((?:[A-Z][\w'-]* )+of (?:the )?(?:[A-Z][\w'-]*(?: |\b))+)/);
+  if (own.length > 1) return own.map((p, i) => (i % 2 === 1 ? p : replaceSelf(p, names))).join('');
   let out = s;
   for (const n of names.exact) {
     // "Each Garruk you control" on a card named Garruk: the planeswalker type, not the card (CR 205.3j).

@@ -258,6 +258,12 @@ const isChosenType: P<StaticRead> = map(seq(lit('~ is the chosen'), opt(word('cr
 const notCreature: P<StaticRead> = map(seq(lit("~ isn't a creature"), unless), ([, cond]) =>
   ({ mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }], cond }));
 
+/** "As long as ..., ~ has the power, toughness, and creature types of the last creature card exiled with it. It's still a Shapeshifter." */
+const asLastExiled: P<StaticRead> = map(seq(whileFirst, lit('~ has the power'), punct(','), word('toughness'), punct(','), lit('and creature types of the last creature card exiled with (it|~)'),
+  opt(seq(punct('.'), alt(lit("it's still"), lit('~ is still')), word('a', 'an'), subtypes1))), ([cond, , , , , , still]) => ({ cond, mods: [
+  { layer: '4' as const, affected: { t: 'self' as const }, modify: { k: 'asLastExiled' as const, what: 'creatureTypes' as const, ...(still ? { keep: still[3] } : {}) } },
+  { layer: '7b' as const, affected: { t: 'self' as const }, modify: { k: 'asLastExiled' as const, what: 'size' as const } },
+] }));
 /** The condition written first: "As long as there are fewer than eight cards in your graveyard, ~ isn't a creature" (CR 205.1b, 611.3a). */
 const notCreatureWhile: P<StaticRead> = map(seq(whileFirst, lit("~ isn't a creature")), ([cond]) =>
   ({ mods: [{ layer: '4', affected: { t: 'self' }, modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }], cond }));
@@ -292,7 +298,7 @@ const youAndYours: P<StaticRead> = (t, i, c) => {
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
 
-export const staticAbility: P<StaticRead> = noGoaded(longest(isChosenType, youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, notCreatureWhile, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
+export const staticAbility: P<StaticRead> = noGoaded(longest(isChosenType, youAndYours, everyTypeEverywhere, definedSize, littleDevotion, notCreature, notCreatureWhile, asLastExiled, protectsAndStays, alt(cantBlockThem, affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be

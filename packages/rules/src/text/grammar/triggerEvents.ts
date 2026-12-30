@@ -251,6 +251,8 @@ const moreEvents: P<TriggerIR> = (t, i, c) => {
   if (!r || !r.v.oneOrMore || r.v.ev === 'countersPut' || r.v.ev === 'counterRemoved') return r;
   const refers = t.slice(r.i).some((tk, k, rest) => {
     if (tk.k !== 'word' || !OF_THE_GROUP.has(tk.w)) return false;
+    // Creatures declared together are all known ("those creatures", "each of them"; triggers.ts), but not one of them.
+    if (r.v.ev === 'attacks' && !r.v.or && (tk.w === 'them' || (tk.w === 'those' && rest[k + 1]?.k === 'word' && (rest[k + 1] as { w: string }).w === 'creatures'))) return false;
     const next = rest[k + 1];
     // "That player's library" is the player; "that card" after "exile the top card of" is that card.
     if (tk.w === 'that' && next?.k === 'word' && (next.w === 'player' || next.w === "player's")) return false;

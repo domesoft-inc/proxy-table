@@ -204,7 +204,7 @@ export const predefinedList: P<TokenSpec[]> = map(
 /** "Create Ember, a legendary 8/8 ... token with flying": the token's name said first (CR 111.4). */
 const nameFirst: P<TokenRead> = (t, i, c) => {
   // One token in the description; "for each ..." after it may still make more of them.
-  const said = map(seq(opt(tok((tk) => (tk.k === 'word' && tk.raw === 'The' ? tk.raw : null))), many(nameWord, undefined, 1), opt(map(seq(punct(','), word('the'), many(nameWord, undefined, 1)), ([, , ws]) => ws)), punct(','), ahead(lit('a legendary'))), ([the, ws, title]) => {
+  const said = map(seq(opt(tok((tk) => (tk.k === 'word' && tk.raw === 'The' ? tk.raw : null))), many(alt(nameWord, tok((tk) => (tk.k === 'word' && /^(?:First|Second|Last)$/.test(tk.raw) ? tk.raw : null))), undefined, 1), opt(map(seq(punct(','), word('the'), many(nameWord, undefined, 1)), ([, , ws]) => ws)), punct(','), ahead(lit('a legendary'))), ([the, ws, title]) => {
     // "Ember, the Undying, a legendary ...": a name with a comma of its own.
     const all = [...(the === undefined ? [] : [the]), ...ws];
     return [title === undefined ? all : [all.join(' ') + ',', 'the', ...title]] as const;

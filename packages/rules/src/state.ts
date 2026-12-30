@@ -362,6 +362,8 @@ export type StackKind = 'spell' | 'activated' | 'triggered' | 'manual';
 export interface PaidRecord {
   mana: ManaUnit[];
   life: number;
+  /** How many Phyrexian mana symbols life was paid for, when any was (CR 107.4f, 702.150a). */
+  phyrexian?: number;
   /** Commander tax included in the total cost, in generic mana (CR 903.8). */
   tax: number;
   /** Ids (as they were when paid) of objects tapped, sacrificed, discarded, exiled or returned as a cost. */
@@ -906,6 +908,11 @@ export type Modification =
   | { k: 'everyCreatureType'; elsewhere?: true }
   /** "Have all activated abilities of all creature cards exiled with ~": statics.ts turns it into addAbilities. */
   | { k: 'addLinkedActivated' }
+  /**
+   * "Has the power, toughness, and creature types of the last creature card exiled with it" (CR 607.2a,
+   * 613.1d, 613.4b): statics.ts turns it into setPT and setTypes. keep: the creature types it still has.
+   */
+  | { k: 'asLastExiled'; what: 'size' | 'creatureTypes'; keep?: string[] }
   | { k: 'addTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[]; /** And the creature type chosen for the permanent itself (chosen.ts). */ chosen?: true }                       // 4 (CR 205.1b)
   | { k: 'removeTypes'; supertypes: Supertype[]; types: CardType[]; subtypes: string[] }                    // 4
   | { k: 'setColors'; colors: Color[] }                                              // 5

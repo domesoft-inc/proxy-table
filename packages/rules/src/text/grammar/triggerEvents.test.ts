@@ -106,7 +106,7 @@ it.each([
   'Whenever you discard one or more cards, exile them.',
   'Whenever you sacrifice one or more Foods, put a +1/+1 counter on it.',
   'Whenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.',
-  'Whenever you attack with eight or more creatures, those creatures get +4/+4 until end of turn.',
+  'Whenever you attack with eight or more creatures, it gets +4/+4 until end of turn.',
 ])('a group event whose effect speaks of the group is not automatic: %s', (text) => {
   expect(compileText(text).every((a) => a.conf !== 'understood')).toBe(true);
 });

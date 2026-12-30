@@ -230,6 +230,7 @@ function writesOf(m: Modification): number {
     case 'control': return CONTROLLER;
     case 'setTypes': return (m.types ? TYPES : 0) | (m.subtypes ? SUBTYPES : 0) | (m.supertypes ? SUPERTYPES : 0);
     case 'everyCreatureType': return SUBTYPES;
+    case 'asLastExiled': return m.what === 'size' ? POWER | TOUGHNESS : SUBTYPES;
     case 'addTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length || m.chosen ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'removeTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'setColors':

@@ -18,7 +18,7 @@ import { halfCosts } from './library.js';
 import {
   activateNow, checkActivation, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, unitsOf,
 } from './mana.js';
-import { exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
+import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
 import type { CostChanges } from './playerRules.js';
 import { cantBeSacrificed, counted, countersForbidden, lifeLocked, spellCostChanges } from './playerRules.js';
 import { putCounters } from './replaceTasks.js';
@@ -542,6 +542,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const i of spend) pool.splice(i, 1);
   paid.mana = units.map((u) => clone(u));
   paid.life = pay(state, seat, lifeTotal);
+  if (checked.life > 0) paid.phyrexian = checked.life / PHYREXIAN_LIFE;
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {

@@ -137,6 +137,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "with power greater than ~'s power", "with toughness less than its power".
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
   map(seq(lit('that (share|shares) a creature type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref })),
+  map(seq(lit('that (share|shares) a card type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref, cardTypes: true })),
   // "with greater power than its own", "with higher toughness than it": the same stat of both.
   map(seq(word('with'), more, stat, word('than'), other), ([, cmp, s, , of]): Part => ({ powerVs: versus(s, cmp, of, s) })),
 );

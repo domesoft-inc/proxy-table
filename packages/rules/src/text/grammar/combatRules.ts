@@ -139,6 +139,12 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       const dur = one(d1, d2);
       return dur === null ? null : [step(what, { k: 'cantBeBlockedBy', ...b }, dur)];
     }),
+    // CR 510.1a, and with the duration said first "can attack as though it didn't have defender" (CR 702.3b).
+    map(seq(lit('(assigns|assign) combat damage equal to (its|their) toughness rather than (its|their) power'), opt(duration)), ([, d]) => {
+      const dur = one(d);
+      return dur === null ? null : [step(what, { k: 'damageByToughness' }, dur)];
+    }),
+    map(lit("can attack as though (it|they) didn't have defender"), () => (lead === undefined ? null : [{ op: 'rule' as const, what, rule: 'ignoresDefender' as const, dur: lead }])),
     // CR 509.1b: at most one blocker.
     map(seq(lit("can't be blocked by more than one creature"), opt(duration)), ([, d]) => {
       const dur = one(d);

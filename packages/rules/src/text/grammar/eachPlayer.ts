@@ -7,7 +7,7 @@
 import type { ObjectFilter, PlayerRef, StepIR } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
@@ -80,6 +80,16 @@ const keepsSome: P<Steps> = map(
   },
 );
 
+/** "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control" (CR 101.4, 608.2d). */
+const keepsUnder: P<Steps> = map(
+  seq(player, lit('chooses any number of'), filterPhrase, lit('they control with total'), word('power', 'toughness'), number, lit('or less'), opt(punct(',')), lit('then sacrifices all other'), filterPhrase, lit('they control')),
+  ([who, , f, , stat, n, , , , rest]): Steps | null => {
+    const [mine, others] = [theirOwn(f.f), theirOwn(rest.f)];
+    if (!TOLD.includes(who) || !f.plural || !mine || !others || JSON.stringify(mine) !== JSON.stringify(others)) return null;
+    return [{ op: 'chooses', who, filter: mine, n: 99, upTo: true, atMost: { stat: stat as 'power' | 'toughness', n } }, { op: 'playerSacrifices', who, filter: mine, n: 0, all: true, rest: true }];
+  },
+);
+
 /** "Each player may put a land card from their hand onto the battlefield", "each opponent exiles a card from their hand" (CR 101.4a): chosen in private by all of them, then done at once. */
 const fromHands: P<Steps> = map(
   seq(player, opt(word('may')), word('put', 'puts', 'exile', 'exiles'), alt(map(lit('any number of'), () => ({ n: 99, upTo: true })), map(seq(lit('up to'), count), ([, n]) => ({ n, upTo: true })), map(count, (n) => ({ n, upTo: false }))), filterPhrase, lit('from their hand'),
@@ -138,7 +148,7 @@ export const exileSacrificeReturn: P<Steps> = map(
   },
 );
 
-export const eachPlayerClauses: P<Steps>[] = [fromHands, fromYards, keepsSome, groupReturns, groupCounters, groupSacrificesMixed];
+export const eachPlayerClauses: P<Steps>[] = [fromHands, fromYards, keepsSome, keepsUnder, groupReturns, groupCounters, groupSacrificesMixed];
 
 /**
  * The step whose player a verb without a subject goes on with ("..., then draws a card"): the

@@ -124,7 +124,7 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   // Another creature tapped for charge counters equal to its power (keywordAbilities.ts, CR 702.184).
   'station',
   // Counters for the colors of mana spent (keywordEnters.ts, CR 702.44).
-  'sunburst',
+  'sunburst', 'compleated',
   // Creatures tapped to help pay (convoke.ts, CR 702.51).
   'convoke',
   // A card promised to an opponent as the spell is cast (kicker.ts, CR 702.174).
@@ -324,7 +324,9 @@ export type StepIR =
   /** "Choose target creature you control.", a sentence of its own: nothing happens to it yet, but it is what the next instructions call "that creature", "it" or "the chosen creature" (CR 115.1, 608.2c). */
   | { op: 'aim'; what: Ref }
   /** CR 701.6. unless: "unless its controller pays ..." (CR 118.12): that player may pay to stop it. */
-  | { op: 'counter'; what: Ref; unless?: CostIR }
+  | { op: 'counter'; what: Ref; unless?: CostIR;
+      /** "If that spell is countered this way, exile it instead of putting it into its owner's graveyard" (CR 614.1a, 701.6a). */
+      exile?: true }
   /**
    * whoRef, on every instruction with a who: the player as a reference when a word of PlayerRef
    * is not enough ("target opponent" is a target with its requirement; who then says 'targetPlayer'
@@ -728,7 +730,7 @@ export type StepIR =
    * the effect resolves (CR 608.2d); it is not a target (CR 115.1). The player chosen is "that
    * player" (the 'player' binding) for the rest of the effect and for what it sets up.
    */
-  | { op: 'choosePlayer'; from: 'opponent' | 'any' }
+  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "A player with the most life or tied for most life". */ mostLife?: true }
   /**
    * "Starting with you, each player votes for past or present", "... for a creature you don't control"
    * (CR 701.38): each player votes once, in turn order from the controller, each seeing the votes
@@ -969,6 +971,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'monarch'
   /** "each other opponent": every opponent but the player the event was about ('thatPlayer'). */
   | 'eachOtherOpponent'
+  /** "Each player other than its controller": everyone but who controls, or last controlled, what the instruction before acted on (CR 608.2h). */
+  | 'eachButControllerOfIt'
   /** "~'s controller": who controls the source as the instruction runs; not "you" in an ability another player may activate (CR 602.2). */
   | 'sourceController'
   /** The opponent promised a gift as the spell was cast (CR 702.174). */
@@ -1061,6 +1065,8 @@ export interface ObjectFilter {
   dealtDamageTo?: Ref;
   /** "that shares a creature type with it" (CR 205.3m, 702.73a). */
   sharesTypeWith?: Ref;
+  /** With sharesTypeWith: "shares a card type with it" (CR 205.2a), not a creature type. */
+  cardTypes?: true;
   /** "each other creature", "creatures other than target creature": not the object the reference names. */
   notRef?: Ref;
   /** "with a +1/+1 counter on it or haste": besides every other field, at least one of these must hold. */
@@ -1622,6 +1628,10 @@ export type RuleModIR =
       from?: ZoneName[]; counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone' } }
   /** "All damage is dealt to you as though its source had infect" (CR 702.90b, 120.3b): damage to these players gives poison counters. */
   | { k: 'damageAsInfect'; who: PlayerRef }
+  /** "All damage is dealt as though its source had wither" (CR 702.80a, 120.3d): damage to creatures gives -1/-1 counters. */
+  | { k: 'damageAsWither'; who: 'eachPlayer' }
+  /** "Damage can't be prevented" (CR 615.12): no prevention effect and no protection stops any. */
+  | { k: 'damageUnpreventable'; who: 'eachPlayer' }
   /**
    * "Your life total can't change" (CR 119.7, 119.8). only: just gains or just losses.
    * exceptCombatDamage: combat damage still takes life ("can't be reduced by sources other than combat damage").
@@ -1689,7 +1699,7 @@ export type RuleModIR =
 export type SkipWhat = 'turn' | 'untap' | 'upkeep' | 'draw' | 'combat';
 
 /** The rule changes that are about players; a resolving effect can make one for a while (StepIR playerRule). */
-export type PlayerRuleIR = Extract<RuleModIR, { k: 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'extraLandDrops' | 'costChange' | 'flashFor' }>;
+export type PlayerRuleIR = Extract<RuleModIR, { k: 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'extraLandDrops' | 'costChange' | 'flashFor' }>;
 /**
  * The combat rules a resolving effect can make for a while (StepIR combatRule), said of the
  * objects the instruction names:
@@ -1702,6 +1712,8 @@ export type PlayerRuleIR = Extract<RuleModIR, { k: 'playerCant' | 'objectCant' |
  *  - attackCost, blockCost: it can't attack, or block, unless its controller pays cost for it (CR 508.1g, 509.1d).
  */
 export type CombatRuleIR =
+  /** "Assigns combat damage equal to its toughness rather than its power this turn" (CR 510.1a). */
+  | { k: 'damageByToughness' }
   | { k: 'cantBeBlockedBy'; by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison }
   | { k: 'mustBlock'; whom?: Ref }
   | { k: 'lure' }

@@ -17,7 +17,7 @@
 //    stored control effects that name the permanent (CR 613.1b).
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
-import { askedTypes, isOfSubtype } from './creatureTypes.js';
+import { askedTypes, creatureTypesOf, isOfSubtype } from './creatureTypes.js';
 import { worksIn } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, findDef, manaValueOf, printedValues } from './library.js';
@@ -413,6 +413,26 @@ function abilityEffects(
       });
       if (theirs.length === 0) continue;
       modify = { k: 'addAbilities', abilities: theirs };
+    }
+    if (modify.k === 'asLastExiled') {
+      const last = linkedIds(state, obj.id, 'exiled').flatMap((id) => {
+        const card = state.objects[id];
+        const v = card && !card.status.faceDown ? printedValues(state, lib, card) : null;
+        return card && v?.types.includes('creature') ? [{ card, v }] : [];
+      }).pop();
+      if (!last) continue;
+      if (modify.what === 'creatureTypes') {
+        const every = last.v.abilities.some((x) => x.kind === 'keyword' && x.kw === 'changeling');
+        modify = every ? { k: 'everyCreatureType' } : { k: 'setTypes', supertypes: null, types: null, subtypes: [...new Set([...creatureTypesOf(last.v).map((s) => last.v.subtypes.find((x) => x.toLowerCase() === s) ?? s), ...(modify.keep ?? [])])], creatureTypes: true };
+      } else {
+        // A size the card's own text defines is defined in exile too (CR 604.3).
+        const own = last.v.abilities.flatMap((x) => (x.kind === 'static' ? x.mods : [])).flatMap((m) => (!('rule' in m) && m.layer === '7a' && m.modify.k === 'setPT' ? [m.modify] : []))[0];
+        const side = (printed: { n: number; star?: boolean } | null, q: Quantity | null | undefined): number | null =>
+          (printed === null ? null : !printed.star ? printed.n : q === undefined || q === null ? null : quantityPrinted(state, q, everyone(), last.card.owner, last.card.id, undefined, lib));
+        const [power, toughness] = [side(last.v.power, own?.power), side(last.v.toughness, own?.toughness)];
+        if (power === null || toughness === null) continue;
+        modify = { k: 'setPT', power, toughness };
+      }
     }
     // "You control enchanted creature" (CR 613.1b): the controller of the ability's source, whoever that is now.
     if (modify.k === 'control') modify = { k: 'control', to: you };

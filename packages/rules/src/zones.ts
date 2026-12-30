@@ -345,6 +345,9 @@ function moveOne(
   const kind = before ? startingCounter(before.types) : null;
   if (kind && req.counters[kind] === undefined) {
     loyalty = enteringLoyalty(printedValues(state, lib, obj)?.loyalty ?? null, obj.stack?.x ?? null);
+    // CR 702.150a compleated: two fewer for each Phyrexian mana symbol its caster paid life for.
+    const byLife = obj.zone === 'stack' ? obj.stack?.paid.phyrexian ?? 0 : 0;
+    if (kind === 'loyalty' && typeof loyalty === 'number' && byLife > 0 && before?.keywords.includes('compleated')) loyalty = Math.max(0, loyalty - 2 * byLife);
     if (typeof loyalty === 'number' && loyalty > 0) req = { ...req, counters: { ...req.counters, [kind]: loyalty } };
   }
   const battleTypes = before?.types.includes('battle') ? [...before.subtypes] : null;

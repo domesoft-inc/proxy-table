@@ -257,6 +257,10 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return that.length === 0 ? [] : opponentsOf(state, run.you).filter((s) => !that.includes(s));
     }
     case 'eachPlayer': return apnapOrder(state);
+    case 'eachButControllerOfIt': {
+      const its = players(run, 'controllerOfIt');
+      return its.length === 0 ? [] : apnapOrder(state).filter((s) => !its.includes(s));
+    }
     case 'attackingOpponent': { const seat = state.turn.active; return seat === run.you || !state.turn.combat ? [] : alive([seat]); }
     case 'giftee': { const seat = run.st.giftTo; return seat === undefined || seat === null ? [] : alive([seat]); }
     case 'chosenPlayer': {

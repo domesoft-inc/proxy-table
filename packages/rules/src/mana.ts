@@ -13,7 +13,7 @@
 // unsupported and never offered or planned: the players use a fix for it.
 import { chosenOf, manaOfChosen, type Chosen } from './chosen.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
-import { amountNow, colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from './couldProduce.js';
+import { amountNow, branchNow, colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from './couldProduce.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
@@ -150,7 +150,10 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   // What each instruction's mana carries when it is spent: one ability's mana is kept as one lot here,
   // so an ability of which only part of the mana carries it is left to the players (CR 106.6a).
   const riders = new Set<string>();
-  for (const step of ir.effect.steps) {
+  for (const said of ir.effect.steps) {
+    // "If ..., add {C}{C} instead" (CR 608.2c): asked as the ability is activated, which is when it resolves (CR 605.3b).
+    const step = said.op === 'if' ? branchNow(state, lib, d, said) : said;
+    if (step === null) { bad('what it adds depends on what the engine cannot tell'); continue; }
     if (step.op !== 'addMana') { bad('it does more than add mana'); continue; }
     riders.add(JSON.stringify(step.whenSpent ?? null));
     // "Add {R} for each charge counter on ~": counted as the ability is activated, before its cost is paid (CR 605.3b, 608.2h).

@@ -164,7 +164,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   }
   if (f.sharesTypeWith) {
     const other = look(f.sharesTypeWith);
-    if (!other || !shareCreatureType(d, other)) return false;
+    if (!other || !(f.cardTypes ? d.types.some((t) => other.types.includes(t)) : shareCreatureType(d, other))) return false;
   }
   // Marked damage too: the log is written only once the ability that dealt it has finished.
   if (f.wasDealtDamage && (state.objects[d.id]?.damage ?? 0) === 0 && (readTurnLog(state)?.damagedBy[d.id] ?? []).length === 0) return false;

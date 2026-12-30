@@ -1285,6 +1285,15 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
               .filter((id) => id !== fact.subject?.id && (() => { const d = find(id); return d !== null && matchesFilter(state, filter, d, ctx); })());
             dealt.forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
           }
+          // "Whenever you attack with eight or more creatures, those creatures ...": every one of them declared (CR 508.1, 603.2c).
+          if (when.oneOrMore && fact.ev === 'attacks' && fact.subject && /"t":"it"/.test(JSON.stringify(ir.effect))) {
+            const perPlayer = when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours';
+            const with_ = new Set<ObjId>();
+            for (const x of events) if (x.e.k === 'attack') for (const f of factsOf(x, find, around)) {
+              if (f.ev === 'attacks' && f.subject && f.subject.id !== fact.subject.id && (!perPlayer || (f.attacked === fact.attacked && f.attackedOf === fact.attackedOf)) && triggerMatches(state, when, f, ctx, lib)) with_.add(f.subject.id);
+            }
+            [...with_].forEach((id, i) => { together['also' + (i + 1)] = { obj: id }; });
+          }
           const times = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined ? 1 : Math.min(fact.times, left);
           if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);
           for (let i = 0; i < times; i++) {

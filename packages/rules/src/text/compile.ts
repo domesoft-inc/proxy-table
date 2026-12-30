@@ -218,7 +218,7 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'enlist', 'haunt', 'jump-start', 'modular', 'mutate',
   'outlast', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond',
   'tribute', 'undaunted', 'bargain', 'boast', 'casualty', 'cleave', 'craft', 'daybound',
-  'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
+  'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
   'partner with', 'hexproof from', 'offspring', 'gift', 'impending', 'saddle', 'plot', 'freerunning',
 ];
@@ -969,7 +969,9 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // "Tap X untapped tokens you control: Add X mana": mana.ts cannot ask which to tap, so it is carried out as any other ability is
   // (it uses the stack, which by the rules a mana ability would not: CR 605.3b), rather than left to a fix.
   const tapsAnyNumber = pieces.parts.some((x) => x.k === 'tapOther' && typeof x.n !== 'number');
-  const mana = loyalty === undefined && steps.length > 0 && steps.every((s) => s.op === 'addMana') && !hasTarget(effect) && !tapsAnyNumber;
+  // "Add {C}. If you control ..., add {C}{C} instead" could add mana whichever way it goes (CR 605.1a).
+  const adds = (s: StepIR): boolean => s.op === 'addMana' || (s.op === 'if' && (s.cond.c === 'controls' || s.cond.c === 'compare') && s.otherwise !== undefined && [s.then, s.otherwise].every((e) => e.steps.length === 1 && e.steps[0]?.op === 'addMana'));
+  const mana = loyalty === undefined && steps.length > 0 && steps.every(adds) && !hasTarget(effect) && !tapsAnyNumber;
   const body: AbilityBody = { kind: 'activated', cost: pieces, effect, mana, timing: loyalty !== undefined || eff.sorcery ? 'sorcery' : 'instant', ...(less ? { less } : {}) };
   if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
   // Paid for by discarding itself, so it works from hand (CR 113.6).

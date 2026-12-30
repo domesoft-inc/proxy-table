@@ -257,6 +257,9 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(map(seq(atLeast, filterPhrase, lit('have been exiled with ~')), ([n, f]) => ({ n, f, said: false })), map(seq(lit('there are'), atLeast, filterPhrase), ([, n, f]) => ({ n, f, said: true }))), ({ n, f, said }) =>
     (!f.plural || f.f.controller !== undefined || (said ? f.f.linkedTo !== 'exiled' : f.f.zone !== undefined) ? null
       : { c: 'compare' as const, a: { count: sortFilter({ ...f.f, zone: 'exile' as const, linkedTo: 'exiled' as const }) }, cmp: n[0], b: n[1] })),
+  // "a card exiled with ~ is a creature card" (CR 607.2a).
+  map(seq(lit('a card exiled with ~ is'), word('a', 'an'), filterPhrase), ([, , f]) =>
+    (f.plural || f.f.controller !== undefined || f.f.zone !== undefined ? null : { c: 'compare' as const, a: { count: sortFilter({ ...f.f, zone: 'exile' as const, linkedTo: 'exiled' as const }) }, cmp: '>=' as const, b: 1 })),
   // "you control a commander": any player's (CR 903.3d).
   map(lit('you control a commander'), () => ({ c: 'controls' as const, filter: { commander: true } })),
   // "Lieutenant": a commander that is yours (CR 903.3d).

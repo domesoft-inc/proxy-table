@@ -116,6 +116,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   station: info('station', 'Station', '702.184', 4),
   livingWeapon: info('livingWeapon', 'Living weapon', '702.92', 4),
   sunburst: info('sunburst', 'Sunburst', '702.44', 4),
+  compleated: info('compleated', 'Compleated', '702.150', 4),
   mentor: info('mentor', 'Mentor', '702.134', 4),
   evolve: info('evolve', 'Evolve', '702.100', 4),
   fabricate: info('fabricate', 'Fabricate', '702.123', 4, 'number'),

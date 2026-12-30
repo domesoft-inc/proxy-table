@@ -215,6 +215,9 @@ const create: P<Steps> = alt(
   // "a token that's a copy of target creature" (CR 707.2, 111.10).
   map(seq(word('create', 'creates'), lit("a token that's a copy of"), objectRef), ([, , r]) =>
     one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: r }, n: 1 })),
+  // "Each player other than its controller creates a token that's a copy of it": of what was just exiled, as it last was (CR 608.2h).
+  map(lit("each player other than its controller creates a token that's a copy of it"), () =>
+    one({ op: 'token', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' } }, n: 1, under: 'eachButControllerOfIt' })),
   map(lit('flip a coin'), () => one({ op: 'flip' })),
   // "Its controller investigates": that player creates the Clue (CR 701.16a).
   map(seq(who, word('investigates')), ([p]) => (p === 'you' ? null : one({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1, under: p }))),
@@ -450,6 +453,7 @@ const sacrificeOfTargets: P<Steps> = map(seq(targetPlayers, opt(word('each')), w
  */
 const choices: P<Steps> = alt(
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('another player'))), () => one({ op: 'choosePlayer', from: 'opponent' })),
+  map(seq(opt(word('you')), word('choose'), lit('a player with the most life or tied for most life')), () => one({ op: 'choosePlayer', from: 'any', mostLife: true })),
   map(seq(opt(word('you')), word('choose'), lit('a player')), () => one({ op: 'choosePlayer', from: 'any' })),
   // "Each opponent chooses a creature with the greatest mana value among creatures they control": one of those tied for it.
   map(seq(who, word('chooses'), given), ([p, , g]) => (g.greatest === undefined || (p !== 'eachPlayer' && p !== 'eachOpponent') ? null : one({ op: 'chooses', who: p, filter: g.filter, n: g.n, greatest: g.greatest }))),
@@ -639,7 +643,11 @@ const dealsOut: P<Steps> = map(
     return [{ op: 'dealOut', n, to }, ...(play ? [{ op: 'mayCast' as const, what: { t: 'it' as const }, dur: 'untilEOT' as const, play: true as const }] : [])];
   });
 
-const acrossSentences: P<Steps> = alt(gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+/** "If target player has fewer than nine poison counters, they get a number of poison counters equal to the difference" (CR 115.1: the player is the target, whatever they have). */
+const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
+  { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
+]);
+const acrossSentences: P<Steps> = alt(poisonUpTo, gainsFlashback, keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, dig, digAmongRead, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -839,6 +847,11 @@ function sayOfTokens(steps: readonly StepIR[], said: NonNullable<ReturnType<type
     const inner = sayOfTokens(last.body.steps, said);
     return inner && [...steps.slice(0, -1), { ...last, body: { steps: inner } }];
   }
+  // "You may cast ... If you don't, create ... It gains haste": of the token that branch creates.
+  if (last.op === 'if' && !last.otherwise && last.cond.c === 'not' && last.cond.cond.c === 'result' && last.cond.cond.of === 'cast') {
+    const inner = sayOfTokens(last.then.steps, said);
+    return inner && [...steps.slice(0, -1), { ...last, then: { steps: inner } }];
+  }
   if (last.op !== 'token') return null;   // (populating is creating a token too: keywordsMore.ts)
   return [...steps, { op: 'grant', what: { t: 'it' }, abilities: said.abilities, dur: said.dur }];
 }
@@ -999,7 +1012,7 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
     if (undated && (undated.i === to || at(t, undated.i, joiner, c) !== null)) { steps.push(...undated.v); i = undated.i; continue; }
     // "... loses all abilities until end of turn and can't have its power increased this turn", "Until end of turn, creatures
     // you control get +2/+2 and can't be blocked except by ...": the objects go on, and so does a time said at the start.
-    if (before && ['rule', 'pump', 'grant', 'become'].includes(before.op) && verb && verb.k === 'word' && ["can't", 'can'].includes(verb.w)) {
+    if (before && ['rule', 'pump', 'grant', 'become', 'combatRule'].includes(before.op) && verb && verb.k === 'word' && ["can't", 'can', 'assigns', 'assign'].includes(verb.w)) {
       const it: Token = { k: 'word', w: 'it', raw: 'it', from: verb.from, to: verb.from };
       // First with that time put in front, then without it ("... and can't be blocked this turn" says its own). Each
       // try counts places in its own list of words.
@@ -1104,6 +1117,10 @@ function shortFor(y: readonly Token[], prev: readonly StepIR[], c: ParseCtx): St
   const made = whole(seq(word('create'), amount, opt(alt(lit('of them'), lit('of those tokens')))))(y, 0, c);
   const wasToken = only('token');
   if (made && wasToken && typeof wasToken.n === 'number') return [{ ...wasToken, n: made.v[1] }];
+  // "Add three mana of that type instead": the choices of the instruction it replaces (CR 106.1b).
+  const mana = whole(seq(word('add'), number, lit('mana of that (type|color)')))(y, 0, c);
+  const wasMana = only('addMana');
+  if (mana && wasMana && wasMana.n === 1 && !wasMana.combination && (!Array.isArray(wasMana.choices) || wasMana.choices.every((g) => g.length === 1))) return [{ ...wasMana, n: mana.v[1] }];
   const gains = whole(seq(alt(lit('~'), word('it')), word('gains', 'has'), granted))(y, 0, c);
   const wasGrant = only('grant');
   if (gains && wasGrant && wasGrant.dur !== 'permanent') return [{ ...wasGrant, abilities: gains.v[2] }];
@@ -1331,6 +1348,20 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       if (lastCast.op === 'if') out.steps[out.steps.length - 1] = { ...lastCast, then: { steps: [...(lastCast.then?.steps ?? []), then] } };
       else out.steps.push(then);
       return;
+    }
+    const noCast = at(t, s, seq(lit("if you don't"), opt(punct(','))), c);
+    if (noCast !== null && lastCast?.op === 'castNow' && lastCast.optional && !lastCast.any && !lastCast.play && !lastCast.by) {
+      out.steps.push({ op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'cast' } }, then: body(noCast) });
+      return;
+    }
+    // "If that spell is countered this way, exile it instead of putting it into its owner's graveyard[, then you may cast it ...]" (CR 614.1a).
+    const spellGone = lastCast?.op === 'counter' && !lastCast.exile ? at(t, s, seq(lit('if that spell is countered this way'), punct(','), lit("exile it instead of putting it into its owner's graveyard")), c) : null;
+    if (spellGone !== null && lastCast?.op === 'counter') {
+      const then = spellGone === e ? null : at(t, spellGone, seq(opt(punct(',')), word('then')), c);
+      if (spellGone === e || then !== null) {
+        out.steps = [...out.steps.slice(0, -1), { ...lastCast, exile: true }, ...(then === null ? [] : [{ op: 'if' as const, cond: { c: 'result' as const, of: 'countered' as const }, then: body(then) }])];
+        return;
+      }
     }
     // What follows a coin flip (CR 705).
     const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);

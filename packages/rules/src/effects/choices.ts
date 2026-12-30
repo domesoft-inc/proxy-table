@@ -7,7 +7,7 @@ import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
 import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
-import type { EffectIR, ResultOf, StepIR } from '../ir.js';
+import type { EffectIR, ResultOf, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
@@ -163,7 +163,9 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
  */
 export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer' }>, answers: Answer[] | null): Out {
   const { state } = run;
-  const options = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
+  const seats = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
+  const top = Math.max(...seats.map((s) => state.players[s]?.life ?? 0));
+  const options = step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : seats;
   const what = step.from === 'opponent' ? 'an opponent' : 'a player';
   if (!answers && options.length > 1) {
     return askFor(run, makePrompt(state, {
@@ -332,11 +334,23 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   const options = (seat: Seat): ObjId[] => ofGreatest(allChars(state, lib, yard ? 'graveyard' : 'battlefield')
     .filter((d) => (yard ? d.owner : d.controller) === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))), step.greatest).map((d) => d.id);
   const min = (from: readonly ObjId[]): number => (step.upTo ? 0 : Math.min(n, from.length));
+  // "Any number of creatures they control with total power 4 or less" (CR 608.2d): each player's own total.
+  const most = step.atMost ? quantity(run, step.atMost.n) : null;
+  if (step.atMost && most === null) { memo.them = []; return MANUAL('Choose within the total the card says (the engine could not work it out).'); }
+  const limitOf = (from: readonly ObjId[]): { stat: TotalStat; n: number; values: Record<ObjId, number> } | null => (step.atMost && most !== null ? { stat: step.atMost.stat, n: most, values: statsOf(run, from, step.atMost.stat) } : null);
+  /** As many as fit, the smallest first: what is chosen for a player who does not answer, so that nothing more is lost than must be. */
+  const fitting = (from: readonly ObjId[], limit: NonNullable<ReturnType<typeof limitOf>>): ObjId[] => {
+    const out: ObjId[] = [];
+    for (const id of [...from].sort((a, b) => (limit.values[a] ?? 0) - (limit.values[b] ?? 0))) if (totalProblem(limit, limit.values, [...out, id]) === null) out.push(id);
+    return out;
+  };
   if (answers) {
     const seat = seats[picked.length];
     const from = seat === undefined ? [] : options(seat);
     let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, n);
     if (chosen.length < min(from)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, min(from));
+    const limit = limitOf(from);
+    if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = fitting(from, limit);
     picked.push(chosen);
   }
   for (;;) {
@@ -355,10 +369,12 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
     }
     memo.scr = picked;
     const max = Math.min(n, from.length);
+    const limit = limitOf(from);
     return askFor(run, makePrompt(state, {
       seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: 'choosing for an effect',
-      body: { k: 'chooseObjects', from, min: min(from), max, text: 'Choose ' + (step.upTo ? 'up to ' : '') + (n === 1 ? 'one of these' : n + ' of these') + '.' },
-      default: { k: 'chooseObjects', objs: step.upTo ? [] : from.slice(0, max) },
+      body: { k: 'chooseObjects', from, min: min(from), max, ...(limit ? { atMost: limit } : {}),
+        text: limit ? 'Choose any number of these with total ' + (limit.stat === 'manaValue' ? 'mana value' : limit.stat) + ' ' + limit.n + ' or less.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (n === 1 ? 'one of these' : n + ' of these') + '.' },
+      default: { k: 'chooseObjects', objs: limit ? fitting(from, limit) : step.upTo ? [] : from.slice(0, max) },
     }));
   }
   memo.them = picked.flat();
