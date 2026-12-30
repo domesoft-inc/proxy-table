@@ -182,6 +182,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       perTurn?: number;
       /** "Any player may activate this ability", "any opponent may ..." (CR 602.2, 113.8): who besides, or instead of, the source's controller. The player who activates it controls it on the stack. */
       who?: 'anyOpponent' | 'anyPlayer';
+      /** Activated from the hand by revealing the card, which stays revealed until the ability has left the stack (ninjutsu, CR 702.49a-b; view.ts canSee). */
+      shown?: true;
       /**
        * Not an activated ability by the rules but a special action written like one (CR 116.2f): once
        * its cost is paid it is carried out at once, without the stack. suspend: exile the card from

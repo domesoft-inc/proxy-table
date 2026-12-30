@@ -131,3 +131,45 @@ describe('an Aura whose ability triggers as the enchanted creature dies finds it
     expect(yard(other)).toContain('Test Gift');
   });
 });
+
+describe('ninjutsu reveals the card (CR 702.49a-b)', () => {
+  /** Activates it once blockers are declared; what each seat's view says of the two cards before, while paying, on the stack and at the end. */
+  const play = (meanwhile?: (t: PlayTable) => void): { seen: boolean[][]; events: string[]; t: PlayTable } => {
+    const t = playTable({ players: 3, battlefield: [[ox(), basic('Mountain')], [], []], hands: [[being('Test Shade', 'Ninja', '4/4', 'Ninjutsu {R}'), ox('Secret Ox')], [], []] });
+    const seen: boolean[][] = [];
+    const look = (): void => { seen.push([1, 2].flatMap((seat) => ['Test Shade', 'Secret Ox'].map((name) => JSON.stringify(viewFor(t.sc.state, t.sc.lib, seat)).includes(name)))); };
+    const act = t.d.act;
+    let events: string[] = [];
+    let done = false;
+    t.d.act = (seat, a) => {
+      if (!done && seat === 0 && a.t === 'pass' && t.sc.state.turn.step === 'declareBlockers') {
+        done = true;
+        look();
+        const from = t.sc.state.events.length;
+        act(0, { t: 'activate', obj: t.sc.id('Test Shade'), ability: 1 });
+        look();
+        while (t.sc.state.casting) {
+          const p = t.sc.state.pending!.prompts[0]!;
+          act(0, { t: 'answer', prompt: p.id, answer: p.default ?? { k: 'chooseObjects', objs: [t.sc.id('Test Ox')] } });
+        }
+        look();
+        events = t.sc.state.events.slice(from).map((e) => e.e.k).filter((k) => k === 'reveal' || k === 'activate');
+        meanwhile?.(t);
+      }
+      return act(seat, a);
+    };
+    fight(t, [['Test Ox', 1]]);
+    return { seen, events, t };
+  };
+  it('to everyone once it is activated, not before, and no other card', () => {
+    const { seen, events, t } = play();
+    expect(seen).toStrictEqual([[false, false, false, false], [false, false, false, false], [true, false, true, false]]);
+    expect(events).toStrictEqual(['reveal', 'activate']);
+    expect(lives(t)).toStrictEqual([40, 36, 40]);
+  });
+  it('and one that has left the hand is not put onto the battlefield', () => {
+    const { t } = play((x) => { x.d.act(0, { t: 'fix', op: { op: 'move', obj: x.sc.id('Test Shade'), to: 'graveyard', pos: 'top', controller: null, tapped: false } }); });
+    expect(board(t)).toStrictEqual(['Mountain']);
+    expect(lives(t)).toStrictEqual([40, 40, 40]);
+  });
+});

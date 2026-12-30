@@ -205,7 +205,7 @@ const EXPLOIT: AbilityIR[] = [made('Exploit (when it enters, you may sacrifice a
 const ninjutsu = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
   kind: 'activated', conf: 'understood', span: dataSpan(a.span.text),
   cost: { ...a.cost, parts: [...a.cost.parts, { k: 'returnToHand', what: { t: 'choose', filter: { types: ['creature'], controller: 'you', attacking: true, blocked: false } }, n: 1 }] },
-  mana: false, timing: 'instant', zone: 'hand', effect: { steps: [{ op: 'move', what: ME, to: 'battlefield', from: 'hand', under: 'you', tapped: true, attacking: true, asReturned: true }] },
+  mana: false, timing: 'instant', zone: 'hand', shown: true, effect: { steps: [{ op: 'move', what: ME, to: 'battlefield', from: 'hand', under: 'you', tapped: true, attacking: true, asReturned: true }] },
 } satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>]);
 
 /** CR 702.92a. */
