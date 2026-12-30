@@ -183,10 +183,10 @@ export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
     // CR 610.3: nothing happens once the source has left.
     const self = run.self;
     if (self === null || findObject(run.state, self)?.zone !== 'battlefield') return 'next';
-    const gone = phaseOut(run.state, ids);
+    const gone = phaseOut(run.state, run.lib, ids);
     for (const id of gone) delete findObject(run.state, id)!.phasedBy;
     noteLinks(run.state, self, 'exiled', [], gone.map((id) => ({ id, to: 'battlefield' as const, ...(ids.includes(id) ? { tapped: true as const } : {}) })));
-  } else phaseOut(run.state, ids);
+  } else phaseOut(run.state, run.lib, ids);
   run.memo.them = ids;
   return 'next';
 }

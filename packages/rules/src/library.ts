@@ -285,6 +285,7 @@ export function roomValues(def: CardDef, unlocked: readonly number[] | null): Co
   }
   return {
     ...base,
+    room: def.key,
     name: doors.map((i) => names[i] ?? '').join(' // '),
     manaCost: doors.flatMap((i) => (def.faces[i] as FaceDef).manaCost),
     colors: sortColors(doors.flatMap((i) => (def.faces[i] as FaceDef).colors)),
@@ -308,6 +309,12 @@ export function faceValues(face: FaceDef): CopiableValues {
   };
 }
 
+/** A copy of a Room has the doors it has unlocked itself, not those of what it copied (CR 709.5, 707.2). */
+function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues): CopiableValues {
+  if (kept.room === undefined || obj.zone !== 'battlefield') return kept;
+  return { ...roomValues(getDef(lib, kept.room), obj.unlocked ?? []), supertypes: kept.supertypes, types: kept.types, subtypes: kept.subtypes };
+}
+
 /**
  * The copiable values of an object before any layer (CR 707.2): its copy values if it is a
  * copy, else its token definition, else the face of its card that is up. null for an ability
@@ -315,8 +322,8 @@ export function faceValues(face: FaceDef): CopiableValues {
  * characteristics.chars() builds on this; the view and tests use it for names.
  */
 export function printedValues(state: GameState, lib: CardLibrary, obj: GameObject): CopiableValues | null {
-  if (obj.copyOf) return obj.copyOf;
-  if (obj.tokenDef) return (obj.face === 'back' && obj.tokenDef.back) || obj.tokenDef.values;
+  if (obj.copyOf) return ownDoors(lib, obj, obj.copyOf);
+  if (obj.tokenDef) return ownDoors(lib, obj, (obj.face === 'back' && obj.tokenDef.back) || obj.tokenDef.values);
   if (obj.card === null) return null;
   const card = state.cards[obj.card];
   if (!card) return null;

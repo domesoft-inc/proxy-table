@@ -30,8 +30,8 @@ import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, Ke
 import { minConfidence } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { DefKey } from './library.js';
-import { faceOf, faceValues, getDef, halfCosts, isAdventure, isModalDfc, manaValueOf } from './library.js';
-import type { FaceDef } from './library.js';
+import { faceOf, faceValues, getDef, halfCosts, isAdventure, isModalDfc, isRoom, manaValueOf } from './library.js';
+import type { CardDef, FaceDef } from './library.js';
 import { manaSources, xManaSources } from './mana.js';
 import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, playLandForbidden, reductionAims, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -104,7 +104,8 @@ function faceInfo(state: GameState, lib: CardLibrary, obj: GameObject, face: 'fr
   const def = getDef(lib, card.def);
   if (face === 'back' && def.faces.length < 2) return null;
   const printed = faceOf(def, face);
-  const d = face === obj.face ? chars(state, lib, obj.id) : null;
+  // A Room card has both halves' values outside the stack, but is cast as one of them (CR 709.3a).
+  const d = face === obj.face && !castsOneDoor(def, obj) ? chars(state, lib, obj.id) : null;
   const abilities = d ? d.abilities.map((a) => a.ir) : printed.abilities;
   const types = d ? d.types : printed.types;
   // How a spell resolves: a permanent spell just enters (CR 608.3); an instant or sorcery is as
@@ -150,6 +151,8 @@ function faceProblem(state: GameState, lib: CardLibrary, obj: GameObject, face: 
 /** What to say of a card whose type line gave the engine no card type (CR 205.2a): sloppy data, so it is not offered. */
 const noCardType = (name: string): string => name + ' has no card type the engine can read, so it can be neither cast nor played.';
 
+const castsOneDoor = (def: CardDef, obj: GameObject): boolean => isRoom(def) && obj.zone !== 'battlefield' && obj.zone !== 'stack';
+
 /** Why the seat cannot begin casting the card now, or null (CR 601.2a, 117.1a, 307.1, 903.8). */
 export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): string | null {
   const spellHalf = preparedSpell(state, lib, seat, id, face);
@@ -194,8 +197,8 @@ const paysForFlash = (abilities: readonly AbilityIR[]): boolean => abilities.som
 /** The values and abilities of the face a card would be cast as: as it is when that face is up, else as printed. */
 function faceChars(state: GameState, lib: CardLibrary, obj: GameObject, face: 'front' | 'back', info: FaceInfo): { d: Derived; abilities: AbilityIR[] } {
   const base = chars(state, lib, obj.id);
-  if (face === obj.face) return { d: base, abilities: base.abilities.map((a) => a.ir) };
   const own = cardOf(state, obj);
+  if (face === obj.face && !(own && castsOneDoor(getDef(lib, own.def), obj))) return { d: base, abilities: base.abilities.map((a) => a.ir) };
   return { d: { ...base, name: info.name, types: info.types, keywords: info.keywords, manaCost: info.manaCost }, abilities: own ? faceOf(getDef(lib, own.def), face).abilities : [] };
 }
 
@@ -336,6 +339,12 @@ function preparedSpell(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
 function preparedProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, spell: FaceDef): string | null {
   const busy = priorityProblem(state, seat);
   if (busy !== null) return busy;
+  const obj = findObject(state, id);
+  if (obj) {
+    const d: Derived = { ...chars(state, lib, id), name: spell.name, types: spell.types, manaCost: spell.manaCost };
+    const banned = castForbidden(state, lib, seat, d, obj.zone) ?? castOnlyProblem(state, lib, seat, obj, spell.name, spell.abilities);
+    if (banned !== null) return banned;
+  }
   if (spell.types.includes('instant')) return null;
   return sorcerySpeedProblem(state, seat, 'cast ' + spell.name);
 }
@@ -603,10 +612,6 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           ask(state, prompt, { ...t, stage: 1 });
           return;
         }
-        stage = 2;
-      }
-      if (stage === 1) {
-        st.modes = [...new Set(takeAnswer(state, 'modes').modes)].sort((a, b) => a - b);
         stage = 2;
       }
       // "X is the mana value of that card": nothing to choose (CR 107.3i).

@@ -113,6 +113,8 @@ export interface StatValue { n: number; star: boolean }
  * continuous effect. characteristics.chars() starts from these and applies the layers.
  */
 export interface CopiableValues {
+  /** The card these are a Room's values of (CR 709.5): a copy unlocks its own doors. */
+  room?: string;
   name: string;
   manaCost: CostSymbol[];
   colors: Color[];

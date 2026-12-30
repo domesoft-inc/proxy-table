@@ -1249,7 +1249,7 @@ function putOne(state: GameState, lib: CardLibrary, t: PendingTrigger): void {
   });
   emit(state, 'public', { k: 'trigger', obj: id, controller: t.controller });
   // "Attacking causes a triggered ability of that creature to trigger": said of the ability once it is on the stack.
-  if (t.source !== null && t.ability?.kind === 'triggered' && t.ability.when.ev?.startsWith('attack') && state.turn.combat?.attackers.some((a) => a.id === t.source)) {
+  if (t.source !== null && t.ability?.kind === 'triggered' && t.ability.when.ev?.startsWith('attack') && t.ability.when.ev !== 'attackTriggers' && state.turn.combat?.attackers.some((a) => a.id === t.source)) {
     emit(state, 'public', { k: 'attackTriggered', obj: id, source: t.source });
   }
   chooseTargets(state, lib, { k: 'custom', module: 'triggers', name: 'targets', stage: 0, memo: { obj: id, inline: true } });

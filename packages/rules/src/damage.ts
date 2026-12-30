@@ -24,7 +24,9 @@ import { countersOn, findObject, hasType, isCommander, isPlaying, turnLog } from
 /** n damage from src (as it is, or last was) to a permanent or a player. */
 export interface Hit { src: Derived; to: Target; n: number;
   /** CR 615.12: this damage can't be prevented (prevention effects and protection do nothing to it). */
-  unpreventable?: true }
+  unpreventable?: true;
+  /** This is prevented damage being dealt back: it is not dealt back again, or two such shields would never end. */
+  reflected?: true }
 
 const addCounters = (state: GameState, id: ObjId, kind: string, n: number, source: ObjId): void => {
   const obj = findObject(state, id);
@@ -266,8 +268,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (target && !(hasType(target, 'creature') || hasType(target, 'planeswalker') || hasType(target, 'battle'))) { dealt.push(0); continue; }   // CR 120.1
     const whole = n;
     if (!hit.unpreventable) n -= shielded ? shielded.stop[dealt.length] ?? 0 : prevented(state, board, hit, target, combat);
-    const by = n < whole ? avenger(state, board, hit, target, combat) : null;
-    if (by) back.push({ src: by, n: whole - Math.max(0, n), to: byId.get(hit.src.id)?.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
+    const by = n < whole && !hit.reflected ? avenger(state, board, hit, target, combat) : null;
+    if (by) back.push({ reflected: true, src: by, n: whole - Math.max(0, n), to: byId.get(hit.src.id)?.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
     if (n < whole && 'player' in hit.to) tellShields(state, hit.to.player, whole - Math.max(0, n), combat);
     // "Put a +1/+1 counter on that creature for each 1 damage prevented this way" (CR 615.5).
     const byShields = (shielded?.used ?? []).reduce((sum, u) => (u.hit === dealt.length ? sum + u.n : sum), 0);

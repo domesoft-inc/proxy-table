@@ -459,7 +459,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
     emit(state, 'public', { k: 'counters', on: { obj: id }, kind: c.kind, delta: -c.n, by: seat });
   }
   if (info.sacrificeSelf) moveObject(state, lib, makeMoveRequest(id, 'graveyard', 'sacrifice'));
-  if (info.mill > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(0, info.mill).map((obj) => makeMoveRequest(obj, 'graveyard', 'mill')));
+  if (info.mill > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-info.mill).reverse().map((obj) => makeMoveRequest(obj, 'graveyard', 'mill')));
   // "A player of your choice adds {C}": asked at once, except while paying, where only the payer's pool is any use.
   if (ir?.kind === 'activated' && ir.effect.steps.some((s) => s.op === 'addMana' && s.toChosen) && !payingNow(state, seat)) {
     pushTask(state, { k: 'custom', module: 'mana', name: TO_TASK, stage: 0, memo: { seat, obj: id, units: units as unknown as Json } });

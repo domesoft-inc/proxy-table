@@ -1,12 +1,14 @@
 // Phasing (CR 702.26): a phased-out permanent is treated as though it does not exist, without changing
 // zones for the rules. Here it waits in a zone of its own, so that nothing that reads the battlefield
 // finds it, and no event of leaving or entering is made.
+import { controllerOf } from './characteristics.js';
 import { removeFromCombat } from './combat.js';
+import type { CardLibrary } from './library.js';
 import { emit } from './events.js';
 import { getObject, type GameState, type ObjId, type Seat } from './state.js';
 
 /** Phases out these permanents, and whatever is attached to them along with them (CR 702.26g). */
-export function phaseOut(state: GameState, ids: readonly ObjId[]): ObjId[] {
+export function phaseOut(state: GameState, lib: CardLibrary, ids: readonly ObjId[]): ObjId[] {
   const out = new Set(ids.filter((id) => state.zones.battlefield.includes(id)));
   for (let grew = true; grew;) {
     grew = false;
@@ -22,7 +24,7 @@ export function phaseOut(state: GameState, ids: readonly ObjId[]): ObjId[] {
     const obj = getObject(state, id);
     let host = obj;
     for (let on = host.attachedTo; on && 'obj' in on && out.has(on.obj) && on.obj !== id; on = host.attachedTo) host = getObject(state, on.obj);
-    obj.phasedBy = host.controller;
+    obj.phasedBy = controllerOf(state, lib, host);
   }
   state.zones.battlefield = state.zones.battlefield.filter((id) => !out.has(id));
   for (const id of out) {

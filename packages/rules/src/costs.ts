@@ -553,7 +553,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const i of spend) pool.splice(i, 1);
   paid.mana = units.map((u) => clone(u));
   paid.life = pay(state, seat, lifeTotal);
-  if (parts.mill > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(0, parts.mill).map((obj) => makeMoveRequest(obj, 'graveyard', 'mill')));
+  if (parts.mill > 0) moveObjects(state, lib, zoneList(state, 'library', seat).slice(-parts.mill).reverse().map((obj) => makeMoveRequest(obj, 'graveyard', 'mill')));
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
