@@ -51,3 +51,4 @@ body.pt-motion-off .cs-arm, body.pt-motion-off .cs-knob, body.pt-motion-minimal 
   90% { opacity: 1; }
   100% { opacity: 0; transform: translate(var(--dx), 40px) rotate(var(--turn)); }
 }
+.cs-test { align-self: center; }
