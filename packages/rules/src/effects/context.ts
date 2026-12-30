@@ -527,6 +527,9 @@ export function describe(e: EffectIR): string {
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
     dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', hideaway: 'hide a card away', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', meld: 'meld cards', if: 'check a condition',
   };
-  const parts = e.steps.map((s) => (s.op === 'manual' ? s.text : words[s.op] ?? s.op));
+  const parts = e.steps.map((s) => (s.op === 'manual' ? s.text
+    // Which token, so that a choice between two of them can be told apart ("a Food token or a Treasure token").
+    : s.op === 'token' && s.spec.predefined !== undefined ? 'create ' + (/^[AEIOU]/.test(s.spec.predefined) ? 'an ' : 'a ') + s.spec.predefined + ' token'
+    : words[s.op] ?? s.op));
   return parts.join(', then ') || 'do nothing';
 }

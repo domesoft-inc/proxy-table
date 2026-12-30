@@ -615,6 +615,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'may':
       if (s.must) return one(chainText(s.body.steps) + (s.whenYouDo ? '. When you do, ' + chainText(s.whenYouDo.steps) : ''));
       // "Its controller may search their library ...": orders to that player, in the card's own form (grammar/otherMay.ts).
+      if (s.who === 'you' && s.ifYouDont && !s.ifYouDo && !s.whenYouDo) {
+        // "Create a Food token or a Treasure token" (grammar/token.ts eitherToken): said as the card says it.
+        const [a, b] = [s.body, s.ifYouDont].map((e) => (e.steps.length === 1 && e.steps[0]?.op === 'token' && e.steps[0].spec.predefined !== undefined && e.steps[0].n === 1 ? e.steps[0].spec.predefined : null));
+        if (a && b) return one('create ' + article(a + ' token') + ' or ' + article(b + ' token'));
+      }
       if (s.who !== 'you' && s.body.steps.every((b) => 'who' in b && b.who === s.who) && !s.ifYouDo && !s.whenYouDo && !s.ifYouDont) {
         const asYou = s.body.steps.map((b) => ({ ...b, who: 'you' }) as StepIR);
         return one(PLAYER_WORDS[s.who] + ' may ' + bareVerb(chainText(asYou)).replace(/^you /, '').replace(/\byour\b/g, 'their'));

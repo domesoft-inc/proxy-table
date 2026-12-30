@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, fight, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, playTable, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const man = (n: string, pt = '2/2') => written(n, 'Creature \u{2014} Soldier', '{1}', '', { pt });
@@ -126,5 +126,56 @@ describe('X in a cost that is no mana (CR 107.3, 601.2b)', () => {
     t.activate(0, 'Test Relic', 0, both((p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : undefined)));
     expect(t.asked.flatMap((p) => (p.body.k === 'x' ? [p.body.max] : []))).toStrictEqual([2]);
     expect([t.life(0), t.sc.find('A').zone, t.sc.find('B').zone]).toStrictEqual([42, 'graveyard', 'graveyard']);
+  });
+});
+
+describe('words left out, and sentences said once for each player', () => {
+  it('"you may" stands or falls whole', () => {
+    const hand = 'Target opponent reveals their hand. ';
+    for (const ok of ['Exile a nonland card from it.', 'You exile a nonland card from it.', 'You may exile a nonland card from it.', 'You choose a nonland card from it. Exile that card.']) expect(conf('Sorcery', hand + ok), ok).toStrictEqual(['understood']);
+    expect(conf('Sorcery', hand + 'May exile a nonland card from it.')).not.toContain('understood');
+    const upTo = (text: string) => JSON.stringify(written('Test Card', 'Sorcery', '{1}', hand + text).extra).includes('"upTo":true');
+    expect([upTo('You may exile a nonland card from it.'), upTo('You exile a nonland card from it.')]).toStrictEqual([true, false]);
+  });
+  it('a list of zones needs its commas or its "or"', () => {
+    const from = (zones: string) => conf('Enchantment', "Creatures your opponents control can't enter the battlefield from " + zones + '.');
+    for (const ok of ['their graveyards', 'their libraries or graveyards', 'their libraries, hands, or graveyards', 'their libraries, hands or graveyards']) expect(from(ok), ok).toStrictEqual(['understood']);
+    expect(from('their libraries hands graveyards')).toStrictEqual(['none']);
+  });
+  it('"for each player," once: with and without "until ~ leaves the battlefield"', () => {
+    const until = (text: string) => { const c = written('Test Card', 'Enchantment', '{1}', 'When Test Card enters, ' + text); return [readings(c), JSON.stringify(c.extra).includes('"until":"sourceLeaves"')]; };
+    const exile = 'exile up to one target creature that player controls';
+    expect(until('for each player, ' + exile + '.')).toStrictEqual([['understood'], false]);
+    expect(until('for each player, ' + exile + ' until Test Card leaves the battlefield.')).toStrictEqual([['understood'], true]);
+    expect(until('for each opponent, ' + exile + '.')).toStrictEqual([['understood'], false]);
+    expect(until('for each player, for each player, ' + exile + '.')[0]).not.toContain('understood');
+  });
+  it('"prevent all damage": each place the time may stand', () => {
+    const said = (text: string) => { const c = written('Test Card', 'Instant', '{1}', text); expect(readings(c), text).toStrictEqual(['understood']); return c.extra.flatMap((a) => (a.kind === 'spell' ? a.effect.steps : [])); };
+    expect(said('Prevent all combat damage that would be dealt this turn.')).toStrictEqual([{ op: 'prevent', combat: true }]);
+    expect(said('Prevent all damage that would be dealt to you this turn.')).toStrictEqual([{ op: 'prevent', player: 'you', side: 'to' }]);
+    for (const [text, side] of [['Prevent all combat damage that would be dealt this turn by target creature.', 'by'], ['Prevent all combat damage that would be dealt to and dealt by target creature this turn.', 'both']]) {
+      expect(said(text as string)[0], text).toMatchObject({ op: 'prevent', combat: true, side });
+    }
+    expect(said('Until end of turn, target creature gets +1/+1 and prevent all damage that would be dealt to you.')[1]).toMatchObject({ op: 'prevent', player: 'you' });
+  });
+});
+
+describe('"create a Food token or a Treasure token"', () => {
+  it('is asked and explained with both', () => {
+    const fair = written('Test Fair', 'Sorcery', '{1}', 'Create a Food token or a Treasure token.');
+    expect(explainAbility(fair.extra[0]!)).toBe('Create a Food token or a Treasure token.');
+    const t = playTable({ hands: [[fair], []] });
+    t.cast(0, 'Test Fair', say(false));
+    const asked = t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
+    expect(asked).toStrictEqual(['You may: create a Food token. If you do not: create a Treasure token.']);
+    expect(t.sc.state.zones.battlefield.map((id) => nameOf(t, id))).toContain('Treasure');
+  });
+  it('another "you may" is asked and explained as before', () => {
+    const nap = written('Test Nap', 'Sorcery', '{1}', 'You may gain 1 life.');
+    const t = playTable({ hands: [[nap], []] });
+    t.cast(0, 'Test Nap', say(true));
+    expect(t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []))[0]).not.toContain('If you do not');
+    expect(explainAbility(written('Test Card', 'Sorcery', '{1}', "You may create a Food token. If you don't, you gain 1 life.").extra[0]!)).toBe("You may create a Food token. If you don't, you gain 1 life.");
   });
 });

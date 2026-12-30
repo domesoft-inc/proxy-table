@@ -70,7 +70,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to do something optional',
-      body: { k: 'yesNo', text: 'You may: ' + describe(step.body) }, default: { k: 'yesNo', yes: false },
+      body: { k: 'yesNo', text: 'You may: ' + describe(step.body) + (step.ifYouDont ? '. If you do not: ' + describe(step.ifYouDont) + '.' : '') }, default: { k: 'yesNo', yes: false },
     }));
   }
   const a = answers[0];
