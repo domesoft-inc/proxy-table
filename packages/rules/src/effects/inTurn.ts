@@ -7,14 +7,15 @@
 // for a later eachDoes. What all of them did together is one "this way" afterwards (results.ts).
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
-import type { ResultOf, StepIR } from '../ir.js';
+import type { EffectIR, ResultOf, StepIR } from '../ir.js';
 import type { Answer } from '../prompts.js';
 import type { Seat } from '../state.js';
 import { findObject } from '../state.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { offerText } from './choices.js';
-import { searchedTogether } from './cards.js';
+import { discardedTogether, searchedTogether } from './cards.js';
+import { doesNothing } from './idle.js';
 import { askFor, leftAs, objectsOf, players } from './context.js';
 import { resultLog } from './results.js';
 
@@ -31,10 +32,22 @@ function noted(steps: readonly StepIR[]): QStep[] {
   return [first, ...(of === undefined ? [DID] : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: [DID as unknown as StepIR] } }]), ...rest];
 }
 
+/** Whether doing this could only do nothing for this player, as the one the instructions call "that player". */
+function idleFor(run: Run, body: EffectIR, seat: Seat): boolean {
+  const { bindings } = run.st;
+  const before = bindings.player;
+  bindings.player = { player: seat };
+  const idle = doesNothing(run, body);
+  if (before === undefined) delete bindings.player;
+  else bindings.player = before;
+  return idle;
+}
+
 /**
  * "Each player may ..." (CR 101.4): all of them decide first, in turn order, each knowing what was
  * decided before them and nobody having done anything yet; then it is done, one player after the
- * other. What is chosen while doing it (which card, which land) is still chosen in that player's turn.
+ * other. What is chosen while doing it (which land, which creature) is still chosen in that player's turn;
+ * a search and a discard, which are hidden, are made together.
  */
 export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
@@ -49,6 +62,8 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   const first = offer?.op === 'may' && offer.who === 'thatPlayer' && !offer.must && !offer.once && offer.again === undefined && seats.length > 1 ? offer : null;
   if (first) {
     if (answers) said.push(answers[0]?.k === 'yesNo' && answers[0].yes);
+    // Who could only do nothing (an empty hand) is not asked (CR 608.2d).
+    for (let s = seats[said.length]; s !== undefined && idleFor(run, first.body, s); s = seats[said.length]) said.push(false);
     const seat = seats[said.length];
     if (seat !== undefined) {
       memo.scr = said;
@@ -64,6 +79,10 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   const alone = first ? step.body.steps.length === 1 : true;
   if (seats.length > 1 && alone && searchedTogether(hunt[0]) && (hunt.length === 1 || (hunt.length === 2 && hunt[1]?.op === 'shuffle' && hunt[1].who === 'thatPlayer'))) {
     return [{ op: '_inTurn', at: 'start' }, { op: '_searchTogether', seats: first ? seats.filter((_s, i) => said[i]) : seats, step: hunt[0] }, { op: '_inTurn', at: 'end' }];
+  }
+  // Which card each gives up is hidden too until all have chosen, and then all are discarded at once.
+  if (seats.length > 1 && alone && hunt.length === 1 && discardedTogether(hunt[0])) {
+    return [{ op: '_inTurn', at: 'start' }, { op: '_discardTogether', seats: first ? seats.filter((_s, i) => said[i]) : seats, step: hunt[0] }, { op: '_inTurn', at: 'end' }];
   }
   const out: QStep[] = [{ op: '_inTurn', at: 'start' }];
   seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first ? [{ ...first, said: said[i] === true }, ...step.body.steps.slice(1)] : step.body.steps), { op: '_inTurn', at: 'done' }));

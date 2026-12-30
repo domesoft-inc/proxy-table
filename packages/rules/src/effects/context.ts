@@ -46,6 +46,8 @@ export type QStep = StepIR
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
   | { op: '_inTurn'; at: 'start' | 'did' | 'done' | 'end' }
+  /** "Each player may discard a card": those who said yes choose in private, then all the cards go at once (effects/cards.ts discardTogether). */
+  | { op: '_discardTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'discard' }> }
   /** "Each player searches their library for ...": all of these players at the same time (effects/cards.ts searchTogether). */
   | { op: '_searchTogether'; seats: Seat[]; step: Extract<StepIR, { op: 'search' }> }
   /** Inside StepIR eachOne: what "it" is from here on. */

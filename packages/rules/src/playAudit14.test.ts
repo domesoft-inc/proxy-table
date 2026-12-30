@@ -99,3 +99,29 @@ describe('"target opponent may have you draw three cards. If the player doesn\'t
     expect(questions(t)[0]).toContain('Pay {0}?');
   });
 });
+
+describe('"each player may discard a card": everybody chooses, then all is discarded at once (CR 101.4, 101.4a)', () => {
+  const mog = being('Test Mog', 'Moogle', '1/2', 'At the beginning of your end step, each player may discard a card. Each player who discarded a card this way draws a card. If a creature card was discarded this way, you create a 1/2 white Moogle creature token with lifelink. Then if a noncreature card was discarded this way, put a +1/+1 counter on each Moogle you control.');
+  const table = (hands: CardSpec[][]): PlayTable => playTable({ players: 3, libraries: [[ox('D0')], [ox('D1')], [ox('D2')]], hands, battlefield: [[mog], [], []] });
+  const end = (t: PlayTable, choose: Chooser): void => { advance(t, (s) => s.turn.active === 1, choose); };
+  it('nobody sees what another gives up before all have chosen', () => {
+    const t = table([[ox('H0'), basic('Island')], [ox('H1'), basic('Swamp')], [ox('H2')]]);
+    const seen: string[][] = [];
+    end(t, both(say(true), (p) => { if (p.body.k === 'chooseObjects') seen.push([...yard(t, 0), ...yard(t, 1), ...yard(t, 2)]); return undefined; }));
+    expect(seen).toStrictEqual([[], []]);
+    expect([yard(t, 0), yard(t, 1), yard(t, 2)]).toStrictEqual([['H0'], ['H1'], ['H2']]);
+    expect([hand(t, 0), hand(t, 1), hand(t, 2)]).toStrictEqual([['Island', 'D0'], ['Swamp', 'D1'], ['D2']]);
+  });
+  it('a player with no card in hand is not asked and draws nothing; one who declines keeps theirs', () => {
+    const t = table([[], [basic('Swamp')], [ox('H2')]]);
+    end(t, (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat === 1 } : undefined));
+    expect(t.asked.filter((p) => p.body.k === 'yesNo').map((p) => p.seat)).toStrictEqual([1, 2]);
+    expect([hand(t, 0), hand(t, 1), hand(t, 2)]).toStrictEqual([[], ['D1'], ['H2']]);
+    expect([board(t), countersOf(t, 'Test Mog')]).toStrictEqual([['Test Mog'], 1]);
+  });
+  it('what was discarded by any of them counts: a creature and a noncreature card', () => {
+    const t = table([[ox('H0')], [basic('Swamp')], []]);
+    end(t, say(true));
+    expect([board(t), countersOf(t, 'Test Mog'), countersOf(t, 'Moogle')]).toStrictEqual([['Moogle', 'Test Mog'], 1, 1]);
+  });
+});

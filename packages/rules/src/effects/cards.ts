@@ -18,7 +18,7 @@ import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, zoneList
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { filterEnv, MANUAL, addRule, askFor, chosenOf, moveAll, players, playersOfRef, quantity, showTo, sourceDerived, topOf, whole } from './context.js';
-import { began, moveGivenUp, moveNoted, setAside } from './results.js';
+import { began, moveGivenUp, moveNoted, resultLog, setAside } from './results.js';
 import { randomizeBottom } from './looks.js';
 import { grantCast } from '../castWays.js';
 
@@ -93,13 +93,14 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
 
 export type CountStep = Extract<StepIR, { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil' }>;
 
-export function discard(run: Run, step: CountStep, answers: Answer[] | null): Out {
+/** among: exactly these players discard, whoever the instruction names (discardTogether). */
+export function discard(run: Run, step: CountStep, answers: Answer[] | null, among?: readonly Seat[]): Out {
   const { state, memo } = run;
   const n = step.op === 'discard' && step.all ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
   if (n === null) return MANUAL('Discard the cards (the engine could not work out how many).');
   const spared = step.op === 'discard' ? step.unlessControls : undefined;
   // "... unless they control a Plains": judged for each of them as the instruction is carried out (CR 608.2c).
-  const seats = players(run, step.who, step.whoRef)
+  const seats = (among ?? players(run, step.who, step.whoRef))
     .filter((seat) => spared === undefined || !allChars(state, run.lib, 'battlefield').some((d) => d.controller === seat && matchBody(state, { ...spared, controller: 'any' }, d, seat, run.self, filterEnv(run))));
   // "Discard a black card": only the cards of the hand that fit.
   const only = step.op === 'discard' ? step.filter : undefined;
@@ -154,6 +155,24 @@ export function discard(run: Run, step: CountStep, answers: Answer[] | null): Ou
     all.push(...chosen.slice(0, n));
   }
   memo.them = moveNoted(run, 'discarded', all, 'graveyard', 'discard');
+  return 'next';
+}
+
+/** A discard several players make at the same time as it stands: a plain number of cards of each one's own hand. */
+export const discardedTogether = (s: StepIR | undefined): s is Extract<StepIR, { op: 'discard' }> =>
+  s?.op === 'discard' && s.who === 'thatPlayer' && !s.whoRef && typeof s.n === 'number' && !s.random && !s.unlessControls && !/"thatPlayer"/.test(JSON.stringify(s.filter ?? null));
+
+/**
+ * "Each player may discard a card" (CR 101.4, 101.4a): those who do choose in private, all at once, so
+ * that nobody sees what another gives up first; then all the cards are discarded together. Who really
+ * discarded one is kept for "each player who discarded a card this way" (memo.doers).
+ */
+export function discardTogether(run: Run, step: StepOf<'_discardTogether'>, answers: Answer[] | null): Out {
+  const out = discard(run, step.step, answers, step.seats.filter((seat) => isPlaying(run.state, seat)));
+  if (out !== 'next') return out;
+  const log = resultLog(run);
+  const gone = log.objs.filter((o) => o.of === 'discarded' && o.at === log.ran.discarded).map((o) => o.lki.owner);
+  run.memo.doers = step.seats.filter((seat) => gone.includes(seat));
   return 'next';
 }
 
