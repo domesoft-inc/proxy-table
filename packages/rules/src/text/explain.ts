@@ -802,7 +802,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'becomeMonarch': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' become' : ' becomes') + ' the monarch');
     case 'cloak': return one('cloak the top card of ' + (s.who === 'you' ? 'your' : (s.who === 'targetOpponent' ? 'target opponent' : 'target player') + "'s") + ' library');
     case 'meld': return one('exile them, then meld them into ~');
-    case 'emblem': return one('you get an emblem with "' + s.abilities.map((a) => a.span.text).join(' ') + '"');
+    case 'emblem': return one('you get an emblem with "' + (s.abilities.length === 2 ? s.abilities.map((a) => a.span.text).join('" and "') : s.abilities.map((a) => a.span.text).join(' ')) + '"');
     case 'loseGame': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' lose' : ' loses') + ' the game');
     case 'winGame': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' win' : ' wins') + ' the game');
     case 'playerRule': {
@@ -1252,6 +1252,7 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'cantActivate': return (many ? "can't have their activated abilities activated" : "can't have its activated abilities activated") + (r.exceptMana ? " unless they're mana abilities" : '');
       case 'crewBonus': return (many ? 'crew as though their power were ' : 'crews as though its power were ') + r.n + ' greater';
       case 'winOnEmptyDraw': return 'if you would draw a card from an empty library, you win the game instead';
+      case 'drawInOthers': return "you draw a card during each opponent's draw step";
       case 'noLegendRule': return "aren't subject to the legend rule";
       case 'doesntUntap': {
         // Whose untap step: the controller's of the thing itself, which is you only for your own permanent (CR 502.3).

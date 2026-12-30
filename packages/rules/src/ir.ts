@@ -1360,6 +1360,8 @@ export type RuleModIR =
       damageOnly?: true }
   /** "If you would draw a card while your library has no cards in it, you win the game instead" (CR 104.2b). */
   | { k: 'winOnEmptyDraw'; who: PlayerRef }
+  /** "You draw a card during each opponent's draw step" (CR 504.1): a draw of its own, not a trigger. */
+  | { k: 'drawInOthers' }
   | { k: 'maxHandSize'; who: PlayerRef; n: number | null }                              // CR 402.2; null is no maximum
   /** "Skip your draw step", "players skip their untap steps" (CR 500.11, 614.10): each such step or phase of those players does not happen. */
   | { k: 'skip'; who: PlayerRef; what: Exclude<SkipWhat, 'turn'> }

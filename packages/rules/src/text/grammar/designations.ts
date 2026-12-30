@@ -56,8 +56,8 @@ function emblemAbilities(nested: AbilityIR[]): AbilityIR[] | null {
 }
 
 /** 'You get an emblem with "..."' (CR 114.2). The quoted words are read whole or the instruction is left to the players. */
-const getEmblem: P<Steps> = map(seq(lit('you get an emblem with'), quoted), ([, q], c) => {
-  const abilities = emblemAbilities(c.compileQuoted(q));
+const getEmblem: P<Steps> = map(seq(lit('you get an emblem with'), quoted, opt(map(seq(word('and'), quoted), ([, q]) => q))), ([, q, second], c) => {
+  const abilities = emblemAbilities([...c.compileQuoted(q), ...(second === undefined ? [] : c.compileQuoted(second))]);
   return abilities ? [{ op: 'emblem', abilities }] : null;
 });
 

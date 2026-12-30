@@ -62,6 +62,8 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
       for (const p of state.players) delete p.drawStepDraw;
       // CR 504.1; the player who goes first may skip their first draw (CR 103.8a, settings.skipFirstDraw).
       if (active !== null && !(state.settings.skipFirstDraw && t.number === 1)) drawCards(state, lib, active, 1);
+      // "You draw a card during each opponent's draw step".
+      if (active !== null) for (const m of ruleBoard(state, lib).mods) if (m.rule.k === 'drawInOthers' && m.src.controller !== active && isPlaying(state, m.src.controller)) drawCards(state, lib, m.src.controller, 1);
       return;
     case 'main1': {
       // CR 714.3b: as the precombat main phase begins, each Saga the active player controls gets a lore counter.

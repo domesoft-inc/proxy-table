@@ -240,6 +240,7 @@ const everyTypeEverywhere: P<StaticRead> = map(
   (): StaticRead => ({ mods: [{ layer: '4', affected: { filter: { types: ['creature'], controller: 'you' } }, modify: { k: 'everyCreatureType', elsewhere: true } }] }));
 
 /** "Untap all artifacts you control during each other player's untap step." */
+const drawInOthers: P<StaticRead> = map(seq(lit("you draw a card during each opponent's draw step")), (): StaticRead => ({ mods: [rule({ k: 'drawInOthers' })] }));
 const untapInOthers: P<StaticRead> = map(
   seq(word('untap'), alt<P<Affected>[]>(map(lit('~'), (): Affected => ({ t: 'self' })), map(seq(opt(word('all', 'each')), filterPhrase), ([, f]): Affected => ({ filter: f.f }))),
     lit("during each other player's untap step")),
@@ -253,7 +254,7 @@ const noActivating: P<StaticRead> = map(
   seq(lit('activated abilities of'), filterPhrase, lit("can't be activated"), opt(lit("unless they're mana abilities"))),
   ([, f, , except]): StaticRead => ({ mods: [rule({ k: 'cantActivate', affected: { filter: f.f }, ...(except !== undefined ? { exceptMana: true as const } : {}) })] }));
 
-export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, asleep, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+export const staticAbility: P<StaticRead> = longest(noLegendRule, everyLandIs, noActivating, drawInOthers, untapInOthers, untapInOpponents, everyTypeEverywhere, definedSize, asleep, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
