@@ -1190,6 +1190,7 @@ function staticText(mods: readonly StaticIR[]): string {
       const r = m.rule;
       // CR 509.1c: said of the creatures that could block, not of the one they must block.
       if (r.k === 'lure') { sentences.push('All creatures able to block ' + ('filter' in r.affected ? filterText(r.affected.filter, true) : refText(r.affected)) + ' do so'); i++; continue; }
+      if (r.k === 'attackLimit') { sentences.push('No more than ' + (r.n === 1 ? 'one creature' : r.n + ' creatures') + ' can attack ~ each combat'); i++; continue; }
       if ('affected' in r) {
         const who = affectedText(r.affected);
         const parts: string[] = [];
