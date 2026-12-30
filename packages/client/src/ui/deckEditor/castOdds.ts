@@ -72,7 +72,9 @@ type Bundle = readonly number[];
 /** Lands that make two or more at once: every choice of land per turn and way of tapping it is tried. */
 function payWithBundles(need: Need, turn: number, lands: readonly (readonly Bundle[])[]): boolean {
   const pips = [...need.pips.map((mask) => ({ mask, saves: 0 })), ...need.either.map((e) => ({ mask: e.mask, saves: e.generic - 1 }))];
-  const required = (1 << need.pips.length) - 1;
+  // The sets of symbols are bits of one number. No real cost is near thirty; past it the check already made stands.
+  if (pips.length > 30) return true;
+  const required = 2 ** need.pips.length - 1;
   /** best[n]: for each set of symbols paid with n lands, the most mana those lands made. */
   const best: Map<number, number>[] = [new Map([[0, 0]])];
   for (const land of lands) {

@@ -69,3 +69,10 @@ describe('a land that taps in one of several ways', () => {
     expect(buildCastOdds([island(99), row('Captain', 'Legendary Creature', '{2/W}'.repeat(16), 1, true)]).commanders[0]!.chances[7]).toBe(0);
   });
 });
+
+describe('an enormous cost', () => {
+  it('is paid by enough mana', () => {
+    const eight = { card: indexCard('Eight', 'Land', '', '{T}: Add {W}{W}{W}{W}{W}{W}{W}{W}.', {}), set: '', num: '', count: 99 };
+    expect(buildCastOdds([eight, row('Captain', 'Legendary Creature', '{W}'.repeat(31), 1, true)]).commanders[0]!.chances[3]).toBe(1);
+  });
+});
