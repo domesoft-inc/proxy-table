@@ -1,6 +1,7 @@
 // Two cards with one name, or two with one number in a set. Warned about, never refused.
 import { readFields } from './fields.js';
 import { cardBlocks, setCode } from './setFile.js';
+import { unescapeXml } from './xmlText.js';
 
 export interface Summary {
   name: string;
@@ -25,7 +26,7 @@ export function summarize(file: string): Summary[] {
       const fields = readFields(block.xml, code);
       const live = block.xml.replace(/<!--[\s\S]*?-->/g, '');
       const colors = /<colors>([^<]*)<\/colors>/.exec(live)?.[1] ?? /<coloridentity>([^<]*)<\/coloridentity>/.exec(live)?.[1] ?? '';
-      summary = { name: block.name, token: fields.token, number: fields.number, manaCost: fields.manaCost, typeLine: fields.typeLine, colors: colors.trim().toUpperCase(), stats: fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}` };
+      summary = { name: block.name, token: fields.token, number: fields.number, manaCost: fields.manaCost, typeLine: fields.typeLine, colors: unescapeXml(colors).trim().toUpperCase(), stats: fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}` };
       known.set(key, summary);
     }
     return summary;
