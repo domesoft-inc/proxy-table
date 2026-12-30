@@ -126,6 +126,12 @@ body.pt-motion-off .cs-art, body.pt-motion-minimal .cs-art, body.pt-motion-off .
 .cs-hilo-room { background-image: url('./art/hilo-room.svg'); }
 .cs-wheel-room { background-image: url('./art/wheel-room.svg'); }
 .cs-billiards-room { background-image: url('./art/billiards-room.svg'); }
+.cs-mines-room { background-image: url('./art/mines-room.svg'); }
+.cs-marbles-room { background-image: url('./art/marbles-room.svg'); }
+.cs-ttt-room { background-image: url('./art/tictactoe-room.svg'); }
+.cs-battleship-room { background-image: url('./art/battleship-room.svg'); }
+.cs-airhockey-room { background-image: url('./art/airhockey-room.svg'); }
+.cs-mines-room, .cs-marbles-room, .cs-ttt-room, .cs-battleship-room, .cs-airhockey-room { background-attachment: fixed; }
 /* Billiards. */
 .cs-pool { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .cs-pool-menu { display: flex; flex-direction: column; align-items: center; gap: 12px; }
