@@ -1,10 +1,10 @@
 // Whether an optional instruction could only do nothing (CR 608.2d: a player can't choose what is impossible; CR 118.3, 118.12: nor pay with what is not there).
-import { allChars } from '../characteristics.js';
+import { allChars, chars } from '../characteristics.js';
 import type { EffectIR, Ref, StepIR } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
 import { cantBeSacrificed } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
-import { findObject, zoneList } from '../state.js';
+import { findObject, hasType, zoneList } from '../state.js';
 import { choiceAmong, forSacrifice, openAmount, openStat } from './choices.js';
 import type { Run } from './context.js';
 import { filterEnv, objectsOf, players, quantity, whole } from './context.js';
@@ -25,6 +25,9 @@ export function doesNothing(run: Run, body: EffectIR): boolean {
   let nothing = false;
   const idle = body.steps.every((s, i) => {
     if (s.op === 'chooses') { nothing = choosesNothing(run, s, body.steps[i + 1]); return nothing; }
+    // "Whenever a creature that fought this way dies": where none could fight, there is none to wait for.
+    if (s.op === 'fight') { nothing = noFight(run, s); return nothing; }
+    if (s.op === 'delayed') return nothing && s.watch === 'object' && s.on?.t === 'it';
     return idleStep(run, s, nothing);
   });
   // What the engine could not tell is not told here: the instruction itself says so when it runs.
@@ -38,6 +41,14 @@ function choosesNothing(run: Run, s: Extract<StepIR, { op: 'chooses' }>, next: S
   const seat = one(run, s);
   if (seat === null || (s.filter.zone === 'hand' && zoneList(run.state, 'hand', seat).length > 0)) return false;
   return choiceAmong(run, s, seat, next).length === 0;
+}
+
+/** CR 701.14b: with one of the two gone, or no longer a creature, neither fights. */
+function noFight(run: Run, s: Extract<StepIR, { op: 'fight' }>): boolean {
+  const speaks = (ref: Ref): boolean => ref.t === 'it' || ref.t === 'self' || (ref.t === 'target' && ref.req.what === 'object');
+  if (s.each || !speaks(s.a) || !speaks(s.b)) return false;
+  const able = (ref: Ref): ObjId[] => objectsOf(run, ref).filter((id) => findObject(run.state, id)?.zone === 'battlefield' && hasType(chars(run.state, run.lib, id), 'creature'));
+  return s.pair ? able(s.a).length < 2 : able(s.a).length === 0 || able(s.b).length === 0;
 }
 
 /** The one player an instruction is for; null when it is for several or nobody. */

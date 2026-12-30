@@ -190,6 +190,11 @@ function whichIt(run: Run, e: EffectIR): string {
   });
   if (aimed.length > 0) return aimed.includes('') ? '' : ' (' + [...new Set(aimed)].join(', ') + ')';
   const first = e.steps[0];
+  // "The chosen creatures fight each other": both of them.
+  if (first?.op === 'fight' && first.pair) {
+    const both = objectsOf(run, first.a).map((id) => openName(run, id));
+    return both.length === 0 || both.includes('') ? '' : ' (' + both.join(', ') + ')';
+  }
   // Connive begins with a card drawn (CR 701.50a): who connives is said at its end.
   const acted = e.steps.find((s) => s.op === 'acted');
   if (acted?.op === 'acted' && (acted.what.t === 'it' || acted.what.t === 'bound')) {

@@ -94,3 +94,51 @@ describe('"shuffle any number of target cards from your graveyard into your libr
     expect([shuffles(t), yard(t), t.sc.find('Test Elk').zone]).toStrictEqual([1, ['Test Ram'], 'library']);
   });
 });
+
+describe('"you may have the chosen creatures fight each other" (CR 701.14b, 608.2d)', () => {
+  const pring = being('Test Pring', 'Citizen', '2/2', 'When Test Pring enters, choose another target creature you control and target creature an opponent controls. You may have the chosen creatures fight each other. Whenever a creature that fought this way dies this turn, you draw a card.');
+  const enter = (answer: boolean, killed?: string): PlayTable => {
+    const t = playTable({ libraries: lands(2), hands: [[pring], [doom]], battlefield: [[ox('Test Ram', 1, 5)], [ox('Test Elk', 1, 5)]] });
+    t.put(0, 'Test Pring');
+    t.d.pass(0);
+    t.d.pass(1);
+    announce(t, aimAt(['Test Ram'], ['Test Elk']));
+    if (killed !== undefined) {
+      t.d.pass(0);
+      t.put(1, 'Test Doom', aimAt([killed]));
+    }
+    t.settle(say(answer));
+    return t;
+  };
+  it('the question names both', () => {
+    const t = enter(true);
+    expect(questions(t)[0]).toMatch(/fight each other.*\(Test Ram, Test Elk\)$/);
+    expect([t.sc.find('Test Ram').damage, t.sc.find('Test Elk').damage]).toStrictEqual([1, 1]);
+    t.d.pass(0);
+    t.cast(1, 'Test Doom', aimAt(['Test Elk']));
+    expect(hand(t)).toHaveLength(1);
+  });
+  it('declined, nothing is dealt and nothing is drawn later', () => {
+    const t = enter(false);
+    expect(t.sc.find('Test Elk').damage).toBe(0);
+    t.d.pass(0);
+    t.cast(1, 'Test Doom', aimAt(['Test Elk']));
+    expect(hand(t)).toStrictEqual([]);
+  });
+  it('with one of them gone neither could fight, and nobody is asked', () => {
+    for (const gone of ['Test Ram', 'Test Elk']) expect(questions(enter(true, gone))).toStrictEqual([]);
+  });
+  it('so also of "you may have it fight target creature"', () => {
+    const brawler = being('Test Brawler', 'Giant', '3/3', "When Test Brawler enters, you may have it fight target creature you don't control.");
+    const asked = (kill: boolean): [number, number] => {
+      const t = playTable({ libraries: lands(2), hands: [[brawler], [doom]], battlefield: [[], [ox('Test Elk', 1, 5)]] });
+      t.put(0, 'Test Brawler');
+      t.d.pass(0);
+      t.d.pass(1);
+      if (kill) { t.d.pass(0); t.put(1, 'Test Doom', aimAt(['Test Brawler'])); }
+      t.settle(say(true));
+      return [questions(t).length, t.sc.find('Test Elk').damage];
+    };
+    expect([asked(false), asked(true)]).toStrictEqual([[1, 3], [0, 0]]);
+  });
+});
