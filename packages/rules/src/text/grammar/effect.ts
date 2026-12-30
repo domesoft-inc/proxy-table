@@ -392,6 +392,7 @@ const choices: P<Steps> = alt(
   map(seq(opt(word('you')), word('choose'), alt(lit('an opponent'), lit('another player'))), () => one({ op: 'choosePlayer', from: 'opponent' })),
   map(seq(opt(word('you')), word('choose'), lit('a player with the most life or tied for most life')), () => one({ op: 'choosePlayer', from: 'any', mostLife: true })),
   map(seq(lit('reveal the top card of your library to counter'), alt(lit('that spell'), lit('it')), lit('if their mana values match')), () => one({ op: 'counter', what: { t: 'it' }, ifTopMatches: true })),
+  map(lit('return ~ to the battlefield attached to that creature'), () => one({ op: 'move', what: { t: 'self' }, to: 'battlefield', attachTo: { t: 'it' } })),
   map(lit('change the target of target spell with a single target'), () => one({ op: 'changeTarget', what: { t: 'target', i: 0, req: { what: 'object', filter: { zone: 'stack' }, min: 1, max: 1, singleTargetSpell: true, text: 'target spell with a single target' } } })),
   map(seq(opt(word('you')), word('choose'), lit('a player')), () => one({ op: 'choosePlayer', from: 'any' })),
   map(seq(who, word('chooses', 'choose'), count, filterPhrase, opt(lit('they control'))), ([p, , n, f]) => {

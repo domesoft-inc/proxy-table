@@ -27,7 +27,7 @@ import type { StepIR } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { givePriority } from './priority.js';
 import type { Answer } from './prompts.js';
-import type { GameState, Json, ObjId, TaskOf } from './state.js';
+import type { GameObject, GameState, Json, ObjId, TaskOf } from './state.js';
 import { findObject } from './state.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { describe, handedOn } from './effects/context.js';
@@ -107,7 +107,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
   const st = obj.stack;
   const run: Run = {
     state, lib, t, memo, obj, st, you: obj.controller,
-    self: st.kind === 'spell' ? obj.id : st.source !== null && findObject(state, st.source) ? st.source : null,
+    self: st.kind === 'spell' ? obj.id : selfOf(state, st),
   };
   for (;;) {
     const step = memo.q[0];
@@ -166,7 +166,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
       return;
     }
     // The source may have gone meanwhile.
-    run.self = st.kind === 'spell' ? obj.id : st.source !== null && findObject(state, st.source) ? st.source : null;
+    run.self = st.kind === 'spell' ? obj.id : selfOf(state, st);
   }
   // What the instructions showed of hidden cards stops being shown (CR 701.20a; effects/looks.ts).
   endLooks(state, memo);
@@ -294,3 +294,14 @@ export { attach } from './effects/permanents.js';
 export { cantBeCountered } from './effects/counterspells.js';
 export { fullyAutomatic, isAutomatic } from './effects/automatic.js';
 export type { ObjectFilter } from './ir.js';
+
+/**
+ * The source of an ability, if it is still there. An Aura whose "enchanted creature dies" ability
+ * resolves has followed its creature to the graveyard, and is found there (CR 400.7e).
+ */
+function selfOf(state: GameState, st: NonNullable<GameObject['stack']>): ObjId | null {
+  if (st.source !== null && findObject(state, st.source)) return st.source;
+  const card = st.ability?.kind === 'triggered' && st.ability.when.ev === 'dies' && st.ability.when.subject === 'attached' ? st.sourceLki?.card : null;
+  if (!card) return null;
+  return Object.values(state.objects).find((o) => o.card === card && o.zone === 'graveyard')?.id ?? null;
+}

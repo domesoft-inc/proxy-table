@@ -580,6 +580,8 @@ export type StepIR =
       from?: ZoneName;
       /** "onto the battlefield tapped and attacking": during its controller's combat it enters attacking (CR 508.4). */
       attacking?: true;
+      /** An Aura returned "attached to that creature" (CR 303.4f); with that creature gone it stays where it is (CR 303.4g). */
+      attachTo?: Ref;
       /** Of what the reference names, only n the controller chooses as the effect resolves ("a creature card discarded this way", "up to three ...": upTo), CR 608.2d. */
       pick?: { n: Quantity; upTo?: true } }   // any other zone change
   | { op: 'addMana';

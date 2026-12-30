@@ -183,6 +183,11 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     ids = chosen;
   }
   const over: Partial<MoveRequest> = { pos: step.pos ?? 'top', tapped: step.tapped === true };
+  if (step.attachTo) {
+    const host = objectsOf(run, step.attachTo)[0];
+    if (host === undefined || findObject(run.state, host)?.zone !== 'battlefield') return 'next';
+    over.attachTo = { obj: host };
+  }
   if (step.to === 'battlefield') {
     if (step.under === 'you') over.controller = run.you;
     if (step.under === 'thatPlayer') {
