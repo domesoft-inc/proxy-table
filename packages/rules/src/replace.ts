@@ -552,6 +552,29 @@ export function enteringChanges(
 }
 
 /**
+ * What another permanent's "enters tapped" and "enters with counters" make of a permanent once it has
+ * made the choice it makes as it enters (CR 614.12, 616.1f): only the effects that apply to it as it is
+ * now and did not as it was before. beside: what entered together with it, whose effects do not apply.
+ */
+export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: Derived, beside: readonly ObjId[]): { tapped: boolean; counters: { kind: string; n: number }[] } {
+  const now = chars(state, lib, before.id);
+  const out: ReturnType<typeof enteringAfterChoice> = { tapped: false, counters: [] };
+  for (const src of allChars(state, lib, 'battlefield')) {
+    if (src.id === now.id || beside.includes(src.id)) continue;
+    for (const { ir } of src.abilities) {
+      if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || ir.rep.escaped) continue;
+      const { match: { what }, apply } = ir.rep;
+      if (what === undefined || what === 'self') continue;
+      if (!matchBody(state, what, now, src.controller, src.id) || matchBody(state, what, before, src.controller, src.id)) continue;
+      if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
+      if (apply.k === 'entersTapped' && ir.rep.unlessReveal === undefined && ir.rep.unlessPayLife === undefined) out.tapped = true;
+      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(state, lib, apply.n, null, now.controller, now.id) });
+    }
+  }
+  return out;
+}
+
+/**
  * The move request of a permanent about to enter, after the replacement effects (CR 614.12).
  * returning: it comes back to the battlefield from the battlefield as a new object ("instead
  * return it to the battlefield"), which is entering too. later: see Entering.

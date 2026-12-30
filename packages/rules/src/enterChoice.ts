@@ -19,6 +19,8 @@ import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { Derived, GameState, ObjId, Seat, Task } from './state.js';
 import { COLORS, apnapOrder, findObject, opponentsOf } from './state.js';
+import { enteringAfterChoice } from './replace.js';
+import { putCounters } from './replaceTasks.js';
 
 type Choice = Extract<ReplacementOutcome, { k: 'chooseAsEnters' }>;
 
@@ -45,7 +47,26 @@ function queue(state: GameState, t: Task): void {
 export function chooseAfterEntering(state: GameState, lib: CardLibrary, id: ObjId): void {
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield' || obj.status.faceDown) return;
-  if (enterChoices(chars(state, lib, id)).length > 0) queue(state, { k: 'custom', module: 'zones', name: 'enterChoice', stage: 0, memo: { obj: id, at: 0 } });
+  if (enterChoices(chars(state, lib, id)).length === 0) return;
+  // What waits for its own choice entered together with this one: neither's effects are there for the other (CR 614.12).
+  const beside: ObjId[] = [];
+  for (const t of state.agenda) {
+    if (t.k !== 'custom' || t.name !== 'enterChoice' || typeof t.memo.obj !== 'string') continue;
+    beside.push(t.memo.obj);
+    t.memo.beside = [...besideOf(t), id];
+  }
+  queue(state, { k: 'custom', module: 'zones', name: 'enterChoice', stage: 0, memo: { obj: id, at: 0, beside } });
+}
+
+const besideOf = (t: Task): ObjId[] => (Array.isArray(t.memo.beside) ? t.memo.beside.filter((x): x is ObjId => typeof x === 'string') : []);
+
+/** Remembers a choice, and has what only now applies to the permanent as it enters apply: "each other creature you control of the chosen type enters with an additional +1/+1 counter on it" (CR 616.1f). */
+function settle(state: GameState, lib: CardLibrary, d: Derived, more: Chosen, beside: readonly ObjId[]): void {
+  remember(state, d, more);
+  const late = enteringAfterChoice(state, lib, d, beside);
+  const obj = findObject(state, d.id);
+  if (obj && late.tapped) obj.status.tapped = true;
+  for (const c of late.counters) putCounters(state, lib, d.id, c.kind, c.n);
 }
 
 /** The types a player is offered: those everyone can see, and one to fall back on. */
@@ -130,18 +151,19 @@ export function runEnterChoice(state: GameState, lib: CardLibrary, t: Task): voi
     if (obj && obj.zone === 'battlefield' && answer) {
       const d = chars(state, lib, id);
       const c = enterChoices(d)[at];
+      const put = (more: Chosen): void => settle(state, lib, d, more, besideOf(t));
       if (c) {
-        if (answer.k === 'chooseColor' && c.of === 'color') remember(state, d, { color: answer.color });
-        else if (answer.k === 'choosePlayer' && (c.of === 'player' || c.of === 'opponent')) remember(state, d, { player: answer.seat });
+        if (answer.k === 'chooseColor' && c.of === 'color') put({ color: answer.color });
+        else if (answer.k === 'choosePlayer' && (c.of === 'player' || c.of === 'opponent')) put({ player: answer.seat });
         else if (answer.k === 'chooseType' && answer.type.trim() !== '') {
-          if (c.of === 'cardType') remember(state, d, { types: [(c.options ?? []).find((o) => o === answer.type) ?? (c.options ?? [])[0] ?? answer.type] });
-          else if (c.of === 'creatureType') remember(state, d, { types: [typeWord(answer.type)] });
-          else if (c.of === 'cardName') remember(state, d, { name: answer.type.trim() });
-          else if (c.of === 'word') remember(state, d, { word: (c.options ?? []).find((o) => o === answer.type) ?? answer.type });
+          if (c.of === 'cardType') put({ types: [(c.options ?? []).find((o) => o === answer.type) ?? (c.options ?? [])[0] ?? answer.type] });
+          else if (c.of === 'creatureType') put({ types: [typeWord(answer.type)] });
+          else if (c.of === 'cardName') put({ name: answer.type.trim() });
+          else if (c.of === 'word') put({ word: (c.options ?? []).find((o) => o === answer.type) ?? answer.type });
         }
       }
     }
-    queue(state, { k: 'custom', module: 'zones', name: 'enterChoice', stage: 0, memo: { obj: id, at: at + 1 } });
+    queue(state, { k: 'custom', module: 'zones', name: 'enterChoice', stage: 0, memo: { obj: id, at: at + 1, beside: besideOf(t) } });
     return;
   }
   if (!obj || obj.zone !== 'battlefield') return;
@@ -150,8 +172,8 @@ export function runEnterChoice(state: GameState, lib: CardLibrary, t: Task): voi
   for (let i = at; i < all.length; i++) {
     const q = question(state, lib, d, all[i] as Choice, chosenOf(obj));
     if (q === null) continue;
-    if ('set' in q) { remember(state, d, q.set); continue; }
-    ask(state, q.prompt, { ...t, stage: 1, memo: { obj: id, at: i } });
+    if ('set' in q) { settle(state, lib, d, q.set, besideOf(t)); continue; }
+    ask(state, q.prompt, { ...t, stage: 1, memo: { obj: id, at: i, beside: besideOf(t) } });
     return;
   }
 }

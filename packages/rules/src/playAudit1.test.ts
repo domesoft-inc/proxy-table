@@ -68,3 +68,40 @@ describe('"its controller" of a spell that could not be countered, at a later ti
     expect(after(ox())).toStrictEqual([2, 2, 0]);
   });
 });
+
+describe('a creature type chosen as the creature enters (CR 614.12, 616.1f)', () => {
+  const mimic = (name = 'Test Mimic'): CardSpec => readCard(name, 'Artifact Creature — Shapeshifter', '{2}', 'As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it.', '2/1');
+  const type = (word: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: word } : undefined);
+  const second = (first: string, word: string, more: CardSpec[] = []): PlayTable => {
+    const t = playTable({ libraries: lands(2), battlefield: [more, []], hands: [[mimic(), mimic('Test Mimic Two')], []] });
+    t.cast(0, 'Test Mimic', type(first));
+    t.cast(0, 'Test Mimic Two', type(word));
+    return t;
+  };
+  it('the second is of that type as it enters: the first gives it a counter', () => {
+    const t = second('Goblin', 'Goblin');
+    expect([countersOf(t, 'Test Mimic'), countersOf(t, 'Test Mimic Two')]).toStrictEqual([0, 1]);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Mimic Two')).power).toBe(3);
+  });
+  it('of another type it gets none; of a type it is printed with it gets one, once', () => {
+    expect(countersOf(second('Goblin', 'Elf'), 'Test Mimic Two')).toBe(0);
+    expect(countersOf(second('Shapeshifter', 'Elf'), 'Test Mimic Two')).toBe(1);
+    expect(countersOf(second('Shapeshifter', 'Shapeshifter'), 'Test Mimic Two')).toBe(1);
+  });
+  it('the counter is doubled as any other', () => {
+    const more = readCard('Test Season', 'Enchantment', '{1}', 'If one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on it instead.');
+    expect(countersOf(second('Goblin', 'Goblin', [more]), 'Test Mimic Two')).toBe(2);
+  });
+  it('two that enter together give each other nothing', () => {
+    const t = playTable({ libraries: lands(2), graveyards: [[mimic(), mimic('Test Mimic Two')], []], hands: [[spell('Test Rite', 'Return all creature cards from your graveyard to the battlefield.')], []] });
+    t.cast(0, 'Test Rite', type('Goblin'));
+    expect(board(t)).toHaveLength(2);
+    expect([countersOf(t, 'Test Mimic'), countersOf(t, 'Test Mimic Two')]).toStrictEqual([0, 0]);
+  });
+  it('an opponent\'s first gives nothing', () => {
+    const t = playTable({ libraries: lands(2), battlefield: [[], [mimic()]], hands: [[mimic('Test Mimic Two')], []] });
+    t.sc.find('Test Mimic').chosen = { types: ['Goblin'] };
+    t.cast(0, 'Test Mimic Two', type('Goblin'));
+    expect(countersOf(t, 'Test Mimic Two')).toBe(0);
+  });
+});
