@@ -110,3 +110,12 @@ describe('a tapped land drawn on the turn it is wanted', () => {
     expect(buildCastOdds([eight, row('Captain', 'Legendary Creature', '{W}'.repeat(31), 1, true)]).commanders[0]!.chances[3]).toBe(0);
   });
 });
+
+describe('two tapped lands of different colors in the opening hand', () => {
+  it('leave the choice of which to play first to what is being cast', () => {
+    const gate = (name: string, mana: string, count: number) => ({ card: indexCard(name, 'Land', '', name + ' enters tapped.\n{T}: Add {' + mana + '}.', {}), set: '', num: '', count });
+    const c = buildCastOdds([gate('White Gate', 'W', 50), gate('Blue Gate', 'U', 49), row('Captain', 'Legendary Creature', '{W}', 1, true)]).commanders[0]!.chances;
+    expect(c[0]).toBe(0);
+    expect(c[1]).toBeGreaterThan(0.98);
+  });
+});

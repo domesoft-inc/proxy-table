@@ -74,22 +74,37 @@ interface Land {
   ways: readonly Bundle[];
   /** Always enters tapped. */
   tapped: boolean;
+  /** The turn it is first in hand. */
+  drawn: number;
+}
+
+/**
+ * Whether these lands can all be played in time, one a turn: a tapped one before `turn`, on or after
+ * the turn it is drawn. Drops those that cannot, the earliest drawn first.
+ */
+function inTime(lands: readonly Land[], turn: number): Land[] {
+  let waiting = 0;
+  return [...lands].sort((a, b) => b.drawn - a.drawn).filter((l) => !l.tapped || (waiting < turn - l.drawn && ++waiting > 0));
 }
 
 /** Lands that make two or more at once, or enter tapped: every choice of land per turn and way of tapping it is tried. */
 function payWithBundles(need: Need, turn: number, lands: readonly Land[]): boolean {
   const pips = [...need.pips.map((mask) => ({ mask, saves: 0 })), ...need.either.map((e) => ({ mask: e.mask, saves: e.generic - 1 }))];
-  // The sets of symbols are bits of one number. No real cost is near thirty; past it the check already made stands.
-  if (pips.length > 30) return true;
+  // The sets of symbols are bits of one number. No real cost is near thirty; past it only the amount of mana is checked.
+  if (pips.length > 30) return inTime(lands, turn).slice(0, turn).reduce((sum, l) => sum + Math.max(0, ...l.ways.map((w) => w.length)), 0) >= need.lands;
   const required = 2 ** need.pips.length - 1;
-  /** best[n]: with n lands, the most mana made, by the symbols paid and whether one of them came in untapped (the last bit). */
+  /** best[n]: with n lands, the most mana made, by the symbols paid and how many of those lands enter tapped. */
+  const span = turn + 1;
   const best: Map<number, number>[] = [new Map([[0, 0]])];
-  for (const land of lands) {
+  // Latest drawn first, so that the lands already counted are those drawn no earlier than this one.
+  for (const land of [...lands].sort((a, b) => b.drawn - a.drawn)) {
     for (let n = Math.min(best.length, turn) - 1; n >= 0; n--) {
       const next = (best[n + 1] ??= new Map());
       for (const [state, mana] of best[n]!) {
-        const paid = Math.floor(state / 2);
-        const untapped = state % 2 === 1 || !land.tapped ? 1 : 0;
+        const paid = Math.floor(state / span);
+        const waiting = (state % span) + (land.tapped ? 1 : 0);
+        // One land a turn: the tapped ones drawn from then on need a turn each before `turn`.
+        if (land.tapped && waiting > turn - land.drawn) continue;
         for (const bundle of land.ways) {
           let sets = new Set([paid]);
           for (const unit of bundle) {
@@ -103,15 +118,13 @@ function payWithBundles(need: Need, turn: number, lands: readonly Land[]): boole
             }
             sets = more;
           }
-          for (const set of sets) next.set(set * 2 + untapped, Math.max(next.get(set * 2 + untapped) ?? 0, mana + bundle.length));
+          for (const set of sets) next.set(set * span + waiting, Math.max(next.get(set * span + waiting) ?? 0, mana + bundle.length));
         }
       }
     }
   }
-  // A land a turn: using as many lands as turns, the last one played has to come in untapped.
-  return best.some((states, n) => [...states].some(([state, mana]) => {
-    const paid = Math.floor(state / 2);
-    if (n === turn && state % 2 === 0) return false;
+  return best.some((states) => [...states].some(([state, mana]) => {
+    const paid = Math.floor(state / span);
     if ((paid & required) !== required) return false;
     const saved = need.either.reduce((sum, e, i) => sum + (paid & (1 << (need.pips.length + i)) ? e.generic - 1 : 0), 0);
     return mana >= need.lands - saved;
@@ -139,11 +152,15 @@ function castable(need: Need, turn: number, lands: readonly Land[]): boolean {
   }
   if (count > most) return false;
   // One mana a land: the check above is already exact.
-  // Fewer lands than turns: the tapped ones were played early enough.
-  if (merged.every((l) => l.length <= 1) && (count < turn || lands.every((l) => !l.tapped))) return true;
+  // Enough untapped lands for it, or every tapped one has its turn and one land fewer than turns is needed.
+  if (merged.every((l) => l.length <= 1)) {
+    const open = lands.filter((l) => !l.tapped);
+    const enough = open.length >= count && colorsPaid(pips, open.flatMap((l) => l.ways.reduce((mask, w) => mask | (w[0] ?? 0), 0)));
+    if (enough || (count < turn && inTime(lands, turn).length === lands.length)) return true;
+  }
   const known = worked.get(need) ?? new Map<string, boolean>();
   worked.set(need, known);
-  const key = turn + ':' + lands.map((l) => (l.tapped ? 't' : '') + l.ways.map((w) => w.join(',')).join('/')).sort().join(';');
+  const key = turn + ':' + lands.map((l) => (l.tapped ? 't' + l.drawn : '') + l.ways.map((w) => w.join(',')).join('/')).sort().join(';');
   let can = known.get(key);
   if (can === undefined) known.set(key, (can = payWithBundles(need, turn, lands)));
   return can;
@@ -154,7 +171,7 @@ export const manaValueOf = (card: { cmc: number; manaCost: string }): number => 
 
 export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Color[]): CastOdds {
   /** One entry per card that can be drawn: its name, and for a land the colors it makes. */
-  const library: { name: string; land: Land | null; spare?: boolean }[] = [];
+  const library: { name: string; land: Omit<Land, 'drawn'> | null; spare?: boolean }[] = [];
   const spells = new Map<string, { need: Need; turn: number; copies: number; hits: number }>();
   const commanders: { name: string; need: Need; hits: number[] }[] = [];
   for (const { card, count, commander } of rows) {
@@ -164,7 +181,7 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
       if (need) commanders.push({ name: card.name, need, hits: Array.from({ length: TURNS }, () => 0) });
       continue;
     }
-    let makes: Land | null = null;
+    let makes: Omit<Land, 'drawn'> | null = null;
     if (land) {
       const source = parseManaSource(card, identity);
       const choices = source.kind === 'known' ? source.choices : [];
@@ -182,10 +199,9 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
   }
 
   const random = seeded(1);
-  /** The lands among the first `n` cards, not counting one copy of `held`. */
-  /** The lands among the first `n` cards that can give mana on `turn`, not counting `held`'s copy. */
-  const landsSeen = (n: number, turn: number, held?: string): Land[] => {
-    const lands: (Land & { drawn: number })[] = [];
+  /** The lands among the first `n` cards, not counting `held`'s copy. */
+  const landsSeen = (n: number, held?: string): Land[] => {
+    const lands: Land[] = [];
     for (let i = 0, seen = 0; i < library.length && seen < n; i++) {
       const c = library[i]!;
       if (c.spare && c.name === held) continue;
@@ -193,21 +209,13 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
       // Seven in hand on turn 1, then one a turn.
       if (c.land !== null) lands.push({ ...c.land, drawn: Math.max(1, seen - 6) });
     }
-    // One land a turn: a tapped one has to be played before `turn`, on or after the turn it is drawn.
-    let waiting = 0;
-    for (let i = lands.length - 1; i >= 0; i--) {
-      const land = lands[i]!;
-      if (!land.tapped) continue;
-      if (waiting < turn - land.drawn) waiting++;
-      else lands.splice(i, 1);
-    }
     return lands;
   };
   for (let deal = 0; deal < DEALS; deal++) {
     shuffle(library, random);
-    for (const c of commanders) for (let turn = 1; turn <= TURNS; turn++) if (castable(c.need, turn, landsSeen(7 + turn - 1, turn))) c.hits[turn - 1]!++;
+    for (const c of commanders) for (let turn = 1; turn <= TURNS; turn++) if (castable(c.need, turn, landsSeen(7 + turn - 1))) c.hits[turn - 1]!++;
     // Holding the card: it is one of the cards seen, so one fewer of the others.
-    for (const [name, s] of spells) if (castable(s.need, s.turn, landsSeen(7 + s.turn - 2, s.turn, name))) s.hits++;
+    for (const [name, s] of spells) if (castable(s.need, s.turn, landsSeen(7 + s.turn - 2, name))) s.hits++;
   }
 
   return {
