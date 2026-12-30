@@ -3,6 +3,7 @@
 // enters with put on another one too, damage that can't be prevented, and tapping for mana that makes none.
 import { describe, expect, it } from 'vitest';
 import { aimAt, both, countersOf, pick, playTable, readCard, say, type PlayTable } from './testing/play.js';
+import { chars } from './characteristics.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text: string): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
@@ -86,5 +87,19 @@ describe("damage that can't be prevented still has what follows its prevention (
     const vigil = readCard('Test Vigil', 'Enchantment', '{1}', 'If damage would be dealt to another creature you control, prevent that damage. Put a +1/+1 counter on that creature for each 1 damage prevented this way.');
     expect(hit([vigil], [])).toStrictEqual([3, 0]);
     expect(hit([vigil, skull], [])).toStrictEqual([0, 3]);
+  });
+});
+
+describe('a permanent is tapped for mana only when the ability makes some (CR 106.12a)', () => {
+  const thief = being('Test Thief', 'Goblin', '3/2', 'Whenever an opponent taps an artifact for mana, gain control of that artifact until the end of your next turn.');
+  const owner = (elves: CardSpec[]): number => {
+    const t = playTable({ libraries: lands(2), turn: { active: 1, priority: 1 }, battlefield: [[thief], [readCard('Test Dial', 'Artifact', '{1}', '{T}: Add {G} for each Elf you control.'), ...elves]] });
+    t.d.act(1, { t: 'manaAbility', obj: t.sc.id('Test Dial'), ability: 0, choice: null });
+    t.settle();
+    return chars(t.sc.state, t.sc.lib, t.sc.id('Test Dial')).controller;
+  };
+  it('one Elf, one mana; no Elf, none', () => {
+    expect(owner([being('Test Elf', 'Elf', '1/1', '')])).toBe(0);
+    expect(owner([])).toBe(1);
   });
 });
