@@ -83,6 +83,34 @@ describe('a spell with two lists', () => {
   });
 });
 
+describe('a list that no announcement asked about, or that an older save holds', () => {
+  const pause = { op: 'may', who: 'you', body: { steps: [gain(100)] } } as unknown as StepIR;
+  /** The spell with its first question open, and what its resolution still has to do. */
+  const stopped = (steps: StepIR[], choose: Chooser) => {
+    const t = playTable({ life: [40, 40], hands: [[instant('Test Menu', '{1}', { abilities: [spellOf('Lists.', steps)] })], []] });
+    const id = t.put(0, 'Test Menu', choose);
+    return { t, id };
+  };
+  it('is asked about as it resolves, once, and written down', () => {
+    const { t, id } = stopped([second, second], inTurn([0], [0]));
+    const st = t.sc.state.objects[id]?.stack;
+    if (!st) throw new Error('not on the stack');
+    st.moreModes = [];
+    t.settle(inTurn([1]));
+    expect([lists(t), t.life(0), t.life(1)]).toStrictEqual([[2], 56, 32]);
+  });
+  it('a resolution begun in a game saved with the bare lists goes on with what was chosen', () => {
+    const { t } = stopped([pause, second], inTurn([1]));
+    while (!t.sc.state.pending) t.d.pass(t.sc.state.turn.priority as number);
+    const memo = t.sc.state.agenda.map((x) => (x as { memo?: Record<string, unknown> }).memo).find((m) => Array.isArray(m?.q)) as Record<string, unknown>;
+    expect(memo).toMatchObject({ listed: true, q: [{ op: 'may' }, { op: '_chosen' }] });
+    delete memo.listed;
+    memo.q = [pause, second];
+    t.settle();
+    expect([lists(t), t.life(0), t.life(1)]).toStrictEqual([[], 56, 40]);
+  });
+});
+
 describe('an ability with two lists', () => {
   const play = (kind: 'activated' | 'triggered', steps: StepIR[], choose: Chooser) => {
     const about = { conf: 'understood' as const, span: dataSpan('Two lists.'), effect: { steps } };
@@ -107,6 +135,14 @@ describe('an ability with two lists', () => {
     const inner: StepIR = { op: 'may', who: 'you', body: { steps: [second] } } as unknown as StepIR;
     const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
     expect(play(kind, [first, inner], both(inTurn([1], [0]), yes))).toStrictEqual({ asked: [3, 2], did: [40, 30] });
+  });
+  it.each(['activated', 'triggered'] as const)('%s: a list inside another instruction is asked about though it reads like one chosen before', (kind) => {
+    const inner = { op: 'may', who: 'you', body: { steps: [second] } } as unknown as StepIR;
+    const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
+    expect(play(kind, [second, inner], both(inTurn([0], [1]), yes))).toStrictEqual({ asked: [2, 2], did: [56, 32] });
+    expect(play(kind, [inner, second], both(inTurn([1], [0]), yes))).toStrictEqual({ asked: [2, 2], did: [56, 32] });
+    // Inside a mode chosen, and next to two alike of the ability's own.
+    expect(play(kind, [list([inner, gain(1)]), second, second], both(inTurn([0], [0], [1], [1]), yes))).toStrictEqual({ asked: [2, 2, 2, 2], did: [72, 32] });
   });
   it('three lists', () => {
     expect(play('activated', [first, second, list([gain(32), lose(1)])], inTurn([0], [1], [1]))).toStrictEqual({ asked: [3, 2, 2], did: [57, 39] });

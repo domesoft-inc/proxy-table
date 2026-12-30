@@ -2,6 +2,7 @@
 // (CR 608.2d, 700.2).
 import { makePrompt } from '../agenda.js';
 import { effectSteps, modalMax, modeTexts } from '../casting.js';
+import type { Modal } from '../modes.js';
 import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
 import { allChars, chars } from '../characteristics.js';
@@ -15,26 +16,37 @@ import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, z
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, describe, filterEnv, objectsOf, players, quantity, spokenOf, whole } from './context.js';
 
+/**
+ * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
+ * '_chosen' (effects.ts); one of those lists that nobody was asked about yet (data given by hand) is
+ * '_list'. What comes here as 'modal' is a list inside another instruction ("if ..., choose one"),
+ * which is asked about now, also when it reads like one of the effect's own.
+ */
 export function modal(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): Out {
-  const { state, lib, st } = run;
-  // CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
-  // '_chosen' (effects.ts). What is asked here is a list inside another instruction ("if ..., choose
-  // one"), or one that nobody was asked about yet (data given by hand).
-  const steps = effectSteps(state, lib, run.obj);
-  const lists = modalsOf(steps);
+  if (run.memo.listed) return askModes(run, step, undefined, answers);
+  // A resolution that had begun in a game saved before those two existed: a list of the effect's own is told by its words.
   const words = JSON.stringify(step);
-  const same = lists.flatMap((m, k) => (JSON.stringify(m) === words ? [k] : []));
-  const open = same.find((k) => !modesSettled(st, k));
+  const same = modalsOf(effectSteps(run.state, run.lib, run.obj)).flatMap((m, k) => (JSON.stringify(m) === words ? [k] : []));
+  const open = same.find((k) => !modesSettled(run.st, k));
+  if (same[0] !== undefined && open === undefined) return modesFor(run.st, same[0]).flatMap((i) => step.modes[i]?.steps ?? []);
+  return askModes(run, step, open, answers);
+}
+
+/** One of the effect's own lists, not asked about before: asked now, and written down as chosen. */
+export const ownList = (run: Run, step: StepOf<'_list'>, answers: Answer[] | null): Out => askModes(run, step.modal, step.list, answers);
+
+/** Asks for the modes of a list; open: its place among the effect's own lists (modes.ts), when it is one of them. */
+function askModes(run: Run, step: Modal, open: number | undefined, answers: Answer[] | null): Out {
+  const { state, lib, st } = run;
+  const steps = effectSteps(state, lib, run.obj);
   const done = (modes: readonly number[]): QStep[] => {
     if (open !== undefined) settleModes(steps, st, open, modes);
     return [...new Set(modes)].sort((x, y) => x - y).flatMap((i) => step.modes[i]?.steps ?? []);
   };
   if (answers) return done(answers[0]?.k === 'modes' ? answers[0].modes : []);
-  // A resolution that had begun in a game saved before '_chosen' existed: the list as it was chosen then.
-  if (same[0] !== undefined && open === undefined) return done(modesFor(st, same[0]));
   if (step.modes.length === 0) return done([]);
   // "Choose one at random" that nobody drew for yet: drawn now (random.ts).
-  if (step.random) return done(open === undefined ? randomModes(state, lib, run.obj, [step], step) : randomModes(state, lib, run.obj, steps, lists[open] as typeof step));
+  if (step.random) return done(open === undefined ? randomModes(state, lib, run.obj, [step], step) : randomModes(state, lib, run.obj, steps, modalsOf(steps)[open] as Modal));
   const max = modalMax(state, lib, run.obj, step);
   if (max <= 0) return done([]);
   const min = Math.min(step.min, step.modes.length);

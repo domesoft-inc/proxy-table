@@ -3,6 +3,7 @@
 // instruction speaks of: objects, players, numbers, conditions.
 import { ask } from '../agenda.js';
 import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../casting.js';
+import type { Modal } from '../modes.js';
 import { modeLists } from '../modes.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import { chosenFor } from '../chosen.js';
@@ -31,6 +32,8 @@ import { linkedObjects } from './linked.js';
 export type QStep = StepIR
   /** A list of modes chosen as the spell was cast or the ability put on the stack (CR 700.2, modes.ts), with what was chosen from it. */
   | { op: '_chosen'; steps: StepIR[] }
+  /** One of the effect's own lists of modes that nobody was asked about yet: its place among them (modes.ts). */
+  | { op: '_list'; list: number; modal: Modal }
   | { op: '_reflexive'; effect: EffectIR; text: string }
   /** The controller picks one of what of names; it becomes "it" for the instruction that follows (Ref oneOf, effects/pick.ts). */
   | { op: '_pick'; of: Ref }
@@ -49,6 +52,8 @@ export interface Memo {
   obj: ObjId | null;
   started: boolean;
   q: QStep[];
+  /** The effect's own lists of modes are '_chosen' and '_list' in q, so that a 'modal' there is one inside another instruction. Absent in a resolution begun in a game saved before that. */
+  listed?: true;
   sub: number;
   scr: Json;
   /** The game as it was when the first instruction began (fingerprint), to tell a resolution that changed nothing; null: no instructions. */
