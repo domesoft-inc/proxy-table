@@ -71,7 +71,7 @@ export const manaValueOf = (card: { cmc: number; manaCost: string }): number => 
 
 export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Color[]): CastOdds {
   /** One entry per card that can be drawn: its name, and for a land the colors it makes. */
-  const library: { name: string; land: number | null }[] = [];
+  const library: { name: string; land: number[] | null }[] = [];
   const spells = new Map<string, { need: Need; turn: number; copies: number; hits: number }>();
   const commanders: { name: string; need: Need; hits: number[] }[] = [];
   for (const { card, count, commander } of rows) {
@@ -81,10 +81,12 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
       if (need) commanders.push({ name: card.name, need, hits: Array.from({ length: TURNS }, () => 0) });
       continue;
     }
-    let makes: number | null = null;
+    /** For a land: the colours of each mana it makes at once. */
+    let makes: number[] | null = null;
     if (land) {
       const source = parseManaSource(card, identity);
-      makes = source.kind === 'known' ? source.choices.flat().reduce((mask, m) => mask | bit(m), 0) : 0;
+      const choices = source.kind === 'known' ? source.choices : [];
+      makes = Array.from({ length: Math.max(1, ...choices.map((c) => c.length)) }, (_, i) => choices.reduce((mask, c) => mask | (c[i] ? bit(c[i]!) : 0), 0));
     }
     for (let i = 0; i < count; i++) library.push({ name: card.name, land: makes });
     if (need && count > 0) {
@@ -96,8 +98,8 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
 
   const random = seeded(1);
   /** The lands among the first `n` cards, not counting one copy of `held`. */
-  const landsSeen = (n: number, held?: string): number[] => {
-    const lands: number[] = [];
+  const landsSeen = (n: number, held?: string): number[][] => {
+    const lands: number[][] = [];
     let skip = held;
     for (let i = 0, seen = 0; i < library.length && seen < n; i++) {
       const c = library[i]!;

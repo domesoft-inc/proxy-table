@@ -47,3 +47,11 @@ describe('either-or symbols', () => {
     expect(buildCastOdds([plains(99), row('Captain', 'Legendary Creature', '{2/W}', 1, true)]).commanders[0]!.chances[0]).toBe(1);
   });
 });
+
+describe('lands of two mana', () => {
+  it('pays two colored symbols from one of them', () => {
+    const twin = { card: indexCard('Twin', 'Land', '', '{T}: Add {W}{W}.', {}), set: '', num: '', count: 99 };
+    expect(buildCastOdds([twin, row('Captain', 'Legendary Creature', '{W}', 1, true)]).commanders[0]!.chances[0]).toBe(1);
+    expect(buildCastOdds([twin, row('Pair', 'Legendary Creature', '{W}{W}', 1, true)]).commanders[0]!.chances[0]).toBe(1);
+  });
+});
