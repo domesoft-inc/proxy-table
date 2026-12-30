@@ -706,7 +706,8 @@ export type StepIR =
    * additional land this turn", "players can't gain life this turn", "spells cost {1} less to cast
    * this turn". The players are those who names as the effect resolves; the rule's own who is the same word.
    */
-  | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration }
+  /** theirNextTurn: only during each named player's own next turn ("during that player's next turn"). */
+  | { op: 'playerRule'; who: PlayerRef; whoRef?: Ref; rule: PlayerRuleIR; dur: Duration | 'theirNextTurn' }
   /**
    * "Take an extra turn after this one" (CR 500.7): each player of who gets n (1 when absent) extra
    * turns directly after the turn being played; the most recently made is taken first. atEndStep:

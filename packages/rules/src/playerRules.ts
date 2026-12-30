@@ -52,6 +52,8 @@ export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
   for (const e of state.playerRules ?? []) {
     // "For as long as you control ~": over once the source has gone.
     if (e.duration === 'whileSource' && (e.source === null || findObject(state, e.source)?.zone !== 'battlefield')) continue;
+    const d = e.duration;
+    if (e.thatTurnOnly && !(typeof d === 'object' && 'untilTurnOf' in d && state.turn.active === d.untilTurnOf && state.turn.number > d.after)) continue;
     out.push({ rule: e.rule, controller: e.controller, source: e.source, name: e.sourceName, seats: e.seats });
   }
   return out;

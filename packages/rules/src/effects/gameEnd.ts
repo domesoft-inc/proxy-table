@@ -16,7 +16,7 @@ import { eliminatePlayers } from '../multiplayer.js';
 import { cantLose, cantWin } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
-import type { GameState, Seat } from '../state.js';
+import type { EffectDuration, GameState, Seat } from '../state.js';
 import { isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, durationOf, players, sourceDerived } from './context.js';
@@ -75,11 +75,13 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
   const seats = players(run, step.who, step.whoRef);
   if (seats.length === 0) return 'next';
   const list = state.playerRules ?? [];
-  list.push({
-    id: newId(state, 'u', (id) => list.some((e) => e.id === id)),
-    rule: clone(step.rule), seats: [...seats], controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '',
-    duration: durationOf(run, step.dur), createdTurn: state.turn.number,
-  });
+  const made = { rule: step.rule, controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '', createdTurn: state.turn.number };
+  const push = (to: typeof seats, duration: EffectDuration, thatTurnOnly?: true): void => {
+    list.push({ ...clone(made), id: newId(state, 'u', (id) => list.some((e) => e.id === id)), seats: [...to], duration, ...(thatTurnOnly ? { thatTurnOnly } : {}) });
+  };
+  // "During that player's next turn": each has their own turn to wait for.
+  if (step.dur === 'theirNextTurn') for (const seat of seats) push([seat], { untilTurnOf: seat, step: 'cleanup', after: state.turn.number }, true);
+  else push(seats, durationOf(run, step.dur));
   state.playerRules = list;
   return 'next';
 }

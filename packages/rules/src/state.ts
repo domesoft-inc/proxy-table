@@ -937,6 +937,8 @@ export interface PlayerRuleEffect {
   source: ObjId | null;
   sourceName: string;
   duration: EffectDuration;
+  /** Applies only during the turn the duration ends with, not while waiting for it. */
+  thatTurnOnly?: true;
   createdTurn: number;
 }
 

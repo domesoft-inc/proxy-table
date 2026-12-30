@@ -7,7 +7,7 @@ import type { Token } from '../lexer.js';
 import { sliceText } from '../lexer.js';
 import type { P, ParseCtx } from './kit.js';
 import { ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, seq, tok, whole, word } from './kit.js';
-import { landPermission, playerSteps } from './playerRules.js';
+import { landPermission, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, watchedThisTurn } from './triggerEvents.js';
 import { condition, effectIf } from './condition.js';
@@ -665,6 +665,7 @@ export const clause: P<Steps> = longest<P<Steps>[]>(
   ...designationClauses,
   // "exile target creature with three time counters on it. If it doesn't have suspend, it gains suspend" (suspend.ts).
   ...suspendClauses,
+  lazy(() => nextTurnBan),
   lazy(() => playerSteps),
   combatClause,
   // "If that creature would die this turn, exile it instead" (replacement.ts).

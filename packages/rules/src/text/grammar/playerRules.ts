@@ -264,7 +264,10 @@ export const costChangeStatic: P<PlayerRuleRead> = map(seq(subject, word('cost',
 /** Who an instruction's rule is about: a group as above, or any player an instruction can name ("target opponent"). */
 const anyone: P<PlayerRef> = alt<P<PlayerRef>[]>(group, player);
 const thisTurn: P<Duration> = map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const);
-const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Duration): StepIR => ({ op: 'playerRule', who, rule: r, dur });
+const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Duration | 'theirNextTurn'): StepIR => ({ op: 'playerRule', who, rule: r, dur });
+
+/** "Each opponent can't cast instant or sorcery spells during that player's next turn." */
+export const nextTurnBan: P<StepIR[]> = map(lit("each opponent can't cast instant or sorcery spells during that player's next turn"), () => [ruleStep('eachOpponent', { k: 'playerCant', who: 'eachOpponent', what: 'cast', filter: { types: ['instant', 'sorcery'] } }, 'theirNextTurn')]);
 
 const cantSteps = (s: { who: PlayerRef; cants: Cant[] }, dur: Duration): StepIR[] | null =>
   // A rule for a while needs a time that ends (CR 611.2a).
