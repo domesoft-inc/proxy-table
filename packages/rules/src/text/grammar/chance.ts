@@ -15,6 +15,7 @@
 //  - "put a +1/+1 counter and your choice of a flying, lifelink, or indestructible counter on ~";
 //  - "deals 5 damage divided as you choose among any number of targets", "distribute three +1/+1
 //    counters among one, two, or three target creatures".
+import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, Quantity, Ref, StepIR, TargetReq } from '../../ir.js';
 import { KEYWORDS } from '../../keywords.js';
 import type { Token } from '../lexer.js';
@@ -185,6 +186,14 @@ const gainsChoice: P<Steps> = alt<P<Steps>[]>(
     [{ op: 'grant', what, abilities, dur, oneOf: true }]),
 );
 
+const COLORS_OF: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
+/** "Creatures you control gain protection from the color of your choice": one of the five, chosen as the instruction runs (CR 608.2d, 702.16a). */
+const anyProtection = (): AbilityIR[] => COLORS_OF.map((color) => kwAbility({ kw: 'protection', filter: { colors: [color] } }));
+const gainsProtection: P<Steps> = alt<P<Steps>[]>(
+  map(seq(objectRef, opt(word('each')), word('gain', 'gains'), lit('protection from the color of your choice'), duration), ([what, , , , dur]): Steps => [{ op: 'grant', what, abilities: anyProtection(), dur, oneOf: true }]),
+  map(seq(duration, punct(','), objectRef, opt(word('each')), word('gain', 'gains'), lit('protection from the color of your choice')), ([dur, , what]): Steps => [{ op: 'grant', what, abilities: anyProtection(), dur, oneOf: true }]),
+);
+
 /** A counter's kind in a list: a keyword by its name ("first strike"), a "+1/+1", or one other word. */
 const kindInList: P<string> = alt<P<string>[]>(
   map(keywordName, (kw) => KEYWORDS[kw].name.toLowerCase()),
@@ -252,4 +261,4 @@ const getsCommaGains: P<Steps> = map(
   ([dur, , what, , , [pw, tg], , , , abilities]): Steps => [{ op: 'pump', what, p: pw, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }],
 );
 
-export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, gainsChoice, counterChoice, dividedDamage, dividedCounters, getsCommaGains];
+export const chanceClauses: P<Steps>[] = [roll, flips, randomDiscard, chooseNumber, gainsChoice, gainsProtection, counterChoice, dividedDamage, dividedCounters, getsCommaGains];

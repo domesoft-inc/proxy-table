@@ -314,8 +314,8 @@ describe('"Until end of turn, A gets ... and can\'t ...": the time said first an
     ["Until end of turn, creatures you control get +2/+2 and can't be blocked by Walls.", [['pump', 'untilEOT'], ['combatRule', 'untilEOT']]],
     ["Until your next turn, target creature gets +1/+1 and can't be blocked by more than one creature.", [['pump', 'untilYourNextTurn'], ['combatRule', 'untilYourNextTurn']]],
     ["Target creature gets +2/+0 until end of turn and can't be blocked this turn.", [['pump', 'untilEOT'], ['rule', 'untilEOT']]],
+    ["Until your next turn, target creature gets +2/+0 and can't attack or block.", [['pump', 'untilYourNextTurn'], ['rule', 'untilYourNextTurn'], ['rule', 'untilYourNextTurn']]],
     // No time that reads for the second instruction: never one without an end.
-    ["Until your next turn, target creature gets +2/+0 and can't attack or block.", ['none']],
     ["Until end of turn, target creature gets +2/+0 and can't be countered.", ['none']],
     ["Until end of turn, target creature gets +2/+0 and can't block this turn and frobnicates.", ['none']],
   ])('%s', (text, expected) => {

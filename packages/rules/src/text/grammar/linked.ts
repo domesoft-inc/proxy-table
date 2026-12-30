@@ -20,6 +20,8 @@ export const linkedSuffix: P<Partial<ObjectFilter>> = map(withIt, (): Partial<Ob
 
 /** "the exiled card", "the exiled creatures", "the chosen creature": what a linked ability of the same card exiled or chose (target.ts objectRef). */
 export const linkedRef: P<Ref> = alt<P<Ref>[]>(
+  // "The Borg assimilated with ~" (CR 701.72c; keywordsMore.ts assimilate).
+  map(lit('the borg assimilated with ~'), (): Ref => ({ t: 'linked', key: 'chosen' })),
   map(seq(word('the'), word('exiled'), word('card', 'cards', 'creature', 'creatures', 'permanent', 'permanents')), (): Ref => ({ t: 'linked', key: 'exiled' })),
   map(seq(word('the'), word('chosen'), word('creature', 'permanent')), (): Ref => ({ t: 'linked', key: 'chosen' })),
 );

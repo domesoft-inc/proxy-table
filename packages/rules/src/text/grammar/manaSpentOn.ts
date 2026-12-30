@@ -3,7 +3,7 @@
 // instructions after the comma and hangs both on the addMana step (StepIR addMana whenSpent).
 import type { ObjectFilter } from '../../ir.js';
 import type { P } from './kit.js';
-import { lit, map, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
 
 /**
@@ -13,11 +13,20 @@ import { filterPhrase } from './filter.js';
 const TOLD = new Set(['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'colorCount', 'not', 'commander', 'keyword', 'power', 'toughness', 'manaValue', 'name']);
 const told = (f: ObjectFilter): boolean => Object.entries(f).every(([key, value]) => value === undefined || TOLD.has(key)) && (f.not === undefined || told(f.not));
 
-export interface WhenSpentRead { on?: ObjectFilter; sharesCommanderType?: true }
+export interface WhenSpentRead { on?: ObjectFilter; sharesCommanderType?: true; yours?: true; now?: true }
 
-export const whenManaSpent: P<WhenSpentRead> = map(
-  seq(lit('when that mana is spent to cast'), word('a', 'an'), filterPhrase, opt(lit('that shares a creature type with your commander')), punct(',')),
-  ([, , f, shares]): WhenSpentRead | null => {
+const trigger = alt(lit('when that mana is spent to cast'), lit('when you spend this mana to cast'));
+/** No trigger: what is said of the spell applies as it is cast (CR 106.6). */
+const applies = alt(lit('if you spend this mana to cast'), lit('if that mana is spent on'));
+export const whenManaSpent: P<WhenSpentRead> = (t, i, c) => alt<P<WhenSpentRead>[]>(
+  // "When you spend this mana to cast your commander" (CR 903.3).
+  map(seq(alt(map(trigger, () => false), map(applies, () => true)), lit('your commander'), punct(',')), ([now]) => ({ on: { commander: true }, yours: true as const, ...(now ? { now: true as const } : {}) })),
+  map(seq(applies, ahead(word('a', 'an')), (t2, i2, c2) => said(t2, i2, c2)), ([, , r]) => ({ ...r, now: true as const })),
+  map(seq(trigger, (t2, i2, c2) => said(t2, i2, c2)), ([, r]) => r),
+)(t, i, c);
+const said: P<WhenSpentRead> = map(
+  seq(word('a', 'an'), filterPhrase, opt(lit('that shares a creature type with your commander')), punct(',')),
+  ([, f, shares]): WhenSpentRead | null => {
     if (f.plural) return null;
     const { zone, ...on } = f.f;
     // "a creature spell": the noun must be a spell, and nothing about where it is or whose.

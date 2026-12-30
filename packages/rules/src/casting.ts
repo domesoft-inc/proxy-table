@@ -29,7 +29,7 @@ import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { manaSources, xManaSources } from './mana.js';
+import { manaSources, paidManaSources, xManaSources } from './mana.js';
 import { activateForbidden, castForbidden, enterForbidden, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
@@ -58,6 +58,12 @@ const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 // ---------------------------------------------------------------------------------------------
 // When a player may act (CR 117.1, 307.1)
 // ---------------------------------------------------------------------------------------------
+
+/** Whether it is cast in its caster's main phase, for a card that asks ("if you cast this spell during your main phase"). */
+function castInMain(state: GameState, lib: CardLibrary, spell: GameObject): boolean {
+  if (state.turn.active !== spell.controller || (state.turn.step !== 'main1' && state.turn.step !== 'main2')) return false;
+  return JSON.stringify(chars(state, lib, spell.id).abilities).includes('"yourMain"');
+}
 
 /** Why the seat cannot start anything that needs priority right now, or null. */
 export function priorityProblem(state: GameState, seat: Seat): string | null {
@@ -441,6 +447,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   spell.controller = seat;
   spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
   if (foretold) spell.stack.foretold = true;
+  if (castInMain(state, lib, spell)) spell.stack.castInMain = true;
   // One way only: that is how it is cast. Several: the caster says which first (CR 601.2b, 118.9a).
   const only = ways.length === 1 ? ways[0]?.way : null;
   if (only) spell.stack.way = clone(only);
@@ -558,6 +565,7 @@ export function castDuringResolution(
   spell.controller = seat;
   spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
   if (foretold) spell.stack.foretold = true;
+  if (castInMain(state, lib, spell)) spell.stack.castInMain = true;
   const via = opts.via ?? undefined;
   if (opts.free) spell.stack.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
   else if (via !== undefined || opts.exile) spell.stack.way = { cost: 'normal', label: '', ...(via !== undefined ? { via } : {}) };
@@ -1597,7 +1605,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
   }
   if (free || paying) {
     // CR 605.3a: mana abilities with priority, or while paying.
-    for (const src of manaSources(state, lib, seat)) {
+    for (const src of [...manaSources(state, lib, seat), ...paidManaSources(state, lib, seat)]) {
       const text = findObject(state, src.source) ? chars(state, lib, src.source).abilities[src.ability]?.ir.span.text ?? 'Add mana' : 'Add mana';
       if (src.produces.length <= 1) {
         hints.push({ action: { t: 'manaAbility', obj: src.source, ability: src.ability, choice: null }, obj: src.source, label: text });

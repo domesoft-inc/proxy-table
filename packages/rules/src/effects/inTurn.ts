@@ -5,11 +5,14 @@
 //
 // Who of them did it ("each player who discarded a card this way") is kept in the resolution's memo
 // for a later eachDoes. What all of them did together is one "this way" afterwards (results.ts).
+import { makePrompt } from '../agenda.js';
 import type { ResultOf, StepIR } from '../ir.js';
+import type { Answer } from '../prompts.js';
 import type { Seat } from '../state.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { players } from './context.js';
+import { offerText } from './choices.js';
+import { askFor, objectsOf, players } from './context.js';
 import { resultLog } from './results.js';
 
 /** What an instruction must really have done for a player to have "done" it (CR 118.12, 608.2c). */
@@ -25,7 +28,12 @@ function noted(steps: readonly StepIR[]): QStep[] {
   return [first, ...(of === undefined ? [DID] : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: [DID as unknown as StepIR] } }]), ...rest];
 }
 
-export function eachDoes(run: Run, step: StepOf<'eachDoes'>): Out {
+/**
+ * "Each player may ..." (CR 101.4): all of them decide first, in turn order, each knowing what was
+ * decided before them and nobody having done anything yet; then it is done, one player after the
+ * other. What is chosen while doing it (which card, which land) is still chosen in that player's turn.
+ */
+export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const { cond, did } = step;
   if (cond) syncTurnLog(state, lib);
@@ -33,8 +41,23 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>): Out {
   const seats = players(run, step.who).filter((s) => (did === undefined || doers.includes(s) === did)
     && (!cond || condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true));
   const before = run.st.bindings.player ?? null;
+  const offer = step.body.steps[0];
+  const said: boolean[] = Array.isArray(memo.scr) ? (memo.scr as boolean[]).slice() : [];
+  const first = offer?.op === 'may' && offer.who === 'thatPlayer' && !offer.must && !offer.once && offer.again === undefined && seats.length > 1 ? offer : null;
+  if (first) {
+    if (answers) said.push(answers[0]?.k === 'yesNo' && answers[0].yes);
+    const seat = seats[said.length];
+    if (seat !== undefined) {
+      memo.scr = said;
+      return askFor(run, makePrompt(state, {
+        seat, for: run.obj.id, title: 'deciding whether to do something optional',
+        body: { k: 'yesNo', text: offerText(run, first) }, default: { k: 'yesNo', yes: false },
+      }));
+    }
+    memo.scr = null;
+  }
   const out: QStep[] = [{ op: '_inTurn', at: 'start' }];
-  for (const seat of seats) out.push({ op: '_player', binding: { player: seat } }, ...noted(step.body.steps));
+  seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first ? [{ ...first, said: said[i] === true }, ...step.body.steps.slice(1)] : step.body.steps)));
   out.push({ op: '_player', binding: before }, { op: '_inTurn', at: 'end' });
   return out;
 }
@@ -53,5 +76,18 @@ export function inTurn(run: Run, step: StepOf<'_inTurn'>): Out {
     const from = memo.turnsFrom ?? log.seq;
     for (const o of log.objs) if (o.at > from) o.at = log.ran[o.of] ?? o.at;
   }
+  return 'next';
+}
+
+/** "Each creature that convoked this spell connives": the body once for each of them, which is "it" meanwhile. */
+export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
+  const before = run.st.bindings.it ?? null;
+  return [...objectsOf(run, step.what).flatMap((id): QStep[] => [{ op: '_it', binding: { obj: id } }, ...step.body.steps]), { op: '_it', binding: before }];
+}
+
+export function setIt(run: Run, step: StepOf<'_it'>): Out {
+  if (step.binding === null) delete run.st.bindings.it;
+  else run.st.bindings.it = step.binding;
+  run.memo.them = step.binding && 'obj' in step.binding ? [step.binding.obj] : [];
   return 'next';
 }

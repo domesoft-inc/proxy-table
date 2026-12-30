@@ -11,7 +11,7 @@ import type { EffectIR, ResultOf, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
-import type { ObjId, Seat } from '../state.js';
+import type { CardType, ObjId, Seat } from '../state.js';
 import { apnapOrder, findObject, getObject, opponentsOf, readTurnLog, turnLog, zoneList } from '../state.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
@@ -105,6 +105,9 @@ function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
   });
 }
 
+/** What the player is asked. */
+export const offerText = (run: Run, step: StepOf<'may'>): string => 'You may: ' + offered(run, step, step.body) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '');
+
 export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Out {
   const { state } = run;
   const seat = players(run, step.who, step.whoRef)[0];
@@ -126,10 +129,11 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
     const of = lone === undefined ? undefined : DONE_AS[lone.op];
     return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];
   }
+  if (step.said !== undefined) answers = [{ k: 'yesNo', yes: step.said }];
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to do something optional',
-      body: { k: 'yesNo', text: 'You may: ' + offered(run, step, step.body) + (step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) + '.' : '') }, default: { k: 'yesNo', yes: false },
+      body: { k: 'yesNo', text: offerText(run, step) }, default: { k: 'yesNo', yes: false },
     }));
   }
   const a = answers[0];
@@ -185,6 +189,7 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
  */
 export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
+  if (step.kinds) return choosesOfEachKind(run, step, step.kinds, answers);
   const n = whole(quantity(run, step.n));
   // "Each player ..." / "each opponent ...": one after the other in turn order (groupChooses); one player's choice, also "up to", is below.
   if (n !== null && (step.who === 'eachPlayer' || step.who === 'eachOpponent')) return groupChooses(run, step, n, answers);
@@ -296,6 +301,46 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
     }));
   }
   memo.them = picked.flat();
+  return 'next';
+}
+
+/**
+ * One permanent of each kind for each of those players (CR 101.4): asked of one player after the
+ * other in turn order, all kinds of a player together; everything chosen is "it" for what follows.
+ */
+function choosesOfEachKind(run: Run, step: Extract<StepIR, { op: 'chooses' }>, kinds: readonly CardType[], answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const seats = players(run, step.who, step.whoRef);
+  const done = Array.isArray(memo.scr) ? (memo.scr as ObjId[][]).map((x) => [...x]) : [];
+  /** What fits each kind for this player; kinds nobody has are left out (CR 609.3). */
+  const offers = (seat: Seat): { kind: CardType; from: ObjId[] }[] => {
+    const all = allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+    return kinds.map((kind) => ({ kind, from: all.filter((d) => d.types.includes(kind)).map((d) => d.id) })).filter((x) => x.from.length > 0);
+  };
+  if (answers) {
+    const seat = seats[done.length];
+    const open = seat === undefined ? [] : offers(seat);
+    const asked = open.filter((x) => x.from.length > 1);
+    done.push(open.map((x) => {
+      const chosen = x.from.length > 1 ? chosenOf(answers, asked.indexOf(x))[0] : undefined;
+      return chosen !== undefined && x.from.includes(chosen) ? chosen : x.from[0] as ObjId;
+    }));
+  }
+  for (;;) {
+    const seat = seats[done.length];
+    if (seat === undefined) break;
+    const open = offers(seat);
+    const asked = open.filter((x) => x.from.length > 1);
+    if (asked.length === 0) { done.push(open.map((x) => x.from[0] as ObjId)); continue; }
+    memo.scr = done;
+    const asks = step.by === 'you' ? run.you : seat;
+    return askFor(run, asked.map((x) => makePrompt(state, {
+      seat: asks, for: run.obj.id, title: 'choosing what is kept',
+      body: { k: 'chooseObjects', from: x.from, min: 1, max: 1, text: 'Choose one ' + x.kind + (asks === seat ? ' you control' : ' player ' + (seat + 1) + ' controls') + '.' },
+      default: { k: 'chooseObjects', objs: x.from.slice(0, 1) },
+    })));
+  }
+  memo.them = [...new Set(done.flat())];
   return 'next';
 }
 

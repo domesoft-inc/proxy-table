@@ -207,7 +207,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
 /** Rule changes rules.ts judges with the whole battlefield at hand, so what is attached can be asked. */
 const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender'];
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
-const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v));
+const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (_k, x: unknown) => (isRec(x) && x.op === 'eachOne' ? undefined : x)));
 const WORDS = /"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
@@ -228,6 +228,15 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
   if (body.kind !== 'triggered' && body.kind !== 'activated' && body.kind !== 'spell' && JSON.stringify(body).includes('"eachOtherOpponent"')) return null;
   // "Each opponent attacking that player" needs the attack on the player the Aura enchants: only there is the one attacking known to attack them.
   if (JSON.stringify(body).includes('"attackingOpponent"') && !(body.kind === 'triggered' && (b.when as TriggerIR).ev === 'attacks' && (b.when as TriggerIR).defender === 'enchanted' && !(b.when as TriggerIR).or)) return null;
+  // "Target Villain you control gains menace. It connives.": of an event without an object "it" is that target, which is yours (CR 701.50a).
+  if (connivesIt(body) && body.kind === 'triggered' && (b.when as TriggerIR).ev === 'step') {
+    const eff = (b.effect as EffectIR).steps;
+    const named = eff.filter((s) => JSON.stringify(s).includes('"t":"target"'));
+    const w = named.length === 1 && 'what' in (named[0] as StepIR) ? (named[0] as unknown as { what: Ref }).what : undefined;
+    if (w?.t === 'target' && w.req.max === 1 && w.req.filter?.controller === 'you' && eff[0] === named[0]) {
+      return settleMore(JSON.parse(JSON.stringify(body).split('{"t":"bound","name":"it"}').join(JSON.stringify(w))) as T, text);
+    }
+  }
   if (connivesIt(body) && !(body.kind === 'triggered' && [b.when as TriggerIR, ...((b.when as TriggerIR).or ?? [])].every((w) => !w.oneOrMore && (w.filter?.controller === 'you' || w.filter?.nameIsSelf === true)))) return null;
   switch (body.kind) {
     case 'static': {

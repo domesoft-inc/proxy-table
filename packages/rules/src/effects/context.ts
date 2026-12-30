@@ -21,7 +21,8 @@ import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, mostOfAName, stamp, zoneList } from '../state.js';
-import { commanderCasts, devotion } from '../statics.js';
+import { commanderColors } from '../commander.js';
+import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { manaSpent } from '../spent.js';
@@ -43,6 +44,8 @@ export type QStep = StepIR
   | { op: '_player'; binding: Binding | null }
   /** Around and inside the turns of StepIR eachDoes (effects/inTurn.ts). */
   | { op: '_inTurn'; at: 'start' | 'did' | 'end' }
+  /** Inside StepIR eachOne: what "it" is from here on. */
+  | { op: '_it'; binding: Run['st']['bindings'][string] | null }
   /** The end of the turn, or of the combat phase, put off until the effect's other instructions are done (effects/turns.ts). */
   | { op: '_endTurn'; combat: boolean }
   /** Myriad (effects/myriad.ts): one token attacking what was chosen, then the delayed trigger that exiles the tokens made. */
@@ -84,6 +87,8 @@ export interface Memo {
   /** "Choose target ...": "it" is that one from here on, no longer what the event was about (effects/aside.ts aim). */
   aimed?: true;
   hits?: ObjId[];
+  /** What got the most votes (effects/vote.ts). */
+  voted?: ObjId[];
   /** How many cards a reveal goes on until (effects/looks.ts). */
   want?: number;
   /** Who did what the last eachDoes said ("each player who discarded a card this way"), and the number of the last instruction before it (effects/inTurn.ts). */
@@ -193,6 +198,8 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : [];
     }
     case 'player': return [];
+    case 'convoked': return (run.obj.stack?.convoked ?? []).filter((id) => findObject(state, id)?.zone === 'battlefield');
+    case 'voted': return (run.memo.voted ?? []).filter((id) => findObject(state, id) !== undefined);
     case 'result': return resultObjects(run, ref.of, ref.only, ref.yours);
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'obj' in to && findObject(state, to.obj) ? [to.obj] : []; }
     case 'linked': return linkedObjects(run, ref);
@@ -499,7 +506,8 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('startingLife' in q || 'playersWho' in q || 'playerCounters' in q || 'commandersValue' in q || 'yours' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   if ('mostOfOpponent' in q) return mostOfOpponent(run.state, run.you, allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOpponent, d, run.you, run.self, filterEnv(run))));
   if ('devotion' in q) return devotion(run.state, run.lib, run.you, q.devotion);
-  if ('commanderCasts' in q) return commanderCasts(run.state, run.you);
+  if ('commanderColors' in q) return commanderColors(run.state, run.lib, run.you);
+  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(run.state, objectsOf(run, { t: 'it' })[0]) : commanderCasts(run.state, run.you);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.
@@ -579,7 +587,7 @@ export function describe(e: EffectIR): string {
     damage: 'deal damage', destroy: 'destroy', regenerate: 'regenerate', exile: 'exile', sacrifice: 'sacrifice', playerSacrifices: 'sacrifice', returnToHand: 'return to hand',
     move: 'move a card', tap: 'tap', untap: 'untap', counters: 'put or remove counters', token: 'create a token', pump: 'change power and toughness',
     grant: 'grant an ability', control: 'gain control', exchangeControl: 'exchange control', fight: 'fight', flip: 'flip a coin', roll: 'roll a die', chooseValue: 'make a choice', proliferate: 'proliferate', prevent: 'prevent damage', goad: 'goad', phaseOut: 'phase a permanent out', search: 'search a library', shuffle: 'shuffle', shuffleInto: 'shuffle a permanent into a library', becomeCopy: 'become a copy', myriad: 'make the myriad tokens', addMana: 'add mana',
-    modal: 'choose a mode', choosePlayer: 'choose a player', eachDoes: 'have each player do something', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
+    modal: 'choose a mode', choosePlayer: 'choose a player', vote: 'have each player vote', enterWith: 'have it enter with counters', eachDoes: 'have each player do something', eachOne: 'do something for each of them', chooses: 'have a player choose', may: 'an optional part', delayed: 'something later', attach: 'attach', counter: 'counter a spell', pay: 'pay a cost',
     loseGame: 'a player loses the game', winGame: 'a player wins the game', playerRule: 'change what players may do',
     combatRule: 'change how a creature may attack or block', becomeBlocked: 'make an attacker blocked',
     dig: 'look at the top cards of a library', look: 'look at cards', revealUntil: 'reveal cards from the top of a library', impulse: 'exile the top cards of a library', mayCast: 'let a card be cast', castNow: 'cast a card', putRest: 'put the rest away', piles: 'separate cards into piles', hideaway: 'hide a card away', dealOut: 'look at the top cards of a library', copySpell: 'copy a spell', cascade: 'cascade', rule: 'change what a permanent may do', designate: 'mark a permanent', transform: 'transform', cloak: 'cloak a card', reselect: 'choose what a creature attacks', ringTempts: 'the Ring tempts you', meld: 'meld cards', if: 'check a condition',

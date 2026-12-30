@@ -10,7 +10,7 @@ import type { Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq } from '../ir.js';
 import type { ManaType } from '../state.js';
-import { minConfidence, SAME_PLAYERS } from '../ir.js';
+import { minConfidence, SAME_AIM, SAME_PLAYERS } from '../ir.js';
 import { defKey } from '../library.js';
 import type { Seat } from '../state.js';
 import { parseTypeLine } from '../typeLine.js';
@@ -295,7 +295,7 @@ export function manualTexts(a: AbilityIR, quoted = true): string[] {
     else if (s.op === 'may') { steps(s.body); if (s.ifYouDo) steps(s.ifYouDo); if (s.whenYouDo) steps(s.whenYouDo); if (s.ifYouDont) steps(s.ifYouDont); }
     else if (s.op === 'flip') { if (s.win) steps(s.win); if (s.lose) steps(s.lose); }
     else if (s.op === 'modal') for (const m of s.modes) steps(m);
-    else if (s.op === 'delayed' || s.op === 'eachDoes') steps(s.body);
+    else if (s.op === 'delayed' || s.op === 'eachDoes' || s.op === 'eachOne') steps(s.body);
     else if (s.op === 'pay') { if (s.then) steps(s.then); if (s.otherwise) steps(s.otherwise); for (const p of s.cost.parts) if (p.k === 'unread') out.push(p.text); }
     else if (s.op === 'if') { if (s.cond.c === 'manual') out.push(s.cond.text); steps(s.then); if (s.otherwise) steps(s.otherwise); }
     else if (s.op === 'grant') { if (quoted) for (const n of s.abilities) out.push(...manualTexts(n)); }
@@ -336,7 +336,7 @@ export function confidenceOf(a: AbilityIR): Confidence {
       else if (s.op === 'may') { walk(s.body); if (s.ifYouDo) walk(s.ifYouDo); if (s.whenYouDo) walk(s.whenYouDo); if (s.ifYouDont) walk(s.ifYouDont); }
       else if (s.op === 'flip') { if (s.win) walk(s.win); if (s.lose) walk(s.lose); }
       else if (s.op === 'modal') s.modes.forEach(walk);
-      else if (s.op === 'delayed' || s.op === 'eachDoes') walk(s.body);
+      else if (s.op === 'delayed' || s.op === 'eachDoes' || s.op === 'eachOne') walk(s.body);
       else if (s.op === 'pay' || s.op === 'if') { if (s.then) walk(s.then); if (s.otherwise) walk(s.otherwise); }
     }
   };
@@ -358,7 +358,8 @@ function numberTargets(body: AbilityBody): AbilityBody {
  */
 function numberEffect(effect: EffectIR): EffectIR {
   let next = 0;
-  const later = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : numberEffect(e));
+  // ("The chosen creature" in an ability of its own, put on the stack later, would be that target no more: left to the players.)
+  const later = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : JSON.stringify(e).includes('"i":' + SAME_AIM + ',') ? { steps: [{ op: 'manual', text: 'What was chosen before' }] } : numberEffect(e));
   // "Another target creature" after an earlier target of the same effect: not what was chosen for
   // those (CR 115.3, TargetReq.apart). With no target before it, "another" is "other than this permanent".
   const apart = (req: TargetReq): TargetReq => {
@@ -366,7 +367,8 @@ function numberEffect(effect: EffectIR): EffectIR {
     const { other: _o, ...filter } = req.filter;
     return { ...req, filter, apart: true };
   };
-  const ref = (r: Ref): Ref => (r.t === 'target' ? { ...r, req: apart(r.req), i: next++ } : numberOthers(r, () => next++));
+  let aimed: Ref | null = null;
+  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' ? { ...r, req: apart(r.req), i: next++ } : numberOthers(r, () => next++));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -424,6 +426,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         return drop({ ...s, cond: { ...s.cond, what }, then: branch(s.then), otherwise: s.otherwise === undefined ? undefined : branch(s.otherwise) });
       }
       case 'doubleCounters': return { ...s, on: ref(s.on) };
+      case 'spreadCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
       case 'regenerate': return { ...s, what: ref(s.what) };
       case 'rule': case 'transform': case 'mayCast': case 'castNow': case 'copySpell': return { ...s, what: ref(s.what) };
@@ -432,7 +435,8 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'prevent': return s.what ? { ...s, what: ref(s.what) } : s;
       case 'damage': return s.from ? { ...s, from: ref(s.from), to: ref(s.to) } : { ...s, to: ref(s.to) };
       case 'exile': { const what = ref(s.what); return s.holder ? { ...s, what, holder: ref(s.holder) } : { ...s, what }; }
-      case 'destroy': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad': case 'phaseOut': case 'aim':
+      case 'aim': return { ...s, what: (aimed = ref(s.what)) };
+      case 'destroy': case 'tap': case 'untap': case 'sacrifice': case 'returnToHand': case 'counter': case 'goad': case 'phaseOut':
         return { ...s, what: ref(s.what) };
       // "Target opponent gains control of target creature": the player first, as the words go.
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }
@@ -460,6 +464,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       // Each mode is a text of its own: a phrase in one is no phrase of another.
       case 'modal': { const faced = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...faced, modes: s.modes.map((m) => { phrases = new Map(); return steps(m); }) }); }
       case 'eachDoes': return { ...s, body: steps(s.body) };
+      case 'eachOne': return { ...s, what: ref(s.what), body: steps(s.body) };
       case 'delayed': return { ...s, ...(s.on ? { on: ref(s.on) } : {}), body: later(s.body) as EffectIR };
       default: return s;
     }
@@ -536,6 +541,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
         break;
       }
       // Each of the players is "that player" in their turn (effects/inTurn.ts).
+      case 'eachOne': out = { ...s, body: eff(s.body) as EffectIR }; break;
       case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       case 'delayed': out = s.when.of !== undefined ? s : { ...s, body: eff(s.body) as EffectIR }; break;
@@ -1058,6 +1064,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
     if (r && b && b.kind === 'triggered' && !r.loose && !b.ifCond && b.limit === undefined && !b.when.or && b.when.nth === undefined
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, limit: 'oncePerTurn' }] };
+    // With a condition the event itself is counted: its first attack this turn, whether or not the condition held then.
+    if (r && b && b.kind === 'triggered' && !r.loose && b.ifCond && b.limit === undefined && b.when.ev === 'attacks' && !b.when.or && !b.when.oneOrMore && b.when.nth === undefined
+      && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, when: { ...b.when, nth: 1 } }] };
   }
   // "Whenever another player attacks with ..., they draw a card if none of those creatures attacked you": a fact of the declaration, the same as it triggers and as it resolves.
   const spared = /^(whenever [^,.]+), they ([a-z]+)([^,.]*) if none of those creatures attacked you\.?$/i.exec(text);

@@ -3,7 +3,7 @@
 // "two mana of any one color", "one mana of any color in your commander's color identity", plus an
 // amount ("{G} for each Elf you control") and a spending restriction.
 import type { ManaChoice } from '@proxytable/shared';
-import type { EachColorMana, LandsMana, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from '../../ir.js';
+import type { AmongMana, EachColorMana, LandsMana, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase } from './filter.js';
@@ -29,7 +29,7 @@ const orSep = alt(seq(punct(','), word('or')), seq(punct(','), word('and/or')), 
 /** "{R}{W}, {W}{U}, or {U}{R}": choices of what one activation makes. */
 const choiceList: P<ManaChoice[]> = map(seq(opt(word('one', 'a', 'an')), many(group, orSep, 1), opt(word('mana'))), ([, cs]) => cs);
 
-type AddBody = { choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana | EachColorMana; n: Quantity; combination?: true; or?: ManaChoice[] };
+type AddBody = { choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | LandsMana | AmongMana | EachColorMana; n: Quantity; combination?: true; or?: ManaChoice[] };
 
 const colorWord = alt(word('color'), word('colour'));
 /** "one mana of the chosen color": the colour chosen as the permanent entered (CR 614.12). */
@@ -49,6 +49,7 @@ const landsMana: P<AddBody> = map(
 
 const anyColor: P<AddBody> = alt<P<AddBody>[]>(
   landsMana,
+  map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, word('among'), filterPhrase), ([, , , , f]) => (f.plural && f.f.controller === 'you' && (f.f.zone ?? 'battlefield') === 'battlefield' ? { choices: { colorsOf: f.f }, n: 1 } : null)),
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, lit("in your commander's color identity")), () => ({ choices: 'commanderIdentity' as const, n: 1 })),
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord, lit("in your commander's colour identity")), () => ({ choices: 'commanderIdentity' as const, n: 1 })),
   map(seq(number, lit('mana of any one'), colorWord), ([n]) => ({ choices: 'anyColor' as const, n })),

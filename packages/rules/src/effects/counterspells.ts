@@ -104,6 +104,8 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   // Only a spell or ability that really left the stack was countered (CR 701.6a, 608.2c).
   if (!findObject(state, id)) noteCountered(run, id, lki, target.card);
   memo.them = [];
+  // "Its controller" afterwards is whoever controlled the spell as it was countered (CR 608.2h).
+  run.st.bindings.itLki = { lki };
   return 'next';
 }
 

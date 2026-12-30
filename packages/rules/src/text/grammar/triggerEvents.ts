@@ -345,7 +345,8 @@ export const trigger: P<TriggerIR> = (t, i, c) => {
   let shared = false;
   for (;;) {
     const turn = duringTurn(t, at, c);
-    const or = word('or')(t, turn ? turn.i : at, c);
+    // "Whenever you cast a noncreature spell and whenever you draw your third card each turn": either of them, as "or".
+    const or = alt(seq(word('or', 'and'), word('when', 'whenever')), word('or'))(t, turn ? turn.i : at, c);
     const next = or ? nextEvent(t, w.i, first.i, or.i, c) : null;
     if (!next) break;
     if (turn) {

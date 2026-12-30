@@ -56,6 +56,7 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(lit('search libraries'), () => ({ what: 'search' as const })),
   map(seq(word('get'), counterKind, word('counters')), ([, kind]) => ({ what: 'getCounters' as const, counterKind: kind })),
   map(seq(lit('cast more than'), number, word('spell', 'spells'), lit('each turn')), ([, n]) => ({ what: 'cast' as const, limitPerTurn: n })),
+  map(lit('cast additional spells'), () => ({ what: 'cast' as const })),
   map(seq(word('cast'), spells), ([, f]) => withFilter('cast', f)),
   map(alt(lit("activate planeswalkers' loyalty abilities"), lit('activate loyalty abilities of planeswalkers'), lit('activate loyalty abilities')), () => ({ what: 'activate' as const, loyalty: true as const })),
   map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? withFilter('activate', withoutZone(f.f)) : null)),
@@ -127,6 +128,7 @@ const objectRule: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
   map(seq(lit('~'), CANT, lit('become unattached unless equipped creature leaves the battlefield')), () => [rule({ k: 'objectCant', affected: { t: 'self' }, what: 'becomeUnattached' })]),
   map(seq(lazy(() => affected), CANT, lit('be sacrificed')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'beSacrificed' })]),
   map(seq(lazy(() => affected), CANT, word('get'), counterKind, word('counters')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
+  map(seq(lazy(() => affected), CANT, word('have'), counterKind, lit('counters put on (it|them)')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
   map(seq(lazy(() => affected), CANT, lit('have counters put on (it|them)')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters' })]),
   map(seq(lazy(() => affected), CANT, lit('be the (target|targets) of'), targetedBy), ([a, , , by]) => [rule({ k: 'objectCant', affected: a, what: 'beTargeted', by })]),
   // "Spells can't be countered", "creature spells you control can't be countered" (CR 101.2).
@@ -312,11 +314,18 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(thisTurn, punct(','), theirSpells, word('cost', 'costs'), change), ([, , s, , ch]) => costStep(s, ch)),
 );
 
+/** "Spells", "creature spells": which spells the permission is for. */
+const flashSpells: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined ? withoutZone(f.f) : null));
+
 /**
  * "You may play an additional land this turn" (CR 305.2): a permission, not something you may do
  * now, so it is read before the "you may ..." of an optional instruction.
  */
 export const landPermission: P<StepIR[]> = alt<P<StepIR[]>[]>(
+  // "You may cast spells this turn as though they had flash" (CR 601.3b, 611.2).
+  map(seq(lit('you may cast'), flashSpells, thisTurn, lit('as though (they|it) had flash')), ([, spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
+  map(seq(lit('you may cast'), flashSpells, lit('as though (they|it) had flash'), thisTurn), ([, spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
+  map(seq(thisTurn, punct(','), lit('you may cast'), flashSpells, lit('as though (they|it) had flash')), ([, , , spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
   map(lit('you may play an additional land this turn'), () => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n: 1 }, 'untilEOT')]),
   map(seq(lit('you may play'), number, lit('additional lands this turn')), ([, n]) => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n }, 'untilEOT')]),
 );

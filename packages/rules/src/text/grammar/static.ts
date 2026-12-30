@@ -41,6 +41,8 @@ const manyEquipment: P<Affected> = (t, i, c) => {
 
 export const affected: P<Affected> = alt<P<Affected>[]>(
   manyEquipment,
+  // "~ and creatures you control have hexproof": either.
+  map(seq(lit('~ and'), filterPhrase), ([, f]) => (f.plural && f.f.controller === 'you' ? { filter: { anyOf: [{ nameIsSelf: true as const }, f.f] } } : null)),
   map(lit('~'), () => ({ t: 'self' as const })),
   enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),

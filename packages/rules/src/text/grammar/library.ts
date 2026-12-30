@@ -13,11 +13,11 @@
 import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
-import { amount, count, thatMany, whereX } from './quantity.js';
-import { itRef, target } from './target.js';
+import { amount, count, forEach, thatMany, whereX } from './quantity.js';
+import { itRef } from './target.js';
 
 type Steps = StepIR[];
 type Look = Extract<StepIR, { op: 'look' }>;
@@ -99,8 +99,10 @@ const untilRest: P<Rest> = alt<P<Rest>[]>(
 );
 
 /** "until you reveal a creature card", "... that many creature cards", "... X creature cards of the chosen type, where X is ...". */
-export const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = alt<P<{ until: ObjectFilter; n?: Quantity }>[]>(
+export const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = longest<P<{ until: ObjectFilter; n?: Quantity }>[]>(
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => { const until = cardOnly(f.f); return until === null || f.plural ? null : { until }; }),
+  // "until you reveal a creature card for each wild vote": that many of them.
+  map(seq(word('a', 'an'), filterPhrase, lazy(() => forEach)), ([, f, n]) => { const until = cardOnly(f.f); return until === null || f.plural ? null : { until, n }; }),
   map(seq(alt(thatMany, amount), filterPhrase, opt(whereX)), ([n, f, x]) => {
     const until = cardOnly(f.f);
     const isX = typeof n === 'object' && 'x' in n;
@@ -199,6 +201,8 @@ const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 
 const namedSelf = opt(alt(map(lit('named ~'), () => 'same' as const), map(lit('not named ~'), () => 'other' as const)));
 /** "that each have different names", "with different names" (CR 201.2a). */
 const differentNames = opt(alt(lit('that each have different names'), lit('with different names')));
+/** "that share a land type" (CR 205.3i). */
+const shareLand = opt(lit('that share a land type'));
 
 /** "Search your library for a Forest card and a Plains card, ...": one card of each, onto the battlefield (CR 701.23a). */
 const searchBoth: P<Steps> = map(
@@ -216,11 +220,12 @@ const searchBoth: P<Steps> = map(
 );
 
 const searches: P<Steps> = map(
-  seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, differentNames, tail),
-  ([p, verb, zones, , n, f, named, differ, t]): Steps | null => {
+  seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, differentNames, shareLand, tail),
+  ([p, verb, zones, , n, f, named, differ, alike, t]): Steps | null => {
     const same = named === 'same' ? named : undefined;
     // Names differ only among several cards.
     if (differ !== undefined && n.n === 1 && !n.anyNumber) return null;
+    if (alike !== undefined && (differ !== undefined || (n.n === 1 && !n.anyNumber) || !(f.f.types ?? []).includes('land'))) return null;
     const who = p ?? 'you';
     if (!SEARCHERS.includes(who) || (who === 'you') !== (verb === 'search')) return null;
     // Only your own cards, and only one place for somebody else's search.
@@ -235,7 +240,7 @@ const searches: P<Steps> = map(
     return [{
       op: 'search', who, filter: sortFilter(filter), to: t.to, n: n.n, ...(t.reveal ? { reveal: true as const } : {}), ...(t.tapped ? { tapped: true as const } : {}),
       ...(zones ? { zones } : {}), ...(n.anyNumber ? { anyNumber: true as const } : {}), ...(t.split ? { split: t.split } : {}),
-      ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}),
+      ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}), ...(alike !== undefined ? { shareLandType: true as const } : {}),
     }];
   },
 );
@@ -341,16 +346,6 @@ const choiceFirst: P<Steps> = (t, i, c) => {
   return stopAt?.k === 'punct' && stopAt.p === '.' && t.slice(r.i + 1).some((tk) => tk.k === 'word') ? r : null;
 };
 
-/**
- * "Choose target creature you control. ...": a sentence of its own that only names the target; the next one says "that
- * creature" or "the chosen creatures". As with choiceFirst, a target nothing speaks of afterwards stays unread.
- */
-const aimFirst: P<Steps> = (t, i, c) => {
-  const r = map(seq(opt(word('you')), word('choose'), target), ([, , what]): Steps | null => (what.t === 'target' && what.req.what === 'object' && (what.req.filter?.zone !== 'graveyard' || what.req.filter.controller === 'you') ? [{ op: 'aim', what }] : null))(t, i, c);
-  const stopAt = r === null ? undefined : t[r.i];
-  return r !== null && stopAt?.k === 'punct' && stopAt.p === '.' && t.slice(r.i + 1).some((tk) => tk.k === 'word') && !lit('for each')(t, r.i + 1, c) ? r : null;
-};
-
 /** "That player reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard": all that were revealed. */
 const revealsAway: P<Steps> = map(seq(player, lit('reveals cards from the top of their library until they reveal'), untilWhat, punct(','), lit('then puts'), alt(lit('those cards'), lit('all cards revealed this way'), lit('the revealed cards')), lit('into their graveyard')), ([who, , u]): Steps | null =>
   (who === 'you' || (typeof who === 'string' && who.startsWith('each')) ? null : [{ op: 'revealUntil', who, until: u.until, ...(u.n === undefined ? {} : { n: u.n }), to: 'aside', rest: 'aside' }, { op: 'putRest', to: 'graveyard' }]));
@@ -378,4 +373,4 @@ const fromShownHand: P<Steps> = map(
 /** Clauses of one sentence (effect.ts clause). */
 export const libraryClauses: P<Steps>[] = [looks, putAway, revealsAway, searchBoth, searches, chosenVerb];
 /** Instructions that run over a full stop (effect.ts acrossSentences). */
-export const libraryAcross: P<Steps> = alt(revealUntil, fromShownHand, choiceFirst, aimFirst);
+export const libraryAcross: P<Steps> = alt(revealUntil, fromShownHand, choiceFirst);

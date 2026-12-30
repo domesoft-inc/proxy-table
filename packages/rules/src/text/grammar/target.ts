@@ -2,13 +2,15 @@
 // read, the clause fails, and compile.ts marks the ability 'none' (docs section 3.1).
 import { enchantedRef, thatRef } from './referents.js';
 import type { ObjectFilter, Quantity, Ref, TargetReq } from '../../ir.js';
+import { SAME_AIM } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, not, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtypeWord } from './vocab.js';
 import { linkedRef } from './linked.js';
+import { votedRef } from './voting.js';
 
 const req = (what: TargetReq['what'], min: number, max: number, extra: Partial<TargetReq> = {}): TargetReq =>
   ({ what, ...extra, min, max, text: '' });
@@ -51,6 +53,23 @@ const stackItem: P<ObjectFilter> = map(seq(alt(
 
 const playerNoun: P<'any' | 'opponent'> = alt(map(word('player', 'players'), () => 'any' as const), map(word('opponent', 'opponents'), () => 'opponent' as const));
 
+/**
+ * "target artifact, enchantment, or tapped creature an opponent controls": kinds with words of their
+ * own each, one target of any of them; whose it is is said once, at the end. Only where the plain
+ * phrase stops short of it.
+ */
+const kindsOfTarget: P<TargetReq> = (t, i, c) => {
+  const r = seq(fixed, word('target'), filterPhrase, many(map(seq(punct(','), not(word('or')), filterPhrase), ([, , f]) => f), undefined), opt(punct(',')), word('or'), filterPhrase)(t, i, c);
+  if (!r) return null;
+  const [n, , a, more, comma, , z] = r.v;
+  const plain = seq(fixed, word('target'), filterPhrase)(t, i, c);
+  if ((plain && plain.i >= r.i) || (comma === undefined) !== (more.length === 0) || n.max !== 1) return null;
+  const before = [a, ...more];
+  if ([...before, z].some((x) => x.plural || x.f.zone !== undefined) || before.some((x) => x.f.controller !== undefined)) return null;
+  const { controller, ...last } = z.f;
+  return { v: req('object', n.min, n.max, { filter: sortFilter({ anyOf: [...before.map((x) => x.f), last], ...(controller ? { controller } : {}) }) }), i: r.i };
+};
+
 /** The requirement of one "target ..." phrase, with its index left at 0 (compile.ts numbers them). */
 export const targetReq: P<TargetReq> = (t, i, c) => {
   const start = i;
@@ -77,6 +96,7 @@ export const targetReq: P<TargetReq> = (t, i, c) => {
     // "target spell or creature", "target spell or nonland permanent": two zones, one target (CR 115.2).
     map(seq(fixed, word('target'), lit('spell or'), filterPhrase), ([n, , , b]) =>
       ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined && n.max === 1 ? req('object', n.min, n.max, { filter: { zone: 'stack' }, or: b.f }) : null)),
+    kindsOfTarget,
     map(seq(howMany, opt(word('another', 'other')), word('target'), filterPhrase),
       ([n, other, , f]) => req('object', n.min, n.max, { filter: other ? sortFilter({ ...f.f, other: true }) : f.f, ...(n.upTo ? { upTo: n.upTo } : {}), ...(n.exactly ? { exactly: true as const } : {}) })),
     map(seq(fixed, word('target'), word('another', 'other'), filterPhrase),
@@ -138,6 +158,15 @@ const eachExcept: P<Ref> = map(seq(word('each', 'all'), filterPhrase, lit('excep
   return f.f.not === undefined && types !== undefined && Object.keys(rest).length === 0 ? { t: 'each' as const, filter: sortFilter({ ...f.f, not: { types } }) } : null;
 });
 
+/** "Auras, Equipment, and modified creatures you control": a list of kinds with their own words each; whose they are is said once, at the end. */
+const eachOfKinds: P<Ref> = map(seq(filterPhrase, many(map(seq(punct(','), not(word('and')), filterPhrase), ([, , f]) => f), undefined), punct(','), word('and'), filterPhrase), ([a, more, , , z]) => {
+  const before = [a, ...more];
+  // ("Equipment" is its own plural.)
+  if (!z.plural || z.f.zone !== undefined || before.some((x) => (!x.plural && !(x.f.subtypes ?? []).includes('Equipment')) || x.f.controller !== undefined || x.f.zone !== undefined)) return null;
+  const { controller, ...last } = z.f;
+  return { t: 'each' as const, filter: sortFilter({ anyOf: [...before.map((x) => x.f), last], ...(controller ? { controller } : {}) }) };
+});
+
 const bareEach: P<Ref> = map(filterPhrase, (f) => (f.plural ? { t: 'each' as const, filter: f.f } : null));
 
 /**
@@ -151,7 +180,22 @@ const othersThanTarget: P<Ref> = map(seq(opt(word('each', 'all')), filterPhrase,
 const oneOfThem: P<Ref> = map(seq(lit('one of'), alt(word('them'), seq(word('those'), word('cards', 'creatures', 'permanents', 'lands')))), () => ({ t: 'oneOf' as const, of: { t: 'it' as const } }));
 
 /** Any reference to objects an instruction can act on. */
+/** "The chosen creature", "the chosen cards" after "choose target ..." in the same text (ParseCtx.aimed). */
+const theChosen: P<Ref> = (t, i, c) => {
+  const said = c.aimed as { ref: Ref; many: boolean } | undefined;
+  if (!said) return null;
+  const r = lit(said.many ? 'the chosen (cards|creatures|permanents|artifacts|enchantments|lands)' : 'the chosen (card|creature|permanent|artifact|enchantment|land)')(t, i, c);
+  return r && said.ref.t === 'target' ? { v: { ...said.ref, i: SAME_AIM }, i: r.i } : null;
+};
+/** "That card" right after "choose target card in your graveyard". */
+export const aimedCard: P<Ref> = (t, i, c) => {
+  const said = c.aimed as { ref: Ref; many: boolean } | undefined;
+  const r = said && !said.many ? lit('that card')(t, i, c) : null;
+  return said && r && said.ref.t === 'target' ? { v: { ...said.ref, i: SAME_AIM }, i: r.i } : null;
+};
+
 export const objectRef: P<Ref> = alt<P<Ref>[]>(
+  theChosen,
   map(lit('~'), () => ({ t: 'self' as const })),
   enchantedRef('creature', 'permanent', 'land', 'artifact', 'planeswalker'),
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
@@ -161,11 +205,14 @@ export const objectRef: P<Ref> = alt<P<Ref>[]>(
   othersThanTarget,
   eachOfTarget,
   oneOfThem,
+  lazy(() => votedRef),
+  map(alt(lit('each creature that convoked this spell'), lit('each creature that convoked ~')), () => ({ t: 'convoked' as const })),
   eachExcept,
   eachRef,
   itRef,
   // "the exiled card", "the chosen creature" (linked.ts, CR 607.2).
   linkedRef,
+  eachOfKinds,
   bareEach,
 );
 

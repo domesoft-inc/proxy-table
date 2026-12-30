@@ -38,7 +38,8 @@ import type { CardLibrary } from './library.js';
 import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, happened, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, turnLog, yourNumber } from './state.js';
-import { commanderCasts, devotion, greatestCommander } from './statics.js';
+import { commanderColors } from './commander.js';
+import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
   apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
 } from './state.js';
@@ -243,7 +244,8 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     return vs.includes(null) ? null : vs.filter((v) => v === true).length;
   }
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion);
-  if ('commanderCasts' in q) return commanderCasts(state, ctx.controller);
+  if ('commanderColors' in q) return commanderColors(state, lib, ctx.controller);
+  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? castsOfThis(state, ctx.it?.id) : commanderCasts(state, ctx.controller);
   if ('countersOn' in q) {
     if (q.countersOn.t === 'it') return ctx.it ? countersOf(ctx.it.counters, q.kind) : null;
     if (q.countersOn.t !== 'self' || ctx.source === null) return null;
@@ -300,6 +302,11 @@ function factEnv(state: GameState, lib: CardLibrary, ctx: Ctx): import('./turnFa
 export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ctx: Ctx): boolean | null {
   switch (c.c) {
     case 'controls': {
+      if (c.powers) {
+        const all = characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, { ...c.filter, controller: c.filter.controller ?? 'you' }, d, ctx, lib));
+        const n = new Set(all.map((d) => d.power ?? 0)).size;
+        return c.n ? compare(n, c.n[0], c.n[1]) : n >= 1;
+      }
       const n = zoneMatching(state, lib, { ...c.filter, controller: c.filter.controller ?? 'you' }, ctx);
       return c.n ? compare(n, c.n[0], c.n[1]) : n >= 1;
     }
@@ -381,6 +388,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'castHow': return ctx.source === null ? null : castHow(findObject(state, ctx.source), c);
     case 'playerIs': return playerIs(state, ctx.that ?? ctx.controller, c.as);
     case 'attackingPlayer': return attackingPlayer(state, ctx.it ? ctx.it.id : ctx.source, c.as);
+    case 'extraPaid': return ctx.source === null ? null : (findObject(state, ctx.source)?.stack?.extras ?? []).length > 0;
     case 'gifted': return ctx.source === null ? null : wasGifted(findObject(state, ctx.source));
     case 'kicked': return ctx.source === null ? null : wasKicked(findObject(state, ctx.source));
     // CR 702.138c: the permanent was cast for its escape cost (stack.ts marks it as it enters).
@@ -542,6 +550,7 @@ function noteForTurn(state: GameState, e: GameEvent, find: (id: ObjId) => Derive
         if (!seats.includes(b.target.player)) seats.push(b.target.player);
       }
       if (!log.attacked.includes(b.obj)) log.attacked.push(b.obj);
+      else { const again = (log.attackedAgain ??= {}); again[b.obj] = (again[b.obj] ?? 1) + 1; }
       return;
     }
     case 'damage': {
@@ -1171,6 +1180,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     const range = nthRange(state, e, later);
     for (const fact of factsOf(e, find, around)) {
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.nth = readTurnLog(state)?.spells[e.e.controller] ?? 1;
+      if (fact.ev === 'attacks' && e.e.k === 'attack') fact.nth = readTurnLog(state)?.attackedAgain?.[e.e.obj] ?? 1;
       if (fact.ev === 'cast' && e.e.k === 'cast') fact.before = Math.max(0, (readTurnLog(state)?.spells ?? []).reduce((a, b) => a + b, 0) - 1);
       if (fact.target) fact.targetedBy = timesTargeted(state, fact.target, later);
       if (range && (fact.ev === 'draws' || fact.ev === 'losesLife' || fact.ev === 'gainsLife')) fact.nthRange = range;

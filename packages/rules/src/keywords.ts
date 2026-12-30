@@ -119,6 +119,7 @@ export const KEYWORDS: KeywordsModule['KEYWORDS'] = {
   islandwalk: info('islandwalk', 'Islandwalk', '702.14', 4),
   swampwalk: info('swampwalk', 'Swampwalk', '702.14', 4),
   mountainwalk: info('mountainwalk', 'Mountainwalk', '702.14', 4),
+  nonbasicLandwalk: info('nonbasicLandwalk', 'Nonbasic landwalk', '702.14', 4),
   plainswalk: info('plainswalk', 'Plainswalk', '702.14', 4),
   mobilize: info('mobilize', 'Mobilize', '702.181', 4, 'number'),
   hideaway: info('hideaway', 'Hideaway', '702.75', 4, 'number'),

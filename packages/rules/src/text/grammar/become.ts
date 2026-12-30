@@ -73,6 +73,8 @@ interface Spec {
   /** 'with "Whenever this creature attacks, ..."': an ability it has for as long. */
   quoted: AbilityIR[];
   legendary: boolean;
+  /** "with all creature types" (CR 205.3m). */
+  every: boolean;
 }
 
 const inAddition: P<'types' | 'colorsAndTypes'> = alt(
@@ -123,7 +125,10 @@ const spec: P<Spec> = (t, i, c) => {
   let keeps: Spec['keeps'] = null;
   let keywords: KeywordId[] = [];
   let quoted: AbilityIR[] = [];
+  let every = false;
   for (let round = 0; round < 3; round++) {
+    const all = every ? null : lit('with all creature types')(t, at, c);
+    if (all) { every = true; at = all.i; continue; }
     const base = pt === null ? withBase(t, at, c) : null;
     if (base) { pt = base.v; at = base.i; continue; }
     const has = keywords.length === 0 ? withKeywords(t, at, c) : null;
@@ -137,7 +142,7 @@ const spec: P<Spec> = (t, i, c) => {
   // A capitalised word with no article, no card type and nothing else that says a type is meant
   // may be an adjective of the card's own making ("is Unblockable"): only subtypes known as such.
   if (!article && !known && types.length === 0 && keeps === null && pt === null) return null;
-  return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords, quoted, legendary: legendary !== null }, i: at };
+  return { v: { article: article !== null, pt, colors: colors?.v ?? [], subtypes, types, keeps, keywords, quoted, legendary: legendary !== null, every }, i: at };
 };
 
 const gains = (ks: readonly KeywordId[]): BecomeMod => ({ layer: '6', modify: { k: 'addAbilities', abilities: ks.map((k) => keywordAbility(k)) } });
@@ -157,9 +162,12 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
     if (s.subtypes.some((x) => OTHER_SUBTYPES.has(x.toLowerCase()))) return null;
     if (s.subtypes.length > 0) out.push({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: s.subtypes, creatureTypes: true } });
   }
+  // "becomes a 2/2 creature with all creature types": what it was goes, unless the next sentence keeps it.
+  else if (s.every) return null;
   // "becomes a creature" with no creature type: which subtypes go with the old card types is not worked out.
   else if (s.subtypes.length === 0) return null;
   else out.push({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes } });
+  if (s.every) out.push({ layer: '4', modify: { k: 'everyCreatureType' } });
   if (s.colors.length > 0) out.push({ layer: '5', modify: s.keeps === 'colorsAndTypes' ? { k: 'addColors', colors: s.colors } : { k: 'setColors', colors: s.colors } });
   if (s.pt) out.push({ layer: '7b', modify: { k: 'setPT', power: s.pt[0], toughness: s.pt[1] } });
   const has = [...s.keywords.map((k) => keywordAbility(k)), ...s.quoted];
@@ -183,6 +191,8 @@ const hasBase: P<BecomeMod[]> = alt(
   map(seq(word('has', 'have'), lit('base power'), number), ([, , n]) => setPT(n, null)),
   map(seq(word('has', 'have'), lit('base toughness'), number), ([, , n]) => setPT(null, n)),
 );
+/** "have base power and toughness X/X" in an instruction: X is worked out as it runs (CR 107.3, 608.2h). */
+const sizedBase: P<BecomeMod[]> = map(seq(word('has', 'have'), lit('base power and toughness'), sizePT), ([, , [p, t]]) => setPT(p, t));
 /** "can't have its power or toughness increased": nothing adds to them in layer 7c from then on. */
 const noGrowth: P<BecomeMod[]> = map(lit("can't have (its|their) power or toughness increased"), () => [{ layer: '7c' as const, modify: { k: 'noIncrease' as const } }]);
 /** "and gains flying", said with something else of the same objects (alone it is effect.ts's own grant). */
@@ -193,7 +203,7 @@ const toSpec = (verb: P<string>, still: boolean): P<BecomeMod[]> => map(seq(verb
 
 /** One thing said of the objects, after their name: "loses all abilities", "becomes a 3/3 Elk creature", "has base power and toughness 1/1". */
 const part = (still: boolean): P<BecomeMod[]> => longest(
-  losesAll, losesKeywords, noGrowth, hasBase, toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
+  losesAll, losesKeywords, noGrowth, hasBase, sizedBase, toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
 );
 /** A sentence that only gives keywords is a grant (StepIR grant), not a become. */
 const notOnlyGains = (mods: BecomeMod[]): BecomeMod[] | null => (mods.every((m) => m.modify.k === 'addAbilities') ? null : mods);

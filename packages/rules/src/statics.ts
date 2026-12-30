@@ -29,6 +29,7 @@ import { LAYERS, apnapOrder, happened, isCommander, isPlaying, mostOfAName, obje
 import { turnFact } from './turnFacts.js';
 import { hasBlessing } from './blessing.js';
 import { emblemIds } from './emblems.js';
+import { commanderColors } from './commander.js';
 import { attackingPlayer, monarchOf, playerIs } from './monarch.js';
 import { castHow } from './foretell.js';
 
@@ -112,6 +113,12 @@ function devotionIn(all: readonly Printed[], you: Seat, color: Color): number {
   return n;
 }
 
+/** How many times this commander has been cast from the command zone (CR 903.8); null when there is no such card. */
+export function castsOfThis(state: GameState, id: ObjId | null | undefined): number | null {
+  const card = id == null ? null : state.objects[id]?.card ?? null;
+  return card === null ? null : state.cards[card]?.castsFromCommand ?? null;
+}
+
 /** How many times a player has cast a commander of theirs from the command zone (CR 903.8). */
 export function commanderCasts(state: GameState, you: Seat): number {
   return Object.values(state.cards).reduce((n, c) => (c.owner === you && c.commander ? n + c.castsFromCommand : n), 0);
@@ -162,10 +169,11 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   }
   if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion);
-  if ('commanderCasts' in q) return commanderCasts(state, you);
   if ('playerCounters' in q) return state.players[you]?.counters[q.playerCounters] ?? 0;
   if ('yours' in q) return yourNumber(state, you, q.yours);
   if ('commandersValue' in q) return lib ? greatestCommander(state, lib, you) : null;
+  if ('commanderColors' in q) return lib ? commanderColors(state, lib, you) : null;
+  if ('commanderCasts' in q) return q.commanderCasts === 'it' ? null : commanderCasts(state, you);
   if ('minus' in q) {
     const a = quantityPrinted(state, q.minus[0], all, you, source, that, lib);
     const b = quantityPrinted(state, q.minus[1], all, you, source, that, lib);
@@ -223,6 +231,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
   };
   switch (c.c) {
     case 'controls': {
+      if (c.powers) return null;   // Powers are not settled while the layers are worked out (CR 613).
       const n = all.filter((p) => matchesPrinted({ ...c.filter, controller: c.filter.controller ?? 'you' }, p, you, source, that, all)).length;
       return c.n ? cmp(n, c.n[0], c.n[1]) : n >= 1;
     }
@@ -298,6 +307,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'castHow': return castHow(state.objects[source], c);
     case 'playerIs': return playerIs(state, that ?? you, c.as);
     case 'attackingPlayer': return attackingPlayer(state, source, c.as);
+    case 'extraPaid': return (state.objects[source]?.stack?.extras ?? []).length > 0;
     case 'gifted': return (state.objects[source]?.designations ?? []).includes('gifted');   // CR 702.174
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     case 'kicked': return (state.objects[source]?.designations ?? []).includes('kicked');

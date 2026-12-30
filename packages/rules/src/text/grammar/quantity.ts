@@ -17,6 +17,7 @@ import { turnFactAmount } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
 import { target } from './target.js';
+import { forEachVote, votesAmount } from './voting.js';
 
 /** "opponents who control more creatures than you", "opponent who has more cards in hand than you": the players a condition holds for, counted. */
 const playersWho: P<Quantity> = map(
@@ -80,7 +81,7 @@ const kickedOne = alt(lit('~'), lit('this spell'), word('it'));
 
 /** A number worked out from the game: "the number of Soldiers you control", "its power", "your life total". */
 const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
-  amountThisWay,
+  amountThisWay, lazy(() => votesAmount),
   // "the amount of mana spent to cast it" (spent.ts); "the mana value of the exiled card" (namedTokens.ts).
   amountSpent, exiledStat,
   lazy(() => turnFactAmount),
@@ -138,6 +139,9 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the number of opponents you have'), () => ({ players: 'opponents' as const })),
   map(seq(lit('your devotion to'), colorWord), ([, c]) => ({ devotion: c })),
   map(lit('the number of opponents you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
+  map(alt(lit("the number of colors in your commanders' color identity"), lit("the number of colors in your commander's color identity")), () => ({ commanderColors: 'you' as const })),
+  map(lit("the number of times it's been cast from the command zone this game"), () => ({ commanderCasts: 'it' as const })),
+  map(lit("the number of times you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   map(lit('the number of tokens you created this turn'), () => ({ happened: 'tokenCreated' as const, who: 'you' as const })),
   map(lit('the number of creatures that died this turn'), () => ({ happened: 'creatureDied' as const, who: 'anyone' as const })),
   map(lit('the number of permanents put into a graveyard from the battlefield this turn'), () => ({ happened: 'permanentDied' as const, who: 'anyone' as const })),
@@ -173,7 +177,10 @@ export const CAST_WORDS = 'castWords';
 
 /** "for each artifact you control": a count that multiplies the amount before it. */
 export const forEach: P<Quantity> = alt<P<Quantity>[]>(
+  lazy(() => forEachVote),
+  map(lit('for each opponent who drew a card this way'), () => ({ result: 'drew' as const, filter: { controller: 'opponent' as const } })),
   // "for each player being attacked" (CR 506.2).
+  map(lit('for each opponent you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
   map(seq(lit('for each'), playersWho), ([, q]) => q),
   lazy(() => forEachTurned),
@@ -204,7 +211,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 /** "that many", "that much": the amount the trigger or previous instruction carried. */
-export const thatMany: P<Quantity> = map(seq(word('that'), word('many', 'much')), () => ({ bound: 'amount' }));
+export const thatMany: P<Quantity> = map(alt(seq(word('that'), word('many', 'much')), lit('that number of')), () => ({ bound: 'amount' }));
 
 /**
  * An amount and an optional "for each" after it: "a +1/+1 counter ... for each" is

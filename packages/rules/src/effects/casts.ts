@@ -11,6 +11,7 @@ import { manaValueOf, printedValues } from '../library.js';
 import type { Answer } from '../prompts.js';
 import type { Json, ObjId } from '../state.js';
 import { findObject } from '../state.js';
+import { began as startsCasting, noteHere } from './results.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, filterEnv, objectsOf, quantity } from './context.js';
 
@@ -53,12 +54,14 @@ export function castNow(run: Run, step: StepOf<'castNow'>, answers: Answer[] | n
     const scr = memo.scr as { spell?: string } | null;
     const spell = scr && typeof scr.spell === 'string' ? findObject(state, scr.spell) : undefined;
     const cast = spell && spell.zone === 'stack' && spell.stack?.complete ? [spell.id] : [];
+    for (const id of cast) noteHere(run, 'cast', id);
     if (!step.any || cast.length === 0) { if (!step.any) memo.them = cast; return 'next'; }
     // "Any number": on to the next one.
     memo.sub = 0;
     memo.scr = null;
     answers = null;
   }
+  if (!answers) startsCasting(run, 'cast');
   const free = step.free === true;
   // "The exiled card" of a permanent that changed hands may be another player's (CR 607.2a): it is cast
   // or played from exile all the same, and goes to its owner's zones afterwards.

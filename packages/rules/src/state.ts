@@ -378,6 +378,8 @@ export type Binding = { obj: ObjId } | { player: Seat } | { n: number } | { lki:
 /** The stack-only part of an object: a spell, an ability or a manual item (CR 405, 113.7a). */
 export interface StackData {
   kind: StackKind;
+  /** Counters an effect said the permanent this spell becomes enters with (CR 614.12). */
+  enterWith?: Record<string, number>;
   /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */
   lostTargets?: ObjId[];
   /** The object the ability came from. null for a spell (it is its own source) and for rule-made items. */
@@ -409,6 +411,8 @@ export interface StackData {
   paid: PaidRecord;
   /** The zone a spell was cast from. null for abilities. */
   castFrom: ZoneName | null;
+  /** It was cast during its caster's main phase; noted only for a card that asks (ConditionIR castHow yourMain). */
+  castInMain?: true;
   /** Decides at resolution: automatic, confirm the reading first, or resolve by hand. */
   confidence: Confidence;
   bindings: Record<string, Binding>;
@@ -725,6 +729,8 @@ export interface TurnLog {
   /** Creatures each seat attacked with (CR 508.1), and the attackers themselves. */
   attackedWith: number[];
   attacked: ObjId[];
+  /** Those that attacked more than once this turn: how many times (in another combat phase); absent until one does. */
+  attackedAgain?: Record<ObjId, number>;
   /** The seats that attacked with a commander this turn (CR 903.3, 508.1); absent until one does. */
   commanderAttacked?: Seat[];
   /** For each object dealt damage this turn, the objects that dealt it (CR 120). */
@@ -1034,6 +1040,8 @@ export interface CombatRuleEffect {
   /** With duration 'whileSource': the permanent it ends with; youControl: and only while the effect's controller controls that. */
   source?: ObjId;
   youControl?: true;
+  /** Of each of objs, only while it has a counter of this kind ("for as long as it has a vow counter on it"). */
+  whileCounter?: string;
   /** With match: only what this player controls ("creatures that player controls"). */
   matchSeat?: Seat;
   controller: Seat;

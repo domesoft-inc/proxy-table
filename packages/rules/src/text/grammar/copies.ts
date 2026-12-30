@@ -41,6 +41,7 @@ const spellRef: P<Ref> = alt<P<Ref>[]>(
 /** How many copies: "twice", "three times", or the storm count (the binding triggers.ts gives a cast trigger). */
 const howOften: P<Quantity> = alt<P<Quantity>[]>(
   map(word('twice'), () => 2),
+  map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
   map(seq(amount, word('times')), ([n]) => (typeof n === 'number' ? n : null)),
   map(seq(lit('for each'), opt(word('other')), word('spell'), opt(lit('that was')), lit('cast before it this turn')), () => ({ bound: 'castBefore' })),
 );
@@ -120,6 +121,9 @@ export function foldCopies(steps: StepIR[], whole?: string): StepIR[] {
       const amended = amendCopy(out, (c) => ({ ...c, newTargets: true }));
       if (amended) { out = amended; continue; }
     }
+    // "Copy target spell, then return it to its owner's hand": "it" is the spell that was copied.
+    const copied = out[out.length - 1];
+    if (s.op === 'returnToHand' && s.what.t === 'it' && copied?.op === 'copySpell' && copied.what.t === 'target') { out = [...out.slice(0, -1), { ...copied, thenReturn: true }]; continue; }
     out.push(s);
   }
   // "Otherwise, B." after a payment with its "if they do".

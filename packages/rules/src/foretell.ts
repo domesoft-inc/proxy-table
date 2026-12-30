@@ -53,6 +53,7 @@ export function foretell(state: GameState, lib: CardLibrary, card: GameObject, s
 export function castHow(obj: GameObject | undefined, c: Extract<ConditionIR, { c: 'castHow' }>): boolean {
   if (!obj) return false;
   const marks = obj.designations ?? [];
+  if ('yourMain' in c) return obj.stack?.castInMain === true;
   if ('foretold' in c) return obj.stack?.foretold === true || marks.includes(FORETOLD);
   // A copy of a spell was not cast (CR 707.10).
   return obj.stack ? obj.kind === 'card' && obj.stack.castFrom === c.from : marks.includes(CAST_FROM + c.from);
@@ -61,8 +62,8 @@ export function castHow(obj: GameObject | undefined, c: Extract<ConditionIR, { c
 const CAST_FROM = 'castFrom:';
 
 /** What the permanent a spell becomes keeps of how it was cast (only what a card can ask, grammar/castRecord.ts): marks to add to its designations. */
-export const castMarks = (from: ZoneName | null | undefined, foretold: boolean | undefined): string[] =>
-  [...(from === 'exile' || from === 'graveyard' ? [CAST_FROM + from] : []), ...(foretold ? [FORETOLD] : [])];
+export const castMarks = (from: ZoneName | null | undefined, foretold: boolean | undefined, asksHand = false): string[] =>
+  [...(from === 'exile' || from === 'graveyard' || (from === 'hand' && asksHand) ? [CAST_FROM + from] : []), ...(foretold ? [FORETOLD] : [])];
 
 /** "The greatest power among creatures you control as you cast ~" (Quantity asCast): worked out as the spell becomes cast. */
 export function noteAsCast(state: GameState, lib: CardLibrary, obj: GameObject): void {

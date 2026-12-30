@@ -89,12 +89,18 @@ const conniver: P<Ref> = alt<P<Ref>[]>(
  * then a +1/+1 counter for each nonland card discarded this way. The cards are drawn and
  * discarded even when the permanent has gone; the counters then go nowhere (CR 701.50b).
  */
-const connive: P<Steps> = map(seq(conniver, word('connives', 'connive'), opt(atLeastOne)), ([what, , n]): Steps => [
+const connives = (what: Ref, n: number | Quantity | undefined): Steps => [
   { op: 'draw', who: 'you', n: n ?? 1 },
   { op: 'discard', who: 'you', n: n ?? 1 },
   { op: 'counters', kind: '+1/+1', n: { result: 'discarded', filter: NONLAND }, on: what },
   { op: 'acted', what: what.t === 'target' ? { t: 'it' } : what, act: 'connives' },
-]);
+];
+const connive: P<Steps> = alt<P<Steps>[]>(
+  map(seq(conniver, word('connives', 'connive'), opt(atLeastOne)), ([what, , n]): Steps => connives(what, n)),
+  // "Each creature that convoked this spell connives", "each creature you control connives": one after the other (CR 701.50a).
+  map(seq(objectRef, word('connives', 'connive'), opt(atLeastOne)), ([what, , n]): Steps | null =>
+    (what.t === 'convoked' || (what.t === 'each' && what.filter.controller === 'you' && what.of === undefined && (what.filter.zone ?? 'battlefield') === 'battlefield') ? [{ op: 'eachOne', what, body: { steps: connives(EVENT_IT, n) } }] : null)),
+);
 
 /** "It explores", "target creature you control explores" (CR 701.44a): its controller does everything there is to do. */
 const explore: P<Steps> = map(seq(alt(conniver, target), word('explores', 'explore')), ([what]): Steps | null =>
@@ -139,7 +145,27 @@ const populate: P<Steps> = map(word('populate'), (): Steps => [POPULATE]);
 /** "Discover 4" (CR 701.57a). */
 const discover: P<Steps> = map(seq(word('discover'), amount), ([, n]): Steps => [{ op: 'discover', n }]);
 
-export const keywordActions: P<Steps>[] = [connive, explore, detain, grows, populate, discover];
+/**
+ * "Assimilate target creature an opponent controls" (CR 701.72a): gain control of it, a +1/+1 counter
+ * on it, and it is a Borg artifact creature, with no other creature type. A card in another zone is put
+ * onto the battlefield under your control so (CR 701.72b). What was assimilated is remembered for
+ * "assimilated with ~" (CR 701.72c, 607.2).
+ */
+const assimilate: P<Steps> = map(seq(word('assimilate'), objectRef), ([, what]): Steps | null => {
+  const zone = what.t === 'target' && what.req.what === 'object' ? what.req.filter?.zone ?? 'battlefield' : null;
+  if (zone !== 'battlefield' && zone !== 'graveyard') return null;
+  const it: Ref = { t: 'it' };
+  const borg: Steps = [
+    { op: 'become', what: it, dur: 'permanent', mods: [
+      { layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: ['Borg'], creatureTypes: true } },
+      { layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['artifact', 'creature'], subtypes: [] } }] },
+    { op: 'link', what: it, as: 'chosen' },
+  ];
+  return zone === 'graveyard' ? [{ op: 'move', what, to: 'battlefield', under: 'you', counters: { kind: '+1/+1', n: 1 } }, ...borg]
+    : [{ op: 'control', what, dur: 'permanent' }, { op: 'counters', kind: '+1/+1', n: 1, on: it }, ...borg];
+});
+
+export const keywordActions: P<Steps>[] = [assimilate, connive, explore, detain, grows, populate, discover];
 
 /** The instruction one of these actions stands for, in its own words, or null when it is no such action. */
 export function keywordActionWords(s: StepIR, amountWords: (q: Quantity) => string): string | null {

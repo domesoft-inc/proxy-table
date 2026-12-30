@@ -153,7 +153,7 @@ describe('activating a mana ability (CR 605.3)', () => {
   });
 
   it.each([
-    ['costs mana', manaAbility({ cost: { tap: true, mana: [{ kind: 'generic', n: 1 }], parts: [] } })],
+    ['costs mana of a kind it does not pay here', manaAbility({ cost: { tap: true, mana: [{ kind: 'x' }], parts: [] } })],
     ['does more than add mana', manaAbility({ effect: { steps: [{ op: 'addMana', choices: [['G']], n: 1 }, { op: 'gainLife', who: 'you', n: 1 }] } })],
     ['depends on the game', manaAbility({ effect: { steps: [{ op: 'addMana', choices: [['G']], n: { count: { types: ['creature'], zone: 'graveyard' } } }] } })],
     ['has a cost part it cannot pay', manaAbility({ cost: { tap: true, parts: [{ k: 'discard', what: { t: 'choose', filter: {} }, n: 1 }] } })],

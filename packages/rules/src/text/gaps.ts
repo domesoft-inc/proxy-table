@@ -117,6 +117,11 @@
 // put in two places, and with the card put on top after the shuffle; "tap up to two creatures",
 // "untap up to X lands", "exile up to two cards from a graveyard", "return a creature card from
 // your graveyard to your hand" and "choose a creature an opponent controls. Destroy it."
+// Also closed, with votes and assimilate: "choose target ..." and "the chosen cards", one permanent of
+// each kind kept by every player, coven, "attacks for the first time each turn, if ...", attack costs
+// for planeswalkers and by counters, mana that does something for the spell it is spent on, counters
+// players have, and flashback for a card's own mana cost.
+//
 // Also closed, with payments, each-player actions, mana spent, shields and named tokens: a
 // payment each of several players decides on ("For each opponent who doesn't"), a choice with
 // nothing to pay ("each opponent may have you draw a card"), one cost shared between all players,

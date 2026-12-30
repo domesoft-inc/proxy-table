@@ -12,6 +12,7 @@ import { cardName, namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, lifeVersus } from './conditionMore.js';
 import { againstStart } from './startingLife.js';
 import { chanceCondition } from './chanceWords.js';
+import { voteCondition } from './voting.js';
 import { conditionThisWay, heldOrReturned } from './thisWay.js';
 import { spentCondition } from './spent.js';
 import { castRecordCondition } from './castRecord.js';
@@ -129,6 +130,8 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   spentCondition,
   // "If the result equals the chosen number", "if the result is 10 or greater": after a roll (chanceWords.ts).
   chanceCondition,
+  // "If sorrow gets more votes", "if no creature got votes" (voting.ts).
+  lazy(() => voteCondition),
   // "If that target is a creature": the one target of the instruction before. The reader puts that
   // target in (compile.ts settleResults) or, when it cannot tell which, leaves the words by hand.
   map(seq(lit('that target is'), isA), ([, filter]) => ({ c: 'is' as const, what: { t: 'bound' as const, name: THAT_TARGET }, filter })),
@@ -254,6 +257,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you control both'), aOrN, word('and'), aOrN), ([, a, , b]) => ({ c: 'all' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
   // "you control a Forest or an Island": either (CR 608.2c reads "or" as it is written).
   map(seq(lit('you control'), aOrN, word('or'), aOrN), ([, a, , b]) => ({ c: 'any' as const, conds: [controls(a.f, a.n), controls(b.f, b.n)] })),
+  // Coven (an ability word, CR 207.2c).
+  map(seq(lit('you control'), atLeast, filterPhrase, lit('with different powers')), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n, powers: true as const })),
   map(seq(lit('you control'), atLeast, filterPhrase), ([, n, f]) => ({ c: 'controls' as const, filter: f.f, n })),
   // "you have five or more creatures": permanents, never cards in a zone.
   map(seq(lit('you have'), atLeast, filterPhrase), ([, n, f]) => (f.f.types && f.f.zone === undefined && f.f.controller === undefined ? { c: 'controls' as const, filter: f.f, n } : null)),

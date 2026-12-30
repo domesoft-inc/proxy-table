@@ -160,6 +160,8 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('attacks alone')), ([f]) => ({ ev: 'attacks' as const, filter: f, alone: true as const })),
   // "becomes blocked by a creature": once for each creature that blocks it (CR 509.3d).
   opposingEvent(map(seq(subject, lit('becomes blocked by'), word('a', 'an'), filterPhrase), ([f, , , o]) => (o.plural ? null : { ev: 'becomesBlocked' as const, filter: f, opposing: kindOf(o.f) }))),
+  // "Whenever a creature blocks ~": the same event, said of the other side.
+  opposingEvent(map(seq(word('a', 'an'), filterPhrase, word('blocks'), lit('~')), ([, o]) => (o.plural ? null : { ev: 'becomesBlocked' as const, filter: { nameIsSelf: true }, opposing: kindOf(o.f) }))),
   map(seq(subject, lit('becomes blocked')), ([f]) => ({ ev: 'becomesBlocked' as const, filter: f })),
   map(seq(subject, lit('blocks alone')), ([f]) => ({ ev: 'blocks' as const, filter: f, alone: true as const })),
   // "blocks a creature": once for each attacking creature it blocks (CR 509.3b). "blocks by a

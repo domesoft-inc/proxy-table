@@ -8,7 +8,7 @@ import type { CostIR, CostPart, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { amount, count } from './quantity.js';
+import { amount, count, equalTo } from './quantity.js';
 
 /** One braced mana symbol, through the shared reader (CR 107.4). */
 export const manaSymbol: P<CostSymbol> = tok((tk) => {
@@ -47,6 +47,8 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     (f.f.zone === undefined || f.f.zone === 'hand'
       ? { part: { k: 'discard' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'hand' as const }) }, n } }
       : null)),
+  // The one amount costs.ts can work out as the cost is paid (CR 903.4).
+  map(seq(lit('pay life'), equalTo), ([, n]) => (typeof n === 'object' && 'commanderColors' in n ? { part: { k: 'life' as const, n } } : null)),
   map(seq(word('pay'), amount, word('life')), ([, n]) => ({ part: { k: 'life' as const, n } })),
   map(seq(word('remove'), count, counterKind, word('counter', 'counters'), word('from'), alt(lit('~'), word('it'))),
     ([, n, kind]) => ({ part: { k: 'removeCounters' as const, kind, n } })),

@@ -42,7 +42,7 @@ import { destroy, regenerate, exile, sacrifice, playerSacrifices, returnToHand, 
 import { tapOrUntap, pump, grant, goad, phaseOutStep, rule, transform, attachStep } from './effects/permanents.js';
 import { control, exchangeControl } from './effects/control.js';
 import { become } from './effects/become.js';
-import { counters, doubleCounters, moveCounters, proliferate } from './effects/counters.js';
+import { counters, doubleCounters, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
 import { life, damage, fight, prevent } from './effects/damage.js';
@@ -54,7 +54,7 @@ import { gameEnd, playerRule } from './effects/gameEnd.js';
 import { chooseValue, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
 import { becomeMonarchStep, designate, emblem } from './effects/designations.js';
-import { eachDoes, inTurn } from './effects/inTurn.js';
+import { eachDoes, eachOne, inTurn, setIt } from './effects/inTurn.js';
 import { endLooks, look, revealUntil } from './effects/looks.js';
 import { piles } from './effects/piles.js';
 import { endTurn, extraPhase, extraTurn, removeFromCombat, skip } from './effects/turns.js';
@@ -71,7 +71,9 @@ import { replace } from './effects/replace.js';
 import { cascade, copySpell } from './effects/copies.js';
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
+import { vote } from './effects/vote.js';
 import { cloak } from './cloak.js';
+import { enterWith } from './spellEffects.js';
 import { meld } from './meld.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -233,6 +235,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   damage,
   doubleCounters,
   moveCounters,
+  spreadCounters,
   destroy,
   regenerate,
   exile,
@@ -268,13 +271,13 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   myriad, _myriadToken: myriadToken, _myriadExile: myriadExile, _tokenAt: tokenAt,
   addMana: mana,
   modal, _chosen: chosenModal, _list: ownList,
-  choosePlayer,
+  choosePlayer, vote, enterWith,
   chooses: playerChooses,
   may,
   _reflexive: reflexive,
   _pick: pick,
   _player: bindPlayer,
-  eachDoes, _inTurn: inTurn,
+  eachDoes, _inTurn: inTurn, eachOne, _it: setIt,
   delayed,
   attach: attachStep,
   counter,

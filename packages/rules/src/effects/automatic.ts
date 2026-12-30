@@ -14,7 +14,7 @@ export function fullyAutomatic(steps: readonly StepIR[]): boolean {
       case 'may': return ok(s.body) && ok(s.ifYouDo) && ok(s.whenYouDo) && ok(s.ifYouDont);
       case 'flip': return ok(s.win) && ok(s.lose);
       case 'modal': return s.modes.every((m) => ok(m));
-      case 'delayed': case 'eachDoes': return ok(s.body);
+      case 'delayed': case 'eachDoes': case 'eachOne': return ok(s.body);
       case 'pay': case 'if': return ok(s.then) && ok(s.otherwise);
       default: return true;
     }
@@ -75,7 +75,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     if (s.op === 'flip') return stepsOk(s.win?.steps ?? []) && stepsOk(s.lose?.steps ?? []);
     if (s.op === 'modal') return s.modes.every((m) => stepsOk(m.steps));
     if (s.op === 'pay' || s.op === 'if') return (s.op === 'if' ? s.cond.c !== 'manual' : costOk(s.cost)) && stepsOk(s.then?.steps ?? []) && stepsOk(s.otherwise?.steps ?? []);
-    if (s.op === 'delayed' || s.op === 'eachDoes') return stepsOk(s.body.steps);
+    if (s.op === 'delayed' || s.op === 'eachDoes' || s.op === 'eachOne') return stepsOk(s.body.steps);
     if (s.op === 'addMana') return s.restriction?.k !== 'manual';
     if (s.op === 'combatRule') return !('cost' in s.rule) || payableByEngine(s.rule.cost);
     if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined : s.rep.event === 'damage' || s.rep.event === 'token');
@@ -89,7 +89,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     case 'triggered': return a.ifCond?.c !== 'manual' && stepsOk(a.effect.steps) && !(a.when.ev === 'cast' && a.effect.steps[0]?.op === 'become' && a.effect.steps[0].what.t === 'it');
     case 'static':
       return a.cond?.c !== 'manual' && !totalsOnBattlefield(a.cond) && a.mods.every((m) => ('rule' in m
-        ? m.rule.k !== 'manual' && !((m.rule.k === 'attackCost' || m.rule.k === 'blockCost') && !payableByEngine(m.rule.cost))
+        ? m.rule.k !== 'manual' && !((m.rule.k === 'attackCost' || m.rule.k === 'blockCost') && !m.rule.perCounters && !payableByEngine(m.rule.cost))
           // A cost to cast the card that was not read whole is paid by hand; so is a condition nobody read (castWays.ts).
           && !((m.rule.k === 'altCost' || m.rule.k === 'additionalCost') && !costOk(m.rule.cost)) && !(m.rule.k === 'additionalCost' && m.rule.or && !costOk(m.rule.or)) && !(m.rule.k === 'altCost' && m.rule.cond?.c === 'manual')
         : m.modify.k !== 'addAbilities' || given(m.modify.abilities)));

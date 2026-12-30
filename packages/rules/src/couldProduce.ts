@@ -17,12 +17,20 @@ import { manaOfChosen } from './chosen.js';
 import { identity } from './commander.js';
 import { countersOf } from './filterMore.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
-import type { AbilityIR, LandsMana, Quantity } from './ir.js';
+import type { AbilityIR, AmongMana, LandsMana, Quantity } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameState, ManaType, Seat } from './state.js';
 import { COLORS, MANA_TYPES } from './state.js';
 
 /** Whether choices of an addMana step is the "that a land ... could produce" form. */
+export const isAmongMana = (choices: unknown): choices is AmongMana => typeof choices === 'object' && choices !== null && 'colorsOf' in choices;
+
+/** The colours among the permanents spoken of (CR 105.2), as the board is now. */
+export function colorsOf(state: GameState, lib: CardLibrary, seat: Seat, spec: AmongMana): ManaType[] {
+  const there = allChars(state, lib, 'battlefield').filter((d) => matchesObjectFilter(state, spec.colorsOf, d, seat, null)).flatMap((d) => d.colors);
+  return COLORS.filter((c) => there.includes(c));
+}
+
 export function isLandsMana(choices: unknown): choices is LandsMana {
   return typeof choices === 'object' && choices !== null && !Array.isArray(choices) && 'lands' in choices;
 }
@@ -110,6 +118,8 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       else if (c === 'chosenColor') for (const g of [...(step.or ?? []), ...manaOfChosen(d)]) for (const m of g) out.add(m as ManaType);
       else if (c === 'commanderIdentity') {
         for (const m of identity(lib, Object.values(state.cards).filter((card) => card.commander && card.owner === d.controller).map((card) => card.def))) out.add(m);
+      } else if (isAmongMana(c)) {
+        for (const m of colorsOf(state, lib, d.controller, c)) out.add(m);
       } else if (typeof c === 'object' && 'eachColorAmong' in c) {
         for (const o of board) if (matchBody(state, c.eachColorAmong, o, d.controller, d.id)) for (const m of o.colors) out.add(m);
       } else if (isLandsMana(c)) {

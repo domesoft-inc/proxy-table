@@ -3,9 +3,9 @@
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
 import type { Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, opt, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { amount, count } from './quantity.js';
+import { amount, count, forEach } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { objectRef, target } from './target.js';
 
@@ -50,9 +50,11 @@ const ownersHand = alt(lit("to its owner's hand"), lit("to their owner's hand"),
 
 /** "target player's graveyard": every card that player has there, the player being the target (CR 115.1). */
 const theirGraveyard: P<Move['what']> = map(alt(
+  // "any number of target players' graveyards": none, one or several of them.
+  map(lit("any number of target players' graveyards"), () => ({ players: 'any' as const, text: 'any number of target players', min: 0, max: 99 })),
   map(lit("target player's graveyard"), () => ({ players: 'any' as const, text: 'target player' })),
   map(lit("target opponent's graveyard"), () => ({ players: 'opponent' as const, text: 'target opponent' })),
-), (who) => ({ t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who.players, min: 1, max: 1, text: who.text } } }));
+), (who) => ({ t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who.players, min: 'min' in who ? who.min : 1, max: 'max' in who ? who.max : 1, text: who.text } } }));
 
 /** The chooser's own is what "chooses" means: the words "you control" are not said twice. */
 const theirOwn = ({ controller: _c, ...f }: Extract<Move['what'], { t: 'each' }>['filter']) => f;
@@ -97,6 +99,12 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "return it to the battlefield transformed under its owner's control" (CR 712.14a).
   map(seq(word('return'), objectRef, lit('to the battlefield'), how), ([, what, , h]): Steps => [arrive(what, h)]),
   map(seq(word('put'), objectRef, lit('onto the battlefield'), how), ([, what, , h]): Steps => [arrive(what, h)]),
+  // "Put a permanent card from your hand onto the battlefield for each free vote": up to that many, since each may be left out.
+  map(seq(word('put'), word('a', 'an'), filterPhrase, lit('onto the battlefield'), how, lazy(() => forEach)), ([, , f, , h, n]): Steps | null => {
+    if (f.f.zone !== 'hand' || f.f.controller !== 'you' || f.plural) return null;
+    const { controller: _c, ...filter } = f.f;
+    return [{ op: 'chooses', who: 'you', filter, n, upTo: true }, arrive({ t: 'it' }, h)];
+  }),
   // "put a land card from your hand onto the battlefield": chosen as the effect resolves, not a
   // target (CR 608.2d, 115.1). Only from the zones of the player the effect speaks to.
   map(seq(word('put'), count, filterPhrase, lit('onto the battlefield'), how), ([, n, f, , h]): Steps | null => {

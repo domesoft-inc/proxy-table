@@ -98,7 +98,10 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
     if (r.planeswalkers) out.planeswalkers.add(m.src.controller);
   }
   // The same from resolved effects, for the player who made them ("... can't attack you this turn").
-  for (const e of combatRulesFor(state, rb, 'cantAttackYou', d)) out.players.add(e.controller);
+  for (const e of combatRulesFor(state, rb, 'cantAttackYou', d)) {
+    out.players.add(e.controller);
+    if (e.rule.walkers) out.planeswalkers.add(e.controller);
+  }
   return out;
 }
 
@@ -191,6 +194,7 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   if (ak.includes('intimidate') && !artifact && !blocker.colors.some((c) => attacker.colors.includes(c))) return false;
   // CR 702.14c: landwalk, by what the defending player controls.
   if (ak.some((k) => LANDWALK[k] !== undefined && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && d.subtypes.includes(LANDWALK[k] as string)))) return false;
+  if (ak.includes('nonbasicLandwalk') && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && !d.supertypes.includes('basic'))) return false;
   // CR 702.118b: skulk.
   if (ak.includes('skulk') && (blocker.power ?? 0) > (attacker.power ?? 0)) return false;
   // CR 702.28b: shadow, both ways. CR 702.31b: horsemanship.
@@ -236,15 +240,18 @@ function hasSource(state: GameState, e: CombatRuleEffect): boolean {
   return src !== undefined && src.zone === 'battlefield';
 }
 
+/** "For as long as it has a vow counter on it" (CR 611.2b): whether it still has one. */
+const counterStays = (state: GameState, e: CombatRuleEffect, id: ObjId): boolean => e.whileCounter === undefined || (findObject(state, id)?.counters[e.whileCounter] ?? 0) > 0;
+
 /** The same, with those that hold for whatever fits when it is asked (CR 611.2c). */
 export function combatRulesFor<K extends CombatRuleEffect['rule']['k']>(state: GameState, rb: RuleBoard, k: K, d: Derived): CombatRuleOf<K>[] {
   return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && hasSource(state, e)
-    && (e.objs.includes(d.id) || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
+    && ((e.objs.includes(d.id) && counterStays(state, e, d.id)) || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
 }
 
 /** The combat rules of one kind that resolved effects made about an object and that still hold. */
 export function combatRulesOn<K extends CombatRuleEffect['rule']['k']>(state: GameState, k: K, id: ObjId): CombatRuleOf<K>[] {
-  return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && hasSource(state, e) && e.objs.includes(id));
+  return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && hasSource(state, e) && e.objs.includes(id) && counterStays(state, e, id));
 }
 
 type StaticOf<K extends RuleModIR['k']> = { rule: WithK<RuleModIR, K>; src: Derived };
@@ -312,15 +319,26 @@ export function totalOf(costs: readonly CostIR[]): CostIR | null {
   return { mana: [...(generic > 0 ? [{ kind: 'generic' as const, n: generic }] : []), ...rest], parts: [] };
 }
 
+/** Whether a cost for attacking "you", or "you or planeswalkers you control", is one for attacking this target. */
+function aimedAt(rb: RuleBoard, defender: 'you' | 'yours' | undefined, target: Target, you: Seat): boolean {
+  if (defender === undefined) return true;
+  if ('player' in target) return target.player === you;
+  const at = rb.byId.get(target.obj);
+  return defender === 'yours' && at !== undefined && at.controller === you && at.types.includes('planeswalker');
+}
+
 /** What its controller must pay for d to attack target (CR 508.1g); null when nothing. */
 export function attackCost(state: GameState, rb: RuleBoard, d: Derived, target: Target): CostIR | null {
   const costs: CostIR[] = [];
   for (const m of staticRulesOn(state, rb, 'attackCost', d)) {
     // "can't attack you": the player, not their planeswalkers.
-    if (m.rule.defender === 'you' && !('player' in target && target.player === m.src.controller)) continue;
-    if (payableByEngine(m.rule.cost)) costs.push(m.rule.cost);
+    if (!aimedAt(rb, m.rule.defender, target, m.src.controller)) continue;
+    // "{X}, where X is the number of counters on that creature" (CR 107.3): known as the attack is declared.
+    const n = m.rule.perCounters ? Object.values(findObject(state, d.id)?.counters ?? {}).reduce((a, b) => a + b, 0) : 0;
+    const cost: CostIR = m.rule.perCounters ? { ...m.rule.cost, mana: (m.rule.cost.mana ?? []).map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n } : s)) } : m.rule.cost;
+    if (payableByEngine(cost)) costs.push(cost);
   }
-  for (const e of combatRulesOn(state, 'attackCost', d.id)) if (payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
+  for (const e of combatRulesFor(state, rb, 'attackCost', d)) if (aimedAt(rb, e.rule.defender, target, e.controller) && payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
   return totalOf(costs);
 }
 

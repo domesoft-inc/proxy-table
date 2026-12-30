@@ -4,7 +4,7 @@ import { makePrompt } from '../agenda.js';
 import { allChars } from '../characteristics.js';
 import { chosenFor } from '../chosen.js';
 import { clone } from '../clone.js';
-import { isLandsMana, landsCouldProduce } from '../couldProduce.js';
+import { colorsOf, isAmongMana, isLandsMana, landsCouldProduce } from '../couldProduce.js';
 import { emit } from '../events.js';
 import type { StepIR } from '../ir.js';
 import { findDef } from '../library.js';
@@ -33,7 +33,8 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     const colors = new Set<Color>();
     for (const card of Object.values(state.cards)) if (card.commander && card.owner === run.you) for (const c of findDef(run.lib, card.def)?.colorIdentity ?? []) colors.add(c);
     options = COLORS.filter((c) => colors.has(c)).map((c) => [c]);
-  } else if (typeof step.choices === 'object' && 'eachColorAmong' in step.choices) {
+  } else if (isAmongMana(step.choices)) options = colorsOf(state, run.lib, run.you, step.choices).map((m) => [m]);
+  else if (typeof step.choices === 'object' && 'eachColorAmong' in step.choices) {
     const f = step.choices.eachColorAmong;
     const seen = new Set(allChars(state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(state, f, d, run.you, run.self, filterEnv(run))).flatMap((d) => d.colors));
     options = seen.size === 0 ? [] : [COLORS.filter((c) => seen.has(c))];
