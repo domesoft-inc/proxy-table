@@ -59,6 +59,8 @@ const looks: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('look at'), topN, theirs('library'), opt(backInAnyOrder)), ([, n, who, back]): Steps => [fields(who, 'library', n, { by: 'you', ...(back ? { reorder: true as const } : {}) })]),
   // "Target player reveals the top card of their library": everyone sees it.
   map(seq(player, word('reveals'), topN, lit('their library')), ([who, , n]): Steps | null => (ONE.includes(who) ? [fields(who, 'library', n, { reveal: true })] : null)),
+  // "Each player reveals the top card of their library": each their own (CR 701.20a).
+  map(seq(lit('each player reveals'), topN, lit('their library')), ([, n]): Steps => [fields('eachPlayer', 'library', n, { reveal: true })]),
   // Hands (CR 402.3).
   map(seq(lit('look at'), theirs('hand')), ([, who]): Steps => [fields(who, 'hand', 0, { by: 'you' })]),
   map(seq(player, word('reveals'), lit('their hand')), ([who]): Steps | null => (who === 'you' ? null : [fields(who, 'hand', 0, { reveal: true })])),
@@ -70,6 +72,7 @@ const looks: P<Steps> = alt<P<Steps>[]>(
 /** "put that card into your graveyard", "put it on the bottom of your library": a card always goes to its owner's (CR 400.3). */
 const putAway: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('put'), itRef, lit("into (your|their|its) (graveyard|owner's)"), opt(word('graveyard'))), ([, what]): Steps => [{ op: 'move', what, to: 'graveyard' }]),
+  map(lit("put the revealed cards into their owners' graveyards"), (): Steps => [{ op: 'move', what: { t: 'it' }, to: 'graveyard' }]),
   map(seq(word('put'), itRef, lit("into that player's graveyard")), ([, what]): Steps => [{ op: 'move', what, to: 'graveyard' }]),
   map(seq(word('put'), itRef, lit('on the bottom of (your|their|that) library')), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'bottom' }]),
   map(seq(word('put'), itRef, lit("on the bottom of that player's library")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'bottom' }]),
