@@ -18,6 +18,10 @@ const bytes = (s: string): Uint8Array => new TextEncoder().encode(s);
 const sleep = (): Promise<void> => new Promise((done) => setTimeout(done, 20));
 const rows = (): FakeElement[] => asFake(document.body).elements().filter((e) => e.classList.contains('ws-row'));
 
+/** The bar over the list that says what is wrong with the set's files. */
+const alert = (): FakeElement => asFake(document.body).find('the bar', (e) => e.classList.contains('ws-conflict') && e.attributes.get('role') === 'alert');
+const saysDamaged = (): boolean => !alert().hidden && alert().textContent.includes('damaged');
+
 async function screen(library: Disk, work = memoryDisk()): Promise<FakeElement> {
   openWorkshop({ workshop: createWorkshop(library, work), library, showUploads: async () => '' });
   await until(() => rows().length > 0, 'the list of cards');
@@ -30,7 +34,6 @@ it('says that a set file has a card that is not closed, and only then', async ()
     'customsets/B.xml': bytes(setFile(card('Gamma Elk'))),
   });
   const root = await screen(library);
-  const alert = (): FakeElement => root.find('the bar', (e) => e.classList.contains('ws-conflict') && e.attributes.get('role') === 'alert');
   expect([alert().hidden, alert().textContent.includes('not written properly')]).toEqual([false, true]);
   root.button('B').click();
   await until(() => rows().some((r) => r.textContent.includes('Gamma Elk')), 'the other set');
@@ -99,21 +102,22 @@ it('says so too when a waiting rename saved the set before it was shown, once', 
     await until(() => rows().some((r) => r.textContent.includes(holds)), holds);
   };
   expect(new TextDecoder().decode(work.files.get("upload/XML's/B.xml"))).toContain('<related>Yak</related>');
-  expect(root.textContent).not.toContain('damaged');
+  expect(saysDamaged()).toBe(false);
   await go('B', 'Gamma Elk');
-  expect(root.textContent).toContain('damaged');
+  expect([alert().hidden, alert().textContent.includes('damaged')]).toEqual([false, true]);
   // The rename wrote a sound record, so having been said once is enough.
   await go('A', 'Alpha Ox');
   await go('B', 'Gamma Elk');
-  expect(root.textContent).not.toContain('damaged');
+  expect(saysDamaged()).toBe(false);
 });
 
 it('says that the record of a set was damaged, and only then', async () => {
   const library = memoryDisk({ 'customsets/Test.xml': bytes(setFile(card('Alpha Ox'))) });
-  expect((await screen(library)).textContent).not.toContain('damaged');
+  await screen(library);
+  expect(saysDamaged()).toBe(false);
   asFake(document.body).replaceChildren();
   const work = memoryDisk({ "upload/XML's/Test.xml": bytes(setFile(card('Gamma Elk'))), 'base/Test.xml': bytes(setFile(card('Alpha Ox'))), 'state/Test.xml.json': bytes('{"ori') });
   const root = await screen(library, work);
-  expect(root.textContent).toContain('damaged');
+  expect([alert().hidden, alert().textContent.includes('damaged')]).toEqual([false, true]);
   expect(rows().map((r) => r.textContent).join()).toContain('Gamma Elk');
 });
