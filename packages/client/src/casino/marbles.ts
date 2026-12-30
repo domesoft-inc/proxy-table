@@ -129,7 +129,18 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       g.arc(race.x[i]! - race.r * 0.32, race.y[i]! - race.r * 0.32, race.r * 0.28, 0, Math.PI * 2);
       g.fill();
     };
-    for (let i = 0; i < race.count; i++) if (i !== yours && near(race.y[i]!)) marble(i, hue(i));
+    if (race.count <= 200) {
+      for (let i = 0; i < race.count; i++) if (i !== yours && near(race.y[i]!)) marble(i, hue(i));
+    } else {
+      // A crowd is a few dots wide on screen: squares, a colour at a time, are far quicker to draw.
+      const r = race.r;
+      for (let shade = 0; shade < 8; shade++) {
+        g.fillStyle = hue(shade);
+        for (let i = shade; i < race.count; i += 8) {
+          if (near(race.y[i]!)) g.fillRect(race.x[i]! - r * 0.89, race.y[i]! - r * 0.89, r * 1.78, r * 1.78);
+        }
+      }
+    }
     marble(yours, '#ffd75e');
     // A white ring and a pointer, big enough to find in a crowd.
     const x = race.x[yours]!;
@@ -207,8 +218,8 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       // Left while they were running.
       if (!canvas.isConnected) return clearInterval(timer);
       const now = Date.now();
-      // At most a tenth of a second at once: a slow machine runs the race slower, not wilder.
-      advance(Math.max(1, Math.min(12, Math.round((now - was) / 1000 / STEP))));
+      // At most four steps a frame: a machine that cannot keep up runs the race in slow motion, smoothly.
+      advance(Math.max(1, Math.min(4, Math.round((now - was) / 1000 / STEP))));
       was = now;
       if (++clicks % 40 === 0) tick();
       paint(race, yours);

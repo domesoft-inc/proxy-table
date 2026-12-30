@@ -482,6 +482,8 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   and how long the course is (about 15, 30 or 60 seconds). Only one marble wins, so the more there are
   the more it pays. Past 3,000 marbles each one you see stands for a pack. Leaving during a race loses
   your bet.
+- **Tic-Tac-Toe:** play the computer (easy, or one that never loses), take turns on one screen, or
+  open a table and play a friend on your game server. It is just for fun: no Pizza Rolls.
 - **Higher or lower:** guess whether the next card is higher or lower. Each right guess grows the pot.
   Cash out whenever you like; one wrong guess (an equal card too) loses it.
 - **Wheel of Fortune:** bet at least 50 and spin. It can multiply your bet, give some or none of it

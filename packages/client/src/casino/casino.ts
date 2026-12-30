@@ -9,10 +9,12 @@ import { openMinesweeper } from './minesweeper.js';
 import { openPlinko } from './plinko.js';
 import { openScratch } from './scratch.js';
 import { openSlots } from './slots.js';
+import { openTicTacToe } from './tictactoe.js';
 import { openWheel } from './wheel.js';
 import billiardsArt from './art/billiards.svg';
 import blackjackArt from './art/blackjack-table.svg';
 import slotsArt from './art/slot-machine.svg';
+import tttArt from './art/tictactoe.svg';
 import hiloArt from './art/hilo.svg';
 import marblesArt from './art/marbles.svg';
 import minesArt from './art/mines.svg';
@@ -29,6 +31,7 @@ const GAMES = [
   { name: 'Wheel of Fortune', kind: 'wheel', art: wheelArt, about: 'At least 50 a spin.', open: openWheel },
   { name: 'Minesweeper', kind: 'mines', art: minesArt, about: 'Clear the field.', open: openMinesweeper },
   { name: 'Marble Race', kind: 'marbles', art: marblesArt, about: 'Back a marble.', open: openMarbles },
+  { name: 'Tic-Tac-Toe', kind: 'ttt', art: tttArt, about: 'Friend or computer.', open: openTicTacToe },
   { name: 'Billiards', kind: 'billiards', art: billiardsArt, about: '8-ball for 2 to 4.', open: openBilliards },
 ] as const;
 
