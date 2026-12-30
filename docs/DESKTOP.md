@@ -42,7 +42,8 @@ copies of the app keep each other's changes.
 keeps its own folder, `workshop` in the app's local data folder:
 
 - `upload\XML's\<set>.xml`: your edited copy of each set you have changed.
-- `base\` and `state\`: what each copy was made from, so a card's changes can be undone.
+- `base\` and `state\`: what each copy was made from, so a card's changes can be undone. A record that
+  is found damaged is kept beside itself as `.damaged` and worked out again from the files.
 
 Renaming a card also renames it in its own rules text, where other cards say "named" or
 "Partner with" it, and on the cards that link to it (its tokens, its other face), in every

@@ -1,5 +1,6 @@
 // Two cards with one name, or two with one number in a set. Warned about, never refused.
 import { readFields } from './fields.js';
+import { remembered } from './remembered.js';
 import { cardBlocks, setCode } from './setFile.js';
 import { unescapeXml } from './xmlText.js';
 
@@ -15,22 +16,16 @@ export interface Summary {
   stats: string;
 }
 
-const known = new Map<string, Summary>();
+const known = remembered<Summary>();
 
 export function summarize(file: string): Summary[] {
   const code = setCode(file) ?? '';
-  return cardBlocks(file).map((block) => {
-    const key = `${code}\x01${block.xml}`;
-    let summary = known.get(key);
-    if (!summary) {
-      const fields = readFields(block.xml, code);
-      const live = block.xml.replace(/<!--[\s\S]*?-->/g, '');
-      const colors = /<colors>([^<]*)<\/colors>/.exec(live)?.[1] ?? /<coloridentity>([^<]*)<\/coloridentity>/.exec(live)?.[1] ?? '';
-      summary = { name: block.name, token: fields.token, number: fields.number, manaCost: fields.manaCost, typeLine: fields.typeLine, colors: unescapeXml(colors).trim().toUpperCase(), stats: fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}` };
-      known.set(key, summary);
-    }
-    return summary;
-  });
+  return cardBlocks(file).map((block) => known(`${code}\x01${block.xml}`, () => {
+    const fields = readFields(block.xml, code);
+    const live = block.xml.replace(/<!--[\s\S]*?-->/g, '');
+    const colors = /<colors>([^<]*)<\/colors>/.exec(live)?.[1] ?? /<coloridentity>([^<]*)<\/coloridentity>/.exec(live)?.[1] ?? '';
+    return { name: block.name, token: fields.token, number: fields.number, manaCost: fields.manaCost, typeLine: fields.typeLine, colors: unescapeXml(colors).trim().toUpperCase(), stats: fields.power === '' && fields.toughness === '' ? '' : `${fields.power}/${fields.toughness}` };
+  }));
 }
 
 export interface Clash {

@@ -3,6 +3,16 @@ import { readFields, writeFields, type CardFields } from './fields.js';
 import { checkBlock } from './setFile.js';
 import { card } from './testKit.js';
 
+it('adds an element to a card whose opening tag says more', () => {
+  for (const open of ['<card id="1">', "<card note='a > b'>", '<card>']) {
+    const bare = `${open}</card>`;
+    const named = writeFields(bare, { ...readFields(bare, 'Test'), name: 'Ox', layout: 'saga' }, 'Test');
+    expect(named.startsWith(open)).toBe(true);
+    expect(checkBlock(named)).toBeNull();
+    expect(readFields(named, 'Test')).toMatchObject({ name: 'Ox', layout: 'saga' });
+  }
+});
+
 const write = (block: string, change: Partial<CardFields>): string => writeFields(block, { ...readFields(block, 'Test'), ...change }, 'Test');
 
 describe('card fields', () => {
@@ -51,6 +61,19 @@ describe('card fields', () => {
     expect(more).toContain('      <token>1</token>\r\n      <tablerow>');
     expect(write(more, { flavorText: '', loyalty: '', token: false })).toBe(card('A'));
     expect(write(none, { power: '2', toughness: '2', number: '1' })).toBe(card('A'));
+  });
+
+  it('adds to the real <prop>, not to one in a comment or CDATA', () => {
+    const inert = ['<!-- <prop> -->', '<!-- <prop/> -->', '<!-- <prop><pt>9/9</pt></prop> -->', '<![CDATA[<prop>]]>', '<![CDATA[<prop/>]]>', '<![CDATA[<prop></prop>]]>'];
+    for (const said of inert) for (const real of ['', '<prop/>', '<prop />', '<prop></prop>', '<prop><layout>saga</layout></prop>']) {
+      const block = `<card>\n<name>Ox</name>\n<text>Reach ${said}</text>\n${real}\n</card>`;
+      const next = writeFields(block, { ...readFields(block, ''), power: '3', toughness: '4' }, '');
+      expect(checkBlock(next), block).toBeNull();
+      expect(readFields(next, '')).toMatchObject({ name: 'Ox', power: '3', toughness: '4', layout: real.includes('saga') ? 'saga' : 'normal' });
+      expect(next).toContain(`<text>Reach ${said}</text>`);
+      // Taking it out again leaves that text alone too.
+      expect(writeFields(next, { ...readFields(next, ''), power: '', toughness: '' }, '')).toContain(`<text>Reach ${said}</text>`);
+    }
   });
 
   it('gives a card without <prop> one, rather than writing into the <card> tag', () => {

@@ -1,7 +1,7 @@
 // A double-faced card is two <card> blocks, a front and a back, that name each other with
 // <related attach="transform">.
 import { readFields, writeFields } from './fields.js';
-import { cardBlocks, replaceBlock } from './setFile.js';
+import { cardBlocks, replaceBlock, tagsOnly } from './setFile.js';
 import { unescapeXml as unescape } from './xmlText.js';
 
 const LINK = /<related\s[^>]*attach="transform"[^>]*>([^<]*)<\/related>/g;
@@ -21,7 +21,7 @@ export function otherFaces(file: string, index: number): string[] {
 function withLink(block: string, name: string): string {
   if (linksOf(block).some((n) => same(n, name))) return block;
   const eol = block.includes('\r\n') ? '\r\n' : '\n';
-  const at = block.search(/(\r?\n[ \t]*)?(<tablerow>|<\/card>)/);
+  const at = tagsOnly(block).search(/(\r?\n[ \t]*)?(<tablerow>|<\/card>)/);
   return `${block.slice(0, at)}${eol}      <related attach="transform">${escape(name)}</related>${block.slice(at)}`;
 }
 
