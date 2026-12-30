@@ -618,7 +618,7 @@ const ifTheyDo = seq(alt(lit('if you do'), lit('if they do'), lit('if that playe
 const ifTheyDont = seq(alt(lit("if you don't"), lit('if you do not'), lit("if they don't"), lit("if that player doesn't"), lit("if the player doesn't")), opt(punct(',')));
 const whenYouDo = seq(lit('when you do'), opt(punct(',')));
 /** A reflexive "when you do" after an instruction that was no choice (CR 603.12): done without asking. */
-const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
+const reflexiveAfterCounters = (l: StepIR, body: EffectIR): StepIR | null => (l.op === 'counters' || l.op === 'sacrifice' || (l.op === 'playerSacrifices' && l.who === 'you') ? { op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body } : null);
 const otherwise = seq(word('otherwise'), opt(punct(',')));
 
 /** "at the beginning of the next end step", "at the beginning of your next upkeep" (CR 603.7). */

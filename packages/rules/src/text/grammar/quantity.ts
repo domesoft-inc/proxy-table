@@ -68,6 +68,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   // the copies "where X is ..." makes of one phrase stay one target (compile.ts numberEffect).
   (t, i, c) => map(seq(lit('the number of'), filterPhrase, lit('target player controls')), ([, f]) => ({ count: f.f, of: { t: 'target' as const, i: -i, req: { what: 'player' as const, players: 'any' as const, min: 1, max: 1, text: 'target player' } } }))(t, i, c),
   map(seq(lit('the number of'), filterPhrase), ([, f]) => ({ count: f.f })),
+  map(seq(lit('the number of differently named'), filterPhrase), ([, f]) => (f.plural ? { count: f.f, distinct: true as const } : null)),
+  map(seq(lit('the number of colors among'), filterPhrase), ([, f]) => (f.plural ? { colorsAmong: f.f } : null)),
   map(seq(statOwner, stat), ([of, s]) => ({ stat: s, of })),
   map(seq(opt(word('the')), word('total', 'combined'), stat, word('of'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f })),
   map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f, greatest: true as const })),

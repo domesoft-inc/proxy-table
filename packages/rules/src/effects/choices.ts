@@ -94,7 +94,12 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // "When you do" follows what was done (CR 603.12): not where no counter can be put.
   const none = lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
-  if (step.must) return [...step.body.steps, ...(step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo) }] : [])];
+  if (step.must) {
+    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: describe(step.whenYouDo) }] : [];
+    // "Sacrifice it. When you do": only when it really was sacrificed.
+    const of = lone === undefined ? undefined : DONE_AS[lone.op];
+    return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];
+  }
   if (!answers) {
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: 'deciding whether to do something optional',

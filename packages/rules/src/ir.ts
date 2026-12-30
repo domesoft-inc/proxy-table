@@ -83,6 +83,14 @@ export const MORE_KEYWORDS = ['riot', 'melee', 'rampage', 'renown', 'vanishing',
   'mentor', 'evolve', 'fabricate',
   // A cost paid any number of times: squad copies the permanent (CR 702.157), replicate the spell (CR 702.56). Both take a cost.
   'squad', 'replicate',
+  // Exiled as it resolves and cast again at the next upkeep (stack.ts, CR 702.88); cast again from the graveyard for a land card (castWays.ts, CR 702.81).
+  'rebound', 'retrace',
+  // Cast from the graveyard for its cost on the turn it was discarded (castWays.ts, CR 702.187): takes a cost.
+  'mayhem',
+  // Returned from the graveyard for a turn (keywordAbilities.ts, CR 702.84): takes a cost. A Germ for an Equipment (CR 702.92).
+  'unearth', 'livingWeapon',
+  // Counters for the colors of mana spent (keywordEnters.ts, CR 702.44).
+  'sunburst',
   // Creatures tapped to help pay (convoke.ts, CR 702.51).
   'convoke',
   // A card promised to an opponent as the spell is cast (kicker.ts, CR 702.174).
@@ -800,8 +808,12 @@ export interface ObjectFilter {
   name?: string;
   /** "that are equipped", "that's enchanted": an Equipment, or an Aura, is attached to it (CR 301.5, 303.4). */
   attached?: 'equipped' | 'enchanted';
-  /** With attached: "by an Aura you control". */
-  attachedBy?: 'you';
+  /** With attached: "by an Aura you control", or by one its own controller controls ("modified", CR 700.9). */
+  attachedBy?: 'you' | 'itsController';
+  /** "goaded": some player has goaded it (CR 701.15). Never in a static ability. */
+  goaded?: true;
+  /** "with {X} in its mana cost" (CR 107.3). */
+  xCost?: true;
   /** "with a bounty counter on it", "with three or more +1/+1 counters on it" (CR 122.1); kind '*' is a counter of any kind; at least one when n is absent. */
   counters?: { kind: string; n?: [Comparison, number] };
   /** "damaged": damage is marked on it (CR 120.3). */
@@ -860,6 +872,8 @@ export type Quantity =
   | { lifeOf: PlayerRef }
   /** "for each of that spell's colors": how many colours what of names has, none for a colourless one (CR 105.2, 202.2). */
   | { colorsOf: Ref }
+  /** "The number of colors among permanents you control": each colour once (CR 105.2). */
+  | { colorsAmong: ObjectFilter }
   /**
    * "for each of those cards that are still exiled": of the cards the instruction before the
    * delayed trigger exiled, those that have stayed in exile since (a card that left and came back
@@ -892,11 +906,11 @@ export type Quantity =
   /** In a cost change on the spell itself: its targets beyond the first ("for each target beyond the first", CR 601.2f). */
   | { targets: 'beyondFirst' }
   /**
-   * Mana spent (CR 106.4, 601.2h): of that type, or of any. of 'this': to cast this spell or to
+   * Mana spent (CR 106.4, 601.2h): of that type, or of any; 'colors': how many colors were among it. of 'this': to cast this spell or to
    * activate this ability; 'source': to cast the permanent that is the source ("the amount of
    * mana spent to cast it" in an enters ability), which is nothing when it was not cast.
    */
-  | { spent: Color | 'C' | 'any'; of: 'this' | 'source' };
+  | { spent: Color | 'C' | 'any' | 'colors'; of: 'this' | 'source' };
 
 /** A condition: an intervening "if" (CR 603.4) or "as long as" (CR 611.3a). */
 /** What the turn's log counts (state.ts TurnLog). */
@@ -1034,7 +1048,14 @@ export interface TriggerIR {
      * holds, and not again while it is waiting or on the stack (stateTriggers.ts).
      * becomesMonarch: a player became the monarch (CR 726.3); whose narrows who.
      */
-    | 'state' | 'becomesMonarch';
+    | 'state' | 'becomesMonarch'
+    /**
+     * copies: a player put a copy of a spell onto the stack (CR 707.10), for "cast or copy".
+     * createsToken: a player created a token (CR 111.2); a copy of a permanent spell that became one was
+     * not created (CR 707.10f). crime: a player cast a spell, activated an ability or put a triggered
+     * ability on the stack that targets an opponent, something one controls or a card in one's graveyard (CR 700.13).
+     */
+    | 'copies' | 'createsToken' | 'crime';
   /** "Your second main phase": the first postcombat main phase of the turn only (CR 505.1a). */
   firstPostcombat?: true;
   /** For a state trigger: the state it watches for (CR 603.8). */
@@ -1180,6 +1201,10 @@ export type RuleModIR =
   | { k: 'maxBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
   /** "~ can't be put into the command zone from exile": its owner is not offered the move of CR 903.9a from there. Works in exile (CR 113.6b). */
   | { k: 'staysExiled'; affected: Ref }
+  /** "Untap all artifacts you control during each other player's untap step" (CR 502.3): with that player's own permanents, all at once. */
+  | { k: 'untapsWithOthers'; affected: { filter: ObjectFilter } }
+  /** "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j). */
+  | { k: 'noLegendRule'; affected: { filter: ObjectFilter } }
   /**
    * A cost to attack or to block (CR 508.1g-h, 509.1d-e): the affected creatures can't unless their
    * controller pays cost for each of them. defender 'you': only for attacking the controller of the

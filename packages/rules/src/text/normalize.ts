@@ -34,6 +34,8 @@ export function plainCharacters(s: string): string {
   return s
     .replace(/[\u{2018}\u{2019}\u{201B}\u{2032}]/gu, "'")
     .replace(/[\u{201C}\u{201D}\u{201E}\u{2033}]/gu, '"')
+    // The name of a rule, not a quoted ability (CR 704.5j).
+    .replace(/"legend rule"/gi, 'legend rule')
     .replace(/[\u{2013}\u{2014}\u{2015}\u{2012}]/gu, '—')
     .replace(/\s--\s/g, ' — ')
     .replace(/\u{2212}/gu, '-')
@@ -324,7 +326,9 @@ function oddLabel(s: string): RegExpExecArray | null {
 }
 
 const RULES_LABEL = /^(?:solved|to solve|max speed|boast|exhaust|forecast)$/i;
-const KEYWORD_WITH_DASH = /^(?:ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|evoke|dash|encore|embalm|eternalize|echo|crew|enchant|protection|level|bestow|partner)\b/i;
+const KEYWORD_WITH_DASH = /^(?:ward|equip|choose|suspend|kicker|escape|cycling|\w+cycling|basic landcycling|flashback|crew|enchant|protection|level|bestow|partner)\b/i;
+/** Keywords whose cost follows a dash ("Squad—{1}, Discard a card") but which also begin flavour names ("Dash Attack —"): only when nothing else stands before the dash. */
+const KEYWORD_ALONE = /^(?:squad|replicate|unearth|mayhem|spectacle|dash|evoke|encore|embalm|eternalize|echo)$/i;
 
 /**
  * Drops a flavour name or ability word in front of a dash: "Mamba Mode — When ~ attacks, ..."
@@ -340,14 +344,14 @@ export function stripLabel(s: string): { text: string; label?: string } {
     // card's own name and its verb ("Cold Snap ~ gets -2/-2 as long as ..."). Never a rules word,
     // a subtype or a keyword: "Equip {2}" and "Enchanted ~ gets ..." stay as they are.
     const u = /^((?:[A-Z0-9][\w'&/-]*\s+){1,6})(?=\{[^}]+\}[^.:"—]*:\s*\S|~ (?:gets?|has|have|can't|cannot|is|enters|deals|attacks|blocks|doesn't|must|loses|gains)\b)(.*)$/.exec(s);
-    if (u && (u[1] as string).trim().split(/\s+/).every((w) => !NOT_A_LABEL_WORD.has(w.toLowerCase()) && !KEYWORD_WITH_DASH.test(w))) {
+    if (u && !KEYWORD_ALONE.test((u[1] as string).trim()) && (u[1] as string).trim().split(/\s+/).every((w) => !NOT_A_LABEL_WORD.has(w.toLowerCase()) && !KEYWORD_WITH_DASH.test(w))) {
       return { text: u[2] as string, label: (u[1] as string).trim() };
     }
     return { text: s };
   }
   const label = (m[1] as string).trim();
   // (Of a keyword list, the keyword that has the dash is the last one: "Flash, ward—Pay 2 life".)
-  if (label === '' || KEYWORD_WITH_DASH.test(label) || KEYWORD_WITH_DASH.test(label.split(/,\s*/).pop() ?? '') || label.split(/\s+/).length > 8) return { text: s };
+  if (label === '' || KEYWORD_ALONE.test(label) || KEYWORD_WITH_DASH.test(label) || KEYWORD_WITH_DASH.test(label.split(/,\s*/).pop() ?? '') || label.split(/\s+/).length > 8) return { text: s };
   // Words before a dash that the rules give a meaning (unlike an ability word, CR 207.2c): a Case
   // that is solved (CR 719.3), max speed (CR 702.179), boast (CR 702.142), exhaust (CR 702.177),
   // forecast (CR 702.57). Kept, so the line is not read as though it always applied.

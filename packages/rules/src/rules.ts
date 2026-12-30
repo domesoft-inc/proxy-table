@@ -83,6 +83,11 @@ export function hasRule(state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 
   return rb.mods.some((m) => m.rule.k === k && !('defender' in m.rule && m.rule.defender) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 
+/** Whether a static ability under the same control as d says this of it ("... you control"). */
+export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'untapsWithOthers' | 'noLegendRule', d: Derived): boolean {
+  return rb.mods.some((m) => m.rule.k === k && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
+}
+
 /** The players d may not attack, and those whose planeswalkers it may not attack either (CR 508.1c). */
 export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived): { players: Set<Seat>; planeswalkers: Set<Seat> } {
   const out = { players: new Set<Seat>(), planeswalkers: new Set<Seat>() };

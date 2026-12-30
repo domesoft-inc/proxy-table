@@ -28,10 +28,13 @@ const spentWord = opt(word('spent', 'used', 'use'));
 export const forEachSpent: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), manaType, opt(word('mana')), spentWord, paidFor), ([, type, , , of]): Quantity => ({ spent: type, of })),
   map(seq(lit('for each mana'), word('spent', 'used'), paidFor), ([, , of]): Quantity => ({ spent: 'any', of })),
+  // Converge and sunburst count colors (CR 105.2, 702.44a).
+  map(seq(lit('for each color of mana'), word('spent', 'used'), paidFor), ([, , of]): Quantity => ({ spent: 'colors', of })),
 );
 
 /** "the amount of mana spent to cast it", "the amount of {R} spent to cast ~". */
 export const amountSpent: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(lit('the number of colors of mana'), word('spent', 'used'), paidFor), ([, , of]): Quantity => ({ spent: 'colors', of })),
   map(seq(alt(lit('the amount of mana'), lit('the mana'), lit('the total mana'), lit('the total amount of mana')), word('spent', 'used'), paidFor), ([, , of]): Quantity => ({ spent: 'any', of })),
   map(seq(alt(lit('the amount of'), lit('the number of')), manaType, opt(word('mana')), word('spent', 'used'), paidFor), ([, type, , , of]): Quantity => ({ spent: type, of })),
 );
@@ -49,6 +52,9 @@ export const amountSpent: P<Quantity> = alt<P<Quantity>[]>(
 export function settleSpent<T extends { kind: string }>(body: T): T | null {
   if (!JSON.stringify(body).includes('"of":"source"')) return body;
   if (body.kind === 'spell') return body;
+  // "~ enters with a counter on it for each color of mana spent to cast it": the spell that is entering (replace.ts).
+  const rep = (body as unknown as { rep?: { event?: string; match?: { what?: unknown } } }).rep;
+  if (body.kind === 'replacement') return rep?.event === 'enter' && rep.match?.what === 'self' ? body : null;
   const when = (body as unknown as { when?: { ev?: string; filter?: { nameIsSelf?: boolean }; or?: unknown[] } }).when;
   return body.kind === 'triggered' && when?.ev === 'enters' && when.filter?.nameIsSelf === true && !when.or ? body : null;
 }

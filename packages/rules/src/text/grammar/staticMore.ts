@@ -24,7 +24,7 @@ const xChange: P<[string | number, string | number]> = tok((tk) => {
 const PRINTED: ReadonlySet<string> = new Set([
   'types', 'allTypes', 'subtypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'controller', 'tapped', 'other', 'nameIsSelf', 'token', 'name',
   // baseEither: base values are set below the layer this counts for (CR 613.4).
-  'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'anyOf', 'baseEither', 'owner', 'commander',
+  'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'anyOf', 'baseEither', 'owner', 'commander', 'xCost',
 ]);
 const printed = (f: ObjectFilter): boolean =>
   Object.keys(f).every((k) => PRINTED.has(k)) && (f.not === undefined || printed(f.not)) && (f.anyOf ?? []).every(printed) && f.controller !== 'defendingPlayer';
@@ -33,6 +33,7 @@ const printed = (f: ObjectFilter): boolean =>
 export function staticAmount(q: Quantity): boolean {
   if (typeof q === 'number') return true;
   if ('count' in q) return (q.count.zone === undefined || q.count.zone === 'battlefield' || q.count.zone === 'graveyard') && printed(q.count);
+  if ('colorsAmong' in q) return (q.colorsAmong.zone === undefined || q.colorsAmong.zone === 'battlefield') && printed(q.colorsAmong);
   if ('devotion' in q || 'commanderCasts' in q || 'players' in q && q.players === 'opponents') return true;
   if ('total' in q) return (q.of.zone === 'graveyard' || q.of.zone === 'hand') && q.of.controller === 'you' && printed(Object.fromEntries(Object.entries(q.of).filter(([k]) => k !== 'power' && k !== 'toughness' && k !== 'manaValue')) as ObjectFilter) && !q.of.counters && !q.of.damaged && !q.of.attached;
   if ('cards' in q) return q.of === 'you';

@@ -692,6 +692,8 @@ export interface TurnLog {
   targeted?: Record<string, number[]>;
   /** Permanents that entered the battlefield this turn, by the ids they got there (CR 400.7). */
   entered?: ObjId[];
+  /** Cards discarded into a graveyard this turn, by the ids they have there (CR 701.9, 400.7). */
+  discardedCards?: ObjId[];
   /** Cards put into a graveyard from the battlefield this turn, by the ids they have there (CR 400.7). */
   died?: ObjId[];
   /** For each attacker that became blocked this turn, the creatures that blocked it (CR 509.1). */

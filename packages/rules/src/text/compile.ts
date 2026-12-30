@@ -199,10 +199,10 @@ export const OTHER_KEYWORDS: readonly string[] = [
   'escape', 'spectacle', 'ascend', 'fading', 'bushido', 'afflict', 'annihilator',
   'banding', 'flanking', 'evolve', 'extort', 'dethrone',
   'mentor', 'training', 'battle cry', 'provoke', 'ninjutsu', 'bestow', 'emerge', 'entwine',
-  'madness', 'morph', 'overload', 'prowl', 'retrace', 'splice', 'surge', 'transmute', 'unearth', 'buyback',
+  'madness', 'morph', 'overload', 'prowl', 'splice', 'surge', 'transmute', 'buyback',
   'champion', 'affinity', 'bloodthirst', 'cipher', 'conspire', 'cumulative upkeep', 'decayed', 'disturb',
-  'enlist', 'foretell', 'haunt', 'jump-start', 'living weapon', 'modular', 'mutate',
-  'outlast', 'phasing', 'poisonous', 'rebound', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second', 'sunburst',
+  'enlist', 'foretell', 'haunt', 'jump-start', 'modular', 'mutate',
+  'outlast', 'phasing', 'poisonous', 'reconfigure', 'ripple', 'scavenge', 'soulbond', 'split second',
   'tribute', 'undaunted', 'backup', 'bargain', 'blitz', 'boast', 'casualty', 'cleave', 'craft', 'daybound', 'disguise',
   'exploit', 'fabricate', 'frenzy', 'graft', 'ravenous', 'compleated', 'islandwalk',
   'swampwalk', 'forestwalk', 'mountainwalk', 'plainswalk', 'landwalk', 'level up', 'aftermath',
@@ -986,7 +986,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const limited = takeTriggerLimit(steps);
     const either = cond ? ifOtherwise(cond[0], limited.steps) : null;
     steps = either ?? limited.steps;
-    const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you';
+    const optional = steps.length === 1 && steps[0]?.op === 'may' && steps[0].who === 'you' && steps[0].must !== true;
     const plain: AbilityBody = { kind: 'triggered', when, optional, effect: { steps } };
     const body: AbilityBody = eff.oncePerTurn ? { ...plain, limit: 'oncePerTurn' } : limited.limit ? { ...plain, limit: limited.limit } : plain;
     // The comma that ends the event, or its condition (CR 603.1). Without it the words that follow

@@ -177,6 +177,8 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
     ({ mods: [rule({ k: 'costChange', spells: s.spells, who: s.who, delta, reduce: dir === 'less' })] })),
   map(lit('you may play an additional land on each of your turns'), () => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n: 1 })] })),
   map(seq(lit('you may play'), number, lit('additional lands on each of your turns')), ([, n]) => ({ mods: [rule({ k: 'extraLandDrops', who: 'you', n })] })),
+  map(seq(lit('untap all'), filterPhrase, lit("during each other player's untap step")), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'untapsWithOthers', affected: { filter: f.f } })] } : null)),
+  map(seq(lit("the legend rule doesn't apply to"), filterPhrase), ([, f]) => (f.plural && f.f.controller === 'you' ? { mods: [rule({ k: 'noLegendRule', affected: { filter: f.f } })] } : null)),
   map(lit('you have no maximum hand size'), () => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n: null })] })),
   map(seq(lit('your maximum hand size is'), number), ([, n]) => ({ mods: [rule({ k: 'maxHandSize', who: 'you', n })] })),
   ...castStatics,   // "as though they had flash", "look at the top card of your library any time" (grammar/casts.ts)
@@ -206,7 +208,10 @@ const everyTypeEverywhere: P<StaticRead> = map(
   seq(lit('creatures you control are every creature type'), punct('.'), lit("the same is true for creature spells you control and creature cards you own that aren't on the battlefield")),
   (): StaticRead => ({ mods: [{ layer: '4', affected: { filter: { types: ['creature'], controller: 'you' } }, modify: { k: 'everyCreatureType', elsewhere: true } }] }));
 
-export const staticAbility: P<StaticRead> = longest(everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>));
+/** Who has goaded what is itself asked of the static abilities (rules.ts), so none of them can ask it back. */
+const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.stringify(r).includes('"goaded":true') ? null : r));
+
+export const staticAbility: P<StaticRead> = noGoaded(longest(everyTypeEverywhere, definedSize, littleDevotion, notCreature, alt(affectedChanges, ruleChange, combatStatic(affected), xPump, controlStatic), lazy(() => playerRuleStatic as P<StaticRead>), lazy(() => costChangeStatic as P<StaticRead>), lazy(() => skipStatic as P<StaticRead>), lazy(() => monarchStatic as P<StaticRead>)));
 
 /**
  * Rules about casting the card itself, which an instant or sorcery can have too: "~ can't be
@@ -224,6 +229,9 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
 );
 
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) && tk.n === undefined ? tk.w : null));
+
+/** What replace.ts can count for a permanent that is entering: also the mana its spell was cast with (CR 601.2h). */
+const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'spent' in q && q.of === 'source');
 
 /** "~ enters tapped", "~ enters with N <kind> counters on it" (CR 614.1c). */
 export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
@@ -243,9 +251,9 @@ export const entersReplacement: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     [{ event: 'damage' as const, match: combat ? { what, combat: true } : { what }, apply: { k: 'prevent' as const, n: 'all' as const } }]),
   map(seq(filterPhrase, lit('enter tapped')), ([f]) => (f.plural ? [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersTapped' as const } }] : null)),
   map(seq(lit('~ enters with a'), counterKind, lit('counter on it'), forEach), ([, kind, , n]) =>
-    (staticAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
+    (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   map(seq(lit('~ enters with a number of'), counterKind, lit('counters on it'), equalTo), ([, kind, , n]) =>
-    (staticAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
+    (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   map(seq(lit('~ enters with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on it')), ([, n, , kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n } }]),
   // "Each creature you control enters with an additional +1/+1 counter on it (for each mana from an artifact source spent to cast it)."

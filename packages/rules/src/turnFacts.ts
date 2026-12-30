@@ -81,6 +81,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const gone = (turnLog(state).permanentsDied ??= zeros());
         gone[b.lki.controller] = (gone[b.lki.controller] ?? 0) + 1;
       }
+      if (b.from === 'hand' && b.to === 'graveyard' && (b.cause === 'discard' || b.cause === 'cycle') && b.new !== null) (turnLog(state).discardedCards ??= []).push(b.new);
       if (b.from === 'battlefield' && b.to === 'graveyard' && b.new !== null) (turnLog(state).died ??= []).push(b.new);
       return;
     }

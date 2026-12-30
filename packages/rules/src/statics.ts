@@ -89,9 +89,10 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   if (f.colorCount && !cmp(v.colors.length, f.colorCount[0], f.colorCount[1])) return false;
   if (f.attached) {
     const subtype = f.attached === 'equipped' ? 'equipment' : 'aura';
-    if (!all || !all.some((x) => x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo && x.obj.attachedTo.obj === p.obj.id && (f.attachedBy !== 'you' || x.controller === you) && x.v.subtypes.some((s) => s.toLowerCase() === subtype))) return false;
+    if (!all || !all.some((x) => x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo && x.obj.attachedTo.obj === p.obj.id && (f.attachedBy === undefined || x.controller === (f.attachedBy === 'you' ? you : p.controller)) && x.v.subtypes.some((s) => s.toLowerCase() === subtype))) return false;
   }
-  if (f.inCombatWith || f.powerVs || f.notRef) return false;
+  if (f.inCombatWith || f.powerVs || f.notRef || f.goaded) return false;
+  if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
   return true;
 }
@@ -133,7 +134,11 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
   if ('count' in q && (q.count.zone === 'graveyard' || q.count.zone === 'hand' || q.count.zone === 'exile')) return lib ? cardsIn(state, lib, q.count, you, source, that).length : null;
-  if ('count' in q) return all.filter((p) => matchesPrinted(q.count, p, you, source, that, all)).length;
+  if ('count' in q) {
+    const found = all.filter((p) => matchesPrinted(q.count, p, you, source, that, all));
+    return q.distinct ? new Set(found.map((p) => p.v.name)).size : found.length;
+  }
+  if ('colorsAmong' in q) return new Set(all.filter((p) => matchesPrinted(q.colorsAmong, p, you, source, that, all)).flatMap((p) => p.v.colors)).size;
   if ('devotion' in q) return devotionIn(all, you, q.devotion);
   if ('commanderCasts' in q) return commanderCasts(state, you);
   if ('minus' in q) {

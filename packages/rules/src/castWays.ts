@@ -179,9 +179,24 @@ function grantedYardKeywords(state: GameState, obj: GameObject): AbilityIR[] {
   return out;
 }
 
+/**
+ * What a card's keyword lets it be cast from its owner's graveyard for, or null: flashback (CR
+ * 702.34a) and escape (CR 702.138a) for their cost, mayhem (CR 702.187b) likewise but only on the
+ * turn it was discarded, retrace (CR 702.81a) for its mana cost and a land card discarded.
+ */
+function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: readonly CostSymbol[] | null): CostIR | null {
+  if (a.kind !== 'keyword') return null;
+  if (a.kw === 'flashback' || a.kw === 'escape') return a.cost ?? null;
+  if (a.kw === 'mayhem') return (readTurnLog(state)?.discardedCards ?? []).includes(obj.id) ? a.cost ?? null : null;
+  if (a.kw === 'retrace') return manaCost === null ? null : { mana: [...manaCost], parts: [{ k: 'discard', what: { t: 'choose', filter: { types: ['land'], zone: 'hand' } }, n: 1 }] };
+  return null;
+}
+/** Whether a keyword of these lets the card be cast from the graveyard now. */
+const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null);
+
 interface Permission { payLife?: true; via?: ObjId; free?: true; anyMana?: true; less?: CostSymbol[]; plain?: true; once?: true; key?: string }
 
-const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', evoke: 'evoke', life: 'life' };
+const WORDS: Record<string, string> = { flashback: 'flashback', escape: 'escape', mayhem: 'mayhem', retrace: 'retrace', spectacle: 'spectacle', alternative: 'alternative', dash: 'dash', evoke: 'evoke', life: 'life' };
 
 function altWay(tag: string, cost: CostIR, p: Permission): WayOption {
   // ("If you control a commander, you may cast this spell without paying its mana cost": nothing is paid in its place.)
@@ -212,9 +227,10 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     for (const s of staticsFor(state, lib, seat, obj, d)) if (s.rule.payLife) perms.push({ payLife: true, via: s.src, ...(s.rule.oncePerTurn ? { once: true as const, key: s.key } : {}) });
   } else {
     if (zone === 'graveyard') {
-      // CR 702.34a flashback, 702.138a escape: each is its own permission and its own cost.
+      // Flashback, escape, mayhem, retrace: each is its own permission and its own cost.
       for (const a of [...abilities, ...grantedYardKeywords(state, obj)]) {
-        if (a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape') && a.cost) out.push(altWay(a.kw, a.cost, {}));
+        const cost = yardCost(state, obj, a, noManaCost ? null : manaCost);
+        if (cost !== null && a.kind === 'keyword') out.push(altWay(a.kw, cost, {}));
       }
     }
     if (ownZoneRule(state, lib, obj, abilities)) perms.push({ via: obj.id });
@@ -292,7 +308,7 @@ export function zonePermits(state: GameState, lib: CardLibrary, seat: Seat, obj:
   if (grants(state, seat, obj.id).length > 0) return true;
   const d = chars(state, lib, obj.id);
   const abilities = d.abilities.map((a) => a.ir);
-  if (obj.zone === 'graveyard' && [...abilities, ...grantedYardKeywords(state, obj)].some((a) => a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape'))) return true;
+  if (obj.zone === 'graveyard' && yardKeyword(state, obj, [...abilities, ...grantedYardKeywords(state, obj)])) return true;
   if (ownZoneRule(state, lib, obj, abilities)) return true;
   return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'castFrom' && m.rule.zone === obj.zone && playerMatches(m.rule.who, m.src.controller, seat) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)));
 }
@@ -326,7 +342,7 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
   for (const o of objectsIn(state, 'graveyard', seat)) {
     if (yard || grants(state, seat, o.id).length > 0 || grantedYardKeywords(state, o).length > 0) { out.push(o); continue; }
     const abilities = chars(state, lib, o.id).abilities.map((a) => a.ir);
-    if (abilities.some((a) => a.kind === 'keyword' && (a.kw === 'flashback' || a.kw === 'escape')) || ownZoneRule(state, lib, o, abilities)) out.push(o);
+    if (yardKeyword(state, o, abilities) || ownZoneRule(state, lib, o, abilities)) out.push(o);
   }
   const exiled = mods.some((m) => m.rule.zone === 'exile');
   for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && exiled) || grants(state, seat, o.id).length > 0) out.push(o);

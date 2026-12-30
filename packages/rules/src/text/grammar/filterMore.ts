@@ -19,6 +19,10 @@ export function moreAdjective(tk: Token): Part | null {
   if (tk.k !== 'word') return null;
   if (tk.w === 'damaged') return { damaged: true };
   if (tk.w === 'multicolored' || tk.w === 'multicolor') return { colorCount: ['>=', 2] };
+  // CR 700.6, 700.9.
+  if (tk.w === 'historic') return { anyOf: [{ types: ['artifact'] }, { supertypes: ['legendary'] }, { subtypes: ['Saga'] }] };
+  if (tk.w === 'modified') return { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] };
+  if (tk.w === 'goaded') return { goaded: true };
   if (tk.w === 'monocolored') return { colorCount: ['=', 1] };
   return null;
 }
@@ -99,6 +103,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), word('exactly'), number, word('colors', 'color')), ([, , n]): Part => ({ colorCount: ['=', n] })),
   // "that dealt damage to it this turn" (CR 120.3).
   map(seq(lit('that dealt damage to'), other, lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
+  map(lit('with {X} in (its|their) mana (cost|costs)'), (): Part => ({ xCost: true })),
   map(lit('that was dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
   map(lit('that (was|were) put there from the battlefield this turn'), (): Part => ({ diedThisTurn: true })),

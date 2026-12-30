@@ -521,6 +521,13 @@ export function syncTurnLog(state: GameState, lib: CardLibrary): void {
 }
 
 /** The facts of one event (one event can be several: a zone change to the graveyard is both "dies" and "leaves"). */
+/** CR 700.13: a spell, ability or permanent an opponent controls, or a card in an opponent's graveyard. */
+function againstOpponent(state: GameState, d: Derived | null, seat: Seat): boolean {
+  if (!d) return false;
+  if (d.zone === 'battlefield' || d.zone === 'stack') return d.controller !== seat;
+  return d.zone === 'graveyard' && (findObject(state, d.id)?.owner ?? d.owner) !== seat;
+}
+
 function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Around): Fact[] {
   const base = { player: null, looksBack: false, combat: false, step: null, times: 1 } as const;
   const objFact = (ev: TriggerIR['ev'], id: ObjId): Fact | null => {
@@ -571,10 +578,15 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       return out;
     }
     case 'created': {
+      if (b.zone === 'stack') {
+        const copy = objFact('copies', b.obj);
+        return copy ? [{ ...copy, player: b.controller, bindings: { ...copy.bindings, player: { player: b.controller } } }] : [];
+      }
       if (b.zone !== 'battlefield') return [];
       const f = objFact('enters', b.obj);
       if (f?.subject) f.enteredTapped = around.tappedAfter(f.subject, e.seq);
-      return f ? [f, ...enteredWith(f, e.seq, around)] : [];
+      const made: Fact[] = f && !b.copied ? [{ ...f, ev: 'createsToken', player: b.controller, bindings: { ...f.bindings, player: { player: b.controller } } }] : [];
+      return f ? [f, ...made, ...enteredWith(f, e.seq, around)] : [];
     }
     case 'attack': {
       const f = objFact('attacks', b.obj);
@@ -628,6 +640,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const out: Fact[] = [];
       // Named by two of the spell's targets, it still became the target of one spell.
       const same = new Set<string>();
+      // CR 700.13: one crime however many of the targets make it one.
+      if (b.targets.some((x) => ('player' in x ? x.player !== b.controller : againstOpponent(around.state, find(x.obj), b.controller)))) out.push({ ...base, ev: 'crime', subject: null, player: b.controller, bindings: { player: { player: b.controller } } });
       for (const t of b.targets) {
         const key = 'obj' in t ? 'o' + t.obj : 'p' + t.player;
         if (same.has(key)) continue;
@@ -743,6 +757,35 @@ function declaredWith(state: GameState, lib: CardLibrary, when: TriggerIR, fact:
   return combat.attackers.filter((a) => (!when.defender || (a.target !== null && 'player' in a.target && a.target.player === fact.attacked)) && fits(a.id)).length;
 }
 
+/**
+ * Which of its caster's spells this turn that fit the filter this one is, each looked at as it is on
+ * the stack or last was there (CR 608.2h). null when the events no longer tell of every spell of the turn.
+ */
+function nthThatFits(state: GameState, lib: CardLibrary, filter: ObjectFilter, fact: Fact, ctx: Ctx): number | null {
+  const seat = fact.player;
+  const own = fact.subject?.id;
+  if (seat === null || own === undefined) return null;
+  const left = new Map<ObjId, Derived>();
+  let n = 0;
+  let seen = 0;
+  let from = false;
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const e = state.events[i]?.e;
+    if (!e) continue;
+    if (e.k === 'step' && e.step === 'untap') break;
+    if (e.k === 'zone' && e.from === 'stack') left.set(e.old, e.lki);
+    if (e.k !== 'cast' || e.controller !== seat) continue;
+    if (e.obj === own) from = true;
+    // Those cast after it are no part of its count.
+    if (!from) { seen += 1; continue; }
+    seen += 1;
+    const d = findObject(state, e.obj) ? characteristics.chars(state, lib, e.obj) : left.get(e.obj);
+    if (!d) return null;
+    if (matchesFilter(state, filter, d, ctx, lib)) n += 1;
+  }
+  return seen < (readTurnLog(state)?.spells[seat] ?? 0) ? null : n;
+}
+
 /** Whether a TriggerIR matches a fact, for an ability with this controller and source. lib: needed to count attackers. */
 export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, lib?: CardLibrary): boolean {
   if (when.ev !== fact.ev) return false;
@@ -779,7 +822,7 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   const onPlayer = fact.target && 'player' in fact.target ? fact.target.player : null;
   if (when.ev === 'becomesTarget' && (onPlayer !== null ? !when.you || onPlayer !== ctx.controller : when.you === 'only')) return false;
   if (when.filter && onPlayer === null) {
-    if (!fact.subject || !matchesFilter(state, when.filter, fact.subject, ctx)) return false;
+    if (!fact.subject || !matchesFilter(state, when.filter, fact.subject, ctx, lib)) return false;
   }
   if (when.victim) {
     if (!fact.victim || !matchesFilter(state, when.victim, fact.victim, ctx)) return false;
@@ -792,6 +835,9 @@ export function triggerMatches(state: GameState, when: TriggerIR, fact: Fact, ct
   if (when.ev === 'becomesTarget' && when.nth !== undefined) {
     const n = (fact.targetedBy ?? []).reduce((sum, k, seat) => sum + (when.whose === undefined || whoseOk(when.whose, seat, ctx) ? k : 0), 0);
     if (n !== when.nth) return false;
+  } else if (when.nth !== undefined && when.ev === 'cast' && when.filter) {
+    // "Your first noncreature spell each turn": only the spells that fit are counted (CR 603.2h).
+    if (!lib || nthThatFits(state, lib, when.filter, fact, ctx) !== when.nth) return false;
   } else if (when.nth !== undefined && !(fact.nthRange ? when.nth > fact.nthRange[0] && when.nth <= fact.nthRange[1] : fact.nth === when.nth)) return false;
   // A delayed trigger about particular permanents ("if that creature dies this way", CR 603.7c).
   // What only happens to a permanent that stays ("becomes tapped") has no "was": its own id.

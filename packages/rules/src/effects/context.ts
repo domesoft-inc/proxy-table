@@ -24,6 +24,7 @@ import { commanderCasts, devotion } from '../statics.js';
 import { syncTurnLog } from '../triggers.js';
 import * as zones from '../zones.js';
 import { manaSpent } from '../spent.js';
+import { colorsAmong } from '../keywordEnters.js';
 import type { ResultLog } from './results.js';
 import { resultAmount, resultObjects } from './results.js';
 import { linkedObjects } from './linked.js';
@@ -432,6 +433,12 @@ export function quantity(run: Run, q: Quantity): number | null {
     // The cards the delayed trigger was told of (effects/flow.ts), by the ids they have had in exile all along (CR 400.7).
     return Object.entries(run.st.bindings).filter(([name, b]) => THOSE.test(name) && 'obj' in b && findObject(run.state, b.obj)?.zone === 'exile').length;
   }
+  if ('colorsAmong' in q) {
+    const seen = spokenOf(run, q.colorsAmong);
+    if (seen === null) return null;
+    return new Set(allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
+      .filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run))).flatMap((d) => d.colors)).size;
+  }
   if ('colorsOf' in q) {
     // CR 105.2; a spell that has left the stack is counted as it last was there (CR 608.2h).
     const d = derivedOf(run, q.colorsOf);
@@ -463,6 +470,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('spent' in q) {
     // CR 106.4, 601.2h: the mana this spell or ability, or the spell its source was, was paid with.
     const units = manaSpent(run.state, run.obj, q.of);
+    if (q.spent === 'colors') return units === null ? null : colorsAmong(units);
     return units === null ? null : units.filter((u) => q.spent === 'any' || u.type === q.spent).length;
   }
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;

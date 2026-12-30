@@ -57,6 +57,9 @@ function eventText(w: TriggerIR, h: Words): string | null {
       // From the battlefield it is a permanent, tokens too (CR 700.4).
       if (w.from?.[0] === 'battlefield') return (f?.nameIsSelf ? 'When ' : 'Whenever ') + thing + ' is put into ' + (w.whose === 'your' ? 'your graveyard' : w.whose === 'opponent' ? "an opponent's graveyard" : 'a graveyard') + ' from the battlefield';
       return 'Whenever ' + card(w.oneOrMore === true) + (w.oneOrMore ? ' are' : ' is') + ' put into ' + (w.whose === 'your' ? 'your graveyard' : w.whose === 'opponent' ? "an opponent's graveyard" : 'a graveyard') + (w.from ? fromText(w) : ' from anywhere');
+    case 'copies': return 'Whenever ' + who + (s === '' ? ' copy ' : ' copies ') + h.article(h.filterText({ ...f, zone: 'stack' }));
+    case 'createsToken': return 'Whenever ' + who + ' create' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText({ ...f, token: true }, true) : h.article(h.filterText({ ...f, token: true })));
+    case 'crime': return 'Whenever ' + who + ' commit' + s + ' a crime';
     case 'losesLife': return 'Whenever ' + who + ' lose' + s + ' life';
     case 'activates': return 'Whenever ' + who + ' activate' + s + ' an ability' + (f ? ' of ' + thing : '');
     case 'playsLand': return 'Whenever ' + who + ' play' + s + ' a land' + fromText(w);
